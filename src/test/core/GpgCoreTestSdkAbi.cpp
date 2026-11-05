@@ -29,7 +29,10 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include <cstddef>
+
 #include "sdk/GFSDKBuildInfo.h"
+#include "sdk/GFSDKHostApi.h"
 
 /**
  * @file GpgCoreTestSdkAbi.cpp
@@ -42,6 +45,14 @@
  */
 
 namespace GpgFrontend::Test {
+
+// The gpg group's appended slots sit where newer Hosts put them: the reserved
+// encrypt_symmetric (always NULL here) right after list_addresses, then
+// import_keys_matching.
+static_assert(offsetof(GFHostGpgApi, encrypt_symmetric) ==
+              offsetof(GFHostGpgApi, list_addresses) + sizeof(void*));
+static_assert(offsetof(GFHostGpgApi, import_keys_matching) ==
+              offsetof(GFHostGpgApi, encrypt_symmetric) + sizeof(void*));
 
 /// Mirrors the host's accept/reject decision in Module::Impl.
 static auto AbiAccepted(int module_abi) -> bool {

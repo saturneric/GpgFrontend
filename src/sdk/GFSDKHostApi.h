@@ -334,6 +334,21 @@ typedef struct GFHostGpgApi {
 
   int (*list_addresses)(GFHostContextRef ctx, int channel, int secret_only,
                         GFStringListRef* out);
+
+  /* --- appended; check struct_size before reading: GF_SDK_GROUP_HAS(g, member)
+   * does, GF_SDK_REQUIRE checks only that the group exists --- */
+
+  /** Reserved: symmetric encryption on newer Hosts. Always NULL on this
+   *  Host; kept so the slots after it sit where newer Hosts put them. */
+  int (*encrypt_symmetric)(GFHostContextRef ctx, int channel, GFBufferView in,
+                           int ascii, GFGpgResultRef* out);
+
+  /** import_keys, keeping only certificates whose primary key is named in
+   *  @p wanted (fingerprints or 16-digit key IDs, one per line). See
+   *  GFGpgImportKeysMatching. */
+  int (*import_keys_matching)(GFHostContextRef ctx, int channel,
+                              GFBufferView data, const char* wanted,
+                              int* dropped);
 } GFHostGpgApi;
 
 /**
