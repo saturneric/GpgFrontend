@@ -64,13 +64,11 @@ GF_DEF_OP_IMPL_TRAITS(
     {OpenPGPEngine::kRPGP, &ExportKeysRpgpImpl},
     GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportKeysGnuPGImpl>::Call));
 
-// Operations only the GnuPG engine implements, named by signature in
+// An operation only the GnuPG engine implements, named by signature in
 // GpgFrontend's own types: an rPGP-only build has no implementation to take it
-// from, and a GnuPG build checks each implementation against it.
+// from, and a GnuPG build checks the implementation against it.
 using ExportKeyAsOpenSSHFormatFn = std::tuple<GFError, GFBuffer> (*)(
     OpenPGPContext&, const GpgAbstractKeyPtrList&, bool, bool, bool, bool);
-using ExportSubkeyFn = std::tuple<GFError, GFBuffer> (*)(OpenPGPContext&,
-                                                         const QString&, bool);
 
 GF_DEF_OP_IMPL_TRAITS(
     ExportKeyAsOpenSSHFormatOpTag, ExportKeyAsOpenSSHFormatFn{},
@@ -87,7 +85,8 @@ GF_DEF_OP_IMPL_TRAITS(
     GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportAllKeysGnuPGImpl>::Call));
 
 GF_DEF_OP_IMPL_TRAITS(
-    ExportSubkeyOpTag, ExportSubkeyFn{},
-    GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportSubkeyGnuPGImpl>::Call));
+    ExportSubkeyOpTag, &ExportSubkeysRpgpImpl,
+    {OpenPGPEngine::kRPGP, &ExportSubkeysRpgpImpl},
+    GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportSubkeysGnuPGImpl>::Call));
 
 }  // namespace GpgFrontend

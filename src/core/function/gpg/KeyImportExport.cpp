@@ -190,20 +190,29 @@ auto ExportAllKeysGnuPGImpl(OpenPGPContext& ctx,
   return GPG_ERR_NO_ERROR;
 }
 
-auto ExportSubkeyGnuPGImpl(OpenPGPContext& ctx, const QString& fpr, bool ascii)
-    -> std::tuple<GpgError, GFBuffer> {
-  int mode = 0;
-  mode |= GPGME_EXPORT_MODE_SECRET_SUBKEY;
+auto ExportSubkeysGnuPGImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
+                            bool ascii) -> std::tuple<GpgError, GFBuffer> {
+  if (subkey_fprs.isEmpty()) return {GPG_ERR_INV_VALUE, {}};
 
-  auto pattern = fpr;
-  if (!fpr.endsWith("!")) pattern += "!";
+  // Each subkey matched exactly (`FPR!`): gpg writes the primary as a stub and
+  // only these subkeys, all of one key in one keyblock.
+  std::vector<QByteArray> patterns;
+  patterns.reserve(subkey_fprs.size());
+  for (const auto& fpr : subkey_fprs) {
+    if (fpr.isEmpty()) return {GPG_ERR_INV_VALUE, {}};
+    patterns.push_back((fpr.endsWith("!") ? fpr : fpr + "!").toLatin1());
+  }
+  std::vector<const char*> pattern_ptrs;
+  pattern_ptrs.reserve(patterns.size() + 1);
+  for (const auto& pattern : patterns) pattern_ptrs.push_back(pattern.data());
+  pattern_ptrs.push_back(nullptr);
 
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_out;
   auto* r_ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
   SkippedSecretKeyWatch skipped(r_ctx);
-  auto err =
-      gpgme_op_export(r_ctx, pattern.toLatin1().constData(), mode, data_out);
+  auto err = gpgme_op_export_ext(r_ctx, pattern_ptrs.data(),
+                                 GPGME_EXPORT_MODE_SECRET_SUBKEY, data_out);
   if (gpgme_err_code(err) == GPG_ERR_NO_ERROR) err = skipped.Error();
   if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) return {err, {}};
 

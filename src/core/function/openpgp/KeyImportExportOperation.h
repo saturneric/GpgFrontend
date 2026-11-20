@@ -91,13 +91,19 @@ class GF_CORE_EXPORT KeyImportExportOperation
       -> std::tuple<GFError, GFBuffer>;
 
   /**
-   * @brief Export a subkey by its fingerprint.
+   * @brief Export secret subkeys of one key without its primary secret.
    *
-   * @param fpr subkey fingerprint
+   * What `gpg --export-secret-subkeys FPR!...` writes: the primary as a GnuPG
+   * stub (no secret), its user IDs, and only the named subkeys, with their
+   * secrets as stored. The holder can sign and decrypt with them but cannot
+   * certify.
+   *
+   * @param subkey_fprs fingerprints of subkeys of one key
    * @param ascii if true, produce ASCII-armored output
-   * @return tuple of (GFError, GFBuffer containing the subkey data)
+   * @return tuple of (GFError, GFBuffer containing the exported key)
    */
-  [[nodiscard]] auto ExportSubkey(const QString& fpr, bool ascii) const
+  [[nodiscard]] auto ExportSubkeys(const QStringList& subkey_fprs,
+                                   bool ascii) const
       -> std::tuple<GFError, GFBuffer>;
 
   /**

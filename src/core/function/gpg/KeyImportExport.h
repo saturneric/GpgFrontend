@@ -94,13 +94,14 @@ auto ExportAllKeysGnuPGImpl(OpenPGPContext& ctx,
     -> GpgError;
 
 /**
- * @brief
+ * @brief Export the secret subkeys @p subkey_fprs of one key, its primary
+ * secret left out (`gpg --export-secret-subkeys FPR!...`).
  *
  * @param ctx
- * @param fpr
- * @param ascii
+ * @param subkey_fprs subkey fingerprints, each matched exactly
+ * @param ascii if true, produce ASCII-armored output
  * @return std::tuple<GpgError, GFBuffer>
  */
-auto ExportSubkeyGnuPGImpl(OpenPGPContext& ctx, const QString& fpr, bool ascii)
-    -> std::tuple<GpgError, GFBuffer>;
+auto ExportSubkeysGnuPGImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
+                            bool ascii) -> std::tuple<GpgError, GFBuffer>;
 }  // namespace GpgFrontend

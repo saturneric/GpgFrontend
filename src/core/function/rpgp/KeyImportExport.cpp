@@ -384,6 +384,51 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   return {GFError{}, exported};
 }
 
+auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
+                           bool ascii) -> std::tuple<GFError, GFBuffer> {
+  auto key_db = ctx.KeyDatabase();
+  if (key_db == nullptr) {
+    LOG_E() << "key database is not initialized";
+    return {RpgpError(GFErrorCode::kGENERAL), {}};
+  }
+
+  QList<QByteArray> fprs;
+  for (const auto& fpr : subkey_fprs) {
+    auto bare = fpr.endsWith("!") ? fpr.chopped(1) : fpr;
+    if (bare.isEmpty()) return {RpgpError(GFErrorCode::kINVALID_ARGUMENT), {}};
+    fprs.append(bare.toUtf8());
+  }
+  if (fprs.isEmpty()) return {RpgpError(GFErrorCode::kINVALID_ARGUMENT), {}};
+
+  // Looked up by the first subkey; the engine checks that every other one
+  // belongs to the same key.
+  auto blocks = key_db->GetKeyBlocks(QString::fromUtf8(fprs.front()));
+  if (!blocks || blocks->secret_key.Empty()) {
+    LOG_W() << "no secret key holds subkey" << fprs.front();
+    return {RpgpError(GFErrorCode::kNO_SECRET_KEY), {}};
+  }
+
+  std::vector<const char*> fpr_ptrs;
+  fpr_ptrs.reserve(fprs.size());
+  for (const auto& fpr : fprs) fpr_ptrs.push_back(fpr.constData());
+
+  const auto secret_block = blocks->secret_key.ConvertToQByteArray();
+  uint8_t* out_data = nullptr;
+  size_t out_len = 0;
+  auto err = Rust::gfr_export_secret_subkeys(secret_block.constData(),
+                                             fpr_ptrs.data(), fpr_ptrs.size(),
+                                             ascii, &out_data, &out_len);
+  if (err != Rust::GfrStatus::Success) {
+    TakeEngineErrorDetail(err, "gfr_export_secret_subkeys");
+    return {FromRpgpStatus(err), {}};
+  }
+
+  GFBuffer exported(QByteArray(reinterpret_cast<const char*>(out_data),
+                               static_cast<qsizetype>(out_len)));
+  Rust::gfr_crypto_free_buffer(out_data, out_len);
+  return {GFError{}, exported};
+}
+
 auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys, bool secret,
                              bool ascii, bool shortest, bool ssh_mode,

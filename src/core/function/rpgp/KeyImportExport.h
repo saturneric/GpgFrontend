@@ -52,6 +52,19 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
  * @param secret
  * @return std::tuple<GpgError, GFBuffer>
  */
+/**
+ * @brief Export the secret subkeys @p subkey_fprs of one key with its primary
+ * written as a GnuPG stub, as `gpg --export-secret-subkeys FPR!...` does. v4
+ * keys only.
+ *
+ * @param ctx
+ * @param subkey_fprs subkey fingerprints of one key
+ * @param ascii if true, produce ASCII-armored output
+ * @return std::tuple<GFError, GFBuffer>
+ */
+auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
+                           bool ascii) -> std::tuple<GFError, GFBuffer>;
+
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                         bool secret, bool ascii, bool shortest, bool ssh_mode)
     -> std::tuple<GFError, GFBuffer>;

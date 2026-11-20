@@ -145,7 +145,7 @@ TEST_F(GpgCoreTest, CoreExportSubkeyProtectedTestA) {
   // tests below fail against.
   auto [err, gf_buffer] =
       KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
-          .ExportSubkey(key.SubkeyFpr(), true);
+          .ExportSubkeys({key.SubkeyFpr()}, true);
   ASSERT_TRUE(err.Ok());
   ASSERT_FALSE(gf_buffer.Empty());
 }
@@ -157,7 +157,7 @@ TEST_F(GpgCoreTest, CoreExportSubkeyProtectedTestB) {
   const auto answer = key.AnswerWith(WrongPassphraseCb);
   auto [err, gf_buffer] =
       KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
-          .ExportSubkey(key.SubkeyFpr(), true);
+          .ExportSubkeys({key.SubkeyFpr()}, true);
   EXPECT_FALSE(err.Ok());
   EXPECT_TRUE(gf_buffer.Empty());
 }
@@ -169,7 +169,7 @@ TEST_F(GpgCoreTest, CoreExportSubkeyProtectedTestC) {
   const auto answer = key.AnswerWith(CancelingPassphraseCb);
   auto [err, gf_buffer] =
       KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
-          .ExportSubkey(key.SubkeyFpr(), true);
+          .ExportSubkeys({key.SubkeyFpr()}, true);
   EXPECT_TRUE(err.Canceled());
   EXPECT_TRUE(gf_buffer.Empty());
 }
@@ -191,8 +191,8 @@ TEST_F(GpgCoreTest, CoreExportSecretKeyProtectedTestA) {
 }
 
 TEST_F(GpgCoreTest, CoreExportSubkeyTestA) {
-  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkey(
-      "F89C95A05088CC93", true);
+  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkeys(
+      {"F89C95A05088CC93"}, true);
 
   ASSERT_TRUE(err.Ok());
   ASSERT_FALSE(gf_buffer.Empty());
@@ -206,8 +206,8 @@ TEST_F(GpgCoreTest, CoreExportSubkeyTestA) {
 }
 
 TEST_F(GpgCoreTest, CoreExportSubkeyTestB) {
-  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkey(
-      "F89C95A05088CC93!", true);
+  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkeys(
+      {"F89C95A05088CC93!"}, true);
 
   ASSERT_TRUE(err.Ok());
   ASSERT_FALSE(gf_buffer.Empty());
@@ -221,8 +221,8 @@ TEST_F(GpgCoreTest, CoreExportSubkeyTestB) {
 }
 
 TEST_F(GpgCoreTest, CoreExportSubkeyTestC) {
-  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkey(
-      "CFF986E51BBC2F46064C2136F89C95A05088CC93", true);
+  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkeys(
+      {"CFF986E51BBC2F46064C2136F89C95A05088CC93"}, true);
 
   ASSERT_TRUE(err.Ok());
   ASSERT_FALSE(gf_buffer.Empty());
@@ -236,8 +236,8 @@ TEST_F(GpgCoreTest, CoreExportSubkeyTestC) {
 }
 
 TEST_F(GpgCoreTest, CoreExportSubkeyTestD) {
-  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkey(
-      "CFF986E51BBC2F46064C2136F89C95A05088CC93!", true);
+  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkeys(
+      {"CFF986E51BBC2F46064C2136F89C95A05088CC93!"}, true);
 
   ASSERT_TRUE(err.Ok());
   ASSERT_FALSE(gf_buffer.Empty());
