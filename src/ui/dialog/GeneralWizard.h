@@ -105,6 +105,10 @@ class GF_UI_EXPORT GeneralWizard : public QWizard {
   auto AddStep(int index, int count, const QString& title, int id = -1)
       -> GeneralWizardPage*;
 
+  /// @brief "Step N of M" under a page's title, for a wizard whose number of
+  /// steps changes with a choice.
+  static auto StepSubTitle(int index, int count) -> QString;
+
   /// @brief A page's body: no margins of its own, since the wizard frames it.
   static auto PageLayout(QWidget* page) -> QVBoxLayout*;
 

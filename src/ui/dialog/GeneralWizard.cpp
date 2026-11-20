@@ -85,9 +85,13 @@ auto GeneralWizard::AddStep(int index, int count, const QString& title, int id)
     -> GeneralWizardPage* {
   auto* page = new GeneralWizardPage(this);
   page->setTitle(title);
-  page->setSubTitle(tr("Step %1 of %2").arg(index + 1).arg(count));
+  page->setSubTitle(StepSubTitle(index, count));
   setPage(id >= 0 ? id : index, page);
   return page;
+}
+
+auto GeneralWizard::StepSubTitle(int index, int count) -> QString {
+  return tr("Step %1 of %2").arg(index + 1).arg(count);
 }
 
 auto GeneralWizard::PageLayout(QWidget* page) -> QVBoxLayout* {
