@@ -8,7 +8,15 @@
   <metadata_license>MIT</metadata_license>
   <project_license>GPL-3.0+</project_license>
   <developer_name>Saturneric</developer_name>
-  <content_rating type="oars-1.1" />
+  <!-- Mail, key servers and the update check connect only when the user acts
+       or opts in, and Flathub builds have no update check (PrivacyPolicy.md). -->
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">none</content_attribute>
+    <content_attribute id="social-info">none</content_attribute>
+    <content_attribute id="social-audio">none</content_attribute>
+    <content_attribute id="social-location">none</content_attribute>
+    <content_attribute id="social-contacts">none</content_attribute>
+  </content_rating>
 
   <description>
     <p>
@@ -24,7 +32,7 @@
       <li>Portable: Run from a USB drive, or carry a profile in one encrypted file.</li>
       <li>Dual-engine: Switch freely between the mature GnuPG and the Rust rPGP backend.</li>
       <li>Future-ready: OpenPGP v6 (RFC 9580) and post-quantum OpenPGP (RFC 9980).</li>
-      <li>Privacy-focused: Using multiple approaches to enhance safety.</li>
+      <li>Private: No telemetry, tracking, ads or accounts.</li>
     </ul>
   </description>
 
