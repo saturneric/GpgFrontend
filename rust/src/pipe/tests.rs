@@ -650,10 +650,13 @@ fn a_plain_package_needs_its_key() {
 #[test]
 fn packages_are_found_by_name_path_and_variable() {
     let f = Fixture::with(&[bin(&V4_SIGN.secret_armored)], "work");
-    // The default name finds nothing here.
-    let out = f.run(&["-bsa"], PAYLOAD);
+    // The only package beside gfpipe needs no name, whatever it is called.
+    assert_eq!(f.run(&["-bsa"], PAYLOAD).code, 0);
+
+    // A name that is not there is not replaced by the one that is.
+    let out = f.run(&["--keypack", "home", "-bsa"], PAYLOAD);
     assert_eq!(out.code, 2);
-    assert!(out.stderr.text().contains("default.gfpack"));
+    assert!(out.stderr.text().contains("home.gfpack"));
 
     assert_eq!(f.run(&["--keypack", "work", "-bsa"], PAYLOAD).code, 0);
     let path = f.dir.path().join("work.gfpack");
@@ -1713,9 +1716,15 @@ fn nothing_beside_gfpipe_says_how_to_get_it() {
     assert_eq!(out.code, 2);
     let text = out.stderr.text();
     assert!(
-        text.contains("default.gfpack") && text.contains("--keypack"),
+        text.contains("no key package beside gfpipe") && text.contains("--keypack"),
         "{text}"
     );
+
+    // Something else with the extension is not a package.
+    std::fs::create_dir(dir.path().join("folder.gfpack")).unwrap();
+    let out = run_on(&host_in(dir.path(), HashMap::new()), &["-bsa"], PAYLOAD);
+    assert!(out.stderr.text().contains("no key package beside gfpipe"));
+    std::fs::remove_dir(dir.path().join("folder.gfpack")).unwrap();
 
     // A package without its key: the ways to give it.
     beside(dir.path(), &[bin(&V4_SIGN.secret_armored)], "default");
@@ -1757,7 +1766,11 @@ fn explicit_options_win_over_what_lies_beside_gfpipe() {
         out.stdout.text()
     };
 
-    // GFPIPE_KEYPACK over the default, --keypack over GFPIPE_KEYPACK.
+    // Three packages and none named: gfpipe does not guess.
+    let out = run_on(&host_in(dir.path(), HashMap::new()), &["-K"], b"");
+    assert_eq!(out.code, 2);
+
+    // GFPIPE_KEYPACK chooses, --keypack over GFPIPE_KEYPACK.
     let env = HashMap::from([(ENV_KEYPACK.to_string(), "work".to_string())]);
     let host = host_in(dir.path(), env);
     assert!(listed(&host, &[]).contains(&V6_SIGN.primary_fpr));
@@ -1766,7 +1779,13 @@ fn explicit_options_win_over_what_lies_beside_gfpipe() {
     // A key given explicitly wins over the key file beside the package: the
     // wrong key in GFPIPE_KEY fails although default.gfkey would open it.
     let wrong = format!("gfkp3:{}", "00".repeat(32));
-    let host = host_in(dir.path(), HashMap::from([(ENV_KEY.to_string(), wrong)]));
+    let host = host_in(
+        dir.path(),
+        HashMap::from([
+            (ENV_KEY.to_string(), wrong),
+            (ENV_KEYPACK.to_string(), "default".to_string()),
+        ]),
+    );
     let out = run_on(&host, &["-K"], b"");
     assert_eq!(out.code, 2);
     assert!(out.stderr.text().contains("does not open"));
@@ -1776,6 +1795,37 @@ fn explicit_options_win_over_what_lies_beside_gfpipe() {
     assert!(
         listed(&host, &["--key-file", key_file.to_str().unwrap()]).contains(&V4_SIGN.primary_fpr)
     );
+}
+
+#[test]
+fn several_packages_beside_gfpipe_need_a_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    beside(dir.path(), &[bin(&V4_SIGN.secret_armored)], "KeyPackage_a");
+    beside(dir.path(), &[bin(&V6_SIGN.secret_armored)], "KeyPackage_b");
+
+    let out = run_on(&host_in(dir.path(), HashMap::new()), &["-bsa"], PAYLOAD);
+    assert_eq!(out.code, 2);
+    assert!(out.stdout.text().is_empty());
+    let text = out.stderr.text();
+    assert!(
+        text.contains("KeyPackage_a.gfpack")
+            && text.contains("KeyPackage_b.gfpack")
+            && text.contains("--keypack")
+            && text.contains(ENV_KEYPACK),
+        "{text}"
+    );
+
+    let listed = |host: &Host, argv: &[&str]| {
+        let mut full = argv.to_vec();
+        full.extend(["-K", "--with-colons"]);
+        let out = run_on(host, &full, b"");
+        assert_eq!(out.code, 0, "{argv:?}: {}", out.stderr.text());
+        out.stdout.text()
+    };
+    let host = host_in(dir.path(), HashMap::new());
+    assert!(listed(&host, &["--keypack", "KeyPackage_a"]).contains(&V4_SIGN.primary_fpr));
+    let env = HashMap::from([(ENV_KEYPACK.to_string(), "KeyPackage_b".to_string())]);
+    assert!(listed(&host_in(dir.path(), env), &[]).contains(&V6_SIGN.primary_fpr));
 }
 
 // ------------------------------------------------------------- native pipes

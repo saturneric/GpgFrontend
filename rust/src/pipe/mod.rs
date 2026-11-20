@@ -35,10 +35,11 @@
 //! when the package was exported.
 //!
 //! gfpipe has no settings. GpgFrontend copies it into a folder together with
-//! a key package, `default.gfpack`, and that package's key, `default.gfkey`;
-//! from there it runs as it is. An option or the environment names another
-//! package or key, and wins over what lies beside gfpipe. The host is a few
-//! lines of C++ with no dependencies.
+//! a key package, `NAME.gfpack`, and that package's key, `NAME.gfkey`; from
+//! there it runs as it is, with the only package beside it. An option or the
+//! environment names another package or key, and wins over what lies beside
+//! gfpipe; with several packages beside it, one of them has to be named. The
+//! host is a few lines of C++ with no dependencies.
 //!
 //! What it says follows gpg: its lines on standard error, its status lines,
 //! and its exit codes (0 good, 1 a signature that is not good, 2 any other
@@ -72,8 +73,6 @@ pub const ENV_KEY_FILE: &str = "GFPIPE_KEY_FILE";
 
 const PACKAGE_EXTENSION: &str = "gfpack";
 
-/// The package gfpipe uses when none is named, beside gfpipe.
-pub const DEFAULT_PACKAGE: &str = "default";
 /// The extension of the file holding a package's plain key, beside the
 /// package and named as it is.
 pub const KEY_FILE_EXTENSION: &str = "gfkey";
@@ -423,17 +422,20 @@ pub fn version_text(version: &str) -> String {
     )
 }
 
-/// Where the package is: `--keypack`, then `GFPIPE_KEYPACK`, then
-/// [`DEFAULT_PACKAGE`]. A value that is not a path is a name, of a package
-/// beside gfpipe.
+/// Where the package is: `--keypack`, then `GFPIPE_KEYPACK`, then the only
+/// package beside gfpipe. A value that is not a path is a name, of a package
+/// beside gfpipe. With several packages beside gfpipe and none named, gfpipe
+/// does not guess.
 pub fn package_path(parsed: &args::Args, host: &Host) -> Result<PathBuf, PipeError> {
     let named: Option<OsString> = parsed
         .keypack
         .clone()
         .or_else(|| host.env.get(ENV_KEYPACK).map(OsString::from))
         .filter(|s| !s.is_empty());
-    let explicit = named.is_some();
-    let named = named.unwrap_or_else(|| DEFAULT_PACKAGE.into());
+
+    let Some(named) = named else {
+        return package_beside(host);
+    };
 
     let text = named.to_string_lossy();
     let looks_like_path = text.contains('/')
@@ -456,15 +458,55 @@ pub fn package_path(parsed: &args::Args, host: &Host) -> Result<PathBuf, PipeErr
     if path.is_file() {
         return Ok(path);
     }
-    Err(PipeError::error(if explicit {
-        format!("no key package {}", path.display())
-    } else {
-        format!(
+    Err(PipeError::error(format!(
+        "no key package {}",
+        path.display()
+    )))
+}
+
+/// The one key package in gfpipe's folder, when none is named.
+fn package_beside(host: &Host) -> Result<PathBuf, PipeError> {
+    let Some(dir) = host.program_dir.as_ref() else {
+        return Err(PipeError::error(
+            "cannot tell where gfpipe is, so no key package can be found beside it; name \
+             the package with --keypack PATH",
+        ));
+    };
+
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension().is_some_and(|e| e == PACKAGE_EXTENSION) && path.is_file()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+
+    match found.len() {
+        0 => Err(PipeError::error(format!(
             "no key package beside gfpipe ({}). Export gfpipe with a key package from \
              GpgFrontend, or name one with --keypack or {ENV_KEYPACK}.",
-            path.display()
-        )
-    }))
+            dir.display()
+        ))),
+        1 => Ok(found.remove(0)),
+        _ => {
+            let names: Vec<String> = found
+                .iter()
+                .filter_map(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .collect();
+            Err(PipeError::error(format!(
+                "{} key packages beside gfpipe ({}); choose one with --keypack NAME or \
+                 {ENV_KEYPACK}",
+                found.len(),
+                names.join(", ")
+            )))
+        }
+    }
 }
 
 fn open(parsed: &args::Args, path: &Path, host: &Host) -> Result<OpenPackage, PipeError> {
@@ -578,11 +620,12 @@ Options:
   --keypack NAME|PATH       the key package
   --key-file FILE           the file holding its key
 
-The package: --keypack, then GFPIPE_KEYPACK, then default.gfpack beside
-gfpipe; a name is of a package beside gfpipe. Its key, when it has a plain
-one: --key-file, then GFPIPE_KEY, then GFPIPE_KEY_FILE, then the .gfkey file
-beside the package. GpgFrontend puts gfpipe, the package and the key in a
-folder together when it exports a key package with gfpipe.
+The package: --keypack, then GFPIPE_KEYPACK, then the only .gfpack file
+beside gfpipe; with several there, name one. A name is of a package beside
+gfpipe. Its key, when it has a plain one: --key-file, then GFPIPE_KEY, then
+GFPIPE_KEY_FILE, then the .gfkey file beside the package. GpgFrontend puts
+gfpipe, the package and the key in a folder together when it exports a key
+package with gfpipe.
 
 gpg's command line is understood, so git and other tools can use gfpipe in
 place of gpg:  git config --global gpg.program gfpipe
