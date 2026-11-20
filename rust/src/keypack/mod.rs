@@ -376,6 +376,17 @@ impl KeyEntry {
             .map_or_else(|| self.fpr_hex(), |s| hex::encode_upper(&s.fingerprint))
     }
 
+    /// The upper-case hex fingerprint of the component `c` of this key.
+    pub fn fpr_of(&self, c: &Component) -> String {
+        match usize::from(c.index).checked_sub(1) {
+            Some(i) => self
+                .subkeys
+                .get(i)
+                .map_or_else(|| self.fpr_hex(), |s| hex::encode_upper(&s.fingerprint)),
+            None => self.fpr_hex(),
+        }
+    }
+
     /// The upper-case hex key ID of the component `id` names.
     pub fn component_key_id_hex(&self, id: &[u8]) -> String {
         self.subkeys
@@ -1290,8 +1301,9 @@ pub struct Found {
     /// for an e-mail address or a user ID).
     pub component: Component,
     /// The upper-case hex fingerprint of the component, set when the query
-    /// was a subkey's fingerprint or key ID, or ended in `!`: the operation
-    /// must use exactly that component.
+    /// ended in `!`: the operation must use exactly that component. Without
+    /// it the query names the key, and the operation chooses the component
+    /// as gpg does, whichever one the query matched.
     pub exact: Option<String>,
 }
 
@@ -1638,7 +1650,7 @@ impl OpenPackage {
             };
             let component = Component::decode(&node);
             let entry = self.entry(&component)?;
-            let exact = (bang || component.subkey()).then(|| entry.component_fpr_hex(&id));
+            let exact = bang.then(|| entry.component_fpr_hex(&id));
             return Ok(Some(Found {
                 entry,
                 component,
@@ -1717,7 +1729,7 @@ impl OpenPackage {
                     entry.key_id.clone()
                 };
                 if id.ends_with(&short) {
-                    let exact = (bang || component.subkey()).then(|| entry.component_fpr_hex(&id));
+                    let exact = bang.then(|| entry.component_fpr_hex(&id));
                     found.push(Found {
                         entry,
                         component,

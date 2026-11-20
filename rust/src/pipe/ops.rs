@@ -692,12 +692,9 @@ fn engine_error(status: GfrStatus) -> String {
     }
 }
 
-/// An armored block, pinned to one component when the query named it.
-fn pinned(block: &str, exact: Option<&str>) -> Zeroizing<String> {
-    Zeroizing::new(match exact {
-        Some(fpr) => format!("{fpr}!\n{block}"),
-        None => block.to_string(),
-    })
+/// An armored block, pinned to its component `fpr`: the engine uses that one.
+fn pinned(block: &str, fpr: &str) -> Zeroizing<String> {
+    Zeroizing::new(format!("{fpr}!\n{block}"))
 }
 
 /// The engine takes keys as armored text; the package keeps them binary.
@@ -733,22 +730,70 @@ fn keys_named(pack: &OpenPackage, query: &str) -> Result<Vec<Found>, PipeError> 
     pack.find_all(query).map_err(|_| damaged())
 }
 
-/// The components of `found` that could do what `cap` asks: the one the
-/// query pinned, or every one of the key with the capability.
-fn candidates(pack: &OpenPackage, found: &Found, cap: u8) -> Result<Vec<Component>, PipeError> {
+/// Whether `c` may be used now: not revoked, not expired, not yet to come.
+fn usable(c: &Component) -> bool {
+    let now = now();
+    !c.revoked && !c.expired_at(now) && u64::from(c.created_at) <= now
+}
+
+/// The component of `found` that does what `cap` asks, chosen as gpg chooses
+/// (getkey.c, finish_lookup): with a `!`, the named one or none; else the
+/// newest usable subkey that can, with its secret here when `need_secret`,
+/// else the primary if it can. Which subkey a name without `!` matched does
+/// not matter, so a subkey's fingerprint names its key. Like gpg, it asks
+/// for a subkey's secret only: a primary whose secret is not here is chosen,
+/// and signing with it fails.
+fn choose(
+    pack: &OpenPackage,
+    found: &Found,
+    cap: u8,
+    need_secret: bool,
+) -> Result<Option<Component>, PipeError> {
+    let fits =
+        |c: &Component| c.can(cap) && usable(c) && (!need_secret || !c.subkey() || c.secret_here());
     if found.exact.is_some() {
-        return Ok(vec![found.component]);
+        return Ok(fits(&found.component).then_some(found.component));
+    }
+    let all = pack
+        .key_components(&found.entry, &found.component)
+        .map_err(|_| damaged())?;
+    // Strictly newer wins, so of two made at once the first is kept.
+    let newest =
+        all.iter()
+            .filter(|c| c.subkey() && fits(c))
+            .fold(None, |best: Option<&Component>, c| match best {
+                Some(b) if b.created_at >= c.created_at => Some(b),
+                _ => Some(c),
+            });
+    Ok(newest
+        .or_else(|| all.iter().find(|c| !c.subkey() && fits(c)))
+        .copied())
+}
+
+/// Whether the package holds any secret of the key `found` names, as gpg
+/// asks its agent before it chooses (getkey.c, lookup).
+fn holds_secret(pack: &OpenPackage, found: &Found) -> Result<bool, PipeError> {
+    if !found.component.has_secret {
+        return Ok(false);
     }
     Ok(pack
         .key_components(&found.entry, &found.component)
         .map_err(|_| damaged())?
-        .into_iter()
-        .filter(|c| c.can(cap))
-        .collect())
+        .iter()
+        .any(Component::secret_here))
 }
 
-fn usable(c: &Component) -> bool {
-    !c.revoked && !c.expired_at(now())
+/// A key and the one component of it an operation uses.
+struct Chosen {
+    found: Found,
+    component: Component,
+}
+
+impl Chosen {
+    /// The fingerprint of the component used.
+    fn fpr(&self) -> String {
+        self.found.entry.fpr_of(&self.component)
+    }
 }
 
 /// Why no key of a name could be used, with gpg's reason code.
@@ -758,27 +803,29 @@ enum Refusal {
     Ambiguous,
 }
 
-/// The one key a name gives for `cap`: of the keys it names, the only one
-/// that can do it (gpg takes the usable one of several).
+/// The one key a name gives for `cap`, and the component of it to use: of
+/// the keys it names, the only one that can do it (gpg takes the usable one
+/// of several).
 fn pick(
     pack: &OpenPackage,
     query: &str,
     cap: u8,
     need_secret: bool,
-) -> Result<Result<Found, Refusal>, PipeError> {
-    let named: Vec<Found> = keys_named(pack, query)?
-        .into_iter()
-        .filter(|f| !need_secret || f.component.has_secret)
-        .collect();
+) -> Result<Result<Chosen, Refusal>, PipeError> {
+    let mut named = Vec::new();
+    for f in keys_named(pack, query)? {
+        if !need_secret || holds_secret(pack, &f)? {
+            named.push(f);
+        }
+    }
     if named.is_empty() {
         return Ok(Err(Refusal::Missing));
     }
     let (mut good, mut bad) = (Vec::new(), Vec::new());
-    for f in named {
-        if candidates(pack, &f, cap)?.iter().any(usable) {
-            good.push(f);
-        } else {
-            bad.push(f);
+    for found in named {
+        match choose(pack, &found, cap, need_secret)? {
+            Some(component) => good.push(Chosen { found, component }),
+            None => bad.push(found),
         }
     }
     Ok(match good.len() {
@@ -820,7 +867,7 @@ fn signers(
         args.local_users.clone()
     };
 
-    let mut chosen: Vec<Found> = Vec::new();
+    let mut chosen: Vec<Chosen> = Vec::new();
     if names.is_empty() {
         let Some(entry) = only_secret_key(pack)? else {
             say::line(&mut *io.stderr, "no default secret key: No secret key");
@@ -832,10 +879,19 @@ fn signers(
             Err(_) => return Err(cannot_sign(&entry, GfrStatus::ErrorUnusableKey)),
         }
     }
-    for name in &names {
+    for (i, name) in names.iter().enumerate() {
+        // gpg skips a name given twice, and a key already chosen, and goes on.
+        if names[..i].contains(name) {
+            say::line(&mut *io.stderr, format!("skipped \"{name}\": duplicated"));
+            continue;
+        }
         let (reason, code) = match pick(pack, name, CAP_SIGN, true)? {
             Ok(found) => {
-                chosen.push(found);
+                if chosen.iter().any(|c| c.fpr() == found.fpr()) {
+                    say::line(&mut *io.stderr, "skipped: secret key already present");
+                } else {
+                    chosen.push(found);
+                }
                 continue;
             }
             Err(Refusal::Missing) => ("9", code::NO_SECKEY),
@@ -847,7 +903,8 @@ fn signers(
                         cannot_sign(&f.entry, GfrStatus::ErrorUnusableKey).message,
                     );
                 }
-                ("0", code::UNUSABLE_SECKEY)
+                // gpg gives an unusable secret key the reason of a missing one.
+                ("9", code::UNUSABLE_SECKEY)
             }
             Err(Refusal::Ambiguous) => ("2", code::AMBIGUOUS_NAME),
         };
@@ -859,15 +916,17 @@ fn signers(
         return Err(Op::Sign.error("", code::reason(code), code));
     }
 
+    // The engine is pinned to the component chosen here, so it signs with
+    // what gpg would sign with.
     chosen
         .into_iter()
-        .map(|found| {
-            let entry = &found.entry;
-            let ready: Vec<_> = candidates(pack, &found, CAP_SIGN)?
-                .into_iter()
-                .filter(usable)
-                .collect();
-            if ready.iter().all(|c| c.protected) && !has_passphrase() {
+        .map(|chosen| {
+            let entry = &chosen.found.entry;
+            if !chosen.component.secret_here() {
+                // gpg finds the key and fails when it signs.
+                return Err(Op::Sign.error("", "No secret key", code::NO_SECKEY));
+            }
+            if chosen.component.protected && !has_passphrase() {
                 return Err(PipeError::error(format!(
                     "the secret key {} has a passphrase, which gfpipe does not ask for. Give it \
                      with --passphrase-file or --passphrase-fd, or export the package again \
@@ -880,7 +939,8 @@ fn signers(
                 .map_err(|_| damaged())?
                 .and_then(|b| armored_secret(&b))
                 .ok_or_else(damaged)?;
-            Ok((pinned(&secret, found.exact.as_deref()), found.entry))
+            let fpr = chosen.fpr();
+            Ok((pinned(&secret, &fpr), chosen.found.entry))
         })
         .collect()
 }
@@ -1054,7 +1114,7 @@ extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_
         let pack = unsafe { &*(user_data as *const OpenPackage) };
         let mut primaries: Vec<Component> = Vec::new();
         for c in pack.components().unwrap_or_default() {
-            if c.has_secret
+            if c.secret_here()
                 && c.can(CAP_ENCRYPT)
                 && usable(&c)
                 && !primaries.iter().any(|p| p.same_key(&c))
@@ -1182,7 +1242,7 @@ fn sign(
             "SIG_CREATED {sig_type} {} {hash} {class} {} {}",
             pk_algo_id(&sig.pub_algo),
             sig.created_at,
-            sig.fpr
+            sig.fpr.to_uppercase()
         ));
     }
     Ok(())
@@ -1651,8 +1711,20 @@ fn encrypt(
         let name = &query.name;
         let (reason, code) = match pick(pack, name, CAP_ENCRYPT, false)? {
             Ok(found) => {
-                status.push(format!("KEY_CONSIDERED {} 0", found.entry.fpr_hex()));
-                chosen.push((found, query.hidden || args.throw_keyids));
+                status.push(format!("KEY_CONSIDERED {} 0", found.found.entry.fpr_hex()));
+                if chosen
+                    .iter()
+                    .any(|(c, _): &(Chosen, bool)| c.fpr() == found.fpr())
+                {
+                    if !args.quiet {
+                        say::line(
+                            &mut *io.stderr,
+                            format!("{name}: skipped: public key already present"),
+                        );
+                    }
+                } else {
+                    chosen.push((found, query.hidden || args.throw_keyids));
+                }
                 continue;
             }
             Err(Refusal::Missing) => ("1", code::NO_PUBKEY),
@@ -1674,9 +1746,9 @@ fn encrypt(
 
     let mut recipients = Vec::new();
     let mut hidden = Vec::new();
-    for (found, hide) in &chosen {
-        let public = armored_public(&found.entry.public_key).ok_or_else(damaged)?;
-        recipients.push(pinned(&public, found.exact.as_deref()));
+    for (chosen, hide) in &chosen {
+        let public = armored_public(&chosen.found.entry.public_key).ok_or_else(damaged)?;
+        recipients.push(pinned(&public, &chosen.fpr()));
         hidden.push(*hide);
     }
     let public: Vec<&str> = recipients.iter().map(|b| b.as_str()).collect();
@@ -1729,7 +1801,7 @@ fn encrypt(
             "SIG_CREATED S {} {hash} 00 {} {}",
             pk_algo_id(&sig.pub_algo),
             sig.created_at,
-            sig.fpr
+            sig.fpr.to_uppercase()
         ));
     }
     status.push("END_ENCRYPTION");
@@ -1896,10 +1968,10 @@ fn open_message(
         let found = pack.and_then(|p| p.find(&key_id).ok().flatten());
         match &found {
             Some(f) => {
-                holds_secret |= f.component.has_secret;
+                holds_secret |= f.component.secret_here();
                 status.push(format!("KEY_CONSIDERED {} 0", f.entry.fpr_hex()));
                 if !args.quiet {
-                    let fpr = f.exact.clone().unwrap_or_else(|| f.entry.fpr_hex());
+                    let fpr = f.entry.fpr_of(&f.component);
                     let shape = shape_of(&f.entry, &f.component, &fpr);
                     say::line(
                         &mut *io.stderr,
@@ -2072,7 +2144,7 @@ fn open_message(
         .find(|r| r.status == GfrRecipientStatus::Success)
         .and_then(|r| pack?.find(&r.key_id).ok().flatten());
     if let Some(f) = used {
-        let sub = f.exact.clone().unwrap_or_else(|| f.entry.fpr_hex());
+        let sub = f.entry.fpr_of(&f.component);
         let trust = if f.component.has_secret { 'u' } else { 'f' };
         status.push(format!(
             "DECRYPTION_KEY {sub} {} {trust}",
@@ -2458,10 +2530,11 @@ fn colon_key_line(
     } else {
         "f"
     };
-    let token = if typ == "sec" || typ == "ssb" {
-        "+"
-    } else {
-        ""
+    // Whether the secret is here: `#` for a stub, as gpg writes it.
+    let token = match (typ == "sec" || typ == "ssb", c.secret_here()) {
+        (false, _) => "",
+        (true, true) => "+",
+        (true, false) => "#",
     };
     let fields: [&str; 20] = [
         typ,
@@ -2549,8 +2622,17 @@ fn list(
             } else {
                 entry.fpr_hex()
             };
+            // gpg marks a secret that is not here: `sec#`, `ssb#`.
+            let mark = |c: &Component| {
+                if secret_only && !c.secret_here() {
+                    '#'
+                } else {
+                    ' '
+                }
+            };
             out.push_str(&format!(
-                "{key_word}   {}\n      {fpr}\n",
+                "{key_word}{}  {}\n      {fpr}\n",
+                mark(primary),
                 describe(primary, &primary_shape)
             ));
             let tag = say::validity_tag(primary.revoked, primary.expired_at(now()), own);
@@ -2560,7 +2642,11 @@ fn list(
             for sub in &subs {
                 let fpr = sub_fpr(sub).unwrap_or_default();
                 let shape = shape_of(&entry, sub, &fpr);
-                out.push_str(&format!("{sub_word}   {}\n", describe(sub, &shape)));
+                out.push_str(&format!(
+                    "{sub_word}{}  {}\n",
+                    mark(sub),
+                    describe(sub, &shape)
+                ));
             }
             out.push('\n');
             continue;

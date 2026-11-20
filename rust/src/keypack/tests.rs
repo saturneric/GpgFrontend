@@ -558,11 +558,17 @@ fn keys_are_found_by_every_identifier() {
     }
 
     let sub = V4_SIGN.sign_subkey_fpr();
+    // As with gpg, a subkey's fingerprint names the key; only `!` pins it.
     let found = pack.find(sub).unwrap().expect("subkey fingerprint");
     assert_eq!(&found.entry.fpr_hex(), fpr);
-    assert_eq!(found.exact.as_deref(), Some(sub));
+    assert!(found.exact.is_none());
     assert!(found.component.subkey());
     assert!(found.component.can(CAP_SIGN));
+    let pinned_sub = pack
+        .find(&format!("{sub}!"))
+        .unwrap()
+        .expect("pinned subkey");
+    assert_eq!(pinned_sub.exact.as_deref(), Some(sub));
 
     let pinned = pack
         .find(&format!("{fpr}!"))

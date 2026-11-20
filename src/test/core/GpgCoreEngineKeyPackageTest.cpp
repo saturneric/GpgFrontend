@@ -32,6 +32,7 @@
 #include "core/function/GFBufferFactory.h"
 #include "core/function/KeyPackageOperator.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/model/GpgImportInformation.h"
 #include "core/model/GpgKey.h"
@@ -379,6 +380,26 @@ TEST_P(GpgCoreEngineTest, GitSignsAndVerifiesThroughGfPipe) {
   auto key = GenerateFullKey("gfpipe_git");
   ASSERT_TRUE(key != nullptr);
 
+  // A signing subkey, for a user.signingKey that names a subkey.
+  auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
+  s_info->SetAlgo(PickPrimaryAlgo());
+  s_info->SetAllowSign(true);
+  s_info->SetAllowEncr(false);
+  s_info->SetNonExpired(true);
+  s_info->SetNonPassPhrase(true);
+  auto [sub_err, sub_data] =
+      KeyGenerationOperation::GetInstance(Channel()).GenerateSubkeySync(key,
+                                                                        s_info);
+  ASSERT_TRUE(sub_err.Ok());
+  GpgKeyRepository::GetInstance(Channel()).FlushKeyCache();
+  key = GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(key->Fingerprint());
+  ASSERT_TRUE(key != nullptr);
+  QString sign_fpr;
+  for (const auto& sub : key->SubKeys().mid(1)) {
+    if (sub.IsHasSignCap()) sign_fpr = sub.Fingerprint().toUpper();
+  }
+  ASSERT_FALSE(sign_fpr.isEmpty());
+
   // gfpipe as the export writes it: in a folder of its own with the package
   // and its key, and nothing set to say where they are.
   QTemporaryDir dir;
@@ -429,6 +450,20 @@ TEST_P(GpgCoreEngineTest, GitSignsAndVerifiesThroughGfPipe) {
   r = run({u"merge"_s, u"-q"_s, u"--no-edit"_s, u"--verify-signatures"_s,
            u"side"_s});
   EXPECT_EQ(r.code, 0) << r.output.toStdString();
+
+  // user.signingKey naming the signing subkey, as git passes it (no `!`)
+  // and pinned with `!`: that subkey signs, for the key.
+  for (const auto& signing_key : {sign_fpr, sign_fpr + u"!"_s}) {
+    r = run({u"-c"_s, u"user.signingKey="_s + signing_key, u"commit"_s, u"-q"_s,
+             u"--allow-empty"_s, u"-S"_s, u"-m"_s, u"signed by subkey"_s});
+    ASSERT_EQ(r.code, 0) << r.output.toStdString();
+    r = run({u"verify-commit"_s, u"HEAD"_s});
+    EXPECT_EQ(r.code, 0) << r.output.toStdString();
+    r = run({u"log"_s, u"-1"_s, u"--format=%G? %GF %GP"_s});
+    EXPECT_EQ(r.output.trimmed(),
+              u"G "_s + sign_fpr + u" "_s + key->Fingerprint().toUpper())
+        << signing_key.toStdString() << ": " << r.output.toStdString();
+  }
 
   // A signed tag.
   r = run({u"tag"_s, u"-s"_s, u"v1"_s, u"-m"_s, u"release"_s});

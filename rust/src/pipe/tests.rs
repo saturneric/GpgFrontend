@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::keypack::{ProtectionRequest, plain_key_text, write_package};
-use pgp::composed::{Deserializable, SignedPublicKey};
+use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
 use pgp::types::KeyDetails;
 
 use crate::testutil::keys::{V4_NISTP256, V4_SIGN, V6_SIGN};
@@ -186,6 +186,252 @@ fn git_can_sign_with_the_committer_ident_alone() {
     let out = git_sign(&f, "V4 Fixture <v4@example.test>");
     assert_eq!(out.code, 0, "{}", out.stderr.text());
     assert!(git_accepts_signing(&out.stderr.text()));
+}
+
+/// The fingerprints of the keys that signed, from `SIG_CREATED` lines.
+fn signed_by(status: &str) -> Vec<String> {
+    status
+        .lines()
+        .filter(|l| l.contains("SIG_CREATED "))
+        .filter_map(|l| l.rsplit(' ').next())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The upper-case key IDs a message is encrypted to.
+fn encrypted_to(message: &[u8]) -> Vec<String> {
+    crate::crypto::sniff_recipients(message)
+        .into_iter()
+        .map(|r| r.key_id.to_uppercase())
+        .collect()
+}
+
+fn key_id_of(fpr: &str) -> &str {
+    &fpr[fpr.len() - 16..]
+}
+
+/// `V4_SIGN` as `--export-secret-subkeys` leaves it for its signing subkey:
+/// the primary a stub, the encryption subkey left out.
+fn signing_subkey_only() -> Fixture {
+    let export = crate::key::export_secret_subkeys(
+        &V4_SIGN.secret_armored,
+        &[V4_SIGN.sign_subkey_fpr()],
+        false,
+    )
+    .expect("subkey export");
+    Fixture::with(&[export.to_vec()], "default")
+}
+
+#[test]
+fn git_signs_with_the_subkey_its_signing_key_names() {
+    let f = Fixture::new();
+    let sub = V4_SIGN.sign_subkey_fpr();
+    for name in [
+        sub.to_string(),
+        format!("{sub}!"),
+        key_id_of(sub).to_string(),
+    ] {
+        let out = git_sign(&f, &name);
+        assert_eq!(out.code, 0, "{name}: {}", out.stderr.text());
+        assert!(git_accepts_signing(&out.stderr.text()), "{name}");
+        assert_eq!(signed_by(&out.stderr.text()), [sub], "{name}");
+    }
+}
+
+#[test]
+fn a_subkey_named_without_a_bang_names_its_key_as_with_gpg() {
+    // The encryption subkey cannot sign, but without `!` it only names the
+    // key, whose signing subkey signs.
+    let f = Fixture::new();
+    let enc = V4_SIGN.enc_subkey_fpr();
+    let out = git_sign(&f, enc);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(signed_by(&out.stderr.text()), [V4_SIGN.sign_subkey_fpr()]);
+
+    // With `!` it is that subkey or nothing.
+    let out = git_sign(&f, &format!("{enc}!"));
+    assert_ne!(out.code, 0);
+    assert!(
+        out.stderr.text().contains(&format!("INV_SGNR 9 {enc}!")),
+        "{}",
+        out.stderr.text()
+    );
+
+    // The primary may sign too, but only `!` makes it.
+    let primary = &V4_SIGN.primary_fpr;
+    let out = git_sign(&f, &format!("{primary}!"));
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(signed_by(&out.stderr.text()), [primary.as_str()]);
+}
+
+#[test]
+fn a_package_of_one_secret_subkey_signs_by_any_name_of_its_key() {
+    let f = signing_subkey_only();
+    let sub = V4_SIGN.sign_subkey_fpr();
+    let primary = &V4_SIGN.primary_fpr;
+    for name in [
+        primary.clone(),
+        key_id_of(primary).to_string(),
+        "V4 Fixture <v4@example.test>".into(),
+        sub.to_string(),
+        format!("{sub}!"),
+    ] {
+        let out = git_sign(&f, &name);
+        assert_eq!(out.code, 0, "{name}: {}", out.stderr.text());
+        assert_eq!(signed_by(&out.stderr.text()), [sub], "{name}");
+
+        // What git checks when it verifies: a good signature, and the
+        // primary key's fingerprint last on VALIDSIG.
+        let sig = f.file("sig.asc", &out.stdout.bytes());
+        let verified = f.run(&["--status-fd=1", "--verify", &sig, "-"], PAYLOAD);
+        let status = verified.stdout.text();
+        assert!(git_accepts_verification(&status), "{name}: {status}");
+        let validsig = status
+            .lines()
+            .find(|l| l.starts_with("[GNUPG:] VALIDSIG "))
+            .expect("VALIDSIG");
+        assert!(validsig.ends_with(&format!(" {primary}")), "{validsig}");
+    }
+
+    // Its primary secret is not here: the primary itself cannot sign. As
+    // with gpg, the name is taken and the signing fails.
+    let out = git_sign(&f, &format!("{primary}!"));
+    assert_ne!(out.code, 0);
+    let said = out.stderr.text();
+    assert!(!said.contains("INV_SGNR"), "{said}");
+    assert!(said.contains("signing failed: No secret key"), "{said}");
+}
+
+#[test]
+fn a_secret_that_is_not_here_is_listed_as_gpg_lists_it() {
+    let f = signing_subkey_only();
+    let out = f.run(&["-K"], b"");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    let text = out.stdout.text();
+    assert!(text.lines().any(|l| l.starts_with("sec#  ")), "{text}");
+    assert!(text.lines().any(|l| l.starts_with("ssb   ")), "{text}");
+
+    let out = f.run(&["-K", "--with-colons"], b"");
+    let text = out.stdout.text();
+    let token = |typ: &str| {
+        text.lines()
+            .find(|l| l.starts_with(&format!("{typ}:")))
+            .and_then(|l| l.split(':').nth(14))
+            .map(str::to_string)
+    };
+    assert_eq!(token("sec").as_deref(), Some("#"), "{text}");
+    assert_eq!(token("ssb").as_deref(), Some("+"), "{text}");
+
+    // A full key's secrets are all here.
+    let text = Fixture::new().run(&["-K"], b"").stdout.text();
+    assert!(text.lines().any(|l| l.starts_with("sec   ")), "{text}");
+    assert!(!text.contains('#'), "{text}");
+}
+
+/// A key with two signing and two encryption subkeys, all made at once.
+static TWO_OF_EACH: std::sync::LazyLock<SignedSecretKey> = std::sync::LazyLock::new(|| {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    generate(
+        "Two Of Each <two@example.test>",
+        &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+        &[
+            cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            cfg(GfrKeyAlgo::ED25519, false, true, v4),
+            cfg(GfrKeyAlgo::ED25519, false, true, v4),
+        ],
+    )
+});
+
+fn two_of_each() -> (Fixture, [String; 4]) {
+    let key = &*TWO_OF_EACH;
+    let fprs = std::array::from_fn(|i| {
+        key.secret_subkeys[i]
+            .key
+            .fingerprint()
+            .to_string()
+            .to_uppercase()
+    });
+    use pgp::ser::Serialize as _;
+    (Fixture::with(&[key.to_bytes().unwrap()], "default"), fprs)
+}
+
+#[test]
+fn every_subkey_named_with_a_bang_signs() {
+    let (f, [s1, s2, ..]) = two_of_each();
+    let out = f.run(
+        &[
+            "--status-fd=2",
+            "-bsa",
+            "-u",
+            &format!("{s1}!"),
+            "-u",
+            &format!("{s2}!"),
+        ],
+        PAYLOAD,
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(signed_by(&out.stderr.text()), [s1.as_str(), s2.as_str()]);
+}
+
+#[test]
+fn a_subkey_already_chosen_is_skipped_as_with_gpg() {
+    let (f, [s1, s2, ..]) = two_of_each();
+    // Made at once, the first wins; both names then choose it.
+    let out = f.run(&["--status-fd=2", "-bsa", "-u", &s1, "-u", &s2], PAYLOAD);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(signed_by(&out.stderr.text()), [s1.as_str()]);
+    assert!(
+        out.stderr
+            .text()
+            .contains("skipped: secret key already present"),
+        "{}",
+        out.stderr.text()
+    );
+
+    let pinned = format!("{s2}!");
+    let out = f.run(
+        &["--status-fd=2", "-bsa", "-u", &pinned, "-u", &pinned],
+        PAYLOAD,
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(signed_by(&out.stderr.text()), [s2.as_str()]);
+    assert!(
+        out.stderr
+            .text()
+            .contains(&format!("skipped \"{pinned}\": duplicated")),
+        "{}",
+        out.stderr.text()
+    );
+}
+
+#[test]
+fn every_encryption_subkey_named_with_a_bang_receives() {
+    let (f, [_, _, e1, e2]) = two_of_each();
+    let (b1, b2) = (format!("{e1}!"), format!("{e2}!"));
+    let out = f.run(&["-e", "-r", &b1, "-r", &b2], b"x");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(
+        encrypted_to(&out.stdout.bytes()),
+        [key_id_of(&e1), key_id_of(&e2)]
+    );
+
+    let out = f.run(&["-e", "-r", &b2], b"x");
+    assert_eq!(encrypted_to(&out.stdout.bytes()), [key_id_of(&e2)]);
+
+    // Without `!`, both name the key, which gets the message once.
+    let out = f.run(&["-e", "-r", &e1, "-r", &e2], b"x");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(encrypted_to(&out.stdout.bytes()), [key_id_of(&e1)]);
+    assert!(
+        out.stderr
+            .text()
+            .contains(&format!("{e2}: skipped: public key already present")),
+        "{}",
+        out.stderr.text()
+    );
 }
 
 #[test]
@@ -1247,6 +1493,178 @@ mod gpg_interop {
                 .collect()
         };
         assert_eq!(fprs(&ours), fprs(&theirs));
+    }
+
+    /// A key gpg makes to choose from: a primary that may sign, a signing
+    /// and an encryption subkey, then a newer pair. Its fingerprints in key
+    /// order: primary, S1, E1, S2, E2.
+    fn key_to_choose_from(gpg: &Gnupg) -> [String; 5] {
+        let uid = "Chooser <chooser@example.test>";
+        let at = |time: &str, args: &[&str]| {
+            let mut argv = vec!["--faked-system-time", time, "--passphrase", ""];
+            argv.extend_from_slice(args);
+            gpg_ok(&gpg.gpg(argv), args[0]);
+        };
+        at(
+            "20250101T000000!",
+            &["--quick-gen-key", uid, "ed25519", "sign", "never"],
+        );
+        let fprs = || -> Vec<String> {
+            let listing = gpg_ok(&gpg.gpg(["--with-colons", "--list-keys", uid]), "list");
+            String::from_utf8_lossy(&listing)
+                .lines()
+                .filter(|l| l.starts_with("fpr:"))
+                .map(|l| l.split(':').nth(9).unwrap().to_string())
+                .collect()
+        };
+        let primary = fprs()[0].clone();
+        for (time, algo, usage) in [
+            ("20250102T000000!", "ed25519", "sign"),
+            ("20250102T000000!", "cv25519", "encr"),
+            ("20250103T000000!", "ed25519", "sign"),
+            ("20250103T000000!", "cv25519", "encr"),
+        ] {
+            at(time, &["--quick-add-key", &primary, algo, usage, "never"]);
+        }
+        fprs().try_into().expect("a primary and four subkeys")
+    }
+
+    /// What a signing run came to: whether it worked, who signed, and the
+    /// reasons of the signers refused.
+    fn signing(ok: bool, status: &str) -> (bool, Vec<String>, Vec<String>) {
+        let refused = status
+            .lines()
+            .filter_map(|l| l.strip_prefix("[GNUPG:] INV_SGNR "))
+            .map(|l| l.split(' ').next().unwrap_or_default().to_string())
+            .collect();
+        (ok, signed_by(status), refused)
+    }
+
+    /// gpg and gfpipe choose the same subkeys for the same names, to sign
+    /// with and to encrypt to.
+    fn both_choose_alike(
+        gpg: &Gnupg,
+        f: &Fixture,
+        signers: &[Vec<String>],
+        recipients: &[Vec<String>],
+    ) {
+        let data = f.file("choose.txt", PAYLOAD);
+        for names in signers {
+            let mut argv = vec![
+                "--status-fd=2".to_string(),
+                "-o".into(),
+                "-".into(),
+                "-bsa".into(),
+            ];
+            for name in names {
+                argv.extend(["-u".to_string(), name.clone()]);
+            }
+            argv.push(data.clone());
+            let gpg_run = gpg.gpg(&argv);
+            let said = String::from_utf8_lossy(&gpg_run.stderr).into_owned();
+            let theirs = signing(gpg_run.status.success(), &said);
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let run = f.run(&argv, b"");
+            let ours = signing(run.code == 0, &run.stderr.text());
+            assert_eq!(
+                ours,
+                theirs,
+                "-u {names:?}\ngpg: {said}\ngfpipe: {}",
+                run.stderr.text()
+            );
+        }
+        for names in recipients {
+            let mut argv = vec![
+                "--trust-model".to_string(),
+                "always".into(),
+                "-o".into(),
+                "-".into(),
+                "-e".into(),
+            ];
+            for name in names {
+                argv.extend(["-r".to_string(), name.clone()]);
+            }
+            argv.push(data.clone());
+            let sorted = |mut ids: Vec<String>| {
+                ids.sort();
+                ids
+            };
+            let theirs = gpg.gpg(&argv);
+            let theirs = (
+                theirs.status.success(),
+                sorted(encrypted_to(&theirs.stdout)),
+            );
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let ours = f.run(&argv, b"");
+            let ours = (ours.code == 0, sorted(encrypted_to(&ours.stdout.bytes())));
+            assert_eq!(ours, theirs, "-r {names:?}");
+        }
+    }
+
+    #[test]
+    fn gfpipe_chooses_the_subkeys_gpg_chooses() {
+        let Some(gpg) = Gnupg::new() else { return };
+        let [p, s1, e1, s2, e2] = key_to_choose_from(&gpg);
+        let bang = |fpr: &str| format!("{fpr}!");
+        let one = |name: &str| vec![name.to_string()];
+        let block = gpg_ok(&gpg.gpg(["--export-secret-keys", p.as_str()]), "export");
+        let f = Fixture::with(&[block], "default");
+
+        let signers = vec![
+            one(&p),
+            one(key_id_of(&p)),
+            one(&s1),
+            one(&s2),
+            one(&e1),
+            one(&bang(&s1)),
+            one(&bang(&s2)),
+            one(&bang(&e1)),
+            one(&bang(&p)),
+            vec![bang(&s1), bang(&s2)],
+            vec![s1.clone(), s2.clone()],
+            vec![bang(&s1), bang(&s1)],
+        ];
+        let recipients = vec![
+            one(&p),
+            one(&e1),
+            one(&e2),
+            one(&bang(&e1)),
+            one(&bang(&e2)),
+            one(&bang(&s1)),
+            vec![bang(&e1), bang(&e2)],
+            vec![e1.clone(), e2.clone()],
+        ];
+        both_choose_alike(&gpg, &f, &signers, &recipients);
+
+        // Only S1's secret, as `--export-secret-subkeys` leaves a key: gpg
+        // holds it as `sec#`, the package as gpg exports it then.
+        let subkey_only = gpg_ok(
+            &gpg.gpg(["--export-secret-subkeys", bang(&s1).as_str()]),
+            "export subkeys",
+        );
+        gpg_ok(
+            &gpg.gpg(["--delete-secret-keys", p.as_str()]),
+            "delete secret",
+        );
+        let path = f.file("subkey-only.gpg", &subkey_only);
+        gpg_ok(&gpg.gpg(["--import", path.as_str()]), "import subkeys");
+        let block = gpg_ok(
+            &gpg.gpg(["--export-secret-keys", p.as_str()]),
+            "export again",
+        );
+        let f = Fixture::with(&[block], "default");
+        let signers = vec![
+            one(&p),
+            one(&s1),
+            one(&s2),
+            one(&bang(&s1)),
+            one(&bang(&s2)),
+            one(&bang(&p)),
+        ];
+        both_choose_alike(&gpg, &f, &signers, &[]);
+        // And the package of gpg's export itself.
+        let f = Fixture::with(&[subkey_only], "default");
+        both_choose_alike(&gpg, &f, &[one(&p), one(&s1), one(&bang(&s1))], &[]);
     }
 }
 
