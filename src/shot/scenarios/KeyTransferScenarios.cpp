@@ -290,12 +290,14 @@ auto KeyPackageImportMenuScenario(ScenarioContext& ctx) -> bool {
   return KeyMgmtMenu(ctx, u"importKeyButton"_s, 2, u"importKeyPackage"_s);
 }
 
-/// The demo PIN typed into the Protection step; only its dots show.
+/// The demo PIN typed into the PIN step; only its dots show.
 const auto kDemoPackagePin = u"Correct-Horse-42"_s;
 
 /**
- * @brief Export As Key Package for Alice, on the wizard's step @p step
- *        (0 Contents, 1 Location, 2 Protection).
+ * @brief Export As Key Package for Alice, on the wizard's page @p step
+ *        (0 Keys, 1 Purpose, 2 PIN, 3 Save; past the purpose, the keys are
+ *        moved with a PIN). With @p gfpipe, the Purpose page has git, scripts
+ *        or CI chosen, which includes gfpipe.
  */
 auto KeyPackageExport(ScenarioContext& ctx, int step, bool gfpipe = false)
     -> bool {
@@ -315,41 +317,56 @@ auto KeyPackageExport(ScenarioContext& ctx, int step, bool gfpipe = false)
       ctx, [&]() { entry->trigger(); },
       "GpgFrontend::UI::ExportKeyPackageDialog", u"key-package-shown"_s);
   auto* wizard = qobject_cast<QWizard*>(dialog);
-  auto* name = dialog != nullptr
-                   ? dialog->findChild<QLineEdit*>(u"packageNameEdit"_s)
-                   : nullptr;
-  if (wizard == nullptr || name == nullptr) {
-    if (dialog != nullptr)
+  if (wizard == nullptr) {
+    if (dialog != nullptr) {
       ctx.Fail(kEXIT_USAGE, u"key-package-fields-missing"_s);
+    }
     return false;
   }
-  // The wizard proposes a random name; one of the same shape stands in for
-  // it, so the image does not change on every run.
-  name->setText(u"KeyPackage_q7Hm2Rk9"_s);
-
-  if (!AdvanceWizard(ctx, wizard, step)) return false;
-  if (gfpipe) {
-    auto* box = dialog->findChild<QCheckBox*>(u"gfpipeBox"_s);
-    if (box == nullptr || !box->isEnabled()) {
-      ctx.Fail(kEXIT_USAGE, u"gfpipe-option-missing"_s);
-      return false;
-    }
-    box->setChecked(true);
+  // The wizard makes up a random folder name; one of the same shape stands in
+  // for it, so the image does not change on every run.
+  if (!dialog->setProperty("packageName", u"KeyPackage_q7Hm2Rk9"_s)) {
+    ctx.Fail(kEXIT_USAGE, u"key-package-fields-missing"_s);
+    return false;
   }
-  if (step == 2) {
-    // The PIN and its repeat, so the summary and the Export button show.
+
+  if (step >= 1) {
+    if (!AdvanceWizard(ctx, wizard, 1)) return false;
+    if (gfpipe) {
+      auto* scripts = dialog->findChild<QRadioButton*>(u"scriptsUseRadio"_s);
+      if (scripts == nullptr || !scripts->isEnabled()) {
+        ctx.Fail(kEXIT_USAGE, u"gfpipe-option-missing"_s);
+        return false;
+      }
+      scripts->setChecked(true);
+      // gfpipe goes with it, when the installation carries it.
+      if (dialog->findChild<QLabel*>(u"gfpipeNote"_s) == nullptr) {
+        ctx.Fail(kEXIT_USAGE, u"gfpipe-option-missing"_s);
+        return false;
+      }
+    }
+  }
+  if (step >= 2) {
+    if (!AdvanceWizard(ctx, wizard, 1)) return false;
+    // The PIN and its repeat, so the wizard can go on.
     for (auto* edit : wizard->currentPage()->findChildren<QLineEdit*>()) {
       if (edit->echoMode() == QLineEdit::Password) {
         edit->setText(kDemoPackagePin);
       }
     }
   }
+  if (step >= 3 && !AdvanceWizard(ctx, wizard, 1)) return false;
   auto* forward =
-      wizard->button(step == 2 ? QWizard::FinishButton : QWizard::NextButton);
+      wizard->button(step == 3 ? QWizard::FinishButton : QWizard::NextButton);
   if (forward != nullptr && forward->isVisible()) forward->setFocus();
 
   ctx.SetTarget(dialog, CaptureMode::kDIALOG);
-  ctx.AddHighlight(u"packageName"_s, name);
+  if (step == 3) {
+    if (auto* location =
+            dialog->findChild<QLineEdit*>(u"packageLocationEdit"_s)) {
+      ctx.AddHighlight(u"packageLocation"_s, location);
+    }
+  }
   if (forward != nullptr && forward->isVisible()) {
     ctx.AddHighlight(u"forwardButton"_s, forward);
   }
@@ -377,10 +394,12 @@ auto KeyPackageExportContentsScenario(ScenarioContext& ctx) -> bool {
   return KeyPackageExport(ctx, 0);
 }
 
+/// The Save step: where the new folder goes, and what it will hold.
 auto KeyPackageExportLocationScenario(ScenarioContext& ctx) -> bool {
-  return KeyPackageExport(ctx, 1);
+  return KeyPackageExport(ctx, 3);
 }
 
+/// The PIN step, for moving the keys to another device.
 auto KeyPackageExportProtectionScenario(ScenarioContext& ctx) -> bool {
   return KeyPackageExport(ctx, 2);
 }

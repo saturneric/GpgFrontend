@@ -41,26 +41,27 @@ using UI::BuildKeyPackageReviewRows;
 using UI::CanAdvanceKeyPackageExport;
 using UI::CanFilterToPrivateKeys;
 using UI::CanIncludePrivateKeys;
-using UI::DefaultKeyPackageKeyFilePath;
+using UI::CanUseKeyPackageWithScripts;
+using UI::CountKeyPackageV5Keys;
 using UI::DescribeKeyPackageContentLimits;
 using UI::DescribeKeyPackageContents;
 using UI::DescribeKeyPackageExportProblem;
 using UI::DescribeKeyPackageProtection;
-using UI::IsValidKeyPackageName;
-using UI::KeyPackageEffectiveProtection;
+using UI::DescribeKeyPackageScriptsUnavailable;
 using UI::KeyPackageExportChoice;
 using UI::KeyPackageExportCount;
+using UI::KeyPackageExportFiles;
+using UI::KeyPackageExportLayout;
 using UI::KeyPackageExportProblem;
 using UI::KeyPackageExportProblems;
 using UI::KeyPackageExportStep;
+using UI::KeyPackageIncludesGfPipe;
 using UI::KeyPackageIncludesPrivate;
 using UI::KeyPackageKeepsKey;
 using UI::KeyPackageKeyColumns;
 using UI::KeyPackageKeyEntry;
-using UI::KeyPackagePath;
 using UI::KeyPackageRemovesPassphrase;
-using UI::KeyPackageUsesKeyFile;
-using UI::WithKeyPackageExtension;
+using UI::KeyPackageWritesLegacy;
 
 /// Three keys, two of them with a private part: every option has something to
 /// change.
@@ -71,22 +72,29 @@ auto Mixed() -> KeyPackageExportChoice {
   return choice;
 }
 
-/// Everything a finished wizard would hold, with the files in two folders.
+/// Everything a finished wizard would hold, for moving the keys with a PIN.
 auto Ready() -> KeyPackageExportChoice {
   auto choice = Mixed();
   choice.pin_acceptable = true;
-  choice.key_file_path = QDir::cleanPath(QDir::tempPath() + "/usb/pkg.key");
-  choice.name = "pkg";
+  choice.name = "KeyPackage_ab12cd34";
   choice.location = QDir::cleanPath(QDir::tempPath() + "/out");
   choice.location_writable = true;
   return choice;
 }
 
+/// The same, for git and scripts.
+auto ReadyForScripts() -> KeyPackageExportChoice {
+  auto choice = Ready();
+  choice.pin_acceptable = false;
+  choice.protection = KeyPackageProtection::kPLAIN;
+  return choice;
+}
+
 auto Keys() -> QList<KeyPackageKeyEntry> {
   return {
-      {"Alice", "alice@example.org", "AAAA1111", true},
-      {"Bob", "bob@example.org", "BBBB2222", false},
-      {"", "carol@example.org", "CCCC3333", true},
+      {"Alice", "alice@example.org", "AAAA1111", true, 4},
+      {"Bob", "bob@example.org", "BBBB2222", false, 5},
+      {"", "carol@example.org", "CCCC3333", true, 6},
   };
 }
 
@@ -94,6 +102,20 @@ auto Values(const QList<UI::MetaListRow>& rows) -> QString {
   QStringList values;
   for (const auto& row : rows) values << row.value << row.detail;
   return values.join(" ");
+}
+
+auto Has(const QList<UI::MetaListRow>& rows, const QString& caption,
+         const QString& needle) -> bool {
+  return std::any_of(rows.cbegin(), rows.cend(), [&](const UI::MetaListRow& r) {
+    return r.caption == caption && r.value.contains(needle);
+  });
+}
+
+auto HasCaption(const QList<UI::MetaListRow>& rows, const QString& caption)
+    -> bool {
+  return std::any_of(rows.cbegin(), rows.cend(), [&](const UI::MetaListRow& r) {
+    return r.caption == caption;
+  });
 }
 
 }  // namespace
@@ -161,143 +183,209 @@ TEST(KeyPackageExportSummaryTest, AnEmptySetCannotLeaveTheFirstStep) {
   choice.selected = 1;
   choice.only_with_private = true;
 
-  EXPECT_FALSE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kContents, choice));
+  EXPECT_FALSE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kKeys, choice));
   EXPECT_EQ(
-      KeyPackageExportProblems(KeyPackageExportStep::kContents, choice).front(),
+      KeyPackageExportProblems(KeyPackageExportStep::kKeys, choice).front(),
       KeyPackageExportProblem::kNoKeys);
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kContents, Mixed()));
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kKeys, Mixed()));
 }
 
-TEST(KeyPackageExportSummaryTest, LocationNeedsANameAFolderAndAKeyFile) {
+TEST(KeyPackageExportSummaryTest, MovingTheKeysNeedsAPin) {
   auto choice = Ready();
-  choice.pin_acceptable = false;
-  // The PIN is the last step's business.
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kLocation, choice));
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kPin, choice));
 
-  choice.key_file_path.clear();
-  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kLocation, choice),
-            QList{KeyPackageExportProblem::kNoKeyFile});
+  choice.pin_acceptable = false;
+  // The purpose is chosen before the PIN is asked for.
+  EXPECT_TRUE(
+      CanAdvanceKeyPackageExport(KeyPackageExportStep::kPurpose, choice));
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kPin, choice),
+            QList{KeyPackageExportProblem::kNoPin});
+
+  // Git and scripts need none, and go from the purpose to saving.
+  choice.protection = KeyPackageProtection::kPLAIN;
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kSave, choice));
+}
+
+TEST(KeyPackageExportSummaryTest, APinAddsAStepAndScriptsSkipIt) {
+  using Step = KeyPackageExportStep;
+  const auto pin = KeyPackageProtection::kPIN_FILE;
+  const auto plain = KeyPackageProtection::kPLAIN;
+
+  EXPECT_EQ(UI::NextKeyPackageExportStep(Step::kKeys, pin), Step::kPurpose);
+  EXPECT_EQ(UI::NextKeyPackageExportStep(Step::kPurpose, pin), Step::kPin);
+  EXPECT_EQ(UI::NextKeyPackageExportStep(Step::kPin, pin), Step::kSave);
+  EXPECT_EQ(UI::NextKeyPackageExportStep(Step::kPurpose, plain), Step::kSave);
+  EXPECT_FALSE(UI::NextKeyPackageExportStep(Step::kSave, pin).has_value());
+
+  // Four steps with a PIN, three without; saving is always the last.
+  EXPECT_EQ(UI::KeyPackageExportStepCount(pin), 4);
+  EXPECT_EQ(UI::KeyPackageExportStepCount(plain), 3);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kKeys, plain), 0);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kPurpose, plain), 1);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kPin, pin), 2);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kSave, pin), 3);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kSave, plain), 2);
+}
+
+TEST(KeyPackageExportSummaryTest, TheFolderIsTheSaveStepsBusiness) {
+  auto choice = Ready();
+  choice.location.clear();
+  // Where it goes is asked for last.
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kPin, choice));
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
+            QList{KeyPackageExportProblem::kNoLocation});
 
   choice = Ready();
-  choice.name = "bad/name";
-  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kLocation, choice),
-            QList{KeyPackageExportProblem::kInvalidName});
-}
+  choice.location_writable = false;
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
+            QList{KeyPackageExportProblem::kLocationNotWritable});
 
-TEST(KeyPackageExportSummaryTest, TheLastStepNeedsThePin) {
-  auto choice = Ready();
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
-
-  choice.pin_acceptable = false;
-  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice),
-            QList{KeyPackageExportProblem::kNoPin});
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kSave, Ready()));
 }
 
 TEST(KeyPackageExportSummaryTest, TheLastStepIsNoMoreLenientThanTheFirst) {
   auto choice = Ready();
-  choice.location.clear();
-  EXPECT_FALSE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
+  choice.pin_acceptable = false;
+  EXPECT_FALSE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kSave, choice));
 
   choice = Ready();
   choice.selected = 0;
   choice.with_private = 0;
-  EXPECT_FALSE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
+  EXPECT_FALSE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kSave, choice));
 }
 
 TEST(KeyPackageExportSummaryTest, ProblemsComeInTheOrderTheStepsAsk) {
   KeyPackageExportChoice choice;
-  const auto problems =
-      KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice);
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
+            (QList{
+                KeyPackageExportProblem::kNoKeys,
+                KeyPackageExportProblem::kNoPin,
+                KeyPackageExportProblem::kNoLocation,
+            }));
 
-  const QList expected = {
-      KeyPackageExportProblem::kNoKeys,
-      KeyPackageExportProblem::kInvalidName,
-      KeyPackageExportProblem::kNoLocation,
-      KeyPackageExportProblem::kNoKeyFile,
-      KeyPackageExportProblem::kNoPin,
-  };
-  EXPECT_EQ(problems, expected);
+  choice.protection = KeyPackageProtection::kPLAIN;
+  choice.v5_kept = 1;
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
+            (QList{
+                KeyPackageExportProblem::kNoKeys,
+                KeyPackageExportProblem::kV5KeysNeedPin,
+                KeyPackageExportProblem::kNoLocation,
+            }));
 }
 
-TEST(KeyPackageExportSummaryTest, TheKeyFileGoesBesideThePackageByDefault) {
-  auto choice = Ready();
-  EXPECT_EQ(DefaultKeyPackageKeyFilePath(choice),
-            QDir(choice.location).filePath("pkg.key"));
+TEST(KeyPackageExportSummaryTest, EveryFileGoesIntoOneNewFolder) {
+  const auto choice = Ready();
+  const QDir folder(QDir(choice.location).filePath("KeyPackage_ab12cd34"));
 
-  choice.name = "bad/name";
-  EXPECT_TRUE(DefaultKeyPackageKeyFilePath(choice).isEmpty());
+  const auto files = KeyPackageExportLayout(choice, "gfpipe");
+  EXPECT_EQ(files.folder, folder.path());
+  EXPECT_EQ(files.package, folder.filePath("KeyPackage_ab12cd34.gfpack"));
+  EXPECT_EQ(files.key, folder.filePath("KeyPackage_ab12cd34.key"));
+  EXPECT_TRUE(files.gfpipe.isEmpty());
+
+  // A plain key is a .gfkey, where gfpipe and import look for it.
+  auto scripts = ReadyForScripts();
+  EXPECT_EQ(KeyPackageExportLayout(scripts, "gfpipe").key,
+            folder.filePath("KeyPackage_ab12cd34.gfkey"));
+  scripts.for_gfpipe = true;
+  EXPECT_EQ(KeyPackageExportLayout(scripts, "gfpipe.exe").gfpipe,
+            folder.filePath("gfpipe.exe"));
+}
+
+TEST(KeyPackageExportSummaryTest, NothingIsLaidOutWithoutANameAndAPlace) {
+  auto choice = Ready();
+  choice.location.clear();
+  EXPECT_TRUE(KeyPackageExportLayout(choice, "gfpipe").folder.isEmpty());
 
   choice = Ready();
-  choice.location.clear();
-  EXPECT_TRUE(DefaultKeyPackageKeyFilePath(choice).isEmpty());
+  choice.name.clear();
+  const auto files = KeyPackageExportLayout(choice, "gfpipe");
+  EXPECT_TRUE(files.folder.isEmpty());
+  EXPECT_TRUE(files.package.isEmpty());
+  EXPECT_TRUE(files.key.isEmpty());
+  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
+            QList{KeyPackageExportProblem::kNoLocation});
 }
 
-TEST(KeyPackageExportSummaryTest,
-     TheDefaultKeyFileNeverCollidesWithThePackage) {
+TEST(KeyPackageExportSummaryTest, GfPipeGoesOnlyWithAPlainKey) {
   auto choice = Ready();
-  choice.key_file_path = DefaultKeyPackageKeyFilePath(choice);
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
+  choice.for_gfpipe = true;
+  // A box ticked under the other choice does not count.
+  EXPECT_FALSE(KeyPackageIncludesGfPipe(choice));
+  EXPECT_TRUE(KeyPackageExportLayout(choice, "gfpipe").gfpipe.isEmpty());
+
+  choice.protection = KeyPackageProtection::kPLAIN;
+  EXPECT_TRUE(KeyPackageIncludesGfPipe(choice));
 }
 
-TEST(KeyPackageExportSummaryTest, AnUnwritableFolderBlocks) {
+TEST(KeyPackageExportSummaryTest, TheOlderFormatIsOnlyForAPin) {
   auto choice = Ready();
-  choice.location_writable = false;
-  EXPECT_TRUE(
-      KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice)
-          .contains(KeyPackageExportProblem::kLocationNotWritable));
+  choice.legacy_format = true;
+  EXPECT_TRUE(KeyPackageWritesLegacy(choice));
+
+  choice.protection = KeyPackageProtection::kPLAIN;
+  EXPECT_FALSE(KeyPackageWritesLegacy(choice));
 }
 
-TEST(KeyPackageExportSummaryTest, ThePackageAndTheKeyFileCannotBeOneFile) {
-  auto choice = Ready();
-  choice.key_file_path = KeyPackagePath(choice);
-  EXPECT_TRUE(
-      KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice)
-          .contains(KeyPackageExportProblem::kSameFile));
-}
+TEST(KeyPackageExportSummaryTest, PassphrasesAreRemovedOnlyForScripts) {
+  auto choice = ReadyForScripts();
+  choice.remove_passphrase = true;
+  EXPECT_FALSE(KeyPackageRemovesPassphrase(choice));  // no private keys in it
 
-TEST(KeyPackageExportSummaryTest, NamesThatCannotBeFileNamesAreRefused) {
-  EXPECT_TRUE(IsValidKeyPackageName("KeyPackage_ab12cd34"));
-  EXPECT_TRUE(IsValidKeyPackageName("my keys"));
-
-  for (const auto* name :
-       {"", ".", "..", "a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b",
-        "a|b", " lead", "trail ", "dot."}) {
-    EXPECT_FALSE(IsValidKeyPackageName(name)) << name;
+  choice.include_private = true;
+  EXPECT_TRUE(KeyPackageRemovesPassphrase(choice));
+  bool flagged = false;
+  for (const auto& row : BuildKeyPackageReviewRows(
+           choice, KeyPackageExportLayout(choice, "gfpipe"))) {
+    if (row.caption == "Passphrases") {
+      EXPECT_EQ(row.value, "Removed from the private keys");
+      flagged = row.danger;
+    }
+    // A private key that keeps its passphrase is not the danger; taking the
+    // passphrase away is.
+    if (row.caption == "Private keys") EXPECT_FALSE(row.danger);
   }
-  EXPECT_FALSE(IsValidKeyPackageName(QString(201, 'a')));
-  EXPECT_FALSE(IsValidKeyPackageName(QString("a") + QChar(0x07)));
+  EXPECT_TRUE(flagged);
+
+  choice.remove_passphrase = false;
+  for (const auto& row : BuildKeyPackageReviewRows(choice, {})) {
+    EXPECT_FALSE(row.danger) << row.caption.toStdString();
+  }
+
+  choice.protection = KeyPackageProtection::kPIN_FILE;
+  EXPECT_FALSE(KeyPackageRemovesPassphrase(choice));
+  EXPECT_FALSE(
+      HasCaption(BuildKeyPackageReviewRows(choice, {}), "Passphrases"));
 }
 
-TEST(KeyPackageExportSummaryTest, TheExtensionIsAddedOnlyWhenMissing) {
-  EXPECT_EQ(WithKeyPackageExtension("/x/pkg", UI::kKeyPackageExtension),
-            "/x/pkg.gfpack");
-  EXPECT_EQ(WithKeyPackageExtension("/x/pkg.gfpack", UI::kKeyPackageExtension),
-            "/x/pkg.gfpack");
-  EXPECT_EQ(WithKeyPackageExtension("/x/pkg.GFPACK", UI::kKeyPackageExtension),
-            "/x/pkg.GFPACK");
-  EXPECT_EQ(WithKeyPackageExtension("/x/pkg", UI::kKeyPackageKeyFileExtension),
-            "/x/pkg.key");
-  EXPECT_TRUE(WithKeyPackageExtension({}, UI::kKeyPackageExtension).isEmpty());
-}
+TEST(KeyPackageExportSummaryTest, VersionFiveKeysKeepScriptsOut) {
+  auto choice = Mixed();
+  // Bob's key is version 5 and has no private part.
+  choice.v5_kept = CountKeyPackageV5Keys(Keys(), choice);
+  EXPECT_EQ(choice.v5_kept, 1);
+  EXPECT_FALSE(CanUseKeyPackageWithScripts(choice));
+  EXPECT_EQ(DescribeKeyPackageScriptsUnavailable(choice),
+            "Not available: 1 key uses the version 5 format, which gfpipe "
+            "cannot read.");
 
-TEST(KeyPackageExportSummaryTest, ThePackagePathJoinsFolderAndName) {
-  auto choice = Ready();
-  EXPECT_EQ(KeyPackagePath(choice),
-            QDir(choice.location).filePath("pkg.gfpack"));
+  choice.protection = KeyPackageProtection::kPLAIN;
+  EXPECT_TRUE(KeyPackageExportProblems(KeyPackageExportStep::kPurpose, choice)
+                  .contains(KeyPackageExportProblem::kV5KeysNeedPin));
 
-  choice.name = "bad/name";
-  EXPECT_TRUE(KeyPackagePath(choice).isEmpty());
+  // Moving them with a PIN is still fine.
+  choice.protection = KeyPackageProtection::kPIN_FILE;
+  choice.pin_acceptable = true;
+  EXPECT_TRUE(CanAdvanceKeyPackageExport(KeyPackageExportStep::kPin, choice));
 
-  choice = Ready();
-  choice.location.clear();
-  EXPECT_TRUE(KeyPackagePath(choice).isEmpty());
+  // The filter leaves Bob out, and scripts are open again.
+  choice.only_with_private = true;
+  choice.v5_kept = CountKeyPackageV5Keys(Keys(), choice);
+  EXPECT_EQ(choice.v5_kept, 0);
+  EXPECT_TRUE(CanUseKeyPackageWithScripts(choice));
+  EXPECT_TRUE(DescribeKeyPackageScriptsUnavailable(choice).isEmpty());
+
+  choice.v5_kept = 2;
+  EXPECT_TRUE(DescribeKeyPackageScriptsUnavailable(choice).contains("2 keys"));
 }
 
 TEST(KeyPackageExportSummaryTest, EveryKeyIsListedWithWhatOfItGoesIn) {
@@ -319,11 +407,15 @@ TEST(KeyPackageExportSummaryTest, EveryKeyIsListedWithWhatOfItGoesIn) {
   EXPECT_TRUE(rows[1].left_out);
   EXPECT_TRUE(rows[1].exported.contains("no private key"));
 
+  // Version 6 is not marked; only version 5 decides anything.
   EXPECT_EQ(rows[2].email, "carol@example.org");
   EXPECT_EQ(rows[2].exported, "Public and private");
 
+  choice.only_with_private = false;
   choice.include_private = false;
-  EXPECT_EQ(BuildKeyPackageKeyRows(Keys(), choice)[0].exported, "Public");
+  const auto all = BuildKeyPackageKeyRows(Keys(), choice);
+  EXPECT_EQ(all[0].exported, "Public");
+  EXPECT_EQ(all[1].exported, "Public (v5)");
 }
 
 TEST(KeyPackageExportSummaryTest, TheTableHasOneHeadingPerColumn) {
@@ -346,40 +438,73 @@ TEST(KeyPackageExportSummaryTest, TheContentsLineCountsBoth) {
             "1 key selected, with its private key.");
 }
 
-TEST(KeyPackageExportSummaryTest, TheReviewSaysWhatIsAboutToHappen) {
+TEST(KeyPackageExportSummaryTest, TheReviewNamesTheFolderAndEveryFile) {
   auto choice = Ready();
   choice.include_private = true;
+  const auto files = KeyPackageExportLayout(choice, "gfpipe");
+  const auto rows = BuildKeyPackageReviewRows(choice, files);
 
-  const auto all = Values(BuildKeyPackageReviewRows(choice));
+  const auto all = Values(rows);
   EXPECT_TRUE(all.contains("3 keys"));
   EXPECT_TRUE(all.contains("Included"));
-  EXPECT_TRUE(all.contains("Key file protected by your PIN"));
-  EXPECT_TRUE(all.contains(QDir::toNativeSeparators(KeyPackagePath(choice))));
-  EXPECT_TRUE(all.contains(QDir::toNativeSeparators(choice.key_file_path)));
+  EXPECT_TRUE(Has(rows, "Protection", "A PIN"));
+  EXPECT_TRUE(Has(rows, "New folder", QDir::toNativeSeparators(files.folder)));
+  EXPECT_TRUE(Has(rows, "Key package", "KeyPackage_ab12cd34.gfpack"));
+  EXPECT_TRUE(Has(rows, "Key file", "KeyPackage_ab12cd34.key"));
+  EXPECT_FALSE(HasCaption(rows, "gfpipe"));
+  EXPECT_FALSE(HasCaption(rows, "Format"));
+
+  auto scripts = ReadyForScripts();
+  scripts.for_gfpipe = true;
+  const auto script_rows = BuildKeyPackageReviewRows(
+      scripts, KeyPackageExportLayout(scripts, "gfpipe"));
+  EXPECT_TRUE(Has(script_rows, "Key file", "KeyPackage_ab12cd34.gfkey"));
+  EXPECT_TRUE(Has(script_rows, "gfpipe", "gfpipe"));
+  EXPECT_TRUE(Has(script_rows, "Protection", "saved in the folder"));
 }
 
 TEST(KeyPackageExportSummaryTest, TheReviewNeverClaimsProtectionItDoesNotHave) {
   auto choice = Ready();
   choice.pin_acceptable = false;
-  for (const auto& row : BuildKeyPackageReviewRows(choice)) {
-    EXPECT_FALSE(row.value.contains("protected"));
+  const auto rows = BuildKeyPackageReviewRows(choice, {});
+  EXPECT_TRUE(Has(rows, "Protection", "No PIN chosen yet"));
+  for (const auto& row : rows) {
+    if (row.caption == "Protection") EXPECT_TRUE(row.danger);
   }
-
-  choice = Ready();
-  choice.key_file_path.clear();
-  for (const auto& row : BuildKeyPackageReviewRows(choice)) {
-    EXPECT_FALSE(row.value.contains("protected"));
-  }
+  // Nothing to name until there is a place for it.
+  EXPECT_TRUE(Has(rows, "New folder", "Not chosen yet"));
+  EXPECT_FALSE(HasCaption(rows, "Key package"));
 }
 
-TEST(KeyPackageExportSummaryTest, TheDoneRowsNameBothFiles) {
-  const auto rows =
-      BuildKeyPackageExportDoneRows("/a/pkg.gfpack", "/b/pkg.key");
-  ASSERT_EQ(rows.size(), 2);
-  EXPECT_TRUE(rows[0].path);
-  EXPECT_TRUE(rows[1].path);
-  EXPECT_EQ(rows[0].value, QDir::toNativeSeparators("/a/pkg.gfpack"));
-  EXPECT_EQ(rows[1].value, QDir::toNativeSeparators("/b/pkg.key"));
+TEST(KeyPackageExportSummaryTest, TheOlderFormatIsNamedInTheReview) {
+  auto choice = Ready();
+  choice.legacy_format = true;
+  EXPECT_TRUE(
+      Has(BuildKeyPackageReviewRows(choice, {}), "Format", "Version 2"));
+}
+
+TEST(KeyPackageExportSummaryTest, TheDoneRowsNameTheFolderAndItsFiles) {
+  KeyPackageExportFiles files;
+  files.folder = "/t/KeyPackage_x";
+  files.package = "/t/KeyPackage_x/KeyPackage_x.gfpack";
+  files.key = "/t/KeyPackage_x/KeyPackage_x.key";
+
+  const auto pin = BuildKeyPackageExportDoneRows(files, false);
+  ASSERT_EQ(pin.size(), 3);
+  EXPECT_EQ(pin[0].value, QDir::toNativeSeparators("/t/KeyPackage_x"));
+  EXPECT_EQ(pin[1].value, "KeyPackage_x.gfpack");
+  EXPECT_EQ(pin[2].value, "KeyPackage_x.key");
+  for (const auto& row : pin) EXPECT_FALSE(row.danger);
+
+  files.key = "/t/KeyPackage_x/KeyPackage_x.gfkey";
+  files.gfpipe = "/t/KeyPackage_x/gfpipe";
+  const auto plain = BuildKeyPackageExportDoneRows(files, true);
+  EXPECT_TRUE(Has(plain, "gfpipe", "gfpipe"));
+  // The plain key is the one row that hands over the keys.
+  for (const auto& row : plain) {
+    EXPECT_EQ(row.danger, row.caption == "Key file")
+        << row.caption.toStdString();
+  }
 }
 
 TEST(KeyPackageExportSummaryTest, TheMechanismNamesTheRealCipher) {
@@ -406,119 +531,13 @@ TEST(KeyPackageExportSummaryTest, TheMechanismNamesTheRealCipher) {
   EXPECT_FALSE(v3_plain.contains("Argon2id"));
 }
 
-TEST(KeyPackageExportSummaryTest, OnlyAPinPackageHasAKeyFile) {
-  auto choice = Ready();
-  choice.key_file_path.clear();
-  EXPECT_TRUE(KeyPackageUsesKeyFile(choice));
-  EXPECT_TRUE(KeyPackageExportProblems(KeyPackageExportStep::kLocation, choice)
-                  .contains(KeyPackageExportProblem::kNoKeyFile));
-
-  choice.protection = KeyPackageProtection::kPLAIN;
-  EXPECT_FALSE(KeyPackageUsesKeyFile(choice));
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
-  for (const auto& row : BuildKeyPackageReviewRows(choice)) {
-    EXPECT_NE(row.caption, "Key file");
-  }
-
-  // The older format knows no other protection, whatever was picked.
-  choice.legacy_format = true;
-  EXPECT_EQ(KeyPackageEffectiveProtection(choice),
-            KeyPackageProtection::kPIN_FILE);
-  EXPECT_TRUE(KeyPackageUsesKeyFile(choice));
-}
-
-TEST(KeyPackageExportSummaryTest, APinIsAskedForOnlyWhenItProtects) {
-  auto choice = Ready();
-  choice.pin_acceptable = false;
-  EXPECT_TRUE(
-      KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice)
-          .contains(KeyPackageExportProblem::kNoPin));
-
-  choice.protection = KeyPackageProtection::kPLAIN;
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
-}
-
-TEST(KeyPackageExportSummaryTest, GfPipeCannotOpenAPinPackage) {
-  auto choice = Ready();
-  choice.for_gfpipe = true;
-  EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice),
-            QList{KeyPackageExportProblem::kGfPipeNeedsNoPin});
-
-  choice.legacy_format = true;
-  choice.protection = KeyPackageProtection::kPLAIN;
-  EXPECT_TRUE(
-      KeyPackageExportProblems(KeyPackageExportStep::kProtection, choice)
-          .contains(KeyPackageExportProblem::kGfPipeNeedsNoPin));
-
-  choice.legacy_format = false;
-  EXPECT_TRUE(
-      CanAdvanceKeyPackageExport(KeyPackageExportStep::kProtection, choice));
-}
-
-TEST(KeyPackageExportSummaryTest,
-     PassphrasesAreRemovedOnlyFromVersion3Secrets) {
-  auto choice = Ready();
-  choice.remove_passphrase = true;
-  EXPECT_FALSE(KeyPackageRemovesPassphrase(choice));  // no private keys in it
-
-  choice.include_private = true;
-  EXPECT_TRUE(KeyPackageRemovesPassphrase(choice));
-  bool flagged = false;
-  for (const auto& row : BuildKeyPackageReviewRows(choice)) {
-    if (row.caption == "Passphrases") {
-      EXPECT_EQ(row.value, "Removed from the private keys");
-      flagged = row.danger;
-    }
-  }
-  EXPECT_TRUE(flagged);
-
-  choice.legacy_format = true;
-  EXPECT_FALSE(KeyPackageRemovesPassphrase(choice));
-}
-
-TEST(KeyPackageExportSummaryTest, ThereIsNoKeyFileRowWithoutAKeyFile) {
-  const auto rows = BuildKeyPackageExportDoneRows("/a/pkg.gfpack", {});
-  ASSERT_EQ(rows.size(), 1);
-  EXPECT_EQ(rows[0].value, QDir::toNativeSeparators("/a/pkg.gfpack"));
-}
-
 TEST(KeyPackageExportSummaryTest, EveryProblemHasWords) {
   for (const auto problem :
-       {KeyPackageExportProblem::kNoKeys, KeyPackageExportProblem::kNoPin,
-        KeyPackageExportProblem::kNoKeyFile,
-        KeyPackageExportProblem::kInvalidName,
-        KeyPackageExportProblem::kNoLocation,
-        KeyPackageExportProblem::kLocationNotWritable,
-        KeyPackageExportProblem::kSameFile,
-        KeyPackageExportProblem::kGfPipeNeedsNoPin}) {
+       {KeyPackageExportProblem::kNoKeys,
+        KeyPackageExportProblem::kV5KeysNeedPin,
+        KeyPackageExportProblem::kNoPin, KeyPackageExportProblem::kNoLocation,
+        KeyPackageExportProblem::kLocationNotWritable}) {
     EXPECT_FALSE(DescribeKeyPackageExportProblem(problem).isEmpty());
-  }
-}
-
-TEST(KeyPackageExportSummaryTest, IncludingGfPipeIsNamedBeforeAndAfter) {
-  auto choice = Ready();
-  choice.protection = KeyPackageProtection::kPLAIN;
-  choice.for_gfpipe = true;
-  const auto review = BuildKeyPackageReviewRows(choice);
-  const auto has = [](const QList<UI::MetaListRow>& rows,
-                      const QString& caption, const QString& needle) {
-    return std::any_of(
-        rows.cbegin(), rows.cend(), [&](const UI::MetaListRow& r) {
-          return r.caption == caption && r.value.contains(needle);
-        });
-  };
-  EXPECT_TRUE(has(review, "gfpipe", "ready to run"));
-  EXPECT_TRUE(has(review, "Protection", "beside the package for gfpipe"));
-
-  const auto done = BuildKeyPackageExportDoneRows(
-      "/t/default.gfpack", {}, "/t/gfpipe", "/t/default.gfkey");
-  EXPECT_TRUE(has(done, "gfpipe", "gfpipe"));
-  EXPECT_TRUE(has(done, "Key", "default.gfkey"));
-  // The saved key is the one row that hands over the keys.
-  for (const auto& row : done) {
-    EXPECT_EQ(row.danger, row.caption == "Key") << row.caption.toStdString();
   }
 }
 

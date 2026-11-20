@@ -33,21 +33,27 @@
 
 namespace GpgFrontend::UI {
 
-/// What a key package is saved as. The import dialog filters on the same two.
+/// What a key package's files are called. The import dialog looks for the
+/// key file beside the package under the same name.
 inline constexpr auto kKeyPackageExtension = ".gfpack";
 inline constexpr auto kKeyPackageKeyFileExtension = ".key";
+inline constexpr auto kKeyPackagePlainKeyExtension = ".gfkey";
 
 /**
- * @brief Where the key package wizard is.
+ * @brief A page of the key package wizard, in the order they come.
+ *
+ * Moving the keys to another device asks for a PIN; using them with git,
+ * scripts or CI goes from the purpose straight to saving.
  */
 enum class KeyPackageExportStep {
-  kContents,
-  kLocation,    ///< where the package goes, and its key file beside it
-  kProtection,  ///< the PIN for the key file, and the export itself
+  kKeys,     ///< which keys go in, and whether their private keys go with them
+  kPurpose,  ///< moving them to another device, or using them with scripts
+  kPin,      ///< the PIN, for moving them to another device
+  kSave,     ///< where the new folder goes, and the export itself
 };
 
-/// How many steps the wizard has, for "Step 2 of 3".
-constexpr int kKeyPackageExportStepCount = 3;
+/// How many pages there are, for an array holding one per page.
+constexpr int kKeyPackageExportPageCount = 4;
 
 /**
  * @brief One key the wizard was handed, as much of it as the lists show.
@@ -60,6 +66,7 @@ struct KeyPackageKeyEntry {
   QString email;
   QString id;
   bool has_private = false;
+  int version = 0;  ///< 4, 5 or 6; 0 when it cannot be told
 };
 
 /**
@@ -78,24 +85,35 @@ struct KeyPackageExportChoice {
   /// Export the private part of every key that has one, beside the public
   /// part every key always contributes.
   bool include_private = false;
+  /// How many of the keys that go in are version 5, which gfpipe cannot use.
+  int v5_kept = 0;
 
-  bool pin_acceptable = false;  ///< from SecretEntryPanel::Acceptable()
-
-  QString key_file_path;  ///< where the sealed passphrase goes, as chosen
-  QString name;           ///< the package's file name, without extension
-  QString location;       ///< the folder the package goes into
-  bool location_writable = false;
-
-  /// Write the older version 2 format, for GpgFrontend versions that cannot
-  /// read version 3. Only a PIN can protect it.
-  bool legacy_format = false;
-  /// What protects a version 3 package.
+  /// The use: a PIN for moving the keys to another device, or a plain key for
+  /// git and scripts.
   KeyPackageProtection protection = KeyPackageProtection::kPIN_FILE;
-  /// Write the private keys without their own passphrase (version 3 only).
-  bool remove_passphrase = false;
-  /// Copy gfpipe into the chosen folder too, ready to run: the package is
-  /// named "default", and a plain key is saved beside it.
+  bool pin_acceptable = false;  ///< from SecretEntryPanel::Acceptable()
+  /// Write the older version 2 format (PIN only), for GpgFrontend versions
+  /// that cannot read version 3.
+  bool legacy_format = false;
+  /// Copy gfpipe into the folder too (plain only): always, when this
+  /// installation carries it.
   bool for_gfpipe = false;
+  /// Write the private keys without their own passphrase (plain only).
+  bool remove_passphrase = false;
+
+  QString name;      ///< the new folder's name, and its files'; generated
+  QString location;  ///< the folder the new folder is made in
+  bool location_writable = false;
+};
+
+/**
+ * @brief Every file an export writes, all inside one new folder.
+ */
+struct KeyPackageExportFiles {
+  QString folder;   ///< the new folder
+  QString package;  ///< the key package
+  QString key;      ///< the key file: PIN-sealed, or the plain key
+  QString gfpipe;   ///< gfpipe; empty when it is not included
 };
 
 /**
@@ -104,13 +122,10 @@ struct KeyPackageExportChoice {
  */
 enum class KeyPackageExportProblem {
   kNoKeys,
-  kInvalidName,
+  kV5KeysNeedPin,  ///< gfpipe cannot use version 5 keys
+  kNoPin,
   kNoLocation,
   kLocationNotWritable,
-  kNoKeyFile,
-  kSameFile,
-  kNoPin,
-  kGfPipeNeedsNoPin,  ///< gfpipe cannot read a PIN-protected package
 };
 
 /**
@@ -121,6 +136,39 @@ enum class KeyPackageExportProblem {
  */
 auto GF_UI_EXPORT KeyPackageExportStepTitle(KeyPackageExportStep step)
     -> QString;
+
+/**
+ * @brief How many steps the user goes through for a purpose: four with a
+ * PIN, three without.
+ *
+ * @param protection the purpose chosen
+ * @return the step count, for "Step N of M"
+ */
+auto GF_UI_EXPORT KeyPackageExportStepCount(KeyPackageProtection protection)
+    -> int;
+
+/**
+ * @brief Which step a page is, from 0, for "Step N of M".
+ *
+ * @param step the page
+ * @param protection the purpose chosen
+ * @return the step's index
+ */
+auto GF_UI_EXPORT KeyPackageExportStepNumber(KeyPackageExportStep step,
+                                             KeyPackageProtection protection)
+    -> int;
+
+/**
+ * @brief The page after this one: after the purpose, the PIN when it needs
+ * one, otherwise saving.
+ *
+ * @param step the page being left
+ * @param protection the purpose chosen
+ * @return the next page, or none after the last
+ */
+auto GF_UI_EXPORT NextKeyPackageExportStep(KeyPackageExportStep step,
+                                           KeyPackageProtection protection)
+    -> std::optional<KeyPackageExportStep>;
 
 /**
  * @brief Whether a key survives the content filter.
@@ -143,6 +191,17 @@ auto GF_UI_EXPORT KeyPackageExportCount(const KeyPackageExportChoice& choice)
     -> int;
 
 /**
+ * @brief How many of the keys that go in are version 5.
+ *
+ * @param keys the keys the wizard was handed
+ * @param choice what has been chosen; its own v5_kept is not read
+ * @return the count after the filter
+ */
+auto GF_UI_EXPORT CountKeyPackageV5Keys(const QList<KeyPackageKeyEntry>& keys,
+                                        const KeyPackageExportChoice& choice)
+    -> int;
+
+/**
  * @brief Whether private key material will actually be written.
  *
  * Asking for private keys when none of the selected keys has one writes none,
@@ -155,25 +214,24 @@ auto GF_UI_EXPORT
 KeyPackageIncludesPrivate(const KeyPackageExportChoice& choice) -> bool;
 
 /**
- * @brief What actually protects the package: a version 2 package is always
- * protected by a PIN, whatever was picked for version 3.
+ * @brief Whether the older version 2 format is written: only for a PIN.
  * @param choice what has been chosen
- * @return the protection that will be written
+ * @return true for version 2
  */
-auto GF_UI_EXPORT KeyPackageEffectiveProtection(
-    const KeyPackageExportChoice& choice) -> KeyPackageProtection;
-
-/**
- * @brief Whether the package is written with a separate key file.
- * @param choice what has been chosen
- * @return true for a PIN-protected package
- */
-auto GF_UI_EXPORT KeyPackageUsesKeyFile(const KeyPackageExportChoice& choice)
+auto GF_UI_EXPORT KeyPackageWritesLegacy(const KeyPackageExportChoice& choice)
     -> bool;
 
 /**
- * @brief Whether private keys are written without their passphrase.
- * Only for version 3, and only when private keys go in at all.
+ * @brief Whether gfpipe is copied into the folder: only with a plain key.
+ * @param choice what has been chosen
+ * @return true when gfpipe is written
+ */
+auto GF_UI_EXPORT KeyPackageIncludesGfPipe(const KeyPackageExportChoice& choice)
+    -> bool;
+
+/**
+ * @brief Whether private keys are written without their passphrase: only
+ * with a plain key, and only when private keys go in at all.
  * @param choice what has been chosen
  * @return true when the passphrases are removed
  */
@@ -181,8 +239,25 @@ auto GF_UI_EXPORT
 KeyPackageRemovesPassphrase(const KeyPackageExportChoice& choice) -> bool;
 
 /**
- * @brief What one protection means, as one sentence beside its option.
- * @param protection the protection
+ * @brief Whether the keys can be used with git and scripts: gfpipe cannot
+ * use version 5 keys.
+ * @param choice what has been chosen
+ * @return true when no key that goes in is version 5
+ */
+auto GF_UI_EXPORT
+CanUseKeyPackageWithScripts(const KeyPackageExportChoice& choice) -> bool;
+
+/**
+ * @brief Why git and scripts cannot be chosen, when they cannot.
+ * @param choice what has been chosen
+ * @return translated sentence, or empty while they can
+ */
+auto GF_UI_EXPORT DescribeKeyPackageScriptsUnavailable(
+    const KeyPackageExportChoice& choice) -> QString;
+
+/**
+ * @brief What one use means, as one sentence beside its option.
+ * @param protection the use
  * @return translated sentence
  */
 auto GF_UI_EXPORT
@@ -210,41 +285,17 @@ auto GF_UI_EXPORT CanFilterToPrivateKeys(const KeyPackageExportChoice& choice)
     -> bool;
 
 /**
- * @brief Whether a package name can be a file name on every platform.
- *
- * @param name what was typed
- * @return true when it is usable
- */
-auto GF_UI_EXPORT IsValidKeyPackageName(const QString& name) -> bool;
-
-/**
- * @brief A path with its extension, appended only when missing.
- *
- * @param path what the picker returned
- * @param extension kKeyPackageExtension or kKeyPackageKeyFileExtension
- * @return the path the file will be written to
- */
-auto GF_UI_EXPORT WithKeyPackageExtension(const QString& path,
-                                          const QString& extension) -> QString;
-
-/**
- * @brief Where the package will be written.
+ * @brief Where every file goes: a folder named after the package inside the
+ * chosen location, with each file under the same name.
  *
  * @param choice what has been chosen
- * @return the absolute path, or empty while the name or location is missing
+ * @param gfpipe_file_name what the carried gfpipe is called ("gfpipe.exe" on
+ * Windows)
+ * @return the paths; all empty while the name or location is missing
  */
-auto GF_UI_EXPORT KeyPackagePath(const KeyPackageExportChoice& choice)
-    -> QString;
-
-/**
- * @brief Where the key file goes unless the user puts it somewhere else:
- * beside the package, under the package's name.
- *
- * @param choice what has been chosen
- * @return the path, or empty while the name or location is missing
- */
-auto GF_UI_EXPORT
-DefaultKeyPackageKeyFilePath(const KeyPackageExportChoice& choice) -> QString;
+auto GF_UI_EXPORT KeyPackageExportLayout(const KeyPackageExportChoice& choice,
+                                         const QString& gfpipe_file_name)
+    -> KeyPackageExportFiles;
 
 /**
  * @brief What keeps a step from being left forwards, most costly first.
@@ -319,7 +370,8 @@ auto GF_UI_EXPORT KeyPackageKeyColumns() -> QStringList;
  * @brief The keys as table rows, each saying what of it goes in.
  *
  * Keys the filter drops stay listed and marked: "left out" is a fact someone
- * checking the table against their keyring needs to see.
+ * checking the table against their keyring needs to see. A version 5 key says
+ * so, since it decides whether the keys can go to gfpipe.
  *
  * @param keys the keys the wizard was handed
  * @param choice what has been chosen
@@ -330,29 +382,30 @@ auto GF_UI_EXPORT BuildKeyPackageKeyRows(const QList<KeyPackageKeyEntry>& keys,
     -> QList<KeyPackageKeyRow>;
 
 /**
- * @brief What the last step shows before the button with no undo.
+ * @brief What the last step shows before the button with no undo: what goes
+ * in, how it is protected, and the new folder with every file in it.
  *
  * Says whether a PIN is set, never anything about it.
  *
  * @param choice what has been chosen
+ * @param files where the files go, from KeyPackageExportLayout()
  * @return the rows to hand a MetaListPanel
  */
 auto GF_UI_EXPORT BuildKeyPackageReviewRows(
-    const KeyPackageExportChoice& choice) -> QList<MetaListRow>;
+    const KeyPackageExportChoice& choice, const KeyPackageExportFiles& files)
+    -> QList<MetaListRow>;
 
 /**
- * @brief The rows the "exported" dialog names the written files with.
+ * @brief The rows the "exported" dialog names the written folder and files
+ * with.
  *
- * @param package_path the package that was written
- * @param key_path the key file that was written; empty when there is none
- * @param gfpipe_path the gfpipe copied beside it; empty when none was
- * @param key_text_path the plain key saved for gfpipe; empty when none was
+ * @param files what was written; empty paths were not
+ * @param plain whether the key file is a plain key rather than a PIN-sealed
+ * one
  * @return the rows to hand a MetaListPanel
  */
 auto GF_UI_EXPORT BuildKeyPackageExportDoneRows(
-    const QString& package_path, const QString& key_path,
-    const QString& gfpipe_path = {}, const QString& key_text_path = {})
-    -> QList<MetaListRow>;
+    const KeyPackageExportFiles& files, bool plain) -> QList<MetaListRow>;
 
 /**
  * @brief How the package is sealed, as one sentence for the curious.

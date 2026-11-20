@@ -78,7 +78,10 @@ struct KeyPackageInfo {
  */
 struct KeyPackageV3Request {
   QString package_path;
-  QString key_path;  ///< the separate key file; PIN only
+  /// The key file: the PIN-sealed key, or a plain package's key as text,
+  /// readable by its owner only. Empty writes no key file; a plain key is
+  /// then only returned.
+  QString key_path;
   GpgAbstractKeyPtrList keys;
   bool secret = false;  ///< include the secret keys of keys that have one
   /// Write the secret keys without their passphrase; the package's own
@@ -86,9 +89,8 @@ struct KeyPackageV3Request {
   bool remove_passphrase = false;
   KeyPackageProtection protection = KeyPackageProtection::kPIN_FILE;
   GFBuffer pin;  ///< PIN only
-  /// A gfpipe program to set up beside the package, ready to run: it is
-  /// copied into the package's folder, and a plain key is saved there as
-  /// `<name>.gfkey`, where gfpipe looks for it. Empty for none.
+  /// A gfpipe program to copy into the package's folder, ready to run with
+  /// the package and its key file beside it. Plain only; empty for none.
   QString gfpipe_program;
 };
 
@@ -97,12 +99,14 @@ struct KeyPackageV3Request {
  */
 struct KeyPackageV3Written {
   QString error;  ///< empty on success
-  /// The key as text for the user to keep (plain only), shown once.
+  /// The key as text (plain only), for the user to copy.
   GFBuffer plain_key;
   QString package_id;
-  QString gfpipe_path;    ///< the copied gfpipe, when one was asked for
-  QString key_text_path;  ///< the saved plain key, when set up for gfpipe
+  QString gfpipe_path;  ///< the copied gfpipe, when one was asked for
 };
+
+/// The version of the keys gfpipe cannot use: LibrePGP's version 5.
+inline constexpr int kKeyPackageGfPipeUnreadableKeyVersion = 5;
 
 /**
  * @brief Singleton operator for creating and importing encrypted key packages.
@@ -218,7 +222,7 @@ class GF_CORE_EXPORT KeyPackageOperator
    *
    * Exports each key of @p request on this channel, removes the passphrases
    * when asked (prompting for each key once), seals the package and writes its
-   * files.
+   * files. A plain package, the kind gfpipe reads, refuses version 5 keys.
    *
    * @param request what to write
    * @return the outcome

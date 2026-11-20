@@ -217,6 +217,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   ASSERT_TRUE(dir.isValid());
   KeyPackageV3Request request;
   request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath("pkg.gfkey");
   request.keys = {key};
   request.secret = false;
   request.protection = KeyPackageProtection::kPLAIN;
@@ -227,6 +228,16 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   ASSERT_FALSE(written.plain_key.Empty());
   EXPECT_TRUE(written.plain_key.ConvertToQString().startsWith("gfkp3:"));
   EXPECT_FALSE(QFileInfo::exists(dir.filePath("pkg.key")));
+
+  // The key is saved beside the package as text, for its owner only.
+  auto [read_ok, saved] = ReadFileGFBuffer(request.key_path);
+  ASSERT_TRUE(read_ok);
+  EXPECT_EQ(saved.ConvertToQString(), written.plain_key.ConvertToQString());
+#ifndef Q_OS_WINDOWS
+  EXPECT_EQ(QFile::permissions(request.key_path) &
+                (QFile::ReadGroup | QFile::ReadOther),
+            QFileDevice::Permissions{});
+#endif
 
   const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
   EXPECT_EQ(info.version, 3);
@@ -306,11 +317,16 @@ auto WithoutGfPipeVariables() -> QProcessEnvironment {
   return env;
 }
 
+/// The name the wizard would have made up for the folder's files.
+const auto kGfPipePackageName = u"KeyPackage_t3stName"_s;
+
 /// Export `key` with gfpipe into `folder`, as the wizard's "Include gfpipe".
 auto ExportWithGfPipe(int channel, const GpgAbstractKeyPtr& key,
                       const QString& folder) -> KeyPackageV3Written {
   KeyPackageV3Request request;
-  request.package_path = QDir(folder).filePath(u"default.gfpack"_s);
+  request.package_path =
+      QDir(folder).filePath(kGfPipePackageName + u".gfpack"_s);
+  request.key_path = QDir(folder).filePath(kGfPipePackageName + u".gfkey"_s);
   request.keys = {key};
   request.secret = true;
   request.remove_passphrase = true;
@@ -331,9 +347,9 @@ TEST(KeyPackageGfPipeTest, TheCarriedGfPipeIsFound) {
 #endif
 }
 
-/// What "Include gfpipe" writes is ready to use: gfpipe, default.gfpack and
-/// default.gfkey in one folder, and gfpipe run from there signs with nothing
-/// set.
+/// What "Include gfpipe" writes is ready to use: gfpipe, the package and its
+/// key in one folder, and gfpipe run from there finds the one package and
+/// signs with nothing set.
 TEST_P(GpgCoreEngineTest, AnExportWithGfPipeRunsAsItIs) {
   if (GetParam().engine != OpenPGPEngine::kRPGP) {
     GTEST_SKIP() << "covered by the rPGP run";
@@ -347,12 +363,12 @@ TEST_P(GpgCoreEngineTest, AnExportWithGfPipeRunsAsItIs) {
   ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
   EXPECT_EQ(written.gfpipe_path,
             QDir(dir.path()).filePath(QFileInfo(GF_TEST_GFPIPE).fileName()));
-  EXPECT_EQ(written.key_text_path, dir.filePath(u"default.gfkey"_s));
+  const auto key_file = dir.filePath(kGfPipePackageName + u".gfkey"_s);
   EXPECT_TRUE(QFileInfo(written.gfpipe_path).isExecutable());
 #ifndef Q_OS_WINDOWS
-  EXPECT_EQ(QFile::permissions(written.key_text_path) &
-                (QFile::ReadGroup | QFile::ReadOther),
-            QFileDevice::Permissions{});
+  EXPECT_EQ(
+      QFile::permissions(key_file) & (QFile::ReadGroup | QFile::ReadOther),
+      QFileDevice::Permissions{});
 #endif
 
   const auto r = RunIn(dir.path(), WithoutGfPipeVariables(),

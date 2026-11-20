@@ -38,6 +38,7 @@ class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QRadioButton;
 class QStandardItemModel;
 class QTableView;
 
@@ -47,16 +48,15 @@ class MetaListPanel;
 class SecretEntryPanel;
 
 /**
- * @brief Export keys as a key package in three steps: what goes in, where it is
- * written, and what protects it.
+ * @brief Export keys as a key package: which keys, what they are for, a PIN
+ * when they are moved to another device, and where they are saved. Four
+ * steps with a PIN, three for git, scripts or CI.
  *
- * A key package is two files and a PIN. The package holds the keys, encrypted
- * with a random passphrase made at export; the key file holds that passphrase,
- * sealed with the PIN. Importing needs all three, and nothing can be recovered
- * without any one of them. The package's name and folder come first; the key
- * file follows them, under the same name beside the package, until the user
- * puts it somewhere else. The PIN comes last, right before the button that
- * uses it, so it never arrives as a surprise after the last button.
+ * Everything goes into one new folder with a random name: the package and
+ * its key file. Moving the keys to another device seals the key file with a
+ * PIN; using them with git and scripts saves a plain key and gfpipe, which
+ * reads it by itself. The user only picks where the folder
+ * goes.
  *
  * A GeneralWizard, matching Export Profile. The pages live for the wizard's
  * lifetime, so Back and Continue never lose what was typed or ticked, and a
@@ -64,6 +64,9 @@ class SecretEntryPanel;
  */
 class ExportKeyPackageDialog : public GeneralWizard {
   Q_OBJECT
+  /// The generated folder name. Settable so the manual's screenshots show the
+  /// same name every time.
+  Q_PROPERTY(QString packageName READ PackageName WRITE SetPackageName)
 
  public:
   /**
@@ -92,19 +95,23 @@ class ExportKeyPackageDialog : public GeneralWizard {
    */
   void done(int result) override;
 
+  /// @brief The new folder's name, and its files'.
+  [[nodiscard]] auto PackageName() const -> QString;
+
+  /// @brief Use another name for the new folder and its files.
+  void SetPackageName(const QString& name);
+
  protected:
   /// @brief Recolour the left-out keys when the palette changes.
   void changeEvent(QEvent* event) override;
 
+  /// @brief After the purpose, the PIN when it needs one, else saving.
+  [[nodiscard]] auto nextId() const -> int override;
+
  private slots:
-  void slot_choose_key_file();
-  void slot_reset_key_file();
   void slot_choose_location();
-  void slot_generate_name();
   void slot_state_changed();
   void slot_page_changed(int id);
-  void slot_gfpipe_toggled(bool on);
-  void slot_protection_changed();
 
  private:
   int current_gpg_context_channel_;
@@ -112,67 +119,62 @@ class ExportKeyPackageDialog : public GeneralWizard {
   QList<KeyPackageKeyEntry> entries_;
   int with_private_ = 0;
 
-  std::array<GeneralWizardPage*, kKeyPackageExportStepCount> pages_{};
+  std::array<GeneralWizardPage*, kKeyPackageExportPageCount> pages_{};
 
-  // Contents
+  // Keys
   QLabel* contents_summary_{};
   QCheckBox* only_private_box_{};
   QCheckBox* include_private_box_{};
-  QLabel* private_warning_label_{};
-  QCheckBox* remove_passphrase_box_{};
-  QLabel* remove_passphrase_warning_{};
+  QLabel* private_note_label_{};  ///< private keys keep their passphrase
   QLabel* limits_label_{};
   QStandardItemModel* keys_model_{};
   QTableView* keys_table_{};
 
-  // Location
-  QCheckBox* gfpipe_box_{};
-  QLabel* gfpipe_about_{};  ///< what gfpipe is, always shown
-  QLabel* gfpipe_note_{};   ///< what ticking the box writes
-  QLineEdit* name_edit_{};
+  // Purpose
+  QButtonGroup* use_group_{};
+  QRadioButton* move_radio_{};
+  QRadioButton* scripts_radio_{};
+  QLabel* scripts_unavailable_label_{};
+
+  // PIN
+  SecretEntryPanel* entry_{};
+  QCheckBox* legacy_box_{};
+
+  /// Under the scripts choice: gfpipe, and the passphrases.
+  QWidget* scripts_options_{};
+  QLabel* gfpipe_about_{};  ///< gfpipe goes with git and scripts
+  QCheckBox* remove_passphrase_box_{};
+  QLabel* remove_passphrase_warning_{};
+
+  // Save
   QLineEdit* location_edit_{};
   QPushButton* location_button_{};
-  QPushButton* generate_button_{};
-  QLabel* key_file_label_{};
-  QLineEdit* key_file_edit_{};
-  QPushButton* key_file_button_{};
-  QLabel* key_file_note_{};
-  QPushButton* key_file_reset_{};
   QLabel* problem_label_{};
+  MetaListPanel* review_{};
   QLabel* mechanism_label_{};
 
-  // Protection
-  QButtonGroup* protection_group_{};
-  QCheckBox* legacy_box_{};
-  QLabel* protection_problem_label_{};
-  SecretEntryPanel* entry_{};
-  MetaListPanel* review_{};
-
-  /// Where the user put the key file, when it is not beside the package.
-  /// Empty while it follows the package's name and folder.
-  QString key_file_path_;
+  QString name_;
   QString location_;
   bool location_writable_ = false;
-  /// The name chosen before "Include gfpipe" fixed it to "default".
-  QString name_before_gfpipe_;
   /// The gfpipe this installation carries; empty when it has none.
   QString bundled_gfpipe_;
-
-  /// Paths whose replacement the native picker already confirmed. Anything
-  /// else that exists is asked about once, right before it is written.
-  QSet<QString> confirmed_paths_;
 
   bool exporting_ = false;
   bool exported_ = false;
 
   /// @brief Step 1: the keys, a one-line count, and the two content options.
-  void build_contents_page(Preset preset);
+  void build_keys_page(Preset preset);
 
-  /// @brief Step 2: the package's name and folder, and the key file.
-  void build_location_page();
+  /// @brief Step 2: moving the keys to another device, or using them with
+  /// git, scripts or CI, with what that needs under it.
+  void build_purpose_page();
 
-  /// @brief Step 3: the PIN for the key file, and the summary.
-  void build_protection_page();
+  /// @brief Step 3, for moving the keys: the PIN, and the older format.
+  void build_pin_page();
+
+  /// @brief The last step: where the new folder goes, and everything it will
+  /// hold.
+  void build_save_page();
 
   /// @brief Refill the key table for the current choice.
   void refresh_key_table(const KeyPackageExportChoice& choice);
@@ -183,21 +185,24 @@ class ExportKeyPackageDialog : public GeneralWizard {
   /// @brief What has been chosen so far, for the pure rules.
   [[nodiscard]] auto choice() const -> KeyPackageExportChoice;
 
-  /// @brief Set the folder the package goes into.
+  /// @brief Where every file goes for the current choice.
+  [[nodiscard]] auto export_files() const -> KeyPackageExportFiles;
+
+  /// @brief Set the folder the new folder is made in.
   void set_location(const QString& location);
 
-  /// @brief Ask before replacing a file the picker never asked about.
-  /// @return false when the user declined
-  auto confirm_replacements(const QStringList& paths) -> bool;
+  /// @brief Pick a new name while a folder of that name is already there.
+  void make_name_unique();
 
-  /// @brief Write both files; the wizard closes only once they exist.
+  /// @brief Make the folder and write every file into it; the wizard closes
+  /// only once they exist.
   void start_export();
 
-  /// @brief Show how the export went, and close on success.
+  /// @brief Show how the export went, and close on success. A failure removes
+  /// the folder made for it.
   void finish_export(bool success, const QString& error,
-                     const GFBuffer& plain_key, const QString& package_path,
-                     const QString& key_path, const QString& gfpipe_path = {},
-                     const QString& key_text_path = {});
+                     const GFBuffer& plain_key,
+                     const KeyPackageExportFiles& files);
 
   /// @brief Keep the buttons from starting a second export.
   void set_busy(bool busy);

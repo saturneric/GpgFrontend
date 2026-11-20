@@ -30,6 +30,7 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/KeyPackageOperator.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/model/GpgImportInformation.h"
@@ -158,29 +159,16 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
   return {QString{}, key_data};
 }
 
-/// Put gfpipe beside a written package, ready to run: the program, and a
-/// plain package's key in `<name>.gfkey`, readable by its owner only. An
-/// error message, or empty.
+/// Copy gfpipe beside a written package, ready to run. An error message, or
+/// empty.
 auto SetUpGfPipe(const KeyPackageV3Request& request, KeyPackageV3Written& out)
     -> QString {
-  const QFileInfo package(request.package_path);
-  const QDir folder = package.absoluteDir();
-
-  if (!out.plain_key.Empty()) {
-    out.key_text_path =
-        folder.filePath(package.completeBaseName() + u".gfkey"_s);
-    if (!WriteFileGFBuffer(out.key_text_path, out.plain_key) ||
-        !QFile::setPermissions(out.key_text_path,
-                               QFile::ReadOwner | QFile::WriteOwner)) {
-      return u"Save the Key for gfpipe Failed"_s;
-    }
-  }
-
+  const QDir folder = QFileInfo(request.package_path).absoluteDir();
   const QFileInfo program(request.gfpipe_program);
   out.gfpipe_path = folder.filePath(program.fileName());
   if (QFileInfo(out.gfpipe_path).canonicalFilePath() !=
       program.canonicalFilePath()) {
-    // QFile::copy() does not replace; the replacement was confirmed.
+    // QFile::copy() does not replace.
     QFile::remove(out.gfpipe_path);
     if (!QFile::copy(program.absoluteFilePath(), out.gfpipe_path)) {
       return u"Copy gfpipe Failed"_s;
@@ -190,6 +178,21 @@ auto SetUpGfPipe(const KeyPackageV3Request& request, KeyPackageV3Written& out)
                         QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner |
                             QFile::ReadGroup | QFile::ExeGroup |
                             QFile::ReadOther | QFile::ExeOther);
+  return {};
+}
+
+/// A key a plain package cannot carry: gfpipe, which reads plain packages,
+/// cannot use version 5 keys. Its ID, or empty when there is none.
+auto KeyGfPipeCannotRead(int channel, const KeyPackageV3Request& request)
+    -> QString {
+  auto& repository = GpgKeyRepository::GetInstance(channel);
+  for (const auto& key : request.keys) {
+    if (key == nullptr) continue;
+    if (repository.GetKeyVersion(key->Fingerprint()) ==
+        kKeyPackageGfPipeUnreadableKeyVersion) {
+      return key->ID();
+    }
+  }
   return {};
 }
 
@@ -417,6 +420,14 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
     out.error = u"No Key to Export"_s;
     return out;
   }
+  if (request.protection == KeyPackageProtection::kPLAIN ||
+      !request.gfpipe_program.isEmpty()) {
+    if (const auto id = KeyGfPipeCannotRead(GetChannel(), request);
+        !id.isEmpty()) {
+      out.error = u"gfpipe Cannot Use Version 5 Keys: "_s + id;
+      return out;
+    }
+  }
 
   auto [export_error, blocks] = ExportBlocksForPackage(GetChannel(), request);
   if (!export_error.isEmpty()) {
@@ -470,6 +481,14 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   if (written.plain_key != nullptr) {
     out.plain_key = GFBuffer(written.plain_key, std::strlen(written.plain_key));
+    // The key opens the package: readable by its owner only.
+    if (!request.key_path.isEmpty() &&
+        (!WriteFileGFBuffer(request.key_path, out.plain_key) ||
+         !QFile::setPermissions(request.key_path,
+                                QFile::ReadOwner | QFile::WriteOwner))) {
+      out.error = u"Write the Key of Key Package Failed"_s;
+      return out;
+    }
   }
 
   if (!request.gfpipe_program.isEmpty()) {
