@@ -629,11 +629,61 @@ fn a_locked_component_is_marked_in_the_index() {
     );
 }
 
+#[test]
+fn a_secret_subkey_export_marks_only_its_subkey_secret() {
+    // The primary goes in as a GnuPG stub, the encryption subkey not at all.
+    let only_signing = crate::key::export_secret_subkeys(
+        &V4_SIGN.secret_armored,
+        &[V4_SIGN.sign_subkey_fpr()],
+        false,
+    )
+    .expect("subkey export");
+    let written = write(&[only_signing.to_vec()], ProtectionRequest::Plain).unwrap();
+    let pack = open_plain(&written);
+
+    let primary = pack.find(&V4_SIGN.primary_fpr).unwrap().unwrap().component;
+    assert!(primary.has_secret && primary.secret_absent && !primary.secret_here());
+    assert!(!primary.protected, "a stub has no passphrase to ask for");
+
+    let signing = pack
+        .find(V4_SIGN.sign_subkey_fpr())
+        .unwrap()
+        .unwrap()
+        .component;
+    assert!(signing.secret_here());
+
+    let encryption = pack.find(V4_SIGN.enc_subkey_fpr()).unwrap();
+    assert!(
+        encryption.is_none_or(|f| !f.component.secret_here()),
+        "a subkey left out of the export has no secret here"
+    );
+}
+
+#[test]
+fn a_full_secret_key_has_every_secret_here() {
+    let pack = open_plain(&write_plain());
+    let primaries = pack.primaries().unwrap();
+    let components = pack.components().unwrap();
+    let v4: Vec<_> = components
+        .iter()
+        .filter(|c| c.same_key(&primaries[0]))
+        .collect();
+    assert!(v4.iter().all(|c| c.secret_here()));
+    // A public key has no secret anywhere, and says nothing about one.
+    assert!(
+        components
+            .iter()
+            .filter(|c| c.same_key(&primaries[1]))
+            .all(|c| !c.has_secret && !c.secret_absent && !c.secret_here())
+    );
+}
+
 /// A primary component whose key's metadata is at `meta_at`.
 fn at_key(meta_at: u32) -> Component {
     Component {
         index: 0,
         has_secret: false,
+        secret_absent: false,
         protected: false,
         revoked: false,
         caps: 0,

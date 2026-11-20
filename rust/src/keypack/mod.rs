@@ -163,6 +163,10 @@ const FLAG_SECRET: u8 = 2;
 const FLAG_PROTECTED: u8 = 4;
 /// The component is revoked.
 const FLAG_REVOKED: u8 = 8;
+/// The key's block carries no secret for this component: a GnuPG stub, or a
+/// subkey left out of a secret subkey export. Unset in packages written before
+/// it, which then read as before.
+const FLAG_SECRET_ABSENT: u8 = 16;
 
 pub const CAP_SIGN: u8 = 1;
 pub const CAP_ENCRYPT: u8 = 2;
@@ -441,6 +445,9 @@ pub struct Component {
     pub index: u16,
     /// The key carries its secret key.
     pub has_secret: bool,
+    /// The key's secret key lacks this component's secret (see
+    /// [`Component::secret_here`]).
+    pub secret_absent: bool,
     /// This component's secret has a passphrase of its own.
     pub protected: bool,
     pub revoked: bool,
@@ -459,6 +466,7 @@ impl Component {
         Component {
             index: u16::from_be_bytes([node[NODE_COMPONENT_AT], node[NODE_COMPONENT_AT + 1]]),
             has_secret: node[2] & FLAG_SECRET != 0,
+            secret_absent: node[2] & FLAG_SECRET_ABSENT != 0,
             protected: node[2] & FLAG_PROTECTED != 0,
             revoked: node[2] & FLAG_REVOKED != 0,
             caps: node[3],
@@ -480,6 +488,7 @@ impl Component {
             (self.has_secret, FLAG_SECRET),
             (self.protected, FLAG_PROTECTED),
             (self.revoked, FLAG_REVOKED),
+            (self.secret_absent, FLAG_SECRET_ABSENT),
         ]
         .iter()
         .filter(|(on, _)| *on)
@@ -516,6 +525,11 @@ impl Component {
 
     pub fn can(&self, cap: u8) -> bool {
         self.caps & cap != 0
+    }
+
+    /// Whether this component's own secret is in the package.
+    pub fn secret_here(&self) -> bool {
+        self.has_secret && !self.secret_absent
     }
 
     /// Whether the component has expired at `now` (Unix seconds).
@@ -940,14 +954,20 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
                 GfrStatus::ErrorInvalidData
             })?;
             let unprotected = has_unprotected_secret(&secret);
-            let protected: Vec<(Vec<u8>, bool)> = std::iter::once((
+            // Only a component whose secret is really here is listed; a stub
+            // is as absent as a subkey the block does not carry.
+            let secret_of = |fpr: Vec<u8>, params: &pgp::types::SecretParams| {
+                (!crate::key::is_gnu_stub(params)).then(|| (fpr, params.is_encrypted()))
+            };
+            let protected: Vec<(Vec<u8>, bool)> = secret_of(
                 secret.primary_key.fingerprint().as_bytes().to_vec(),
-                secret.primary_key.secret_params().is_encrypted(),
-            ))
-            .chain(secret.secret_subkeys.iter().map(|s| {
-                (
+                secret.primary_key.secret_params(),
+            )
+            .into_iter()
+            .chain(secret.secret_subkeys.iter().filter_map(|s| {
+                secret_of(
                     s.key.fingerprint().as_bytes().to_vec(),
-                    s.key.secret_params().is_encrypted(),
+                    s.key.secret_params(),
                 )
             }))
             .collect();
@@ -976,6 +996,7 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
 
     let has_secret = secret.is_some();
     let is_protected = |fpr: &[u8]| protected.iter().any(|(f, p)| f == fpr && *p);
+    let is_absent = |fpr: &[u8]| has_secret && !protected.iter().any(|(f, _)| f == fpr);
     let meta = crate::key::build_public_metadata(&public);
     let caps = |sign: bool, encrypt: bool, certify: bool, auth: bool| {
         [
@@ -992,6 +1013,7 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
     let mut components = vec![Component {
         index: 0,
         has_secret,
+        secret_absent: is_absent(&primary_fpr),
         protected: is_protected(&primary_fpr),
         revoked: meta.is_revoked,
         caps: caps(
@@ -1016,6 +1038,7 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
         components.push(Component {
             index: u16::try_from(i + 1).map_err(|_| GfrStatus::ErrorInvalidInput)?,
             has_secret,
+            secret_absent: is_absent(&fpr),
             protected: is_protected(&fpr),
             revoked: info.is_none_or(|m| m.is_revoked),
             caps: info.map_or(0, |m| {
