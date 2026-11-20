@@ -349,6 +349,16 @@ class GF_CORE_EXPORT GFKeyDatabase {
   auto migrate_v3_to_v4() -> bool;
 
   /**
+   * @brief Migrate the schema from version 4 to version 5.
+   *
+   * Adds key_metadata.primary_has_secret, false for a key whose primary is a
+   * GnuPG stub. Existing rows default to held.
+   *
+   * @return true on success, false if the column cannot be added
+   */
+  auto migrate_v4_to_v5() -> bool;
+
+  /**
    * @brief Restrict the database directory and files to the current user via OS
    * permissions.
    *

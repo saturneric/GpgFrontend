@@ -239,11 +239,86 @@ TEST(RpgpKeyDatabaseTest, AVersion3DatabaseIsMigrated) {
 
   scratch.db.emplace();
   ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
-  EXPECT_EQ(scratch.db->GetSchemaVersion(), 4);
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 5);
   EXPECT_EQ(scratch.db->ResolvePrimaryFpr(kSharedSubkey), kSquatter);
 
   auto real = WithSubkey(FakeKey(kRealKey, "real"), kSharedSubkey);
   EXPECT_TRUE(scratch.db->SaveKey(real.metadata, real.blocks));
+}
+
+// A key whose primary secret is a stub keeps its secret subkeys, and its
+// primary, listed first, says it holds no secret.
+TEST(RpgpKeyDatabaseTest, APrimaryStubIsStoredAsNoPrimarySecret) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+
+  auto stubbed = WithSubkey(FakeKey(kRealKey, "stubbed"), kSharedSubkey);
+  stubbed.metadata.has_secret = true;
+  stubbed.metadata.primary_has_secret = false;
+  stubbed.metadata.subkeys.last().has_secret = true;
+  stubbed.blocks.secret_key = GFBuffer(QString("secret"));
+  auto whole = FakeKey(kSquatter, "whole");
+  whole.metadata.has_secret = true;
+  whole.blocks.secret_key = GFBuffer(QString("secret"));
+  ASSERT_TRUE(scratch.db->SaveKey(stubbed.metadata, stubbed.blocks));
+  ASSERT_TRUE(scratch.db->SaveKey(whole.metadata, whole.blocks));
+
+  for (const auto& meta :
+       {scratch.db->GetKeyMetadata(kRealKey).value_or(GFKeyMetadata{}), [&] {
+          for (const auto& m : scratch.db->GetMetadataList()) {
+            if (m.fpr == kRealKey) return m;
+          }
+          return GFKeyMetadata{};
+        }()}) {
+    ASSERT_EQ(meta.fpr, kRealKey);
+    EXPECT_TRUE(meta.has_secret);
+    EXPECT_FALSE(meta.primary_has_secret);
+    ASSERT_EQ(meta.subkeys.size(), 2);
+    EXPECT_FALSE(meta.subkeys.front().has_secret) << "the primary";
+    EXPECT_TRUE(meta.subkeys.back().has_secret) << "the subkey";
+  }
+
+  const auto whole_meta = scratch.db->GetKeyMetadata(kSquatter);
+  ASSERT_TRUE(whole_meta.has_value());
+  EXPECT_TRUE(whole_meta->primary_has_secret);
+  EXPECT_TRUE(whole_meta->subkeys.front().has_secret);
+}
+
+// A version 4 database gains primary_has_secret, and every key it held keeps
+// its primary secret.
+TEST(RpgpKeyDatabaseTest, AVersion4DatabaseIsMigrated) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+  auto whole = FakeKey(kRealKey, "whole");
+  whole.metadata.has_secret = true;
+  whole.blocks.secret_key = GFBuffer(QString("secret"));
+  ASSERT_TRUE(scratch.db->SaveKey(whole.metadata, whole.blocks));
+  scratch.db.reset();
+
+  const auto file = scratch.home.canonicalPath() + "/gf_keydb.sqlite";
+  {
+    auto sql = QSqlDatabase::addDatabase("QSQLITE", "v4-downgrade");
+    sql.setDatabaseName(file);
+    ASSERT_TRUE(sql.open());
+    QSqlQuery query(sql);
+    for (const auto* step : {
+             "ALTER TABLE key_metadata DROP COLUMN primary_has_secret",
+             "PRAGMA user_version = 4",
+         }) {
+      ASSERT_TRUE(query.exec(step)) << query.lastError().text().toStdString();
+    }
+    query.finish();
+    sql.close();
+  }
+  QSqlDatabase::removeDatabase("v4-downgrade");
+
+  scratch.db.emplace();
+  ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 5);
+  const auto meta = scratch.db->GetKeyMetadata(kRealKey);
+  ASSERT_TRUE(meta.has_value());
+  EXPECT_TRUE(meta->primary_has_secret);
+  EXPECT_TRUE(meta->subkeys.front().has_secret);
 }
 
 namespace {

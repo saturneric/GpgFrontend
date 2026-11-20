@@ -35,14 +35,16 @@
 
 namespace GpgFrontend {
 
-static constexpr int kCurrentSchemaVersion = 4;
+static constexpr int kCurrentSchemaVersion = 5;
 
 /// The oldest schema whose code still reads and writes a database of
 /// kCurrentSchemaVersion correctly. Kept in the database under
 /// kMinReaderSchemaName, so an older release that finds a newer database can
 /// tell whether it may open it. Whoever bumps the schema sets this: leave it
 /// for a change older code tolerates (v4 only widened subkey_metadata's
-/// primary key), raise it to the new version for one it does not.
+/// primary key, v5 only added key_metadata.primary_has_secret, which older
+/// code leaves at its default), raise it to the new version for one it does
+/// not.
 static constexpr int kMinReaderSchemaVersion = 3;
 static constexpr auto kMinReaderSchemaName = "min_reader_schema";
 
@@ -65,7 +67,7 @@ auto PrimaryKeyAsSubKey(const GFKeyMetadata& meta) -> GFSubKeyMetadata {
   sub.algo = meta.algo;
   sub.created_at = meta.created_at;
   sub.expires_at = meta.expires_at;
-  sub.has_secret = meta.has_secret;
+  sub.has_secret = meta.has_secret && meta.primary_has_secret;
   sub.can_sign = meta.can_sign;
   sub.can_encrypt = meta.can_encrypt;
   sub.can_auth = meta.can_auth;
@@ -154,7 +156,8 @@ auto GFKeyDatabase::GetMetadataList() -> QList<GFKeyMetadata> {
 
   if (query.exec(R"(
         SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, is_disabled, key_length,
-               can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at
+               can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at,
+               primary_has_secret
         FROM key_metadata
       )")) {
     while (query.next()) {
@@ -176,6 +179,7 @@ auto GFKeyDatabase::GetMetadataList() -> QList<GFKeyMetadata> {
               .toSecsSinceEpoch();
       meta.key_ver = query.value(13).toInt();
       meta.expires_at = query.value(14).toLongLong();
+      meta.primary_has_secret = query.value(15).toBool();
 
       // Load user IDs for this primary key
       meta.user_ids = load_user_ids_for_parent(meta.fpr);
@@ -343,8 +347,8 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   // 1. Save Primary Key Metadata
   query.prepare(R"(
     INSERT OR REPLACE INTO key_metadata
-    (fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, is_revoked, is_disabled, key_length, can_sign, can_encrypt, can_auth, can_certify, update_time)
-    VALUES (:fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :is_revoked, :is_disabled, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :update_time)
+    (fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, primary_has_secret, is_revoked, is_disabled, key_length, can_sign, can_encrypt, can_auth, can_certify, update_time)
+    VALUES (:fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :primary_has_secret, :is_revoked, :is_disabled, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :update_time)
   )");
   query.bindValue(":fpr", meta.fpr.toUpper());
   query.bindValue(":key_id", meta.key_id.toUpper());
@@ -353,6 +357,7 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   query.bindValue(":created_at", meta.created_at);
   query.bindValue(":expires_at", meta.expires_at);
   query.bindValue(":has_secret", meta.has_secret ? 1 : 0);
+  query.bindValue(":primary_has_secret", meta.primary_has_secret ? 1 : 0);
   query.bindValue(":is_revoked", meta.is_revoked ? 1 : 0);
   query.bindValue(":is_disabled", meta.is_disabled ? 1 : 0);
   query.bindValue(":key_length", meta.key_length);
@@ -474,7 +479,8 @@ auto GFKeyDatabase::GetKeyMetadata(const QString& identifier)
   QSqlQuery query(db_);
   query.prepare(R"(
     SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, key_length,
-           can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at
+           can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at,
+           primary_has_secret
     FROM key_metadata WHERE fpr = :fpr
   )");
   // Bind the resolved fingerprint, not the original identifier!
@@ -498,6 +504,7 @@ auto GFKeyDatabase::GetKeyMetadata(const QString& identifier)
             .toSecsSinceEpoch();
     meta.key_ver = query.value(12).toInt();
     meta.expires_at = query.value(13).toLongLong();
+    meta.primary_has_secret = query.value(14).toBool();
 
     // Load user IDs
     meta.user_ids = load_user_ids_for_parent(meta.fpr);
@@ -529,6 +536,7 @@ auto GFKeyDatabase::create_schema_latest() -> bool {
       created_at INTEGER,
       expires_at INTEGER DEFAULT 0,
       has_secret INTEGER DEFAULT 0,
+      primary_has_secret INTEGER DEFAULT 1,
       is_revoked INTEGER DEFAULT 0,
       is_disabled INTEGER DEFAULT 0,
       can_sign INTEGER DEFAULT 0,
@@ -876,6 +884,15 @@ auto GFKeyDatabase::ensure_schema() -> bool {
         }
         version = 4;
         break;
+      case 4:
+        if (!migrate_v4_to_v5()) {
+          return false;
+        }
+        if (!set_schema_version(5)) {
+          return false;
+        }
+        version = 5;
+        break;
       default:
         LOG_E() << "unsupported schema version:" << version;
         return false;
@@ -1104,6 +1121,22 @@ auto GFKeyDatabase::migrate_v3_to_v4() -> bool {
                   "ON subkey_metadata(key_id)")) {
     LOG_E() << "failed to index subkey_metadata:" << query.lastError().text();
     return false;
+  }
+  return true;
+}
+
+auto GFKeyDatabase::migrate_v4_to_v5() -> bool {
+  QSqlQuery query(db_);
+
+  // Whether the primary's own secret is held. Every stored key keeps the old
+  // reading (held) until it is next saved.
+  if (!column_exists("key_metadata", "primary_has_secret")) {
+    if (!query.exec("ALTER TABLE key_metadata "
+                    "ADD COLUMN primary_has_secret INTEGER DEFAULT 1")) {
+      LOG_E() << "failed to add key_metadata.primary_has_secret:"
+              << query.lastError().text();
+      return false;
+    }
   }
   return true;
 }
