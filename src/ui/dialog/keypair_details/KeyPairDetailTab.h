@@ -52,10 +52,11 @@ class KeyPairDetailTab : public QWidget {
   void slot_refresh_key();
 
   /**
-   * @brief
-   *
+   * @brief Show @p info under the fingerprint, in @p tone with @p icon; an
+   * empty @p info hides the line.
    */
-  void slot_refresh_notice(const QString& icon, const QString& info);
+  void slot_refresh_notice(const QString& icon, const QString& info,
+                           const QColor& tone);
 
  private:
   int current_gpg_context_channel_;
@@ -86,8 +87,9 @@ class KeyPairDetailTab : public QWidget {
   QLabel* key_version_var_label_;  ///< Label containing the OpenPGP key format
                                    ///< version (e.g. v4, v6)
 
-  QLabel* icon_label_;  ///<
-  QLabel* exp_label_;   ///<
+  QWidget* notice_frame_;  ///< the notice line under the fingerprint
+  QLabel* icon_label_;     ///<
+  QLabel* exp_label_;      ///<
 
   bool expire_supported_ = true;
   bool owner_trust_supported_ = true;
