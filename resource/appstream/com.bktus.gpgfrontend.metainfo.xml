@@ -51,27 +51,27 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://image.cdn.bktus.com/i/2026/08/20/c4ec5c3e9cc345b497d2f19abb3685696cadaba3.png</image>
+      <image>https://img.bktus.com/EhRmavW2.png</image>
       <caption>Main Window</caption>
     </screenshot>
     <screenshot>
-      <image>https://image.cdn.bktus.com/i/2026/08/20/320dabed48d2fd7444777dd8647f2597decde069.png</image>
+      <image>https://img.bktus.com/hRyRFSQR.png</image>
       <caption>Main Window (Dark Mode)</caption>
     </screenshot>
     <screenshot>
-      <image>https://image.cdn.bktus.com/i/2026/08/20/7fe39830af008b15a4d5e1821de67d2893516368.png</image>
+      <image>https://img.bktus.com/T9JelThK.png</image>
       <caption>Verify Signature</caption>
     </screenshot>
     <screenshot>
-      <image>https://image.cdn.bktus.com/i/2026/08/20/96c4e57b2f251d68904c3189116f6a1c57a78c3a.png</image>
+      <image>https://img.bktus.com/mbx8mrDe.png</image>
       <caption>Key Management</caption>
     </screenshot>
     <screenshot>
-      <image>https://image.cdn.bktus.com/i/2026/08/20/b444314b1d2a8fc2d8c91985aed8259559ec1ac7.png</image>
+      <image>https://img.bktus.com/dS5kFC3J.png</image>
       <caption>Key Generation</caption>
     </screenshot>
     <screenshot>
-      <image>https://image.cdn.bktus.com/i/2026/08/20/9b471ac9a7d818f294d9ab8892ad90ed52aa9c28.png</image>
+      <image>https://img.bktus.com/WrKZtd0z.png</image>
       <caption>Key Details</caption>
     </screenshot>
   </screenshots>
