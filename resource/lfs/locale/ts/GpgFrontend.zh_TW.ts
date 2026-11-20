@@ -659,12 +659,12 @@
 <context>
     <name>FactsPage</name>
     <message>
-        <location filename="../../../../src/mob/qml/FactsPage.qml" line="45"/>
+        <location filename="../../../../src/mob/qml/FactsPage.qml" line="47"/>
         <source>Copy</source>
         <translation>複製</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/FactsPage.qml" line="49"/>
+        <location filename="../../../../src/mob/qml/FactsPage.qml" line="51"/>
         <source>Copied.</source>
         <translation>已複製。</translation>
     </message>
@@ -3588,127 +3588,127 @@
         <translation>永不檢查更新</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="537"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="539"/>
         <source>Use a proxy</source>
         <translation>使用代理伺服器</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="543"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="545"/>
         <source>Proxy type</source>
         <translation>代理伺服器類型</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="549"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="551"/>
         <source>Proxy host</source>
         <translation>代理伺服器主機</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="555"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="557"/>
         <source>Proxy port</source>
         <translation>代理伺服器連接埠</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="561"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="563"/>
         <source>Proxy user name</source>
         <translation>代理伺服器使用者名稱</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="568"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="570"/>
         <source>Proxy password</source>
         <translation>代理伺服器密碼</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="577"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="579"/>
         <source>Workspace folder</source>
         <translation>工作區資料夾</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="716"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="718"/>
         <source>OpenPGP engine and GnuPG</source>
         <translation>OpenPGP 引擎與 GnuPG</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="719"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="721"/>
         <source>rPGP passphrase handling</source>
         <translation>rPGP 通關片語處理</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="722"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="724"/>
         <source>Everyday behaviour</source>
         <translation>日常行為</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="725"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="727"/>
         <source>Language and appearance</source>
         <translation>語言與外觀</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="728"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="730"/>
         <source>Diagnostics</source>
         <translation>診斷</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="731"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="733"/>
         <source>Key protection</source>
         <translation>金鑰保護</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="734"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="736"/>
         <source>Network and proxy</source>
         <translation>網路與代理伺服器</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="737"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="739"/>
         <source>Workspace</source>
         <translation>工作區</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="740"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="742"/>
         <source>Remembered layout</source>
         <translation>記住的版面配置</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="751"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="753"/>
         <source>Which engine runs, which GnuPG it uses, and how GnuPG behaves.</source>
         <translation>使用哪個引擎、使用哪個 GnuPG，以及 GnuPG 的行為方式。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="755"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="757"/>
         <source>How long passphrases are kept and how keys are derived.</source>
         <translation>通關片語保留多久，以及金鑰如何衍生。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="759"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="761"/>
         <source>Confirmations, recipients, the editor and the file panel.</source>
         <translation>確認提示、收件者、編輯器與檔案面板。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="763"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="765"/>
         <source>Language, theme and the first-run wizard.</source>
         <translation>語言、主題與首次執行精靈。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="767"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="769"/>
         <source>How much is written to the log.</source>
         <translation>寫入記錄的詳細程度。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="770"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="772"/>
         <source>How this profile&apos;s own key is protected.</source>
         <translation>此設定檔自身金鑰的保護方式。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="774"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="776"/>
         <source>Update checks and the proxy.</source>
         <translation>更新檢查與代理伺服器。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="777"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="779"/>
         <source>Where files are kept.</source>
         <translation>檔案的存放位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="780"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="782"/>
         <source>Remembered tab orders and column choices.</source>
         <translation>記住的分頁順序與欄位選擇。</translation>
     </message>
@@ -4277,29 +4277,29 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
 <context>
     <name>GpgFrontend::UI::AboutDialog</name>
     <message>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="165"/>
         <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="175"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="185"/>
         <source>About</source>
         <translation>關於</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="186"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="176"/>
         <source>Build Information</source>
         <translation>建置資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="188"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="178"/>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="773"/>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="191"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="181"/>
         <source>Rust Engine</source>
         <translation>Rust 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="187"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="177"/>
         <source>Translators</source>
         <translation>翻譯人員</translation>
     </message>
@@ -4307,97 +4307,97 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
 <context>
     <name>GpgFrontend::UI::AboutStatusInfo</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="41"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="50"/>
         <source>Memory</source>
         <translation>記憶體</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="43"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="52"/>
         <source>Not written to this disk in the normal course of things.</source>
         <translation>在正常情況下不會寫入此磁碟。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="50"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="59"/>
         <source>An encrypted folder</source>
         <translation>已加密的資料夾</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="52"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="61"/>
         <source>Only this session can read it.</source>
         <translation>只有此工作階段可以讀取。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="57"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="66"/>
         <source>An ordinary folder on this disk</source>
         <translation>此磁碟上的一般資料夾</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="59"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="68"/>
         <source>Nothing here could hold it in memory or encrypt it.</source>
         <translation>這裡沒有任何東西可以將其保存在記憶體中或進行加密。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="69"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="78"/>
         <source>Profile:</source>
         <translation>設定檔：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="71"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="80"/>
         <source>Profile Type:</source>
         <translation>設定檔類型：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="81"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="90"/>
         <source>The profile this computer starts on, in your user data folder.</source>
         <translation>此電腦啟動時使用的設定檔，位於您的使用者資料夾中。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="92"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="101"/>
         <source>Kept beside the application, so it travels with it.</source>
         <translation>存放在應用程式旁，因此會隨之移動。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="105"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="114"/>
         <source>Opened from a profile file</source>
         <translation>從設定檔檔案開啟</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="109"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="118"/>
         <source>Temporary. It disappears when this window closes, and closing asks whether to save your changes back into the file.</source>
         <translation>暫時性。當此視窗關閉時即消失，關閉時會詢問是否將變更儲存回檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="120"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="129"/>
         <source>Temporary</source>
         <translation>暫時性</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="122"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="131"/>
         <source>Not kept on this computer. Everything in it is destroyed when this window closes.</source>
         <translation>不保留在此電腦上。此視窗關閉時，其中的所有內容都會被銷毀。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="131"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="140"/>
         <source>Kept on this computer</source>
         <translation>保留在此電腦上</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="141"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="150"/>
         <source>System keychain</source>
         <translation>系統鑰匙圈</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="145"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="154"/>
         <source>PIN at startup</source>
         <translation>啟動時輸入 PIN</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="149"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="158"/>
         <source>No extra protection</source>
         <translation>無額外保護</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="159"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="168"/>
         <source>This profile can leave this computer, so the system keychain is not offered: a key sealed with one computer&apos;s keychain cannot be opened on another.</source>
         <translation>此設定檔可離開此電腦，因此不提供系統鑰匙圈：以某台電腦的鑰匙圈密封的金鑰無法在另一台電腦上開啟。</translation>
     </message>
@@ -4984,12 +4984,12 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <translation>建置於:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="338"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="328"/>
         <source>Copy Build Information</source>
         <translation>複製建置資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="345"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="335"/>
         <source>Build Information</source>
         <translation>建置資訊</translation>
     </message>
@@ -5085,7 +5085,7 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <translation>如果您想回報錯誤或追蹤技術問題，請使用 GitHub Issues。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="485"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="486"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>不再顯示此設定精靈</translation>
     </message>
@@ -5226,89 +5226,89 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
 <context>
     <name>GpgFrontend::UI::ExportKey</name>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="98"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="101"/>
         <source>Unknown Error</source>
         <translation>未知錯誤</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="99"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="102"/>
         <source>Caught unknown error while exporting the key.</source>
         <translation>匯出金鑰時發生未知錯誤。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="116"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="119"/>
         <source>Export Key To File</source>
         <translation>匯出金鑰至檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="117"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="120"/>
         <source>Key Files</source>
         <translation>金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="123"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="126"/>
         <source>Export Error</source>
         <translation>匯出錯誤</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="124"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="127"/>
         <source>Couldn&apos;t open %1 for writing</source>
         <translation>無法開啟 %1 進行寫入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="129"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="132"/>
         <source>Export Successful</source>
         <translation>匯出成功</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="130"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="133"/>
         <source>The key has been successfully exported to %1.</source>
         <translation>金鑰已成功匯出至 %1。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="144"/>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="166"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="147"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="169"/>
         <source>WARNING: You are about to export your</source>
         <translation>警告：您即將匯出您的</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="145"/>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="167"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="148"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="170"/>
         <source>PRIVATE KEY</source>
         <translation>私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="146"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="149"/>
         <source>This is NOT your Public Key, so &lt;b&gt;DO NOT&lt;/b&gt; share it with anyone.</source>
         <translation>這不是您的公鑰，所以&lt;b&gt;請勿&lt;/b&gt;與任何人分享。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="149"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="152"/>
         <source>You are exporting a &lt;b&gt;minimum size&lt;/b&gt; private key, which removes all signatures except for the latest self-signatures.</source>
         <translation>您正在匯出一個&lt;b&gt;最小尺寸&lt;/b&gt;的私鑰，這會移除除了最新自我簽章以外的所有簽章。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="151"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="154"/>
         <source>Do you &lt;b&gt;REALLY&lt;/b&gt; want to proceed?</source>
         <translation>您&lt;b&gt;真的&lt;/b&gt;要繼續嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="154"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="157"/>
         <source>Exporting Short Private Key</source>
         <translation>匯出最小私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="168"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="171"/>
         <source>This operation will export your &lt;b&gt;private key&lt;/b&gt;, including both the main key and all subkeys, into an external file. This key is extremely sensitive, and anyone with access to it can impersonate you. DO NOT share this file with anyone!</source>
         <translation>此操作會將您的&lt;b&gt;私鑰&lt;/b&gt;（包含主金鑰與所有子金鑰）匯出至外部檔案。此金鑰極度敏感，任何人取得後即可冒充您的身分。請勿將此檔案分享給任何人！</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="174"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="177"/>
         <source>Are you &lt;b&gt;ABSOLUTELY SURE&lt;/b&gt; you want to proceed?</source>
         <translation>您&lt;b&gt;百分之百確定&lt;/b&gt;要繼續嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="177"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="180"/>
         <source>Exporting Private Key</source>
         <translation>匯出私鑰</translation>
     </message>
@@ -5316,194 +5316,316 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="78"/>
         <source>Export key package</source>
-        <translation>匯出金鑰套件</translation>
+        <translation type="vanished">匯出金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="133"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="95"/>
+        <source>Export</source>
+        <translation>匯出</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="183"/>
         <source>Check which keys go into the package, and whether their private keys go with them.</source>
         <translation>檢查哪些金鑰會放入套件，以及是否一併包含其私鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="149"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="199"/>
         <source>Only export keys with a private key</source>
         <translation>僅匯出含有私鑰的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="155"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="205"/>
         <source>Include private keys</source>
         <translation>包含私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="165"/>
-        <source>Private keys let anyone who has this package, its key file and the PIN decrypt your messages and sign as you.</source>
-        <translation>私鑰會讓任何持有此套件、其金鑰檔案與 PIN 的人得以解密您的訊息，並以您的名義簽署。</translation>
+        <source>Private keys let anyone who has this package and what opens it decrypt your messages and sign as you.</source>
+        <translation type="vanished">私鑰會讓任何持有此套件及開啟它所需內容的人得以解密您的訊息，並以您的名義簽署。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="194"/>
+        <source>How will you use these keys?</source>
+        <translation type="vanished">您將如何使用這些金鑰？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="301"/>
+        <source>Move them to another device</source>
+        <translation>將它們移到其他裝置</translation>
+    </message>
+    <message>
+        <source>Use the older format, for GpgFrontend before version 2.2</source>
+        <translation type="vanished">使用較舊的格式，供 2.2 版之前的 GpgFrontend 使用</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="386"/>
+        <source>Use the older format, for older GpgFrontend versions</source>
+        <translation>使用較舊的格式，供較舊的 GpgFrontend 版本使用</translation>
+    </message>
+    <message>
+        <source>Use them with git and scripts</source>
+        <translation type="vanished">將它們用於 git 與指令碼</translation>
+    </message>
+    <message>
+        <source>Include gfpipe, a small command line tool that works like gpg</source>
+        <translation type="vanished">包含 gfpipe，一個運作方式類似 gpg 的小型命令列工具</translation>
+    </message>
+    <message>
+        <source>git and scripts can then sign and encrypt with these keys by running gfpipe from the folder.</source>
+        <translation type="vanished">之後 git 與指令碼即可從該資料夾執行 gfpipe，使用這些金鑰進行簽署與加密。</translation>
+    </message>
+    <message>
+        <source>This installation does not include gfpipe.</source>
+        <translation type="vanished">此安裝版本並未包含 gfpipe。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="336"/>
+        <source>Remove the passphrase from the private keys</source>
+        <translation>移除私鑰的通關片語</translation>
+    </message>
+    <message>
+        <source>Needed for signing without being asked for a passphrase. The key file is then all that guards the keys. The keys in GpgFrontend keep their passphrase.</source>
+        <translation type="vanished">用於不需輸入通關片語即可簽署的情況。此時金鑰檔案便是保護金鑰的唯一防線。GpgFrontend 中的金鑰仍會保留其通關片語。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="215"/>
+        <source>Private keys keep their passphrase. Without it, nobody can use them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="277"/>
+        <source>What do you want to do with these keys?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="308"/>
+        <source>Use them with git, scripts or CI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="323"/>
+        <source>This installation does not include gfpipe, the command line tool that reads the folder. Get it from a full GpgFrontend installation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="326"/>
+        <source>gfpipe is saved in the folder too: a small command line tool that works like gpg. git and scripts run it from there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
+        <source>Anyone who can read the folder can then decrypt your messages and sign as you. Needed for signing without being asked for a passphrase. The keys in GpgFrontend keep their passphrase.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="363"/>
+        <source>Choose a PIN for the key file. You need it to import the keys, and it cannot be recovered.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="400"/>
+        <source>Choose where to save. A new folder is made there for these files.</source>
+        <translation>選擇儲存位置。系統會在其中為這些檔案建立新資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="408"/>
+        <source>Save in</source>
+        <translation>儲存於</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="417"/>
+        <source>Choose where to save the folder</source>
+        <translation>選擇資料夾的儲存位置</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="570"/>
+        <source>Choose Where to Save</source>
+        <translation>選擇儲存位置</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="648"/>
+        <source>The folder %1 could not be made.</source>
+        <translation>無法建立資料夾 %1。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="747"/>
+        <source>Check that the folder you chose still exists and can be written to, then try again. Your choices are kept.</source>
+        <translation>請確認您選擇的資料夾仍然存在且可寫入，然後再試一次。您的選擇已保留。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="766"/>
+        <source>gfpipe is ready to use in the new folder.</source>
+        <translation>gfpipe 已可在新資料夾中使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="767"/>
+        <source>Everything is saved in a new folder.</source>
+        <translation>所有內容已儲存至新資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="772"/>
+        <source>Run gfpipe from this folder as you would run gpg. To sign with git: %1. Anyone who can read this folder can use your keys.</source>
+        <translation>在此資料夾中執行 gfpipe，就像執行 gpg 一樣。若要使用 git 簽署：%1。任何能讀取此資料夾的人都能使用您的金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="777"/>
+        <source>Anyone who can read this folder can use your keys. For a CI secret or the GFPIPE_KEY variable, copy the key.</source>
+        <translation>任何能讀取此資料夾的人都能使用您的金鑰。若要作為 CI 密鑰或 GFPIPE_KEY 變數使用，請複製金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="779"/>
+        <source>Move the folder to the other device, or send the package and its key file separately. Tell the PIN another way. Delete the folder once the keys are imported.</source>
+        <translation>將資料夾移至其他裝置，或分開傳送套件與其金鑰檔案。以其他方式告知 PIN。金鑰匯入後請刪除資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="784"/>
+        <source>Show Folder</source>
+        <translation>顯示資料夾</translation>
+    </message>
+    <message>
+        <source>Private keys let anyone who has this package, its key file and the PIN decrypt your messages and sign as you.</source>
+        <translation type="vanished">私鑰會讓任何持有此套件、其金鑰檔案與 PIN 的人得以解密您的訊息，並以您的名義簽署。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="246"/>
         <source>Keys to export</source>
         <translation>要匯出的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="227"/>
         <source>Name the package and choose where to save it. Its key file is saved beside it unless you choose another place, such as a separate drive.</source>
-        <translation>為套件命名並選擇儲存位置。除非您選擇其他位置（例如另一個磁碟機），否則其金鑰檔案會與套件儲存在同一位置。</translation>
+        <translation type="vanished">為套件命名並選擇儲存位置。除非您選擇其他位置（例如另一個磁碟機），否則其金鑰檔案會與套件儲存在同一位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="237"/>
         <source>Package name</source>
-        <translation>套件名稱</translation>
+        <translation type="vanished">套件名稱</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="247"/>
         <source>Generate name</source>
-        <translation>產生名稱</translation>
+        <translation type="vanished">產生名稱</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="249"/>
         <source>Generate a package name</source>
-        <translation>產生套件名稱</translation>
+        <translation type="vanished">產生套件名稱</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="265"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="411"/>
         <source>No location chosen yet</source>
         <translation>尚未選擇位置</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="267"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="415"/>
         <source>Browse...</source>
         <translation>瀏覽...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="274"/>
         <source>Save to</source>
-        <translation>儲存至</translation>
+        <translation type="vanished">儲存至</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="274"/>
         <source>Choose where to save the key package</source>
-        <translation>選擇金鑰套件的儲存位置</translation>
+        <translation type="vanished">選擇金鑰套件的儲存位置</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="276"/>
         <source>Key file</source>
-        <translation>金鑰檔案</translation>
+        <translation type="vanished">金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="276"/>
         <source>Choose where to save the key file</source>
-        <translation>選擇金鑰檔案的儲存位置</translation>
+        <translation type="vanished">選擇金鑰檔案的儲存位置</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="283"/>
         <source>Keep next to the package</source>
-        <translation>與套件放在一起</translation>
+        <translation type="vanished">與套件放在一起</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
         <source>Choose a PIN to protect the key file. Importing needs the package, the key file and this PIN, and the PIN cannot be recovered.</source>
-        <translation>選擇 PIN 以保護金鑰檔案。匯入時需要金鑰套件、金鑰檔案和此 PIN，且 PIN 無法復原。</translation>
+        <translation type="vanished">選擇 PIN 以保護金鑰檔案。匯入時需要金鑰套件、金鑰檔案和此 PIN，且 PIN 無法復原。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="381"/>
         <source>PIN to protect the key file</source>
         <translation>保護金鑰檔案的 PIN</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="471"/>
         <source>Save Key File</source>
-        <translation>儲存金鑰檔案</translation>
+        <translation type="vanished">儲存金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="472"/>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="514"/>
         <source>All Files</source>
-        <translation>所有檔案</translation>
+        <translation type="vanished">所有檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="511"/>
         <source>Export Key Package</source>
-        <translation>匯出金鑰套件</translation>
+        <translation type="vanished">匯出金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="514"/>
         <source>Key Package</source>
-        <translation>金鑰套件</translation>
+        <translation type="vanished">金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="544"/>
         <source>Saved beside the package.</source>
-        <translation>儲存在套件旁。</translation>
+        <translation type="vanished">儲存在套件旁。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="545"/>
         <source>Saved in a place of its own.</source>
-        <translation>儲存在獨立位置。</translation>
+        <translation type="vanished">儲存在獨立位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="575"/>
         <source>Replace File?</source>
-        <translation>取代檔案？</translation>
+        <translation type="vanished">取代檔案？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="576"/>
         <source>%1 already exists. Do you want to replace it?</source>
-        <translation>%1 已存在。您要取代它嗎？</translation>
+        <translation type="vanished">%1 已存在。您要取代它嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="610"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="687"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="714"/>
         <source>Exporting</source>
         <translation>匯出中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="633"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="743"/>
         <source>Export Failed</source>
         <translation>匯出失敗</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="634"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="744"/>
         <source>The key package could not be written.</source>
         <translation>無法寫入金鑰套件。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="637"/>
         <source>Check that both folders still exist and can be written to, then try again. Your choices are kept.</source>
-        <translation>請確認這兩個資料夾仍然存在且可寫入，然後再試一次。您的選擇已保留。</translation>
+        <translation type="vanished">請確認這兩個資料夾仍然存在且可寫入，然後再試一次。您的選擇已保留。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="652"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="764"/>
         <source>Key Package Exported</source>
         <translation>金鑰套件已匯出</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="653"/>
         <source>The key package and its key file have been saved.</source>
-        <translation>金鑰套件及其金鑰檔案已儲存。</translation>
+        <translation type="vanished">金鑰套件及其金鑰檔案已儲存。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="655"/>
         <source>Keep the key file and the PIN apart from the package, and delete both files once the transfer is done.</source>
-        <translation>請將金鑰檔案與 PIN 和金鑰套件分開存放，並在傳輸完成後刪除這兩個檔案。</translation>
+        <translation type="vanished">請將金鑰檔案與 PIN 和金鑰套件分開存放，並在傳輸完成後刪除這兩個檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="657"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="783"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="658"/>
         <source>Show in Folder</source>
-        <translation>在資料夾中顯示</translation>
+        <translation type="vanished">在資料夾中顯示</translation>
     </message>
     <message>
         <source>Export Key Package Passphrase</source>
         <translation type="vanished">匯出金鑰套件通行片語</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="472"/>
         <source>Key File</source>
-        <translation>金鑰檔案</translation>
+        <translation type="vanished">金鑰檔案</translation>
     </message>
     <message>
         <source>Error</source>
@@ -5586,104 +5708,86 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <translation type="vanished">排除沒有私密金鑰的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="88"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="106"/>
         <source>Export As Key Package</source>
         <translation>匯出為金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="207"/>
         <source>Remove the passphrase from the private keys in the package</source>
-        <translation>移除套件中私鑰的通關片語</translation>
+        <translation type="vanished">移除套件中私鑰的通關片語</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="211"/>
         <source>Needed for tools such as gfpipe that sign without asking. The package&apos;s own protection is then all that guards the keys. The keys in GpgFrontend keep their passphrase.</source>
-        <translation>供 gfpipe 等工具在不詢問的情況下簽署時使用。此時僅剩套件本身的保護機制守護金鑰。GpgFrontend 中的金鑰仍會保留其通關片語。</translation>
+        <translation type="vanished">供 gfpipe 等工具在不詢問的情況下簽署時使用。此時僅剩套件本身的保護機制守護金鑰。GpgFrontend 中的金鑰仍會保留其通關片語。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="273"/>
         <source>Name the package and choose where to save it.</source>
-        <translation>為套件命名，並選擇儲存位置。</translation>
+        <translation type="vanished">為套件命名，並選擇儲存位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="278"/>
         <source>Include gfpipe, ready to use</source>
-        <translation>一併包含立即可用的 gfpipe</translation>
+        <translation type="vanished">一併包含立即可用的 gfpipe</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="282"/>
         <source>gfpipe is a small command line tool. It lets git and scripts sign and encrypt with these keys, like gpg.</source>
-        <translation>gfpipe 是一個小型命令列工具。它能讓 git 與指令碼像使用 gpg 一樣，以這些金鑰進行簽署與加密。</translation>
+        <translation type="vanished">gfpipe 是一個小型命令列工具。它能讓 git 與指令碼像使用 gpg 一樣，以這些金鑰進行簽署與加密。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="286"/>
         <source>This installation does not include it.</source>
-        <translation>此安裝版本並未包含它。</translation>
+        <translation type="vanished">此安裝版本並未包含它。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="290"/>
         <source>gfpipe, the package and its key are saved together in this folder. Keep the folder private: anyone who can open it can use your keys.</source>
-        <translation>gfpipe、套件及其金鑰會一起儲存在此資料夾中。請妥善保管此資料夾：任何能開啟它的人都能使用您的金鑰。</translation>
+        <translation type="vanished">gfpipe、套件及其金鑰會一起儲存在此資料夾中。請妥善保管此資料夾：任何能開啟它的人都能使用您的金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="418"/>
         <source>Choose how the package is protected. A PIN cannot be recovered.</source>
-        <translation>選擇套件的保護方式。PIN 無法復原。</translation>
+        <translation type="vanished">選擇套件的保護方式。PIN 無法復原。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="437"/>
         <source>A PIN and a separate key file (recommended for transfer)</source>
-        <translation>PIN 與獨立的金鑰檔案（建議傳輸時使用）</translation>
+        <translation type="vanished">PIN 與獨立的金鑰檔案（建議傳輸時使用）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="438"/>
         <source>A plain key</source>
-        <translation>純文字金鑰</translation>
+        <translation type="vanished">純文字金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="443"/>
         <source>Write the version 2 format, for older GpgFrontend versions</source>
-        <translation>寫入版本 2 格式，供較舊的 GpgFrontend 版本使用</translation>
+        <translation type="vanished">寫入版本 2 格式，供較舊的 GpgFrontend 版本使用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="846"/>
         <source>gfpipe is ready to use in this folder.</source>
-        <translation>gfpipe 已可在此資料夾中使用。</translation>
+        <translation type="vanished">gfpipe 已可在此資料夾中使用。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="848"/>
         <source>The key package has been saved.</source>
-        <translation>金鑰套件已儲存。</translation>
+        <translation type="vanished">金鑰套件已儲存。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="854"/>
         <source>Run gfpipe from this folder as you would run gpg. To sign with git: %1. Anyone who can read this folder has the keys.</source>
-        <translation>在此資料夾中執行 gfpipe，就像執行 gpg 一樣。若要使用 git 簽署：%1。任何能讀取此資料夾的人都能取得金鑰。</translation>
+        <translation type="vanished">在此資料夾中執行 gfpipe，就像執行 gpg 一樣。若要使用 git 簽署：%1。任何能讀取此資料夾的人都能取得金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="858"/>
         <source>This key opens the package and is not shown again. Copy it or save it now, for example into the GFPIPE_KEY variable or a CI secret. Anyone with the key and the package has the keys.</source>
-        <translation>此金鑰可開啟套件，且不會再次顯示。請立即複製或儲存，例如存入 GFPIPE_KEY 變數或 CI 密鑰。任何同時擁有金鑰與套件的人都能取得金鑰。</translation>
+        <translation type="vanished">此金鑰可開啟套件，且不會再次顯示。請立即複製或儲存，例如存入 GFPIPE_KEY 變數或 CI 密鑰。任何同時擁有金鑰與套件的人都能取得金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="865"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="785"/>
         <source>Copy Key</source>
         <translation>複製金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="866"/>
         <source>Save Key...</source>
-        <translation>儲存金鑰...</translation>
+        <translation type="vanished">儲存金鑰...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="867"/>
         <source>Key</source>
-        <translation>金鑰</translation>
+        <translation type="vanished">金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="868"/>
         <source>Save Key</source>
-        <translation>儲存金鑰</translation>
+        <translation type="vanished">儲存金鑰</translation>
     </message>
 </context>
 <context>
@@ -6817,7 +6921,7 @@ This will result in the loss of all cached form positions, statuses, key servers
         <translation>繼續</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/GeneralWizard.cpp" line="88"/>
+        <location filename="../../../../src/ui/dialog/GeneralWizard.cpp" line="94"/>
         <source>Step %1 of %2</source>
         <translation>第 %1 步，共 %2 步</translation>
     </message>
@@ -7249,113 +7353,113 @@ Open it in your browser?</source>
         <translation>瀏覽...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="167"/>
         <source>Key package</source>
         <translation>金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="167"/>
         <source>Choose the key package</source>
         <translation>選擇金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="168"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="169"/>
         <source>Key file</source>
         <translation>金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="168"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="169"/>
         <source>Choose the key file</source>
         <translation>選擇金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="175"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="176"/>
         <source>Use the one beside the package</source>
         <translation>使用套件旁的檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="202"/>
         <source>Enter the PIN that protects the key file. It was chosen when the package was exported. Nothing is imported yet.</source>
         <translation>輸入保護金鑰檔案的 PIN。此 PIN 是在匯出套件時設定的。目前尚未匯入任何內容。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="215"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="216"/>
         <source>PIN that protects the key file</source>
         <translation>保護金鑰檔案的 PIN</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="265"/>
         <source>These keys are in the package. Untick any you do not want to import.</source>
         <translation>這些金鑰位於套件中。取消勾選任何您不想匯入的金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="252"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="282"/>
         <source>Select all</source>
         <translation>全選</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="253"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="283"/>
         <source>Select none</source>
         <translation>全不選</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="288"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="318"/>
         <source>Keys in the package</source>
         <translation>套件中的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="379"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="415"/>
         <source>Choose Key Package</source>
         <translation>選擇金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="380"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="416"/>
         <source>Key Package</source>
         <translation>金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="380"/>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="403"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="416"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="440"/>
         <source>All Files</source>
         <translation>所有檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="402"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="439"/>
         <source>Choose Key File</source>
         <translation>選擇金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="403"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="440"/>
         <source>Key File</source>
         <translation>金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="439"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="476"/>
         <source>Chosen by you.</source>
         <translation>由您選擇。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="441"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="478"/>
         <source>Found beside the package.</source>
         <translation>在套件旁找到。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="443"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="480"/>
         <source>No key file was found beside the package.</source>
         <translation>在套件旁找不到金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="523"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="583"/>
         <source>Opening</source>
         <translation>開啟中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="610"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="681"/>
         <source>Importing</source>
         <translation>匯入中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="666"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="737"/>
         <source>Import Failed</source>
         <translation>匯入失敗</translation>
     </message>
@@ -8272,67 +8376,67 @@ Results will appear here as a summary document.</source>
 <context>
     <name>GpgFrontend::UI::InfoTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="263"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="253"/>
         <source>Developer</source>
         <translation>開發者</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="241"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="231"/>
         <source>A user-friendly OpenPGP tool for encryption, signing, and key management.</source>
         <translation>一款用於加密、簽章與金鑰管理的易用 OpenPGP 工具。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="259"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="249"/>
         <source>Developed and maintained by Saturneric.</source>
         <translation>由 Saturneric 開發與維護。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="260"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="250"/>
         <source>Report an issue on GitHub</source>
         <translation>在 GitHub 上回報問題</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="260"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="250"/>
         <source>About and contact information</source>
         <translation>關於與聯絡資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="259"/>
         <source>Website:</source>
         <translation>網站：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="272"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="262"/>
         <source>Documentation:</source>
         <translation>文件：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="273"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="263"/>
         <source>User guides and overview</source>
         <translation>使用者指南與概覽</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="265"/>
         <source>Source code:</source>
         <translation>原始碼：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="278"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="268"/>
         <source>Release notes:</source>
         <translation>版本公告：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="279"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="269"/>
         <source>Changelog and downloads</source>
         <translation>變更記錄與下載</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="283"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="273"/>
         <source>Resources</source>
         <translation>資源</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="290"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="280"/>
         <source>GpgFrontend is free software, licensed under &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;GPL-3.0-or-later&lt;/a&gt;.</source>
         <translation>GpgFrontend 為自由軟體，採用 &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;GPL-3.0-or-later&lt;/a&gt; 授權。</translation>
     </message>
@@ -10930,58 +11034,58 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <translation>未找到可匯入的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="173"/>
         <source>%1 of them carry a key that another key pair in this key database carries too. A signature made with such a key cannot say which key pair signed; the table names the others.</source>
         <translation>其中 %1 個含有此金鑰資料庫中另一個金鑰對也含有的金鑰。使用這種金鑰建立的簽章無法指出是哪個金鑰對簽署；表格會列出其他金鑰對。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="216"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="230"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="239"/>
         <source>Considered</source>
         <translation>已考慮</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="217"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="224"/>
         <source>Imported</source>
         <translation>已匯入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="219"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="226"/>
         <source>Not Imported</source>
         <translation>未匯入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="230"/>
         <source>New Revocations</source>
         <translation>新撤銷憑證</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Email</source>
         <translation>電子郵件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="270"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="279"/>
         <source>Fingerprint</source>
         <translation>指紋</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="295"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="304"/>
         <source>Shares a Key</source>
         <translation>共用金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="297"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="306"/>
         <source>A key of this key pair is also part of:</source>
         <translation>此金鑰對的其中一把金鑰也屬於：</translation>
     </message>
@@ -10997,12 +11101,13 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyImportStatus.cpp" line="71"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="218"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="225"/>
         <source>Unchanged</source>
         <translation>未變更</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="142"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="148"/>
         <source>Import Completed with Issues</source>
         <translation>匯入完成但存在問題</translation>
     </message>
@@ -11012,42 +11117,42 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <translation>有 %1 個金鑰（共 %2 個）無法匯入。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="148"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="155"/>
         <source>Import Successful</source>
         <translation>匯入成功</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="150"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="157"/>
         <source>Successfully processed %1 key(s).</source>
         <translation>已成功處理 %1 個金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="159"/>
         <source>Nothing to Import</source>
         <translation>無需匯入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="154"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="161"/>
         <source>All %1 key(s) are already up to date.</source>
         <translation>所有 %1 個金鑰皆已為最新狀態。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="198"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="205"/>
         <source>Summary</source>
         <translation>匯入摘要</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="220"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="227"/>
         <source>Private Keys Read</source>
         <translation>私密金鑰已讀取</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="221"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="228"/>
         <source>Private Keys Imported</source>
         <translation>私密金鑰已匯入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="222"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="229"/>
         <source>Private Keys Unchanged</source>
         <translation>私密金鑰未變更</translation>
     </message>
@@ -12305,94 +12410,109 @@ Fingerprint: %2</source>
 <context>
     <name>GpgFrontend::UI::KeyPairDetailTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="74"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="75"/>
         <source>Owner</source>
         <translation>擁有者</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="75"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="76"/>
         <source>Primary Key</source>
         <translation>主金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="76"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="77"/>
         <source>Fingerprint</source>
         <translation>指紋</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="77"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="78"/>
         <source>Additional UIDs</source>
         <translation>額外使用者 ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="116"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="117"/>
         <source>Name</source>
         <translation>姓名</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="117"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="118"/>
         <source>Email Address</source>
         <translation>電子郵件地址</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="118"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="119"/>
         <source>Comment</source>
         <translation>註解</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="132"/>
         <source>Key ID</source>
         <translation>金鑰 ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="135"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="136"/>
         <source>Algorithm</source>
         <translation>演算法</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="139"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="140"/>
         <source>Algorithm Detail</source>
         <translation>演算法詳情</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="144"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="145"/>
         <source>Key Format Version</source>
         <translation>金鑰格式版本</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="153"/>
         <source>Key Size</source>
         <translation>金鑰長度</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="156"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="157"/>
         <source>Usage</source>
         <translation>用途</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="161"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="162"/>
         <source>Owner Trust Level</source>
         <translation>擁有者信任等級</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="169"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="170"/>
         <source>Create Date (Local Time)</source>
         <translation>建立日期（本地時間）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="175"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="176"/>
         <source>Expires on (Local Time)</source>
         <translation>過期日期（本地時間）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="183"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="184"/>
         <source>Last Update (Local Time)</source>
         <translation>最後更新（本地時間）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="188"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="189"/>
         <source>Primary Key Existence</source>
         <translation>主金鑰存在狀態</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="333"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>此金鑰已被吊銷，不得再使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="337"/>
+        <source>This key has expired.</source>
+        <translation>此金鑰已過期。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>主金鑰的私鑰不在此裝置上。子金鑰仍可簽署與解密，但此金鑰無法進行認證或變更。</translation>
     </message>
     <message>
         <source>Notice: The public key has been published on the key server.</source>
@@ -12411,59 +12531,56 @@ Fingerprint: %2</source>
         <translation type="vanished">將指紋複製到剪貼簿</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
         <source>Exists</source>
         <translation>存在</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
         <source>Not Exists</source>
         <translation>不存在</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="268"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="269"/>
         <source>Certificate</source>
         <translation>憑證</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="270"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="271"/>
         <source>Encrypt</source>
         <translation>加密</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="271"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="272"/>
         <source>Sign</source>
         <translation>簽章</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="272"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="273"/>
         <source>Auth</source>
         <translation>驗證</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="298"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="299"/>
         <source>Never Expire</source>
         <translation>永不過期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="317"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="318"/>
         <source>No Data</source>
         <translation>無資料</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="332"/>
         <source>Warning: The primary key has expired.</source>
-        <translation>警告：主金鑰已過期。</translation>
+        <translation type="vanished">警告：主金鑰已過期。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="335"/>
         <source>Warning: The primary key has been revoked.</source>
-        <translation>警告：主金鑰已被撤銷。</translation>
+        <translation type="vanished">警告：主金鑰已被撤銷。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
         <source>Warning: The primary key is not exists.</source>
-        <translation>警告：主金鑰不存在。</translation>
+        <translation type="vanished">警告：主金鑰不存在。</translation>
     </message>
     <message>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
@@ -12733,95 +12850,92 @@ Fingerprint: %2</source>
 <context>
     <name>GpgFrontend::UI::KeyPairSubkeyTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="191"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="198"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="803"/>
         <source>Key ID</source>
         <translation>金鑰 ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="201"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="207"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Algorithm</source>
         <translation>演算法</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="206"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="212"/>
         <source>Algorithm Detail</source>
         <translation>演算法詳情</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="212"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="218"/>
         <source>Key Size</source>
         <translation>金鑰長度</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="217"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Usage</source>
         <translation>用途</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="222"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="228"/>
         <source>Expires On (Local Time)</source>
         <translation>過期時間（本地時間）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="229"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="235"/>
         <source>Create Date (Local Time)</source>
         <translation>建立日期（本地時間）</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="233"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="239"/>
         <source>Existence</source>
         <translation>存在狀態</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="244"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="250"/>
         <source>Key in Smart Card</source>
         <translation>智慧卡中的金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="249"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="255"/>
         <source>Fingerprint</source>
         <translation>指紋</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="108"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="111"/>
         <source>List of the primary key and subkey(s)</source>
         <translation>主金鑰與子金鑰列表</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="109"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="112"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="498"/>
         <source>Detail of Selected Primary Key/Subkey</source>
         <translation>所選主金鑰/子金鑰詳情</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="113"/>
         <source>New Subkey</source>
-        <translation>新增子金鑰</translation>
+        <translation type="vanished">新增子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="116"/>
         <source>Add ADSK(s)</source>
-        <translation>新增 ADSK</translation>
+        <translation type="vanished">新增 ADSK</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="196"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="202"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Key Type</source>
         <translation>金鑰類型</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="239"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="245"/>
         <source>Revoked</source>
         <translation>已撤銷</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="135"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="148"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="532"/>
         <source>Export Subkey</source>
-        <translation>匯出子金鑰</translation>
+        <translation type="vanished">匯出子金鑰</translation>
     </message>
     <message>
         <source>Create Date</source>
@@ -12832,19 +12946,19 @@ Fingerprint: %2</source>
         <translation type="vanished">過期日期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="358"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="537"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="383"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="581"/>
         <source>Primary Key</source>
         <translation>主金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="358"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="538"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="383"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="582"/>
         <source>Subkey</source>
         <translation>子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="384"/>
         <source>ADSK</source>
         <translation>ADSK</translation>
     </message>
@@ -12853,102 +12967,92 @@ Fingerprint: %2</source>
         <translation type="vanished">永不過期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="502"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="555"/>
         <source>Never Expires</source>
         <translation>永不過期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="464"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="517"/>
         <source>Exists</source>
         <translation>存在</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="141"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="738"/>
         <source>Exporting subkeys is not supported by the current OpenPGP backend.</source>
         <translation>目前的 OpenPGP 後端不支援匯出子金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="465"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="518"/>
         <source>Not Exists</source>
         <translation>不存在</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="468"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="540"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="521"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="584"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="468"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="540"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="521"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="584"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="148"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="531"/>
         <source>Export Primary Key</source>
-        <translation>匯出主金鑰</translation>
+        <translation type="vanished">匯出主金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="257"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="263"/>
         <source>Also Part Of</source>
         <translation>亦屬於</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="262"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="268"/>
         <source>Other key pairs in this key database carry this same key. A signature made with it cannot say which key pair signed, and changes made here do not reach the other key pairs.</source>
         <translation>此金鑰資料庫中的其他金鑰對也含有同一把金鑰。用它做出的簽章無法指出是哪個金鑰對簽署的，而在這裡所做的變更不會傳到其他金鑰對。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="550"/>
         <source>Edit Expire Date</source>
-        <translation>編輯過期日期</translation>
+        <translation type="vanished">編輯過期日期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="554"/>
         <source>Export</source>
-        <translation>匯出</translation>
+        <translation type="vanished">匯出</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="558"/>
         <source>Delete</source>
-        <translation>刪除</translation>
+        <translation type="vanished">刪除</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="562"/>
         <source>Revoke</source>
-        <translation>撤銷</translation>
+        <translation type="vanished">撤銷</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="566"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="606"/>
         <source>Change Passphrase</source>
         <translation>變更通關片語</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="570"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="610"/>
         <source>Move to Card</source>
         <translation>移至卡片</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="692"/>
         <source>Exporting Subkey</source>
-        <translation>匯出子金鑰</translation>
+        <translation type="vanished">匯出子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="693"/>
         <source>You are about to export a private subkey.</source>
-        <translation>您即將匯出一個私有子金鑰。</translation>
+        <translation type="vanished">您即將匯出一個私有子金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="694"/>
         <source>While subkeys are less critical than the primary key, they should still be handled with care.</source>
-        <translation>雖然子金鑰的重要性低於主金鑰，但仍應謹慎處理。</translation>
+        <translation type="vanished">雖然子金鑰的重要性低於主金鑰，但仍應謹慎處理。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="697"/>
         <source>Do you want to proceed with exporting this subkey?</source>
-        <translation>您確定要繼續匯出此子金鑰嗎？</translation>
+        <translation type="vanished">您確定要繼續匯出此子金鑰嗎？</translation>
     </message>
     <message>
         <source>Export Key To File</source>
@@ -12967,73 +13071,168 @@ Fingerprint: %2</source>
         <translation type="vanished">無法開啟 %1 以進行寫入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="717"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="843"/>
         <source>&lt;h3&gt;You are about to delete the subkey:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
         <translation>&lt;h3&gt;您即將刪除以下子金鑰：&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;金鑰 ID：&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;此操作無法復原。請確認。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="721"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="836"/>
         <source>Deleting it here removes it from this key pair only; it stays in those.</source>
         <translation>在這裡刪除只會把它從這個金鑰對移除；它仍會保留在其他金鑰對中。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="725"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="854"/>
         <source>Delete Subkey Confirmation</source>
         <translation>刪除子金鑰確認</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="740"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="843"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="830"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="950"/>
         <source>Illegal Operation</source>
         <translation>非法操作</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="741"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="125"/>
+        <source>New Subkey...</source>
+        <translation>新子金鑰…</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="129"/>
+        <source>Add ADSK(s)...</source>
+        <translation>新增 ADSK…</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="132"/>
+        <source>Add</source>
+        <translation>新增</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="144"/>
+        <source>Actions for the selected keys</source>
+        <translation>所選金鑰的操作</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="152"/>
+        <source>Export...</source>
+        <translation>匯出…</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="497"/>
+        <source>%n Keys Selected</source>
+        <translation>
+            <numerusform>已選取 %n 個金鑰</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="594"/>
+        <source>Set Expiry...</source>
+        <translation>設定到期日…</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="598"/>
+        <source>Delete...</source>
+        <translation>刪除…</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="602"/>
+        <source>Revoke...</source>
+        <translation>吊銷…</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="742"/>
+        <source>Subkeys of a version 6 key cannot be exported without the primary key yet.</source>
+        <translation>版本 6 金鑰的子金鑰目前仍無法在沒有主金鑰的情況下匯出。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="798"/>
+        <source>Export Subkeys</source>
+        <translation>匯出子金鑰</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="800"/>
+        <source>Export the private subkey without the primary key?</source>
+        <translation>要在沒有主金鑰的情況下匯出子金鑰的私鑰嗎？</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="801"/>
+        <source>Export %n private subkeys without the primary key?</source>
+        <translation>
+            <numerusform>要在沒有主金鑰的情況下匯出 %n 個子金鑰的私鑰嗎？</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="805"/>
+        <source>The primary key&apos;s secret is left out: whoever holds the file can sign and decrypt with the exported subkeys, but cannot certify or change this key. Handle the file with care.</source>
+        <translation>未包含主金鑰的私鑰部分：任何持有該檔案的人都能使用匯出的子金鑰進行簽署與解密，但無法認證或變更此金鑰。請謹慎處理該檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="831"/>
         <source>Cannot delete the primary key or an invalid subkey.</source>
         <translation>無法刪除主金鑰或無效的子金鑰。</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="846"/>
+        <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
+        <translation>
+            <numerusform>&lt;h3&gt;您即將刪除 %n 個子金鑰：&lt;/h3&gt;&lt;br&gt;&lt;b&gt;金鑰 ID：&lt;/b&gt; %1&lt;br&gt;&lt;br&gt;此操作無法復原。請確認。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="748"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="866"/>
         <source>Deleting Subkey</source>
         <translation>刪除子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="755"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="880"/>
         <source>Operation Failed</source>
         <translation>操作失敗</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="756"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="881"/>
         <source>The selected subkey could not be deleted. Please check your permissions or try again.</source>
         <translation>無法刪除所選的子金鑰。請檢查您的權限或稍後再試。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="763"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="888"/>
         <source>Operation Successful</source>
         <translation>操作成功</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="764"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="889"/>
         <source>The subkey with KeyID %1 has been successfully deleted.</source>
         <translation>金鑰 ID 為 %1 的子金鑰已成功刪除。</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="891"/>
+        <source>%n subkeys have been deleted.</source>
+        <translation>
+            <numerusform>%n 個子金鑰已刪除。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="816"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="964"/>
         <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking a subkey will make it permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke this subkey?</source>
         <translation>&lt;h3&gt;撤銷子金鑰確認&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;金鑰 ID：&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;撤銷子金鑰將使其永久無法使用。此操作&lt;b&gt;無法復原&lt;/b&gt;。&lt;br /&gt;您確定要撤銷此子金鑰嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="822"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="957"/>
         <source>Revoking it here revokes it for this key pair only; those key pairs keep using it until it is revoked in each of them.</source>
         <translation>在這裡吊銷只會為這個金鑰對吊銷它；其他金鑰對仍會繼續使用它，直到在每個金鑰對中分別吊銷為止。</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="969"/>
+        <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
+        <translation>
+            <numerusform>&lt;h3&gt;吊銷子金鑰確認&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;金鑰 ID：&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;吊銷這 %n 個子金鑰將使其永久無法使用。此操作&lt;b&gt;無法復原&lt;/b&gt;。&lt;br /&gt;您確定要吊銷它們嗎？</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="827"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="978"/>
         <source>Revoke Subkey</source>
         <translation>撤銷子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="844"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="951"/>
         <source>Cannot revoke the primary key or an invalid subkey.</source>
         <translation>無法撤銷主金鑰或無效的子金鑰。</translation>
     </message>
@@ -13054,32 +13253,39 @@ Fingerprint: %2</source>
         <translation type="vanished">3 -&gt; 金鑰不再使用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="856"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="994"/>
         <source>Revoking Subkey</source>
         <translation>吊銷子金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="863"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1007"/>
         <source>Revocation Failed</source>
         <translation>撤銷失敗</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="864"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1008"/>
         <source>Failed to revoke the subkey. Please try again.</source>
         <translation>撤銷子金鑰失敗。請再試一次。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="868"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1012"/>
         <source>Revocation Successful</source>
         <translation>撤銷成功</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="869"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1014"/>
         <source>The subkey has been successfully revoked.</source>
         <translation>子金鑰已成功撤銷。</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1015"/>
+        <source>%n subkeys have been revoked.</source>
+        <translation>
+            <numerusform>%n 個子金鑰已吊銷。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="900"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1047"/>
         <source>&lt;b&gt;This key is also part of other key pairs:&lt;/b&gt;</source>
         <translation>&lt;b&gt;此金鑰也屬於其他金鑰對：&lt;/b&gt;</translation>
     </message>
@@ -13369,132 +13575,144 @@ Fingerprint: %2</source>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="124"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="130"/>
         <source>1 year</source>
         <translation>1 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="124"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="130"/>
         <source>%1 years</source>
         <translation>%1 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>1 month</source>
         <translation>1 個月</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>%1 months</source>
         <translation>%1 個月</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="137"/>
         <source>1 day</source>
         <translation>1 天</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="137"/>
         <source>%1 days</source>
         <translation>%1 天</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="134"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="140"/>
         <source>, </source>
         <translation>，</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="151"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="160"/>
         <source>Subkey Expiration Date</source>
         <translation>子金鑰到期日</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="161"/>
         <source>Key Expiration Date</source>
         <translation>金鑰到期日</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
+        <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
+        <translation>
+            <numerusform>所選的 %n 個子金鑰在此之後將無法再簽署或加密。您之後可以再次延長。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="159"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="173"/>
         <source>The subkey can no longer sign or encrypt after this moment. You can extend it again later.</source>
         <translation>此後子金鑰無法再簽署或加密。您之後可以再次延長。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="161"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="175"/>
         <source>The key can no longer sign or encrypt after this moment. You can extend it again later.</source>
         <translation>此後金鑰無法再簽署或加密。您之後可以再次延長。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="200"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="214"/>
         <source>Validity Period</source>
         <translation>有效期限</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="215"/>
         <source>Expires On</source>
         <translation>到期日</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="237"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="252"/>
+        <source>The selected subkeys currently expire at different times.</source>
+        <translation>所選的子金鑰目前的到期時間各不相同。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="254"/>
         <source>Currently set to never expire.</source>
         <translation>目前設定為永不過期。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="242"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="259"/>
         <source>Currently expired since %1.</source>
         <translation>自 %1 起已過期。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="244"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="261"/>
         <source>Currently expires %1 · %2 left</source>
         <translation>目前於 %1 到期，剩餘 %2</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="258"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="275"/>
         <source>Modify Subkey Expiration Date</source>
         <translation>修改子金鑰到期日期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="259"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="276"/>
         <source>Modify Key Expiration Date</source>
         <translation>修改金鑰到期日期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="282"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="299"/>
         <source>Will never expire.</source>
         <translation>永不過期。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="284"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="301"/>
         <source>The expiration date must be in the future.</source>
         <translation>到期日期必須在未來。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="286"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="303"/>
         <source>Valid for %1 — until %2</source>
         <translation>有效期 %1 — 至 %2</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="330"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="349"/>
         <source>Updating Expiry</source>
         <translation>正在更新到期時間</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="339"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="364"/>
         <source>Success</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="340"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="365"/>
         <source>The expire date of the key pair has been updated.</source>
         <translation>金鑰對的到期日已更新。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="353"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="379"/>
         <source>Failure</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="354"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="380"/>
         <source>Failed to update the expire date of the key pair.</source>
         <translation>更新金鑰對的到期日失敗。</translation>
     </message>
@@ -13511,42 +13729,42 @@ Fingerprint: %2</source>
         <translation type="vanished">修改後的到期日</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="120"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="122"/>
         <source>Custom Date</source>
         <translation>自訂日期</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="121"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="123"/>
         <source>3 Months</source>
         <translation>3 個月</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="123"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="125"/>
         <source>6 Months</source>
         <translation>6 個月</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="125"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="127"/>
         <source>1 Year</source>
         <translation>1 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="129"/>
         <source>2 Years</source>
         <translation>2 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="129"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="131"/>
         <source>5 Years</source>
         <translation>5 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
         <source>10 Years</source>
         <translation>10 年</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="135"/>
         <source>Never Expires</source>
         <translation>永不過期</translation>
     </message>
@@ -16998,47 +17216,47 @@ Would you like to fetch these keys from the key server?</source>
 <context>
     <name>GpgFrontend::UI::RpgpEngineTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="675"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="461"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="684"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="470"/>
         <source>GpgFrontend supports multiple OpenPGP backends. Alongside GnuPG, it can use a Rust-based engine (rPGP), giving you the freedom to choose the backend that best fits your needs. The details below describe the rPGP engine compiled into this build.</source>
         <translation>GpgFrontend 支援多種 OpenPGP 後端。除了 GnuPG 之外，它還可使用基於 Rust 的引擎（rPGP），讓您能自由選擇最適合需求的後端。以下詳細資訊說明本版本編譯的 rPGP 引擎。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="694"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="480"/>
         <source>Engine Version:</source>
         <translation>引擎版本：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="696"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="482"/>
         <source>Rust Compiler:</source>
         <translation>Rust 編譯器：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="699"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="485"/>
         <source>Target:</source>
         <translation>目標平台：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="703"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="489"/>
         <source>Build Profile:</source>
         <translation>建置設定：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="708"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="494"/>
         <source>rPGP Engine</source>
         <translation>rPGP 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="715"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="501"/>
         <source>Key Dependencies</source>
         <translation>主要依賴</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="732"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="518"/>
         <source>Copy Engine Information</source>
         <translation>複製引擎資訊</translation>
     </message>
@@ -18451,12 +18669,12 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">未知</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="466"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="319"/>
         <source>Portable Mode</source>
         <translation>可攜模式</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="466"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="321"/>
         <source>Installed Mode</source>
         <translation>安裝模式</translation>
     </message>
@@ -18469,38 +18687,38 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">自我檢查已停用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="592"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="460"/>
         <source>Active</source>
         <translation>已啟用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="592"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="462"/>
         <source>Disabled</source>
         <translation>已停用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="601"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="471"/>
         <source>Default Pinentry Program</source>
         <translation>預設 Pinentry 程式</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="440"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="286"/>
         <source>Secure Level:</source>
         <translation>安全層級：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="437"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="282"/>
         <source>Application Key Protection:</source>
         <translation>應用程式金鑰保護：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="444"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="468"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="295"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="326"/>
         <source>System Credential Store:</source>
         <translation>系統憑證儲存庫：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="445"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="297"/>
         <source>Unavailable</source>
         <translation>無法使用</translation>
     </message>
@@ -18513,7 +18731,7 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">安全性層級：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="465"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="316"/>
         <source>Running Mode:</source>
         <translation>執行模式：</translation>
     </message>
@@ -18526,12 +18744,12 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">GnuPG 家目錄路徑詳細資訊：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="591"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="457"/>
         <source>GnuPG Offline Mode:</source>
         <translation>GnuPG 離線模式：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="599"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="468"/>
         <source>Pinentry Program Path:</source>
         <translation>Pinentry 程式路徑：</translation>
     </message>
@@ -18544,7 +18762,7 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">設定檔類型：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="558"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="416"/>
         <source>Profile Folder:</source>
         <translation>設定檔資料夾：</translation>
     </message>
@@ -18561,13 +18779,13 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">系統金鑰環</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="565"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="567"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="422"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="428"/>
         <source>Workspace:</source>
         <translation>工作區：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="565"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="424"/>
         <source>None</source>
         <translation>無</translation>
     </message>
@@ -18580,117 +18798,118 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">從套件匯入：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="577"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="437"/>
         <source>Profiles Folder:</source>
         <translation>設定檔資料夾：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="552"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="412"/>
         <source>Profile</source>
         <translation>設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="456"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="305"/>
         <source>GnuPG Home:</source>
         <translation>GnuPG 主目錄：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="457"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="307"/>
         <source>Unusable</source>
         <translation>無法使用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="472"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="332"/>
         <source>Application</source>
         <translation>應用程式</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="480"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="339"/>
         <source>Profile ID:</source>
         <translation>設定檔 ID：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="491"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="351"/>
         <source>Session Storage:</source>
         <translation>工作階段儲存：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="502"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="362"/>
         <source>Profile Key:</source>
         <translation>設定檔金鑰：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="503"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="364"/>
         <source>Held in memory only</source>
         <translation>僅保留在記憶體中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="504"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="366"/>
         <source>The key that protects this profile&apos;s own saved data is never written here. Your OpenPGP keys are a separate thing and do live in the session storage above, because GnuPG needs real files for them.</source>
         <translation>保護此設定檔自身儲存資料的金鑰絕不會寫入此處。您的 OpenPGP 金鑰是另一回事，它們確實存在於上方的工作階段儲存中，因為 GnuPG 需要實際檔案來存放它們。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="517"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="377"/>
         <source>Profile Key Rotation:</source>
         <translation>設定檔金鑰輪替：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="518"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="379"/>
         <source>On a schedule</source>
         <translation>依排程</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="519"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="381"/>
         <source>New saved data uses the current period&apos;s key, and the keys that open what earlier periods wrote are kept alongside it.</source>
         <translation>新儲存的資料使用目前期間的金鑰，而可開啟先前期間所寫資料的金鑰會與其一同保留。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="529"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="390"/>
         <source>Profile Format Version:</source>
         <translation>設定檔格式版本：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="539"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="397"/>
         <source>Profile File:</source>
         <translation>設定檔檔案：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="548"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="406"/>
         <source>Imported From:</source>
         <translation>匯入自：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="581"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="443"/>
         <source>Folders</source>
         <translation>資料夾</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="587"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="451"/>
         <source>Available</source>
         <translation>可用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="606"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="478"/>
         <source>OpenPGP Engines</source>
         <translation>OpenPGP 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="627"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="488"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="420"/>
         <source>Needs Attention</source>
         <translation>需要處理</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="628"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="492"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="421"/>
         <source>At a Glance</source>
         <translation>概覽</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="645"/>
         <source>More details</source>
-        <translation>更多詳細資訊</translation>
+        <translation type="vanished">更多詳細資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="645"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="432"/>
         <source>Details</source>
         <translation>詳細資訊</translation>
     </message>
@@ -18699,12 +18918,12 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <translation type="vanished">支援的 OpenPGP 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="650"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="436"/>
         <source>Copy Status Information</source>
         <translation>複製狀態資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="658"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="444"/>
         <source>These values reflect the current startup environment and may help when reporting issues.</source>
         <translation>這些數值反映目前的啟動環境，在回報問題時可能有所幫助。</translation>
     </message>
@@ -19140,17 +19359,17 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
 <context>
     <name>GpgFrontend::UI::TranslatorsTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="363"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="353"/>
         <source>Thanks to all translators</source>
         <translation>感謝所有翻譯人員</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="373"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="363"/>
         <source>Translator information is not available.</source>
         <translation>無法取得翻譯人員資訊。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="377"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="367"/>
         <source>If you want to help improve localization, please read the &lt;a href=&apos;https://gpgfrontend.bktus.com/appendix/translate-interface/&apos;&gt;translation guide&lt;/a&gt;.!</source>
         <translation>如果您想協助改善本地化，請閱讀&lt;a href=&apos;https://gpgfrontend.bktus.com/appendix/translate-interface/&apos;&gt;翻譯指南&lt;/a&gt;。</translation>
     </message>
@@ -20950,67 +21169,67 @@ Open it in your browser?</source>
         <translation>無法開啟分享的檔案。請先儲存，再將它加入這裡。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="178"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="179"/>
         <source>Text</source>
         <translation>文字</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="179"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="180"/>
         <source>Files</source>
         <translation>檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="180"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="181"/>
         <source>Keys</source>
         <translation>金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="181"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="182"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="301"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="321"/>
         <source>Build information</source>
         <translation>建置資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="302"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="322"/>
         <source>Build</source>
         <translation>建置</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="303"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="323"/>
         <source>Android package</source>
         <translation>Android 套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="314"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="334"/>
         <source>rPGP engine</source>
         <translation>rPGP 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="315"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="335"/>
         <source>GpgFrontend can use more than one OpenPGP engine. Here, all the work is done by rPGP, an engine written in Rust and built into the application.</source>
         <translation>GpgFrontend 可以使用多個 OpenPGP 引擎。在這裡，所有工作都由 rPGP 完成；rPGP 是以 Rust 撰寫並內建於應用程式的引擎。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="318"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="338"/>
         <source>Engine</source>
         <translation>引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="319"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="339"/>
         <source>Key dependencies</source>
         <translation>主要相依性</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="351"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="371"/>
         <source>The key could not be generated: %1</source>
         <translation>無法產生金鑰：%1</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="225"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="226"/>
         <source>Key deleted.</source>
         <translation>金鑰已刪除。</translation>
     </message>
@@ -21841,9 +22060,9 @@ Open it in your browser?</source>
         <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="43"/>
         <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="62"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="216"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="627"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="783"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="867"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="604"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="760"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="844"/>
         <source>Cannot Open Profile</source>
         <translation>無法開啟設定檔</translation>
     </message>
@@ -22499,8 +22718,8 @@ Open it in your browser?</source>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/controller/ModuleMeta.cpp" line="167"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileCreateSummary.cpp" line="39"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="189"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="196"/>
@@ -22534,123 +22753,123 @@ Open it in your browser?</source>
         <translation>解鎖</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="117"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="126"/>
         <source>Choose the key package to import.</source>
         <translation>選擇要匯入的金鑰套件。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="119"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="128"/>
         <source>The key package cannot be read. Make sure it is a regular file you can open.</source>
         <translation>無法讀取金鑰套件。請確認它是您可開啟的一般檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="123"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="132"/>
         <source>This file is too large to be a key package.</source>
         <translation>此檔案過大，無法作為金鑰套件。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="125"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="138"/>
         <source>Choose the key file that came with the package.</source>
         <translation>選擇隨套件提供的金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="140"/>
         <source>The key file cannot be read. Make sure it is a regular file you can open.</source>
         <translation>無法讀取金鑰檔案。請確認它是您可開啟的一般檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="144"/>
         <source>This file is too large to be a key file.</source>
         <translation>此檔案過大，無法作為金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="133"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="146"/>
         <source>The key package and the key file are the same file. Choose the key file that came with the package.</source>
         <translation>金鑰套件與金鑰檔案是同一個檔案。請選擇隨套件提供的金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="137"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="150"/>
         <source>Enter the PIN that protects the key file.</source>
         <translation>輸入保護金鑰檔案的 PIN。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="139"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="152"/>
         <source>Tick at least one key to import.</source>
         <translation>請至少勾選一個要匯入的金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="149"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="162"/>
         <source>The PIN is wrong, or this key file belongs to another package. Check both and try again.</source>
         <translation>PIN 錯誤，或此金鑰檔案屬於其他套件。請檢查兩者後再試一次。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="154"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="167"/>
         <source>The key file opened, but it does not belong to this package. Choose the key file exported with it.</source>
         <translation>金鑰檔案已開啟，但不屬於此套件。請選擇與其一起匯出的金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="159"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="172"/>
         <source>The key package could not be read.</source>
         <translation>無法讀取金鑰套件。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="162"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="175"/>
         <source>The key file could not be read.</source>
         <translation>無法讀取金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="165"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
         <source>None of the ticked keys could be read from the package.</source>
         <translation>無法從套件讀取任何已勾選的金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="170"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="183"/>
         <source>The package opened, but its keys could not be imported into this key database.</source>
         <translation>套件已開啟，但無法將其金鑰匯入此金鑰資料庫。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="174"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="187"/>
         <source>The key package could not be imported.</source>
         <translation>無法匯入金鑰套件。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="179"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="192"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="190"/>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="194"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="207"/>
         <source>New, with private key</source>
         <translation>新增，含私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="195"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="208"/>
         <source>New</source>
         <translation>新增</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="197"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="210"/>
         <source>Adds the private key</source>
         <translation>新增私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="214"/>
         <source>Already here</source>
         <translation>已存在</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="215"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="228"/>
         <source>The package holds 1 key; it is ticked.</source>
         <translation>套件包含 1 個金鑰；該金鑰已勾選。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="216"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="229"/>
         <source>The package holds 1 key; it is not ticked.</source>
         <translation>套件包含 1 個金鑰；該金鑰未勾選。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="220"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="233"/>
         <source>%1 of %2 keys ticked.</source>
         <translation>已勾選 %1 個，共 %2 個金鑰。</translation>
     </message>
@@ -22670,12 +22889,12 @@ Open it in your browser?</source>
         <translation>%1 個項目</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="100"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="90"/>
         <source>Open Link</source>
         <translation>開啟連結</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="101"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="91"/>
         <source>Could not open a web browser on this system.
 
 The link has been copied to your clipboard:
@@ -22686,12 +22905,12 @@ The link has been copied to your clipboard:
 %1</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="129"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="119"/>
         <source>Star GpgFrontend on GitHub</source>
         <translation>在 GitHub 上為 GpgFrontend 加星</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="136"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="126"/>
         <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
         <translation>GpgFrontend 為免費開源軟體。您的加星能幫助更多人發現它，並推動專案持續發展。</translation>
     </message>
@@ -22716,8 +22935,8 @@ The link has been copied to your clipboard:
         <translation>良好</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="43"/>
         <location filename="../../../../src/ui/dialog/PassphraseStrength.cpp" line="87"/>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="43"/>
         <source>Strong</source>
         <translation>強</translation>
     </message>
@@ -22772,8 +22991,8 @@ The link has been copied to your clipboard:
         <translation>金鑰未獲授權</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="47"/>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="288"/>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="47"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
@@ -22791,180 +23010,264 @@ The link has been copied to your clipboard:
         <translation>指紋</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="38"/>
         <source>1 key</source>
         <translation>1 個金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="38"/>
         <source>%1 keys</source>
         <translation>%1 個金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="64"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="152"/>
         <source>Contents</source>
         <translation>內容</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="66"/>
         <source>Location</source>
-        <translation>位置</translation>
+        <translation type="vanished">位置</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="180"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="231"/>
         <source>There are no keys to export.</source>
         <translation>沒有可匯出的金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="182"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="237"/>
         <source>Choose a PIN to protect the key file.</source>
         <translation>選擇 PIN 以保護金鑰檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="184"/>
         <source>Choose where to save the key file.</source>
-        <translation>選擇金鑰檔案的儲存位置。</translation>
+        <translation type="vanished">選擇金鑰檔案的儲存位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="186"/>
         <source>Enter a package name. It cannot contain / \ : * ? &quot; &lt; &gt; | or end with a dot or a space.</source>
-        <translation>輸入套件名稱。名稱不能包含 / \ : * ? &quot; &lt; &gt; |，也不能以句點或空格結尾。</translation>
+        <translation type="vanished">輸入套件名稱。名稱不能包含 / \ : * ? &quot; &lt; &gt; |，也不能以句點或空格結尾。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="190"/>
         <source>Choose where to save the key package.</source>
-        <translation>選擇金鑰套件的儲存位置。</translation>
+        <translation type="vanished">選擇金鑰套件的儲存位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="192"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="241"/>
         <source>This folder cannot be written to. Choose another.</source>
         <translation>無法寫入此資料夾。請選擇其他資料夾。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="194"/>
         <source>The key package and the key file would be the same file. Choose a different name or location for one of them.</source>
-        <translation>金鑰套件與金鑰檔案會是同一個檔案。請為其中一個選擇不同的名稱或位置。</translation>
+        <translation type="vanished">金鑰套件與金鑰檔案會是同一個檔案。請為其中一個選擇不同的名稱或位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="205"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="250"/>
         <source>1 key selected</source>
         <translation>已選取 1 個金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="206"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="251"/>
         <source>%1 keys selected</source>
         <translation>已選取 %1 個金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="209"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="254"/>
         <source>%1, none with a private key.</source>
         <translation>%1，皆沒有私鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="213"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="258"/>
         <source>%1, with its private key.</source>
         <translation>%1，包含其私鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="214"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="259"/>
         <source>%1, all with a private key.</source>
         <translation>%1，全部都有私鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="216"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="261"/>
         <source>%1, %2 with a private key.</source>
         <translation>%1，其中 %2 個有私鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="224"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="269"/>
         <source>None of the selected keys has a private key, so only public keys can be exported.</source>
         <translation>選取的金鑰都沒有私鑰，因此只能匯出公鑰。</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="299"/>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="322"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <source>Key ID</source>
         <translation>金鑰 ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <source>Email</source>
         <translation>電子郵件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="231"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="276"/>
         <source>Exported</source>
         <translation>已匯出</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="243"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="289"/>
         <source>Left out: no private key</source>
         <translation>未包含：沒有私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="246"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="293"/>
         <source>Public and private</source>
         <translation>公鑰與私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="248"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="295"/>
         <source>Public</source>
         <translation>公鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="266"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="315"/>
         <source>Private keys</source>
         <translation>私鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="268"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="317"/>
         <source>Not included</source>
         <translation>未包含</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
         <source>Key file protected by your PIN</source>
-        <translation>金鑰檔案受您的 PIN 保護</translation>
+        <translation type="vanished">金鑰檔案受您的 PIN 保護</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="276"/>
         <source>Not set up yet</source>
-        <translation>尚未設定</translation>
+        <translation type="vanished">尚未設定</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="280"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="300"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="235"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="380"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="249"/>
         <source>Key package</source>
         <translation>金鑰套件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="281"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="288"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="228"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="350"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="241"/>
         <source>Not chosen yet</source>
         <translation>尚未選擇</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="286"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="303"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="236"/>
+        <source>Use</source>
+        <translation type="vanished">用途</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="52"/>
+        <source>Purpose</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="136"/>
+        <source>Not available: 1 key uses the version 5 format, which gfpipe cannot read.</source>
+        <translation>無法使用：1 個金鑰使用版本 5 格式，gfpipe 無法讀取。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="139"/>
+        <source>Not available: %1 keys use the version 5 format, which gfpipe cannot read.</source>
+        <translation>無法使用：%1 個金鑰使用版本 5 格式，gfpipe 無法讀取。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="149"/>
+        <source>Protected by a PIN. To import, you need the package, its key file and the PIN.</source>
+        <translation>受 PIN 保護。匯入時需要套件、其金鑰檔案以及 PIN。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="153"/>
+        <source>No PIN. The folder holds a key that opens the package, so keep the folder private.</source>
+        <translation>無 PIN。此資料夾內含可開啟套件的金鑰，請妥善保管此資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="233"/>
+        <source>gfpipe cannot read version 5 keys. Choose to move them to another device instead.</source>
+        <translation>gfpipe 無法讀取版本 5 的金鑰。請改為將其移至其他裝置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="239"/>
+        <source>Choose where to save the folder.</source>
+        <translation>選擇資料夾的儲存位置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="292"/>
+        <source>Public and private (v5)</source>
+        <translation>公鑰與私鑰（v5）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="295"/>
+        <source>Public (v5)</source>
+        <translation>公鑰（v5）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="333"/>
+        <source>A PIN</source>
+        <translation>PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="334"/>
+        <source>No PIN chosen yet</source>
+        <translation>尚未選擇 PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="339"/>
+        <source>A key saved in the folder</source>
+        <translation>資料夾中儲存的金鑰</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="349"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="355"/>
+        <source>New folder</source>
+        <translation>新增資料夾</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="362"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="386"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="251"/>
         <source>Key file</source>
         <translation>金鑰檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="305"/>
-        <source>Needed with the PIN to import the package.</source>
-        <translation>匯入套件時需與 PIN 一起使用。</translation>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="388"/>
+        <source>Opens the package. Keep it private.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="311"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="389"/>
+        <source>Needed with the PIN to import.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Needed with the PIN to import the package.</source>
+        <translation type="vanished">匯入套件時需與 PIN 一起使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="404"/>
+        <source>The keys are encrypted with a random 256-character passphrase (XChaCha20-Poly1305). That passphrase is sealed with your PIN (Argon2id) and written to the key file.</source>
+        <translation>金鑰會以隨機的 256 字元通關片語（XChaCha20-Poly1305）加密。該通關片語會以您的 PIN（Argon2id）封存並寫入金鑰檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="411"/>
+        <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is sealed with your PIN (Argon2id) and written to the key file.</source>
+        <translation>金鑰會以隨機金鑰（XChaCha20-Poly1305）加密。該金鑰會以您的 PIN（Argon2id）封存並寫入金鑰檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="416"/>
+        <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is written to the key file as it is.</source>
+        <translation>金鑰會以隨機金鑰（XChaCha20-Poly1305）加密。該金鑰會直接寫入金鑰檔案。</translation>
+    </message>
+    <message>
         <source>The keys are encrypted with a random 256-character passphrase (XChaCha20-Poly1305). That passphrase is sealed with your PIN (Argon2id) and written to the key file. Importing needs the package, the key file and the PIN.</source>
-        <translation>金鑰會以隨機的 256 字元通關片語（XChaCha20-Poly1305）加密。該通關片語會以您的 PIN（Argon2id）封存並寫入金鑰檔案。匯入時需要套件、金鑰檔案與 PIN。</translation>
+        <translation type="vanished">金鑰會以隨機的 256 字元通關片語（XChaCha20-Poly1305）加密。該通關片語會以您的 PIN（Argon2id）封存並寫入金鑰檔案。匯入時需要套件、金鑰檔案與 PIN。</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="306"/>
@@ -23042,8 +23345,8 @@ The link has been copied to your clipboard:
     <message>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="143"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="208"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="645"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="657"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="622"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="634"/>
         <source>Open</source>
         <translation>開啟</translation>
     </message>
@@ -23061,6 +23364,7 @@ The link has been copied to your clipboard:
         <translation type="vanished">這是從現在起用來封存此檔案的通關片語。若輸入不同的通關片語，舊的將無法再開啟它。</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="156"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="157"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="201"/>
@@ -23085,6 +23389,7 @@ The link has been copied to your clipboard:
         <translation>檔案</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="376"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="246"/>
         <location filename="../../../../src/ui/dialog/profile/ProfilePackageMeta.cpp" line="57"/>
         <location filename="../../../../src/ui/dialog/profile/ProfilePackageMeta.cpp" line="123"/>
@@ -23107,8 +23412,8 @@ The link has been copied to your clipboard:
         <translation>修改時間</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="68"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="274"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="331"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="338"/>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="301"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="154"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="223"/>
@@ -23422,6 +23727,7 @@ The link has been copied to your clipboard:
         <translation>若遺失此 PIN，金鑰套件將永遠無法再次開啟。</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="54"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="208"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="209"/>
         <source>PIN</source>
@@ -23568,32 +23874,32 @@ The link has been copied to your clipboard:
         <translation>安全金鑰無法加密，因此未儲存到磁碟。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="39"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="39"/>
         <source>Standard</source>
         <translation>標準</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="41"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="41"/>
         <source>Enhanced</source>
         <translation>增強</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="45"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="45"/>
         <source>Maximum</source>
         <translation>最大</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="54"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="54"/>
         <source>System keychain</source>
         <translation>系統鑰匙圈</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="56"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="56"/>
         <source>PIN at startup</source>
         <translation>啟動時 PIN</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="60"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="60"/>
         <source>No extra protection</source>
         <translation>無額外保護</translation>
     </message>
@@ -23621,8 +23927,8 @@ The link has been copied to your clipboard:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="132"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="144"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="160"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="689"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="711"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="666"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="688"/>
         <source>Cannot Import Profile</source>
         <translation>無法匯入設定檔</translation>
     </message>
@@ -23646,7 +23952,7 @@ The link has been copied to your clipboard:
         <translation>工作區檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="267"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="316"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="180"/>
         <source>Included</source>
         <translation>包含</translation>
@@ -23657,7 +23963,8 @@ The link has been copied to your clipboard:
         <translation>檔案中無任何項目</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="263"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="50"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="309"/>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="55"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileCreateSummary.cpp" line="41"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="190"/>
@@ -23676,7 +23983,7 @@ The link has been copied to your clipboard:
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="774"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="751"/>
         <source>&quot;%1&quot; is ready.</source>
         <translation>「%1」已就緒。</translation>
     </message>
@@ -23695,7 +24002,7 @@ The link has been copied to your clipboard:
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="205"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="775"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="752"/>
         <source>Open it now? It opens in a new window.</source>
         <translation>要立即開啟嗎？它會在新視窗中開啟。</translation>
     </message>
@@ -23731,15 +24038,15 @@ The link has been copied to your clipboard:
     </message>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="123"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="184"/>
         <location filename="../../../../src/ui/function/KeyDatabaseDisplayNames.cpp" line="95"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="331"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="348"/>
         <source>Default</source>
         <translation>預設</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="186"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="333"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="350"/>
         <source>Portable</source>
         <translation>可攜式</translation>
     </message>
@@ -23749,8 +24056,8 @@ The link has been copied to your clipboard:
         <translation>從套件</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="188"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="337"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="352"/>
         <source>Temporary</source>
         <translation>臨時</translation>
     </message>
@@ -23760,98 +24067,98 @@ The link has been copied to your clipboard:
         <translation>本機</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="394"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="371"/>
         <source>This file is no longer there:</source>
         <translation>此檔案已不存在：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="403"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="380"/>
         <source>This window is already using that profile.</source>
         <translation>此視窗已在使用該設定檔。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="413"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="390"/>
         <source>There is no profile called &quot;%1&quot;.</source>
         <translation>沒有名為「%1」的設定檔。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="432"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="409"/>
         <source>&quot;%1&quot; is open in another window (process %2 on %3).</source>
         <translation>「%1」已在另一個視窗中開啟（處理程序 %2，位於 %3）。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="437"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="414"/>
         <source>&quot;%1&quot; is open in another window.</source>
         <translation>「%1」已在另一個視窗中開啟。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="469"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="446"/>
         <source>Save Changes?</source>
         <translation>儲存變更？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="470"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="447"/>
         <source>This profile was opened from a file. It is not kept on this computer, and the copy it is running from is about to be deleted.</source>
         <translation>此設定檔是從檔案開啟的。它未保存在這台電腦上，且其執行所在的副本即將被刪除。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="475"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="452"/>
         <source>Anything you changed is lost unless it is written back into that file.</source>
         <translation>除非將變更寫回該檔案，否則您所做的任何變更都會遺失。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="480"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="457"/>
         <source>Save Changes</source>
         <translation>儲存變更</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="482"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="459"/>
         <source>Discard</source>
         <translation>捨棄</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="483"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="660"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="460"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="637"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="818"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="795"/>
         <source>Destroy Temporary Profile?</source>
         <translation>要銷毀臨時設定檔嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="820"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="797"/>
         <source>Everything in this temporary profile will be destroyed: its keys, settings and files.</source>
         <translation>此臨時設定檔中的所有內容都會被銷毀：包括其金鑰、設定與檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="823"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="800"/>
         <source>To keep it, choose Cancel and use Profiles &gt; Export This Profile first.</source>
         <translation>若要保留，請選擇「取消」，並先使用「設定檔 &gt; 匯出此設定檔」。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="826"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="803"/>
         <source>Destroy and Close</source>
         <translation>銷毀並關閉</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="841"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="818"/>
         <source>Restart Not Possible</source>
         <translation>無法重新啟動</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="843"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="820"/>
         <source>These changes need GpgFrontend to restart, and restarting would destroy this temporary profile.</source>
         <translation>這些變更需要重新啟動 GpgFrontend，而重新啟動會銷毀此臨時設定檔。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="847"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="824"/>
         <source>They can&apos;t be applied in a temporary profile.</source>
         <translation>它們無法在臨時設定檔中套用。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="848"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="825"/>
         <source>Pages with changes that need this: %1.
 
 Undo those changes, or choose Cancel to discard everything you changed in this dialog.</source>
@@ -23864,76 +24171,76 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <translation type="vanished">輸入保護此檔案的通關片語：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="569"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="591"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="546"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="568"/>
         <source>Cannot Save Changes</source>
         <translation>無法儲存變更</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="570"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="547"/>
         <source>The application key is not available, so the profile could not be packed.</source>
         <translation>應用程式金鑰不可用，因此無法打包設定檔。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="578"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="555"/>
         <source>Saving Profile</source>
         <translation>正在儲存設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="634"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="611"/>
         <source>&quot;%1&quot; is a profile file. Choose what to do with it.</source>
         <translation>「%1」是設定檔檔案。請選擇要如何處理。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="644"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="621"/>
         <source>What happens next</source>
         <translation>接下來會發生什麼</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="646"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="623"/>
         <source>Work in the file itself</source>
         <translation>直接在檔案中作業</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="647"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="624"/>
         <source>Nothing is kept on this computer. What you change is written back into the file.</source>
         <translation>不會在此電腦上保留任何內容。您所做的變更會寫回檔案中。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="651"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="628"/>
         <source>Copy it into a profile kept here</source>
         <translation>複製到本機的設定檔中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="652"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="629"/>
         <source>The copy lives on this computer from then on, and the file is not used again.</source>
         <translation>此副本從此存在於此電腦上，且不再使用該檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="672"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="649"/>
         <source>Import Profile File</source>
         <translation>匯入設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="712"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="689"/>
         <source>A temporary folder could not be made.</source>
         <translation>無法建立暫存資料夾。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="719"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="696"/>
         <source>Reading Profile</source>
         <translation>正在讀取設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="747"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="763"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="724"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="740"/>
         <source>Cannot Create Profile</source>
         <translation>無法建立設定檔</translation>
     </message>
     <message>
         <location filename="../../../../src/core/profile/ProfilePackage.cpp" line="1916"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="748"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="764"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="725"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="741"/>
         <source>The profile could not be created.</source>
         <translation>無法建立設定檔。</translation>
     </message>
@@ -23950,7 +24257,7 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <translation type="vanished">開啟它以直接在其中工作並保持為檔案，不在此電腦上保留任何內容。匯入它以將其複製到保存在此處的設定檔中，之後不再使用該檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="633"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="610"/>
         <source>Open Profile File</source>
         <translation>開啟設定檔</translation>
     </message>
@@ -23960,13 +24267,13 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="196"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="650"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="659"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="627"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="636"/>
         <source>Import</source>
         <translation>匯入</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="773"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="750"/>
         <source>Profile Created</source>
         <translation>設定檔已建立</translation>
     </message>
@@ -24436,89 +24743,79 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <translation>此金鑰套件是由較新版本的 GpgFrontend 建立。請更新 GpgFrontend 後再匯入。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="106"/>
         <source>Recommended for moving keys to another device. Importing needs the package, its key file and the PIN.</source>
-        <translation>建議用於將金鑰移至其他裝置。匯入時需要金鑰套件、其金鑰檔案與 PIN。</translation>
+        <translation type="vanished">建議用於將金鑰移至其他裝置。匯入時需要金鑰套件、其金鑰檔案與 PIN。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="110"/>
         <source>Opens with a key shown once after the export, for an environment variable or a CI secret. Anyone with the key and the package has the keys.</source>
-        <translation>使用匯出後僅顯示一次的金鑰即可開啟，適合用於環境變數或 CI 秘密。任何同時持有該金鑰與套件的人都能取得這些金鑰。</translation>
+        <translation type="vanished">使用匯出後僅顯示一次的金鑰即可開啟，適合用於環境變數或 CI 秘密。任何同時持有該金鑰與套件的人都能取得這些金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="241"/>
         <source>gfpipe cannot open a package protected by a PIN. Choose a plain key.</source>
-        <translation>gfpipe 無法開啟受 PIN 保護的套件。請選擇純文字金鑰。</translation>
+        <translation type="vanished">gfpipe 無法開啟受 PIN 保護的套件。請選擇純文字金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="320"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="321"/>
         <source>Passphrases</source>
         <translation>通關片語</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="321"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="322"/>
         <source>Removed from the private keys</source>
         <translation>已從私鑰移除</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="322"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="323"/>
         <source>Kept</source>
         <translation>已保留</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="341"/>
         <source>Plain key, saved beside the package for gfpipe</source>
-        <translation>純文字金鑰，儲存在套件旁供 gfpipe 使用</translation>
+        <translation type="vanished">純文字金鑰，儲存在套件旁供 gfpipe 使用</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="342"/>
         <source>Plain key, shown after the export</source>
-        <translation>純文字金鑰，匯出後顯示</translation>
+        <translation type="vanished">純文字金鑰，匯出後顯示</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="349"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="344"/>
         <source>Format</source>
         <translation>格式</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="351"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="345"/>
         <source>Version 2, for older versions</source>
         <translation>版本 2，適用於較舊版本</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="352"/>
         <source>Version 3</source>
-        <translation>版本 3</translation>
+        <translation type="vanished">版本 3</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="362"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="366"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="394"/>
         <source>gfpipe</source>
         <translation>gfpipe</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="363"/>
         <source>Copied into the folder, ready to run</source>
-        <translation>已複製到資料夾，可直接執行</translation>
+        <translation type="vanished">已複製到資料夾，可直接執行</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="398"/>
         <source>Opens the package. Anyone with this file and the package has the keys.</source>
-        <translation>可開啟金鑰套件。任何同時持有此檔案與套件的人都能取得金鑰。</translation>
+        <translation type="vanished">可開啟金鑰套件。任何同時持有此檔案與套件的人都能取得金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="422"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is sealed with your PIN (Argon2id) and written to the key file. Importing needs the package, the key file and the PIN.</source>
-        <translation>金鑰會以隨機金鑰（XChaCha20-Poly1305）加密。該金鑰會以您的 PIN（Argon2id）封存並寫入金鑰檔案。匯入時需要套件、金鑰檔案與 PIN。</translation>
+        <translation type="vanished">金鑰會以隨機金鑰（XChaCha20-Poly1305）加密。該金鑰會以您的 PIN（Argon2id）封存並寫入金鑰檔案。匯入時需要套件、金鑰檔案與 PIN。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="429"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key saved beside the package as default.gfkey.</source>
-        <translation>金鑰會以隨機金鑰（XChaCha20-Poly1305）加密，並以儲存在套件旁、名為 default.gfkey 的金鑰封存。</translation>
+        <translation type="vanished">金鑰會以隨機金鑰（XChaCha20-Poly1305）加密，並以儲存在套件旁、名為 default.gfkey 的金鑰封存。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="433"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key you are shown once after the export.</source>
-        <translation>金鑰會以隨機金鑰（XChaCha20-Poly1305）加密，並以匯出後僅顯示一次的金鑰封存。</translation>
+        <translation type="vanished">金鑰會以隨機金鑰（XChaCha20-Poly1305）加密，並以匯出後僅顯示一次的金鑰封存。</translation>
     </message>
 </context>
 <context>
@@ -24766,51 +25063,51 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <translation>安全層級、憑證儲存庫和引擎。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="39"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="41"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="68"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="70"/>
         <source>None</source>
         <translation>無</translation>
     </message>
     <message numerus="yes">
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="69"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="71"/>
         <source>%n file(s)</source>
         <translation>
             <numerusform>%n 個檔案</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="70"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="72"/>
         <source>%1, %2</source>
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="77"/>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="138"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="79"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="140"/>
         <source>That value could not be set.</source>
         <translation>無法設定該值。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="164"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="166"/>
         <source>General</source>
         <translation>一般</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="170"/>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="372"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="172"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="387"/>
         <source>Language</source>
         <translation>語言</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="177"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="179"/>
         <source>Security</source>
         <translation>安全性</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="187"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="189"/>
         <source>Clear cached passphrases</source>
         <translation>清除快取通關片語</translation>
     </message>
@@ -24819,157 +25116,157 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <translation type="vanished">下次操作時會再次要求輸入。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="194"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="196"/>
         <source>Cached passphrases are cleared.</source>
         <translation>已清除快取的通關片語。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="200"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="202"/>
         <source>Operations</source>
         <translation>操作</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="219"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="221"/>
         <source>Keys</source>
         <translation>金鑰</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="229"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="231"/>
         <source>Key database</source>
         <translation>金鑰資料庫</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="230"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="232"/>
         <source>Choose where your keys are kept, or start a new one.</source>
         <translation>選擇金鑰的存放位置，或建立新的金鑰資料庫。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="238"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="240"/>
         <source>Key categories</source>
         <translation>金鑰類別</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="239"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="241"/>
         <source>Your own groups of keys, shared with the desktop.</source>
         <translation>您自己的金鑰群組，與桌面版共用。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="251"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="253"/>
         <source>Key generation profiles</source>
         <translation>金鑰產生設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="252"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="254"/>
         <source>What Create a key offers, shared with the desktop.</source>
         <translation>「建立金鑰」提供的選項與桌面版共用。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="263"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="265"/>
         <source>Storage</source>
         <translation>儲存空間</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="273"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="275"/>
         <source>Temporary shared files</source>
         <translation>暫存共用檔案</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="275"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="277"/>
         <source>Kept for up to a day, so the app you share with can open them.</source>
         <translation>最多保留一天，讓您共用的應用程式可以開啟它們。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="277"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="279"/>
         <source>Tap to remove them now. Apps you shared them with can no longer open them.</source>
         <translation>輕觸即可立即移除。您共用檔案的應用程式將無法再開啟它們。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="282"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="284"/>
         <source>No shared files are kept.</source>
         <translation>不會保留任何共用檔案。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="288"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="290"/>
         <source>Profile</source>
         <translation>設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="294"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="296"/>
         <source>Profiles</source>
         <translation>設定檔</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="295"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="297"/>
         <source>Open another, start a new one, or keep a backup.</source>
         <translation>開啟其他資料庫、建立新的，或保留備份。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="307"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="322"/>
         <source>About</source>
         <translation>關於</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="313"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="328"/>
         <source>GpgFrontend</source>
         <translation>GpgFrontend</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="326"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="341"/>
         <source>Build information</source>
         <translation>建置資訊</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="327"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="342"/>
         <source>What this build is made of, and when.</source>
         <translation>這個版本的組成內容與建置時間。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="339"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="354"/>
         <source>rPGP engine</source>
         <translation>rPGP 引擎</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="340"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="355"/>
         <source>The OpenPGP engine that does the work here.</source>
         <translation>在這裡實際執行工作的 OpenPGP 引擎。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="353"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="368"/>
         <source>Translators</source>
         <translation>翻譯人員</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="354"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="369"/>
         <source>Who brought GpgFrontend to your language.</source>
         <translation>讓 GpgFrontend 有您的語言版本的人。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="427"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="442"/>
         <source>Remove shared files?</source>
         <translation>要移除共用檔案嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="429"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="444"/>
         <source>Apps you shared files with can no longer open them.</source>
         <translation>您共用檔案的應用程式將無法再開啟它們。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="431"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="446"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="436"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="451"/>
         <source>Shared files are removed, and other apps can no longer open them.</source>
         <translation>共用檔案已移除，其他應用程式將無法再開啟它們。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="190"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="192"/>
         <source>The next operation asks for them again. They are also cleared whenever you leave GpgFrontend.</source>
         <translation>下次操作時會再次要求輸入。每次離開 GpgFrontend 時也會清除。</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="210"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>文字編輯器</translation>
     </message>

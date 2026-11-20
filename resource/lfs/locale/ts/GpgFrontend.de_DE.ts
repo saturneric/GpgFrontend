@@ -660,12 +660,12 @@
 <context>
     <name>FactsPage</name>
     <message>
-        <location filename="../../../../src/mob/qml/FactsPage.qml" line="45"/>
+        <location filename="../../../../src/mob/qml/FactsPage.qml" line="47"/>
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/FactsPage.qml" line="49"/>
+        <location filename="../../../../src/mob/qml/FactsPage.qml" line="51"/>
         <source>Copied.</source>
         <translation>Kopiert.</translation>
     </message>
@@ -3603,127 +3603,127 @@
         <translation>Nie nach Updates suchen</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="537"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="539"/>
         <source>Use a proxy</source>
         <translation>Proxy verwenden</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="543"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="545"/>
         <source>Proxy type</source>
         <translation>Proxy-Typ</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="549"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="551"/>
         <source>Proxy host</source>
         <translation>Proxy-Host</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="555"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="557"/>
         <source>Proxy port</source>
         <translation>Proxy-Port</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="561"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="563"/>
         <source>Proxy user name</source>
         <translation>Proxy-Benutzername</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="568"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="570"/>
         <source>Proxy password</source>
         <translation>Proxy-Passwort</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="577"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="579"/>
         <source>Workspace folder</source>
         <translation>Arbeitsbereichsordner</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="716"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="718"/>
         <source>OpenPGP engine and GnuPG</source>
         <translation>OpenPGP-Engine und GnuPG</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="719"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="721"/>
         <source>rPGP passphrase handling</source>
         <translation>rPGP-Passphrase-Verwaltung</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="722"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="724"/>
         <source>Everyday behaviour</source>
         <translation>Alltägliches Verhalten</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="725"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="727"/>
         <source>Language and appearance</source>
         <translation>Sprache und Erscheinungsbild</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="728"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="730"/>
         <source>Diagnostics</source>
         <translation>Diagnose</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="731"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="733"/>
         <source>Key protection</source>
         <translation>Schlüsselschutz</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="734"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="736"/>
         <source>Network and proxy</source>
         <translation>Netzwerk und Proxy</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="737"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="739"/>
         <source>Workspace</source>
         <translation>Arbeitsbereich</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="740"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="742"/>
         <source>Remembered layout</source>
         <translation>Gemerkte Anordnung</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="751"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="753"/>
         <source>Which engine runs, which GnuPG it uses, and how GnuPG behaves.</source>
         <translation>Welche Engine läuft, welches GnuPG sie verwendet und wie sich GnuPG verhält.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="755"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="757"/>
         <source>How long passphrases are kept and how keys are derived.</source>
         <translation>Wie lange Passphrasen aufbewahrt werden und wie Schlüssel abgeleitet werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="759"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="761"/>
         <source>Confirmations, recipients, the editor and the file panel.</source>
         <translation>Bestätigungen, Empfänger, der Editor und der Dateibereich.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="763"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="765"/>
         <source>Language, theme and the first-run wizard.</source>
         <translation>Sprache, Theme und der Einrichtungsassistent.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="767"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="769"/>
         <source>How much is written to the log.</source>
         <translation>Wie viel ins Protokoll geschrieben wird.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="770"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="772"/>
         <source>How this profile&apos;s own key is protected.</source>
         <translation>Wie der eigene Schlüssel dieses Profils geschützt wird.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="774"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="776"/>
         <source>Update checks and the proxy.</source>
         <translation>Update-Prüfungen und der Proxy.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="777"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="779"/>
         <source>Where files are kept.</source>
         <translation>Wo Dateien abgelegt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/function/SettingCatalog.h" line="780"/>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="782"/>
         <source>Remembered tab orders and column choices.</source>
         <translation>Gemerkte Tab-Reihenfolgen und Spaltenauswahl.</translation>
     </message>
@@ -4292,29 +4292,29 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
 <context>
     <name>GpgFrontend::UI::AboutDialog</name>
     <message>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="165"/>
         <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="175"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="185"/>
         <source>About</source>
         <translation>Über</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="186"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="176"/>
         <source>Build Information</source>
         <translation>Build-Informationen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="188"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="178"/>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="773"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="191"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="181"/>
         <source>Rust Engine</source>
         <translation>Rust-Engine</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="187"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="177"/>
         <source>Translators</source>
         <translation>Übersetzer</translation>
     </message>
@@ -4322,97 +4322,97 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
 <context>
     <name>GpgFrontend::UI::AboutStatusInfo</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="41"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="50"/>
         <source>Memory</source>
         <translation>Arbeitsspeicher</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="43"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="52"/>
         <source>Not written to this disk in the normal course of things.</source>
         <translation>Wird im normalen Betrieb nicht auf diese Festplatte geschrieben.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="50"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="59"/>
         <source>An encrypted folder</source>
         <translation>Ein verschlüsselter Ordner</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="52"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="61"/>
         <source>Only this session can read it.</source>
         <translation>Nur diese Sitzung kann ihn lesen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="57"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="66"/>
         <source>An ordinary folder on this disk</source>
         <translation>Ein normaler Ordner auf dieser Festplatte</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="59"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="68"/>
         <source>Nothing here could hold it in memory or encrypt it.</source>
         <translation>Nichts hier könnte es im Arbeitsspeicher halten oder verschlüsseln.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="69"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="78"/>
         <source>Profile:</source>
         <translation>Profil:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="71"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="80"/>
         <source>Profile Type:</source>
         <translation>Profiltyp:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="81"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="90"/>
         <source>The profile this computer starts on, in your user data folder.</source>
         <translation>Das Profil, mit dem dieser Computer startet, in Ihrem Benutzerdatenordner.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="92"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="101"/>
         <source>Kept beside the application, so it travels with it.</source>
         <translation>Neben der Anwendung aufbewahrt, sodass es mit ihr reist.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="105"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="114"/>
         <source>Opened from a profile file</source>
         <translation>Aus einer Profildatei geöffnet</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="109"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="118"/>
         <source>Temporary. It disappears when this window closes, and closing asks whether to save your changes back into the file.</source>
         <translation>Temporär. Es verschwindet, wenn dieses Fenster geschlossen wird, und beim Schließen werden Sie gefragt, ob Sie Ihre Änderungen in die Datei zurückspeichern möchten.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="120"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="129"/>
         <source>Temporary</source>
         <translation>Temporär</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="122"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="131"/>
         <source>Not kept on this computer. Everything in it is destroyed when this window closes.</source>
         <translation>Nicht auf diesem Computer aufbewahrt. Alles darin wird zerstört, wenn dieses Fenster geschlossen wird.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="131"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="140"/>
         <source>Kept on this computer</source>
         <translation>Auf diesem Computer aufbewahrt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="141"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="150"/>
         <source>System keychain</source>
         <translation>System-Schlüsselbund</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="145"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="154"/>
         <source>PIN at startup</source>
         <translation>PIN beim Start</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="149"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="158"/>
         <source>No extra protection</source>
         <translation>Kein zusätzlicher Schutz</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutStatusInfo.cpp" line="159"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="168"/>
         <source>This profile can leave this computer, so the system keychain is not offered: a key sealed with one computer&apos;s keychain cannot be opened on another.</source>
         <translation>Dieses Profil kann diesen Computer verlassen, daher wird der System-Schlüsselbund nicht angeboten: Ein Schlüssel, der mit dem Schlüsselbund eines Computers versiegelt wurde, kann auf einem anderen nicht geöffnet werden.</translation>
     </message>
@@ -4999,12 +4999,12 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <translation>Erstellt am:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="338"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="328"/>
         <source>Copy Build Information</source>
         <translation>Build-Informationen kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="345"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="335"/>
         <source>Build Information</source>
         <translation>Build-Informationen</translation>
     </message>
@@ -5100,7 +5100,7 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <translation>Verwenden Sie GitHub-Issues, wenn Sie einen Fehler melden oder ein technisches Problem verfolgen möchten.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="485"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="486"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>Diesen Einrichtungsassistenten nicht mehr anzeigen</translation>
     </message>
@@ -5241,89 +5241,89 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
 <context>
     <name>GpgFrontend::UI::ExportKey</name>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="98"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="101"/>
         <source>Unknown Error</source>
         <translation>Unbekannter Fehler</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="99"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="102"/>
         <source>Caught unknown error while exporting the key.</source>
         <translation>Unbekannter Fehler beim Exportieren des Schlüssels.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="116"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="119"/>
         <source>Export Key To File</source>
         <translation>Schlüssel in Datei exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="117"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="120"/>
         <source>Key Files</source>
         <translation>Schlüsseldateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="123"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="126"/>
         <source>Export Error</source>
         <translation>Exportfehler</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="124"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="127"/>
         <source>Couldn&apos;t open %1 for writing</source>
         <translation>Konnte %1 nicht zum Schreiben öffnen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="129"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="132"/>
         <source>Export Successful</source>
         <translation>Export erfolgreich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="130"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="133"/>
         <source>The key has been successfully exported to %1.</source>
         <translation>Der Schlüssel wurde erfolgreich nach %1 exportiert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="144"/>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="166"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="147"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="169"/>
         <source>WARNING: You are about to export your</source>
         <translation>WARNUNG: Sie sind dabei, Ihren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="145"/>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="167"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="148"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="170"/>
         <source>PRIVATE KEY</source>
         <translation>PRIVATER SCHLÜSSEL</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="146"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="149"/>
         <source>This is NOT your Public Key, so &lt;b&gt;DO NOT&lt;/b&gt; share it with anyone.</source>
         <translation>Dies ist NICHT Ihr öffentlicher Schlüssel, also &lt;b&gt;TEILEN SIE IHN NICHT&lt;/b&gt; mit irgendjemandem.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="149"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="152"/>
         <source>You are exporting a &lt;b&gt;minimum size&lt;/b&gt; private key, which removes all signatures except for the latest self-signatures.</source>
         <translation>Sie exportieren einen privaten Schlüssel &lt;b&gt;minimaler Größe&lt;/b&gt;, der alle Signaturen außer den letzten Selbstsignaturen entfernt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="151"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="154"/>
         <source>Do you &lt;b&gt;REALLY&lt;/b&gt; want to proceed?</source>
         <translation>Möchten Sie &lt;b&gt;WIRKLICH&lt;/b&gt; fortfahren?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="154"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="157"/>
         <source>Exporting Short Private Key</source>
         <translation>Exportieren des kurzen privaten Schlüssels</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="168"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="171"/>
         <source>This operation will export your &lt;b&gt;private key&lt;/b&gt;, including both the main key and all subkeys, into an external file. This key is extremely sensitive, and anyone with access to it can impersonate you. DO NOT share this file with anyone!</source>
         <translation>Dieser Vorgang exportiert Ihren &lt;b&gt;privaten Schlüssel&lt;/b&gt;, einschließlich des Hauptschlüssels und aller Unterschlüssel, in eine externe Datei. Dieser Schlüssel ist äußerst sensibel, und jeder, der Zugriff darauf hat, kann sich als Sie ausgeben. GEBEN SIE DIESE DATEI AN NIEMANDEN WEITER!</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="174"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="177"/>
         <source>Are you &lt;b&gt;ABSOLUTELY SURE&lt;/b&gt; you want to proceed?</source>
         <translation>Sind Sie sich &lt;b&gt;ABSOLUT SICHER&lt;/b&gt;, dass Sie fortfahren möchten?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ExportKey.cpp" line="177"/>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="180"/>
         <source>Exporting Private Key</source>
         <translation>Exportieren des privaten Schlüssels</translation>
     </message>
@@ -5331,194 +5331,316 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="78"/>
         <source>Export key package</source>
-        <translation>Schlüsselpaket exportieren</translation>
+        <translation type="vanished">Schlüsselpaket exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="133"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="95"/>
+        <source>Export</source>
+        <translation>Exportieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="183"/>
         <source>Check which keys go into the package, and whether their private keys go with them.</source>
         <translation>Prüfen Sie, welche Schlüssel in das Paket aufgenommen werden und ob deren private Schlüssel mit enthalten sind.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="149"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="199"/>
         <source>Only export keys with a private key</source>
         <translation>Nur Schlüssel mit privatem Schlüssel exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="155"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="205"/>
         <source>Include private keys</source>
         <translation>Private Schlüssel einschließen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="165"/>
-        <source>Private keys let anyone who has this package, its key file and the PIN decrypt your messages and sign as you.</source>
-        <translation>Private Schlüssel ermöglichen es jedem, der dieses Paket, seine Schlüsseldatei und die PIN hat, Ihre Nachrichten zu entschlüsseln und in Ihrem Namen zu signieren.</translation>
+        <source>Private keys let anyone who has this package and what opens it decrypt your messages and sign as you.</source>
+        <translation type="vanished">Private Schlüssel ermöglichen es jedem, der dieses Paket und das, womit es sich öffnen lässt, besitzt, Ihre Nachrichten zu entschlüsseln und in Ihrem Namen zu signieren.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="194"/>
+        <source>How will you use these keys?</source>
+        <translation type="vanished">Wie werden Sie diese Schlüssel verwenden?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="301"/>
+        <source>Move them to another device</source>
+        <translation>Auf ein anderes Gerät übertragen</translation>
+    </message>
+    <message>
+        <source>Use the older format, for GpgFrontend before version 2.2</source>
+        <translation type="vanished">Das ältere Format verwenden, für GpgFrontend vor Version 2.2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="386"/>
+        <source>Use the older format, for older GpgFrontend versions</source>
+        <translation>Das ältere Format verwenden, für ältere GpgFrontend-Versionen</translation>
+    </message>
+    <message>
+        <source>Use them with git and scripts</source>
+        <translation type="vanished">Mit git und Skripten verwenden</translation>
+    </message>
+    <message>
+        <source>Include gfpipe, a small command line tool that works like gpg</source>
+        <translation type="vanished">gfpipe einschließen, ein kleines Kommandozeilenwerkzeug, das wie gpg funktioniert</translation>
+    </message>
+    <message>
+        <source>git and scripts can then sign and encrypt with these keys by running gfpipe from the folder.</source>
+        <translation type="vanished">git und Skripte können dann mit diesen Schlüsseln signieren und verschlüsseln, indem sie gfpipe aus dem Ordner heraus ausführen.</translation>
+    </message>
+    <message>
+        <source>This installation does not include gfpipe.</source>
+        <translation type="vanished">Diese Installation enthält gfpipe nicht.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="336"/>
+        <source>Remove the passphrase from the private keys</source>
+        <translation>Passphrase aus den privaten Schlüsseln entfernen</translation>
+    </message>
+    <message>
+        <source>Needed for signing without being asked for a passphrase. The key file is then all that guards the keys. The keys in GpgFrontend keep their passphrase.</source>
+        <translation type="vanished">Wird benötigt, um zu signieren, ohne nach einer Passphrase gefragt zu werden. Die Schlüsseldatei ist dann alles, was die Schlüssel schützt. Die Schlüssel in GpgFrontend behalten ihre Passphrase.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="215"/>
+        <source>Private keys keep their passphrase. Without it, nobody can use them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="277"/>
+        <source>What do you want to do with these keys?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="308"/>
+        <source>Use them with git, scripts or CI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="323"/>
+        <source>This installation does not include gfpipe, the command line tool that reads the folder. Get it from a full GpgFrontend installation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="326"/>
+        <source>gfpipe is saved in the folder too: a small command line tool that works like gpg. git and scripts run it from there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
+        <source>Anyone who can read the folder can then decrypt your messages and sign as you. Needed for signing without being asked for a passphrase. The keys in GpgFrontend keep their passphrase.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="363"/>
+        <source>Choose a PIN for the key file. You need it to import the keys, and it cannot be recovered.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="400"/>
+        <source>Choose where to save. A new folder is made there for these files.</source>
+        <translation>Wählen Sie, wo gespeichert werden soll. Dort wird ein neuer Ordner für diese Dateien angelegt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="408"/>
+        <source>Save in</source>
+        <translation>Speichern in</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="417"/>
+        <source>Choose where to save the folder</source>
+        <translation>Wählen Sie, wo der Ordner gespeichert werden soll</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="570"/>
+        <source>Choose Where to Save</source>
+        <translation>Speicherort wählen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="648"/>
+        <source>The folder %1 could not be made.</source>
+        <translation>Der Ordner %1 konnte nicht erstellt werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="747"/>
+        <source>Check that the folder you chose still exists and can be written to, then try again. Your choices are kept.</source>
+        <translation>Prüfen Sie, ob der gewählte Ordner noch existiert und beschreibbar ist, und versuchen Sie es dann erneut. Ihre Auswahl bleibt erhalten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="766"/>
+        <source>gfpipe is ready to use in the new folder.</source>
+        <translation>gfpipe ist im neuen Ordner einsatzbereit.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="767"/>
+        <source>Everything is saved in a new folder.</source>
+        <translation>Alles wurde in einem neuen Ordner gespeichert.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="772"/>
+        <source>Run gfpipe from this folder as you would run gpg. To sign with git: %1. Anyone who can read this folder can use your keys.</source>
+        <translation>Führen Sie gfpipe aus diesem Ordner aus, wie Sie gpg ausführen würden. Zum Signieren mit git: %1. Jeder, der diesen Ordner lesen kann, kann Ihre Schlüssel verwenden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="777"/>
+        <source>Anyone who can read this folder can use your keys. For a CI secret or the GFPIPE_KEY variable, copy the key.</source>
+        <translation>Jeder, der diesen Ordner lesen kann, kann Ihre Schlüssel verwenden. Für ein CI-Secret oder die Variable GFPIPE_KEY kopieren Sie den Schlüssel.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="779"/>
+        <source>Move the folder to the other device, or send the package and its key file separately. Tell the PIN another way. Delete the folder once the keys are imported.</source>
+        <translation>Verschieben Sie den Ordner auf das andere Gerät oder senden Sie das Paket und seine Schlüsseldatei getrennt. Übermitteln Sie die PIN auf einem anderen Weg. Löschen Sie den Ordner, sobald die Schlüssel importiert sind.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="784"/>
+        <source>Show Folder</source>
+        <translation>Ordner anzeigen</translation>
+    </message>
+    <message>
+        <source>Private keys let anyone who has this package, its key file and the PIN decrypt your messages and sign as you.</source>
+        <translation type="vanished">Private Schlüssel ermöglichen es jedem, der dieses Paket, seine Schlüsseldatei und die PIN hat, Ihre Nachrichten zu entschlüsseln und in Ihrem Namen zu signieren.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="246"/>
         <source>Keys to export</source>
         <translation>Zu exportierende Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="227"/>
         <source>Name the package and choose where to save it. Its key file is saved beside it unless you choose another place, such as a separate drive.</source>
-        <translation>Benennen Sie das Paket und wählen Sie, wo es gespeichert werden soll. Seine Schlüsseldatei wird daneben gespeichert, es sei denn, Sie wählen einen anderen Ort wie ein separates Laufwerk.</translation>
+        <translation type="vanished">Benennen Sie das Paket und wählen Sie, wo es gespeichert werden soll. Seine Schlüsseldatei wird daneben gespeichert, es sei denn, Sie wählen einen anderen Ort wie ein separates Laufwerk.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="237"/>
         <source>Package name</source>
-        <translation>Paketname</translation>
+        <translation type="vanished">Paketname</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="247"/>
         <source>Generate name</source>
-        <translation>Namen generieren</translation>
+        <translation type="vanished">Namen generieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="249"/>
         <source>Generate a package name</source>
-        <translation>Paketnamen generieren</translation>
+        <translation type="vanished">Paketnamen generieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="265"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="411"/>
         <source>No location chosen yet</source>
         <translation>Noch kein Speicherort ausgewählt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="267"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="415"/>
         <source>Browse...</source>
         <translation>Durchsuchen...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="274"/>
         <source>Save to</source>
-        <translation>Speichern unter</translation>
+        <translation type="vanished">Speichern unter</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="274"/>
         <source>Choose where to save the key package</source>
-        <translation>Wählen Sie, wo das Schlüsselpaket gespeichert werden soll</translation>
+        <translation type="vanished">Wählen Sie, wo das Schlüsselpaket gespeichert werden soll</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="276"/>
         <source>Key file</source>
-        <translation>Schlüsseldatei</translation>
+        <translation type="vanished">Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="276"/>
         <source>Choose where to save the key file</source>
-        <translation>Wählen Sie, wo die Schlüsseldatei gespeichert werden soll</translation>
+        <translation type="vanished">Wählen Sie, wo die Schlüsseldatei gespeichert werden soll</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="283"/>
         <source>Keep next to the package</source>
-        <translation>Neben dem Paket behalten</translation>
+        <translation type="vanished">Neben dem Paket behalten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
         <source>Choose a PIN to protect the key file. Importing needs the package, the key file and this PIN, and the PIN cannot be recovered.</source>
-        <translation>Wählen Sie eine PIN zum Schutz der Schlüsseldatei. Zum Importieren werden das Paket, die Schlüsseldatei und diese PIN benötigt; die PIN kann nicht wiederhergestellt werden.</translation>
+        <translation type="vanished">Wählen Sie eine PIN zum Schutz der Schlüsseldatei. Zum Importieren werden das Paket, die Schlüsseldatei und diese PIN benötigt; die PIN kann nicht wiederhergestellt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="381"/>
         <source>PIN to protect the key file</source>
         <translation>PIN zum Schutz der Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="471"/>
         <source>Save Key File</source>
-        <translation>Schlüsseldatei speichern</translation>
+        <translation type="vanished">Schlüsseldatei speichern</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="472"/>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="514"/>
         <source>All Files</source>
-        <translation>Alle Dateien</translation>
+        <translation type="vanished">Alle Dateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="511"/>
         <source>Export Key Package</source>
-        <translation>Schlüsselpaket exportieren</translation>
+        <translation type="vanished">Schlüsselpaket exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="514"/>
         <source>Key Package</source>
-        <translation>Schlüsselpaket</translation>
+        <translation type="vanished">Schlüsselpaket</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="544"/>
         <source>Saved beside the package.</source>
-        <translation>Neben dem Paket gespeichert.</translation>
+        <translation type="vanished">Neben dem Paket gespeichert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="545"/>
         <source>Saved in a place of its own.</source>
-        <translation>An einem eigenen Speicherort gespeichert.</translation>
+        <translation type="vanished">An einem eigenen Speicherort gespeichert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="575"/>
         <source>Replace File?</source>
-        <translation>Datei ersetzen?</translation>
+        <translation type="vanished">Datei ersetzen?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="576"/>
         <source>%1 already exists. Do you want to replace it?</source>
-        <translation>%1 ist bereits vorhanden. Möchten Sie es ersetzen?</translation>
+        <translation type="vanished">%1 ist bereits vorhanden. Möchten Sie es ersetzen?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="610"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="687"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="714"/>
         <source>Exporting</source>
         <translation>Wird exportiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="633"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="743"/>
         <source>Export Failed</source>
         <translation>Export fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="634"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="744"/>
         <source>The key package could not be written.</source>
         <translation>Das Schlüsselpaket konnte nicht geschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="637"/>
         <source>Check that both folders still exist and can be written to, then try again. Your choices are kept.</source>
-        <translation>Stellen Sie sicher, dass beide Ordner noch vorhanden sind und beschrieben werden können, und versuchen Sie es dann erneut. Ihre Auswahl bleibt erhalten.</translation>
+        <translation type="vanished">Stellen Sie sicher, dass beide Ordner noch vorhanden sind und beschrieben werden können, und versuchen Sie es dann erneut. Ihre Auswahl bleibt erhalten.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="652"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="764"/>
         <source>Key Package Exported</source>
         <translation>Schlüsselpaket exportiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="653"/>
         <source>The key package and its key file have been saved.</source>
-        <translation>Das Schlüsselpaket und seine Schlüsseldatei wurden gespeichert.</translation>
+        <translation type="vanished">Das Schlüsselpaket und seine Schlüsseldatei wurden gespeichert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="655"/>
         <source>Keep the key file and the PIN apart from the package, and delete both files once the transfer is done.</source>
-        <translation>Bewahren Sie die Schlüsseldatei und die PIN getrennt vom Paket auf und löschen Sie beide Dateien, sobald die Übertragung abgeschlossen ist.</translation>
+        <translation type="vanished">Bewahren Sie die Schlüsseldatei und die PIN getrennt vom Paket auf und löschen Sie beide Dateien, sobald die Übertragung abgeschlossen ist.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="657"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="783"/>
         <source>Done</source>
         <translation>Fertig</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="658"/>
         <source>Show in Folder</source>
-        <translation>Im Ordner anzeigen</translation>
+        <translation type="vanished">Im Ordner anzeigen</translation>
     </message>
     <message>
         <source>Export Key Package Passphrase</source>
         <translation type="vanished">Schlüsselpaket-Passphrase exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="472"/>
         <source>Key File</source>
-        <translation>Schlüsseldatei</translation>
+        <translation type="vanished">Schlüsseldatei</translation>
     </message>
     <message>
         <source>Error</source>
@@ -5601,104 +5723,86 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <translation type="vanished">Schlüssel ausschließen, die keinen privaten Schlüssel haben</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="88"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="106"/>
         <source>Export As Key Package</source>
         <translation>Als Schlüsselpaket exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="207"/>
         <source>Remove the passphrase from the private keys in the package</source>
-        <translation>Passphrase aus den privaten Schlüsseln im Paket entfernen</translation>
+        <translation type="vanished">Passphrase aus den privaten Schlüsseln im Paket entfernen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="211"/>
         <source>Needed for tools such as gfpipe that sign without asking. The package&apos;s own protection is then all that guards the keys. The keys in GpgFrontend keep their passphrase.</source>
-        <translation>Wird für Werkzeuge wie gfpipe benötigt, die ohne Nachfrage signieren. Dann schützt nur noch der Schutz des Pakets selbst die Schlüssel. Die Schlüssel in GpgFrontend behalten ihre Passphrase.</translation>
+        <translation type="vanished">Wird für Werkzeuge wie gfpipe benötigt, die ohne Nachfrage signieren. Dann schützt nur noch der Schutz des Pakets selbst die Schlüssel. Die Schlüssel in GpgFrontend behalten ihre Passphrase.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="273"/>
         <source>Name the package and choose where to save it.</source>
-        <translation>Benennen Sie das Paket und wählen Sie, wo es gespeichert werden soll.</translation>
+        <translation type="vanished">Benennen Sie das Paket und wählen Sie, wo es gespeichert werden soll.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="278"/>
         <source>Include gfpipe, ready to use</source>
-        <translation>gfpipe mitliefern, sofort einsatzbereit</translation>
+        <translation type="vanished">gfpipe mitliefern, sofort einsatzbereit</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="282"/>
         <source>gfpipe is a small command line tool. It lets git and scripts sign and encrypt with these keys, like gpg.</source>
-        <translation>gfpipe ist ein kleines Kommandozeilenwerkzeug. Es ermöglicht git und Skripten, mit diesen Schlüsseln zu signieren und zu verschlüsseln, wie mit gpg.</translation>
+        <translation type="vanished">gfpipe ist ein kleines Kommandozeilenwerkzeug. Es ermöglicht git und Skripten, mit diesen Schlüsseln zu signieren und zu verschlüsseln, wie mit gpg.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="286"/>
         <source>This installation does not include it.</source>
-        <translation>Diese Installation enthält es nicht.</translation>
+        <translation type="vanished">Diese Installation enthält es nicht.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="290"/>
         <source>gfpipe, the package and its key are saved together in this folder. Keep the folder private: anyone who can open it can use your keys.</source>
-        <translation>gfpipe, das Paket und sein Schlüssel werden gemeinsam in diesem Ordner gespeichert. Halten Sie den Ordner geheim: Wer ihn öffnen kann, kann Ihre Schlüssel verwenden.</translation>
+        <translation type="vanished">gfpipe, das Paket und sein Schlüssel werden gemeinsam in diesem Ordner gespeichert. Halten Sie den Ordner geheim: Wer ihn öffnen kann, kann Ihre Schlüssel verwenden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="418"/>
         <source>Choose how the package is protected. A PIN cannot be recovered.</source>
-        <translation>Wählen Sie, wie das Paket geschützt wird. Eine PIN kann nicht wiederhergestellt werden.</translation>
+        <translation type="vanished">Wählen Sie, wie das Paket geschützt wird. Eine PIN kann nicht wiederhergestellt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="437"/>
         <source>A PIN and a separate key file (recommended for transfer)</source>
-        <translation>Eine PIN und eine separate Schlüsseldatei (empfohlen für die Übertragung)</translation>
+        <translation type="vanished">Eine PIN und eine separate Schlüsseldatei (empfohlen für die Übertragung)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="438"/>
         <source>A plain key</source>
-        <translation>Ein einfacher Schlüssel</translation>
+        <translation type="vanished">Ein einfacher Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="443"/>
         <source>Write the version 2 format, for older GpgFrontend versions</source>
-        <translation>Das Format Version 2 schreiben, für ältere GpgFrontend-Versionen</translation>
+        <translation type="vanished">Das Format Version 2 schreiben, für ältere GpgFrontend-Versionen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="846"/>
         <source>gfpipe is ready to use in this folder.</source>
-        <translation>gfpipe ist in diesem Ordner sofort einsatzbereit.</translation>
+        <translation type="vanished">gfpipe ist in diesem Ordner sofort einsatzbereit.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="848"/>
         <source>The key package has been saved.</source>
-        <translation>Das Schlüsselpaket wurde gespeichert.</translation>
+        <translation type="vanished">Das Schlüsselpaket wurde gespeichert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="854"/>
         <source>Run gfpipe from this folder as you would run gpg. To sign with git: %1. Anyone who can read this folder has the keys.</source>
-        <translation>Führen Sie gfpipe in diesem Ordner aus wie gpg. Zum Signieren mit git: %1. Wer diesen Ordner lesen kann, hat die Schlüssel.</translation>
+        <translation type="vanished">Führen Sie gfpipe in diesem Ordner aus wie gpg. Zum Signieren mit git: %1. Wer diesen Ordner lesen kann, hat die Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="858"/>
         <source>This key opens the package and is not shown again. Copy it or save it now, for example into the GFPIPE_KEY variable or a CI secret. Anyone with the key and the package has the keys.</source>
-        <translation>Dieser Schlüssel öffnet das Paket und wird nicht erneut angezeigt. Kopieren oder speichern Sie ihn jetzt, zum Beispiel in die Variable GFPIPE_KEY oder ein CI-Secret. Wer den Schlüssel und das Paket hat, hat die Schlüssel.</translation>
+        <translation type="vanished">Dieser Schlüssel öffnet das Paket und wird nicht erneut angezeigt. Kopieren oder speichern Sie ihn jetzt, zum Beispiel in die Variable GFPIPE_KEY oder ein CI-Secret. Wer den Schlüssel und das Paket hat, hat die Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="865"/>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="785"/>
         <source>Copy Key</source>
         <translation>Schlüssel kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="866"/>
         <source>Save Key...</source>
-        <translation>Schlüssel speichern...</translation>
+        <translation type="vanished">Schlüssel speichern...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="867"/>
         <source>Key</source>
-        <translation>Schlüssel</translation>
+        <translation type="vanished">Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="868"/>
         <source>Save Key</source>
-        <translation>Schlüssel speichern</translation>
+        <translation type="vanished">Schlüssel speichern</translation>
     </message>
 </context>
 <context>
@@ -6832,7 +6936,7 @@ This will result in the loss of all cached form positions, statuses, key servers
         <translation>Weiter</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/GeneralWizard.cpp" line="88"/>
+        <location filename="../../../../src/ui/dialog/GeneralWizard.cpp" line="94"/>
         <source>Step %1 of %2</source>
         <translation>Schritt %1 von %2</translation>
     </message>
@@ -7264,113 +7368,113 @@ Im Browser öffnen?</translation>
         <translation>Durchsuchen...</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="167"/>
         <source>Key package</source>
         <translation>Schlüsselpaket</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="167"/>
         <source>Choose the key package</source>
         <translation>Schlüsselpaket auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="168"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="169"/>
         <source>Key file</source>
         <translation>Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="168"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="169"/>
         <source>Choose the key file</source>
         <translation>Schlüsseldatei auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="175"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="176"/>
         <source>Use the one beside the package</source>
         <translation>Die neben dem Paket verwenden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="202"/>
         <source>Enter the PIN that protects the key file. It was chosen when the package was exported. Nothing is imported yet.</source>
         <translation>Geben Sie die PIN ein, die die Schlüsseldatei schützt. Sie wurde beim Exportieren des Pakets festgelegt. Es wird noch nichts importiert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="215"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="216"/>
         <source>PIN that protects the key file</source>
         <translation>PIN zum Schutz der Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="265"/>
         <source>These keys are in the package. Untick any you do not want to import.</source>
         <translation>Diese Schlüssel sind im Paket enthalten. Entfernen Sie das Häkchen bei allen, die Sie nicht importieren möchten.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="252"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="282"/>
         <source>Select all</source>
         <translation>Alle auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="253"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="283"/>
         <source>Select none</source>
         <translation>Keine auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="288"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="318"/>
         <source>Keys in the package</source>
         <translation>Schlüssel im Paket</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="379"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="415"/>
         <source>Choose Key Package</source>
         <translation>Schlüsselpaket auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="380"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="416"/>
         <source>Key Package</source>
         <translation>Schlüsselpaket</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="380"/>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="403"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="416"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="440"/>
         <source>All Files</source>
         <translation>Alle Dateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="402"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="439"/>
         <source>Choose Key File</source>
         <translation>Schlüsseldatei auswählen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="403"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="440"/>
         <source>Key File</source>
         <translation>Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="439"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="476"/>
         <source>Chosen by you.</source>
         <translation>Von Ihnen ausgewählt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="441"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="478"/>
         <source>Found beside the package.</source>
         <translation>Neben dem Paket gefunden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="443"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="480"/>
         <source>No key file was found beside the package.</source>
         <translation>Neben dem Paket wurde keine Schlüsseldatei gefunden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="523"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="583"/>
         <source>Opening</source>
         <translation>Wird geöffnet</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="610"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="681"/>
         <source>Importing</source>
         <translation>Wird importiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="666"/>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="737"/>
         <source>Import Failed</source>
         <translation>Import fehlgeschlagen</translation>
     </message>
@@ -8290,67 +8394,67 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
 <context>
     <name>GpgFrontend::UI::InfoTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="263"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="253"/>
         <source>Developer</source>
         <translation>Entwickler</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="241"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="231"/>
         <source>A user-friendly OpenPGP tool for encryption, signing, and key management.</source>
         <translation>Ein benutzerfreundliches OpenPGP-Werkzeug für Verschlüsselung, Signierung und Schlüsselverwaltung.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="259"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="249"/>
         <source>Developed and maintained by Saturneric.</source>
         <translation>Entwickelt und gewartet von Saturneric.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="260"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="250"/>
         <source>Report an issue on GitHub</source>
         <translation>Problem auf GitHub melden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="260"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="250"/>
         <source>About and contact information</source>
         <translation>Über und Kontaktinformationen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="259"/>
         <source>Website:</source>
         <translation>Website:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="272"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="262"/>
         <source>Documentation:</source>
         <translation>Dokumentation:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="273"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="263"/>
         <source>User guides and overview</source>
         <translation>Benutzerhandbücher und Übersicht</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="265"/>
         <source>Source code:</source>
         <translation>Quellcode:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="278"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="268"/>
         <source>Release notes:</source>
         <translation>Versionshinweise:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="279"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="269"/>
         <source>Changelog and downloads</source>
         <translation>Änderungsprotokoll und Downloads</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="283"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="273"/>
         <source>Resources</source>
         <translation>Ressourcen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="290"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="280"/>
         <source>GpgFrontend is free software, licensed under &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;GPL-3.0-or-later&lt;/a&gt;.</source>
         <translation>GpgFrontend ist Freie Software, lizenziert unter &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;GPL-3.0-or-later&lt;/a&gt;.</translation>
     </message>
@@ -10950,58 +11054,58 @@ Die Gruppe wird entfernt. Die darin enthaltenen Schlüssel bleiben unberührt un
         <translation>Keine Schlüssel zum Importieren gefunden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="166"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="173"/>
         <source>%1 of them carry a key that another key pair in this key database carries too. A signature made with such a key cannot say which key pair signed; the table names the others.</source>
         <translation>Von ihnen enthalten %1 einen Schlüssel, den auch ein anderes Schlüsselpaar in dieser Schlüsseldatenbank enthält. Eine mit einem solchen Schlüssel erstellte Signatur kann nicht angeben, welches Schlüsselpaar signiert hat; die Tabelle nennt die anderen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="216"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="230"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="239"/>
         <source>Considered</source>
         <translation>Berücksichtigt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="217"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="224"/>
         <source>Imported</source>
         <translation>Importiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="219"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="226"/>
         <source>Not Imported</source>
         <translation>Nicht importiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="230"/>
         <source>New Revocations</source>
         <translation>Neue Widerrufe</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Name</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Email</source>
         <translation>E-Mail</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="269"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="278"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="270"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="279"/>
         <source>Fingerprint</source>
         <translation>Fingerabdruck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="295"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="304"/>
         <source>Shares a Key</source>
         <translation>Teilt einen Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="297"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="306"/>
         <source>A key of this key pair is also part of:</source>
         <translation>Ein Schlüssel dieses Schlüsselpaars ist auch Teil von:</translation>
     </message>
@@ -11017,12 +11121,13 @@ Die Gruppe wird entfernt. Die darin enthaltenen Schlüssel bleiben unberührt un
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyImportStatus.cpp" line="71"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="218"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="225"/>
         <source>Unchanged</source>
         <translation>Unverändert</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="142"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="148"/>
         <source>Import Completed with Issues</source>
         <translation>Import mit Fehlern abgeschlossen</translation>
     </message>
@@ -11032,42 +11137,42 @@ Die Gruppe wird entfernt. Die darin enthaltenen Schlüssel bleiben unberührt un
         <translation>%1 von %2 Schlüssel(n) konnten nicht importiert werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="148"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="155"/>
         <source>Import Successful</source>
         <translation>Import erfolgreich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="150"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="157"/>
         <source>Successfully processed %1 key(s).</source>
         <translation>%1 Schlüssel erfolgreich verarbeitet.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="159"/>
         <source>Nothing to Import</source>
         <translation>Nichts zu importieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="154"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="161"/>
         <source>All %1 key(s) are already up to date.</source>
         <translation>Alle %1 Schlüssel sind bereits aktuell.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="198"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="205"/>
         <source>Summary</source>
         <translation>Zusammenfassung</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="220"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="227"/>
         <source>Private Keys Read</source>
         <translation>Private Schlüssel gelesen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="221"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="228"/>
         <source>Private Keys Imported</source>
         <translation>Private Schlüssel importiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="222"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="229"/>
         <source>Private Keys Unchanged</source>
         <translation>Private Schlüssel unverändert</translation>
     </message>
@@ -12329,94 +12434,109 @@ Fingerabdruck: %2</translation>
 <context>
     <name>GpgFrontend::UI::KeyPairDetailTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="74"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="75"/>
         <source>Owner</source>
         <translation>Eigentümer</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="75"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="76"/>
         <source>Primary Key</source>
         <translation>Primärschlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="76"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="77"/>
         <source>Fingerprint</source>
         <translation>Fingerabdruck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="77"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="78"/>
         <source>Additional UIDs</source>
         <translation>Zusätzliche UIDs</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="116"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="117"/>
         <source>Name</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="117"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="118"/>
         <source>Email Address</source>
         <translation>E-Mail-Addresse</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="118"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="119"/>
         <source>Comment</source>
         <translation>Kommentar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="132"/>
         <source>Key ID</source>
         <translation>Schlüssel-ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="135"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="136"/>
         <source>Algorithm</source>
         <translation>Algorithmus</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="139"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="140"/>
         <source>Algorithm Detail</source>
         <translation>Algorithmusdetails</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="144"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="145"/>
         <source>Key Format Version</source>
         <translation>Schlüsselformatversion</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="153"/>
         <source>Key Size</source>
         <translation>Schlüsselgröße</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="156"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="157"/>
         <source>Usage</source>
         <translation>Verwendungszweck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="161"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="162"/>
         <source>Owner Trust Level</source>
         <translation>Vertrauensstufe des Eigentümers</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="169"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="170"/>
         <source>Create Date (Local Time)</source>
         <translation>Erstellungsdatum (Ortszeit)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="175"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="176"/>
         <source>Expires on (Local Time)</source>
         <translation>Läuft ab am (Ortszeit)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="183"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="184"/>
         <source>Last Update (Local Time)</source>
         <translation>Letzte Aktualisierung (Ortszeit)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="188"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="189"/>
         <source>Primary Key Existence</source>
         <translation>Existenz des Primärschlüssels</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="333"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>Dieser Schlüssel wurde widerrufen und darf nicht mehr verwendet werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="337"/>
+        <source>This key has expired.</source>
+        <translation>Dieser Schlüssel ist abgelaufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>Das Geheimnis des Primärschlüssels befindet sich nicht auf diesem Gerät. Die Unterschlüssel können weiterhin signieren und entschlüsseln, aber dieser Schlüssel kann nicht zertifizieren oder geändert werden.</translation>
     </message>
     <message>
         <source>Notice: The public key has been published on the key server.</source>
@@ -12435,59 +12555,56 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">Fingerabdruck in die Zwischenablage kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
         <source>Exists</source>
         <translation>Existiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="245"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
         <source>Not Exists</source>
         <translation>Existiert nicht</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="268"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="269"/>
         <source>Certificate</source>
         <translation>Zertifikat</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="270"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="271"/>
         <source>Encrypt</source>
         <translation>Verschlüsseln</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="271"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="272"/>
         <source>Sign</source>
         <translation>Unterschreiben</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="272"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="273"/>
         <source>Auth</source>
         <translation>Authentifizieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="298"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="299"/>
         <source>Never Expire</source>
         <translation>Nie ablaufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="317"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="318"/>
         <source>No Data</source>
         <translation>Keine Daten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="332"/>
         <source>Warning: The primary key has expired.</source>
-        <translation>Warnung: Der Primärschlüssel ist abgelaufen.</translation>
+        <translation type="vanished">Warnung: Der Primärschlüssel ist abgelaufen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="335"/>
         <source>Warning: The primary key has been revoked.</source>
-        <translation>Warnung: Der Primärschlüssel wurde widerrufen.</translation>
+        <translation type="vanished">Warnung: Der Primärschlüssel wurde widerrufen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
         <source>Warning: The primary key is not exists.</source>
-        <translation>Warnung: Der Primärschlüssel ist nicht vorhanden.</translation>
+        <translation type="vanished">Warnung: Der Primärschlüssel ist nicht vorhanden.</translation>
     </message>
     <message>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
@@ -12757,95 +12874,92 @@ Fingerabdruck: %2</translation>
 <context>
     <name>GpgFrontend::UI::KeyPairSubkeyTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="191"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="198"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="803"/>
         <source>Key ID</source>
         <translation>Schlüssel-ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="201"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="207"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Algorithm</source>
         <translation>Algorithmus</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="206"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="212"/>
         <source>Algorithm Detail</source>
         <translation>Algorithmusdetails</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="212"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="218"/>
         <source>Key Size</source>
         <translation>Schlüsselgröße</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="217"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="223"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Usage</source>
         <translation>Verwendungszweck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="222"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="228"/>
         <source>Expires On (Local Time)</source>
         <translation>Läuft ab am (Ortszeit)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="229"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="235"/>
         <source>Create Date (Local Time)</source>
         <translation>Erstellungsdatum (Ortszeit)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="233"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="239"/>
         <source>Existence</source>
         <translation>Existenz</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="244"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="250"/>
         <source>Key in Smart Card</source>
         <translation>Smartcard eintippen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="249"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="255"/>
         <source>Fingerprint</source>
         <translation>Fingerabdruck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="108"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="111"/>
         <source>List of the primary key and subkey(s)</source>
         <translation>Liste des Primärschlüssels und des/der Unterschlüssel(s)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="109"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="112"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="498"/>
         <source>Detail of Selected Primary Key/Subkey</source>
         <translation>Detail des ausgewählten Primärschlüssels/Unterschlüssels</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="113"/>
         <source>New Subkey</source>
-        <translation>Neuer Unterschlüssel</translation>
+        <translation type="vanished">Neuer Unterschlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="116"/>
         <source>Add ADSK(s)</source>
-        <translation>ADSK(s) hinzufügen</translation>
+        <translation type="vanished">ADSK(s) hinzufügen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="196"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="337"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="202"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="357"/>
         <source>Key Type</source>
         <translation>Schlüsselart</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="239"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="245"/>
         <source>Revoked</source>
         <translation>Widerrufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="135"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="148"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="532"/>
         <source>Export Subkey</source>
-        <translation>Unterschlüssel exportieren</translation>
+        <translation type="vanished">Unterschlüssel exportieren</translation>
     </message>
     <message>
         <source>Create Date</source>
@@ -12856,19 +12970,19 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">Ablaufdatum</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="358"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="537"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="383"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="581"/>
         <source>Primary Key</source>
         <translation>Primärschlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="358"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="538"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="383"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="582"/>
         <source>Subkey</source>
         <translation>Unterschlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="384"/>
         <source>ADSK</source>
         <translation>ADSK</translation>
     </message>
@@ -12877,102 +12991,92 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">Nie ablaufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="502"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="555"/>
         <source>Never Expires</source>
         <translation>Läuft nie ab</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="464"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="517"/>
         <source>Exists</source>
         <translation>Existiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="141"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="738"/>
         <source>Exporting subkeys is not supported by the current OpenPGP backend.</source>
         <translation>Das Exportieren von Unterschlüsseln wird vom aktuellen OpenPGP-Backend nicht unterstützt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="465"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="518"/>
         <source>Not Exists</source>
         <translation>Existiert nicht</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="468"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="540"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="521"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="584"/>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="468"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="540"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="521"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="584"/>
         <source>No</source>
         <translation>Nein</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="148"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="531"/>
         <source>Export Primary Key</source>
-        <translation>Primärschlüssel exportieren</translation>
+        <translation type="vanished">Primärschlüssel exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="257"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="263"/>
         <source>Also Part Of</source>
         <translation>Auch Teil von</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="262"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="268"/>
         <source>Other key pairs in this key database carry this same key. A signature made with it cannot say which key pair signed, and changes made here do not reach the other key pairs.</source>
         <translation>Andere Schlüsselpaare in dieser Schlüsseldatenbank enthalten denselben Schlüssel. Eine damit erstellte Signatur kann nicht angeben, welches Schlüsselpaar signiert hat, und Änderungen hier erreichen die anderen Schlüsselpaare nicht.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="550"/>
         <source>Edit Expire Date</source>
-        <translation>Ablaufdatum bearbeiten</translation>
+        <translation type="vanished">Ablaufdatum bearbeiten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="554"/>
         <source>Export</source>
-        <translation>Exportieren</translation>
+        <translation type="vanished">Exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="558"/>
         <source>Delete</source>
-        <translation>Löschen</translation>
+        <translation type="vanished">Löschen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="562"/>
         <source>Revoke</source>
-        <translation>Widerrufen</translation>
+        <translation type="vanished">Widerrufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="566"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="606"/>
         <source>Change Passphrase</source>
         <translation>Passphrase ändern</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="570"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="610"/>
         <source>Move to Card</source>
         <translation>Auf Karte verschieben</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="692"/>
         <source>Exporting Subkey</source>
-        <translation>Unterschlüssel exportieren</translation>
+        <translation type="vanished">Unterschlüssel exportieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="693"/>
         <source>You are about to export a private subkey.</source>
-        <translation>Sie sind dabei, einen privaten Unterschlüssel zu exportieren.</translation>
+        <translation type="vanished">Sie sind dabei, einen privaten Unterschlüssel zu exportieren.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="694"/>
         <source>While subkeys are less critical than the primary key, they should still be handled with care.</source>
-        <translation>Unterschlüssel sind zwar weniger kritisch als der Primärschlüssel, sollten aber dennoch mit Vorsicht behandelt werden.</translation>
+        <translation type="vanished">Unterschlüssel sind zwar weniger kritisch als der Primärschlüssel, sollten aber dennoch mit Vorsicht behandelt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="697"/>
         <source>Do you want to proceed with exporting this subkey?</source>
-        <translation>Möchten Sie mit dem Exportieren dieses Unterschlüssels fortfahren?</translation>
+        <translation type="vanished">Möchten Sie mit dem Exportieren dieses Unterschlüssels fortfahren?</translation>
     </message>
     <message>
         <source>Export Key To File</source>
@@ -12991,73 +13095,173 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">%1 konnte nicht zum Schreiben geöffnet werden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="717"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="843"/>
         <source>&lt;h3&gt;You are about to delete the subkey:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
         <translation>&lt;h3&gt;Sie sind dabei, den Unterschlüssel zu löschen:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Diese Aktion ist irreversibel. Bitte bestätigen Sie.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="721"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="836"/>
         <source>Deleting it here removes it from this key pair only; it stays in those.</source>
         <translation>Wenn Sie ihn hier löschen, wird er nur aus diesem Schlüsselpaar entfernt; in den anderen bleibt er erhalten.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="725"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="854"/>
         <source>Delete Subkey Confirmation</source>
         <translation>Unterschlüssel löschen Bestätigung</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="740"/>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="843"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="830"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="950"/>
         <source>Illegal Operation</source>
         <translation>Illegale Operation</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="741"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="125"/>
+        <source>New Subkey...</source>
+        <translation>Neuer Unterschlüssel...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="129"/>
+        <source>Add ADSK(s)...</source>
+        <translation>ADSK(s) hinzufügen...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="132"/>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="144"/>
+        <source>Actions for the selected keys</source>
+        <translation>Aktionen für die ausgewählten Schlüssel</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="152"/>
+        <source>Export...</source>
+        <translation>Exportieren...</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="497"/>
+        <source>%n Keys Selected</source>
+        <translation>
+            <numerusform>%n Schlüssel ausgewählt</numerusform>
+            <numerusform>%n Schlüssel ausgewählt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="594"/>
+        <source>Set Expiry...</source>
+        <translation>Ablaufdatum festlegen...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="598"/>
+        <source>Delete...</source>
+        <translation>Löschen...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="602"/>
+        <source>Revoke...</source>
+        <translation>Widerrufen...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="742"/>
+        <source>Subkeys of a version 6 key cannot be exported without the primary key yet.</source>
+        <translation>Unterschlüssel eines Version-6-Schlüssels können noch nicht ohne den Primärschlüssel exportiert werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="798"/>
+        <source>Export Subkeys</source>
+        <translation>Unterschlüssel exportieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="800"/>
+        <source>Export the private subkey without the primary key?</source>
+        <translation>Den privaten Unterschlüssel ohne den Primärschlüssel exportieren?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="801"/>
+        <source>Export %n private subkeys without the primary key?</source>
+        <translation>
+            <numerusform>%n privaten Unterschlüssel ohne den Primärschlüssel exportieren?</numerusform>
+            <numerusform>%n private Unterschlüssel ohne den Primärschlüssel exportieren?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="805"/>
+        <source>The primary key&apos;s secret is left out: whoever holds the file can sign and decrypt with the exported subkeys, but cannot certify or change this key. Handle the file with care.</source>
+        <translation>Das Geheimnis des Primärschlüssels wird weggelassen: Wer die Datei besitzt, kann mit den exportierten Unterschlüsseln signieren und entschlüsseln, aber diesen Schlüssel nicht zertifizieren oder ändern. Behandeln Sie die Datei mit Sorgfalt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="831"/>
         <source>Cannot delete the primary key or an invalid subkey.</source>
         <translation>Der Primärschlüssel oder ein ungültiger Unterschlüssel kann nicht gelöscht werden.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="846"/>
+        <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Sie sind dabei, %n Unterschlüssel zu löschen:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Diese Aktion ist irreversibel. Bitte bestätigen Sie.</numerusform>
+            <numerusform>&lt;h3&gt;Sie sind dabei, %n Unterschlüssel zu löschen:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Diese Aktion ist irreversibel. Bitte bestätigen Sie.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="748"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="866"/>
         <source>Deleting Subkey</source>
         <translation>Unterschlüssel löschen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="755"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="880"/>
         <source>Operation Failed</source>
         <translation>Vorgang fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="756"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="881"/>
         <source>The selected subkey could not be deleted. Please check your permissions or try again.</source>
         <translation>Der ausgewählte Unterschlüssel konnte nicht gelöscht werden. Bitte überprüfen Sie Ihre Berechtigungen oder versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="763"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="888"/>
         <source>Operation Successful</source>
         <translation>Operation erfolgreich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="764"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="889"/>
         <source>The subkey with KeyID %1 has been successfully deleted.</source>
         <translation>Der Unterschlüssel mit KeyID %1 wurde erfolgreich gelöscht.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="891"/>
+        <source>%n subkeys have been deleted.</source>
+        <translation>
+            <numerusform>%n Unterschlüssel wurde gelöscht.</numerusform>
+            <numerusform>%n Unterschlüssel wurden gelöscht.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="816"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="964"/>
         <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking a subkey will make it permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke this subkey?</source>
         <translation>&lt;h3&gt;Bestätigung zum Widerrufen des Unterschlüssels&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Das Widerrufen eines Unterschlüssels macht ihn dauerhaft unbrauchbar. Diese Aktion ist &lt;b&gt;irreversibel&lt;/b&gt;.&lt;br /&gt;Sind Sie sicher, dass Sie diesen Unterschlüssel widerrufen wollen?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="822"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="957"/>
         <source>Revoking it here revokes it for this key pair only; those key pairs keep using it until it is revoked in each of them.</source>
         <translation>Wenn Sie ihn hier widerrufen, wird er nur für dieses Schlüsselpaar widerrufen; die anderen Schlüsselpaare verwenden ihn weiter, bis er in jedem von ihnen widerrufen wird.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="969"/>
+        <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Bestätigung zum Widerrufen des Unterschlüssels&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Das Widerrufen dieses %n Unterschlüssels macht ihn dauerhaft unbrauchbar. Diese Aktion ist &lt;b&gt;irreversibel&lt;/b&gt;.&lt;br /&gt;Sind Sie sicher, dass Sie ihn widerrufen wollen?</numerusform>
+            <numerusform>&lt;h3&gt;Bestätigung zum Widerrufen der Unterschlüssel&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Das Widerrufen dieser %n Unterschlüssel macht sie dauerhaft unbrauchbar. Diese Aktion ist &lt;b&gt;irreversibel&lt;/b&gt;.&lt;br /&gt;Sind Sie sicher, dass Sie sie widerrufen wollen?</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="827"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="978"/>
         <source>Revoke Subkey</source>
         <translation>Unterschlüssel widerrufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="844"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="951"/>
         <source>Cannot revoke the primary key or an invalid subkey.</source>
         <translation>Der Primärschlüssel oder ein ungültiger Unterschlüssel kann nicht widerrufen werden.</translation>
     </message>
@@ -13078,32 +13282,40 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">3 -&gt; Der Schlüssel wird nicht mehr verwendet.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="856"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="994"/>
         <source>Revoking Subkey</source>
         <translation>Unterschlüssel widerrufen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="863"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1007"/>
         <source>Revocation Failed</source>
         <translation>Widerruf fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="864"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1008"/>
         <source>Failed to revoke the subkey. Please try again.</source>
         <translation>Der Unterschlüssel konnte nicht widerrufen werden. Bitte versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="868"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1012"/>
         <source>Revocation Successful</source>
         <translation>Widerruf erfolgreich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="869"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1014"/>
         <source>The subkey has been successfully revoked.</source>
         <translation>Der Unterschlüssel wurde erfolgreich widerrufen.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1015"/>
+        <source>%n subkeys have been revoked.</source>
+        <translation>
+            <numerusform>%n Unterschlüssel wurde widerrufen.</numerusform>
+            <numerusform>%n Unterschlüssel wurden widerrufen.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="900"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1047"/>
         <source>&lt;b&gt;This key is also part of other key pairs:&lt;/b&gt;</source>
         <translation>&lt;b&gt;Dieser Schlüssel ist auch Teil anderer Schlüsselpaare:&lt;/b&gt;</translation>
     </message>
@@ -13393,132 +13605,145 @@ Fingerabdruck: %2</translation>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="124"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="130"/>
         <source>1 year</source>
         <translation>1 Jahr</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="124"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="130"/>
         <source>%1 years</source>
         <translation>%1 Jahre</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>1 month</source>
         <translation>1 Monat</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>%1 months</source>
         <translation>%1 Monate</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="137"/>
         <source>1 day</source>
         <translation>1 Tag</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="137"/>
         <source>%1 days</source>
         <translation>%1 Tage</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="134"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="140"/>
         <source>, </source>
         <translation>, </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="151"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="160"/>
         <source>Subkey Expiration Date</source>
         <translation>Ablaufdatum des Unterschlüssels</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="152"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="161"/>
         <source>Key Expiration Date</source>
         <translation>Ablaufdatum des Schlüssels</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
+        <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
+        <translation>
+            <numerusform>%n ausgewählter Unterschlüssel kann nach diesem Zeitpunkt nicht mehr signieren oder verschlüsseln. Sie können seine Gültigkeit später wieder verlängern.</numerusform>
+            <numerusform>Die %n ausgewählten Unterschlüssel können nach diesem Zeitpunkt nicht mehr signieren oder verschlüsseln. Sie können ihre Gültigkeit später wieder verlängern.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="159"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="173"/>
         <source>The subkey can no longer sign or encrypt after this moment. You can extend it again later.</source>
         <translation>Der Unterschlüssel kann nach diesem Zeitpunkt nicht mehr signieren oder verschlüsseln. Sie können die Gültigkeit später wieder verlängern.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="161"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="175"/>
         <source>The key can no longer sign or encrypt after this moment. You can extend it again later.</source>
         <translation>Der Schlüssel kann nach diesem Zeitpunkt nicht mehr signieren oder verschlüsseln. Sie können die Gültigkeit später wieder verlängern.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="200"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="214"/>
         <source>Validity Period</source>
         <translation>Gültigkeitsdauer</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="215"/>
         <source>Expires On</source>
         <translation>Läuft ab am</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="237"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="252"/>
+        <source>The selected subkeys currently expire at different times.</source>
+        <translation>Die ausgewählten Unterschlüssel laufen derzeit zu unterschiedlichen Zeitpunkten ab.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="254"/>
         <source>Currently set to never expire.</source>
         <translation>Derzeit auf nie ablaufend gesetzt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="242"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="259"/>
         <source>Currently expired since %1.</source>
         <translation>Derzeit abgelaufen seit %1.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="244"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="261"/>
         <source>Currently expires %1 · %2 left</source>
         <translation>Läuft derzeit ab %1 · %2 verbleibend</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="258"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="275"/>
         <source>Modify Subkey Expiration Date</source>
         <translation>Ablaufdatum des Unterschlüssels ändern</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="259"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="276"/>
         <source>Modify Key Expiration Date</source>
         <translation>Ablaufdatum des Schlüssels ändern</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="282"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="299"/>
         <source>Will never expire.</source>
         <translation>Wird nie ablaufen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="284"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="301"/>
         <source>The expiration date must be in the future.</source>
         <translation>Das Ablaufdatum muss in der Zukunft liegen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="286"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="303"/>
         <source>Valid for %1 — until %2</source>
         <translation>Gültig für %1 — bis %2</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="330"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="349"/>
         <source>Updating Expiry</source>
         <translation>Ablaufdatum wird aktualisiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="339"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="364"/>
         <source>Success</source>
         <translation>Erfolg</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="340"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="365"/>
         <source>The expire date of the key pair has been updated.</source>
         <translation>Das Ablaufdatum des Schlüsselpaars wurde aktualisiert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="353"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="379"/>
         <source>Failure</source>
         <translation>Fehler</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="354"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="380"/>
         <source>Failed to update the expire date of the key pair.</source>
         <translation>Das Ablaufdatum des Schlüsselpaars konnte nicht aktualisiert werden.</translation>
     </message>
@@ -13535,42 +13760,42 @@ Fingerabdruck: %2</translation>
         <translation type="vanished">Geändertes Ablaufdatum</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="120"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="122"/>
         <source>Custom Date</source>
         <translation>Benutzerdefiniertes Datum</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="121"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="123"/>
         <source>3 Months</source>
         <translation>3 Monate</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="123"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="125"/>
         <source>6 Months</source>
         <translation>6 Monate</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="125"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="127"/>
         <source>1 Year</source>
         <translation>1 Jahr</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="127"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="129"/>
         <source>2 Years</source>
         <translation>2 Jahre</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="129"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="131"/>
         <source>5 Years</source>
         <translation>5 Jahre</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="131"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
         <source>10 Years</source>
         <translation>10 Jahre</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="135"/>
         <source>Never Expires</source>
         <translation>Läuft nie ab</translation>
     </message>
@@ -17028,47 +17253,47 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
 <context>
     <name>GpgFrontend::UI::RpgpEngineTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="675"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="461"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="684"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="470"/>
         <source>GpgFrontend supports multiple OpenPGP backends. Alongside GnuPG, it can use a Rust-based engine (rPGP), giving you the freedom to choose the backend that best fits your needs. The details below describe the rPGP engine compiled into this build.</source>
         <translation>GpgFrontend unterstützt mehrere OpenPGP-Backends. Neben GnuPG kommt eine auf Rust basierende Engine (rPGP) zum Einsatz, sodass Sie das für Ihre Anforderungen passende Backend frei wählen können. Die folgenden Details beschreiben die in diesen Build kompilierte rPGP-Engine.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="694"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="480"/>
         <source>Engine Version:</source>
         <translation>Engine-Version:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="696"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="482"/>
         <source>Rust Compiler:</source>
         <translation>Rust-Compiler:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="699"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="485"/>
         <source>Target:</source>
         <translation>Ziel:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="703"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="489"/>
         <source>Build Profile:</source>
         <translation>Build-Profil:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="708"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="494"/>
         <source>rPGP Engine</source>
         <translation>rPGP-Engine</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="715"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="501"/>
         <source>Key Dependencies</source>
         <translation>Wichtige Abhängigkeiten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="732"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="518"/>
         <source>Copy Engine Information</source>
         <translation>Engine-Informationen kopieren</translation>
     </message>
@@ -18482,12 +18707,12 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Unbekannt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="466"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="319"/>
         <source>Portable Mode</source>
         <translation>Portabler Modus</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="466"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="321"/>
         <source>Installed Mode</source>
         <translation>Installierter Modus</translation>
     </message>
@@ -18500,38 +18725,38 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Selbstprüfung deaktiviert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="592"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="460"/>
         <source>Active</source>
         <translation>Aktiv</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="592"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="462"/>
         <source>Disabled</source>
         <translation>Deaktiviert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="601"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="471"/>
         <source>Default Pinentry Program</source>
         <translation>Standard Pinentry Programm</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="440"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="286"/>
         <source>Secure Level:</source>
         <translation>Sicherheitsstufe:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="437"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="282"/>
         <source>Application Key Protection:</source>
         <translation>Anwendungsschlüsselschutz:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="444"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="468"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="295"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="326"/>
         <source>System Credential Store:</source>
         <translation>System-Anmeldeinformationsspeicher:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="445"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="297"/>
         <source>Unavailable</source>
         <translation>Nicht verfügbar</translation>
     </message>
@@ -18544,7 +18769,7 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Sicherheitsstufe:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="465"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="316"/>
         <source>Running Mode:</source>
         <translation>Betriebsmodus:</translation>
     </message>
@@ -18557,12 +18782,12 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Details zum GnuPG-Basisverzeichnis:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="591"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="457"/>
         <source>GnuPG Offline Mode:</source>
         <translation>GnuPG Offline-Modus:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="599"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="468"/>
         <source>Pinentry Program Path:</source>
         <translation>Pinentry-Programmpfad:</translation>
     </message>
@@ -18575,7 +18800,7 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Profiltyp:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="558"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="416"/>
         <source>Profile Folder:</source>
         <translation>Profilordner:</translation>
     </message>
@@ -18592,13 +18817,13 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">System-Schlüsselbund</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="565"/>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="567"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="422"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="428"/>
         <source>Workspace:</source>
         <translation>Arbeitsbereich:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="565"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="424"/>
         <source>None</source>
         <translation>Keine</translation>
     </message>
@@ -18611,117 +18836,118 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Aus Paket importiert:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="577"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="437"/>
         <source>Profiles Folder:</source>
         <translation>Profile-Ordner:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="552"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="412"/>
         <source>Profile</source>
         <translation>Profil</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="456"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="305"/>
         <source>GnuPG Home:</source>
         <translation>GnuPG-Verzeichnis:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="457"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="307"/>
         <source>Unusable</source>
         <translation>Unbrauchbar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="472"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="332"/>
         <source>Application</source>
         <translation>Anwendung</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="480"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="339"/>
         <source>Profile ID:</source>
         <translation>Profil-ID:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="491"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="351"/>
         <source>Session Storage:</source>
         <translation>Sitzungsspeicher:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="502"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="362"/>
         <source>Profile Key:</source>
         <translation>Profilschlüssel:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="503"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="364"/>
         <source>Held in memory only</source>
         <translation>Nur im Arbeitsspeicher</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="504"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="366"/>
         <source>The key that protects this profile&apos;s own saved data is never written here. Your OpenPGP keys are a separate thing and do live in the session storage above, because GnuPG needs real files for them.</source>
         <translation>Der Schlüssel, der die eigenen gespeicherten Daten dieses Profils schützt, wird niemals hier geschrieben. Ihre OpenPGP-Schlüssel sind eine separate Sache und befinden sich im obigen Sitzungsspeicher, da GnuPG echte Dateien für sie benötigt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="517"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="377"/>
         <source>Profile Key Rotation:</source>
         <translation>Profilschlüssel-Rotation:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="518"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="379"/>
         <source>On a schedule</source>
         <translation>Nach Zeitplan</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="519"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="381"/>
         <source>New saved data uses the current period&apos;s key, and the keys that open what earlier periods wrote are kept alongside it.</source>
         <translation>Neu gespeicherte Daten verwenden den Schlüssel des aktuellen Zeitraums; die Schlüssel, mit denen die Daten früherer Zeiträume geöffnet werden, werden zusammen mit ihm aufbewahrt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="529"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="390"/>
         <source>Profile Format Version:</source>
         <translation>Profilformatversion:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="539"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="397"/>
         <source>Profile File:</source>
         <translation>Profildatei:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="548"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="406"/>
         <source>Imported From:</source>
         <translation>Importiert von:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="581"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="443"/>
         <source>Folders</source>
         <translation>Ordner</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="587"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="451"/>
         <source>Available</source>
         <translation>Verfügbar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="606"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="478"/>
         <source>OpenPGP Engines</source>
         <translation>OpenPGP-Engines</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="627"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="488"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="420"/>
         <source>Needs Attention</source>
         <translation>Erfordert Aufmerksamkeit</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="628"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="492"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="421"/>
         <source>At a Glance</source>
         <translation>Auf einen Blick</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="645"/>
         <source>More details</source>
-        <translation>Weitere Details</translation>
+        <translation type="vanished">Weitere Details</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="645"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="432"/>
         <source>Details</source>
         <translation>Details</translation>
     </message>
@@ -18730,12 +18956,12 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <translation type="vanished">Unterstützte OpenPGP-Engines</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="650"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="436"/>
         <source>Copy Status Information</source>
         <translation>Statusinformationen kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="658"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="444"/>
         <source>These values reflect the current startup environment and may help when reporting issues.</source>
         <translation>Diese Werte spiegeln die aktuelle Startumgebung wider und können bei der Meldung von Problemen hilfreich sein.</translation>
     </message>
@@ -19171,17 +19397,17 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
 <context>
     <name>GpgFrontend::UI::TranslatorsTab</name>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="363"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="353"/>
         <source>Thanks to all translators</source>
         <translation>Danke an alle Übersetzer</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="373"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="363"/>
         <source>Translator information is not available.</source>
         <translation>Übersetzerinformationen sind nicht verfügbar.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="377"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="367"/>
         <source>If you want to help improve localization, please read the &lt;a href=&apos;https://gpgfrontend.bktus.com/appendix/translate-interface/&apos;&gt;translation guide&lt;/a&gt;.!</source>
         <translation>Wenn Sie die Lokalisierung verbessern möchten, lesen Sie bitte den &lt;a href=&apos;https://gpgfrontend.bktus.com/appendix/translate-interface/&apos;&gt;Übersetzungsleitfaden&lt;/a&gt;.!</translation>
     </message>
@@ -20990,67 +21216,67 @@ Im Browser öffnen?</translation>
         <translation>Eine geteilte Datei konnte nicht geöffnet werden. Speichere sie zuerst und füge sie dann hier hinzu.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="178"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="179"/>
         <source>Text</source>
         <translation>Text</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="179"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="180"/>
         <source>Files</source>
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="180"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="181"/>
         <source>Keys</source>
         <translation>Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="181"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="182"/>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="301"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="321"/>
         <source>Build information</source>
         <translation>Build-Informationen</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="302"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="322"/>
         <source>Build</source>
         <translation>Build</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="303"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="323"/>
         <source>Android package</source>
         <translation>Android-Paket</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="314"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="334"/>
         <source>rPGP engine</source>
         <translation>rPGP-Engine</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="315"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="335"/>
         <source>GpgFrontend can use more than one OpenPGP engine. Here, all the work is done by rPGP, an engine written in Rust and built into the application.</source>
         <translation>GpgFrontend kann mehr als eine OpenPGP-Engine verwenden. Hier wird die gesamte Arbeit von rPGP erledigt, einer in Rust geschriebenen Engine, die in die Anwendung eingebaut ist.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="318"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="338"/>
         <source>Engine</source>
         <translation>Engine</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="319"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="339"/>
         <source>Key dependencies</source>
         <translation>Wichtige Abhängigkeiten</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="351"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="371"/>
         <source>The key could not be generated: %1</source>
         <translation>Der Schlüssel konnte nicht erzeugt werden: %1</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/MainPage.qml" line="225"/>
+        <location filename="../../../../src/mob/qml/MainPage.qml" line="226"/>
         <source>Key deleted.</source>
         <translation>Schlüssel gelöscht.</translation>
     </message>
@@ -21882,9 +22108,9 @@ Im Browser öffnen?</translation>
         <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="43"/>
         <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="62"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="216"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="627"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="783"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="867"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="604"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="760"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="844"/>
         <source>Cannot Open Profile</source>
         <translation>Profil kann nicht geöffnet werden</translation>
     </message>
@@ -22540,8 +22766,8 @@ Im Browser öffnen?</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/controller/ModuleMeta.cpp" line="167"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileCreateSummary.cpp" line="39"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="189"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="196"/>
@@ -22575,123 +22801,123 @@ Im Browser öffnen?</translation>
         <translation>Entsperren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="117"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="126"/>
         <source>Choose the key package to import.</source>
         <translation>Wählen Sie das zu importierende Schlüsselpaket.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="119"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="128"/>
         <source>The key package cannot be read. Make sure it is a regular file you can open.</source>
         <translation>Das Schlüsselpaket kann nicht gelesen werden. Stellen Sie sicher, dass es sich um eine reguläre Datei handelt, die Sie öffnen können.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="123"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="132"/>
         <source>This file is too large to be a key package.</source>
         <translation>Diese Datei ist zu groß für ein Schlüsselpaket.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="125"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="138"/>
         <source>Choose the key file that came with the package.</source>
         <translation>Wählen Sie die Schlüsseldatei, die zum Paket gehört.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="127"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="140"/>
         <source>The key file cannot be read. Make sure it is a regular file you can open.</source>
         <translation>Die Schlüsseldatei kann nicht gelesen werden. Stellen Sie sicher, dass es sich um eine reguläre Datei handelt, die Sie öffnen können.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="131"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="144"/>
         <source>This file is too large to be a key file.</source>
         <translation>Diese Datei ist zu groß für eine Schlüsseldatei.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="133"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="146"/>
         <source>The key package and the key file are the same file. Choose the key file that came with the package.</source>
         <translation>Das Schlüsselpaket und die Schlüsseldatei sind dieselbe Datei. Wählen Sie die Schlüsseldatei, die zum Paket gehört.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="137"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="150"/>
         <source>Enter the PIN that protects the key file.</source>
         <translation>Geben Sie die PIN ein, die die Schlüsseldatei schützt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="139"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="152"/>
         <source>Tick at least one key to import.</source>
         <translation>Wählen Sie mindestens einen Schlüssel zum Importieren aus.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="149"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="162"/>
         <source>The PIN is wrong, or this key file belongs to another package. Check both and try again.</source>
         <translation>Die PIN ist falsch, oder diese Schlüsseldatei gehört zu einem anderen Paket. Prüfen Sie beides und versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="154"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="167"/>
         <source>The key file opened, but it does not belong to this package. Choose the key file exported with it.</source>
         <translation>Die Schlüsseldatei wurde geöffnet, gehört aber nicht zu diesem Paket. Wählen Sie die mit ihm exportierte Schlüsseldatei.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="159"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="172"/>
         <source>The key package could not be read.</source>
         <translation>Das Schlüsselpaket konnte nicht gelesen werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="162"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="175"/>
         <source>The key file could not be read.</source>
         <translation>Die Schlüsseldatei konnte nicht gelesen werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="165"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
         <source>None of the ticked keys could be read from the package.</source>
         <translation>Keiner der markierten Schlüssel konnte aus dem Paket gelesen werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="170"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="183"/>
         <source>The package opened, but its keys could not be imported into this key database.</source>
         <translation>Das Paket wurde geöffnet, aber seine Schlüssel konnten nicht in diese Schlüsseldatenbank importiert werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="174"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="187"/>
         <source>The key package could not be imported.</source>
         <translation>Das Schlüsselpaket konnte nicht importiert werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="179"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="192"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="190"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="194"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="207"/>
         <source>New, with private key</source>
         <translation>Neu, mit privatem Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="195"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="208"/>
         <source>New</source>
         <translation>Neu</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="197"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="210"/>
         <source>Adds the private key</source>
         <translation>Fügt den privaten Schlüssel hinzu</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="201"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="214"/>
         <source>Already here</source>
         <translation>Bereits vorhanden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="215"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="228"/>
         <source>The package holds 1 key; it is ticked.</source>
         <translation>Das Paket enthält 1 Schlüssel; er ist markiert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="216"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="229"/>
         <source>The package holds 1 key; it is not ticked.</source>
         <translation>Das Paket enthält 1 Schlüssel; er ist nicht markiert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="220"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="233"/>
         <source>%1 of %2 keys ticked.</source>
         <translation>%1 von %2 Schlüsseln ausgewählt.</translation>
     </message>
@@ -22711,12 +22937,12 @@ Im Browser öffnen?</translation>
         <translation>%1 Element(e)</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="100"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="90"/>
         <source>Open Link</source>
         <translation>Link öffnen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="101"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="91"/>
         <source>Could not open a web browser on this system.
 
 The link has been copied to your clipboard:
@@ -22727,12 +22953,12 @@ Der Link wurde in die Zwischenablage kopiert:
 %1</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="129"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="119"/>
         <source>Star GpgFrontend on GitHub</source>
         <translation>GpgFrontend auf GitHub mit einem Stern versehen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="136"/>
+        <location filename="../../../../src/ui/dialog/help/AboutDialog.cpp" line="126"/>
         <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
         <translation>GpgFrontend ist kostenlos und quelloffen. Ein Stern hilft, die Anwendung bekannter zu machen und das Projekt voranzubringen.</translation>
     </message>
@@ -22757,8 +22983,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Gut</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="43"/>
         <location filename="../../../../src/ui/dialog/PassphraseStrength.cpp" line="87"/>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="43"/>
         <source>Strong</source>
         <translation>Stark</translation>
     </message>
@@ -22813,8 +23039,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Schlüssel nicht berechtigt</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="47"/>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="288"/>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="47"/>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>
@@ -22832,180 +23058,264 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Fingerabdruck</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="38"/>
         <source>1 key</source>
         <translation>1 Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="38"/>
         <source>%1 keys</source>
         <translation>%1 Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="64"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="152"/>
         <source>Contents</source>
         <translation>Inhalt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="66"/>
         <source>Location</source>
-        <translation>Speicherort</translation>
+        <translation type="vanished">Speicherort</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="180"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="231"/>
         <source>There are no keys to export.</source>
         <translation>Es sind keine Schlüssel zum Exportieren vorhanden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="182"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="237"/>
         <source>Choose a PIN to protect the key file.</source>
         <translation>Wählen Sie eine PIN, um die Schlüsseldatei zu schützen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="184"/>
         <source>Choose where to save the key file.</source>
-        <translation>Wählen Sie den Speicherort für die Schlüsseldatei.</translation>
+        <translation type="vanished">Wählen Sie den Speicherort für die Schlüsseldatei.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="186"/>
         <source>Enter a package name. It cannot contain / \ : * ? &quot; &lt; &gt; | or end with a dot or a space.</source>
-        <translation>Geben Sie einen Paketnamen ein. Er darf weder / \ : * ? &quot; &lt; &gt; | enthalten noch mit einem Punkt oder Leerzeichen enden.</translation>
+        <translation type="vanished">Geben Sie einen Paketnamen ein. Er darf weder / \ : * ? &quot; &lt; &gt; | enthalten noch mit einem Punkt oder Leerzeichen enden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="190"/>
         <source>Choose where to save the key package.</source>
-        <translation>Wählen Sie den Speicherort für das Schlüsselpaket.</translation>
+        <translation type="vanished">Wählen Sie den Speicherort für das Schlüsselpaket.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="192"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="241"/>
         <source>This folder cannot be written to. Choose another.</source>
         <translation>In diesen Ordner kann nicht geschrieben werden. Wählen Sie einen anderen Ordner.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="194"/>
         <source>The key package and the key file would be the same file. Choose a different name or location for one of them.</source>
-        <translation>Das Schlüsselpaket und die Schlüsseldatei wären dieselbe Datei. Wählen Sie für eines von beiden einen anderen Namen oder Speicherort.</translation>
+        <translation type="vanished">Das Schlüsselpaket und die Schlüsseldatei wären dieselbe Datei. Wählen Sie für eines von beiden einen anderen Namen oder Speicherort.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="205"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="250"/>
         <source>1 key selected</source>
         <translation>1 Schlüssel ausgewählt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="206"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="251"/>
         <source>%1 keys selected</source>
         <translation>%1 Schlüssel ausgewählt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="209"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="254"/>
         <source>%1, none with a private key.</source>
         <translation>%1, keiner mit einem privaten Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="213"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="258"/>
         <source>%1, with its private key.</source>
         <translation>%1, mit seinem privaten Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="214"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="259"/>
         <source>%1, all with a private key.</source>
         <translation>%1, alle mit einem privaten Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="216"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="261"/>
         <source>%1, %2 with a private key.</source>
         <translation>%1, %2 mit einem privaten Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="224"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="269"/>
         <source>None of the selected keys has a private key, so only public keys can be exported.</source>
         <translation>Keiner der ausgewählten Schlüssel hat einen privaten Schlüssel, daher können nur öffentliche Schlüssel exportiert werden.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="299"/>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="322"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <source>Key ID</source>
         <translation>Schlüssel-ID</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="230"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="178"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="191"/>
         <source>Email</source>
         <translation>E-Mail</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="231"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="276"/>
         <source>Exported</source>
         <translation>Exportiert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="243"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="289"/>
         <source>Left out: no private key</source>
         <translation>Ausgelassen: kein privater Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="246"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="293"/>
         <source>Public and private</source>
         <translation>Öffentlich und privat</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="248"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="295"/>
         <source>Public</source>
         <translation>Öffentlich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="266"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="315"/>
         <source>Private keys</source>
         <translation>Private Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="268"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="317"/>
         <source>Not included</source>
         <translation>Nicht enthalten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="275"/>
         <source>Key file protected by your PIN</source>
-        <translation>Schlüsseldatei durch Ihre PIN geschützt</translation>
+        <translation type="vanished">Schlüsseldatei durch Ihre PIN geschützt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="276"/>
         <source>Not set up yet</source>
-        <translation>Noch nicht eingerichtet</translation>
+        <translation type="vanished">Noch nicht eingerichtet</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="280"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="300"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="235"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="359"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="380"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="249"/>
         <source>Key package</source>
         <translation>Schlüsselpaket</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="281"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="288"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="228"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="350"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="241"/>
         <source>Not chosen yet</source>
         <translation>Noch nicht ausgewählt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="286"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="303"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="236"/>
+        <source>Use</source>
+        <translation type="vanished">Verwendung</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="52"/>
+        <source>Purpose</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="136"/>
+        <source>Not available: 1 key uses the version 5 format, which gfpipe cannot read.</source>
+        <translation>Nicht verfügbar: 1 Schlüssel verwendet das Format Version 5, das gfpipe nicht lesen kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="139"/>
+        <source>Not available: %1 keys use the version 5 format, which gfpipe cannot read.</source>
+        <translation>Nicht verfügbar: %1 Schlüssel verwenden das Format Version 5, das gfpipe nicht lesen kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="149"/>
+        <source>Protected by a PIN. To import, you need the package, its key file and the PIN.</source>
+        <translation>Durch eine PIN geschützt. Zum Importieren benötigen Sie das Paket, seine Schlüsseldatei und die PIN.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="153"/>
+        <source>No PIN. The folder holds a key that opens the package, so keep the folder private.</source>
+        <translation>Keine PIN. Der Ordner enthält einen Schlüssel, der das Paket öffnet; bewahren Sie den Ordner daher sicher auf.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="233"/>
+        <source>gfpipe cannot read version 5 keys. Choose to move them to another device instead.</source>
+        <translation>gfpipe kann Schlüssel der Version 5 nicht lesen. Wählen Sie stattdessen, sie auf ein anderes Gerät zu übertragen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="239"/>
+        <source>Choose where to save the folder.</source>
+        <translation>Wählen Sie, wo der Ordner gespeichert werden soll.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="292"/>
+        <source>Public and private (v5)</source>
+        <translation>Öffentlich und privat (v5)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="295"/>
+        <source>Public (v5)</source>
+        <translation>Öffentlich (v5)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="333"/>
+        <source>A PIN</source>
+        <translation>Eine PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="334"/>
+        <source>No PIN chosen yet</source>
+        <translation>Noch keine PIN ausgewählt</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="339"/>
+        <source>A key saved in the folder</source>
+        <translation>Ein im Ordner gespeicherter Schlüssel</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="349"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="355"/>
+        <source>New folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="362"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="386"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="251"/>
         <source>Key file</source>
         <translation>Schlüsseldatei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="305"/>
-        <source>Needed with the PIN to import the package.</source>
-        <translation>Wird zusammen mit der PIN benötigt, um das Paket zu importieren.</translation>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="388"/>
+        <source>Opens the package. Keep it private.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="311"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="389"/>
+        <source>Needed with the PIN to import.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Needed with the PIN to import the package.</source>
+        <translation type="vanished">Wird zusammen mit der PIN benötigt, um das Paket zu importieren.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="404"/>
+        <source>The keys are encrypted with a random 256-character passphrase (XChaCha20-Poly1305). That passphrase is sealed with your PIN (Argon2id) and written to the key file.</source>
+        <translation>Die Schlüssel werden mit einer zufälligen Passphrase aus 256 Zeichen verschlüsselt (XChaCha20-Poly1305). Diese Passphrase wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="411"/>
+        <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is sealed with your PIN (Argon2id) and written to the key file.</source>
+        <translation>Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305). Dieser Schlüssel wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="416"/>
+        <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is written to the key file as it is.</source>
+        <translation>Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305). Dieser Schlüssel wird unverändert in die Schlüsseldatei geschrieben.</translation>
+    </message>
+    <message>
         <source>The keys are encrypted with a random 256-character passphrase (XChaCha20-Poly1305). That passphrase is sealed with your PIN (Argon2id) and written to the key file. Importing needs the package, the key file and the PIN.</source>
-        <translation>Die Schlüssel werden mit einer zufälligen Passphrase aus 256 Zeichen verschlüsselt (XChaCha20-Poly1305). Diese Passphrase wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben. Zum Importieren werden das Paket, die Schlüsseldatei und die PIN benötigt.</translation>
+        <translation type="vanished">Die Schlüssel werden mit einer zufälligen Passphrase aus 256 Zeichen verschlüsselt (XChaCha20-Poly1305). Diese Passphrase wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben. Zum Importieren werden das Paket, die Schlüsseldatei und die PIN benötigt.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="306"/>
@@ -23083,8 +23393,8 @@ Der Link wurde in die Zwischenablage kopiert:
     <message>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="143"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="208"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="645"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="657"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="622"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="634"/>
         <source>Open</source>
         <translation>Öffnen</translation>
     </message>
@@ -23102,6 +23412,7 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation type="vanished">Dies ist die Passphrase, mit der die Datei von nun an versiegelt wird. Wenn Sie eine andere eingeben, wird die alte sie nicht mehr öffnen.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="56"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="156"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="157"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="201"/>
@@ -23126,6 +23437,7 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Datei</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="376"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="246"/>
         <location filename="../../../../src/ui/dialog/profile/ProfilePackageMeta.cpp" line="57"/>
         <location filename="../../../../src/ui/dialog/profile/ProfilePackageMeta.cpp" line="123"/>
@@ -23148,8 +23460,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Geändert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="68"/>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="274"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="331"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="338"/>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="301"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="154"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileExportSummary.cpp" line="223"/>
@@ -23463,6 +23775,7 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Wenn Sie diese PIN verlieren, kann das Schlüsselpaket nie wieder geöffnet werden.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="54"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="208"/>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="209"/>
         <source>PIN</source>
@@ -23609,32 +23922,32 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Der Sicherheitsschlüssel konnte nicht verschlüsselt werden und wurde daher nicht auf die Festplatte gespeichert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="39"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="39"/>
         <source>Standard</source>
         <translation>Standard</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="41"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="41"/>
         <source>Enhanced</source>
         <translation>Erweitert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="45"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="45"/>
         <source>Maximum</source>
         <translation>Maximum</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="54"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="54"/>
         <source>System keychain</source>
         <translation>System-Schlüsselbund</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="56"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="56"/>
         <source>PIN at startup</source>
         <translation>PIN beim Start</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/SecurityDisplayNames.cpp" line="60"/>
+        <location filename="../../../../src/shell/present/SecurityDisplayNames.cpp" line="60"/>
         <source>No extra protection</source>
         <translation>Kein zusätzlicher Schutz</translation>
     </message>
@@ -23662,8 +23975,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="132"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="144"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="160"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="689"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="711"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="666"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="688"/>
         <source>Cannot Import Profile</source>
         <translation>Profil kann nicht importiert werden</translation>
     </message>
@@ -23687,7 +24000,7 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Arbeitsbereichsdateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="267"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="316"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="180"/>
         <source>Included</source>
         <translation>Enthalten</translation>
@@ -23698,7 +24011,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Keine in der Datei</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="263"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="50"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="309"/>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="55"/>
         <location filename="../../../../src/ui/dialog/profile/ProfileCreateSummary.cpp" line="41"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="190"/>
@@ -23717,7 +24031,7 @@ Der Link wurde in die Zwischenablage kopiert:
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="774"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="751"/>
         <source>&quot;%1&quot; is ready.</source>
         <translation>&quot;%1&quot; ist bereit.</translation>
     </message>
@@ -23736,7 +24050,7 @@ Der Link wurde in die Zwischenablage kopiert:
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="205"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="775"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="752"/>
         <source>Open it now? It opens in a new window.</source>
         <translation>Jetzt öffnen? Es wird in einem neuen Fenster geöffnet.</translation>
     </message>
@@ -23772,15 +24086,15 @@ Der Link wurde in die Zwischenablage kopiert:
     </message>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="123"/>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="184"/>
         <location filename="../../../../src/ui/function/KeyDatabaseDisplayNames.cpp" line="95"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="331"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="348"/>
         <source>Default</source>
         <translation>Standard</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="186"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="333"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="350"/>
         <source>Portable</source>
         <translation>Portabel</translation>
     </message>
@@ -23790,8 +24104,8 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Aus einem Paket</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileStatus.cpp" line="188"/>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="337"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="352"/>
         <source>Temporary</source>
         <translation>Temporär</translation>
     </message>
@@ -23801,98 +24115,98 @@ Der Link wurde in die Zwischenablage kopiert:
         <translation>Lokal</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="394"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="371"/>
         <source>This file is no longer there:</source>
         <translation>Diese Datei ist nicht mehr vorhanden:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="403"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="380"/>
         <source>This window is already using that profile.</source>
         <translation>Dieses Fenster verwendet bereits dieses Profil.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="413"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="390"/>
         <source>There is no profile called &quot;%1&quot;.</source>
         <translation>Es gibt kein Profil mit dem Namen &quot;%1&quot;.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="432"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="409"/>
         <source>&quot;%1&quot; is open in another window (process %2 on %3).</source>
         <translation>&quot;%1&quot; ist in einem anderen Fenster geöffnet (Prozess %2 auf %3).</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="437"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="414"/>
         <source>&quot;%1&quot; is open in another window.</source>
         <translation>&quot;%1&quot; ist in einem anderen Fenster geöffnet.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="469"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="446"/>
         <source>Save Changes?</source>
         <translation>Änderungen speichern?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="470"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="447"/>
         <source>This profile was opened from a file. It is not kept on this computer, and the copy it is running from is about to be deleted.</source>
         <translation>Dieses Profil wurde aus einer Datei geöffnet. Es wird nicht auf diesem Computer gespeichert, und die Kopie, von der es ausgeführt wird, wird gleich gelöscht.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="475"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="452"/>
         <source>Anything you changed is lost unless it is written back into that file.</source>
         <translation>Alle Änderungen gehen verloren, wenn sie nicht in diese Datei zurückgeschrieben werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="480"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="457"/>
         <source>Save Changes</source>
         <translation>Änderungen speichern</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="482"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="459"/>
         <source>Discard</source>
         <translation>Verwerfen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="483"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="660"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="460"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="637"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="818"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="795"/>
         <source>Destroy Temporary Profile?</source>
         <translation>Temporäres Profil zerstören?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="820"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="797"/>
         <source>Everything in this temporary profile will be destroyed: its keys, settings and files.</source>
         <translation>Alles in diesem temporären Profil wird zerstört: seine Schlüssel, Einstellungen und Dateien.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="823"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="800"/>
         <source>To keep it, choose Cancel and use Profiles &gt; Export This Profile first.</source>
         <translation>Um es zu behalten, wählen Sie Abbrechen und verwenden Sie zuerst Profile &gt; Dieses Profil exportieren.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="826"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="803"/>
         <source>Destroy and Close</source>
         <translation>Zerstören und schließen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="841"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="818"/>
         <source>Restart Not Possible</source>
         <translation>Neustart nicht möglich</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="843"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="820"/>
         <source>These changes need GpgFrontend to restart, and restarting would destroy this temporary profile.</source>
         <translation>Diese Änderungen erfordern einen Neustart von GpgFrontend, und ein Neustart würde dieses temporäre Profil zerstören.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="847"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="824"/>
         <source>They can&apos;t be applied in a temporary profile.</source>
         <translation>Sie können in einem temporären Profil nicht angewendet werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="848"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="825"/>
         <source>Pages with changes that need this: %1.
 
 Undo those changes, or choose Cancel to discard everything you changed in this dialog.</source>
@@ -23905,76 +24219,76 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <translation type="vanished">Passphrase zum Schützen dieser Datei eingeben:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="569"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="591"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="546"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="568"/>
         <source>Cannot Save Changes</source>
         <translation>Änderungen können nicht gespeichert werden</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="570"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="547"/>
         <source>The application key is not available, so the profile could not be packed.</source>
         <translation>Der Anwendungsschlüssel ist nicht verfügbar, daher konnte das Profil nicht gepackt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="578"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="555"/>
         <source>Saving Profile</source>
         <translation>Profil wird gespeichert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="634"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="611"/>
         <source>&quot;%1&quot; is a profile file. Choose what to do with it.</source>
         <translation>&quot;%1&quot; ist eine Profildatei. Wählen Sie, was damit geschehen soll.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="644"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="621"/>
         <source>What happens next</source>
         <translation>Was passiert als Nächstes</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="646"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="623"/>
         <source>Work in the file itself</source>
         <translation>In der Datei selbst arbeiten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="647"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="624"/>
         <source>Nothing is kept on this computer. What you change is written back into the file.</source>
         <translation>Auf diesem Computer wird nichts gespeichert. Was Sie ändern, wird zurück in die Datei geschrieben.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="651"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="628"/>
         <source>Copy it into a profile kept here</source>
         <translation>In ein hier gespeichertes Profil kopieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="652"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="629"/>
         <source>The copy lives on this computer from then on, and the file is not used again.</source>
         <translation>Die Kopie bleibt von nun an auf diesem Computer, und die Datei wird nicht mehr verwendet.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="672"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="649"/>
         <source>Import Profile File</source>
         <translation>Profildatei importieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="712"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="689"/>
         <source>A temporary folder could not be made.</source>
         <translation>Ein temporärer Ordner konnte nicht erstellt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="719"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="696"/>
         <source>Reading Profile</source>
         <translation>Profil wird gelesen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="747"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="763"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="724"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="740"/>
         <source>Cannot Create Profile</source>
         <translation>Profil kann nicht erstellt werden</translation>
     </message>
     <message>
         <location filename="../../../../src/core/profile/ProfilePackage.cpp" line="1916"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="748"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="764"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="725"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="741"/>
         <source>The profile could not be created.</source>
         <translation>Das Profil konnte nicht erstellt werden.</translation>
     </message>
@@ -23991,7 +24305,7 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <translation type="vanished">Öffnen Sie sie, um direkt darin zu arbeiten und sie als Datei zu belassen, ohne dass etwas auf diesem Computer gespeichert wird. Importieren Sie sie, um sie in ein hier gespeichertes Profil zu kopieren; danach wird die Datei nicht mehr verwendet.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="633"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="610"/>
         <source>Open Profile File</source>
         <translation>Profildatei öffnen</translation>
     </message>
@@ -24001,13 +24315,13 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="196"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="650"/>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="659"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="627"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="636"/>
         <source>Import</source>
         <translation>Importieren</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/function/ProfileController.cpp" line="773"/>
+        <location filename="../../../../src/ui/function/ProfileController.cpp" line="750"/>
         <source>Profile Created</source>
         <translation>Profil erstellt</translation>
     </message>
@@ -24477,89 +24791,79 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <translation>Dieses Schlüsselpaket wurde mit einer neueren Version von GpgFrontend erstellt. Aktualisieren Sie GpgFrontend, um es zu importieren.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="106"/>
         <source>Recommended for moving keys to another device. Importing needs the package, its key file and the PIN.</source>
-        <translation>Empfohlen, um Schlüssel auf ein anderes Gerät zu übertragen. Zum Importieren werden das Paket, die zugehörige Schlüsseldatei und die PIN benötigt.</translation>
+        <translation type="vanished">Empfohlen, um Schlüssel auf ein anderes Gerät zu übertragen. Zum Importieren werden das Paket, die zugehörige Schlüsseldatei und die PIN benötigt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="110"/>
         <source>Opens with a key shown once after the export, for an environment variable or a CI secret. Anyone with the key and the package has the keys.</source>
-        <translation>Lässt sich mit einem Schlüssel öffnen, der nach dem Export einmal angezeigt wird – für eine Umgebungsvariable oder ein CI-Secret. Wer den Schlüssel und das Paket hat, hat die Schlüssel.</translation>
+        <translation type="vanished">Lässt sich mit einem Schlüssel öffnen, der nach dem Export einmal angezeigt wird – für eine Umgebungsvariable oder ein CI-Secret. Wer den Schlüssel und das Paket hat, hat die Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="241"/>
         <source>gfpipe cannot open a package protected by a PIN. Choose a plain key.</source>
-        <translation>gfpipe kann kein durch eine PIN geschütztes Paket öffnen. Wählen Sie einen einfachen Schlüssel.</translation>
+        <translation type="vanished">gfpipe kann kein durch eine PIN geschütztes Paket öffnen. Wählen Sie einen einfachen Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="320"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="321"/>
         <source>Passphrases</source>
         <translation>Passphrasen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="321"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="322"/>
         <source>Removed from the private keys</source>
         <translation>Aus den privaten Schlüsseln entfernt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="322"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="323"/>
         <source>Kept</source>
         <translation>Beibehalten</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="341"/>
         <source>Plain key, saved beside the package for gfpipe</source>
-        <translation>Einfacher Schlüssel, neben dem Paket für gfpipe gespeichert</translation>
+        <translation type="vanished">Einfacher Schlüssel, neben dem Paket für gfpipe gespeichert</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="342"/>
         <source>Plain key, shown after the export</source>
-        <translation>Einfacher Schlüssel, nach dem Export angezeigt</translation>
+        <translation type="vanished">Einfacher Schlüssel, nach dem Export angezeigt</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="349"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="344"/>
         <source>Format</source>
         <translation>Format</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="351"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="345"/>
         <source>Version 2, for older versions</source>
         <translation>Version 2, für ältere Versionen</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="352"/>
         <source>Version 3</source>
-        <translation>Version 3</translation>
+        <translation type="vanished">Version 3</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="362"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="366"/>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="394"/>
         <source>gfpipe</source>
         <translation>gfpipe</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="363"/>
         <source>Copied into the folder, ready to run</source>
-        <translation>In den Ordner kopiert, startbereit</translation>
+        <translation type="vanished">In den Ordner kopiert, startbereit</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="398"/>
         <source>Opens the package. Anyone with this file and the package has the keys.</source>
-        <translation>Öffnet das Paket. Wer diese Datei und das Paket hat, hat die Schlüssel.</translation>
+        <translation type="vanished">Öffnet das Paket. Wer diese Datei und das Paket hat, hat die Schlüssel.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="422"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305). That key is sealed with your PIN (Argon2id) and written to the key file. Importing needs the package, the key file and the PIN.</source>
-        <translation>Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305). Dieser Schlüssel wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben. Zum Importieren werden das Paket, die Schlüsseldatei und die PIN benötigt.</translation>
+        <translation type="vanished">Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305). Dieser Schlüssel wird mit Ihrer PIN versiegelt (Argon2id) und in die Schlüsseldatei geschrieben. Zum Importieren werden das Paket, die Schlüsseldatei und die PIN benötigt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="429"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key saved beside the package as default.gfkey.</source>
-        <translation>Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305) und mit einem Schlüssel versiegelt, der neben dem Paket als default.gfkey gespeichert wird.</translation>
+        <translation type="vanished">Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305) und mit einem Schlüssel versiegelt, der neben dem Paket als default.gfkey gespeichert wird.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="433"/>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key you are shown once after the export.</source>
-        <translation>Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305) und mit einem Schlüssel versiegelt, der Ihnen nach dem Export einmal angezeigt wird.</translation>
+        <translation type="vanished">Die Schlüssel werden mit einem zufälligen Schlüssel verschlüsselt (XChaCha20-Poly1305) und mit einem Schlüssel versiegelt, der Ihnen nach dem Export einmal angezeigt wird.</translation>
     </message>
 </context>
 <context>
@@ -24811,17 +25115,17 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <translation>Sicherheitsstufe, Anmeldeinformationsspeicher und Engine.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="39"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="41"/>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="68"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="70"/>
         <source>None</source>
         <translation>Keine</translation>
     </message>
     <message numerus="yes">
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="69"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="71"/>
         <source>%n file(s)</source>
         <translation>
             <numerusform>%n Datei</numerusform>
@@ -24829,34 +25133,34 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="70"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="72"/>
         <source>%1, %2</source>
         <translation>%1, %2</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="77"/>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="138"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="79"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="140"/>
         <source>That value could not be set.</source>
         <translation>Dieser Wert konnte nicht gesetzt werden.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="164"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="166"/>
         <source>General</source>
         <translation>Allgemein</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="170"/>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="372"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="172"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="387"/>
         <source>Language</source>
         <translation>Sprache</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="177"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="179"/>
         <source>Security</source>
         <translation>Sicherheit</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="187"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="189"/>
         <source>Clear cached passphrases</source>
         <translation>Zwischengespeicherte Passphrasen löschen</translation>
     </message>
@@ -24865,157 +25169,157 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <translation type="vanished">Der nächste Vorgang fragt sie erneut ab.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="194"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="196"/>
         <source>Cached passphrases are cleared.</source>
         <translation>Zwischengespeicherte Passphrasen wurden gelöscht.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="200"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="202"/>
         <source>Operations</source>
         <translation>Vorgänge</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="219"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="221"/>
         <source>Keys</source>
         <translation>Schlüssel</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="229"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="231"/>
         <source>Key database</source>
         <translation>Schlüsseldatenbank</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="230"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="232"/>
         <source>Choose where your keys are kept, or start a new one.</source>
         <translation>Wählen Sie, wo Ihre Schlüssel gespeichert sind, oder legen Sie eine neue an.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="238"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="240"/>
         <source>Key categories</source>
         <translation>Schlüsselkategorien</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="239"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="241"/>
         <source>Your own groups of keys, shared with the desktop.</source>
         <translation>Ihre eigenen Schlüsselgruppen, gemeinsam mit der Desktop-Version.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="251"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="253"/>
         <source>Key generation profiles</source>
         <translation>Schlüsselerzeugungsprofile</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="252"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="254"/>
         <source>What Create a key offers, shared with the desktop.</source>
         <translation>Was „Schlüssel erstellen“ bietet, gemeinsam mit der Desktop-Version.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="263"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="265"/>
         <source>Storage</source>
         <translation>Speicher</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="273"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="275"/>
         <source>Temporary shared files</source>
         <translation>Temporäre geteilte Dateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="275"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="277"/>
         <source>Kept for up to a day, so the app you share with can open them.</source>
         <translation>Bis zu einem Tag aufbewahrt, damit die App, mit der Sie sie teilen, sie öffnen kann.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="277"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="279"/>
         <source>Tap to remove them now. Apps you shared them with can no longer open them.</source>
         <translation>Tippen Sie, um sie jetzt zu entfernen. Apps, mit denen Sie sie geteilt haben, können sie nicht mehr öffnen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="282"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="284"/>
         <source>No shared files are kept.</source>
         <translation>Es werden keine geteilten Dateien aufbewahrt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="288"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="290"/>
         <source>Profile</source>
         <translation>Profil</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="294"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="296"/>
         <source>Profiles</source>
         <translation>Profile</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="295"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="297"/>
         <source>Open another, start a new one, or keep a backup.</source>
         <translation>Öffnen Sie eine andere, legen Sie eine neue an oder erstellen Sie eine Sicherung.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="307"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="322"/>
         <source>About</source>
         <translation>Über</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="313"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="328"/>
         <source>GpgFrontend</source>
         <translation>GpgFrontend</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="326"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="341"/>
         <source>Build information</source>
         <translation>Build-Informationen</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="327"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="342"/>
         <source>What this build is made of, and when.</source>
         <translation>Woraus dieser Build besteht und wann er entstand.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="339"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="354"/>
         <source>rPGP engine</source>
         <translation>rPGP-Engine</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="340"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="355"/>
         <source>The OpenPGP engine that does the work here.</source>
         <translation>Die OpenPGP-Engine, die hier die Arbeit erledigt.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="353"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="368"/>
         <source>Translators</source>
         <translation>Übersetzer</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="354"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="369"/>
         <source>Who brought GpgFrontend to your language.</source>
         <translation>Wer GpgFrontend in Ihre Sprache gebracht hat.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="427"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="442"/>
         <source>Remove shared files?</source>
         <translation>Geteilte Dateien entfernen?</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="429"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="444"/>
         <source>Apps you shared files with can no longer open them.</source>
         <translation>Apps, mit denen Sie Dateien geteilt haben, können sie nicht mehr öffnen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="431"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="446"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="436"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="451"/>
         <source>Shared files are removed, and other apps can no longer open them.</source>
         <translation>Geteilte Dateien werden entfernt, und andere Apps können sie nicht mehr öffnen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="190"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="192"/>
         <source>The next operation asks for them again. They are also cleared whenever you leave GpgFrontend.</source>
         <translation>Der nächste Vorgang fragt sie erneut ab. Sie werden außerdem gelöscht, sobald Sie GpgFrontend verlassen.</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="210"/>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>Texteditor</translation>
     </message>
