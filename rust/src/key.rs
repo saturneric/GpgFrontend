@@ -104,7 +104,11 @@ pub struct ExtractedMetadata {
     pub created_at: u32,
     /// Absolute expiration time (Unix epoch, seconds); `0` means never expires.
     pub expires_at: u32,
+    /// True if any secret of the key is held (the primary's or a subkey's).
     pub has_secret: bool,
+    /// True if the primary key's own secret is held: false for a public key
+    /// and for a GnuPG primary stub (`gpg --export-secret-subkeys`).
+    pub primary_has_secret: bool,
     pub is_revoked: bool,
     pub can_sign: bool,
     pub can_encrypt: bool,
@@ -871,7 +875,8 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
             algo: determine_algo(sub.key.public_params()),
             created_at,
             expires_at,
-            has_secret: true,
+            // A GnuPG stub carries no secret (see `is_gnu_stub`).
+            has_secret: !is_gnu_stub(sub.key.secret_params()),
             can_sign,
             can_encrypt,
             can_auth,
@@ -902,6 +907,9 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
         created_at,
         expires_at,
         has_secret: true,
+        // A primary stub holds no secret: the key signs and decrypts with its
+        // subkeys but cannot certify.
+        primary_has_secret: !is_gnu_stub(sk.primary_key.secret_params()),
         is_revoked,
         can_sign,
         can_encrypt,
@@ -995,6 +1003,7 @@ pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
         created_at,
         expires_at,
         has_secret: false,
+        primary_has_secret: false,
         is_revoked,
         subkeys: subs,
         can_sign,
@@ -1403,13 +1412,22 @@ pub fn export_merged_keys(
     if !armored {
         return Ok(combined_bytes);
     }
+    armor_key_packets(combined_bytes, secret, v4_only)
+}
 
+/// Armor serialized key packets as a private or public key block, wiping the
+/// packet bytes when done. `v4_only` adds the CRC24 footer.
+fn armor_key_packets(
+    mut packet_bytes: Zeroizing<Vec<u8>>,
+    secret: bool,
+    v4_only: bool,
+) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
     // Armor is 4/3 of its input, plus line breaks, headers and the checksum.
     let mut armored_output = Zeroizing::new(Vec::with_capacity(
-        combined_bytes.len() / 3 * 4 + combined_bytes.len() / 32 + 1024,
+        packet_bytes.len() / 3 * 4 + packet_bytes.len() / 32 + 1024,
     ));
     let merged_source = MergedRawKeys {
-        packet_bytes: std::mem::take(&mut *combined_bytes),
+        packet_bytes: std::mem::take(&mut *packet_bytes),
     };
     armor::write(
         &merged_source,
@@ -1426,6 +1444,127 @@ pub fn export_merged_keys(
     )
     .map_err(|_| GfrStatus::ErrorArmorFailed)?;
     Ok(armored_output)
+}
+
+/// The secret part GnuPG writes for a v4 key whose secret is not exported: a
+/// "gnu-dummy" stub, S2K specifier 101 (RFC 9580 §3.7.1, private/experimental
+/// range) with the "GNU" extension in mode 1, no IV and no key material.
+/// Serialized as usage 255, cipher 0, `65 00 'GNU' 01`: byte for byte what
+/// `gpg --export-secret-subkeys` writes, which GnuPG, Sequoia and rPGP read.
+fn gnu_dummy_secret_params() -> SecretParams {
+    use pgp::crypto::sym::SymmetricKeyAlgorithm;
+    use pgp::types::{EncryptedSecretParams, S2kParams, StringToKey};
+
+    let params = S2kParams::MalleableCfb {
+        sym_alg: SymmetricKeyAlgorithm::Plaintext,
+        s2k: StringToKey::Private {
+            typ: 101,
+            // Hash octet 0 (as GnuPG writes it), "GNU", mode 1 (gnu-dummy).
+            unknown: (&[0, b'G', b'N', b'U', 1][..]).into(),
+        },
+        iv: Default::default(),
+    };
+    SecretParams::Encrypted(EncryptedSecretParams::new(Default::default(), params))
+}
+
+/// Drop the signatures marked non-exportable (RFC 9580 §5.2.3.19), as GnuPG
+/// does on every export.
+fn strip_non_exportable_signatures(key: &mut SignedSecretKey) {
+    let keep = |sigs: &mut Vec<Signature>| sigs.retain(Signature::exportable_certification);
+    keep(&mut key.details.direct_signatures);
+    keep(&mut key.details.revocation_signatures);
+    for user in &mut key.details.users {
+        keep(&mut user.signatures);
+    }
+    for attr in &mut key.details.user_attributes {
+        keep(&mut attr.signatures);
+    }
+    for sub in &mut key.secret_subkeys {
+        keep(&mut sub.signatures);
+    }
+}
+
+/// Export only the secret subkeys `subkey_fprs` of the secret key `block`,
+/// with the primary's secret replaced by a GnuPG stub
+/// ([`gnu_dummy_secret_params`]): what `gpg --export-secret-subkeys FPR!...`
+/// writes. The holder can sign and decrypt with those subkeys but cannot
+/// certify, add user IDs or make subkeys.
+///
+/// The keyblock holds the stubbed primary, its user IDs and attributes with
+/// their signatures, and only the named subkeys with their bindings; other
+/// subkeys are left out, as GnuPG leaves them out. The named subkeys keep
+/// their passphrase protection as stored: nothing is unlocked.
+///
+/// `subkey_fprs` are full fingerprints, in any case, a trailing `!` allowed.
+/// `ErrorInvalidInput` if the list is empty, a fingerprint names no subkey of
+/// this key or names the primary, or a named subkey's secret is not held here
+/// (public only, or itself a stub).
+///
+/// v4 keys only; a v6 key is `ErrorUnsupportedFeature`. No v6 stub is read by
+/// everyone: RFC 9580's v6 layout (usage 254, with the S2K length octets) is
+/// what Sequoia reads, but rPGP 0.21 can neither write nor read a private S2K
+/// there, and GnuPG 2.5 reads only its own layout (usage 255, which RFC 9580
+/// forbids for v6), which Sequoia rejects.
+pub fn export_secret_subkeys(
+    block: &str,
+    subkey_fprs: &[&str],
+    armored: bool,
+) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
+    let wanted: HashSet<String> = subkey_fprs
+        .iter()
+        .map(|f| f.trim().trim_end_matches('!').to_uppercase())
+        .collect();
+    if wanted.is_empty() || wanted.iter().any(String::is_empty) {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+
+    let (mut key, _) = SignedSecretKey::from_string(block).map_err(|e| {
+        log::error!("Failed to parse secret key block: {e}");
+        GfrStatus::ErrorInvalidInput
+    })?;
+    if key.primary_key.version() == KeyVersion::V6 {
+        crate::err::set_last_error(
+            "a v6 key's secret subkeys cannot be exported without its primary yet",
+        );
+        return Err(GfrStatus::ErrorUnsupportedFeature);
+    }
+    let fpr_of = |k: &dyn KeyDetails| k.fingerprint().to_string().to_uppercase();
+
+    if wanted.contains(&fpr_of(&key.primary_key)) {
+        log::error!("The primary key is not a subkey to export");
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    key.public_subkeys.clear();
+    key.secret_subkeys
+        .retain(|sub| wanted.contains(&fpr_of(&sub.key)));
+    if key.secret_subkeys.len() != wanted.len()
+        || key
+            .secret_subkeys
+            .iter()
+            .any(|sub| is_gnu_stub(sub.key.secret_params()))
+    {
+        log::error!("A requested subkey is not a secret subkey of this key");
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+
+    let public = key.primary_key.public_key().clone();
+    let version = public.version();
+    key.primary_key =
+        pgp::packet::SecretKey::new(public, gnu_dummy_secret_params()).map_err(|e| {
+            log::error!("Failed to build the primary key stub: {e}");
+            GfrStatus::ErrorInternal
+        })?;
+    strip_non_exportable_signatures(&mut key);
+
+    let mut packet_bytes = Zeroizing::new(Vec::with_capacity(block.len()));
+    key.to_writer(&mut *packet_bytes).map_err(|e| {
+        log::error!("Failed to write the subkey export: {e}");
+        GfrStatus::ErrorInvalidInput
+    })?;
+    if !armored {
+        return Ok(packet_bytes);
+    }
+    armor_key_packets(packet_bytes, true, is_v4_era(version))
 }
 
 /// What [`filter_public_keys_internal`] kept and how many it left out.
@@ -8128,6 +8267,534 @@ mod key_tests {
             get_ecdh_kdf_params_internal(&keys::V4_SIGN.public_armored, "DEADBEEF").err(),
             Some(GfrStatus::ErrorInvalidInput)
         );
+    }
+
+    // -- Secret subkey export (gpg --export-secret-subkeys) ------------------
+
+    /// The packets of a binary OpenPGP stream as (tag, body), old and new
+    /// headers alike: two writers' exports compare by content, whatever header
+    /// form each chose.
+    fn raw_packets(mut data: &[u8]) -> Vec<(u8, Vec<u8>)> {
+        let mut out = Vec::new();
+        while !data.is_empty() {
+            let ctb = data[0];
+            assert!(ctb & 0x80 != 0, "not a packet header: {ctb:#x}");
+            let (tag, len, hdr) = if ctb & 0x40 != 0 {
+                let tag = ctb & 0x3f;
+                match data[1] {
+                    l @ 0..=191 => (tag, l as usize, 2),
+                    l @ 192..=223 => (tag, ((l as usize - 192) << 8) + data[2] as usize + 192, 3),
+                    255 => (
+                        tag,
+                        u32::from_be_bytes(data[2..6].try_into().unwrap()) as usize,
+                        6,
+                    ),
+                    _ => panic!("a partial body length in a key"),
+                }
+            } else {
+                let tag = (ctb >> 2) & 0x0f;
+                match ctb & 3 {
+                    0 => (tag, data[1] as usize, 2),
+                    1 => (tag, u16::from_be_bytes([data[1], data[2]]) as usize, 3),
+                    2 => (
+                        tag,
+                        u32::from_be_bytes(data[1..5].try_into().unwrap()) as usize,
+                        5,
+                    ),
+                    _ => panic!("an indeterminate length in a key"),
+                }
+            };
+            out.push((tag, data[hdr..hdr + len].to_vec()));
+            data = &data[hdr + len..];
+        }
+        out
+    }
+
+    fn subkey_export(block: &str, fprs: &[&str]) -> SignedSecretKey {
+        let out = export_secret_subkeys(block, fprs, true).expect("subkey export");
+        parse_secret(std::str::from_utf8(&out).unwrap())
+    }
+
+    fn fpr_upper(key: &dyn KeyDetails) -> String {
+        key.fingerprint().to_string().to_uppercase()
+    }
+
+    /// `key`'s secret key, with the primary and every subkey protected by
+    /// `password`.
+    fn protected(key: &keys::Fixture, password: &str) -> String {
+        let mut sk = key.secret.clone();
+        let mut rng = rand::thread_rng();
+        let pw = Password::from(password);
+        sk.primary_key.set_password(&mut rng, &pw).unwrap();
+        for sub in &mut sk.secret_subkeys {
+            sub.key.set_password(&mut rng, &pw).unwrap();
+        }
+        sk.to_armored_string(key_armor_opts(sk.primary_key.version()))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_subkey_export_stubs_the_primary_and_leaves_other_subkeys_out() {
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+            let out = subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
+            assert_eq!(out.fingerprint(), key.secret.fingerprint());
+            assert!(is_gnu_stub(out.primary_key.secret_params()));
+            assert_eq!(out.secret_subkeys.len(), 1);
+            assert_eq!(fpr_upper(&out.secret_subkeys[0].key), key.enc_subkey_fpr());
+            assert!(!is_gnu_stub(out.secret_subkeys[0].key.secret_params()));
+            assert!(out.public_subkeys.is_empty(), "gpg leaves them out too");
+            assert_eq!(out.details.users.len(), key.secret.details.users.len());
+        }
+    }
+
+    #[test]
+    fn several_subkeys_are_exported_in_one_keyblock() {
+        let key = &keys::V4_SIGN;
+        // Any case, with gpg's exact-match `!`.
+        let sign = format!("{}!", key.sign_subkey_fpr().to_lowercase());
+        let out = subkey_export(&key.secret_armored, &[&sign, key.enc_subkey_fpr()]);
+        assert!(is_gnu_stub(out.primary_key.secret_params()));
+        let got: Vec<String> = out
+            .secret_subkeys
+            .iter()
+            .map(|s| fpr_upper(&s.key))
+            .collect();
+        assert_eq!(got, [key.sign_subkey_fpr(), key.enc_subkey_fpr()]);
+
+        let binary =
+            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], false).unwrap();
+        assert!(!binary.starts_with(b"-----BEGIN"));
+        assert!(SignedSecretKey::from_bytes(binary.as_slice()).is_ok());
+    }
+
+    #[test]
+    fn the_primary_stub_is_written_as_gnupg_writes_it() {
+        // What `gpg --export-secret-subkeys` writes, byte for byte: usage 255,
+        // cipher 0, S2K 101, hash 0, "GNU", mode 1, nothing else.
+        let stub = [0xff, 0x00, 0x65, 0x00, b'G', b'N', b'U', 0x01].as_slice();
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+            let binary =
+                export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], false).unwrap();
+            let packets = raw_packets(&binary);
+            let (tag, body) = &packets[0];
+            assert_eq!(*tag, 5, "a secret-key packet first");
+            let public_len = key.secret.primary_key.public_key().write_len();
+            assert_eq!(&body[public_len..], stub);
+        }
+    }
+
+    #[test]
+    fn a_subkey_export_refuses_what_it_cannot_honor() {
+        let key = &keys::V4_SIGN;
+        let refused = |block: &str, fprs: &[&str]| {
+            assert_eq!(
+                export_secret_subkeys(block, fprs, true).err(),
+                Some(GfrStatus::ErrorInvalidInput),
+                "{fprs:?}"
+            )
+        };
+        refused(&key.secret_armored, &[]);
+        refused(&key.secret_armored, &[""]);
+        refused(&key.secret_armored, &["DEADBEEF"]);
+        refused(&key.secret_armored, &[&key.primary_fpr]);
+        refused(&key.secret_armored, &[keys::V6_SIGN.enc_subkey_fpr()]);
+        refused(&key.secret_armored, &[key.enc_subkey_fpr(), "DEADBEEF"]);
+        refused(&key.public_armored, &[key.enc_subkey_fpr()]);
+
+        // A subkey this export left out is not there to export again.
+        let only_enc =
+            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
+        refused(
+            std::str::from_utf8(&only_enc).unwrap(),
+            &[key.sign_subkey_fpr()],
+        );
+
+        // A subkey that is itself a stub has no secret to hand out.
+        let mut stubbed = key.secret.clone();
+        let sub = &mut stubbed.secret_subkeys[1];
+        sub.key =
+            pgp::packet::SecretSubkey::new(sub.key.public_key().clone(), gnu_dummy_secret_params())
+                .unwrap();
+        let block = stubbed
+            .to_armored_string(key_armor_opts(KeyVersion::V4))
+            .unwrap();
+        refused(&block, &[&fpr_upper(&stubbed.secret_subkeys[1].key)]);
+    }
+
+    #[test]
+    fn our_subkey_export_never_overwrites_a_stored_secret() {
+        // Imported back where the whole key is held, the export must change
+        // nothing: its primary stub is no secret, and the subkeys it left out
+        // are not deletions. Protected or not, every stored secret packet stays
+        // byte for byte.
+        for key in [
+            &*keys::V4_SIGN,
+            &*keys::V4_NISTP256,
+            &*keys::V4_SIGN_GNUPG24,
+        ] {
+            for block in [key.secret_armored.clone(), protected(key, "pw")] {
+                let stored = canonicalize_key_block_internal(&block).unwrap().secret;
+                let mut subsets = vec![vec![key.enc_subkey_fpr()]];
+                if let Some(sign) = key.sign_subkey_fprs.first() {
+                    subsets.push(vec![sign.as_str()]);
+                    subsets.push(vec![sign.as_str(), key.enc_subkey_fpr()]);
+                }
+                for fprs in subsets {
+                    let export = export_secret_subkeys(&stored, &fprs, true).unwrap();
+                    let merged =
+                        merge_key_block_internal(&stored, std::str::from_utf8(&export).unwrap())
+                            .unwrap();
+                    assert_eq!(*merged.secret, *stored, "{fprs:?}");
+                    assert!(meta_of(&merged.secret).primary_has_secret);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_v6_subkey_export_is_refused_until_its_stub_is_readable() {
+        // RFC 9580's v6 stub layout is the one Sequoia reads, and rPGP 0.21
+        // cannot write or read a private S2K in it; GnuPG 2.5's own layout is
+        // one RFC 9580 forbids and Sequoia rejects. Nothing half-readable is
+        // handed out.
+        let key = &keys::V6_SIGN;
+        assert_eq!(
+            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).err(),
+            Some(GfrStatus::ErrorUnsupportedFeature)
+        );
+    }
+
+    #[test]
+    fn a_protected_subkey_is_exported_as_it_is_stored() {
+        // Nothing is unlocked: the subkey packet keeps its protection, and its
+        // bytes are those of the stored key.
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+            let block = protected(key, "pw");
+            let stored = raw_packets(&parse_secret(&block).to_bytes().unwrap());
+            let out = export_secret_subkeys(&block, &[key.enc_subkey_fpr()], false).unwrap();
+            let exported = raw_packets(&out);
+            let subkey_packets = |packets: &[(u8, Vec<u8>)]| -> Vec<Vec<u8>> {
+                packets
+                    .iter()
+                    .filter(|(tag, _)| *tag == 7)
+                    .map(|(_, body)| body.clone())
+                    .collect()
+            };
+            let exported = subkey_packets(&exported);
+            assert_eq!(exported.len(), 1);
+            assert!(subkey_packets(&stored).contains(&exported[0]));
+        }
+    }
+
+    #[test]
+    fn non_exportable_signatures_are_left_out() {
+        // GnuPG never exports a signature marked non-exportable (a local
+        // certification, `lsign`), and neither does this export.
+        let key = &keys::V4_SIGN;
+        let signer = &keys::V4_PRIMARY_ONLY;
+        let mut sk = key.secret.clone();
+        let cert = SignedPublicKey::from(sk.clone());
+        let created = cert.primary_key.created_at().as_secs() + 1;
+        let own = sk.details.users[0].signatures.len();
+        let exportable = certification_by(
+            signer,
+            &cert,
+            signer.secret.primary_key.fingerprint(),
+            created,
+        );
+        let local = {
+            let signing = &signer.secret.primary_key;
+            let mut cfg =
+                SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::CertGeneric)
+                    .unwrap();
+            cfg.hashed_subpackets = vec![
+                Subpacket::regular(SubpacketData::SignatureCreationTime(
+                    pgp::types::Timestamp::from_secs(created),
+                ))
+                .unwrap(),
+                Subpacket::regular(SubpacketData::IssuerFingerprint(signing.fingerprint()))
+                    .unwrap(),
+                Subpacket::regular(SubpacketData::ExportableCertification(false)).unwrap(),
+            ];
+            cfg.sign_certification_third_party(
+                signing,
+                &Password::empty(),
+                &cert.primary_key,
+                Tag::UserId,
+                &cert.details.users[0].id,
+            )
+            .unwrap()
+        };
+        sk.details.users[0].signatures.push(exportable);
+        sk.details.users[0].signatures.push(local);
+        let block = sk
+            .to_armored_string(key_armor_opts(KeyVersion::V4))
+            .unwrap();
+
+        let out = subkey_export(&block, &[key.enc_subkey_fpr()]);
+        let sigs = &out.details.users[0].signatures;
+        assert_eq!(sigs.len(), own + 1);
+        assert!(sigs.iter().all(Signature::exportable_certification));
+    }
+
+    #[test]
+    fn a_subkey_export_reads_back_without_its_primary_secret() {
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            assert!(meta_of(&key.secret_armored).primary_has_secret);
+            assert!(!meta_of(&key.public_armored).primary_has_secret);
+        }
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+            let out =
+                export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
+            let meta = meta_of(std::str::from_utf8(&out).unwrap());
+            assert!(meta.has_secret, "its secret subkey is held");
+            assert!(!meta.primary_has_secret);
+            assert!(meta.secret_key_block.is_some());
+            let held: Vec<(String, bool)> = meta
+                .subkeys
+                .iter()
+                .map(|s| (s.fpr.to_uppercase(), s.has_secret))
+                .collect();
+            assert_eq!(held, [(key.enc_subkey_fpr().to_string(), true)]);
+        }
+    }
+
+    #[test]
+    fn a_primary_stub_never_signs() {
+        use crate::crypto::{SelectedKey, with_signing_key};
+        let key = &keys::V4_SIGN;
+        // The primary may sign, but here only its stub is held.
+        let enc_only = subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
+        let pick = |sk: &SignedSecretKey, target: Option<&str>| {
+            with_signing_key(sk, target, |k| Ok(matches!(k, SelectedKey::Sub(_))))
+        };
+        assert_eq!(pick(&enc_only, None), Err(GfrStatus::ErrorUnusableKey));
+        assert_eq!(
+            pick(&enc_only, Some(&key.primary_fpr)),
+            Err(GfrStatus::ErrorUnusableKey)
+        );
+        let sign_only = subkey_export(&key.secret_armored, &[key.sign_subkey_fpr()]);
+        assert_eq!(pick(&sign_only, None), Ok(true), "the signing subkey");
+    }
+
+    #[test]
+    fn a_hidden_recipient_is_decrypted_past_a_primary_stub() {
+        // A wildcard recipient matches every key, the stub too: asking for the
+        // stub's passphrase, and failing on it, hid the subkey that decrypts.
+        use crate::testutil::cb;
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+            let mut sealed = Vec::new();
+            crate::crypto::encrypt_and_sign_stream_hiding_internal(
+                0,
+                "",
+                Cursor::new(b"hidden".to_vec()),
+                &mut sealed,
+                &[&key.public_armored],
+                &[true],
+                &[],
+                None,
+                false,
+            )
+            .expect("encrypt");
+            let out =
+                export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
+            cb::set_seckey_answer(std::str::from_utf8(&out).unwrap());
+            let plain = crate::crypto::decrypt_internal(
+                0,
+                &sealed,
+                Some(cb::seckey_fetch),
+                None,
+                std::ptr::null_mut(),
+            )
+            .expect("decrypt with the subkey alone");
+            assert_eq!(plain.data, b"hidden");
+        }
+    }
+
+    /// A GnuPG home whose key has two secret subkeys (encrypt, sign), with its
+    /// full secret key armored, or `None` when gpg may be missing.
+    fn gnupg_with_two_subkeys() -> Option<(crate::testutil::interop::Gnupg, String, Vec<String>)> {
+        // rPGP rejects about one GnuPG-made secret key in a hundred ("Invalid
+        // checksum", see `stubbed_exports`); such a key is made again.
+        for _ in 0..8 {
+            let gpg = crate::testutil::interop::Gnupg::new()?;
+            let added = gpg.gpg([
+                "--passphrase",
+                "",
+                "--quick-add-key",
+                &gpg.fpr,
+                "ed25519",
+                "sign",
+                "never",
+            ]);
+            assert!(added.status.success());
+            let full =
+                String::from_utf8(gpg.gpg(["--armor", "--export-secret-keys"]).stdout).unwrap();
+            let Ok((sk, _)) = SignedSecretKey::from_string(&full) else {
+                continue;
+            };
+            let subs = sk
+                .secret_subkeys
+                .iter()
+                .map(|s| fpr_upper(&s.key))
+                .collect();
+            return Some((gpg, full, subs));
+        }
+        panic!("no GnuPG key rPGP could read in 8 tries");
+    }
+
+    #[test]
+    fn gnupg_writes_the_same_packets_for_the_same_subkeys() {
+        let Some((gpg, full, subs)) = gnupg_with_two_subkeys() else {
+            return;
+        };
+        assert_eq!(subs.len(), 2);
+        for wanted in [vec![&subs[0]], vec![&subs[1]], vec![&subs[0], &subs[1]]] {
+            let mut args = vec!["--export-secret-subkeys".to_string()];
+            args.extend(wanted.iter().map(|f| format!("{f}!")));
+            let theirs = gpg.gpg(&args);
+            assert!(theirs.status.success());
+            let fprs: Vec<&str> = wanted.iter().map(|f| f.as_str()).collect();
+            let ours = export_secret_subkeys(&full, &fprs, false).unwrap();
+            assert_eq!(
+                raw_packets(&ours),
+                raw_packets(&theirs.stdout),
+                "packets for {wanted:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn gnupg_reads_our_subkey_export_as_a_primary_stub() {
+        use crate::testutil::interop::Gnupg;
+        use std::ffi::OsStr;
+        let key = &keys::V4_SIGN_GNUPG24;
+        for password in ["", "pw"] {
+            let block = if password.is_empty() {
+                key.secret_armored.clone()
+            } else {
+                protected(key, password)
+            };
+            // Decrypt with the encryption subkey alone.
+            let Some(gpg) = Gnupg::new() else { return };
+            let out = export_secret_subkeys(&block, &[key.enc_subkey_fpr()], true).unwrap();
+            gpg.import(std::str::from_utf8(&out).unwrap());
+            let listing = String::from_utf8(
+                gpg.gpg(["--with-colons", "--list-secret-keys", &key.primary_fpr])
+                    .stdout,
+            )
+            .unwrap();
+            let records: Vec<Vec<&str>> = listing
+                .lines()
+                .map(|l| l.split(':').collect())
+                .filter(|r: &Vec<&str>| r[0] == "sec" || r[0] == "ssb")
+                .collect();
+            assert_eq!(records.len(), 2, "{listing}");
+            assert_eq!((records[0][0], records[0][14]), ("sec", "#"), "{listing}");
+            assert_eq!((records[1][0], records[1][14]), ("ssb", "+"), "{listing}");
+
+            let sealed = gpg.encrypt(&key.primary_fpr, b"to the subkey", "none", false);
+            let msg = std::env::temp_dir().join(format!("gf-subkey-{}.pgp", std::process::id()));
+            std::fs::write(&msg, &sealed).unwrap();
+            let plain = gpg.gpg([
+                OsStr::new("--passphrase"),
+                OsStr::new(password),
+                OsStr::new("--decrypt"),
+                msg.as_os_str(),
+            ]);
+            let _ = std::fs::remove_file(&msg);
+            assert!(
+                plain.status.success(),
+                "{}",
+                String::from_utf8_lossy(&plain.stderr)
+            );
+            assert_eq!(plain.stdout, b"to the subkey");
+
+            // Sign with the signing subkey alone.
+            let Some(gpg) = Gnupg::new() else { return };
+            let out = export_secret_subkeys(&block, &[key.sign_subkey_fpr()], true).unwrap();
+            gpg.import(std::str::from_utf8(&out).unwrap());
+            let data = std::env::temp_dir().join(format!("gf-subkey-{}.txt", std::process::id()));
+            std::fs::write(&data, b"signed by the subkey").unwrap();
+            let signed = gpg.gpg([
+                OsStr::new("--passphrase"),
+                OsStr::new(password),
+                OsStr::new("--local-user"),
+                OsStr::new(&format!("{}!", key.sign_subkey_fpr())),
+                OsStr::new("--armor"),
+                OsStr::new("--detach-sign"),
+                OsStr::new("--output"),
+                OsStr::new("-"),
+                data.as_os_str(),
+            ]);
+            let _ = std::fs::remove_file(&data);
+            assert!(
+                signed.status.success(),
+                "{}",
+                String::from_utf8_lossy(&signed.stderr)
+            );
+            let verified = gpg.verify(&signed.stdout, Some(b"signed by the subkey"));
+            assert!(
+                verified.status.success(),
+                "{}",
+                String::from_utf8_lossy(&verified.stderr)
+            );
+        }
+    }
+
+    #[test]
+    fn our_import_of_gnupgs_subkey_export_holds_no_primary_secret() {
+        let Some(x) = stubbed_exports() else { return };
+        let meta = meta_of(&x.primary_stub);
+        assert!(meta.has_secret);
+        assert!(!meta.primary_has_secret);
+        assert!(meta.subkeys.iter().all(|s| s.has_secret));
+        assert!(meta_of(&x.full).primary_has_secret);
+    }
+
+    #[test]
+    fn sequoia_reads_our_subkey_export() {
+        use crate::testutil::interop::Sq;
+        let Some(sq) = Sq::new() else { return };
+        for key in [
+            &*keys::V4_SIGN,
+            &*keys::V4_NISTP256,
+            &*keys::V4_SIGN_GNUPG24,
+        ] {
+            // The stub parses as Sequoia's private S2K 101, and nothing fails.
+            let enc_only =
+                export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
+            let dump = sq.packet_dump(&enc_only);
+            assert!(!dump.contains("Error"), "{dump}");
+            assert!(
+                dump.contains("S2K: Private") && dump.contains("Tag: 101"),
+                "{dump}"
+            );
+            let inspect = sq.inspect(&enc_only);
+            assert!(
+                inspect.status.success(),
+                "{}",
+                String::from_utf8_lossy(&inspect.stderr)
+            );
+
+            // It decrypts with the encryption subkey alone.
+            let sealed = sq.encrypt(&key.public_armored, b"to the subkey", None);
+            let plain = sq.decrypt(std::str::from_utf8(&enc_only).unwrap(), b"", &sealed);
+            assert_eq!(plain, b"to the subkey");
+
+            // It signs with the signing subkey alone.
+            let Some(sign_fpr) = key.sign_subkey_fprs.first() else {
+                continue;
+            };
+            let sign_only = export_secret_subkeys(&key.secret_armored, &[sign_fpr], true).unwrap();
+            let sig = sq.sign_detached(std::str::from_utf8(&sign_only).unwrap(), b"signed");
+            let verified = sq.verify(&key.public_armored, &sig, Some(b"signed"));
+            assert!(
+                verified.status.success(),
+                "{}",
+                String::from_utf8_lossy(&verified.stderr)
+            );
+        }
     }
 
     #[test]

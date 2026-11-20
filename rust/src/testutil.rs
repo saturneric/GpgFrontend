@@ -651,6 +651,21 @@ pub mod keys {
         ))
     });
 
+    /// [`V4_SIGN`]'s shape (signing primary, signing subkey, encryption
+    /// subkey) in NIST P-256, which GnuPG 2.4 reads. It cannot read a v4 key
+    /// with RFC 9580's native Ed25519 (27), and rPGP never generates the
+    /// legacy EdDSA (22) gpg itself would use.
+    pub static V4_SIGN_GNUPG24: Lazy<Fixture> = Lazy::new(|| {
+        fixture_from(generate(
+            "V4 GnuPG 2.4 Fixture <v4-gnupg24@example.test>",
+            &cfg(GfrKeyAlgo::NISTP256, true, false, GfrOpenPGPKeyVersion::V4),
+            &[
+                cfg(GfrKeyAlgo::NISTP256, true, false, GfrOpenPGPKeyVersion::V4),
+                cfg(GfrKeyAlgo::NISTP256, false, true, GfrOpenPGPKeyVersion::V4),
+            ],
+        ))
+    });
+
     /// v6 Ed25519 primary + Ed25519 signing subkey + native X25519 subkey.
     pub static V6_SIGN: Lazy<Fixture> = Lazy::new(|| {
         fixture_from(generate(
@@ -2293,6 +2308,38 @@ pub mod interop {
         pub fn inspect(&self, data: &[u8]) -> Output {
             let file = self.file("inspect.asc", data);
             self.sq([OsStr::new("inspect").to_os_string(), file.into_os_string()])
+        }
+
+        /// `sq packet dump` of `data`, as text; a packet sq cannot parse is
+        /// listed with an `Error:` line.
+        pub fn packet_dump(&self, data: &[u8]) -> String {
+            let file = self.file("dump.pgp", data);
+            String::from_utf8(check(
+                self.sq([OsStr::new("packet"), OsStr::new("dump"), file.as_os_str()]),
+                "sq packet dump",
+            ))
+            .expect("text")
+        }
+
+        /// Sign `data` with the secret key `key` (armored, unprotected),
+        /// detached and armored.
+        pub fn sign_detached(&self, key: &str, data: &[u8]) -> Vec<u8> {
+            let key = self.file("signer.asc", key.as_bytes());
+            let input = self.file("tosign.bin", data);
+            let sig = self.dir.path().join("tosign.sig");
+            let _ = std::fs::remove_file(&sig);
+            check(
+                self.sq([
+                    OsStr::new("sign"),
+                    OsStr::new("--signer-file"),
+                    key.as_os_str(),
+                    OsStr::new("--signature-file"),
+                    sig.as_os_str(),
+                    input.as_os_str(),
+                ]),
+                "sq sign",
+            );
+            std::fs::read(&sig).expect("signature written")
         }
 
         /// Decrypt `data` with the secret key `key` (armored) and `password`.

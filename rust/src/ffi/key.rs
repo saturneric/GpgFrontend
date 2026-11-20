@@ -42,7 +42,7 @@ use crate::key::{
 };
 use crate::key::{
     export_merged_keys, export_merged_public_keys, export_merged_secret_keys,
-    extract_public_key_internal,
+    export_secret_subkeys, extract_public_key_internal,
 };
 use crate::types::{
     GfrBuffer, GfrKeyMetadataC, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrRecipientResultC,
@@ -156,6 +156,7 @@ pub extern "C" fn gfr_crypto_extract_metadata(
                 created_at: meta.created_at,
                 expires_at: meta.expires_at,
                 has_secret: meta.has_secret,
+                primary_has_secret: meta.primary_has_secret,
                 is_revoked: meta.is_revoked,
                 can_sign: meta.can_sign,
                 can_encrypt: meta.can_encrypt,
@@ -419,23 +420,47 @@ pub unsafe extern "C" fn gfr_export_merged_keys_as(
     // Parsing caller-supplied key blocks runs through rPGP, which can panic on
     // malformed packets; see gfr_export_merged_keys().
     let result = catch_unwind(|| -> Result<zeroize::Zeroizing<Vec<u8>>, GfrStatus> {
-        if keys_ptr.is_null() {
-            return Err(GfrStatus::ErrorInvalidInput);
-        }
-        let c_str_ptrs = unsafe { slice::from_raw_parts(keys_ptr, keys_len) };
-        let mut rust_strs = Vec::with_capacity(keys_len);
-        for &ptr in c_str_ptrs {
-            if ptr.is_null() {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            match unsafe { CStr::from_ptr(ptr).to_str() } {
-                Ok(s) => rust_strs.push(s),
-                Err(_) => return Err(GfrStatus::ErrorInvalidInput),
-            }
-        }
+        let rust_strs = unsafe { c_str_array(keys_ptr, keys_len) }?;
         export_merged_keys(&rust_strs, secret, armored, minimal)
     });
+    unsafe { hand_out_bytes(result, out_data, out_len) }
+}
 
+/// Read an array of `len` C strings, each UTF-8 and non-null.
+///
+/// # Safety
+/// `ptr` must be null or point to `len` pointers that are each null or a valid
+/// C string, all living as long as `'a`.
+unsafe fn c_str_array<'a>(
+    ptr: *const *const c_char,
+    len: usize,
+) -> Result<Vec<&'a str>, GfrStatus> {
+    if ptr.is_null() {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    unsafe { slice::from_raw_parts(ptr, len) }
+        .iter()
+        .map(|&p| {
+            if p.is_null() {
+                return Err(GfrStatus::ErrorInvalidInput);
+            }
+            unsafe { CStr::from_ptr(p) }
+                .to_str()
+                .map_err(|_| GfrStatus::ErrorInvalidInput)
+        })
+        .collect()
+}
+
+/// Hand the exported bytes of a `catch_unwind`-wrapped export to the caller,
+/// to be freed with `gfr_crypto_free_buffer`.
+///
+/// # Safety
+/// `out_data` and `out_len` must be non-null and writable.
+unsafe fn hand_out_bytes(
+    result: std::thread::Result<Result<zeroize::Zeroizing<Vec<u8>>, GfrStatus>>,
+    out_data: *mut *mut u8,
+    out_len: *mut usize,
+) -> GfrStatus {
     match result {
         Ok(Ok(bytes)) => {
             // An exact-size copy, as gfr_crypto_free_buffer takes it back
@@ -452,6 +477,51 @@ pub unsafe extern "C" fn gfr_export_merged_keys_as(
         Ok(Err(e)) => e,
         Err(_) => GfrStatus::ErrorPanic,
     }
+}
+
+/// Export only the secret subkeys `subkey_fprs` of `key_block`, with the
+/// primary's secret replaced by a GnuPG "gnu-dummy" stub: what
+/// `gpg --export-secret-subkeys FPR!...` writes. See
+/// [`crate::key::export_secret_subkeys`].
+///
+/// `subkey_fprs_ptr` is an array of `subkey_fprs_len` full subkey fingerprint
+/// C strings. On success `*out_data` / `*out_len` hold the exported bytes,
+/// armored or as plain packets; free them with `gfr_crypto_free_buffer`.
+///
+/// # Safety
+/// `key_block` must be a valid C string; `subkey_fprs_ptr` must point to
+/// `subkey_fprs_len` non-null C strings; `out_data` and `out_len` must be
+/// non-null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gfr_export_secret_subkeys(
+    key_block: *const c_char,
+    subkey_fprs_ptr: *const *const c_char,
+    subkey_fprs_len: usize,
+    armored: bool,
+    out_data: *mut *mut u8,
+    out_len: *mut usize,
+) -> GfrStatus {
+    clear_last_error();
+    if out_data.is_null() || out_len.is_null() {
+        return GfrStatus::ErrorInvalidInput;
+    }
+    unsafe {
+        *out_data = std::ptr::null_mut();
+        *out_len = 0;
+    }
+    // Parsing a caller-supplied key block runs through rPGP, which can panic
+    // on malformed packets; see gfr_export_merged_keys().
+    let result = catch_unwind(|| -> Result<zeroize::Zeroizing<Vec<u8>>, GfrStatus> {
+        if key_block.is_null() {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
+        let block = unsafe { CStr::from_ptr(key_block) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
+        let fprs = unsafe { c_str_array(subkey_fprs_ptr, subkey_fprs_len) }?;
+        export_secret_subkeys(block, &fprs, armored)
+    });
+    unsafe { hand_out_bytes(result, out_data, out_len) }
 }
 
 /// Change the passphrase protecting `secret_key_block`.

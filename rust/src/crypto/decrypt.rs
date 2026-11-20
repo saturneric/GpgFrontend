@@ -365,9 +365,14 @@ fn pkesk_session_key_with(
         is_anonymous(rec) || rec.eq_ignore_ascii_case(key_id) || rec.eq_ignore_ascii_case(fpr)
     };
     let mut target_fpr_for_pwd = primary_fpr.clone();
+    // A GnuPG stub (`gpg --export-secret-subkeys`) holds no secret: it is never
+    // asked a passphrase nor tried, or an anonymous recipient would end on
+    // the stub's failed unlock before the real subkey was tried.
+    let held = |params: &SecretParams| !crate::key::is_gnu_stub(params);
 
     if id_matches(matched_recipient_id, &primary_id, &primary_fpr)
         && matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_))
+        && held(skey.primary_key.secret_params())
     {
         needs_password = true;
     }
@@ -378,6 +383,7 @@ fn pkesk_session_key_with(
             let subkey_fpr = subkey.key.fingerprint().to_string();
             if id_matches(matched_recipient_id, &subkey_id, &subkey_fpr)
                 && matches!(subkey.key.secret_params(), SecretParams::Encrypted(_))
+                && held(subkey.key.secret_params())
             {
                 needs_password = true;
                 target_fpr_for_pwd = subkey_fpr;
@@ -424,11 +430,13 @@ fn pkesk_session_key_with(
             continue;
         };
         let mut candidates: Vec<&dyn DecryptionKey> = Vec::new();
-        if pkesk.match_identity(skey.primary_key.public_key()) {
+        if pkesk.match_identity(skey.primary_key.public_key())
+            && held(skey.primary_key.secret_params())
+        {
             candidates.push(&skey.primary_key);
         }
         for subkey in &skey.secret_subkeys {
-            if pkesk.match_identity(subkey.public_key()) {
+            if pkesk.match_identity(subkey.public_key()) && held(subkey.key.secret_params()) {
                 candidates.push(&subkey.key);
             }
         }
