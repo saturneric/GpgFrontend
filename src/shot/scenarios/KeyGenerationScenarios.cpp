@@ -203,16 +203,18 @@ auto SubkeyExpertScenario(ScenarioContext& ctx) -> bool {
   auto* details = OpenKeyDetails(ctx, kAliceEmail);
   auto* page =
       details != nullptr ? ShowTab(ctx, details, kKeychainTab) : nullptr;
-  auto* button = page != nullptr
-                     ? page->findChild<QPushButton*>(u"newSubkeyButton"_s)
+  // New Subkey is an entry of the Add button's menu; triggered directly, as
+  // opening the menu would block on its own event loop.
+  auto* action = page != nullptr
+                     ? page->findChild<QAction*>(u"newSubkeyAction"_s)
                      : nullptr;
-  if (button == nullptr) {
+  if (action == nullptr) {
     if (page != nullptr) ctx.Fail(kEXIT_USAGE, u"new-subkey-missing"_s);
     return false;
   }
   auto* dialog = WaitForTopLevel(
-      ctx, [&]() { button->click(); }, "GpgFrontend::UI::SubkeyGenerateDialog",
-      u"subkey-generate-shown"_s);
+      ctx, [&]() { action->trigger(); },
+      "GpgFrontend::UI::SubkeyGenerateDialog", u"subkey-generate-shown"_s);
   auto* expert = dialog != nullptr
                      ? dialog->findChild<QAbstractButton*>(u"expertSwitch"_s)
                      : nullptr;

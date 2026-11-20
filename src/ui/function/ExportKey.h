@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/model/GpgSubKey.h"
 #include "core/typedef/GpgTypedef.h"
 #include "shell/rules/KeyExportRules.h"
 
@@ -67,14 +68,13 @@ class ExportKey : public QWidget {
   void ExecShortPrivate(int channel, const GpgKeyPtr& key);
 
   /**
-   * @brief Export one private subkey of @p key. Asks nothing: the caller
-   * confirms first.
+   * @brief Export private subkeys of @p key without its primary secret. Asks
+   * nothing: the caller confirms first.
    *
-   * @param subkey_fpr fingerprint of the subkey to export
-   * @param subkey_id its key id, for the suggested file name
+   * @param subkeys the subkeys to export, all of @p key
    */
-  void ExecSubkey(int channel, const GpgKeyPtr& key, const QString& subkey_fpr,
-                  const QString& subkey_id);
+  void ExecSubkeys(int channel, const GpgKeyPtr& key,
+                   const QList<GpgSubKey>& subkeys);
 
  private:
   using ExportFunction = std::function<std::tuple<GFError, GFBuffer>()>;

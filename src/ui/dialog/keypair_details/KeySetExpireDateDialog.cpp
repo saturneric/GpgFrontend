@@ -73,12 +73,12 @@ KeySetExpireDateDialog::KeySetExpireDateDialog(int channel, GpgKeyPtr key,
 }
 
 KeySetExpireDateDialog::KeySetExpireDateDialog(int channel, GpgKeyPtr key,
-                                               QString subkey_fpr,
+                                               QStringList subkey_fprs,
                                                QWidget* parent)
     : GeneralDialog(typeid(KeySetExpireDateDialog).name(), parent),
       current_gpg_context_channel_(channel),
       m_key_(std::move(key)),
-      m_subkey_(std::move(subkey_fpr)) {
+      m_subkeys_(std::move(subkey_fprs)) {
   // A reload of the key databases replaces the channel this works on; find
   // the database again, or say it is gone.
   KeepBoundToKeyDatabase(
@@ -89,15 +89,21 @@ KeySetExpireDateDialog::KeySetExpireDateDialog(int channel, GpgKeyPtr key,
   init();
 }
 
-auto KeySetExpireDateDialog::current_expiration_time() const -> QDateTime {
-  if (m_subkey_.isEmpty()) return m_key_->ExpirationTime();
+auto KeySetExpireDateDialog::current_expiration_time() const
+    -> std::optional<QDateTime> {
+  if (m_subkeys_.isEmpty()) return m_key_->ExpirationTime();
 
   // A subkey carries its own expiration; reading it from the primary key would
   // pre-fill the dialog with an unrelated date.
+  std::optional<QDateTime> common;
   for (const auto& subkey : m_key_->SubKeys()) {
-    if (subkey.Fingerprint() == m_subkey_) return subkey.ExpirationTime();
+    if (!m_subkeys_.contains(subkey.Fingerprint())) continue;
+    if (common.has_value() && *common != subkey.ExpirationTime()) {
+      return std::nullopt;
+    }
+    common = subkey.ExpirationTime();
   }
-  return m_key_->ExpirationTime();
+  return common.value_or(m_key_->ExpirationTime());
 }
 
 auto KeySetExpireDateDialog::humanize_remaining(const QDateTime& target)
@@ -135,18 +141,21 @@ auto KeySetExpireDateDialog::humanize_remaining(const QDateTime& target)
 }
 
 void KeySetExpireDateDialog::init() {
-  const auto is_subkey = !m_subkey_.isEmpty();
-  const auto current_expire = current_expiration_time();
+  const auto is_subkey = !m_subkeys_.isEmpty();
+  const auto common_expire = current_expiration_time();
+  // Subkeys that expire at different times start from the default date.
+  const auto current_expire = common_expire.value_or(QDateTime());
   const auto currently_non_expired =
+      common_expire.has_value() &&
       current_expire.toSecsSinceEpoch() == kNeverExpireSecs;
 
   non_expired_ = currently_non_expired;
   // Keep the date the key already carries so "Never Expires" can be turned off
   // without losing it. A key that never expires gets a sensible default.
-  chosen_date_time_ =
-      currently_non_expired || current_expire <= QDateTime::currentDateTime()
-          ? QDateTime::currentDateTime().addYears(2)
-          : current_expire;
+  chosen_date_time_ = currently_non_expired || !common_expire.has_value() ||
+                              current_expire <= QDateTime::currentDateTime()
+                          ? QDateTime::currentDateTime().addYears(2)
+                          : current_expire;
 
   auto* title_label = new QLabel(is_subkey ? tr("Subkey Expiration Date")
                                            : tr("Key Expiration Date"));
@@ -154,8 +163,13 @@ void KeySetExpireDateDialog::init() {
   title_font.setBold(true);
   title_label->setFont(title_font);
 
+  const auto subkey_count = static_cast<int>(m_subkeys_.size());
   auto* hint_label = new QLabel(
-      is_subkey
+      subkey_count > 1
+          ? tr("The %n selected subkeys can no longer sign or encrypt after "
+               "this moment. You can extend them again later.",
+               nullptr, subkey_count)
+      : is_subkey
           ? tr("The subkey can no longer sign or encrypt after this moment. "
                "You can extend it again later.")
           : tr("The key can no longer sign or encrypt after this moment. "
@@ -233,7 +247,10 @@ void KeySetExpireDateDialog::init() {
           UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefresh);
 
-  if (currently_non_expired) {
+  if (!common_expire.has_value()) {
+    current_label_->setText(
+        tr("The selected subkeys currently expire at different times."));
+  } else if (currently_non_expired) {
     current_label_->setText(tr("Currently set to never expire."));
   } else {
     const auto remaining = humanize_remaining(current_expire);
@@ -325,11 +342,19 @@ void KeySetExpireDateDialog::slot_confirm() {
 
   const auto channel = current_gpg_context_channel_;
   const auto key = m_key_;
-  const auto subkey = m_subkey_;
+  // The primary key alone is an empty subkey id.
+  const auto targets =
+      m_subkeys_.isEmpty() ? QStringList{QString()} : m_subkeys_;
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Updating Expiry"), channel, [=]() {
-        return KeyManagementOperation::GetInstance(channel).SetExpire(
-            key, subkey, expires);
+        // One at a time, stopping at the first that fails: what was set
+        // before it stays set, and the refresh below shows which.
+        for (const auto& subkey : targets) {
+          auto err = KeyManagementOperation::GetInstance(channel).SetExpire(
+              key, subkey, expires);
+          if (!err.Ok()) return err;
+        }
+        return GFError{};
       });
 
   if (err.Ok()) {
@@ -344,11 +369,12 @@ void KeySetExpireDateDialog::slot_confirm() {
     emit SignalKeyExpireDateUpdated();
 
     this->close();
-  } else if (err.Canceled()) {
-    // The user dismissed the passphrase prompt: nothing failed, and the
-    // dialog stays open for another try.
-    return;
   } else {
+    // Subkeys before the one that stopped it were changed: show them.
+    if (targets.size() > 1) emit SignalKeyExpireDateUpdated();
+    // A dismissed passphrase prompt is no failure; the dialog stays open for
+    // another try either way.
+    if (err.Canceled()) return;
     QMessageBox::critical(
         this, tr("Failure"),
         tr("Failed to update the expire date of the key pair.") + "\n\n" +
