@@ -970,6 +970,51 @@ fn a_protected_key_loses_its_passphrase_for_a_package() {
 }
 
 #[test]
+fn a_stub_stays_a_stub_when_the_passphrase_goes() {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    use pgp::types::Password;
+    // A key of its own: the passphrase cache is process-wide.
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    let mut key = generate(
+        "Stub Fixture <stub@example.test>",
+        &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+        &[cfg(GfrKeyAlgo::ED25519, true, false, v4)],
+    );
+    let pw = Password::from(crate::testutil::cb::CORRECT_PASSPHRASE);
+    let mut rng = rand::thread_rng();
+    key.primary_key.set_password(&mut rng, &pw).unwrap();
+    key.secret_subkeys[0]
+        .key
+        .set_password(&mut rng, &pw)
+        .unwrap();
+    let armored = key
+        .to_armored_string(crate::utils::key_armor_opts(key.primary_key.version()))
+        .unwrap();
+    let primary_fpr = key.primary_key.fingerprint().to_string().to_uppercase();
+    let sub_fpr = key.secret_subkeys[0]
+        .key
+        .fingerprint()
+        .to_string()
+        .to_uppercase();
+    let export = crate::key::export_secret_subkeys(&armored, &[&sub_fpr], false).unwrap();
+
+    let open = crate::key::remove_key_password_internal(
+        0,
+        &export,
+        Some(crate::testutil::cb::pwd_correct),
+    )
+    .expect("the stub is passed over, the subkey unlocked");
+    crate::cache::PASSWORD_CACHE.remove_by_fpr(&primary_fpr);
+
+    let open = SignedSecretKey::from_bytes(&open[..]).unwrap();
+    assert!(crate::key::is_gnu_stub(open.primary_key.secret_params()));
+    assert!(!open.secret_subkeys[0].key.secret_params().is_encrypted());
+    let pack = open_plain(&write(&[open.to_bytes().unwrap()], ProtectionRequest::Plain).unwrap());
+    assert!(pack.header.secrets_unprotected);
+}
+
+#[test]
 fn a_wrong_passphrase_keeps_the_key_protected() {
     let locked = protected(&V4_SIGN);
     let result =

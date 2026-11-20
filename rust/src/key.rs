@@ -2050,11 +2050,14 @@ pub fn remove_key_password_internal(
         .to_string()
         .to_uppercase();
 
-    let any_encrypted = secret_key.primary_key.secret_params().is_encrypted()
+    // A GnuPG stub holds no secret, so it has no passphrase to remove: it is
+    // kept as it is.
+    let locked = |params: &SecretParams| params.is_encrypted() && !is_gnu_stub(params);
+    let any_encrypted = locked(secret_key.primary_key.secret_params())
         || secret_key
             .secret_subkeys
             .iter()
-            .any(|s| s.key.secret_params().is_encrypted());
+            .any(|s| locked(s.key.secret_params()));
     let old_pw = if any_encrypted {
         Some(fetch_old_password(
             channel,
@@ -2066,7 +2069,7 @@ pub fn remove_key_password_internal(
         None
     };
 
-    if secret_key.primary_key.secret_params().is_encrypted() {
+    if locked(secret_key.primary_key.secret_params()) {
         let primary = &mut secret_key.primary_key;
         remove_password_with_retry(
             channel,
@@ -2078,7 +2081,7 @@ pub fn remove_key_password_internal(
         )?;
     }
     for subkey in secret_key.secret_subkeys.iter_mut() {
-        if subkey.key.secret_params().is_encrypted() {
+        if locked(subkey.key.secret_params()) {
             let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
             let key = &mut subkey.key;
             remove_password_with_retry(
