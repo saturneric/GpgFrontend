@@ -765,4 +765,66 @@ TEST(GFUiInfoBoardRenderTest, ANarrowPanelDropsTheSealBeforeAnyText) {
   });
 }
 
+TEST(GFUiInfoBoardRenderTest, TheOperationKeepsOneLineBesideItsStatus) {
+  OnGuiThread([] {
+    RenderFixture f;
+    GpgOpResultInfo info;
+    info.status = 1;
+    info.op = GpgOperation::kENCRYPT_SIGN;
+    info.operation = GpgOperationName(info.op);
+    GpgOperaResult r(info, u"mail.eml"_s);
+    f.board->SetInfoBoardFromResults({}, GpgFrontend::kINFO_ERROR_OK, {r});
+    RenderFixture::Settle();
+
+    auto* operation = f.board->findChild<QLabel*>(u"InfoBoardOperation"_s);
+    auto* status = f.board->findChild<QLabel*>(u"InfoBoardStatus"_s);
+    ASSERT_NE(operation, nullptr);
+    ASSERT_NE(status, nullptr);
+    ASSERT_FALSE(operation->text().isEmpty());
+
+    // The mail module names its own operation. Past about twenty characters
+    // Qt guesses a wrapping label narrower than its text.
+    operation->setText(u"Encrypt and Sign E-Mail"_s);
+    RenderFixture::Settle();
+
+    const auto side_by_side = [&] {
+      return status->x() > operation->geometry().right() &&
+             status->y() < operation->geometry().bottom();
+    };
+    const auto one_line = [](QLabel* l) {
+      return l->width() >= l->fontMetrics().horizontalAdvance(l->text()) &&
+             l->height() < l->fontMetrics().lineSpacing() * 2;
+    };
+
+    // Room on the panel: the whole name on one line, the status after it.
+    EXPECT_TRUE(side_by_side());
+    EXPECT_TRUE(one_line(operation)) << operation->text().toStdString();
+    EXPECT_TRUE(one_line(status));
+
+    // A name that no longer fits beside it, on the same width: the status
+    // goes under it, and the name wraps instead of being cut.
+    const auto short_name = operation->text();
+    operation->setText(short_name.repeated(8));
+    RenderFixture::Settle();
+    EXPECT_FALSE(side_by_side());
+    EXPECT_GE(operation->height(),
+              operation->heightForWidth(operation->width()));
+
+    // Back to a short name: side by side again.
+    operation->setText(short_name);
+    RenderFixture::Settle();
+    EXPECT_TRUE(side_by_side());
+    EXPECT_TRUE(one_line(operation));
+
+    // A narrow panel stacks them; nothing is clipped.
+    f.window.resize(220, 2400);
+    RenderFixture::Settle();
+    EXPECT_GT(status->y(), operation->y());
+    for (auto* l : {operation, status}) {
+      EXPECT_GE(l->height(), l->heightForWidth(l->width()))
+          << l->text().toStdString();
+    }
+  });
+}
+
 }  // namespace GpgFrontend::Test
