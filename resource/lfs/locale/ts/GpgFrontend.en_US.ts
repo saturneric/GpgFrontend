@@ -10606,7 +10606,7 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10939,7 +10939,7 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="518"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -12562,7 +12562,7 @@ Empreinte : %2</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation>N&apos;existe pas</translation>
     </message>
     <message>
@@ -13008,7 +13008,7 @@ Empreinte : %2</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="518"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation>N&apos;existe pas</translation>
     </message>
     <message>

@@ -12536,7 +12536,7 @@ Fingerprint: %2</source>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="246"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation>不存在</translation>
     </message>
     <message>
@@ -12982,7 +12982,7 @@ Fingerprint: %2</source>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="518"/>
-        <source>Not Exists</source>
+        <source>Does not exist</source>
         <translation>不存在</translation>
     </message>
     <message>

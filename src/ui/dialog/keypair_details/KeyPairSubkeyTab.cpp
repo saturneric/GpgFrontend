@@ -514,8 +514,8 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   usage_var_label_->setText(GetUsagesByAbstractKey(&s_key));
 
   // Show the situation that secret key not exists.
-  master_key_exist_var_label_->setText(s_key.IsSecretKey() ? tr("Exists")
-                                                           : tr("Not Exists"));
+  master_key_exist_var_label_->setText(
+      s_key.IsSecretKey() ? tr("Exists") : tr("Does not exist"));
 
   // Show the situation if key in a smart card.
   auto smart_card_info = s_key.IsCardKey() ? tr("Yes") : tr("No");

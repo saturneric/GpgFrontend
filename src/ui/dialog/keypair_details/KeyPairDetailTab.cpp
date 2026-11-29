@@ -243,7 +243,7 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
 void KeyPairDetailTab::slot_refresh_key_info() {
   // Show the situation that primary key not exists.
   primary_key_exist_var_label_->setText(
-      key_->IsHasMasterKey() ? tr("Exists") : tr("Not Exists"));
+      key_->IsHasMasterKey() ? tr("Exists") : tr("Does not exist"));
   if (!key_->IsHasMasterKey()) {
     auto palette_expired = primary_key_exist_var_label_->palette();
     palette_expired.setColor(primary_key_exist_var_label_->foregroundRole(),
