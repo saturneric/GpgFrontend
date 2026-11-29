@@ -1148,10 +1148,36 @@ auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool {
   return id.startsWith("#&");
 }
 
+auto GF_CORE_EXPORT HasDBusSessionBus() -> bool {
+#ifdef Q_OS_LINUX
+  if (!qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").isEmpty()) return true;
+
+  // With the variable unset, GLib and libdbus both try this socket.
+  const auto runtime_dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+  return !runtime_dir.isEmpty() &&
+         QFileInfo::exists(QDir(runtime_dir).filePath("bus"));
+#else
+  return false;
+#endif
+}
+
+auto GF_CORE_EXPORT LinuxPinentryCandidates(bool has_session_bus)
+    -> QStringList {
+  // pinentry-gnome3 asks the gcr prompter over the session bus. Without one
+  // it quietly falls back to curses on the terminal, which a GUI user never
+  // sees.
+  QStringList candidates = {"pinentry-qt", "pinentry-gtk", "pinentry-gtk2"};
+  if (has_session_bus) candidates.prepend("pinentry-gnome3");
+  return candidates;
+}
+
 auto GF_CORE_EXPORT DecidePinentry() -> QString {
 #ifdef Q_OS_LINUX
-  QStringList preferred_list = {"pinentry-gnome3", "pinentry-qt",
-                                "pinentry-gtk", "pinentry-gtk2"};
+  const auto has_session_bus = HasDBusSessionBus();
+  if (!has_session_bus) {
+    LOG_D() << "no d-bus session bus, skipping pinentry-gnome3";
+  }
+  QStringList preferred_list = LinuxPinentryCandidates(has_session_bus);
   QStringList search_paths = {"/bin", "/usr/bin", "/usr/local/bin"};
 #elif defined(Q_OS_MACOS)
   QStringList preferred_list = {"pinentry-mac", "pinentry-qt"};
