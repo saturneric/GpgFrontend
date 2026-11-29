@@ -982,9 +982,24 @@ auto GF_CORE_EXPORT GetUsagesByAbstractKey(const GpgAbstractKey* key)
 auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool;
 
 /**
- * @brief Return the path to the appropriate pinentry program for the platform.
+ * @brief Whether a D-Bus session bus is reachable: DBUS_SESSION_BUS_ADDRESS
+ * is set, or $XDG_RUNTIME_DIR/bus exists. Always false off Linux.
+ */
+auto GF_CORE_EXPORT HasDBusSessionBus() -> bool;
+
+/**
+ * @brief The Linux pinentry programs to try, most preferred first.
+ * pinentry-gnome3 is left out without a session bus, because it then falls
+ * back to the terminal.
+ */
+auto GF_CORE_EXPORT LinuxPinentryCandidates(bool has_session_bus)
+    -> QStringList;
+
+/**
+ * @brief Return the path to a pinentry program that can show a window in this
+ * session.
  *
- * @return absolute path to the pinentry binary, or empty if not found
+ * @return absolute path to the pinentry binary, or empty if none was found
  */
 auto GF_CORE_EXPORT DecidePinentry() -> QString;
 
