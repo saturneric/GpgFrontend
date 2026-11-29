@@ -115,7 +115,7 @@ TextEditTabWidget::TextEditTabWidget(QWidget* parent) : QTabWidget(parent) {
 
   recovery_cache_timer_ = new QTimer(this);
   recovery_cache_timer_->setSingleShot(true);
-  recovery_cache_timer_->setInterval(1200);
+  recovery_cache_timer_->setInterval(kRecoveryCacheIdleMs);
 
   connect(recovery_cache_timer_, &QTimer::timeout, this,
           [this]() -> void { flush_recovery_cache(false); });
@@ -836,6 +836,7 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
   auto restore_guard = qScopeGuard([this]() {
     recovery_restoring_ = false;
     recovery_dirty_pages_.clear();
+    recovery_dirty_since_.invalidate();
 
     if (recovery_cache_timer_ != nullptr) {
       recovery_cache_timer_->stop();
@@ -1081,7 +1082,7 @@ auto TextEditTabWidget::create_plain_text_tab(const QString& title,
   QPointer<PlainTextEditorPage> guarded(page);
   connect(page->GetTextPage()->document(), &QTextDocument::modificationChanged,
           page, [guarded](bool) {
-            if (!guarded.isNull()) {
+            if (!guarded.isNull() && !guarded->IsSyncingPrimaryView()) {
               Lua::LuaPlacements::Notify("document.state_changed", guarded);
             }
           });
@@ -1105,6 +1106,10 @@ auto TextEditTabWidget::create_plain_text_tab(const QString& title,
 
   connect(page->GetTextPage()->document(), &QTextDocument::modificationChanged,
           this, [this, page](bool modified) {
+            // A flush from a mounted view dips the flag and puts it back; the
+            // document was modified before it and is modified after it.
+            if (page->IsSyncingPrimaryView()) return;
+
             RefreshTabLabels();
 
             // On the clean-to-dirty TRANSITION, deliberately, rather than on
@@ -1127,8 +1132,13 @@ auto TextEditTabWidget::create_plain_text_tab(const QString& title,
             if (modified) schedule_recovery_cache(page);
           });
 
+  // Not while the page copies a mounted view's bytes in: that copy is what a
+  // recovery flush does, and scheduling from it would only flush again.
   connect(page->GetTextPage()->document(), &QTextDocument::contentsChanged,
-          this, [this, page]() -> void { schedule_recovery_cache(page); });
+          this, [this, page]() -> void {
+            if (page->IsSyncingPrimaryView()) return;
+            schedule_recovery_cache(page);
+          });
   // A mounted view's later edits never touch the document until it is asked
   // for them, so they are announced here; the cache timer debounces them.
   connect(page, &PlainTextEditorPage::SignalPrimaryViewEdited, this,
@@ -1227,9 +1237,26 @@ void TextEditTabWidget::schedule_recovery_cache(PlainTextEditorPage* page) {
     recovery_dirty_pages_.push_back(QPointer<PlainTextEditorPage>(page));
   }
 
+  if (!recovery_dirty_since_.isValid()) recovery_dirty_since_.start();
+
+  // A debounce, so a snapshot waits for a pause in typing: it reserializes and
+  // encrypts every modified tab on this thread, which the user feels as a
+  // stutter if it lands mid-word. The ceiling keeps someone who never pauses
+  // from going unsaved.
   if (recovery_cache_timer_ != nullptr) {
-    recovery_cache_timer_->start();
+    recovery_cache_timer_->start(
+        RecoveryCacheDelay(recovery_dirty_since_.elapsed()));
   }
+}
+
+auto TextEditTabWidget::RecoveryCacheDelay(qint64 dirty_for_ms) -> int {
+  const auto left = kRecoveryCacheMaxWaitMs - dirty_for_ms;
+  return static_cast<int>(
+      std::clamp<qint64>(left, 0, static_cast<qint64>(kRecoveryCacheIdleMs)));
+}
+
+auto TextEditTabWidget::RecoveryCachePending() const -> bool {
+  return recovery_cache_timer_ != nullptr && recovery_cache_timer_->isActive();
 }
 
 void TextEditTabWidget::flush_recovery_cache(bool force) {
@@ -1243,6 +1270,7 @@ void TextEditTabWidget::flush_recovery_cache(bool force) {
   SlotCacheTextEditors();
 
   recovery_dirty_pages_.clear();
+  recovery_dirty_since_.invalidate();
 
   if (recovery_cache_timer_ != nullptr) {
     recovery_cache_timer_->stop();
@@ -1255,6 +1283,7 @@ void TextEditTabWidget::SlotRefreshRecoveryCache() {
   }
 
   recovery_dirty_pages_.clear();
+  recovery_dirty_since_.invalidate();
 
   SlotCacheTextEditors();
 }
@@ -1264,6 +1293,7 @@ void TextEditTabWidget::SlotTabClosedForRecovery() {
   }
 
   recovery_dirty_pages_.clear();
+  recovery_dirty_since_.invalidate();
 
   SlotCacheTextEditors();
 }

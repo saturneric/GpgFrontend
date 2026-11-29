@@ -44,6 +44,26 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
  public:
   explicit TextEditTabWidget(QWidget* parent = nullptr);
 
+  /// How long the recovery cache waits after the last edit before it saves.
+  static constexpr int kRecoveryCacheIdleMs = 1200;
+
+  /// The longest it lets edits go unsaved while the user never pauses.
+  static constexpr int kRecoveryCacheMaxWaitMs = 15000;
+
+  /**
+   * @brief When the recovery cache saves, counted from an edit made
+   *        @p dirty_for_ms after the first edit it has not saved yet.
+   *
+   * Each edit pushes the save back to a pause in typing, but never past
+   * kRecoveryCacheMaxWaitMs from that first edit.
+   */
+  [[nodiscard]] static auto RecoveryCacheDelay(qint64 dirty_for_ms) -> int;
+
+  /**
+   * @brief Whether unsaved edits are waiting for the recovery cache.
+   */
+  [[nodiscard]] auto RecoveryCachePending() const -> bool;
+
   /**
    * @brief
    *
@@ -328,6 +348,8 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
 
   QTimer* recovery_cache_timer_ = nullptr;
   QList<QPointer<PlainTextEditorPage>> recovery_dirty_pages_;
+  /// Running since the first edit the recovery cache has not saved yet.
+  QElapsedTimer recovery_dirty_since_;
   QPointer<PlainTextEditorPage> last_current_text_page_;
   bool recovery_restoring_ = false;
   /// Set once the application is quitting. From that point an empty sweep of

@@ -481,6 +481,71 @@ TEST_F(TabCloseTest, QuittingKeepsANoteInTheRecoveryCacheWithoutAsking) {
   EXPECT_EQ(g_view.requested, 0);
 }
 
+// The recovery snapshot waits for a pause in typing, but someone who never
+// pauses is still saved within the ceiling.
+TEST(TabRecoveryCacheTest, ASnapshotWaitsForAPauseButNotPastTheCeiling) {
+  using W = UI::TextEditTabWidget;
+  EXPECT_EQ(W::RecoveryCacheDelay(0), W::kRecoveryCacheIdleMs);
+  EXPECT_EQ(W::RecoveryCacheDelay(5000), W::kRecoveryCacheIdleMs);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs - 400), 400);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs), 0);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs + 9000), 0);
+}
+
+// Every edit a mounted view reports keeps the snapshot pending, not only the
+// one that made the tab modified; a snapshot clears it.
+TEST_F(TabCloseTest, EveryViewEditKeepsTheRecoverySnapshotPending) {
+  SetRestore(true);
+  OnGui([&] {
+    auto* page = Page(Note(u"n.textpack"_s));
+    Tabs()->SlotRefreshRecoveryCache();
+    EXPECT_FALSE(Tabs()->RecoveryCachePending());
+
+    for (int i = 0; i < 3; ++i) {
+      EXPECT_EQ(GFNativeDocumentModified((*owner_)(), page->NativeInstanceId()),
+                0);
+      EXPECT_TRUE(Tabs()->RecoveryCachePending());
+    }
+
+    Tabs()->SlotRefreshRecoveryCache();
+    EXPECT_FALSE(Tabs()->RecoveryCachePending());
+  });
+}
+
+// Copying a modified view's bytes into the document leaves it modified, and
+// is not reported as the document becoming modified again: no
+// DOCUMENT_CHANGED, and no new snapshot scheduled by the snapshot itself.
+TEST_F(TabCloseTest, AViewFlushIsNotANewModification) {
+  SetRestore(true);
+  OnGui([&] {
+    auto* page = Page(Note(u"n.textpack"_s));
+    Tabs()->SlotRefreshRecoveryCache();
+
+    int changes = 0;
+    QObject::connect(page->GetTextPage()->document(),
+                     &QTextDocument::modificationChanged, page,
+                     [&changes, page](bool) {
+                       if (!page->IsSyncingPrimaryView()) ++changes;
+                     });
+
+    g_view.dirty = true;
+    page->FlushPrimaryView();
+    EXPECT_EQ(page->GetTextPage()->toPlainText(),
+              QString::fromLatin1(kRecoveryCopy));
+    EXPECT_TRUE(page->GetTextPage()->document()->isModified());
+    EXPECT_EQ(changes, 0);
+    EXPECT_FALSE(Tabs()->RecoveryCachePending());
+
+    // From a clean document the same flush IS the change, and says so once.
+    page->GetTextPage()->document()->setModified(false);
+    changes = 0;
+    g_view.dirty = true;
+    page->FlushPrimaryView();
+    EXPECT_TRUE(page->GetTextPage()->document()->isModified());
+    EXPECT_EQ(changes, 1);
+  });
+}
+
 TEST_F(TabCloseTest, QuittingAsksAboutANoteThatCannotHandItsCopyOver) {
   SetRestore(true);
   OnGui([&] {
