@@ -28,13 +28,12 @@
 
 #pragma once
 
+#include "plat/common/LibSecretAbi.h"
+
 namespace GpgFrontend {
 
-/// SONAME reported to the user, and the last candidate tried.
-constexpr auto kLibSecretSoname = "libsecret-1.so.0";
-
-/// Environment variable that puts a library ahead of every other candidate.
-constexpr auto kLibSecretPathEnv = "GPGFRONTEND_LIBSECRET_PATH";
+using SecretAbi::kLibSecretPathEnv;
+using SecretAbi::kLibSecretSoname;
 
 /**
  * @brief Files to try, in order, when loading libsecret.

@@ -34,10 +34,10 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <array>
-#include <type_traits>
 
 #include "core/function/GFBufferFactory.h"
 #include "core/function/SystemSecretStore.h"
+#include "plat/common/LibSecretAbi.h"
 #include "plat/common/LibSecretSearchPath.h"
 #include "plat/common/PlatformSecretStore.h"
 
@@ -46,118 +46,22 @@ namespace GpgFrontend {
 namespace {
 
 // libsecret is resolved at runtime so that neither the build nor the shipped
-// bundle depends on it. Everything below therefore has to restate the parts of
-// libsecret's ABI that we touch.
-
-enum GFSecretSchemaAttributeType { kGF_SECRET_SCHEMA_ATTRIBUTE_STRING = 0 };
-
-/// SECRET_SERVICE_NONE: connect, but load neither collections nor a session.
-constexpr int kSecretServiceNone = 0;
-
-/// The alias every Secret Service maps to the collection secrets land in.
-constexpr auto kDefaultCollectionAlias = "default";
-
-struct GFSecretSchemaAttribute {
-  const char* name;
-  int type;
-};
-
-/**
- * @brief Binary-compatible copy of libsecret's struct _SecretSchema.
- *
- * libsecret reads this by offset, so the attribute array must keep its fixed
- * length of 32 and the trailing reserved fields must stay: shortening either
- * would silently corrupt memory rather than fail to link.
- */
-struct GFSecretSchema {
-  const char* name;
-  int flags;
-  std::array<GFSecretSchemaAttribute, 32> attributes;
-  int reserved;
-  void* reserved1;
-  void* reserved2;
-  void* reserved3;
-  void* reserved4;
-  void* reserved5;
-  void* reserved6;
-  void* reserved7;
-};
-
-// std::array stands in for libsecret's plain C array only because it holds
-// nothing else; assert that rather than assume it, since a mismatch here would
-// hand libsecret a misaligned struct instead of failing to build.
-static_assert(sizeof(std::array<GFSecretSchemaAttribute, 32>) ==
-                  sizeof(GFSecretSchemaAttribute) * 32,
-              "std::array must not add padding over a plain array");
-static_assert(std::is_standard_layout_v<GFSecretSchema>,
-              "the schema must stay layout-compatible with libsecret's");
-
-// The trailing attributes are zeroed, which terminates the list.
-GFSecretSchema g_schema = {"com.bktus.gpgfrontend.Secret",
-                           0,
-                           {{
-                               {"service", kGF_SECRET_SCHEMA_ATTRIBUTE_STRING},
-                               {"account", kGF_SECRET_SCHEMA_ATTRIBUTE_STRING},
-                               {nullptr, 0},
-                           }},
-                           0,
-                           nullptr,
-                           nullptr,
-                           nullptr,
-                           nullptr,
-                           nullptr,
-                           nullptr,
-                           nullptr};
-
-/**
- * @brief Binary-compatible copy of glib's GError.
- *
- * Restated here for the same reason the schema above is: only the message is
- * wanted, and taking it must not turn glib into a build dependency. The layout
- * has been fixed since GLib 2.0 and is identical on 32- and 64-bit, since the
- * two leading 32-bit fields always pack ahead of a pointer.
- */
-struct GFGError {
-  quint32 domain;
-  int code;
-  char* message;
-};
-
-static_assert(offsetof(GFGError, message) == 8,
-              "GError layout must match glib's");
-
-// These must be declared variadic rather than with the trailing attribute
-// arguments spelled out. On the x86-64 SysV ABI a variadic callee reads AL for
-// the number of vector registers in use; calling one through a fixed-arity
-// pointer leaves AL unset, which is undefined behaviour.
-using StoreSyncFn = int (*)(const GFSecretSchema*, const char* collection,
-                            const char* label, const char* password,
-                            void* cancellable, GFGError** error, ...);
-using LookupSyncFn = char* (*)(const GFSecretSchema*, void* cancellable,
-                               GFGError** error, ...);
-using ClearSyncFn = int (*)(const GFSecretSchema*, void* cancellable,
-                            GFGError** error, ...);
-using PasswordFreeFn = void (*)(char*);
-using ErrorFreeFn = void (*)(GFGError*);
-
-// The unlock trio, by contrast, must be declared with their arguments spelled
-// out: none of them takes attributes, so none is variadic, and declaring them
-// so would introduce the very ABI mismatch the note above guards against.
-//
-// SecretService*, SecretCollection* and GCancellable* stay void*: they are only
-// ever handed straight back to libsecret, so naming their types would mean
-// restating three more GObject headers for nothing. SecretServiceFlags is a
-// plain C enum and travels as int.
-using ServiceGetSyncFn = void* (*)(int flags, void* cancellable,
-                                   GFGError** error);
-using ReadAliasPathSyncFn = char* (*)(void* service, const char* alias,
-                                      void* cancellable, GFGError** error);
-using UnlockPathsSyncFn = int (*)(void* service, const char** paths,
-                                  void* cancellable, char*** unlocked,
-                                  GFGError** error);
-using MemFreeFn = void (*)(void*);
-using StrvFreeFn = void (*)(char**);
-using ObjectUnrefFn = void (*)(void*);
+// bundle depends on it; LibSecretAbi.h restates the parts of its ABI we touch.
+using SecretAbi::ClearSyncFn;
+using SecretAbi::ErrorFreeFn;
+using SecretAbi::GFGError;
+using SecretAbi::kDefaultCollectionAlias;
+using SecretAbi::kSchema;
+using SecretAbi::kSecretServiceNone;
+using SecretAbi::LookupSyncFn;
+using SecretAbi::MemFreeFn;
+using SecretAbi::ObjectUnrefFn;
+using SecretAbi::PasswordFreeFn;
+using SecretAbi::ReadAliasPathSyncFn;
+using SecretAbi::ServiceGetSyncFn;
+using SecretAbi::StoreSyncFn;
+using SecretAbi::StrvFreeFn;
+using SecretAbi::UnlockPathsSyncFn;
 
 struct LibSecret {
   StoreSyncFn store = nullptr;
@@ -364,7 +268,7 @@ class LinuxSecretStore final : public SystemSecretStore {
     const auto account_utf8 = account.toUtf8();
     GFGError* error = nullptr;
     char* raw =
-        lib.lookup(&g_schema, nullptr, &error, "service", SystemSecretService(),
+        lib.lookup(&kSchema, nullptr, &error, "service", SystemSecretService(),
                    "account", account_utf8.constData(), nullptr);
     last_error_ = lib.TakeError(error);
 
@@ -396,7 +300,7 @@ class LinuxSecretStore final : public SystemSecretStore {
     const auto label = u"GpgFrontend: %1"_s.arg(account).toUtf8();
 
     GFGError* error = nullptr;
-    const int ok = lib.store(&g_schema, nullptr, label.constData(),
+    const int ok = lib.store(&kSchema, nullptr, label.constData(),
                              encoded_bytes.constData(), nullptr, &error,
                              "service", SystemSecretService(), "account",
                              account_utf8.constData(), nullptr);
@@ -412,7 +316,7 @@ class LinuxSecretStore final : public SystemSecretStore {
 
     const auto account_utf8 = account.toUtf8();
     GFGError* error = nullptr;
-    lib.clear(&g_schema, nullptr, &error, "service", SystemSecretService(),
+    lib.clear(&kSchema, nullptr, &error, "service", SystemSecretService(),
               "account", account_utf8.constData(), nullptr);
     last_error_ = lib.TakeError(error);
 
