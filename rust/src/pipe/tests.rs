@@ -2595,3 +2595,429 @@ mod as_gpg {
         assert!(stderr.text().contains("[stdout]: write error: "));
     }
 }
+
+// ------------------------------------------- key passphrases, key store
+
+/// The key store, the prompts and the desktop gfpipe sees, as a test sets
+/// them; it records what gfpipe asked of it.
+mod key_store {
+    use std::collections::VecDeque;
+
+    use super::*;
+    use crate::testutil::keys::V4_SIGN;
+
+    /// What a fake prompt answers.
+    #[derive(Clone)]
+    enum Reply {
+        Give(&'static str, bool),
+        Cancel,
+        Unavailable,
+    }
+
+    #[derive(Default)]
+    struct FakeSystem {
+        store: Mutex<HashMap<String, Vec<u8>>>,
+        /// A store that is locked, or cannot be reached, with the reason.
+        locked: Option<&'static str>,
+        unavailable: Option<&'static str>,
+        gui: bool,
+        gui_replies: Mutex<VecDeque<Reply>>,
+        terminal_replies: Mutex<VecDeque<Reply>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeSystem {
+        fn saved(self, account: &str, passphrase: &str) -> Self {
+            self.store
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), passphrase.as_bytes().to_vec());
+            self
+        }
+        fn gui(mut self, replies: &[Reply]) -> Self {
+            self.gui = true;
+            self.gui_replies = Mutex::new(replies.iter().cloned().collect());
+            self
+        }
+        fn terminal(self, replies: &[Reply]) -> Self {
+            *self.terminal_replies.lock().unwrap() = replies.iter().cloned().collect();
+            self
+        }
+        fn entry(&self, account: &str) -> Option<String> {
+            self.store
+                .lock()
+                .unwrap()
+                .get(account)
+                .map(|v| String::from_utf8_lossy(v).into_owned())
+        }
+        fn calls(&self, kind: &str) -> usize {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.starts_with(kind))
+                .count()
+        }
+        fn record(&self, call: String) {
+            self.calls.lock().unwrap().push(call);
+        }
+        fn reply(replies: &Mutex<VecDeque<Reply>>) -> Answer {
+            match replies.lock().unwrap().pop_front() {
+                Some(Reply::Give(text, save)) => Answer::Given {
+                    secret: Zeroizing::new(text.as_bytes().to_vec()),
+                    save,
+                },
+                Some(Reply::Cancel) => Answer::Cancelled,
+                Some(Reply::Unavailable) | None => Answer::Unavailable,
+            }
+        }
+    }
+
+    impl System for FakeSystem {
+        fn has_store(&self) -> bool {
+            true
+        }
+        fn store_read(&self, account: &str) -> StoreRead {
+            self.record(format!("read {account}"));
+            if let Some(reason) = self.unavailable {
+                return StoreRead::Unavailable(reason.into());
+            }
+            if let Some(reason) = self.locked {
+                return StoreRead::Locked(reason.into());
+            }
+            match self.store.lock().unwrap().get(account) {
+                Some(v) => StoreRead::Found(Zeroizing::new(v.clone())),
+                None => StoreRead::Absent,
+            }
+        }
+        fn store_write(&self, account: &str, _label: &str, secret: &[u8]) -> Result<(), String> {
+            self.record(format!("write {account}"));
+            self.store
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), secret.to_vec());
+            Ok(())
+        }
+        fn gui_session(&self) -> bool {
+            self.gui
+        }
+        fn ask_gui(&self, question: &Question) -> Answer {
+            self.record(format!("gui {}", question.error.unwrap_or("")));
+            assert!(question.description.contains("V4 Fixture"));
+            Self::reply(&self.gui_replies)
+        }
+        fn ask_terminal(&self, prompt: &str, secret: bool) -> Answer {
+            self.record(format!("terminal {secret} {prompt}"));
+            Self::reply(&self.terminal_replies)
+        }
+    }
+
+    const RIGHT: &str = "key store right";
+
+    /// The engine's passphrase cache is process-wide: these tests take turns
+    /// on the one key they lock, and leave nothing in it.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    struct Turn(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+    impl Turn {
+        fn take() -> Self {
+            let turn = Self(
+                TURN.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+            forget_cached();
+            turn
+        }
+    }
+
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            forget_cached();
+        }
+    }
+
+    fn forget_cached() {
+        let cache = &crate::cache::PASSWORD_CACHE;
+        cache.remove_by_fpr(&V4_SIGN.primary_fpr);
+        for f in V4_SIGN
+            .sign_subkey_fprs
+            .iter()
+            .chain(&V4_SIGN.enc_subkey_fprs)
+        {
+            cache.remove_by_fpr(f);
+        }
+    }
+
+    fn primary() -> String {
+        unlock::account(&V4_SIGN.primary_fpr)
+    }
+
+    fn fixture() -> Fixture {
+        Fixture::with(&[locked(&V4_SIGN, RIGHT)], "default")
+    }
+
+    fn run_with_system(
+        f: &Fixture,
+        system: &Arc<FakeSystem>,
+        argv: &[&str],
+        stdin: &[u8],
+        env: &[(&str, &str)],
+    ) -> Outcome {
+        let mut vars = f.env();
+        for (k, v) in env {
+            vars.insert(k.to_string(), v.to_string());
+        }
+        let host = Host {
+            system: Some(system.clone() as Arc<dyn System>),
+            program: String::new(),
+            program_dir: Some(f.dir.path().to_path_buf()),
+            version: "2.3.0".into(),
+            env: vars,
+            ..Default::default()
+        };
+        run_on(&host, argv, stdin)
+    }
+
+    fn sign(f: &Fixture, system: &Arc<FakeSystem>, argv: &[&str], env: &[(&str, &str)]) -> Outcome {
+        let mut all = vec!["--status-fd=2"];
+        all.extend_from_slice(argv);
+        all.push("-bsa");
+        run_with_system(f, system, &all, PAYLOAD, env)
+    }
+
+    #[test]
+    fn a_passphrase_saved_in_the_key_store_signs() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default().saved(&primary(), RIGHT).gui(&[]));
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert!(
+            out.stdout
+                .text()
+                .starts_with("-----BEGIN PGP SIGNATURE-----")
+        );
+        assert_eq!(system.calls("gui"), 0);
+        assert_eq!(system.calls("write"), 0);
+    }
+
+    #[test]
+    fn the_command_line_passphrase_wins_over_the_key_store() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default().saved(&primary(), "stale"));
+        let out = sign(&f, &system, &["--passphrase", RIGHT], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.calls("read"), 0);
+    }
+
+    #[test]
+    fn decrypting_takes_the_subkeys_own_entry_before_the_keys() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], b"for the subkey");
+        assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+        let system = Arc::new(
+            FakeSystem::default()
+                .saved(&unlock::account(V4_SIGN.enc_subkey_fpr()), RIGHT)
+                .saved(&primary(), "stale"),
+        );
+        let out = run_with_system(&f, &system, &["-d"], &sealed.stdout.bytes(), &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(out.stdout.bytes(), b"for the subkey");
+        assert_eq!(system.calls("read"), 1);
+    }
+
+    #[test]
+    fn a_protected_subkey_with_nothing_saved_cannot_decrypt() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], b"secret");
+        let system = Arc::new(FakeSystem::default());
+        let out = run_with_system(&f, &system, &["-d"], &sealed.stdout.bytes(), &[]);
+        assert_eq!(out.code, 2);
+        let err = out.stderr.text();
+        assert!(
+            err.contains("decryption failed: No passphrase given"),
+            "{err}"
+        );
+        assert!(err.contains("--passphrase-fd"), "{err}");
+    }
+
+    #[test]
+    fn a_stale_saved_passphrase_is_asked_for_and_replaced_on_yes() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem::default()
+                .saved(&primary(), "stale")
+                .gui(&[Reply::Give(RIGHT, true)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        let err = out.stderr.text();
+        assert!(
+            err.contains("saved in the key store does not open"),
+            "{err}"
+        );
+        assert!(
+            err.contains("is saved in this computer's key store"),
+            "{err}"
+        );
+        assert_eq!(system.entry(&primary()).as_deref(), Some(RIGHT));
+    }
+
+    #[test]
+    fn nothing_is_saved_without_a_yes() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default().gui(&[Reply::Give(RIGHT, false)]));
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.calls("write"), 0);
+    }
+
+    #[test]
+    fn a_cancelled_dialog_does_not_fall_back_to_the_terminal() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem::default()
+                .gui(&[Reply::Cancel])
+                .terminal(&[Reply::Give(RIGHT, false)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 2);
+        assert!(
+            out.stderr
+                .text()
+                .contains("signing failed: Operation cancelled")
+        );
+        assert_eq!(system.calls("terminal"), 0);
+    }
+
+    #[test]
+    fn without_a_dialog_the_terminal_asks_and_asks_to_save() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem::default()
+                .gui(&[Reply::Unavailable])
+                .terminal(&[Reply::Give(RIGHT, false), Reply::Give("y", false)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.calls("terminal true"), 1);
+        assert_eq!(system.calls("terminal false"), 1);
+        assert_eq!(system.entry(&primary()).as_deref(), Some(RIGHT));
+    }
+
+    #[test]
+    fn without_a_desktop_only_the_terminal_is_asked() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem::default().terminal(&[Reply::Give(RIGHT, false), Reply::Give("n", false)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.calls("gui"), 0);
+        assert_eq!(system.calls("write"), 0);
+    }
+
+    #[test]
+    fn a_wrong_passphrase_is_asked_for_three_times() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default().gui(&[
+            Reply::Give("one", false),
+            Reply::Give("two", false),
+            Reply::Give("three", false),
+            Reply::Give(RIGHT, false),
+        ]));
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 2);
+        let err = out.stderr.text();
+        assert!(err.contains("[GNUPG:] BAD_PASSPHRASE"), "{err}");
+        assert!(err.contains("signing failed: Bad passphrase"), "{err}");
+        assert_eq!(system.calls("gui"), 3);
+        assert_eq!(system.calls("gui Bad passphrase, try again."), 2);
+    }
+
+    #[test]
+    fn the_switches_turn_the_key_store_and_the_prompts_off() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem::default()
+                .saved(&primary(), RIGHT)
+                .gui(&[Reply::Give(RIGHT, false)])
+                .terminal(&[Reply::Give(RIGHT, false)]),
+        );
+        let off = [(ENV_NO_KEYSTORE, "1"), (ENV_NO_PROMPT, "1")];
+        let out = sign(&f, &system, &[], &off);
+        assert_eq!(out.code, 2);
+        assert!(
+            out.stderr
+                .text()
+                .contains("has a passphrase, and none was given")
+        );
+        assert!(system.calls.lock().unwrap().is_empty());
+
+        // gpg's pinentry modes that never ask, and --no-tty.
+        let out = sign(
+            &f,
+            &system,
+            &["--pinentry-mode", "loopback"],
+            &[(ENV_NO_KEYSTORE, "1")],
+        );
+        assert_eq!(out.code, 2);
+        let out = sign(&f, &system, &["--no-tty"], &[(ENV_NO_KEYSTORE, "1")]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.calls("terminal"), 0);
+        assert_eq!(system.calls("gui"), 1);
+    }
+
+    #[test]
+    fn a_locked_key_store_says_why_and_asks() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem {
+                locked: Some("the user refused to unlock it"),
+                ..FakeSystem::default()
+            }
+            .terminal(&[Reply::Give(RIGHT, false), Reply::Give("n", false)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert!(
+            out.stderr
+                .text()
+                .contains("the key store is locked: the user refused to unlock it")
+        );
+    }
+
+    #[test]
+    fn an_unreachable_key_store_offers_no_save() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(
+            FakeSystem {
+                unavailable: Some("no D-Bus session bus"),
+                ..FakeSystem::default()
+            }
+            .terminal(&[Reply::Give(RIGHT, false)]),
+        );
+        let out = sign(&f, &system, &[], &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert!(
+            out.stderr
+                .text()
+                .contains("cannot be reached: no D-Bus session bus")
+        );
+        // No "[y/N]" question.
+        assert_eq!(system.calls("terminal false"), 0);
+    }
+}
