@@ -61,10 +61,19 @@ pub enum Command {
     },
     /// The public certificates of keys in the package.
     Export,
+    /// Saves or forgets a key's passphrase in the system's key store.
+    Passphrase(PassphraseAction),
     /// No command, only files: gpg guesses from what the data is.
     Default,
     Version,
     Help,
+}
+
+/// What `gfpipe passphrase` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PassphraseAction {
+    Set,
+    Forget,
 }
 
 /// Where a passphrase comes from on the command line.
@@ -160,6 +169,8 @@ pub enum ParseError {
     ConflictingCommands,
     /// Operations gfpipe does not do together, with why.
     Conflict(String),
+    /// A subcommand used wrongly, with its usage.
+    Usage(&'static str),
 }
 
 impl std::fmt::Display for ParseError {
@@ -184,6 +195,7 @@ impl std::fmt::Display for ParseError {
             }
             ParseError::ConflictingCommands => write!(f, "conflicting commands"),
             ParseError::Conflict(what) => write!(f, "{what} cannot be combined"),
+            ParseError::Usage(usage) => write!(f, "usage: gfpipe {usage}"),
         }
     }
 }
@@ -436,13 +448,14 @@ fn subcommand(word: &OsStr, flags: &mut Flags) -> bool {
         Some("keys") => flags.list = true,
         Some("export") => flags.export = true,
         Some("version") => flags.version = true,
+        Some("passphrase") => flags.passphrase = true,
         Some("help") => flags.help = true,
         _ => return false,
     }
     true
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 struct Flags {
     sign: bool,
     detach: bool,
@@ -456,6 +469,7 @@ struct Flags {
     export: bool,
     version: bool,
     help: bool,
+    passphrase: bool,
 }
 
 fn descriptor(name: &str, v: &OsStr) -> Result<i32, ParseError> {
@@ -685,6 +699,28 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
         }
     }
 
+    if flags.passphrase {
+        const USAGE: &str = "passphrase set|forget KEY";
+        let action = match args.inputs.first().and_then(|w| w.to_str()) {
+            Some("set") => PassphraseAction::Set,
+            Some("forget") => PassphraseAction::Forget,
+            _ => return Err(ParseError::Usage(USAGE)),
+        };
+        args.inputs.remove(0);
+        if args.inputs.len() != 1 {
+            return Err(ParseError::Usage(USAGE));
+        }
+        let others = Flags {
+            passphrase: false,
+            ..flags
+        };
+        if others != Flags::default() {
+            return Err(ParseError::ConflictingCommands);
+        }
+        args.command = Some(Command::Passphrase(action));
+        return Ok(args);
+    }
+
     args.command = Some(resolve(&flags, !args.inputs.is_empty())?);
     Ok(args)
 }
@@ -771,6 +807,36 @@ mod tests {
 
     fn names(recipients: &[Recipient]) -> Vec<&str> {
         recipients.iter().map(|r| r.name.as_str()).collect()
+    }
+
+    #[test]
+    fn passphrase_set_and_forget_take_one_key() {
+        let a = p(&["passphrase", "set", "ABCDEF0123456789!"]).unwrap();
+        assert_eq!(a.command, Some(Command::Passphrase(PassphraseAction::Set)));
+        assert_eq!(a.patterns(), ["ABCDEF0123456789!"]);
+        let a = p(&["passphrase", "forget", "--keypack", "x", "KEY"]).unwrap();
+        assert_eq!(
+            a.command,
+            Some(Command::Passphrase(PassphraseAction::Forget))
+        );
+        assert_eq!(a.patterns(), ["KEY"]);
+        let a = p(&["passphrase", "set", "KEY", "--passphrase-fd", "0"]).unwrap();
+        assert_eq!(a.passphrase, Some(Passphrase::Fd(0)));
+
+        let usage = ParseError::Usage("passphrase set|forget KEY");
+        assert_eq!(p(&["passphrase"]).unwrap_err(), usage);
+        assert_eq!(p(&["passphrase", "show", "KEY"]).unwrap_err(), usage);
+        assert_eq!(p(&["passphrase", "set"]).unwrap_err(), usage);
+        assert_eq!(p(&["passphrase", "set", "A", "B"]).unwrap_err(), usage);
+        assert_eq!(
+            p(&["passphrase", "set", "KEY", "-s"]).unwrap_err(),
+            ParseError::ConflictingCommands
+        );
+        // Only as gfpipe's own first word.
+        assert!(matches!(
+            p(&["-s", "passphrase"]).unwrap().command,
+            Some(Command::Sign(SignKind::Inline))
+        ));
     }
 
     #[test]

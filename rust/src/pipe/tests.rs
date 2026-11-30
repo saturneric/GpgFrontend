@@ -2698,6 +2698,10 @@ mod key_store {
                 .insert(account.to_string(), secret.to_vec());
             Ok(())
         }
+        fn store_remove(&self, account: &str) -> Result<bool, String> {
+            self.record(format!("remove {account}"));
+            Ok(self.store.lock().unwrap().remove(account).is_some())
+        }
         fn gui_session(&self) -> bool {
             self.gui
         }
@@ -2842,7 +2846,7 @@ mod key_store {
             err.contains("decryption failed: No passphrase given"),
             "{err}"
         );
-        assert!(err.contains("--passphrase-fd"), "{err}");
+        assert!(err.contains("gfpipe passphrase set"), "{err}");
     }
 
     #[test]
@@ -3019,6 +3023,80 @@ mod key_store {
         );
         // No "[y/N]" question.
         assert_eq!(system.calls("terminal false"), 0);
+    }
+
+    #[test]
+    fn passphrase_set_checks_the_passphrase_before_saving_it() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default());
+        let out = run_with_system(
+            &f,
+            &system,
+            &["passphrase", "set", &V4_SIGN.primary_fpr],
+            b"wrong\n",
+            &[],
+        );
+        assert_eq!(out.code, 2);
+        assert!(out.stderr.text().contains("does not open the key"));
+        assert_eq!(system.calls("write"), 0);
+
+        let line = format!("{RIGHT}\n");
+        let out = run_with_system(
+            &f,
+            &system,
+            &["passphrase", "set", "v4@example.test"],
+            line.as_bytes(),
+            &[],
+        );
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.entry(&primary()).as_deref(), Some(RIGHT));
+
+        // A subkey named with "!" gets an entry of its own.
+        let sub = V4_SIGN.enc_subkey_fpr();
+        let pinned = format!("{sub}!");
+        let out = run_with_system(
+            &f,
+            &system,
+            &["passphrase", "set", &pinned, "--passphrase", RIGHT],
+            b"",
+            &[],
+        );
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.entry(&unlock::account(sub)).as_deref(), Some(RIGHT));
+    }
+
+    #[test]
+    fn passphrase_forget_removes_the_entry() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let system = Arc::new(FakeSystem::default().saved(&primary(), RIGHT));
+        let forget = ["passphrase", "forget", V4_SIGN.primary_fpr.as_str()];
+        let out = run_with_system(&f, &system, &forget, b"", &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert!(out.stderr.text().contains("is removed from the key store"));
+        assert_eq!(system.entry(&primary()), None);
+
+        let out = run_with_system(&f, &system, &forget, b"", &[]);
+        assert_eq!(out.code, 0);
+        assert!(out.stderr.text().contains("no passphrase of"));
+    }
+
+    #[test]
+    fn passphrase_set_needs_a_key_store() {
+        let f = fixture();
+        let out = f.run(&["passphrase", "set", &V4_SIGN.primary_fpr], b"x\n");
+        assert_eq!(out.code, 2);
+        assert!(out.stderr.text().contains("no key store"));
+        let out = f.run_with(
+            &["passphrase", "set", &V4_SIGN.primary_fpr],
+            b"x\n",
+            HashMap::from([
+                (ENV_KEY.to_string(), f.key.clone()),
+                (ENV_NO_KEYSTORE.to_string(), "1".to_string()),
+            ]),
+        );
+        assert_eq!(out.code, 2);
     }
 
     /// A pinentry that answers as told, written to `dir`.

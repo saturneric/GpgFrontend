@@ -41,10 +41,10 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::{KeyDetails, StringToKey};
 use zeroize::Zeroizing;
 
-use super::args::{Args, Command, Passphrase, Recipient, SignKind};
+use super::args::{Args, Command, Passphrase, PassphraseAction, Recipient, SignKind};
 use super::say::{self, code};
 use super::unlock::{self, Failure, LockedKey};
-use super::{Io, Package, PipeError, Status};
+use super::{Host, Io, Package, PipeError, Status};
 use crate::crypto::SignatureResultInternal;
 use crate::keypack::{CAP_ENCRYPT, CAP_SIGN, Component, Found, KeyEntry, OpenPackage};
 use crate::types::{
@@ -67,6 +67,7 @@ pub fn run(
     package: &Package,
     io: &mut Io,
     status: &mut Status,
+    host: &Host,
 ) -> Result<(), PipeError> {
     check_inputs(command, args, io)?;
     // Read before the data: with --passphrase-fd 0 the passphrase is the
@@ -81,6 +82,7 @@ pub fn run(
         Command::ListKeys { secret } => list(secret, args, package, io, status),
         Command::Export => export(args, package, io, status),
         Command::Default => default_action(args, package, io, status),
+        Command::Passphrase(action) => passphrase(action, args, package, io, host),
         Command::Version | Command::Help => Ok(()),
     };
     PASSPHRASE.with(|p| *p.borrow_mut() = None);
@@ -310,9 +312,145 @@ fn no_passphrase(fpr: &str, failure: Failure) -> String {
         Failure::Bad => "Bad passphrase".to_string(),
         Failure::NotGiven => format!(
             "the secret key {fpr} has a passphrase, and none was given. Give it with \
-             --passphrase-file or --passphrase-fd, or export the package again with \"Remove the passphrase\"."
+             --passphrase-file or --passphrase-fd, save it with \"gfpipe passphrase set \
+             {fpr}\", or export the package again with \"Remove the passphrase\"."
         ),
     }
+}
+
+// ------------------------------------------------- gfpipe passphrase ...
+
+/// `gfpipe passphrase set|forget KEY`: saves the passphrase of a key in the
+/// package in the system's key store, checked first, or removes it. Without
+/// a `!`, the entry is the key's, used for all of its subkeys; with one, the
+/// entry of the subkey named.
+fn passphrase(
+    action: PassphraseAction,
+    args: &Args,
+    package: &Package,
+    io: &mut Io,
+    host: &Host,
+) -> Result<(), PipeError> {
+    let store = unlock::store().map_err(PipeError::error)?;
+    let (_, pack) = package.get()?;
+    let name = args.patterns().remove(0);
+    let mut named = keys_named(pack, &name)?;
+    let found = match named.len() {
+        0 => {
+            return Err(PipeError::error(format!(
+                "\"{name}\": no such key in the key package"
+            )));
+        }
+        1 => named.remove(0),
+        _ => {
+            return Err(PipeError::error(format!(
+                "\"{name}\": {}",
+                code::reason(code::AMBIGUOUS_NAME)
+            )));
+        }
+    };
+    let entry = &found.entry;
+    let fpr = match found.exact {
+        Some(_) => entry.fpr_of(&found.component),
+        None => entry.fpr_hex(),
+    };
+    let account = unlock::account(&fpr);
+
+    if action == PassphraseAction::Forget {
+        return match store.store_remove(&account) {
+            Ok(true) => {
+                say::line(
+                    &mut *io.stderr,
+                    format!("the passphrase of {fpr} is removed from the key store"),
+                );
+                Ok(())
+            }
+            Ok(false) => {
+                say::line(
+                    &mut *io.stderr,
+                    format!("no passphrase of {fpr} is saved in the key store"),
+                );
+                Ok(())
+            }
+            Err(reason) => Err(PipeError::error(format!(
+                "the key store cannot remove the passphrase of {fpr}: {reason}"
+            ))),
+        };
+    }
+
+    // The components the entry is for that keep a secret with a passphrase.
+    let components: Vec<Component> = if found.exact.is_some() {
+        vec![found.component]
+    } else {
+        pack.key_components(entry, &found.component)
+            .map_err(|_| damaged())?
+    };
+    let locked: Vec<Component> = components
+        .into_iter()
+        .filter(|c| c.secret_here() && c.protected)
+        .collect();
+    if locked.is_empty() {
+        return Err(PipeError::error(format!(
+            "the key package holds no secret of {fpr} with a passphrase; there is nothing to save"
+        )));
+    }
+
+    let given = PASSPHRASE.with(|p| p.borrow().clone());
+    let passphrase = match given {
+        Some(given) => given,
+        None if host.stdin_is_terminal => {
+            unlock::read_from_terminal(&format!("Passphrase of {fpr}: "))
+                .ok_or_else(|| PipeError::error("no passphrase was given"))?
+        }
+        None => read_line(&mut *io.stdin).map_err(|e| {
+            PipeError::error(format!(
+                "cannot read the passphrase from standard input: {}",
+                say::io_reason(&e)
+            ))
+        })?,
+    };
+    if passphrase.is_empty() {
+        return Err(PipeError::error("no passphrase was given"));
+    }
+
+    let secret = pack
+        .secret_key(entry)
+        .map_err(|_| damaged())?
+        .ok_or_else(damaged)?;
+    let (opened, missed): (Vec<_>, Vec<_>) = locked
+        .iter()
+        .map(|c| entry.fpr_of(c))
+        .partition(|f| unlock::opens(&secret, f, &passphrase));
+    if opened.is_empty() {
+        return Err(PipeError::error(format!(
+            "the passphrase does not open the key {fpr}; nothing is saved"
+        )));
+    }
+    for other in &missed {
+        say::line(
+            &mut *io.stderr,
+            format!(
+                "it does not open the subkey {other}; save that one with \"gfpipe passphrase \
+                 set {other}!\""
+            ),
+        );
+    }
+    store
+        .store_write(
+            &account,
+            &unlock::label(entry.primary_user_id(), &entry.fpr_hex()),
+            &passphrase,
+        )
+        .map_err(|reason| {
+            PipeError::error(format!(
+                "the passphrase could not be saved in the key store: {reason}"
+            ))
+        })?;
+    say::line(
+        &mut *io.stderr,
+        format!("the passphrase of {fpr} is saved in this computer's key store"),
+    );
+    Ok(())
 }
 
 // ------------------------------------------------------- operations' words
@@ -2206,7 +2344,8 @@ fn open_message(
         } else if e == GfrStatus::ErrorFetchPasswordFailed && reason == "No passphrase given" {
             PipeError::error(format!(
                 "decryption failed: {reason}. The secret key has a passphrase: give it with \
-                 --passphrase-file or --passphrase-fd."
+                 --passphrase-file or --passphrase-fd, or save it with \"gfpipe passphrase \
+                 set KEY\"."
             ))
         } else {
             PipeError::error(format!("decryption failed: {reason}"))

@@ -838,6 +838,16 @@ pub type GfrPipeStoreWriteCb = Option<
     ) -> GfrPipeStore,
 >;
 
+/// Removes the entry `account`; `Absent` when there was none.
+pub type GfrPipeStoreRemoveCb = Option<
+    extern "C" fn(
+        user_data: *mut c_void,
+        account: *const c_char,
+        reason: *mut c_char,
+        reason_cap: usize,
+    ) -> GfrPipeStore,
+>;
+
 /// Asks for a passphrase with the system's own dialog. `name` is a short
 /// name of the key, for a dialog with a user name field. `error` is null on
 /// the first try, `save_label` null when no checkbox is wanted; `save` takes
@@ -878,6 +888,7 @@ pub struct GfrPipeHost {
     pub user_data: *mut c_void,
     pub store_read: GfrPipeStoreReadCb,
     pub store_write: GfrPipeStoreWriteCb,
+    pub store_remove: GfrPipeStoreRemoveCb,
     pub ask_gui: GfrPipeAskGuiCb,
     pub ask_terminal: GfrPipeAskTerminalCb,
     /// True when a user sits at a desktop this process can show a window on.

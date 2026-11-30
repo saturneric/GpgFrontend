@@ -195,6 +195,24 @@ impl System for CHost {
         }
     }
 
+    fn store_remove(&self, account: &str) -> Result<bool, String> {
+        let Some(remove) = self.0.store_remove else {
+            return Err("there is no key store on this system".into());
+        };
+        let account = c_text(account);
+        let mut reason = [0u8; REASON_CAP];
+        match remove(
+            self.0.user_data,
+            account.as_ptr(),
+            reason.as_mut_ptr().cast(),
+            reason.len(),
+        ) {
+            GfrPipeStore::Ok => Ok(true),
+            GfrPipeStore::Absent => Ok(false),
+            _ => Err(reason_text(&reason)),
+        }
+    }
+
     fn gui_session(&self) -> bool {
         self.0.gui_session
     }
@@ -290,6 +308,7 @@ pub extern "C" fn gfr_pipe_run(
 
         let host = Host {
             system: system.clone(),
+            stdin_is_terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
             program,
             program_dir: std::env::current_exe()
                 .ok()

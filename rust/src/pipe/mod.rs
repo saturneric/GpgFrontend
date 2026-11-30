@@ -122,6 +122,8 @@ pub struct Host {
     /// The system's key store and prompts, for the passphrases of the keys
     /// in the package. None: passphrases come from the command line only.
     pub system: Option<Arc<dyn System>>,
+    /// Whether standard input is the user's terminal.
+    pub stdin_is_terminal: bool,
     /// The name gfpipe was started by (`argv[0]`): its messages start with
     /// it, so a gfpipe installed as `gpg` speaks as gpg. Empty means gfpipe.
     pub program: String,
@@ -432,7 +434,7 @@ fn dispatch(
                 unlock_policy(parsed, host),
                 Box::new(err.clone()),
             );
-            ops::run(command, parsed, &package, io, status)
+            ops::run(command, parsed, &package, io, status, host)
         }
     }
 }
@@ -668,6 +670,9 @@ Commands:
   decrypt                              decrypt, and verify if signed (-d)
   keys [KEY...]                        list keys (-k, -K, --with-colons)
   export [KEY...]                      public keys (--export, -a)
+  passphrase set KEY                   save a key's passphrase in the
+                                       system's key store
+  passphrase forget KEY                remove it from there
   version, help
 
 Options:

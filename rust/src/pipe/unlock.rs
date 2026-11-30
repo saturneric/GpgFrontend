@@ -90,6 +90,8 @@ pub trait System: Send + Sync {
     fn has_store(&self) -> bool;
     fn store_read(&self, account: &str) -> StoreRead;
     fn store_write(&self, account: &str, label: &str, secret: &[u8]) -> Result<(), String>;
+    /// `Ok(false)` when nothing was saved under `account`.
+    fn store_remove(&self, account: &str) -> Result<bool, String>;
     /// Whether a user sits at a desktop gfpipe can show a window on.
     fn gui_session(&self) -> bool;
     /// The system's own passphrase dialog.
@@ -505,4 +507,31 @@ fn ask_terminal(system: &dyn System, target: &LockedKey, save_label: Option<&str
 fn is_yes(answer: &[u8]) -> bool {
     let answer = String::from_utf8_lossy(answer);
     matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+/// Reads a passphrase for `gfpipe passphrase set` from the terminal, not
+/// echoed. None when there is no terminal or the user gave up.
+pub fn read_from_terminal(prompt: &str) -> Option<Zeroizing<Vec<u8>>> {
+    let (system, _) = system_and_policy()?;
+    match system.ask_terminal(prompt, true) {
+        Answer::Given { secret, .. } => Some(secret),
+        _ => None,
+    }
+}
+
+/// The run's system, when it has a key store gfpipe may use.
+pub fn store() -> Result<Arc<dyn System>, String> {
+    let Some((system, policy)) = system_and_policy() else {
+        return Err("there is no key store on this system".into());
+    };
+    if !policy.use_store {
+        return Err(format!(
+            "the key store is turned off ({} is set)",
+            super::ENV_NO_KEYSTORE
+        ));
+    }
+    if !system.has_store() {
+        return Err("there is no key store on this system".into());
+    }
+    Ok(system)
 }
