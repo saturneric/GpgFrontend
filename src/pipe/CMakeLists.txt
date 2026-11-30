@@ -35,7 +35,10 @@ add_executable(gfpipe main.cpp PipeHost.cpp)
 # libsecret and gcr are opened at runtime on Linux, so a copy of gfpipe
 # still runs where neither is installed.
 set(GF_PIPE_PLATFORM_DIR ${CMAKE_SOURCE_DIR}/src/plat)
-if(APPLE)
+if(WIN32)
+  target_sources(gfpipe PRIVATE ${GF_PIPE_PLATFORM_DIR}/windows/WinPipeHost.cpp)
+  target_link_libraries(gfpipe PRIVATE advapi32 credui)
+elseif(APPLE)
   target_sources(gfpipe PRIVATE
     ${GF_PIPE_PLATFORM_DIR}/macos/MacPipeHost.cpp
     ${GF_PIPE_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)

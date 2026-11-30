@@ -29,7 +29,8 @@
 // gfpipe's platform part where there is no key store backend: passphrases
 // then come from the command line only.
 
-#if !defined(__APPLE__) && !defined(__linux__) && !defined(__FreeBSD__)
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__linux__) && \
+    !defined(__FreeBSD__)
 
 #include "plat/common/PipeHost.h"
 
