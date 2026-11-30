@@ -338,8 +338,9 @@ void ExportKeyPackageDialog::build_purpose_page() {
   remove_passphrase_warning_ = WarningLabel(scripts_options_);
   remove_passphrase_warning_->setText(
       tr("Anyone who can read the folder can then decrypt your messages and "
-         "sign as you. Needed for signing without being asked for a "
-         "passphrase. The keys in GpgFrontend keep their passphrase."));
+         "sign as you. If you keep it, gfpipe asks for it and can save it "
+         "in that computer's key store. The keys in GpgFrontend keep their "
+         "passphrase."));
   remove_passphrase_box_->setAccessibleDescription(
       remove_passphrase_warning_->text());
   auto* warning_column = IndentedColumn(scripts_options_);

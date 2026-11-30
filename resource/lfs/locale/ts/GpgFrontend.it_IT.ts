@@ -5430,7 +5430,7 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
-        <source>Anyone who can read the folder can then decrypt your messages and sign as you. Needed for signing without being asked for a passphrase. The keys in GpgFrontend keep their passphrase.</source>
+        <source>Anyone who can read the folder can then decrypt your messages and sign as you. If you keep it, gfpipe asks for it and can save it in that computer&apos;s key store. The keys in GpgFrontend keep their passphrase.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
