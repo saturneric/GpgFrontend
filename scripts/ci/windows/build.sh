@@ -32,7 +32,7 @@ cd "$ROOT"
 
 (
   export CFLAGS="${CFLAGS:-} -Wno-int-conversion -Wno-incompatible-pointer-types"
-  build_gpgme "" --enable-maintainer-mode --enable-w32-glib
+  build_gpgme "" --enable-maintainer-mode
 )
 
 echo "::group::Build GpgFrontend"
