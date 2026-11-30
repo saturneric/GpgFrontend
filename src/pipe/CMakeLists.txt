@@ -25,10 +25,24 @@
 
 # gfpipe: basic OpenPGP operations with the keys of a key package, for pipes
 # and for git. Its logic is in the Rust engine (rust/src/pipe); main.cpp only
-# calls it. It links the engine and the C library and nothing else -- no Qt,
-# no library of GpgFrontend's -- so a copy runs on its own, and it starts in
-# about a millisecond.
+# calls it. It links the engine, the C library and the system's own key store
+# and nothing else -- no Qt, no library of GpgFrontend's -- so a copy runs on
+# its own, and it starts in about a millisecond.
 add_executable(gfpipe main.cpp PipeHost.cpp)
+
+# The platform part, plain C++ like the rest: the system's key store, which
+# keeps the passphrases of the keys in a package, and the system's prompts.
+# libsecret and gcr are opened at runtime on Linux, so a copy of gfpipe
+# still runs where neither is installed.
+set(GF_PIPE_PLATFORM_DIR ${CMAKE_SOURCE_DIR}/src/plat)
+if(CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD")
+  target_sources(gfpipe PRIVATE
+    ${GF_PIPE_PLATFORM_DIR}/linux/LinuxPipeHost.cpp
+    ${GF_PIPE_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
+  target_link_libraries(gfpipe PRIVATE ${CMAKE_DL_LIBS})
+else()
+  target_sources(gfpipe PRIVATE ${GF_PIPE_PLATFORM_DIR}/common/StubPipeHost.cpp)
+endif()
 # No Qt: nothing for moc, uic or rcc.
 set_target_properties(gfpipe PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 

@@ -27,15 +27,17 @@
  */
 
 // gfpipe's host. Everything is gfr_pipe_run in the Rust engine, which finds
-// the key package and its key beside the program. It links no Qt and no
-// library of GpgFrontend's but the engine, so a copy of gfpipe runs anywhere
-// on its own.
+// the key package and its key beside the program; the platform part hands it
+// the system's key store and prompts. It links no Qt and no library of
+// GpgFrontend's but the engine, so a copy of gfpipe runs anywhere on its own.
 
 #include "GpgFrontendBuildInfo.h"
 #include "core/GFCoreRust.h"
+#include "plat/common/PipeHost.h"
 
 auto main(int argc, char* argv[]) -> int {
   // The version GpgFrontend has; a pre-release suffix is left out.
   constexpr auto kVersion = VERSION_MAJOR "." VERSION_MINOR "." VERSION_PATCH;
-  return GpgFrontend::Rust::gfr_pipe_run(argc, argv, kVersion, nullptr);
+  const auto host = GpgFrontend::MakePipeHost();
+  return GpgFrontend::Rust::gfr_pipe_run(argc, argv, kVersion, &host);
 }
