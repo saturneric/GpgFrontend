@@ -33,7 +33,7 @@
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use zeroize::Zeroizing;
@@ -242,6 +242,10 @@ impl System for CHost {
             &mut len,
         );
         answer(status, out, len, false)
+    }
+
+    fn pinentry(&self) -> Option<PathBuf> {
+        pipe::find_pinentry()
     }
 }
 

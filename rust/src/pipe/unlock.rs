@@ -33,18 +33,20 @@
 //! it that keep a passphrase of their own. A passphrase from the command line
 //! always wins and is used as it is. Without one, gfpipe looks in the key
 //! store under the key's fingerprint, then asks: the system's own dialog,
-//! then the terminal. A passphrase is checked against the key before it is
-//! used, and saved only when the user says so.
+//! then pinentry (Linux), then the terminal. A passphrase is checked against
+//! the key before it is used, and saved only when the user says so.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use pgp::composed::{Deserializable, SignedSecretKey};
 use pgp::types::KeyDetails;
 use zeroize::Zeroizing;
 
+use super::pinentry::{self, Pinentry};
 use super::say;
 use crate::keypack::OpenPackage;
 
@@ -94,6 +96,10 @@ pub trait System: Send + Sync {
     fn ask_gui(&self, question: &Question) -> Answer;
     /// A line from the user's terminal, not echoed when `secret`.
     fn ask_terminal(&self, prompt: &str, secret: bool) -> Answer;
+    /// The pinentry to ask with, when the system has no dialog of its own.
+    fn pinentry(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Why no passphrase came.
@@ -149,6 +155,7 @@ pub struct Policy {
     pub use_store: bool,
     pub ask_gui: bool,
     pub ask_terminal: bool,
+    pub pinentry: Option<PathBuf>,
     pub quiet: bool,
 }
 
@@ -390,8 +397,11 @@ fn ask(
     save_label: Option<&str>,
 ) -> Result<(Zeroizing<Vec<u8>>, bool), Failure> {
     let gui = policy.ask_gui && system.gui_session();
-    let tries: [(bool, &dyn Fn() -> Outcome); 2] = [
+    let tries: [(bool, &dyn Fn() -> Outcome); 3] = [
         (gui, &|| ask_gui(system, target, save_label)),
+        (gui && policy.pinentry.is_some(), &|| {
+            ask_pinentry(policy.pinentry.as_ref(), target, save_label)
+        }),
         (policy.ask_terminal, &|| {
             ask_terminal(system, target, save_label)
         }),
@@ -427,6 +437,39 @@ fn ask_gui(system: &dyn System, target: &LockedKey, save_label: Option<&str>) ->
             Answer::Cancelled => return Outcome::Failed(Failure::Cancelled),
             Answer::Unavailable if attempt == 0 => return Outcome::Unavailable,
             Answer::Unavailable => return Outcome::Failed(Failure::NotGiven),
+        }
+    }
+    Outcome::Failed(Failure::Bad)
+}
+
+fn ask_pinentry(path: Option<&PathBuf>, target: &LockedKey, save_label: Option<&str>) -> Outcome {
+    let Some(path) = path else {
+        return Outcome::Unavailable;
+    };
+    let Ok(mut pinentry) = Pinentry::start(path) else {
+        return Outcome::Unavailable;
+    };
+    for attempt in 0..TRIES {
+        let error = (attempt > 0).then_some(TRY_AGAIN);
+        match pinentry.get_pin(TITLE, &target.description, error) {
+            pinentry::Pin::Given(secret) => {
+                if !opens(&target.secret, &target.fpr, &secret) {
+                    continue;
+                }
+                let save = save_label.is_some()
+                    && pinentry
+                        .confirm(
+                            "Save this passphrase in this computer's key store, so gfpipe \
+                             does not ask for it again?",
+                            "Save",
+                            "Don't save",
+                        )
+                        .unwrap_or(false);
+                return Outcome::Given(secret, save);
+            }
+            pinentry::Pin::Cancelled => return Outcome::Failed(Failure::Cancelled),
+            pinentry::Pin::Unavailable if attempt == 0 => return Outcome::Unavailable,
+            pinentry::Pin::Unavailable => return Outcome::Failed(Failure::NotGiven),
         }
     }
     Outcome::Failed(Failure::Bad)

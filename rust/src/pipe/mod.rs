@@ -49,6 +49,7 @@
 
 mod args;
 mod ops;
+mod pinentry;
 mod say;
 mod unlock;
 
@@ -64,6 +65,7 @@ use zeroize::Zeroizing;
 use crate::keypack::{self, OpenPackage, Protection, Unlock};
 
 pub use args::Command;
+pub use pinentry::find as find_pinentry;
 use say::code;
 pub use unlock::{Answer, Question, StoreRead, System};
 
@@ -79,14 +81,17 @@ pub const ENV_KEY_FILE: &str = "GFPIPE_KEY_FILE";
 pub const ENV_NO_KEYSTORE: &str = "GFPIPE_NO_KEYSTORE";
 /// Set (to anything but 0), gfpipe never asks for a passphrase.
 pub const ENV_NO_PROMPT: &str = "GFPIPE_NO_PROMPT";
+/// The pinentry gfpipe asks with, in place of the one it would choose.
+pub const ENV_PINENTRY: &str = "GFPIPE_PINENTRY";
 
 /// Every variable gfpipe reads.
-pub const ENV_ALL: [&str; 5] = [
+pub const ENV_ALL: [&str; 6] = [
     ENV_KEYPACK,
     ENV_KEY,
     ENV_KEY_FILE,
     ENV_NO_KEYSTORE,
     ENV_NO_PROMPT,
+    ENV_PINENTRY,
 ];
 
 const PACKAGE_EXTENSION: &str = "gfpack";
@@ -448,10 +453,15 @@ fn unlock_policy(parsed: &args::Args, host: &Host) -> unlock::Policy {
             parsed.pinentry_mode.as_deref(),
             Some("error" | "cancel" | "loopback")
         );
+    let pinentry = match host.env.get(ENV_PINENTRY) {
+        Some(path) if !path.is_empty() => Some(PathBuf::from(path)),
+        _ => host.system.as_ref().and_then(|s| s.pinentry()),
+    };
     unlock::Policy {
         use_store: !env_flag(host, ENV_NO_KEYSTORE),
         ask_gui: may_ask,
         ask_terminal: may_ask && !parsed.no_tty,
+        pinentry,
         quiet: parsed.quiet,
     }
 }

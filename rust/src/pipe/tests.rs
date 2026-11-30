@@ -3020,4 +3020,50 @@ mod key_store {
         // No "[y/N]" question.
         assert_eq!(system.calls("terminal false"), 0);
     }
+
+    /// A pinentry that answers as told, written to `dir`.
+    #[cfg(unix)]
+    fn fake_pinentry(dir: &Path, getpin: &str, confirm: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("pinentry-fake");
+        let script = format!(
+            "#!/bin/sh\necho 'OK ready'\nwhile read -r line; do\n  case \"$line\" in\n    \
+             GETPIN) printf '%s\\n' {getpin} ;;\n    CONFIRM) echo '{confirm}' ;;\n    \
+             BYE) echo OK; exit 0 ;;\n    *) echo OK ;;\n  esac\ndone\n"
+        );
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pinentry_asks_when_the_desktop_has_no_dialog_of_its_own() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let data = format!("'D {}' 'OK'", RIGHT.replace(' ', "%20"));
+        let pinentry = fake_pinentry(f.dir.path(), &data, "OK");
+        let system = Arc::new(FakeSystem::default().gui(&[Reply::Unavailable]));
+        let out = sign(&f, &system, &[], &[(ENV_PINENTRY, &pinentry)]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(system.entry(&primary()).as_deref(), Some(RIGHT));
+        assert_eq!(system.calls("terminal"), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_pinentry_cancels() {
+        let _turn = Turn::take();
+        let f = fixture();
+        let pinentry = fake_pinentry(f.dir.path(), "'ERR 83886179 Operation cancelled'", "OK");
+        let system = Arc::new(
+            FakeSystem::default()
+                .gui(&[Reply::Unavailable])
+                .terminal(&[Reply::Give(RIGHT, false)]),
+        );
+        let out = sign(&f, &system, &[], &[(ENV_PINENTRY, &pinentry)]);
+        assert_eq!(out.code, 2);
+        assert!(out.stderr.text().contains("Operation cancelled"));
+        assert_eq!(system.calls("terminal"), 0);
+    }
 }
