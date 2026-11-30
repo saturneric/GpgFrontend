@@ -787,6 +787,103 @@ pub struct GfrKeypackKeyC {
     pub key_data_len: usize,
 }
 
+/// What a gfpipe host's key store answers for one entry.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GfrPipeStore {
+    Ok = 0,
+    /// Nothing is saved under that name.
+    Absent = 1,
+    /// The store is there but locked, or the user refused to open it.
+    Locked = 2,
+    /// No store can be reached on this system.
+    Unavailable = 3,
+}
+
+/// What a gfpipe host's prompt answers.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GfrPipeAsk {
+    Ok = 0,
+    /// The user closed the prompt.
+    Cancelled = 1,
+    /// This prompt cannot be shown here: try the next one.
+    Unavailable = 2,
+}
+
+/// Reads the entry `account` into `out` (at most `cap` bytes, the length in
+/// `out_len`); on a failure, a reason for the user in `reason`.
+pub type GfrPipeStoreReadCb = Option<
+    extern "C" fn(
+        user_data: *mut c_void,
+        account: *const c_char,
+        out: *mut u8,
+        cap: usize,
+        out_len: *mut usize,
+        reason: *mut c_char,
+        reason_cap: usize,
+    ) -> GfrPipeStore,
+>;
+
+/// Saves `secret` under `account`, with `label` for the user to see.
+pub type GfrPipeStoreWriteCb = Option<
+    extern "C" fn(
+        user_data: *mut c_void,
+        account: *const c_char,
+        label: *const c_char,
+        secret: *const u8,
+        secret_len: usize,
+        reason: *mut c_char,
+        reason_cap: usize,
+    ) -> GfrPipeStore,
+>;
+
+/// Asks for a passphrase with the system's own dialog. `name` is a short
+/// name of the key, for a dialog with a user name field. `error` is null on
+/// the first try, `save_label` null when no checkbox is wanted; `save` takes
+/// the checkbox.
+pub type GfrPipeAskGuiCb = Option<
+    extern "C" fn(
+        user_data: *mut c_void,
+        title: *const c_char,
+        description: *const c_char,
+        name: *const c_char,
+        error: *const c_char,
+        save_label: *const c_char,
+        out: *mut u8,
+        cap: usize,
+        out_len: *mut usize,
+        save: *mut i32,
+    ) -> GfrPipeAsk,
+>;
+
+/// Reads a line from the user's terminal, not echoed when `secret`.
+pub type GfrPipeAskTerminalCb = Option<
+    extern "C" fn(
+        user_data: *mut c_void,
+        prompt: *const c_char,
+        secret: i32,
+        out: *mut u8,
+        cap: usize,
+        out_len: *mut usize,
+    ) -> GfrPipeAsk,
+>;
+
+/// What the platform gives gfpipe: the system's key store, for the
+/// passphrases of the keys in a package, and the system's prompts. Every
+/// function may be null (the callback types are nullable).
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct GfrPipeHost {
+    pub user_data: *mut c_void,
+    pub store_read: GfrPipeStoreReadCb,
+    pub store_write: GfrPipeStoreWriteCb,
+    pub ask_gui: GfrPipeAskGuiCb,
+    pub ask_terminal: GfrPipeAskTerminalCb,
+    /// True when a user sits at a desktop this process can show a window on.
+    pub gui_session: bool,
+}
+
 #[cfg(test)]
 mod abi_tests {
     //! The types in this module are the ABI contract with the C++ core: every

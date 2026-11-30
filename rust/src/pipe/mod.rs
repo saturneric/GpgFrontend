@@ -30,7 +30,9 @@
 //! pipes and for git.
 //!
 //! Read-only by design: it opens a package GpgFrontend wrote and never writes
-//! one, keeps no state, and does no key management. The keys in the package
+//! one, keeps no state of its own, and does no key management. The one thing
+//! it saves, when the user says so, is the passphrase of a key in the
+//! package, in the system's key store (see `unlock`). The keys in the package
 //! are trusted as they are; their expiry and revocation are what they were
 //! when the package was exported.
 //!
@@ -48,6 +50,7 @@
 mod args;
 mod ops;
 mod say;
+mod unlock;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -62,6 +65,7 @@ use crate::keypack::{self, OpenPackage, Protection, Unlock};
 
 pub use args::Command;
 use say::code;
+pub use unlock::{Answer, Question, StoreRead, System};
 
 /// The environment variable naming the package, by path, or by name beside
 /// gfpipe.
@@ -70,6 +74,20 @@ pub const ENV_KEYPACK: &str = "GFPIPE_KEYPACK";
 pub const ENV_KEY: &str = "GFPIPE_KEY";
 /// The environment variable naming a file that holds a plain package's key.
 pub const ENV_KEY_FILE: &str = "GFPIPE_KEY_FILE";
+/// Set (to anything but 0), gfpipe neither reads nor saves passphrases in the
+/// system's key store.
+pub const ENV_NO_KEYSTORE: &str = "GFPIPE_NO_KEYSTORE";
+/// Set (to anything but 0), gfpipe never asks for a passphrase.
+pub const ENV_NO_PROMPT: &str = "GFPIPE_NO_PROMPT";
+
+/// Every variable gfpipe reads.
+pub const ENV_ALL: [&str; 5] = [
+    ENV_KEYPACK,
+    ENV_KEY,
+    ENV_KEY_FILE,
+    ENV_NO_KEYSTORE,
+    ENV_NO_PROMPT,
+];
 
 const PACKAGE_EXTENSION: &str = "gfpack";
 
@@ -96,6 +114,9 @@ pub(crate) fn engine_detail() -> String {
 /// What the host provides.
 #[derive(Default)]
 pub struct Host {
+    /// The system's key store and prompts, for the passphrases of the keys
+    /// in the package. None: passphrases come from the command line only.
+    pub system: Option<Arc<dyn System>>,
     /// The name gfpipe was started by (`argv[0]`): its messages start with
     /// it, so a gfpipe installed as `gpg` speaks as gpg. Empty means gfpipe.
     pub program: String,
@@ -247,7 +268,7 @@ pub fn run(argv: &[OsString], host: &Host, io: &mut Io) -> i32 {
         }
     };
 
-    let mut result = dispatch(&parsed, host, io, &mut status);
+    let mut result = dispatch(&parsed, host, io, &mut status, &err);
     if let Err(e) = io.stdout.flush() {
         if result.is_ok() {
             result = Err(PipeError::error(format!(
@@ -379,6 +400,7 @@ fn dispatch(
     host: &Host,
     io: &mut Io,
     status: &mut Status,
+    err: &Shared,
 ) -> Result<(), PipeError> {
     let command = parsed
         .command
@@ -400,8 +422,37 @@ fn dispatch(
                 );
             }
             let package = Package::new(parsed, host);
+            let _unlock = unlock::begin(
+                host.system.clone(),
+                unlock_policy(parsed, host),
+                Box::new(err.clone()),
+            );
             ops::run(command, parsed, &package, io, status)
         }
+    }
+}
+
+/// Whether the environment variable `name` is set to anything but 0.
+fn env_flag(host: &Host, name: &str) -> bool {
+    host.env
+        .get(name)
+        .is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Where a run may look for the passphrase of a key in the package, when
+/// the command line gave none.
+fn unlock_policy(parsed: &args::Args, host: &Host) -> unlock::Policy {
+    // As with gpg, these pinentry modes never ask.
+    let may_ask = !env_flag(host, ENV_NO_PROMPT)
+        && !matches!(
+            parsed.pinentry_mode.as_deref(),
+            Some("error" | "cancel" | "loopback")
+        );
+    unlock::Policy {
+        use_store: !env_flag(host, ENV_NO_KEYSTORE),
+        ask_gui: may_ask,
+        ask_terminal: may_ask && !parsed.no_tty,
+        quiet: parsed.quiet,
     }
 }
 
@@ -626,6 +677,12 @@ gfpipe. Its key, when it has a plain one: --key-file, then GFPIPE_KEY, then
 GFPIPE_KEY_FILE, then the .gfkey file beside the package. GpgFrontend puts
 gfpipe, the package and the key in a folder together when it exports a key
 package with gfpipe.
+
+A secret key with a passphrase of its own: --passphrase-file or
+--passphrase-fd, else the passphrase saved in the system's key store, else
+gfpipe asks (a system dialog, or the terminal) and can save it there.
+GFPIPE_NO_KEYSTORE=1 leaves the key store alone; GFPIPE_NO_PROMPT=1 or
+--pinentry-mode loopback never asks.
 
 gpg's command line is understood, so git and other tools can use gfpipe in
 place of gpg:  git config --global gpg.program gfpipe

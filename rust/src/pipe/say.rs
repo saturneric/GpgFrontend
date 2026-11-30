@@ -96,6 +96,7 @@ pub mod code {
     pub const NO_DATA: u32 = 58;
     pub const BAD_DATA: u32 = 89;
     pub const AMBIGUOUS_NAME: u32 = 107;
+    pub const CANCELED: u32 = 99;
     pub const DECRYPT_FAILED: u32 = 152;
     /// What gpg reports for input that is not OpenPGP at all.
     pub const UNKNOWN: u32 = u32::MAX;
@@ -163,6 +164,7 @@ pub mod code {
             NO_DATA => "No data",
             BAD_DATA => "Bad data",
             AMBIGUOUS_NAME => "Ambiguous name",
+            CANCELED => "Operation cancelled",
             DECRYPT_FAILED => "Decryption failed",
             _ => "General error",
         }

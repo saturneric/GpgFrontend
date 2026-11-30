@@ -37,5 +37,5 @@
 auto main(int argc, char* argv[]) -> int {
   // The version GpgFrontend has; a pre-release suffix is left out.
   constexpr auto kVersion = VERSION_MAJOR "." VERSION_MINOR "." VERSION_PATCH;
-  return GpgFrontend::Rust::gfr_pipe_run(argc, argv, kVersion);
+  return GpgFrontend::Rust::gfr_pipe_run(argc, argv, kVersion, nullptr);
 }

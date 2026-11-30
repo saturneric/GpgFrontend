@@ -113,6 +113,7 @@ impl Fixture {
             program_dir: Some(self.dir.path().to_path_buf()),
             version: "2.3.0".into(),
             env,
+            ..Default::default()
         };
         run_on(&host, argv, stdin)
     }
@@ -685,6 +686,7 @@ fn a_pin_package_is_refused_with_a_way_out() {
         program_dir: Some(dir.path().to_path_buf()),
         version: "2.3.0".into(),
         env: HashMap::new(),
+        ..Default::default()
     };
     let out = run_on(&host, &["-bsa"], PAYLOAD);
     assert_eq!(out.code, 2);
@@ -725,6 +727,7 @@ fn help_and_version_need_no_package() {
         program_dir: Some(dir.path().to_path_buf()),
         version: "2.3.0".into(),
         env: HashMap::new(),
+        ..Default::default()
     };
     assert!(
         run_on(&host, &["help"], b"")
@@ -1019,6 +1022,7 @@ fn passphrase_encryption_round_trips_and_needs_no_key_package() {
         program_dir: Some(empty.path().to_path_buf()),
         version: "2.3.0".into(),
         env: HashMap::new(),
+        ..Default::default()
     };
     let out = run_on(
         &host,
@@ -1692,6 +1696,7 @@ fn host_in(dir: &Path, env: HashMap<String, String>) -> Host {
         program_dir: Some(dir.to_path_buf()),
         version: String::new(),
         env,
+        ..Default::default()
     }
 }
 
@@ -1986,6 +1991,7 @@ mod as_gpg {
             program_dir: Some(f.dir.path().to_path_buf()),
             version: "2.3.0".into(),
             env: f.env(),
+            ..Default::default()
         };
         run_on(&host, argv, stdin)
     }
@@ -2582,6 +2588,7 @@ mod as_gpg {
             program_dir: Some(f.dir.path().to_path_buf()),
             version: "2.3.0".into(),
             env: f.env(),
+            ..Default::default()
         };
         let argv: Vec<std::ffi::OsString> = vec!["-k".into()];
         assert_eq!(run(&argv, &host, &mut io), 2);

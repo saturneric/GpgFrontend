@@ -27,14 +27,23 @@
  */
 
 //! gfpipe's one entry point. The gfpipe executable is a few lines of C++ that
-//! supply what needs the platform and call this.
+//! supply what needs the platform (the key store, the system's prompts) and
+//! call this.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, OsString, c_char};
-use std::panic::catch_unwind;
+use std::ffi::{CStr, CString, OsString, c_char};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::Arc;
 
-use crate::pipe::{self, ENV_KEY, ENV_KEY_FILE, ENV_KEYPACK, Host, Io};
+use zeroize::Zeroizing;
+
+use crate::pipe::{self, Answer, ENV_ALL, Host, Io, Question, StoreRead, System};
+use crate::types::{GfrPipeAsk, GfrPipeHost, GfrPipeStore};
+
+/// The most a passphrase or a reason may hold across the boundary.
+const PASSPHRASE_CAP: usize = 1024;
+const REASON_CAP: usize = 512;
 
 fn c_string(ptr: *const c_char) -> String {
     if ptr.is_null() {
@@ -115,6 +124,138 @@ fn standard_output() -> Box<dyn std::io::Write + Send + Sync> {
     Box::new(std::io::stdout())
 }
 
+/// The host's callbacks, as gfpipe uses them.
+struct CHost(GfrPipeHost);
+
+// SAFETY: the host's table and its user data are made for the one thread
+// gfpipe runs on; gfpipe calls them from that thread only.
+unsafe impl Send for CHost {}
+unsafe impl Sync for CHost {}
+
+fn c_text(text: &str) -> CString {
+    CString::new(text.replace('\0', " ")).unwrap_or_default()
+}
+
+fn reason_text(reason: &[u8]) -> String {
+    let end = reason.iter().position(|&b| b == 0).unwrap_or(reason.len());
+    String::from_utf8_lossy(&reason[..end]).trim().to_string()
+}
+
+impl System for CHost {
+    fn has_store(&self) -> bool {
+        self.0.store_read.is_some()
+    }
+
+    fn store_read(&self, account: &str) -> StoreRead {
+        let Some(read) = self.0.store_read else {
+            return StoreRead::Unavailable(String::new());
+        };
+        let account = c_text(account);
+        let mut out = Zeroizing::new(vec![0u8; PASSPHRASE_CAP]);
+        let mut len = 0usize;
+        let mut reason = [0u8; REASON_CAP];
+        let status = read(
+            self.0.user_data,
+            account.as_ptr(),
+            out.as_mut_ptr(),
+            out.len(),
+            &mut len,
+            reason.as_mut_ptr().cast(),
+            reason.len(),
+        );
+        match status {
+            GfrPipeStore::Ok if len <= out.len() => {
+                out.truncate(len);
+                StoreRead::Found(out)
+            }
+            GfrPipeStore::Ok => StoreRead::Unavailable("the saved passphrase is too long".into()),
+            GfrPipeStore::Absent => StoreRead::Absent,
+            GfrPipeStore::Locked => StoreRead::Locked(reason_text(&reason)),
+            GfrPipeStore::Unavailable => StoreRead::Unavailable(reason_text(&reason)),
+        }
+    }
+
+    fn store_write(&self, account: &str, label: &str, secret: &[u8]) -> Result<(), String> {
+        let Some(write) = self.0.store_write else {
+            return Err("there is no key store on this system".into());
+        };
+        let (account, label) = (c_text(account), c_text(label));
+        let mut reason = [0u8; REASON_CAP];
+        match write(
+            self.0.user_data,
+            account.as_ptr(),
+            label.as_ptr(),
+            secret.as_ptr(),
+            secret.len(),
+            reason.as_mut_ptr().cast(),
+            reason.len(),
+        ) {
+            GfrPipeStore::Ok => Ok(()),
+            _ => Err(reason_text(&reason)),
+        }
+    }
+
+    fn gui_session(&self) -> bool {
+        self.0.gui_session
+    }
+
+    fn ask_gui(&self, question: &Question) -> Answer {
+        let Some(ask) = self.0.ask_gui else {
+            return Answer::Unavailable;
+        };
+        let title = c_text(question.title);
+        let description = c_text(question.description);
+        let name = c_text(question.name);
+        let error = question.error.map(c_text);
+        let save_label = question.save_label.map(c_text);
+        let mut out = Zeroizing::new(vec![0u8; PASSPHRASE_CAP]);
+        let mut len = 0usize;
+        let mut save = 0i32;
+        let status = ask(
+            self.0.user_data,
+            title.as_ptr(),
+            description.as_ptr(),
+            name.as_ptr(),
+            error.as_ref().map_or(std::ptr::null(), |e| e.as_ptr()),
+            save_label.as_ref().map_or(std::ptr::null(), |l| l.as_ptr()),
+            out.as_mut_ptr(),
+            out.len(),
+            &mut len,
+            &mut save,
+        );
+        answer(status, out, len, save != 0)
+    }
+
+    fn ask_terminal(&self, prompt: &str, secret: bool) -> Answer {
+        let Some(ask) = self.0.ask_terminal else {
+            return Answer::Unavailable;
+        };
+        let prompt = c_text(prompt);
+        let mut out = Zeroizing::new(vec![0u8; PASSPHRASE_CAP]);
+        let mut len = 0usize;
+        let status = ask(
+            self.0.user_data,
+            prompt.as_ptr(),
+            i32::from(secret),
+            out.as_mut_ptr(),
+            out.len(),
+            &mut len,
+        );
+        answer(status, out, len, false)
+    }
+}
+
+fn answer(status: GfrPipeAsk, mut out: Zeroizing<Vec<u8>>, len: usize, save: bool) -> Answer {
+    match status {
+        GfrPipeAsk::Ok if len <= out.len() => {
+            out.truncate(len);
+            Answer::Given { secret: out, save }
+        }
+        GfrPipeAsk::Ok | GfrPipeAsk::Unavailable => Answer::Unavailable,
+        GfrPipeAsk::Cancelled => Answer::Cancelled,
+    }
+}
+
 /// Run gfpipe with the process's `argc`/`argv` (program name included) on its
 /// standard streams. Returns the exit code.
 ///
@@ -125,8 +266,12 @@ pub extern "C" fn gfr_pipe_run(
     argc: i32,
     argv: *const *const c_char,
     version: *const c_char,
+    host: *const GfrPipeHost,
 ) -> i32 {
-    let result = catch_unwind(|| {
+    // SAFETY: the host's table, when given, lives for the whole call.
+    let system: Option<Arc<dyn System>> =
+        unsafe { host.as_ref() }.map(|table| Arc::new(CHost(*table)) as Arc<dyn System>);
+    let result = catch_unwind(AssertUnwindSafe(|| {
         let args = arguments(argc, argv);
         let program = if argv.is_null() || argc < 1 {
             String::new()
@@ -134,12 +279,13 @@ pub extern "C" fn gfr_pipe_run(
             c_string(unsafe { *argv })
         };
 
-        let env: HashMap<String, String> = [ENV_KEYPACK, ENV_KEY, ENV_KEY_FILE]
+        let env: HashMap<String, String> = ENV_ALL
             .iter()
             .filter_map(|name| std::env::var(name).ok().map(|v| (name.to_string(), v)))
             .collect();
 
         let host = Host {
+            system: system.clone(),
             program,
             program_dir: std::env::current_exe()
                 .ok()
@@ -153,7 +299,7 @@ pub extern "C" fn gfr_pipe_run(
             stderr: Box::new(std::io::stderr()),
         };
         pipe::run(&args, &host, &mut io)
-    });
+    }));
     result.unwrap_or_else(|_| {
         eprintln!("gfpipe: internal error");
         2
@@ -169,7 +315,10 @@ mod tests {
         let program = std::ffi::CString::new("gfpipe").unwrap();
         let version = std::ffi::CString::new("--version").unwrap();
         let argv = [program.as_ptr(), version.as_ptr()];
-        assert_eq!(gfr_pipe_run(2, argv.as_ptr(), std::ptr::null()), 0);
+        assert_eq!(
+            gfr_pipe_run(2, argv.as_ptr(), std::ptr::null(), std::ptr::null()),
+            0
+        );
     }
 
     #[test]
@@ -178,6 +327,9 @@ mod tests {
         let keys = std::ffi::CString::new("keys").unwrap();
         let argv = [program.as_ptr(), keys.as_ptr()];
         // Nothing lies beside the test program.
-        assert_eq!(gfr_pipe_run(2, argv.as_ptr(), std::ptr::null()), 2);
+        assert_eq!(
+            gfr_pipe_run(2, argv.as_ptr(), std::ptr::null(), std::ptr::null()),
+            2
+        );
     }
 }

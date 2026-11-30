@@ -43,6 +43,7 @@ use zeroize::Zeroizing;
 
 use super::args::{Args, Command, Passphrase, Recipient, SignKind};
 use super::say::{self, code};
+use super::unlock::{self, Failure, LockedKey};
 use super::{Io, Package, PipeError, Status};
 use crate::crypto::SignatureResultInternal;
 use crate::keypack::{CAP_ENCRYPT, CAP_SIGN, Component, Found, KeyEntry, OpenPackage};
@@ -199,8 +200,9 @@ fn read_fd_line(_fd: i32) -> std::io::Result<Zeroizing<Vec<u8>>> {
     ))
 }
 
-/// Hands the engine the passphrase from the command line, once: gfpipe never
-/// prompts, so a wrong one is not asked for again.
+/// Hands the engine a passphrase, once: the one from the command line, else
+/// for a key in the package the one found in the key store or asked for
+/// (checked already). A wrong one is not asked for again.
 extern "C" fn pipe_password(
     _channel: i32,
     state: GfrPassphraseState,
@@ -209,6 +211,23 @@ extern "C" fn pipe_password(
     _user_data: *mut c_void,
 ) -> i32 {
     let given = PASSPHRASE.with(|p| p.borrow().clone());
+    let given = match given {
+        Some(passphrase) => Some(passphrase),
+        None if !state.retry && !state.fpr.is_null() => {
+            let fpr = unsafe { CStr::from_ptr(state.fpr) }
+                .to_string_lossy()
+                .into_owned();
+            match key_passphrase(&fpr) {
+                Ok(found) => found,
+                Err(Failure::Cancelled) => {
+                    unsafe { *out_status = GfrPasswordFetchStatus::Cancelled };
+                    return 0;
+                }
+                Err(_) => None,
+            }
+        }
+        None => None,
+    };
     match given {
         Some(passphrase) if !state.retry => {
             let boxed = passphrase.to_vec().into_boxed_slice();
@@ -224,6 +243,75 @@ extern "C" fn pipe_password(
             unsafe { *out_status = GfrPasswordFetchStatus::Failed };
             0
         }
+    }
+}
+
+/// The passphrase of the package's secret key component `fpr`: found
+/// earlier in this run, in the key store, or asked for. None when `fpr` is
+/// not a key in the package that needs one.
+fn key_passphrase(fpr: &str) -> Result<Option<Zeroizing<Vec<u8>>>, Failure> {
+    if fpr.is_empty() {
+        return Ok(None);
+    }
+    if let Some(found) = unlock::cached(fpr) {
+        return Ok(Some(found));
+    }
+    let pack = unlock::package();
+    if pack.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: set by the operation around the engine call that calls back,
+    // and alive for it.
+    let pack = unsafe { &*pack };
+    let Some(found) = pack.find(fpr).ok().flatten() else {
+        return Ok(None);
+    };
+    if !found.component.protected || !found.component.secret_here() {
+        return Ok(None);
+    }
+    let Some(target) = unlock_target(pack, &found.entry, &found.component) else {
+        return Ok(None);
+    };
+    unlock::resolve(&target).map(Some)
+}
+
+/// What gfpipe needs to unlock `component` of `entry`, and what a prompt
+/// says about it, as gpg-agent says it.
+fn unlock_target(pack: &OpenPackage, entry: &KeyEntry, component: &Component) -> Option<LockedKey> {
+    let secret = pack.secret_key(entry).ok()??;
+    let fpr = entry.fpr_of(component);
+    let key_id = fpr[fpr.len().saturating_sub(16)..].to_string();
+    let shape = shape_of(entry, component, &fpr);
+    let mut description = format!(
+        "Please enter the passphrase to unlock the OpenPGP secret key:\n\"{}\"\n{} key, ID {key_id}, \
+         created {}",
+        entry.primary_user_id(),
+        shape.label,
+        date_of(component.created_at)
+    );
+    if component.subkey() {
+        description.push_str(&format!(" (main key ID {})", entry.key_id_hex()));
+    }
+    description.push('.');
+    Some(LockedKey {
+        fpr,
+        primary_fpr: entry.fpr_hex(),
+        key_id,
+        uid: entry.primary_user_id().to_string(),
+        description,
+        secret,
+    })
+}
+
+/// What gfpipe says when a secret key's passphrase could not be had.
+fn no_passphrase(fpr: &str, failure: Failure) -> String {
+    match failure {
+        Failure::Cancelled => "Operation cancelled".to_string(),
+        Failure::Bad => "Bad passphrase".to_string(),
+        Failure::NotGiven => format!(
+            "the secret key {fpr} has a passphrase, and none was given. Give it with \
+             --passphrase-file or --passphrase-fd, or export the package again with \"Remove the passphrase\"."
+        ),
     }
 }
 
@@ -927,12 +1015,23 @@ fn signers(
                 return Err(Op::Sign.error("", "No secret key", code::NO_SECKEY));
             }
             if chosen.component.protected && !has_passphrase() {
-                return Err(PipeError::error(format!(
-                    "the secret key {} has a passphrase, which gfpipe does not ask for. Give it \
-                     with --passphrase-file or --passphrase-fd, or export the package again \
-                     with \"Remove the passphrase\".",
-                    entry.fpr_hex()
-                )));
+                // Found or asked for now, before any data is read; the
+                // engine's callback then hands it over.
+                let target = unlock_target(pack, entry, &chosen.component).ok_or_else(damaged)?;
+                if let Err(failure) = unlock::resolve(&target) {
+                    return Err(match failure {
+                        Failure::NotGiven => {
+                            PipeError::error(no_passphrase(&target.primary_fpr, failure))
+                        }
+                        Failure::Cancelled => {
+                            Op::Sign.error("", "Operation cancelled", code::gpg(code::CANCELED))
+                        }
+                        Failure::Bad => {
+                            status.push(format!("BAD_PASSPHRASE {}", entry.key_id_hex()));
+                            Op::Sign.error("", "Bad passphrase", code::gpg(code::BAD_PASSPHRASE))
+                        }
+                    });
+                }
             }
             let secret = pack
                 .secret_key(entry)
@@ -2083,7 +2182,17 @@ fn open_message(
                 }
                 "Bad passphrase".to_string()
             }
-            GfrStatus::ErrorFetchPasswordFailed => "No passphrase given".to_string(),
+            GfrStatus::ErrorFetchPasswordFailed => {
+                if unlock::take_failure() == Some(Failure::Bad) {
+                    if let Some(r) = recipients.first() {
+                        status.push(format!("BAD_PASSPHRASE {}", r.key_id.to_uppercase()));
+                    }
+                    "Bad passphrase".to_string()
+                } else {
+                    "No passphrase given".to_string()
+                }
+            }
+            GfrStatus::ErrorCanceled => "Operation cancelled".to_string(),
             _ if !detail.is_empty() => detail,
             other => format!("{other:?}"),
         };
@@ -2094,11 +2203,19 @@ fn open_message(
                 "the message is encrypted with a passphrase; give it with --passphrase-file, \
                  --passphrase-fd or --passphrase",
             )
+        } else if e == GfrStatus::ErrorFetchPasswordFailed && reason == "No passphrase given" {
+            PipeError::error(format!(
+                "decryption failed: {reason}. The secret key has a passphrase: give it with \
+                 --passphrase-file or --passphrase-fd."
+            ))
         } else {
             PipeError::error(format!("decryption failed: {reason}"))
         }
     };
     let armored = head.armored;
+    // The engine asks for the passphrase of a key in the package by
+    // fingerprint; it is looked up there.
+    let _unlock = unlock::use_package(pack);
     let (result, length) = with_output(args, io, out, op, "", |sink| match sink {
         // The output is a stage already: the plaintext goes there directly.
         Sink::Stage(stage) => {

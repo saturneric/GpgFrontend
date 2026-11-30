@@ -67,7 +67,7 @@ pub enum Command {
     Help,
 }
 
-/// Where a passphrase comes from; gfpipe never prompts.
+/// Where a passphrase comes from on the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Passphrase {
     Text(String),
@@ -115,6 +115,10 @@ pub struct Args {
     pub quiet: bool,
     pub verbose: bool,
     pub passphrase: Option<Passphrase>,
+    /// `--pinentry-mode`: `error`, `cancel` and `loopback` never ask.
+    pub pinentry_mode: Option<String>,
+    /// `--no-tty`: never ask on the terminal.
+    pub no_tty: bool,
     pub keypack: Option<OsString>,
     /// `--key-file`: the file holding a plain package's key.
     pub key_file: Option<OsString>,
@@ -251,12 +255,13 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--passphrase-fd", Kind::Value),
     ("--status-fd", Kind::Value),
     ("--status-file", Kind::Value),
+    ("--pinentry-mode", Kind::Value),
+    ("--no-tty", Kind::Flag),
     // Accepted: the package's keys are trusted, nothing is fetched, nothing
     // is prompted for, and the engine chooses algorithms by the recipients'
     // preferences.
     ("--batch", Kind::NoOp),
     ("--no-batch", Kind::NoOp),
-    ("--no-tty", Kind::NoOp),
     ("--no-greeting", Kind::NoOp),
     ("--no-permission-warning", Kind::NoOp),
     ("--no-secmem-warning", Kind::NoOp),
@@ -294,7 +299,6 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--force-mdc", Kind::NoOp),
     ("--no-force-mdc", Kind::NoOp),
     ("--keyid-format", Kind::NoOpValue),
-    ("--pinentry-mode", Kind::NoOpValue),
     ("--trust-model", Kind::NoOpValue),
     ("--compress-algo", Kind::NoOpValue),
     ("--compress-level", Kind::NoOpValue),
@@ -617,6 +621,17 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                     args.status_fd = Some(descriptor(name, &v)?);
                 }
                 "--status-file" => args.status_file = Some(value()?),
+                "--pinentry-mode" => {
+                    let v = text(value()?);
+                    if !matches!(
+                        v.as_str(),
+                        "default" | "ask" | "cancel" | "error" | "loopback"
+                    ) {
+                        return Err(ParseError::InvalidValue(name.to_string()));
+                    }
+                    args.pinentry_mode = Some(v);
+                }
+                "--no-tty" => args.no_tty = true,
                 _ => return Err(ParseError::Unsupported(given)),
             }
             continue;
@@ -756,6 +771,17 @@ mod tests {
 
     fn names(recipients: &[Recipient]) -> Vec<&str> {
         recipients.iter().map(|r| r.name.as_str()).collect()
+    }
+
+    #[test]
+    fn pinentry_mode_and_no_tty_are_kept() {
+        let a = p(&["--pinentry-mode", "loopback", "--no-tty", "-bsa"]).unwrap();
+        assert_eq!(a.pinentry_mode.as_deref(), Some("loopback"));
+        assert!(a.no_tty);
+        assert_eq!(
+            p(&["--pinentry-mode=never", "-s"]).unwrap_err(),
+            ParseError::InvalidValue("--pinentry-mode".into())
+        );
     }
 
     #[test]
