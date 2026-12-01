@@ -46,6 +46,7 @@
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
 #include "ui/function/ImportKey.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
+#include "ui/widgets/KeyCategoryRail.h"
 
 //
 #include "shell/models/GpgKeyTableModel.h"
@@ -59,10 +60,6 @@ namespace {
 // Custom (user-defined) categories share one global order across every key
 // list; integrated built-in tabs keep a per-window order instead.
 constexpr auto kCustomCategoryOrderKey = SettingItems::kCustomCategoryOrder.key;
-
-auto IsCustomCategoryId(const QString& id) -> bool {
-  return id.startsWith("cat:");
-}
 
 // Name, what it is, what opens it, where it is. Rich text, so the name can lead
 // and the path can recede -- a tooltip that is one long line reads as one fact
@@ -120,20 +117,6 @@ auto BuildKeyDatabaseToolTip(const KeyDatabaseInfo& info, const QString& engine)
                          .toHtmlEscaped());
   }
   return text;
-}
-
-// Order the ids that are actually present to match `saved`, appending any
-// present id that is not in `saved` at the end (preserving its current order).
-auto OrderIdsBy(const QStringList& present, const QStringList& saved)
-    -> QStringList {
-  QStringList result;
-  for (const auto& id : saved) {
-    if (present.contains(id) && !result.contains(id)) result << id;
-  }
-  for (const auto& id : present) {
-    if (!result.contains(id)) result << id;
-  }
-  return result;
 }
 
 auto IsOwnerTrustSupported(int channel) -> bool {
@@ -474,28 +457,7 @@ void KeyList::apply_category_strip_style() {
     if (auto* handle = ui_->keyListSplitter->handle(1); handle != nullptr) {
       handle->setEnabled(false);
     }
-    // Neutral, theme-independent selection/hover so it never competes with the
-    // colour swatches.
-    ui_->categoryList->setStyleSheet(R"(
-QListWidget#KeyCategoryList {
-  outline: 0;
-  background: transparent;
-}
-
-QListWidget#KeyCategoryList::item {
-  padding: 3px 1px;
-  border: none;
-  border-radius: 4px;
-}
-
-QListWidget#KeyCategoryList::item:selected {
-  background: rgba(128, 128, 128, 0.30);
-}
-
-QListWidget#KeyCategoryList::item:hover:!selected {
-  background: rgba(128, 128, 128, 0.16);
-}
-)");
+    ui_->categoryList->setStyleSheet(CompactKeyCategoryRailStyleSheet());
     apply_category_item_metrics();
     return;
   }
@@ -535,67 +497,17 @@ QListWidget#KeyCategoryList::item:hover:!selected {
 
 auto KeyList::resolve_category_color(const QString& id,
                                      const QString& hint) const -> QColor {
-  // A user-chosen colour (or a custom category's own colour) from the category
-  // cache wins over the built-in defaults.
-  const auto stored =
-      KeyCategoryRepository::GetInstance(current_gpg_context_channel_)
-          .GetTabColor(id);
-  if (!stored.isEmpty()) {
-    if (QColor c(stored); c.isValid()) return c;
-  }
-
-  if (!hint.isEmpty()) {
-    if (QColor c(hint); c.isValid()) return c;
-  }
-
-  return KeyCategoryDefaultColor(id);
+  return ResolveKeyCategoryColor(current_gpg_context_channel_, id, hint);
 }
 
 auto KeyList::make_category_icon(const QColor& color, bool custom,
                                  bool marked) const -> QIcon {
-  const qreal dpr = devicePixelRatioF() > 0 ? devicePixelRatioF() : 1.0;
-  // Square canvas so the same icon scales cleanly at both strip icon sizes.
-  constexpr int kSide = 28;
-  constexpr int kSwatch = 16;
-
-  QPixmap pm(QSize(kSide, kSide) * dpr);
-  pm.setDevicePixelRatio(dpr);
-  pm.fill(Qt::transparent);
-
-  QPainter p(&pm);
-  p.setRenderHint(QPainter::Antialiasing, true);
-
-  const QRectF r((kSide - kSwatch) / 2.0, (kSide - kSwatch) / 2.0, kSwatch,
-                 kSwatch);
-  QColor border = color.darker(125);
-  border.setAlpha(190);
-  p.setPen(QPen(border, 1));
-  p.setBrush(color);
-
-  // Shape encodes the category kind: built-in tabs are rounded squares, custom
-  // (user-defined) categories are circles.
-  if (custom) {
-    p.drawEllipse(r);
-  } else {
-    p.drawRoundedRect(r, 5, 5);
-  }
-
-  // A category holding checked keys carries an accent dot, so a selection left
-  // behind in another tab stays visible from anywhere in the strip.
-  if (marked) paint_checked_dot(p, QPointF(r.right(), r.top()), 3.0);
-
-  p.end();
-
-  return QIcon(pm);
+  return MakeKeyCategoryIcon(*this, color, custom, marked);
 }
 
 void KeyList::paint_checked_dot(QPainter& p, const QPointF& center,
                                 qreal radius) const {
-  // The ring in the surrounding window colour keeps the dot legible over both
-  // the swatch colours and the toolbar icons, in either theme.
-  p.setPen(QPen(palette().color(QPalette::Window), 1.5));
-  p.setBrush(palette().color(QPalette::Highlight));
-  p.drawEllipse(center, radius, radius);
+  PaintCheckedKeysDot(*this, p, center, radius);
 }
 
 auto KeyList::make_badged_icon(const QIcon& base) const -> QIcon {
@@ -622,10 +534,8 @@ auto KeyList::make_badged_icon(const QIcon& base) const -> QIcon {
 auto KeyList::category_item_size_hint() const -> QSize {
   const auto icon = ui_->categoryList->iconSize();
 
-  // Compact rail: swatch only, so the row is purely the icon plus the padding
-  // from the stylesheet. Keeping it off the font/style metrics is what makes
-  // the swatch spacing identical on every platform.
-  if (compact_rail_) return {icon.width() + 2, icon.height() + 6};
+  // Compact rail: swatch only, the same row as every compact rail.
+  if (compact_rail_) return CompactKeyCategoryRowSize(icon);
 
   // Text list: the row must still grow with the UI font, but nothing else.
   const auto text_height = ui_->categoryList->fontMetrics().height();
