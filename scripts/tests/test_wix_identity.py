@@ -13,6 +13,7 @@ Run: python3 -m unittest discover -s scripts/tests
 
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -23,7 +24,9 @@ CMAKE = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 
 PER_IDENTITY = ("ProductName", "UpgradeCode", "ProfileProgId",
                 "GuidProductInformation", "GuidProfileFileAssociation",
-                "GuidAppDir")
+                "GuidAppDir", "GuidShortcuts")
+
+WIX_NS = "{http://wixtoolset.org/schemas/v4/wxs}"
 
 
 def defines(identity):
@@ -84,6 +87,39 @@ class WixIdentityTest(unittest.TestCase):
                       'stable,testing>"', CMAKE.replace('\\"', '"'))
         self.assertIn('-d Identity="$identity"', BUILD_MSI)
         self.assertIn("$info.identity", BUILD_MSI)
+
+
+def components_with_shortcuts():
+    # The <?if?> blocks are processing instructions to the parser, so both
+    # identities' rows are seen at once, which is what these checks want.
+    root = ET.fromstring(WXS.split("?>", 1)[1])
+    return [(c, c.findall(WIX_NS + "Shortcut"))
+            for c in root.iter(WIX_NS + "Component")
+            if c.find(WIX_NS + "Shortcut") is not None]
+
+
+class WixShortcutTest(unittest.TestCase):
+    def test_every_shortcut_is_keyed_by_hkcu(self):
+        # A non-advertised shortcut in a per-user package needs an HKCU value as
+        # its component's keypath (ICE43): with a directory keypath a fresh
+        # install could leave the shortcut out while a repair put it back.
+        found = components_with_shortcuts()
+        self.assertTrue(found)
+        for component, _ in found:
+            keys = [r for r in component.iter(WIX_NS + "RegistryValue")
+                    if r.get("KeyPath") == "yes"]
+            self.assertEqual(len(keys), 1, component.get("Id"))
+            self.assertEqual(keys[0].get("Root"), "HKCU", component.get("Id"))
+
+    def test_start_menu_and_desktop(self):
+        dirs = sorted(s.get("Directory")
+                      for _, shortcuts in components_with_shortcuts()
+                      for s in shortcuts)
+        self.assertEqual(dirs, ["DesktopFolder", "ProgramMenuFolder"])
+
+    def test_app_dir_owns_no_shortcut(self):
+        for component, _ in components_with_shortcuts():
+            self.assertNotEqual(component.get("Id"), "APPDIR")
 
 
 if __name__ == "__main__":
