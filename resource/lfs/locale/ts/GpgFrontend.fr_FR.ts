@@ -13964,6 +13964,24 @@ Faites un clic droit sur une clé dans un autre onglet et utilisez Catégorie po
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::KeysPicker</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="66"/>
+        <source>Default</source>
+        <translation>Par défaut</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="74"/>
+        <source>Only Public Key</source>
+        <translation>Clé publique uniquement</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="78"/>
+        <source>Has Private Key</source>
+        <translation>Possède une clé privée</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::LogViewDialog</name>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="92"/>
