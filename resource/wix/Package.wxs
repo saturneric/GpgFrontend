@@ -18,7 +18,8 @@
   Deliberately NOT translated (Advanced Installer runtime plumbing with no MSI-visible effect):
   aicustact.dll and the AI_* custom actions (DpiContentScale, EnableDebugLog, ResolveKnownFolders,
   InstallModeCheck, PreserveInstallType, PrepareUpgrade, ShowLog), SET_TARGETDIR_TO_APPDIR, and
-  SET_SHORTCUTDIR (the AIP defines SHORTCUTDIR but contains no Start-menu shortcut that uses it).
+  SET_SHORTCUTDIR (the AIP defines SHORTCUTDIR but contains no Start-menu shortcut that uses it;
+  the Start-menu shortcut below is this package's own addition).
   AI_RESTORE_LOCATION / AI_STORE_LOCATION are reproduced below with native MSI idioms.
 -->
 <!--
@@ -59,6 +60,7 @@
 <?define GuidProductInformation = "{B5718CF9-F3A3-43B0-BE3A-DEF48CA19E0A}" ?>
 <?define GuidProfileFileAssociation = "{BC43A243-D92E-4994-BE8A-83E2E8E255C2}" ?>
 <?define GuidAppDir = "{6F8D11AA-3B0C-4695-8C6A-622C60768DA7}" ?>
+<?define GuidShortcuts = "{75B85C68-48A1-4B87-A646-22C4424955ED}" ?>
 <?elseif $(Identity) = "testing" ?>
 <?define ProductName = "GpgFrontend Testing" ?>
 <?define UpgradeCode = "65385B2E-773C-4D2A-9304-D8A4AFB23936" ?>
@@ -66,6 +68,7 @@
 <?define GuidProductInformation = "{C2FC8F8C-7849-414D-A300-AF7DF4A4BD4E}" ?>
 <?define GuidProfileFileAssociation = "{6995300C-5F2C-4E20-97AD-B203A46703FA}" ?>
 <?define GuidAppDir = "{67D03EC3-0382-452E-AF47-C4C04AED4159}" ?>
+<?define GuidShortcuts = "{F901634F-4899-46A3-B52C-C399DA01FF27}" ?>
 <?else?>
 <?error Identity must be "stable" or "testing" ?>
 <?endif?>
@@ -294,16 +297,42 @@
       </Component>
     </ComponentGroup>
 
-    <!-- MsiCompsComponent "APPDIR" {6F8D11AA-...}: one component that (a) creates the install
-         folder even if empty and removes it on uninstall (MsiCreateFolderComponent,
-         ManualDelete="true"), and (b) owns the desktop shortcut (MsiShortsComponent
-         "GpgFrontend_1": non-advertised, WkDir=PersonalFolder, Icon gpgfrontend.exe, ShowCmd 1).
-         Keypath is the directory itself, exactly as in the AIP (expect benign ICE38/ICE57
-         validation warnings — the Advanced Installer build carries the same table content). -->
+    <!-- MsiCompsComponent "APPDIR" {6F8D11AA-...}: creates the install folder even if empty and
+         removes it on uninstall (MsiCreateFolderComponent, ManualDelete="true"). Keypath is the
+         directory itself, exactly as in the AIP.
+
+         It used to own the desktop shortcut as well, as the AIP had it. A directory keypath
+         gives Windows Installer no per-user record of whether the component is present, which
+         is why a non-advertised shortcut in a per-user package must be keyed by an HKCU value
+         (ICE43/ICE57): without one a fresh install could leave the shortcut out while a repair,
+         which reinstalls every component, put it back. The shortcuts now live in their own
+         component below. Taking them out of a component that keeps its GUID is safe here only
+         because RemoveExistingProducts runs afterInstallValidate: the old product, shortcut
+         and all, is gone before this one installs. -->
     <ComponentGroup Id="AppDirComponent">
       <Component Id="APPDIR" Guid="$(GuidAppDir)" Directory="INSTALLFOLDER">
         <CreateFolder />
         <RemoveFolder Id="RemoveINSTALLFOLDER" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- The Start-menu entry (directly under Programs, no folder of its own, so there is
+         nothing to remove on uninstall beyond the shortcut) and the desktop shortcut
+         (MsiShortsComponent "GpgFrontend_1": non-advertised, WkDir=PersonalFolder, Icon
+         gpgfrontend.exe, ShowCmd 1). The keypath is an HKCU value, not HKMU: ICE43 asks for
+         HKCU by name, and this package is per-user only, so the two are the same key. It shares
+         the key ProductInformation owns, under its own value name, as Capabilities does. -->
+    <ComponentGroup Id="Shortcuts">
+      <Component Id="Shortcuts" Guid="$(GuidShortcuts)" Directory="INSTALLFOLDER">
+        <Shortcut Id="GpgFrontendStartMenu"
+                  Directory="ProgramMenuFolder"
+                  Name="$(ProductName)"
+                  Description="A modern &quot;Enigma&quot; built on GnuPG. It brings easy and trustworthy to your privacy life."
+                  Target="[INSTALLFOLDER]bin\GpgFrontend.exe"
+                  WorkingDirectory="PersonalFolder"
+                  Icon="gpgfrontend.exe"
+                  IconIndex="0"
+                  Show="normal" />
         <Shortcut Id="GpgFrontend_1"
                   Directory="DesktopFolder"
                   Name="$(ProductName)"
@@ -313,6 +342,8 @@
                   Icon="gpgfrontend.exe"
                   IconIndex="0"
                   Show="normal" />
+        <RegistryValue Root="HKCU" Key="Software\[Manufacturer]\[ProductName]"
+                       Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
@@ -328,6 +359,7 @@
       <ComponentGroupRef Id="ProductInformation" />
       <ComponentGroupRef Id="ProfileFileAssociation" />
       <ComponentGroupRef Id="AppDirComponent" />
+      <ComponentGroupRef Id="Shortcuts" />
     </Feature>
 
     <!-- MsiThemeComponent "classic" + FragmentComponent (WelcomeDlg, FolderDlg,
