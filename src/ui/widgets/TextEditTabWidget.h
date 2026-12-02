@@ -254,14 +254,8 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   void SlotRestoreTextEditorsCacheNow();
 
   /**
-   * @brief
-   *
-   */
-  void SlotTabClosedForRecovery();
-
-  /**
-   * @brief
-   *
+   * @brief Write the recovery cache now, for the tabs open at this
+   * moment, instead of waiting for the next pause in typing.
    */
   void SlotRefreshRecoveryCache();
 

@@ -1287,16 +1287,6 @@ void TextEditTabWidget::SlotRefreshRecoveryCache() {
 
   SlotCacheTextEditors();
 }
-void TextEditTabWidget::SlotTabClosedForRecovery() {
-  if (recovery_cache_timer_ != nullptr) {
-    recovery_cache_timer_->stop();
-  }
-
-  recovery_dirty_pages_.clear();
-  recovery_dirty_since_.invalidate();
-
-  SlotCacheTextEditors();
-}
 
 auto TextEditTabWidget::PageForDocument(qint64 id) -> QWidget* {
   if (id == 0) return currentWidget();
