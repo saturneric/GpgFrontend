@@ -36,6 +36,7 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/PassphraseService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
 
@@ -87,6 +88,18 @@ void SetChannelPasswordFetcher(int channel, PasswordFetcher fetcher) {
 }
 
 void ClearRpgpPasswordCache() { Rust::gfr_clear_password_cache(); }
+
+auto RpgpPasswordCacheScope(const QString& db_path) -> QByteArray {
+  // The same name the channel was given when it opened the database.
+  const auto resource = ResolveKeyDatabaseResourceId(u"rpgp"_s, db_path);
+  if (resource.IsEmpty()) return {};
+  return QString("%1:%2").arg(resource.backend, resource.location).toUtf8();
+}
+
+void ForgetRpgpPasswordCacheScope(const QByteArray& scope) {
+  if (scope.isEmpty()) return;
+  Rust::gfr_clear_password_cache_scope(scope.constData());
+}
 
 auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char* {
   if ((fpr == nullptr) || (user_data == nullptr)) return nullptr;

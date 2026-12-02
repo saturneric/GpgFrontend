@@ -61,6 +61,21 @@ GF_CORE_EXPORT void SetChannelPasswordFetcher(int channel,
 GF_CORE_EXPORT void ClearRpgpPasswordCache();
 
 /**
+ * @brief The passphrase cache scope of the rPGP key database at @p db_path:
+ * "rpgp:<physical location>", or empty when the location cannot be resolved.
+ *
+ * Resolved while the folder is still there.
+ */
+GF_CORE_EXPORT auto RpgpPasswordCacheScope(const QString& db_path)
+    -> QByteArray;
+
+/**
+ * @brief Drop every passphrase the rPGP engine cached for @p scope (from
+ * RpgpPasswordCacheScope()): its key database was deleted.
+ */
+GF_CORE_EXPORT void ForgetRpgpPasswordCacheScope(const QByteArray& scope);
+
+/**
  * @brief Answers the RPGP engine's request for a new symmetric password on the
  * calling thread from a passphrase given up front, for as long as it lives.
  *

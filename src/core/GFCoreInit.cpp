@@ -1432,6 +1432,13 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
   }
 
   LOG_I() << "deleting key database folder permanently:" << canonical;
+#ifdef HAS_RUST_SUPPORT
+  // Named while the folder is still there to be resolved. Forgotten whether
+  // or not every file goes: what is left is no key database to unlock.
+  const auto cache_scope = RpgpPasswordCacheScope(canonical);
+  const auto forget_passphrases = qScopeGuard(
+      [&cache_scope]() { ForgetRpgpPasswordCacheScope(cache_scope); });
+#endif
   const auto failed = RemoveTreeWithoutFollowingLinks(canonical);
   if (failed.isEmpty()) {
     result.deleted = true;
