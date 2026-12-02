@@ -641,4 +641,88 @@ TEST_F(GFCoreTest, ATaskCallbackRunsWhereItWasAskedFor) {
   EXPECT_EQ(called_on->load(), QCoreApplication::instance()->thread());
 }
 
+namespace {
+
+/// Wait on this (non-GUI) thread for @p flag, up to @p ms.
+auto WaitForFlag(const std::atomic<bool>& flag, int ms) -> bool {
+  QElapsedTimer clock;
+  clock.start();
+  while (!flag && clock.elapsed() < ms) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return flag;
+}
+
+}  // namespace
+
+/**
+ * A request waited for on the GUI thread runs a nested event loop. Closing the
+ * prompts settles it without any prompt answering, and with no timeout that
+ * loop used to wait for an answer signal that never came: the application
+ * hung on its way out.
+ */
+TEST_F(GFCoreTest, ClosingPromptsReleasesAWaiterOnTheGuiThread) {
+  auto* app = QCoreApplication::instance();
+  ASSERT_TRUE(app != nullptr);
+  if (QThread::currentThread() == app->thread()) {
+    GTEST_SKIP() << "needs the test body off the GUI thread";
+  }
+
+  ScopedPromptTimeout timeout(0);
+  struct Reopen {
+    ~Reopen() { PassphraseService::ReopenPrompts(); }
+  } reopen;
+
+  auto asked = std::make_shared<std::atomic<bool>>(false);
+  auto connection = QObject::connect(
+      CoreSignalStation::GetInstance(),
+      &CoreSignalStation::SignalNeedUserInputPassphrase,
+      CoreSignalStation::GetInstance(),
+      [asked](const QSharedPointer<GpgPassphraseContext>&) { *asked = true; },
+      Qt::DirectConnection);
+
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  auto status = std::make_shared<std::atomic<int>>(static_cast<int>(-1));
+  QMetaObject::invokeMethod(
+      app,
+      [done, status]() {
+        auto st = PassphraseRequestStatus::kFailed;
+        PassphraseService::GetInstance(kPassphraseTestChannel)
+            .RequestPassphrase(
+                MakeState(u"gui wait"_s, QString::fromLatin1(kFprB)), &st);
+        *status = static_cast<int>(st);
+        *done = true;
+      },
+      Qt::QueuedConnection);
+
+  ASSERT_TRUE(WaitForFlag(*asked, 5000));
+  PassphraseService::ClosePrompts();
+  const auto released = WaitForFlag(*done, 3000);
+
+  if (!released) {
+    // Let the old code go, so the failure is reported instead of hanging.
+    emit CoreSignalStation::GetInstance() -> SignalUserInputPassphraseReady(
+        QSharedPointer<GpgPassphraseContext>::create(kPassphraseTestChannel,
+                                                     nullptr));
+    WaitForFlag(*done, 5000);
+  }
+  QObject::disconnect(connection);
+
+  EXPECT_TRUE(released) << "the GUI-thread waiter was not woken by the close";
+  EXPECT_EQ(status->load(),
+            static_cast<int>(PassphraseRequestStatus::kCancelled));
+}
+
+// Unlocking has to name the key; a request without one is refused at once
+// instead of opening a prompt that says nothing about what it unlocks.
+TEST_F(GFCoreTest, AnUnlockRequestWithoutAFingerprintIsRefused) {
+  FakePassphrasePrompt prompt(10);
+  auto status = PassphraseRequestStatus::kProvided;
+  auto pwd = PassphraseService::GetInstance(kPassphraseTestChannel)
+                 .RequestPassphrase(MakeState(u"no key named"_s, {}), &status);
+  EXPECT_TRUE(pwd.Empty());
+  EXPECT_EQ(status, PassphraseRequestStatus::kFailed);
+  EXPECT_EQ(prompt.PromptCount(), 0);
+}
+
 }  // namespace GpgFrontend::Test
