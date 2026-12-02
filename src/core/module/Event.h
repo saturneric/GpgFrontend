@@ -50,9 +50,12 @@ using Events = QList<Event>;
  * @brief A named, parameterized event in the module system.
  *
  * Each Event carries a string identifier, an optional key-value parameter map
- * (Params), and an optional callback. The callback is always invoked on the
- * thread that constructed the event. A unique trigger UUID is generated for
- * every instance so that individual dispatches can be tracked.
+ * (Params), and an optional callback. The callback is queued to the thread
+ * that constructed the event when that thread has a host callback context
+ * (Thread::CallbackContextOfThisThread), and to the application's thread
+ * otherwise; it never runs on the thread that answers. A unique trigger UUID
+ * is generated for every instance so that individual dispatches can be
+ * tracked.
  */
 class GF_CORE_EXPORT Event {
  public:
@@ -75,21 +78,14 @@ class GF_CORE_EXPORT Event {
    *
    * @param event_id string identifier for this event type
    * @param params initial key-value parameters (default: empty)
-   * @param callback function invoked on the construction thread when
-   * ExecuteCallback() is called (default: none)
+   * @param callback function queued, when ExecuteCallback() is called, to
+   * the construction thread or the application's (see the class comment)
+   * (default: none)
    */
   explicit Event(const QString& event_id, const Params& params = {},
                  EventCallback callback = nullptr);
 
   ~Event();
-
-  /**
-   * @brief Look up a parameter value by key.
-   *
-   * @param key parameter key
-   * @return the value if found, or empty if the key is absent
-   */
-  auto operator[](const QString& key) const -> std::optional<ParameterValue>;
 
   /**
    * @brief Return true if both events refer to the same underlying object.
@@ -106,8 +102,6 @@ class GF_CORE_EXPORT Event {
    * containers).
    */
   auto operator<(const Event& other) const -> bool;
-
-  auto operator<=(const Event& other) const -> bool;
 
   /**
    * @brief Return the event identifier as a string.
@@ -137,10 +131,10 @@ class GF_CORE_EXPORT Event {
   void AddParameter(const QString& key, const GFBuffer& value);
 
   /**
-   * @brief Invoke the event callback on the construction thread.
+   * @brief Queue the event callback, to the thread the class comment names.
    *
    * Delivers @p listener_id and @p params to the callback via
-   * QMetaObject::invokeMethod to ensure cross-thread safety.
+   * QMetaObject::invokeMethod; it does not run before this returns.
    *
    * @param listener_id identifier of the module that handled the event
    * @param params result parameters to pass back to the caller
@@ -150,8 +144,9 @@ class GF_CORE_EXPORT Event {
   /**
    * @brief Serialize the event to a C-ABI GFModuleEvent struct for SDK use.
    *
-   * The returned pointer is heap-allocated with SMAMalloc and must be freed
-   * by the caller.
+   * The returned struct, its strings and its parameter list are allocated
+   * with SMAMalloc (values with the secure allocator) and are OWNED by the
+   * module it is handed to, which releases them; see GFModuleEvent.
    *
    * @return pointer to the allocated GFModuleEvent struct
    */

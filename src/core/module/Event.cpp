@@ -45,26 +45,6 @@ class Event::Impl {
     if (!params.empty()) data_.insert(params);
   }
 
-  auto operator[](const QString& key) const -> std::optional<ParameterValue> {
-    auto it_data = data_.find(key);
-    if (it_data != data_.end()) {
-      return it_data.value();
-    }
-    return std::nullopt;
-  }
-
-  auto operator==(const Event& other) const -> bool {
-    return event_identifier_ == other.p_->event_identifier_;
-  }
-
-  auto operator!=(const Event& other) const -> bool {
-    return !(*this == other);
-  }
-
-  auto operator<(const Event& other) const -> bool {
-    return this->event_identifier_ < other.p_->event_identifier_;
-  }
-
   explicit operator QString() const { return event_identifier_; }
 
   auto GetIdentifier() -> EventIdentifier { return event_identifier_; }
