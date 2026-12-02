@@ -86,6 +86,15 @@ class GF_CORE_EXPORT GpgData {
    */
   explicit GpgData(const GFBuffer& buffer);
 
+  /// Selects the constructor below.
+  struct Discard {};
+
+  /**
+   * @brief An output that takes every byte written to it and keeps none, for
+   * output an operation has to produce that nobody reads.
+   */
+  explicit GpgData(Discard);
+
   /**
    * @brief Destroy the Gpg Data object
    *
