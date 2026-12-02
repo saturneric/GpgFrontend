@@ -508,6 +508,81 @@ TEST(ModuleLifecycleTest,
   Module::ModuleEntryGate(M::Id()).Open();
 }
 
+// A load admitted before shutdown posts its register task to the runner, and
+// that task used to run after the shutdown task had deactivated and
+// unregistered everything: it registered and activated a module nothing would
+// ever tear down. The process gate is reopened at the end -- it is closed
+// once, at shutdown, in the application, and every later test needs it.
+TEST(ModuleLifecycleTest, NothingRegistersOrActivatesOnceShutdownBegan) {
+  using Late = ProbeModule<14>;
+  using Registered = ProbeModule<15>;
+  Registered::Register();
+  DrainModuleRunner();
+  ASSERT_NE(Manager().SearchModule(Registered::Id()), nullptr);
+
+  auto& gate = Module::GlobalModuleDispatchGate();
+  gate.Close();
+  Late::Register();
+  Manager().ActiveModule(Registered::Id());
+  DrainModuleRunner();
+  gate.Open();
+
+  EXPECT_EQ(Manager().SearchModule(Late::Id()), nullptr)
+      << "a register task that ran after the gate closed registered anyway";
+  EXPECT_EQ(Late::P().activates, 0);
+  EXPECT_EQ(Registered::P().activates, 0);
+  EXPECT_FALSE(Manager().IsModuleActivated(Registered::Id()));
+}
+
+// A deactivation that timed out waiting for a call inside the module skips
+// its hook. Activating it again used to open the gate beside that call.
+TEST(ModuleLifecycleTest, AModuleWithACallStillInsideIsNotReactivated) {
+  using M = ProbeModule<16>;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  // A call into the module that does not return in time.
+  auto& own = Module::ModuleEntryGate(M::Id());
+  ASSERT_TRUE(own.TryEnter());
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();  // waits out the drain timeout
+  EXPECT_FALSE(Manager().IsModuleActivated(M::Id()));
+  EXPECT_EQ(M::P().deactivates, 0) << "the hook is skipped, as documented";
+
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_FALSE(Manager().IsModuleActivated(M::Id()))
+      << "activated beside a call from its previous activation";
+  EXPECT_EQ(M::P().activates, 1);
+
+  own.Leave();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_TRUE(Manager().IsModuleActivated(M::Id()));
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+}
+
+// What a module published used to outlive it, and read as current to the next
+// module claiming the id.
+TEST(ModuleLifecycleTest, ADeactivatedModulesRegisterTableValuesGo) {
+  using M = ProbeModule<17>;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  const auto ns = Module::GRTSegment(M::Id());
+  ASSERT_TRUE(Module::UpsertRTValue(ns, u"state.probe"_s, true));
+  ASSERT_TRUE(Manager().RetrieveRTValue(ns, u"state.probe"_s).has_value());
+
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_FALSE(Manager().RetrieveRTValue(ns, u"state.probe"_s).has_value());
+}
+
 auto SnapshotOf(const QString& id)
     -> std::optional<Module::ModuleLifecycleSnapshot> {
   for (const auto& m : Manager().LifecycleSnapshot()) {
