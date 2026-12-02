@@ -23,12 +23,23 @@ public class GpgFrontendActivity extends QtActivity {
      * is never started with arguments on a phone.
      */
     private static final String EXTRA_QT_ARGUMENTS = "applicationArguments";
+    /**
+     * The other extras Qt's loader reads from the intent, in a debuggable
+     * build: environment variables and parameters of its own. Chosen by
+     * another application, they could keep GpgFrontend from starting.
+     */
+    private static final String EXTRA_QT_ENV_VARS = "extraenvvars";
+    private static final String EXTRA_QT_APP_PARAMS = "extraappparams";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Before Qt's loader reads it.
+        // Before Qt's loader reads them.
         Intent started = getIntent();
-        if (started != null) started.removeExtra(EXTRA_QT_ARGUMENTS);
+        if (started != null) {
+            started.removeExtra(EXTRA_QT_ARGUMENTS);
+            started.removeExtra(EXTRA_QT_ENV_VARS);
+            started.removeExtra(EXTRA_QT_APP_PARAMS);
+        }
         super.onCreate(savedInstanceState);
         PlatformBridge.releasePersistedGrants(this);
         // The loading page, until the application draws it (gf_splash): Qt
