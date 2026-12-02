@@ -32,6 +32,7 @@
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/dialog/key_generate/KeyGenerateWizard.h"
@@ -301,11 +302,10 @@ auto RunKeyGeneration(QWidget* parent, int channel,
             key, subkey, [=](GFError err, const DataObjectPtr& data_obj) {
               hd();
 
-              if (err.Aborted()) {
-                QMessageBox::critical(parent, QObject::tr("Error"),
-                                      QObject::tr("Unknown error occurred"));
-                return;
-              }
+              // The person stopped it (the passphrase prompt): nothing to
+              // report. An abort is told like any failure, with its reason,
+              // rather than as an unknown error.
+              if (err.Canceled()) return;
               // The primary key was made and its subkey was not (GnuPG makes
               // some pairs in two runs). Reported as plain failure, the key
               // sat in the keyring unseen and Generate made another one.
@@ -341,10 +341,9 @@ void ShowKeyGenerated(QWidget* parent, const QString& uid,
   auto text =
       QObject::tr("The key for %1 was generated.").arg(uid.toHtmlEscaped());
   if (!fingerprint.isEmpty()) {
-    text +=
-        u"<br><br>"_s +
-        QObject::tr("Fingerprint: %1")
-            .arg(u"<code>%1</code>"_s.arg(BeautifyFingerprint(fingerprint)));
+    text += u"<br><br>"_s + QObject::tr("Fingerprint: %1")
+                                .arg(u"<code>%1</code>"_s.arg(
+                                    Shell::FormatFingerprint(fingerprint)));
   }
 
   QMessageBox box(QMessageBox::Information, QObject::tr("Key Generated"), text,
@@ -364,10 +363,9 @@ void QuickGenerateKey(int channel, QWidget* parent) {
 
   // The default profile named in Settings, not merely one that will do: a
   // one-click key is only safe to make when it is the key the user asked for.
+  // The phone asks the same (Shell rule).
   const auto named_missing =
-      !settings.default_profile.isEmpty() &&
-      (index < 0 || offered.at(index).profile.name.compare(
-                        settings.default_profile, Qt::CaseInsensitive) != 0);
+      IsDefaultKeyGenProfileMissing(offered, settings.default_profile);
 
   QString problem;
   if (index < 0 || named_missing) {

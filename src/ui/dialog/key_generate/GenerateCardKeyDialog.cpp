@@ -31,13 +31,13 @@
 #include "core/function/gpg/GpgSmartCardManager.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
-#include "ui/function/KeyGenerateHelper.h"
-
-//
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/KeyGenerateHelper.h"
+#include "ui/function/UIStyle.h"
 #include "ui_GenerateCardKeyDialog.h"
 
 namespace GpgFrontend::UI {
@@ -66,19 +66,22 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
       tr("Warning: This Operation will overwrite keys which exist on card!"));
   ui_->generateButton->setText(tr("Generate"));
 
+  // At least three days, two years to start with. Setting the minimum twice
+  // made two years the shortest expiry there was.
   ui_->dateEdit->setMinimumDateTime(QDateTime::currentDateTime().addDays(3));
-  ui_->dateEdit->setMinimumDateTime(QDateTime::currentDateTime().addYears(2));
+  ui_->dateEdit->setDateTime(QDateTime::currentDateTime().addYears(2));
 
   connect(ui_->generateButton, &QPushButton::clicked, this,
           &GenerateCardKeyDialog::slot_generate_card_key);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
   connect(ui_->nonExpireCheckBox, &QCheckBox::checkStateChanged, this,
-          [=](Qt::CheckState state) {
+          [this](Qt::CheckState state) {
             ui_->dateEdit->setDisabled(state == Qt::Checked);
           });
 #else
-  connect(ui_->nonExpireCheckBox, &QCheckBox::stateChanged, this,
-          [=](int state) { ui_->dateEdit->setDisabled(state == Qt::Checked); });
+  connect(
+      ui_->nonExpireCheckBox, &QCheckBox::stateChanged, this,
+      [this](int state) { ui_->dateEdit->setDisabled(state == Qt::Checked); });
 #endif
 
   setWindowTitle(tr("Card Key Generation"));
@@ -91,77 +94,84 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
 }
 
 void GenerateCardKeyDialog::slot_generate_card_key() {
-  QString buffer;
-  QTextStream error_stream(&buffer);
-
   const auto name = ui_->nameEdit->text().trimmed();
   const auto email = ui_->emailEdit->text().trimmed();
   const auto comment = ui_->commentEdit->text().trimmed();
 
-  // A user id needs a name; its length is only advisory and handled below.
+  // The rule key generation uses; the card's generation also needs an
+  // email address, which GnuPG's card dialog asks for.
+  const auto check = CheckKeyGenIdentity(name, email, comment);
+  QStringList errors;
   if (name.isEmpty()) {
-    error_stream << "  " << tr("Name must not be empty.") << Qt::endl;
+    errors << tr("Name must not be empty.");
+  } else if (!check.name.isEmpty() || !check.comment.isEmpty()) {
+    // The name and comment become part of an RFC 2822 mail name-addr.
+    errors << tr(
+        "Name and comment must not contain the characters '(', ')', '<', '>' "
+        "or control characters.");
   }
-  // The name and comment become part of an RFC 2822 mail name-addr; reject the
-  // structural delimiters '(', ')', '<', '>' and control characters.
-  if (!IsValidUserIdComponent(name) || !IsValidUserIdComponent(comment)) {
-    error_stream << "  "
-                 << tr("Name and comment must not contain the characters '(', "
-                       "')', '<', '>' or control characters.")
-                 << Qt::endl;
-  }
-  // The email address is optional, but if one is given it must be usable.
-  if (!email.isEmpty() && !IsEmailAddress(email)) {
-    error_stream << "  " << tr("Please give a valid email address.")
-                 << Qt::endl;
+  if (email.isEmpty() || !check.email.isEmpty()) {
+    errors << tr("Please give a valid email address.");
   }
 
-  auto error_string = error_stream.readAll();
-  if (!error_string.isEmpty()) {
-    ui_->errLabel->setAutoFillBackground(true);
-    QPalette error = ui_->errLabel->palette();
-    error.setColor(QPalette::Window, "#ff8080");
-    ui_->errLabel->setPalette(error);
-    ui_->errLabel->setText(error_string);
+  if (!errors.isEmpty()) {
+    SetLabelTextColor(ui_->errLabel, DangerColor(palette()));
+    ui_->errLabel->setText(errors.join(u'\n'));
 
     this->show();
     this->raise();
     this->activateWindow();
     return;
   }
+  ui_->errLabel->clear();
 
   if (!ConfirmShortUserIdName(this, name)) return;
 
-  auto f = [=](const OperaWaitingHd& hd) {
-    auto [err, detail] = GpgSmartCardManager::GetInstance(channel_).GenerateKey(
-        serial_number_, name, email, comment, ui_->dateEdit->dateTime(),
-        ui_->nonExpireCheckBox->isChecked());
-
-    hd();
-
-    if (err != GPG_ERR_NO_ERROR) {
-      // Report the failure on the still-open dialog so the user can adjust and
-      // retry; success is handled below.
-      RaiseMessageBox(this, err);
-      return;
+  // On a worker thread: the card makes its keys itself, which can take
+  // minutes, and the window must not freeze meanwhile.
+  const auto channel = channel_;
+  const auto serial_number = serial_number_;
+  const auto expire = ui_->dateEdit->dateTime();
+  const auto non_expire = ui_->nonExpireCheckBox->isChecked();
+  auto card_err = std::make_shared<GpgError>(GPG_ERR_NO_ERROR);
+  const QPointer<GenerateCardKeyDialog> self = this;
+  GpgOperaHelper::RunOffGuiThread(this, tr("Generating"), channel, [=]() {
+    auto [err, detail] = GpgSmartCardManager::GetInstance(channel).GenerateKey(
+        serial_number, name, email, comment, expire, non_expire);
+    *card_err = err;
+    return GFError{};
+  });
+  if (self.isNull()) {
+    if (*card_err == GPG_ERR_NO_ERROR) {
+      emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
     }
+    return;
+  }
 
-    // Success: refresh the key database, then close the dialog and confirm to
-    // the user anchored to the parent window, so the success notice doesn't
-    // appear layered over a dialog that is about to disappear.
-    connect(UISignalStation::GetInstance(),
-            &UISignalStation::SignalKeyDatabaseRefreshDone, this, [=]() {
-              auto* notify_parent = this->parentWidget();
-              emit finished(1);
-              this->close();
-              QMessageBox::information(
-                  notify_parent, tr("Success"),
-                  tr("Card key generation completed successfully."));
-            });
+  if (*card_err != GPG_ERR_NO_ERROR) {
+    // Report the failure on the still-open dialog so the user can adjust and
+    // retry; success is handled below.
+    RaiseMessageBox(this, *card_err);
+    return;
+  }
 
-    UISignalStation::GetInstance()->SignalKeyDatabaseRefresh();
-  };
+  // Success: refresh the key database, then close the dialog and confirm to
+  // the user anchored to the parent window, so the success notice doesn't
+  // appear layered over a dialog that is about to disappear. accept() says
+  // finished once, with the right result.
+  connect(
+      UISignalStation::GetInstance(),
+      &UISignalStation::SignalKeyDatabaseRefreshDone, this,
+      [this]() {
+        auto* notify_parent = this->parentWidget();
+        this->accept();
+        QMessageBox::information(
+            notify_parent, tr("Success"),
+            tr("Card key generation completed successfully."));
+      },
+      Qt::SingleShotConnection);
 
-  GpgOperaHelper::WaitForOpera(this, tr("Generating"), f);
+  emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 }
+
 }  // namespace GpgFrontend::UI

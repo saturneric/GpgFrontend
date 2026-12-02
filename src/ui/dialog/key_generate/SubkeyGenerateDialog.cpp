@@ -35,6 +35,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/rules/PassphraseEntryRules.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/function/GpgErrorMessageBox.h"
@@ -84,7 +85,6 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
       purpose_group_(new QButtonGroup(this)),
       editor_(new KeyAlgoEditor(channel, supported_subkey_algos_, this)),
       no_passphrase_check_(new QCheckBox(tr("Without a passphrase"), this)) {
-  assert(key_ != nullptr);
 
   // A reload of the key databases replaces the channel this works on; find
   // the database again, or say it is gone.
@@ -164,6 +164,14 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
   expert_layout->addWidget(editor_);
   no_passphrase_check_->setParent(expert);
   expert_layout->addWidget(no_passphrase_check_);
+  // Said while the choice is made, as in the key generation wizard.
+  auto* no_passphrase_warning =
+      CreateDetailLabel(Shell::NoPassphraseKeyWarning(), expert);
+  SetLabelTextColor(no_passphrase_warning, WarningColor(palette()));
+  no_passphrase_warning->hide();
+  expert_layout->addWidget(no_passphrase_warning);
+  connect(no_passphrase_check_, &QCheckBox::toggled, no_passphrase_warning,
+          &QWidget::setVisible);
 
   views->addWidget(easy);
   views->addWidget(expert);
@@ -191,12 +199,15 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
                  this));
   }
 
-  // Post-quantum (PQC) subkey algorithms require a v6 primary key; for a v4
-  // primary key they are filtered out of the algorithm list above. Tell the
-  // user why instead of leaving them silently absent. The version is 0 when it
-  // could not be determined, so only show this when the key is known to be v4.
-  if (GpgKeyRepository::GetInstance(current_gpg_context_channel_)
-          .GetKeyVersion(key_->Fingerprint()) == 4) {
+  // Post-quantum (PQC) subkey algorithms require a v6 primary key under rPGP;
+  // for a v4 primary key they are filtered out of the algorithm list above.
+  // Tell the user why instead of leaving them silently absent. GnuPG has its
+  // own rules (and offers what it can), so this is said for rPGP only. The
+  // version is 0 when it could not be determined, so only show this when the
+  // key is known to be v4.
+  if (engine == OpenPGPEngine::kRPGP &&
+      GpgKeyRepository::GetInstance(current_gpg_context_channel_)
+              .GetKeyVersion(key_->Fingerprint()) == 4) {
     layout->addLayout(MakeNote(
         tr("Post-quantum subkeys are not offered: this key uses the v4 key "
            "format. Generate a v6 key to use them."),
@@ -271,9 +282,14 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
   if (first != nullptr && first->parentWidget()->isEnabled()) {
     first->setChecked(true);
   } else {
-    // Nothing to suggest: the choice is the user's, so show it.
+    // Nothing to suggest: the choice is the user's, so show it. Only this
+    // time: the remembered Expert Mode preference is the user's, not ours.
     editor_->Refresh();
-    expert_switch_->setChecked(true);
+    {
+      const QSignalBlocker blocker(expert_switch_);
+      expert_switch_->setChecked(true);
+    }
+    show_view(true);
     refresh_generate();
   }
 
@@ -339,6 +355,11 @@ void SubkeyGenerateDialog::slot_key_gen_accept() {
     return;
   }
 
+  // The box sits in the Expert Mode view: hidden, it says nothing, and a
+  // tick left there must not make an unprotected subkey.
+  gen_subkey_info_->SetNonPassPhrase(expert_switch_->isChecked() &&
+                                     no_passphrase_check_->isChecked());
+
   // WaitForOpera() runs a nested event loop and returns only after the
   // completion callback below has run, so the flag reliably reflects the
   // outcome by the time it returns.
@@ -357,9 +378,11 @@ void SubkeyGenerateDialog::slot_key_gen_accept() {
                   // The wait is over either way; the dialog may not be.
                   if (alive.isNull()) return;
 
+                  // Dismissed by the user: nothing to report.
+                  if (err.Canceled()) return;
                   if (err.Aborted()) {
                     QMessageBox::critical(this, tr("Error"),
-                                          tr("Unknown error occurred"));
+                                          DescribeGFError(err).second);
                     return;
                   }
 

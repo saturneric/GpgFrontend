@@ -31,6 +31,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/rules/PassphraseEntryRules.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/KeyGenSettings.h"
@@ -111,7 +112,13 @@ KeyGenerateWizard::KeyGenerateWizard(int channel, QWidget* parent)
   } else {
     primary_editor_->Refresh();
     mark_custom();
-    expert_switch_->setChecked(true);
+    // Shown in Expert Mode this time only: the remembered preference is the
+    // user's to change, not this fallback's.
+    {
+      const QSignalBlocker blocker(expert_switch_);
+      expert_switch_->setChecked(true);
+    }
+    sync_expert_mode();
   }
   sync_passphrase();
   refresh_identity_problems();
@@ -514,9 +521,8 @@ void KeyGenerateWizard::build_protection_page() {
   protection_layout->addWidget(passphrase_twice_);
 
   passphrase_warning_ = MakeProblemLabel(protection);
-  passphrase_warning_->setText(
-      tr("Without a passphrase, anyone who obtains the secret key file can "
-         "sign and decrypt as you."));
+  // The words the phone shows too (same context, so the translations stay).
+  passphrase_warning_->setText(Shell::NoPassphraseKeyWarning());
   protection_layout->addWidget(passphrase_warning_);
   layout->addWidget(CreateCard(tr("Protection"), protection, page));
   layout->addStretch(1);
@@ -704,6 +710,9 @@ void KeyGenerateWizard::save_as_profile() {
       QLineEdit::Normal, {}, &ok);
   if (!ok) return;
 
+  // Read again first, so the name is checked against the profiles as they
+  // are now and a change made in Settings meanwhile is not overwritten.
+  settings_ = LoadKeyGenSettings();
   const auto problem = CheckKeyGenProfileName(name, settings_.profiles);
   if (problem != KeyGenProfileNameProblem::kNone) {
     QMessageBox::warning(this, tr("Profile Not Saved"),
@@ -715,8 +724,6 @@ void KeyGenerateWizard::save_as_profile() {
       KeyGenProfileFromInfo(*key_info_, subkey_info_, CurrentDateTime());
   profile.name = name.trimmed();
 
-  // Read again, so a change made in Settings meanwhile is not overwritten.
-  settings_ = LoadKeyGenSettings();
   settings_.profiles.append(profile);
   StoreKeyGenSettings(settings_);
 
