@@ -689,7 +689,9 @@ BottomSheet {
                 selectByMouse: false
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
-                color: Theme.reportColor(sheet.record.report || {}, Material.foreground)
+                // The stamp's colour: a batch's outcome, not its first file's.
+                color: Theme.reportColor(sheet.outcome || sheet.record.report || {},
+                                         Material.foreground)
                 selectionColor: Material.accentColor
                 font.family: Theme.mono
                 font.pixelSize: Theme.labelSize
