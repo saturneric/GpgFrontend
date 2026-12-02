@@ -37,18 +37,24 @@ extern "C" {
 /**
  * @brief Hand the engine the public key block of @p fpr from the key database.
  *
- * @param fpr
- * @param user_data
- * @return char*
+ * @param fpr the fingerprint the engine asks for (NUL-terminated UTF-8)
+ * @param user_data the GFKeyDatabase the engine was given
+ * @return a NUL-terminated copy of the key block in secure memory (SMAMalloc),
+ * which the engine owns and frees with gfc_secure_free_cstr; nullptr when the
+ * key is not there or memory runs out.
  */
 auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
 
 /**
  * @brief Hand the engine the secret key block of @p fpr from the key database.
  *
- * @param fpr
- * @param user_data
- * @return char*
+ * The all-zero key ID of a hidden recipient answers with every secret key
+ * that can decrypt, merged into one armored block.
+ *
+ * @param fpr the fingerprint or key ID the engine asks for
+ * @param user_data the GFKeyDatabase the engine was given
+ * @return a NUL-terminated copy in secure memory (SMAMalloc), which the engine
+ * owns and frees with gfc_secure_free_cstr; nullptr when there is none.
  */
 auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
 
@@ -57,9 +63,14 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
  * front, then the channel's PasswordFetcher, then the user through
  * PassphraseService.
  *
- * @param key_hint_fpr
- * @param user_data
- * @return char*
+ * @param channel the key database channel asking
+ * @param state what the passphrase is for (key, retry, new passphrase)
+ * @param out_pwd set to the passphrase bytes in secure memory (SMAMalloc), not
+ * NUL-terminated; the engine owns them and frees them with
+ * gfc_secure_free_buffer(ptr, len). Set to nullptr when there is none.
+ * @param out_status Provided, Cancelled (the user declined), Empty (an empty
+ * new passphrase was given on purpose) or Failed (anything else)
+ * @return the passphrase length in bytes, 0 when none was handed out
  */
 auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
                            uint8_t** out_pwd,

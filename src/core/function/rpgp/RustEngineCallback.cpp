@@ -55,6 +55,10 @@ thread_local const GFBuffer* t_symmetric_passphrase = nullptr;
 auto HandOutPassword(const GFBuffer& password, uint8_t** out_pwd,
                      Rust::GfrPasswordFetchStatus* out_status) -> int {
   auto* c_pwd = reinterpret_cast<uint8_t*>(SMAMalloc(password.Size()));
+  if (c_pwd == nullptr) {
+    *out_pwd = nullptr;
+    return 0;  // out_status stays Failed
+  }
   std::memcpy(c_pwd, password.Data(), password.Size());
   *out_pwd = c_pwd;
   if (out_status != nullptr) {
@@ -94,10 +98,11 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char* {
 
   auto key_block = key_db->GetKeyBlocks(fingerprint);
   if (key_block && !key_block->public_key.Empty()) {
-    // Allocate memory using strdup (or standard malloc) for Rust to safely
-    // consume
+    // Secure memory the engine owns from here: it wipes and frees the string
+    // through gfc_secure_free_cstr.
     char* c_str = reinterpret_cast<char*>(
         SMAMalloc(key_block->public_key.Size() + 1));  // +1 for null terminator
+    if (c_str == nullptr) return nullptr;
     std::memcpy(c_str, key_block->public_key.Data(),
                 key_block->public_key.Size());
     c_str[key_block->public_key.Size()] = '\0';
@@ -166,10 +171,11 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char* {
 
   auto key_block = key_db->GetKeyBlocks(fingerprint);
   if (key_block && !key_block->secret_key.Empty()) {
-    // Allocate memory using strdup (or standard malloc) for Rust to safely
-    // consume
+    // Secure memory the engine owns from here: it wipes and frees the string
+    // through gfc_secure_free_cstr.
     char* c_str = reinterpret_cast<char*>(
         SMAMalloc(key_block->secret_key.Size() + 1));  // +1 for null terminator
+    if (c_str == nullptr) return nullptr;
     std::memcpy(c_str, key_block->secret_key.Data(),
                 key_block->secret_key.Size());
     c_str[key_block->secret_key.Size()] = '\0';
