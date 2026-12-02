@@ -202,7 +202,10 @@ if(GPGFRONTEND_BUILD_FLAVOR STREQUAL "android")
     GPGFRONTEND_LINK_GPGME_INTO_CORE GPGFRONTEND_BUILD_SCREENSHOT_MODE)
 elseif(GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox")
   set(GF_ENGINE_GNUPG 0)
-  set(_gf_refused_options GPGFRONTEND_LINK_GPGME_INTO_CORE)
+  # The App Store build is always a store submission: the screenshot mode (a
+  # demo keyring driven from the command line) has no place in it.
+  set(_gf_refused_options GPGFRONTEND_LINK_GPGME_INTO_CORE
+    GPGFRONTEND_BUILD_SCREENSHOT_MODE)
 endif()
 # An Android target is only ever the android flavor's core.
 if(ANDROID AND NOT GPGFRONTEND_BUILD_FLAVOR STREQUAL "android")
@@ -617,6 +620,24 @@ message(STATUS "App Profile Name: ${GPGFRONTEND_APP_PROFILE_NAME}")
 if(GPGFRONTEND_BUILD_SCREENSHOT_MODE AND GPGFRONTEND_BUILD_STABLE_INT)
   message(FATAL_ERROR
     "GPGFRONTEND_BUILD_SCREENSHOT_MODE cannot be combined with GPGFRONTEND_BUILD_MODE=release")
+endif()
+
+# The tests link into the application (gf_test, the -t mode, the test seams
+# behind GPGFRONTEND_BUILD_TESTS) and are installed and deployed with it, so a
+# build that is shipped must not have them.
+if(GPGFRONTEND_BUILD_TESTS AND (GPGFRONTEND_BUILD_STABLE_INT
+   OR GPGFRONTEND_BUILD_APP_FOR_PACKAGE
+   OR GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox"))
+  message(FATAL_ERROR "GPGFRONTEND_BUILD_TESTS cannot be combined with "
+    "GPGFRONTEND_BUILD_MODE=release, GPGFRONTEND_BUILD_APP_FOR_PACKAGE or the "
+    "sandbox flavor: the test library and its seams would ship")
+endif()
+
+# Every target sees whether the tests are built, so a test seam in a library
+# (a setter that swaps a root key source, an asset root, a clock) can be
+# compiled only into a tree that has them: #ifdef GF_BUILD_TESTS.
+if(GPGFRONTEND_BUILD_TESTS)
+  add_compile_definitions(GF_BUILD_TESTS=1)
 endif()
 
 # The screenshot mode's own tests are compiled into gf_test, so it cannot be

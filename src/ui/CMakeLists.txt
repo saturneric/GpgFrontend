@@ -55,6 +55,12 @@ if(NOT GF_ENGINE_GNUPG)
     function/MoveKeyToCard.cpp)
 endif()
 
+# The Lua error-model bindings exist for the unit tests alone: a build
+# without them must not export bindings that fail and throw on purpose.
+if(NOT GPGFRONTEND_BUILD_TESTS)
+  list(REMOVE_ITEM UI_SOURCE lua/LuaTestSeam.cpp)
+endif()
+
 # register module
 register_library(ui LIBRARY_TARGET ${UI_SOURCE})
 

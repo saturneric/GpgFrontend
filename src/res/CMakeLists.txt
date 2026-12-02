@@ -41,7 +41,8 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE Qt::Core)
 # --- primary static resources ---
 # Split into focused manifests for easier management (see resource/qrc/):
 #   resource/qrc/icons.qrc -> /icons           (UI icons + app .ico)
-#   resource/qrc/test.qrc  -> /test/*          (gpg/rpgp test keys and RFC 9580 vectors)
+#   resource/qrc/test.qrc  -> /test/*          (gpg/rpgp test keys and RFC 9580 vectors;
+#                                               tests builds only)
 #   resource/qrc/app.qrc   -> / (TRANSLATORS)  (shipped app metadata)
 #   resource/qrc/fonts.qrc -> /fonts           (bundled JetBrains Mono NL + OFL)
 # CMAKE_AUTORCC is globally ON, so listing each .qrc as a source RCC-compiles it
@@ -52,9 +53,15 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE Qt::Core)
 # TRANSLATORS) stay valid even though the qrc is referenced from src/res.
 target_sources(${LIBRARY_TARGET} PRIVATE
   ${CMAKE_SOURCE_DIR}/resource/qrc/icons.qrc
-  ${CMAKE_SOURCE_DIR}/resource/qrc/test.qrc
   ${CMAKE_SOURCE_DIR}/resource/qrc/app.qrc
   ${CMAKE_SOURCE_DIR}/resource/qrc/fonts.qrc)
+# The test keys and vectors only in a tree with the tests: a shipped build has
+# no use for throwaway secret keys (GpgFrontendResource.cpp checks the same
+# GF_BUILD_TESTS before initialising them).
+if(GPGFRONTEND_BUILD_TESTS)
+  target_sources(${LIBRARY_TARGET} PRIVATE
+    ${CMAKE_SOURCE_DIR}/resource/qrc/test.qrc)
+endif()
 
 # --- translations (moved out of the executable) ---
 set(LOCALE_TS_PATH ${CMAKE_SOURCE_DIR}/resource/lfs/locale/ts)

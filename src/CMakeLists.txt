@@ -272,9 +272,9 @@ endif()
 # link options for GpgFrontend
 target_link_libraries(${APP_NAME} gf_core gf_boot gf_ui gf_res)
 
+# GF_BUILD_TESTS itself is defined for every target by the top-level file.
 if(GPGFRONTEND_BUILD_TESTS)
   target_link_libraries(${APP_NAME} gf_test)
-  target_compile_definitions(${APP_NAME} PRIVATE GF_BUILD_TESTS=1)
 endif()
 
 # The screenshot mode lives in its own directory so that a build without the

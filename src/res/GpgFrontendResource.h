@@ -34,7 +34,8 @@ namespace GpgFrontend {
 
 /**
  * @brief Register every Qt resource embedded in libgf_res: the /icons prefix
- *        (resource/qrc/icons.qrc), the /test prefixes (resource/qrc/test.qrc),
+ *        (resource/qrc/icons.qrc), the /test prefixes (resource/qrc/test.qrc,
+ *        in a build with the tests only),
  *        TRANSLATORS (resource/qrc/app.qrc), the /fonts prefix
  *        (resource/qrc/fonts.qrc), plus the GpgFrontend (/i18n) and Qt
  *        (/i18n_qt) translation catalogs.

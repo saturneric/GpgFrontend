@@ -41,7 +41,9 @@
 // them here also keeps the linker from garbage-collecting the resource data.
 static void GfInitEmbeddedResources() {
   Q_INIT_RESOURCE(icons);           // /icons (icons.qrc)
-  Q_INIT_RESOURCE(test);            // /test/* (test.qrc)
+#ifdef GF_BUILD_TESTS
+  Q_INIT_RESOURCE(test);  // /test/* (test.qrc), only built with the tests
+#endif
   Q_INIT_RESOURCE(app);             // / -> TRANSLATORS (app.qrc)
   Q_INIT_RESOURCE(fonts);           // /fonts (fonts.qrc)
   Q_INIT_RESOURCE(gftranslations);  // /i18n
