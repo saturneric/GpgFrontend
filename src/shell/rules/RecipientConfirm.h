@@ -64,13 +64,17 @@ auto GF_SHELL_EXPORT FormatKeyIdForDisplay(const QString& id) -> QString;
  * member count instead of an email and id. Every user-supplied value is
  * HTML-escaped.
  *
+ * @param channel the channel whose key database the keys come from; a key
+ * group's size is the keys it comes to there, nested groups expanded and
+ * missing or disabled members left out, as the encryption takes them
  * @param keys the checked entries
  * @param muted colour for the secondary text (the palette's placeholder
  * colour), so the list stays readable in dark themes
  * @return QString
  */
 auto GF_SHELL_EXPORT BuildRecipientConfirmHtml(
-    const GpgAbstractKeyPtrList& keys, const QColor& muted) -> QString;
+    int channel, const GpgAbstractKeyPtrList& keys, const QColor& muted)
+    -> QString;
 
 /**
  * @brief What is asked before an encryption to keys goes ahead.

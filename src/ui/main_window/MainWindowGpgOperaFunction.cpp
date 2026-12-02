@@ -441,7 +441,8 @@ auto MainWindow::confirm_recipients_helper(const GpgAbstractKeyPtrList& keys)
   for (const auto& question :
        Shell::EncryptQuestions(keys.size(), {}, setting_on)) {
     const auto list = Shell::BuildRecipientConfirmHtml(
-        keys, palette().color(QPalette::PlaceholderText));
+        m_key_list_->GetCurrentGpgContextChannel(), keys,
+        palette().color(QPalette::PlaceholderText));
     if (!AskEncryptQuestion(this, question, list)) return false;
   }
   return true;
