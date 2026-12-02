@@ -74,7 +74,9 @@ TEST(FileSystemItemRulesTest, ANameIsNotAPath) {
 }
 
 TEST(FileSystemItemRulesTest, WindowsDeviceNamesAreOnlyRefusedWhereTheyBite) {
-  for (const auto* s : {"CON", "con", "com1.txt", "LPT9", "NUL.tar.gz"}) {
+  // "Con " too: Windows drops the trailing space and opens the device.
+  for (const auto* s :
+       {"CON", "con", "com1.txt", "LPT9", "NUL.tar.gz", "Con "}) {
     EXPECT_TRUE(UI::IsOSReservedName(s)) << s;
     EXPECT_EQ(Creating(s, false, true), FileSystemItemNameStatus::kOS_RESERVED);
     EXPECT_EQ(Creating(s, false, false), FileSystemItemNameStatus::kOK);
