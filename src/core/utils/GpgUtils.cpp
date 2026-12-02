@@ -434,7 +434,6 @@ auto GF_CORE_EXPORT ReconcileSandboxKeyDatabaseList(
   default_db.kind = KeyDatabaseKind::kDEFAULT;
   key_dbs.append(default_db);
 
-  int next_channel = 1;
   for (auto& key_db : discovered) {
     if (key_db.name.isEmpty()) continue;
     // Never let a scanned dir shadow the channel-0 DEFAULT database. Compared
@@ -462,7 +461,6 @@ auto GF_CORE_EXPORT ReconcileSandboxKeyDatabaseList(
     // Recovered by name like the rest. The settings dialog writes a renamed
     // database's new name together with its id, so a rename keeps it.
     key_db.id = it->id;
-    next_channel = std::max(next_channel, key_db.channel) + 1;
     key_dbs.append(key_db);
   }
 
@@ -1298,8 +1296,7 @@ namespace {
 
 /// A keyring that travels with the profile rather than living on one machine.
 auto IsProfileCarriedPath(const QString& stored_path) -> bool {
-  return stored_path == QLatin1StringView(kProfilePathToken) ||
-         stored_path.startsWith(QLatin1StringView(kProfilePathToken) + '/');
+  return IsProfileRelativeKeyDatabasePath(stored_path);
 }
 
 /// @p base, or "base (2)", "base (3)"... whichever no entry is called yet.

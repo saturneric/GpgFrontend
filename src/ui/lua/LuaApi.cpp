@@ -166,8 +166,8 @@ auto IdIsValid(const QString& id) -> bool {
 }
 
 /// A handle of @p kind issued by this very runtime, or a failure.
-auto OwnHandle(LuaModuleRuntime* rt, lua_State* L, int i, HandleKind kind,
-               BindingOutcome& out, quint64 tag) -> std::optional<Handle> {
+auto OwnHandle(lua_State* L, int i, HandleKind kind, BindingOutcome& out,
+               quint64 tag) -> std::optional<Handle> {
   const auto* h = HandleAt(L, i);
   if (h == nullptr || h->kind != kind) {
     FailWith(out,
@@ -178,7 +178,6 @@ auto OwnHandle(LuaModuleRuntime* rt, lua_State* L, int i, HandleKind kind,
     FailWith(out, u"a handle from another module"_s);
     return std::nullopt;
   }
-  (void)rt;
   return *h;
 }
 
@@ -434,7 +433,7 @@ void LuaApi::CommandsGet(lua_State* L, BindingOutcome& out) {
 void LuaApi::CommandsState(lua_State* L, BindingOutcome& out) {
   auto* rt = Rt(L);
   if (rt == nullptr) return FailWith(out, "no runtime");
-  const auto h = OwnHandle(rt, L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
+  const auto h = OwnHandle(L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
   if (!h.has_value()) return;
   const auto bits = CommandRegistry::Instance().State(
       rt->commands_.value(h->id), Caller(*rt, rt->source_),
@@ -458,7 +457,7 @@ void LuaApi::CommandFlag(lua_State* L, BindingOutcome& out) {
   // Which flag is the closure's upvalue, read here -- inside Protected() it
   // would be the thunk's (none).
   const auto which = lua_tointegerx(L, lua_upvalueindex(1), nullptr);
-  const auto h = OwnHandle(rt, L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
+  const auto h = OwnHandle(L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
   if (!h.has_value()) return;
   const auto bits = CommandRegistry::Instance().State(
       rt->commands_.value(h->id), Caller(*rt, rt->source_),
@@ -481,7 +480,7 @@ void LuaApi::CommandsInvoke(lua_State* L, BindingOutcome& out) {
                              : u"commands.invoke runs from event handlers "
                                "and continuations"_s);
   }
-  const auto h = OwnHandle(rt, L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
+  const auto h = OwnHandle(L, 1, HandleKind::kCOMMAND, out, rt->state_tag_);
   if (!h.has_value()) return;
   const auto command = rt->commands_.value(h->id);
 
@@ -586,7 +585,7 @@ void LuaApi::CommandsInvoke(lua_State* L, BindingOutcome& out) {
 void LuaApi::CallCancel(lua_State* L, BindingOutcome& out) {
   auto* rt = Rt(L);
   if (rt == nullptr) return FailWith(out, "no runtime");
-  const auto h = OwnHandle(rt, L, 1, HandleKind::kCALL, out, rt->state_tag_);
+  const auto h = OwnHandle(L, 1, HandleKind::kCALL, out, rt->state_tag_);
   if (!h.has_value()) return;
   const auto it = rt->calls_.constFind(h->id);
   if (it == rt->calls_.constEnd()) return ReturnBool(L, out, false);
