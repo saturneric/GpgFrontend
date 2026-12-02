@@ -45,9 +45,11 @@
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "core/utils/GpgUtils.h"
 #include "files/FileOperations.h"
 #include "files/StagingArea.h"
 #include "model/ChangeRelay.h"
+#include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -120,7 +122,7 @@ auto IsInstalledRoot(const ProfileRegistryEntry& entry) -> bool {
 
 auto ProfileName(const ProfileRegistryEntry& entry) -> QString {
   // The desktop's name for it (CurrentProfileDisplayName()).
-  if (IsInstalledRoot(entry)) return QObject::tr("Default");
+  if (IsInstalledRoot(entry)) return Shell::ProfileKindName(entry.kind);
   return entry.name;
 }
 
@@ -312,7 +314,7 @@ void ProfilesController::importFrom(const QUrl& url) {
   if (busy_ || !ProfileSession::Loaded()) {
     emit SignalImported(
         false, tr("Another profile package is still being written or read."),
-        {}, {});
+        {}, {}, {});
     return;
   }
   pending_ = std::make_unique<Pending>();
@@ -352,7 +354,7 @@ void ProfilesController::importWith(const QString& passphrase) {
   if (busy_ || pending_ == nullptr) {
     emit SignalImported(
         false, tr("Another profile package is still being written or read."),
-        {}, {});
+        {}, {}, {});
     return;
   }
   set_busy(true);
@@ -370,6 +372,8 @@ void ProfilesController::read_package(const QString& passphrase) {
     QString error;
     QString id;
     QString name;
+    /// What the person needs to know of the profile imported, if anything.
+    QString note;
   };
 
   const auto root = ProfilesRoot();
@@ -416,6 +420,21 @@ void ProfilesController::read_package(const QString& passphrase) {
         if (adopted.error.isEmpty()) {
           outcome->id = adopted.id;
           outcome->name = name;
+          // Keys kept outside the profile never travel: a database naming
+          // them arrives pointing at nothing. Said once, about the first,
+          // as the desktop says it.
+          for (const auto& database : manifest.key_databases) {
+            if (!database.external) continue;
+            outcome->note =
+                QObject::tr("\"%1\" is unavailable")
+                    .arg(KeyDatabaseDisplayName({}, database.name)) +
+                "\n" +
+                QObject::tr(
+                    "It pointed at keys kept outside the profile, "
+                    "which do not travel. Point it somewhere on this "
+                    "computer to use it.");
+            break;
+          }
         }
       },
       [this, outcome]() {
@@ -434,16 +453,17 @@ void ProfilesController::read_package(const QString& passphrase) {
           return;
         }
         finish_import(outcome->error.isEmpty(), outcome->error, outcome->id,
-                      outcome->name);
+                      outcome->name, outcome->note);
       });
 }
 
 void ProfilesController::finish_import(bool succeeded, const QString& error,
-                                       const QString& id, const QString& name) {
+                                       const QString& id, const QString& name,
+                                       const QString& note) {
   pending_.reset();
   set_busy(false);
   if (succeeded) emit SignalChanged();
-  emit SignalImported(succeeded, error, id, name);
+  emit SignalImported(succeeded, error, id, name, note);
 }
 
 bool ProfilesController::switchTo(const QString& id) {

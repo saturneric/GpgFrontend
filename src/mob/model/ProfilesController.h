@@ -137,9 +137,10 @@ class ProfilesController : public QObject {
   /// The package at the URL given is sealed: importWith() goes on. @p error
   /// says why the last passphrase did not open it, empty the first time.
   void SignalPassphraseNeeded(const QString& error);
-  /// @p id is the new profile's, @p name its name.
+  /// @p id is the new profile's, @p name its name; @p note what the person
+  /// needs to know of it (a key database that did not travel), else empty.
   void SignalImported(bool succeeded, const QString& error, const QString& id,
-                      const QString& name);
+                      const QString& name, const QString& note);
 
  private:
   struct Pending;
@@ -147,7 +148,8 @@ class ProfilesController : public QObject {
   void set_busy(bool busy);
   void read_package(const QString& passphrase);
   void finish_import(bool succeeded, const QString& error,
-                     const QString& id = {}, const QString& name = {});
+                     const QString& id = {}, const QString& name = {},
+                     const QString& note = {});
 
   bool busy_ = false;
   std::unique_ptr<Pending> pending_;  ///< the import being read

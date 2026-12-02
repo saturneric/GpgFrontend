@@ -72,6 +72,7 @@ class ProfilesTest : public ::testing::Test {
   ProfilesController* profiles_ = nullptr;
   QStringList events_;  ///< "exported:1", "passphrase:<error>", ...
   QString imported_id_;
+  QString imported_note_;
   QStringList made_;  ///< profiles to delete afterwards
   int restarts_ = 0;
 
@@ -93,10 +94,11 @@ class ProfilesTest : public ::testing::Test {
           [this](const QString& error) { events_ << "passphrase:" + error; });
       QObject::connect(profiles_, &ProfilesController::SignalImported,
                        [this](bool ok, const QString& error, const QString& id,
-                              const QString&) {
+                              const QString&, const QString& note) {
                          events_
                              << QString("imported:%1:%2").arg(ok).arg(error);
                          if (ok) imported_id_ = id;
+                         imported_note_ = note;
                        });
       QObject::connect(
           profiles_, &ProfilesController::SignalFailed,
@@ -213,6 +215,8 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
       << events.front().toStdString();
   ASSERT_FALSE(imported_id_.isEmpty());
   made_ << imported_id_;
+  // Its key databases all travelled: nothing more to say of it.
+  EXPECT_TRUE(imported_note_.isEmpty()) << imported_note_.toStdString();
 
   // A copy beside the original, named so the two can be told apart.
   QVariantList list;

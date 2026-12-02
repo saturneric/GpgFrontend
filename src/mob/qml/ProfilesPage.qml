@@ -48,13 +48,14 @@ Page {
         profileStore.SignalPassphraseNeeded.connect(function(error) {
             profileSheet.begin("import", error)
         })
-        profileStore.SignalImported.connect(function(ok, error, id, name) {
+        profileStore.SignalImported.connect(function(ok, error, id, name, note) {
             if (!ok) {
                 done.show(error)
                 return
             }
             confirmOpen.profileId = id
             confirmOpen.profileName = name
+            confirmOpen.note = note || ""
             confirmOpen.title = qsTr("“%1” is imported").arg(name)
             confirmOpen.open()
         })
@@ -208,8 +209,12 @@ Page {
 
         property string profileId
         property string profileName
+        // What the import has to say of the profile (a key database that
+        // did not travel); said first.
+        property string note
 
-        message: qsTr("GpgFrontend starts again and opens “%1”. It opens "
+        message: (note.length > 0 ? note + "\n\n" : "")
+                 + qsTr("GpgFrontend starts again and opens “%1”. It opens "
                       + "this profile until you choose another.")
                  .arg(profileName) + "\n\n"
                  + qsTr("What is not saved goes: the text on the Text page, files "
