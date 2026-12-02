@@ -124,8 +124,11 @@ auto GFLogRingBuffer::Size() const -> int {
 auto GFLogRingBuffer::Capacity() const -> int { return capacity_; }
 
 auto GFLogManager::Instance() -> GFLogManager& {
-  static GFLogManager instance;
-  return instance;
+  // Never destroyed: the message handler pushes here from any thread, and a
+  // runner thread still going when the process exits (teardown gave up
+  // waiting for it) would otherwise log into a destroyed manager.
+  static auto* instance = new GFLogManager();
+  return *instance;
 }
 
 GFLogManager::~GFLogManager() = default;
