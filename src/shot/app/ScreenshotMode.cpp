@@ -51,7 +51,6 @@
 #include <QWindow>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <tuple>
 
 #include "boot/Initialize.h"
@@ -107,11 +106,11 @@ auto Injected(const QString& fault) -> bool {
       .contains(fault);
 }
 
+/// "--screenshot NAME" and "--screenshot=NAME" alike: the parser takes both,
+/// and a run that missed the second form here went ahead without the fixed
+/// scale, fonts and clock set up below.
 auto HasArg(int argc, char** argv, const char* flag) -> bool {
-  for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], flag) == 0) return true;
-  }
-  return false;
+  return ArgvHasFlag(argc, argv, flag);
 }
 
 auto Err() -> QTextStream& {

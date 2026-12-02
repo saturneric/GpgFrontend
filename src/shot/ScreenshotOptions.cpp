@@ -31,6 +31,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QTimeZone>
+#include <cstring>
 
 namespace GpgFrontend::Screenshot {
 
@@ -84,6 +85,17 @@ auto GpgFakedSystemTime(const QDateTime& clock) -> QString {
 auto GeometryJsonPath(const QString& png_path) -> QString {
   const QFileInfo info(png_path);
   return info.dir().filePath(info.completeBaseName() + u".json"_s);
+}
+
+auto ArgvHasFlag(int argc, const char* const* argv, const char* flag) -> bool {
+  const auto length = std::strlen(flag);
+  for (int i = 1; i < argc; ++i) {
+    if (std::strncmp(argv[i], flag, length) == 0 &&
+        (argv[i][length] == '\0' || argv[i][length] == '=')) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace GpgFrontend::Screenshot

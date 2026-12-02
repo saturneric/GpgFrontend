@@ -122,4 +122,11 @@ auto GpgFakedSystemTime(const QDateTime& clock) -> QString;
  */
 auto GeometryJsonPath(const QString& png_path) -> QString;
 
+/**
+ * @brief Whether the raw command line names @p flag, alone ("--flag") or
+ *        with a value ("--flag=value"), as QCommandLineParser accepts both.
+ *        Read before the application exists, to set up the environment.
+ */
+auto ArgvHasFlag(int argc, const char* const* argv, const char* flag) -> bool;
+
 }  // namespace GpgFrontend::Screenshot

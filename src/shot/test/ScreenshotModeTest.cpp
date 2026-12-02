@@ -43,6 +43,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <QWidget>
+#include <array>
 
 #include "GpgFrontendTest.h"
 #include "shot/ScreenshotCapture.h"
@@ -115,6 +116,20 @@ TEST(ScreenshotModeTest, FontFamiliesDropBlanks) {
 TEST(ScreenshotModeTest, GeometryJsonSitsBesideThePng) {
   EXPECT_EQ(GeometryJsonPath("/tmp/out/main-window.png"),
             "/tmp/out/main-window.json");
+}
+
+// The environment is set up before the application parses its command line,
+// so the early check must see every form the parser accepts.
+TEST(ScreenshotModeTest, ArgvHasFlagTakesTheValueForm) {
+  const std::array<const char*, 4> argv = {"gpgfrontend", "--screenshot=main",
+                                           "--screenshot-out", "x.png"};
+  const auto argc = static_cast<int>(argv.size());
+  EXPECT_TRUE(ArgvHasFlag(argc, argv.data(), "--screenshot"));
+  EXPECT_TRUE(ArgvHasFlag(argc, argv.data(), "--screenshot-out"));
+  EXPECT_FALSE(ArgvHasFlag(argc, argv.data(), "--screenshot-env"));
+  EXPECT_FALSE(ArgvHasFlag(argc, argv.data(), "--screen"));
+  // argv[0] is the program, never a flag.
+  EXPECT_FALSE(ArgvHasFlag(argc, argv.data(), "gpgfrontend"));
 }
 
 TEST(ScreenshotModeTest, RegistryHasThePhaseOneScenarios) {
