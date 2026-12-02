@@ -32,6 +32,7 @@
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/model/GFEngineSupportIf.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "core/utils/AsyncUtils.h"
 
 namespace GpgFrontend::Test {
 
@@ -78,6 +79,47 @@ TEST(GpgCorePlaceholderContextTest,
       "cv25519", UsableDefaultChannelHandle());
   EXPECT_TRUE(found);
   EXPECT_EQ(algo.Id(), "cv25519");
+}
+
+// Describing a refusal, or cancelling, on a channel nobody serves must not
+// build a placeholder context there: it would be reclaimed again later and,
+// built during a database switch, report the wrong engine.
+TEST(GpgCorePlaceholderContextTest, EngineErrorAndCancelNeverBuildAContext) {
+  constexpr int kUnusedChannel = 61237;
+  ASSERT_FALSE(OpenPGPContext::GetAllChannelId().contains(kUnusedChannel));
+
+  const auto err = EngineErrorOf(kUnusedChannel, GFErrorCode::kNOT_SUPPORTED);
+  EXPECT_EQ(err.code, GFErrorCode::kNOT_SUPPORTED);
+  EXPECT_EQ(err.origin, GFErrorOrigin::kRPGP);
+
+  RequestCancelGpgOperation(kUnusedChannel);
+  ResetGpgOperationCancelState(kUnusedChannel);
+
+  EXPECT_FALSE(OpenPGPContext::GetAllChannelId().contains(kUnusedChannel));
+}
+
+// A wait nested in a running batch opens a scope of its own on the same
+// channel. It must neither clear the cancel the user asked for nor end the
+// batch's cancel when it closes: only the outermost scope does.
+TEST(GpgCorePlaceholderContextTest, NestedCancelScopeKeepsTheBatchCancel) {
+  constexpr int kUnusedChannel = 61238;
+  {
+    const GpgOperationCancelScope batch(kUnusedChannel);
+    RequestCancelGpgOperation(kUnusedChannel);
+    {
+      const GpgOperationCancelScope nested(kUnusedChannel);
+      EXPECT_TRUE(IsGpgOperationCancelRequested(kUnusedChannel));
+    }
+    EXPECT_TRUE(IsGpgOperationCancelRequested(kUnusedChannel));
+  }
+  EXPECT_FALSE(IsGpgOperationCancelRequested(kUnusedChannel));
+
+  // A new batch starts clean even if a cancel came in between batches.
+  RequestCancelGpgOperation(kUnusedChannel);
+  {
+    const GpgOperationCancelScope batch(kUnusedChannel);
+    EXPECT_FALSE(IsGpgOperationCancelRequested(kUnusedChannel));
+  }
 }
 
 }  // namespace GpgFrontend::Test

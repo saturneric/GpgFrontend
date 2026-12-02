@@ -144,4 +144,15 @@ TEST_F(GFCoreTest, OpenPGPCardHandlesEmptyStatus) {
   EXPECT_EQ(card.ext_cap.status_indicator, -1);
 }
 
+// A card whose status lacks the version, manufacturer or KDF lines still has
+// defined numbers (the smart card dialog shows them as they are).
+TEST_F(GFCoreTest, OpenPGPCardLeavesMissingNumbersAtZero) {
+  const GpgOpenPGPCard card(QStringList{});
+
+  EXPECT_EQ(card.card_version, 0);
+  EXPECT_EQ(card.app_version, 0);
+  EXPECT_EQ(card.manufacturer_id, 0);
+  EXPECT_EQ(card.kdf_do_enabled, 0);
+}
+
 }  // namespace GpgFrontend::Test
