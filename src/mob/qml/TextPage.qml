@@ -96,8 +96,11 @@ Page {
     // many lines the numbers are left out: laying them out costs more than
     // they help.
     readonly property int maxNumberedLines: 2000
+    // Not counted at all while the numbers are off: it would run at every
+    // keystroke for nothing.
     readonly property var lineStarts: {
         const starts = [0]
+        if (!lineNumbers) return starts
         const text = editor.text
         for (let i = text.indexOf("\n"); i >= 0 && starts.length <= maxNumberedLines;
              i = text.indexOf("\n", i + 1)) {

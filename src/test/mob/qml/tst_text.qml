@@ -492,7 +492,12 @@ Item {
 
         function test_every_line_is_numbered() {
             text.editor.text = "one\ntwo\n\nfour"
+            // Not counted while the numbers are off.
+            text.lineNumbers = false
+            compare(text.lineStarts, [0])
+            text.lineNumbers = true
             compare(text.lineStarts, [0, 4, 8, 9])
+            text.lineNumbers = false
         }
 
         function test_a_share_that_went_nowhere_points_to_copy() {
