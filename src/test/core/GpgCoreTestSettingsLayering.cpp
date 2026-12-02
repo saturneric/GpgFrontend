@@ -42,6 +42,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/RustUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend::Test {
 
@@ -849,6 +850,36 @@ TEST(PortableDataPathTest, AnAppImageRestartsFromTheImageNotItsMount) {
   }
 }
 
+// An extracted AppImage has $APPDIR and no $APPIMAGE: its modules are found
+// under it when they are there, and a stray $APPDIR redirects nothing.
+TEST(PortableDataPathTest, AnExtractedAppImageFindsItsModulesUnderAppDir) {
+  QTemporaryDir appdir;
+  ASSERT_TRUE(appdir.isValid());
+
+  const auto previous_image = qgetenv("APPIMAGE");
+  const auto previous_appdir = qgetenv("APPDIR");
+  const auto previous_container = qgetenv("container");
+  qunsetenv("APPIMAGE");
+  qunsetenv("container");
+
+  qputenv("APPDIR", appdir.path().toLocal8Bit());
+  EXPECT_TRUE(Platform::PackagedModuleRoot(u"/opt/gf/bin"_s).isEmpty());
+
+  const auto modules = appdir.path() + "/usr/lib/gpgfrontend/modules";
+  ASSERT_TRUE(QDir().mkpath(modules));
+  EXPECT_EQ(Platform::PackagedModuleRoot(u"/opt/gf/bin"_s), modules);
+
+  qunsetenv("APPDIR");
+  EXPECT_TRUE(Platform::PackagedModuleRoot(u"/opt/gf/bin"_s).isEmpty());
+
+  for (const auto& [name, value] :
+       {std::pair{"APPIMAGE", previous_image},
+        std::pair{"APPDIR", previous_appdir},
+        std::pair{"container", previous_container}}) {
+    if (!value.isEmpty()) qputenv(name, value);
+  }
+}
+
 #endif
 
 // -------------------------------------------------------------- id handling
@@ -1088,6 +1119,18 @@ TEST(SettingCatalogTest, WhatNamesThisComputerStaysHome) {
   // a key the catalog does not know -- a module's own -- belongs to the
   // profile
   EXPECT_TRUE(SettingTravelsInPackage("modules/example/thing"));
+}
+
+// A profile package is handed to other people; a proxy password in it would
+// go along.
+TEST(SettingCatalogTest, ProxyCredentialsStayOnThisComputer) {
+  EXPECT_FALSE(SettingTravelsInPackage("proxy/username"));
+  EXPECT_FALSE(SettingTravelsInPackage("proxy/password"));
+  for (const auto* meta : SettingItems::kAll) {
+    if (meta->secret) {
+      EXPECT_EQ(meta->locality, SettingLocality::kMACHINE) << meta->key;
+    }
+  }
 }
 
 TEST(ProfileKindTest, SpellingRoundTrips) {

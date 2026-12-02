@@ -561,6 +561,8 @@ inline constexpr StringSetting kProxyUsername{
     {.key = "proxy/username",
      .group = kNETWORK,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy user name"),
+     // A credential does not travel in an exported profile package.
+     .locality = kMachine,
      .secret = true},
     ""};
 
@@ -568,6 +570,8 @@ inline constexpr StringSetting kProxyPassword{
     {.key = "proxy/password",
      .group = kNETWORK,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy password"),
+     // A credential does not travel in an exported profile package.
+     .locality = kMachine,
      .secret = true},
     ""};
 
