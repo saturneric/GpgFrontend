@@ -189,28 +189,62 @@ namespace {
 /// context, never from the caller, so one module cannot name another's keys;
 /// the store is part of the key, so the durable and secure stores cannot
 /// read each other's entries.
+///
+/// The encoding is injective: the id is percent-encoded, so it holds no '/',
+/// the store is a number, and the key is whatever follows the third '/'. No
+/// choice of key can make one module's name spell another's.
 auto ModuleCacheKey(const QString& module_id, int store, const QString& key)
+    -> QString {
+  return u"__module_v2/%1/%2/%3"_s
+      .arg(QString::fromLatin1(QUrl::toPercentEncoding(module_id)))
+      .arg(store)
+      .arg(key);
+}
+
+/// The key 2.2 used, `__module_<id>_<store>_<key>`. It is ambiguous: ids and
+/// keys may both contain '_' and digits, so module `a.b` with key `3_c` in
+/// store 2 and module `a.b_2` with key `c` in store 3 wrote the same name.
+auto V1ModuleCacheKey(const QString& module_id, int store, const QString& key)
     -> QString {
   return u"__module_%1_%2_%3"_s.arg(module_id).arg(store).arg(key);
 }
 
-/// The key every module shared before keys were scoped by module and store.
-auto LegacyModuleCacheKey(const QString& key) -> QString {
-  return u"__module_"_s + key;
+/**
+ * @brief Whether the 2.2 key of (@p module_id, any store, @p key) can only be
+ *        read back as that one triple.
+ *
+ * Another split of the same name needs a run of digits between two '_' that
+ * is not the store: in the id (`_<digits>_` or a trailing `_<digits>`), or in
+ * the key (a leading `<digits>_` or an inner `_<digits>_`). Without one the
+ * name has exactly one owner, and only then may it move to the new key; an
+ * ambiguous name is left where it is rather than handed to the wrong module.
+ */
+auto V1KeyIsUnambiguous(const QString& module_id, const QString& key) -> bool {
+  static const QRegularExpression kIdDigits(uR"(_[0-9]+(_|$))"_s);
+  static const QRegularExpression kKeyDigits(uR"((^|_)[0-9]+_)"_s);
+  return !kIdDigits.match(module_id).hasMatch() &&
+         !kKeyDigits.match(key).hasMatch();
 }
 
 /**
- * @brief Where the Host itself kept a module's secret, before the feature
- *        became a module; empty for anything else.
+ * @brief Where an earlier version kept a module's value under a name that
+ *        recorded no owner; empty for anything else.
  *
- * Read once, on the module's first miss, and moved to the module's scoped key
- * -- the same one-shot move as the unscoped legacy key below. Remove an entry
- * once no supported version can still hold the old key.
+ * A fixed list, never a rule: the old unscoped `__module_<key>` name could be
+ * claimed by any module that asked for the right key -- including a key that
+ * spelled another module's scoped name -- so only the entries named here,
+ * each for the one module and store it belonged to, are ever read. Read once,
+ * on the module's first miss, and moved to the module's scoped key. Remove an
+ * entry once no supported version can still hold the old key.
+ *
+ * The unscoped names of 2.1 are not listed: they held only the update check's
+ * state, under keys the module no longer reads.
  */
 auto LegacyHostSecretKey(const QString& module_id, int store,
                          const QString& key) -> QString {
   static const QMap<QString, QString> kKeys = {
-      // The instant-messaging book phrase, and its value format, unchanged.
+      // The instant-messaging book phrase the Host itself kept, before the
+      // feature became a module; its value format is unchanged.
       {u"com.bktus.gpgfrontend.module.im/%1/book_phrase"_s.arg(
            GF_STORE_SECURE_DURABLE),
        u"im/password_book_phrase"_s},
@@ -256,6 +290,19 @@ auto GFModuleCacheGet(const QString& module_id, int store, const QString& key,
   *out = cache.LoadSecDurableCache(scoped);
   if (!out->Empty()) return true;
 
+  // The same value under the ambiguous 2.2 name, when that name has only
+  // this owner.
+  if (V1KeyIsUnambiguous(module_id, key)) {
+    const auto v1 = V1ModuleCacheKey(module_id, store, key);
+    auto value = cache.LoadSecDurableCache(v1);
+    if (!value.Empty()) {
+      cache.SaveSecDurableCache(scoped, value, true);
+      cache.ResetDurableCache(v1);
+      *out = value;
+      return true;
+    }
+  }
+
   // A secret the Host kept for this feature before it became a module.
   if (const auto host_key = LegacyHostSecretKey(module_id, store, key);
       !host_key.isEmpty()) {
@@ -269,21 +316,7 @@ auto GFModuleCacheGet(const QString& module_id, int store, const QString& key,
     }
   }
 
-  // Migrate a value written before keys were scoped: move it to the scoped
-  // key the first time it is asked for. Both durable stores used the same
-  // legacy key, so whichever store asks first takes it -- and so does
-  // whichever MODULE asks first. That is not a leak this migration opens: the
-  // legacy key recorded no owner, every module already shared it, and nothing
-  // is left that could say whose it was. The move is one-shot, so after the
-  // first read the value is scoped like everything else.
-  const auto legacy = LegacyModuleCacheKey(key);
-  auto value = cache.LoadSecDurableCache(legacy);
-  if (value.Empty()) return false;
-
-  cache.SaveSecDurableCache(scoped, value, true);
-  cache.ResetDurableCache(legacy);
-  *out = value;
-  return true;
+  return false;
 }
 
 auto GFModuleCacheSet(const QString& module_id, int store, const QString& key,
@@ -327,10 +360,16 @@ auto GFModuleCacheRemove(const QString& module_id, int store,
   if (!IsDurable(store)) return false;
 
   cache.ResetDurableCache(scoped);
-  // A value that was never migrated must not come back on the next read.
-  const auto legacy = LegacyModuleCacheKey(key);
-  if (!cache.LoadSecDurableCache(legacy).Empty()) {
-    cache.ResetDurableCache(legacy);
+  // A value that was never migrated must not come back on the next read. Only
+  // the names a read would have migrated: an ambiguous 2.2 name may be
+  // another module's.
+  if (V1KeyIsUnambiguous(module_id, key)) {
+    const auto v1 = V1ModuleCacheKey(module_id, store, key);
+    if (!cache.LoadSecDurableCache(v1).Empty()) cache.ResetDurableCache(v1);
+  }
+  if (const auto host_key = LegacyHostSecretKey(module_id, store, key);
+      !host_key.isEmpty() && !cache.LoadSecDurableCache(host_key).Empty()) {
+    cache.ResetDurableCache(host_key);
   }
   return true;
 }

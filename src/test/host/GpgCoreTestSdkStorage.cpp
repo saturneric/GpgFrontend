@@ -171,21 +171,113 @@ TEST(SdkStorageTest, AKeyBelongsToOneStore) {
   GFStorageCacheRemove(CtxA(), GF_STORE_SECURE_DURABLE, "secret");
 }
 
-// A value written under the old shared key moves to the module's own key
-// the first time it is read, and is gone from the old one.
-TEST(SdkStorageTest, ALegacyValueIsMigratedOnFirstRead) {
+// The unscoped name of 2.1 recorded no owner, and a key could spell another
+// module's 2.2 name through it: whatever module asked first took the value
+// and deleted it. Nothing outside the fixed list is ever read from it.
+TEST(SdkStorageTest, AnUnscopedLegacyValueIsNeverClaimed) {
   auto& cache = CacheManager::GetInstance();
   const QString legacy = "__module_legacy-credential";
   cache.SaveSecDurableCache(legacy, GFBuffer(QByteArray("old value")), true);
 
-  EXPECT_EQ(Get(CtxA(), GF_STORE_SECURE_DURABLE, "legacy-credential"),
+  EXPECT_FALSE(
+      Get(CtxA(), GF_STORE_SECURE_DURABLE, "legacy-credential").has_value());
+  EXPECT_FALSE(Get(CtxA(), GF_STORE_DURABLE, "legacy-credential").has_value());
+  EXPECT_EQ(cache.LoadSecDurableCache(legacy).ConvertToQByteArray(),
             QByteArray("old value"));
-  EXPECT_TRUE(cache.LoadSecDurableCache(legacy).Empty());
+  cache.ResetDurableCache(legacy);
+}
+
+// A value written under the 2.2 name moves to the module's own key the first
+// time it is read, and is gone from the old one.
+TEST(SdkStorageTest, A22ValueIsMigratedOnFirstRead) {
+  auto& cache = CacheManager::GetInstance();
+  const auto v1 = u"__module_com.example.sdk.storage.a_%1_credential"_s.arg(
+      GF_STORE_SECURE_DURABLE);
+  cache.SaveSecDurableCache(v1, GFBuffer(QByteArray("old value")), true);
+
+  EXPECT_FALSE(Get(CtxB(), GF_STORE_SECURE_DURABLE, "credential").has_value());
+  EXPECT_EQ(Get(CtxA(), GF_STORE_SECURE_DURABLE, "credential"),
+            QByteArray("old value"));
+  EXPECT_TRUE(cache.LoadSecDurableCache(v1).Empty());
 
   // Still there on the next read, now from the scoped key.
-  EXPECT_EQ(Get(CtxA(), GF_STORE_SECURE_DURABLE, "legacy-credential"),
+  EXPECT_EQ(Get(CtxA(), GF_STORE_SECURE_DURABLE, "credential"),
             QByteArray("old value"));
-  GFStorageCacheRemove(CtxA(), GF_STORE_SECURE_DURABLE, "legacy-credential");
+  GFStorageCacheRemove(CtxA(), GF_STORE_SECURE_DURABLE, "credential");
+}
+
+// Module A used to read module B's secret by asking for the key that, behind
+// the unscoped legacy prefix, spelled B's scoped name; the read moved the
+// value to A and deleted B's copy.
+TEST(SdkStorageTest, AKeyCannotSpellAnotherModulesName) {
+  auto& cache = CacheManager::GetInstance();
+  const auto b_name = u"__module_com.example.sdk.storage.b_%1_secret"_s.arg(
+      GF_STORE_SECURE_DURABLE);
+  cache.SaveSecDurableCache(b_name, GFBuffer(QByteArray("b's secret")), true);
+
+  const auto spelled =
+      u"com.example.sdk.storage.b_%1_secret"_s.arg(GF_STORE_SECURE_DURABLE)
+          .toUtf8();
+  for (const auto store : kStores) {
+    EXPECT_FALSE(Get(CtxA(), store, spelled.constData()).has_value())
+        << "store " << store;
+    EXPECT_EQ(GFStorageCacheRemove(CtxA(), store, spelled.constData()), 0);
+  }
+  EXPECT_FALSE(cache.LoadSecDurableCache(b_name).Empty());
+
+  EXPECT_EQ(Get(CtxB(), GF_STORE_SECURE_DURABLE, "secret"),
+            QByteArray("b's secret"));
+  GFStorageCacheRemove(CtxB(), GF_STORE_SECURE_DURABLE, "secret");
+}
+
+namespace {
+
+/// Two ids the 2.2 name could not tell apart: `c` with key `<store>_k` and
+/// `c_<store>` with key `k` both wrote `__module_..._c_<store>_<store>_k`.
+auto CtxC() -> GFSDKContext* {
+  static SdkTestContext context("com.example.sdk.storage.c");
+  return context.get();
+}
+
+auto CtxC2() -> GFSDKContext* {
+  static SdkTestContext context("com.example.sdk.storage.c_2");
+  return context.get();
+}
+
+}  // namespace
+
+TEST(SdkStorageTest, TwoModulesWhoseNamesUsedToCollideKeepTheirOwnValues) {
+  const auto c_key =
+      u"%1_k"_s.arg(GF_STORE_DURABLE).toUtf8();  // c, secure store
+  ASSERT_EQ(Set(CtxC(), GF_STORE_SECURE_DURABLE, c_key.constData(), "from c"),
+            0);
+  ASSERT_EQ(Set(CtxC2(), GF_STORE_DURABLE, "k", "from c_2"), 0);
+
+  EXPECT_EQ(Get(CtxC(), GF_STORE_SECURE_DURABLE, c_key.constData()),
+            QByteArray("from c"));
+  EXPECT_EQ(Get(CtxC2(), GF_STORE_DURABLE, "k"), QByteArray("from c_2"));
+
+  ASSERT_EQ(GFStorageCacheRemove(CtxC2(), GF_STORE_DURABLE, "k"), 0);
+  EXPECT_EQ(Get(CtxC(), GF_STORE_SECURE_DURABLE, c_key.constData()),
+            QByteArray("from c"));
+  GFStorageCacheRemove(CtxC(), GF_STORE_SECURE_DURABLE, c_key.constData());
+}
+
+// A 2.2 name that two modules could have written belongs to neither: it is
+// not moved, and not removed, on either one's behalf.
+TEST(SdkStorageTest, AnAmbiguous22ValueIsLeftAlone) {
+  auto& cache = CacheManager::GetInstance();
+  const auto shared =
+      u"__module_com.example.sdk.storage.c_2_%1_k"_s.arg(GF_STORE_DURABLE);
+  cache.SaveSecDurableCache(shared, GFBuffer(QByteArray("whose?")), true);
+
+  const auto c_key = u"%1_k"_s.arg(GF_STORE_DURABLE).toUtf8();
+  EXPECT_FALSE(
+      Get(CtxC(), GF_STORE_SECURE_DURABLE, c_key.constData()).has_value());
+  EXPECT_FALSE(Get(CtxC2(), GF_STORE_DURABLE, "k").has_value());
+  EXPECT_EQ(GFStorageCacheRemove(CtxC2(), GF_STORE_DURABLE, "k"), 0);
+  EXPECT_FALSE(cache.LoadSecDurableCache(shared).Empty());
+  cache.ResetDurableCache(shared);
 }
 
 /// The instant-messaging module's own identity, with exactly the grant its
@@ -233,15 +325,15 @@ TEST(SdkStorageTest, AnImBookPhraseInTheSettingsFileMovesToo) {
   GFStorageCacheRemove(CtxIm(), GF_STORE_SECURE_DURABLE, "book_phrase");
 }
 
-TEST(SdkStorageTest, RemovingAKeyAlsoDropsAnUnmigratedLegacyValue) {
+TEST(SdkStorageTest, RemovingAKeyAlsoDropsAnUnmigrated22Value) {
   auto& cache = CacheManager::GetInstance();
-  const QString legacy = "__module_legacy-removed";
-  cache.SaveSecDurableCache(legacy, GFBuffer(QByteArray("old value")), true);
+  const auto v1 =
+      u"__module_com.example.sdk.storage.a_%1_removed"_s.arg(GF_STORE_DURABLE);
+  cache.SaveSecDurableCache(v1, GFBuffer(QByteArray("old value")), true);
 
-  ASSERT_EQ(GFStorageCacheRemove(CtxA(), GF_STORE_DURABLE, "legacy-removed"),
-            0);
-  EXPECT_TRUE(cache.LoadSecDurableCache(legacy).Empty());
-  EXPECT_FALSE(Get(CtxA(), GF_STORE_DURABLE, "legacy-removed").has_value());
+  ASSERT_EQ(GFStorageCacheRemove(CtxA(), GF_STORE_DURABLE, "removed"), 0);
+  EXPECT_TRUE(cache.LoadSecDurableCache(v1).Empty());
+  EXPECT_FALSE(Get(CtxA(), GF_STORE_DURABLE, "removed").has_value());
 }
 
 TEST(SdkStorageTest, AnUnknownStoreIsRefused) {
