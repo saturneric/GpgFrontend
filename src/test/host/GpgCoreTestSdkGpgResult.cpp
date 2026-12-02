@@ -301,6 +301,34 @@ TEST_P(GpgCoreEngineTest, AResultModelIsItsHoldersAndIsConsumedOnce) {
   DeleteKey(key);
 }
 
+// A recipient id that named no key used to be dropped: the message went to
+// the others and the call reported success. A stale input handle read as no
+// bytes, and the empty message was encrypted.
+TEST_P(GpgCoreEngineTest, SdkEncryptRefusesAnUnknownRecipientAndAStaleInput) {
+  auto key = GenerateFullKey("sdk_unknown_recipient");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+
+  auto in = GFBuf::Copy(Ctx(), QByteArray("to everyone named"));
+  const std::array<const char*, 2> ids = {id.constData(), "0123456789ABCDEF"};
+  GFGpgResult partial(Ctx());
+  ASSERT_GE(GFGpgEncrypt(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1,
+                         partial.Out()),
+            0);
+  EXPECT_EQ(partial.Status(), GF_GPG_BAD_REQUEST);
+
+  static SdkTestContext other("com.example.sdk.gpgresult.stranger");
+  auto foreign = GFBuf::Copy(other.get(), QByteArray("not the caller's"));
+  const std::array<const char*, 1> one = {id.constData()};
+  GFGpgResult stale(Ctx());
+  ASSERT_GE(GFGpgEncrypt(Ctx(), Channel(), one.data(), one.size(),
+                         foreign.View(), 1, stale.Out()),
+            0);
+  EXPECT_EQ(stale.Status(), GF_GPG_BAD_REQUEST);
+
+  DeleteKey(key);
+}
+
 // A passphrase alone, asked for the Host's way: the module never sees it,
 // and the message names no key, so only that passphrase opens it.
 TEST_P(GpgCoreEngineTest, SdkSymmetricEncryptionNamesNoKeyAndRoundTrips) {
