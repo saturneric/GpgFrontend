@@ -34,6 +34,10 @@ namespace GpgFrontend::UI {
 
 FindWidget::FindWidget(QWidget* parent, PlainTextEditorPage* edit)
     : QWidget(parent), m_text_page_(edit) {
+  // Closed with Escape or its button, and opened anew by every Ctrl+F: kept,
+  // each one stayed in the page, hidden, for as long as the tab lived.
+  setAttribute(Qt::WA_DeleteOnClose);
+
   find_edit_ = new QLineEdit(this);
   auto* close_button =
       new QPushButton(QIcon(":/icons/close.png"), QString(), this);
@@ -44,7 +48,7 @@ FindWidget::FindWidget(QWidget* parent, PlainTextEditorPage* edit)
 
   auto* notification_widget_layout = new QHBoxLayout(this);
   notification_widget_layout->setContentsMargins(10, 0, 0, 0);
-  notification_widget_layout->addWidget(new QLabel(tr("Find") + ": "));
+  notification_widget_layout->addWidget(new QLabel(tr("Find:")));
   notification_widget_layout->addWidget(find_edit_, 2);
   notification_widget_layout->addWidget(next_button);
   notification_widget_layout->addWidget(previous_button);
@@ -64,8 +68,6 @@ FindWidget::FindWidget(QWidget* parent, PlainTextEditorPage* edit)
   QTimer::singleShot(32, find_edit_, SLOT(setFocus()));
 }
 
-void FindWidget::set_background() {}
-
 void FindWidget::slot_find_next() {
   auto* text_page = m_text_page_->GetTextPage();
 
@@ -74,7 +76,6 @@ void FindWidget::slot_find_next() {
   text_page->setTextCursor(FindInDocument(text_page->document(),
                                           text_page->textCursor(),
                                           find_edit_->text(), false));
-  this->set_background();
 }
 
 void FindWidget::slot_find() {
@@ -88,7 +89,6 @@ void FindWidget::slot_find() {
 
   text_page->setTextCursor(
       FindInDocument(text_page->document(), cursor, find_edit_->text(), false));
-  this->set_background();
 }
 
 void FindWidget::slot_find_previous() {
@@ -97,7 +97,6 @@ void FindWidget::slot_find_previous() {
   text_page->setTextCursor(FindInDocument(text_page->document(),
                                           text_page->textCursor(),
                                           find_edit_->text(), true));
-  this->set_background();
 }
 
 void FindWidget::keyPressEvent(QKeyEvent* e) {
