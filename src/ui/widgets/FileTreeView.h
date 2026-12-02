@@ -121,6 +121,16 @@ class FileTreeView : public QTreeView {
   [[nodiscard]] auto GetVisibleItemCount() const -> int;
 
   /**
+   * @brief Whether @p info is a folder this view can show: it exists, is a
+   *        directory, and can be read and entered.
+   */
+  [[nodiscard]] GF_UI_EXPORT static auto CanEnterFolder(const QFileInfo& info)
+      -> bool;
+
+  /// Forgets the visible-row count along with the old root.
+  void setRootIndex(const QModelIndex& index) override;
+
+  /**
    * @brief Shows or hides the type column.
    *
    * @param on true to show the column.
@@ -429,6 +439,8 @@ class FileTreeView : public QTreeView {
   void apply_name_filter();
 
   QTimer* rows_refresh_timer_ = nullptr;  ///< Coalesces row-change reactions.
+  /// GetVisibleItemCount() as of the last change, or -1 to count again.
+  mutable int visible_item_count_ = -1;
 
   /**
    * @brief Requests a deferred re-filter and item-count update.
