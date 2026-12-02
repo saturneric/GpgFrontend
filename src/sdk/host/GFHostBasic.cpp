@@ -41,6 +41,7 @@
 #include "private/GFSDKPrivate.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
+#include "ui/function/ApplicationRestart.h"
 
 namespace gf_host {
 
@@ -166,7 +167,11 @@ auto GFAppRestartImpl() -> int {
   // a restart asks (a temporary profile, a package session) has its answer.
   // Inside an AppImage the new process is the .AppImage file itself, so an
   // image replaced on disk starts as the new version.
+  //
+  // Unsaved documents are asked about first, on the GUI thread, as the main
+  // window asks before its own restart; a user who cancels keeps the session.
   QMetaObject::invokeMethod(QCoreApplication::instance(), [] {
+    if (!GpgFrontend::UI::MaybeSaveOpenDocuments()) return;
     emit GpgFrontend::UI::UISignalStation::GetInstance()
         -> SignalRestartApplication(GpgFrontend::kDeepRestartCode);
   });
