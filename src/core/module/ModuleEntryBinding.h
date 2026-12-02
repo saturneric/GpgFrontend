@@ -175,11 +175,16 @@ struct GF_CORE_EXPORT ModuleFileIdentity {
   qint64 size = -1;
   qint64 modified_ms = -1;
   quint64 file_id = 0;  ///< inode, or 0 where the platform has none to offer
+  quint64 device_id = 0;  ///< the device the inode is on, or 0 likewise
+  /// When the inode last changed (st_ctime), -1 where there is no such time.
+  /// Unlike the modification time it cannot be set back after a swap.
+  qint64 changed_ns = -1;
 
   [[nodiscard]] auto IsValid() const -> bool { return size >= 0; }
   auto operator==(const ModuleFileIdentity& o) const -> bool {
     return size == o.size && modified_ms == o.modified_ms &&
-           file_id == o.file_id;
+           file_id == o.file_id && device_id == o.device_id &&
+           changed_ns == o.changed_ns;
   }
   auto operator!=(const ModuleFileIdentity& o) const -> bool {
     return !(*this == o);
