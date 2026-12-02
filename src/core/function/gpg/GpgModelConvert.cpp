@@ -155,6 +155,13 @@ auto AdoptGpgmeKey(gpgme_key_t key) -> GFKeyMetadata {
 
   out.fpr = QString::fromUtf8(key->fpr);
   out.has_secret = key->secret != 0;
+  // gpgme clears a subkey's secret bit for a stub (gpg
+  // --export-secret-subkeys, an offline primary): such a key signs and
+  // decrypts with its subkeys but cannot certify.
+  if (out.has_secret) {
+    out.primary_has_secret =
+        key->subkeys != nullptr && key->subkeys->secret != 0;
+  }
   out.is_revoked = key->revoked != 0;
   out.is_disabled = key->disabled != 0;
   out.is_expired = key->expired != 0;
