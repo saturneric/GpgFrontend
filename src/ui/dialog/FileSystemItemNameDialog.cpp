@@ -103,6 +103,8 @@ void FileSystemItemNameDialog::init_ui() {
 
   hint_label_ = new QLabel(this);
   hint_label_->setWordWrap(true);
+  // Plain: a message may quote "<" and ">".
+  hint_label_->setTextFormat(Qt::PlainText);
 
   auto* form_layout = new QFormLayout();
   form_layout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -191,6 +193,11 @@ void FileSystemItemNameDialog::UpdateState() {
       break;
     case FileSystemItemNameStatus::kOS_RESERVED:
       message = tr("This name is reserved by the operating system.");
+      break;
+    case FileSystemItemNameStatus::kOS_FORBIDDEN:
+      message =
+          tr("The name must not contain < > : \" | ? * or end in a "
+             "dot or a space.");
       break;
     case FileSystemItemNameStatus::kUNCHANGED:
       message = tr("Enter a name different from the current one.");
