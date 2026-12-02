@@ -95,6 +95,16 @@ class GF_CORE_EXPORT GpgAutomatonHandler
      */
     [[nodiscard]] auto Stuck() const -> bool;
 
+    /**
+     * @brief Note gpg's latest status line, @p status being its keyword.
+     */
+    void NoteStatus(const QString& status);
+
+    /// Whether gpg's latest word was that it needs a passphrase: the user is
+    /// answering a prompt, in this process or in the agent's pinentry, and
+    /// gpg is waiting for them rather than stuck.
+    [[nodiscard]] auto WaitingForPassphrase() const -> bool;
+
    private:
     AutomatonState current_state_ = kAS_START;
     AutomatonNextStateHandler next_state_handler_;
@@ -107,6 +117,7 @@ class GF_CORE_EXPORT GpgAutomatonHandler
     QString prompt_args_;
     int prompt_repeat_count_ = 0;
     int prompt_total_count_ = 0;
+    bool waiting_for_passphrase_ = false;
   };
 
   /**
@@ -118,9 +129,14 @@ class GF_CORE_EXPORT GpgAutomatonHandler
       int channel = SingletonFunctionObject::GetDefaultChannel());
 
   // Default wall-clock budget (ms) for a non-card key-edit interaction before
-  // the watchdog cancels it. Generous on purpose; exposed so callers (and
-  // tests) can override it with a tighter bound.
+  // the watchdog cancels it. Time the user spends on a passphrase prompt is not
+  // counted. Generous on purpose; exposed so callers (and tests) can override
+  // it with a tighter bound.
   static constexpr int kDefaultInteractTimeoutMs = 30000;
+
+  // How long passphrase prompts may hold an interaction up in all. The user is
+  // reading and typing, which takes far longer than gpg ever needs to answer.
+  static constexpr int kPassphrasePromptTimeoutMs = 10 * 60 * 1000;
 
   /**
    * @brief
