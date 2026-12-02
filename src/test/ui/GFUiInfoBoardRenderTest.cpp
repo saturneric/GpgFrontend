@@ -363,6 +363,41 @@ TEST(GFUiInfoBoardRenderTest, AnItemsManyCardsExpandWithinItsGroup) {
   });
 }
 
+// A report whose item has no Outcome card (a neutral one) still says it is
+// collapsed when a card is hidden; one Outcome and four others is not.
+TEST(GFUiInfoBoardRenderTest, CollapsedCountsOnlyTheCardsThatCollapse) {
+  OnGuiThread([] {
+    RenderFixture f;
+    const auto report_with = [](int domain_cards, bool outcome) {
+      InfoBoardReport report;
+      report.summary = u"summary"_s;
+      InfoBoardObject object;
+      object.source.id = u"item"_s;
+      if (outcome) {
+        InfoBoardCard card;
+        card.title = u"Outcome"_s;
+        card.kind = InfoBoardCardKind::kOUTCOME;
+        object.cards.append(card);
+      }
+      for (int i = 0; i < domain_cards; ++i) {
+        InfoBoardCard card;
+        card.title = u"card-%1"_s.arg(i);
+        object.cards.append(card);
+      }
+      report.objects.append(object);
+      return report;
+    };
+
+    f.board->SetInfoBoardReport(report_with(5, false));
+    RenderFixture::Settle();
+    EXPECT_TRUE(f.board->IsReportCollapsed()) << "one of five is hidden";
+
+    f.board->SetInfoBoardReport(report_with(4, true));
+    RenderFixture::Settle();
+    EXPECT_FALSE(f.board->IsReportCollapsed()) << "nothing is hidden";
+  });
+}
+
 TEST(GFUiInfoBoardRenderTest, CopyDetailsAndPngCarryTheWholeReport) {
   OnGuiThread([] {
     RenderFixture f;
