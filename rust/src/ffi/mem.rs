@@ -654,6 +654,7 @@ mod mem_tests {
             fingerprint: std::ptr::null_mut(),
         };
         let status = crate::ffi::keygen::gfr_crypto_generate_key(
+            0,
             uid.as_ptr(),
             cfg,
             std::ptr::null(),

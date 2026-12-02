@@ -48,11 +48,15 @@ use std::{
 /// heap-allocated armored key blocks and the fingerprint. Free them with
 /// `gfr_crypto_free_key_generate_result`.
 ///
+/// `channel` is the context whose passphrase prompts ask for the new key's
+/// passphrases.
+///
 /// # Safety
 /// `user_id` and `o_result` must be non-null. `s_key_configs` must be
 /// non-null when `s_key_count > 0`.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_generate_key(
+    channel: i32,
     user_id: *const c_char,
     key_config: GfrKeyConfig,
     s_key_configs: *const GfrKeyConfig,
@@ -79,7 +83,13 @@ pub extern "C" fn gfr_crypto_generate_key(
             configs = unsafe { std::slice::from_raw_parts(s_key_configs, s_key_count) };
         }
 
-        let keys = create_key_internal(user_id_str, key_config, configs, Some(fetch_pwd_cb))?;
+        let keys = create_key_internal(
+            channel,
+            user_id_str,
+            key_config,
+            configs,
+            Some(fetch_pwd_cb),
+        )?;
 
         Ok(keys)
     });

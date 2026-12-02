@@ -259,11 +259,13 @@ pub fn keygen_dynamic(
 
 /// Generate a new primary key with subkeys and optionally protect them with passphrases.
 ///
-/// The passphrase callback is called once per key component that has
-/// `has_passphrase: true`. Callers that don't want passphrase protection
-/// should set `has_passphrase: false` on all configs and pass `None` for
-/// the callbacks.
+/// The passphrase callback is asked once for a protected primary key, and its
+/// passphrase also protects every subkey with `has_passphrase: true`, as
+/// GnuPG does. Only a protected subkey under an unprotected primary is asked
+/// for its own. Callers that don't want passphrase protection should set
+/// `has_passphrase: false` on all configs and pass `None` for the callback.
 pub fn create_key_internal(
+    channel: i32,
     user_id: &str,
     key_config: GfrKeyConfig,
     s_key_configs: &[GfrKeyConfig],
@@ -311,7 +313,9 @@ pub fn create_key_internal(
         fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
             PasswordCachePolicy::Refresh,
-            0, // Index 0 for primary key
+            // The prompt belongs to the context generating the key: a fixed
+            // number asked through whichever context had that number.
+            channel,
             PassphraseStateInternal {
                 fpr: String::new(), // No fingerprint yet for a new key
                 info: "Generate Primary Key".to_string(),
@@ -361,7 +365,7 @@ pub fn create_key_internal(
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
             PasswordCachePolicy::Refresh,
-            ((index + 1) as u32).try_into().unwrap(), // Use a different index for each subkey
+            channel,
             PassphraseStateInternal {
                 fpr: String::new(), // No fingerprint yet for a new key
                 info: format!("Set password for Subkey {}", index + 1),
@@ -1296,6 +1300,62 @@ mod keygen_more_tests {
     }
 
     #[test]
+    fn a_new_keys_passphrase_is_asked_through_its_own_channel() {
+        // The primary's prompt went to channel 0 and each subkey's to its
+        // index plus one, whichever context those numbers belonged to.
+        use crate::testutil::{keys::cfg, leak_as_c_buffer};
+        use crate::types::{
+            GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrPassphraseState, GfrPasswordFetchStatus,
+        };
+        thread_local! {
+            static CHANNELS: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        extern "C" fn recording(
+            channel: i32,
+            _state: GfrPassphraseState,
+            out_pwd: *mut *mut u8,
+            out_status: *mut GfrPasswordFetchStatus,
+            _user_data: *mut std::ffi::c_void,
+        ) -> i32 {
+            CHANNELS.with(|c| c.borrow_mut().push(channel));
+            let (ptr, len) = leak_as_c_buffer(b"channel-passphrase");
+            unsafe {
+                *out_pwd = ptr;
+                *out_status = GfrPasswordFetchStatus::Provided;
+            }
+            len as i32
+        }
+        let sub = || {
+            let mut c = cfg(GfrKeyAlgo::ED25519, false, true, GfrOpenPGPKeyVersion::V4);
+            c.has_passphrase = true;
+            c
+        };
+
+        let mut primary = v4_primary();
+        primary.has_passphrase = true;
+        create_key_internal(
+            7301,
+            "Ch <ch@example.test>",
+            primary,
+            &[sub()],
+            Some(recording),
+        )
+        .expect("create");
+        // Unprotected primary: the subkey asks on its own.
+        let mut primary = v4_primary();
+        primary.has_passphrase = false;
+        create_key_internal(
+            7302,
+            "Ch <ch@example.test>",
+            primary,
+            &[sub()],
+            Some(recording),
+        )
+        .expect("create");
+        assert_eq!(CHANNELS.with(|c| c.borrow().clone()), [7301, 7302]);
+    }
+
+    #[test]
     fn each_subkey_is_protected_as_its_own_configuration_asks() {
         // §3.7.2.1 (round four): the passphrase choice is per component. A
         // subkey asking for one gets one even under an unprotected primary;
@@ -1313,6 +1373,7 @@ mod keygen_more_tests {
         let mut primary = v4_primary();
         primary.has_passphrase = false;
         let out = create_key_internal(
+            0,
             "Sub locked <sub-locked@example.test>",
             primary,
             &[encryption_subkey(true)],
@@ -1330,6 +1391,7 @@ mod keygen_more_tests {
         primary.has_passphrase = true;
         cb::reset_prompt_count();
         let out = create_key_internal(
+            0,
             "Primary locked <primary-locked@example.test>",
             primary,
             &[encryption_subkey(false)],
@@ -1359,6 +1421,7 @@ mod keygen_more_tests {
 
         cb::reset_prompt_count();
         let out = create_key_internal(
+            0,
             "Shared <shared@example.test>",
             primary,
             &[subkey],
@@ -1386,6 +1449,7 @@ mod keygen_more_tests {
         let mut primary = v4_primary();
         primary.has_passphrase = true;
         let out = create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],
@@ -1405,6 +1469,7 @@ mod keygen_more_tests {
         let mut primary = v4_primary();
         primary.has_passphrase = true;
         let out = create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],
@@ -1427,6 +1492,7 @@ mod keygen_more_tests {
         let mut primary = v4_primary();
         primary.has_passphrase = true;
         let out = create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],
@@ -1444,6 +1510,7 @@ mod keygen_more_tests {
         primary.has_passphrase = true;
         assert_eq!(
             create_key_internal(
+                0,
                 "Locked <locked@example.test>",
                 primary,
                 &[],
@@ -1458,12 +1525,15 @@ mod keygen_more_tests {
     fn requesting_a_passphrase_without_a_callback_fails() {
         let mut primary = v4_primary();
         primary.has_passphrase = true;
-        assert!(create_key_internal("Locked <locked@example.test>", primary, &[], None).is_err());
+        assert!(
+            create_key_internal(0, "Locked <locked@example.test>", primary, &[], None).is_err()
+        );
     }
 
     #[test]
     fn create_key_returns_matching_public_and_secret_blocks() {
         let out = create_key_internal(
+            0,
             "Pair <pair@example.test>",
             v4_primary(),
             &[enc_sub(GfrOpenPGPKeyVersion::V4)],
@@ -1487,7 +1557,7 @@ mod keygen_more_tests {
     fn creating_a_v4_key_emits_armor_with_a_crc24_footer() {
         // RFC 9580 §6.1 interoperability exception: v4-only armor carries the
         // CRC24 footer (GnuPG 2.4); v6 armor never does (utils::crc24_policy_tests).
-        let out = create_key_internal("Armor <armor@example.test>", v4_primary(), &[], None)
+        let out = create_key_internal(0, "Armor <armor@example.test>", v4_primary(), &[], None)
             .expect("create");
         crate::testutil::assert::armor_has_crc24(&out.secret);
         crate::testutil::assert::armor_has_crc24(&out.public);
@@ -1509,7 +1579,7 @@ mod keygen_more_tests {
             now + 86_400,
         );
         let out =
-            create_key_internal("Exp <exp@example.test>", primary, &[], None).expect("create");
+            create_key_internal(0, "Exp <exp@example.test>", primary, &[], None).expect("create");
 
         let meta = crate::key::extract_metadata_many_internal(&out.secret)
             .expect("metadata")
@@ -1519,7 +1589,7 @@ mod keygen_more_tests {
 
     #[test]
     fn a_zero_expiry_means_never() {
-        let out = create_key_internal("Never <never@example.test>", v4_primary(), &[], None)
+        let out = create_key_internal(0, "Never <never@example.test>", v4_primary(), &[], None)
             .expect("create");
         let meta = crate::key::extract_metadata_many_internal(&out.secret)
             .expect("metadata")
@@ -1540,7 +1610,7 @@ mod keygen_more_tests {
             GfrOpenPGPKeyVersion::V4,
             now + 3_600,
         );
-        let out = create_key_internal("Sub <sub@example.test>", v4_primary(), &[sub], None)
+        let out = create_key_internal(0, "Sub <sub@example.test>", v4_primary(), &[sub], None)
             .expect("create");
 
         let meta = crate::key::extract_metadata_many_internal(&out.secret)
@@ -1561,15 +1631,15 @@ mod keygen_more_tests {
             GfrOpenPGPKeyVersion::V4,
             1_000_000_000,
         );
-        assert!(create_key_internal("Past <past@example.test>", primary, &[], None).is_err());
+        assert!(create_key_internal(0, "Past <past@example.test>", primary, &[], None).is_err());
     }
 
     // -- add_subkey_internal --------------------------------------------------
 
     #[test]
     fn adding_a_subkey_appends_it() {
-        let base =
-            create_key_internal("Add <add@example.test>", v4_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "Add <add@example.test>", v4_primary(), &[], None)
+            .expect("create");
         let out = add_subkey_internal(0, &base.secret, &enc_sub(GfrOpenPGPKeyVersion::V4), None)
             .expect("add subkey");
 
@@ -1579,8 +1649,8 @@ mod keygen_more_tests {
 
     #[test]
     fn an_added_subkey_binding_verifies() {
-        let base =
-            create_key_internal("Add <add@example.test>", v4_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "Add <add@example.test>", v4_primary(), &[], None)
+            .expect("create");
         let out = add_subkey_internal(0, &base.secret, &enc_sub(GfrOpenPGPKeyVersion::V4), None)
             .expect("add subkey");
 
@@ -1596,8 +1666,8 @@ mod keygen_more_tests {
 
     #[test]
     fn a_subkey_added_to_a_v6_key_is_v6() {
-        let base =
-            create_key_internal("V6 <v6@example.test>", v6_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "V6 <v6@example.test>", v6_primary(), &[], None)
+            .expect("create");
         let out = add_subkey_internal(0, &base.secret, &enc_sub(GfrOpenPGPKeyVersion::V6), None)
             .expect("add subkey");
 
@@ -1613,8 +1683,8 @@ mod keygen_more_tests {
     fn a_v6_encryption_subkey_added_later_is_native_x25519() {
         // §9.2 forbids the Curve25519Legacy OID in v6 material, so the remap
         // must apply on the add-subkey path too, not just at generation.
-        let base =
-            create_key_internal("V6 <v6@example.test>", v6_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "V6 <v6@example.test>", v6_primary(), &[], None)
+            .expect("create");
         let out = add_subkey_internal(0, &base.secret, &enc_sub(GfrOpenPGPKeyVersion::V6), None)
             .expect("add subkey");
 
@@ -1627,8 +1697,8 @@ mod keygen_more_tests {
 
     #[test]
     fn adding_a_subkey_to_a_public_block_fails() {
-        let base =
-            create_key_internal("Pub <pub@example.test>", v4_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "Pub <pub@example.test>", v4_primary(), &[], None)
+            .expect("create");
         assert!(
             add_subkey_internal(0, &base.public, &enc_sub(GfrOpenPGPKeyVersion::V4), None).is_err()
         );
@@ -1642,16 +1712,16 @@ mod keygen_more_tests {
     #[test]
     fn adding_a_forbidden_algorithm_as_a_subkey_fails() {
         // The generation policy applies to subkeys as well as primaries.
-        let base =
-            create_key_internal("Pol <pol@example.test>", v4_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "Pol <pol@example.test>", v4_primary(), &[], None)
+            .expect("create");
         let bad = cfg(GfrKeyAlgo::DSA2048, true, false, GfrOpenPGPKeyVersion::V4);
         assert!(add_subkey_internal(0, &base.secret, &bad, None).is_err());
     }
 
     #[test]
     fn adding_two_subkeys_in_sequence_keeps_both() {
-        let base =
-            create_key_internal("Two <two@example.test>", v4_primary(), &[], None).expect("create");
+        let base = create_key_internal(0, "Two <two@example.test>", v4_primary(), &[], None)
+            .expect("create");
         let once = add_subkey_internal(0, &base.secret, &enc_sub(GfrOpenPGPKeyVersion::V4), None)
             .expect("add 1");
         let twice = add_subkey_internal(0, &once.secret, &sign_sub(GfrOpenPGPKeyVersion::V4), None)
