@@ -49,6 +49,7 @@ set(GF_PLATFORM_UI_SOURCES
   ${GF_PLATFORM_DIR}/common/DetachedRelaunch.cpp
   ${GF_PLATFORM_DIR}/common/PlatformClipboard.cpp
   ${GF_PLATFORM_DIR}/common/PlatformHtmlView.cpp
+  ${GF_PLATFORM_DIR}/common/PlatformProcess.cpp
   ${GF_PLATFORM_DIR}/common/PlatformWebEditor.cpp
   ${GF_PLATFORM_DIR}/common/StubClipboard.cpp)
 
@@ -80,6 +81,7 @@ if(MINGW OR WIN32)
   # Compile to nothing unless the UI target found the WebView2 SDK and
   # defined GF_HAS_WEBVIEW2_SDK; the common stubs answer then.
   list(APPEND GF_PLATFORM_UI_SOURCES
+    ${GF_PLATFORM_DIR}/windows/WinConsole.cpp
     ${GF_PLATFORM_DIR}/windows/WinWebView2.cpp
     ${GF_PLATFORM_DIR}/windows/WinHtmlView.cpp
     ${GF_PLATFORM_DIR}/windows/WinWebEditor.cpp)
@@ -93,6 +95,7 @@ elseif(APPLE)
   # Relaunching the bundle goes through NSWorkspace, HTML views and web
   # editors through WKWebView, so all three are Objective-C++.
   list(APPEND GF_PLATFORM_UI_SOURCES
+    ${GF_PLATFORM_DIR}/unix/UnixTermination.cpp
     ${GF_PLATFORM_DIR}/macos/MacRelaunch.mm
     ${GF_PLATFORM_DIR}/macos/MacHtmlView.mm
     ${GF_PLATFORM_DIR}/macos/MacWebEditor.mm)
@@ -114,6 +117,8 @@ else()
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
     ${GF_PLATFORM_DIR}/linux/LinuxFs.cpp
     ${GF_PLATFORM_DIR}/linux/LinuxFscryptStorage.cpp)
+  list(APPEND GF_PLATFORM_UI_SOURCES
+    ${GF_PLATFORM_DIR}/unix/UnixTermination.cpp)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp)

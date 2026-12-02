@@ -127,6 +127,8 @@ UIModuleManager::UIModuleManager(int channel)
 
 void UIModuleManager::MarkGuiLoopEnded() { g_gui_loop_ended.store(true); }
 
+void UIModuleManager::MarkGuiLoopStarted() { g_gui_loop_ended.store(false); }
+
 UIModuleManager::~UIModuleManager() {
   for (const auto& id : installed_translators_.keys()) uninstall_translator(id);
 }

@@ -30,7 +30,9 @@
 
 #include "core/GFConstants.h"
 #include "core/GFCoreLog.h"
+#include "plat/common/PlatformProcess.h"
 #include "ui/GpgFrontendUIInit.h"
+#include "ui/function/ApplicationRestart.h"
 
 // main
 #include "GpgFrontendContext.h"
@@ -51,10 +53,22 @@ auto StartApplication(const GFCxtWPtr& p_ctx) -> int {
     return -1;
   }
 
+  // Cancel on the startup dialog leaves at once, the profile given back
+  // first, rather than waiting for a core that may be what is stuck.
+  GpgFrontend::UI::SetStartupCancelHandler([]() { AbandonProcess(0); });
+
+  // Asked to end (logout, `kill`, a terminal closing): out through the event
+  // loop, so the core and the profile are shut down in order.
+  GpgFrontend::UI::InstallTerminationRequestHandler(
+      app, []() { GpgFrontend::UI::LeaveApplication(kNonRestartCode); });
+  const auto remove_handler =
+      qScopeGuard([]() { GpgFrontend::UI::RemoveTerminationRequestHandler(); });
+
   /**
    * Loop that restarts the main window with the new translation when the
    * language setting changes.
    */
+  constexpr int kMaxInterfaceRestarts = 99;
   int return_from_event_loop_code;
   int restart_count = 0;
 
@@ -75,7 +89,14 @@ auto StartApplication(const GFCxtWPtr& p_ctx) -> int {
     return_from_event_loop_code = GpgFrontend::UI::RunGpgFrontendUI(app);
 
   } while (return_from_event_loop_code == GpgFrontend::kRestartCode &&
-           restart_count++ < 99);
+           restart_count++ < kMaxInterfaceRestarts);
+
+  // A reload asked for once too often ends the program like a close, not with
+  // the restart code as its exit status.
+  if (return_from_event_loop_code == GpgFrontend::kRestartCode) {
+    qWarning() << "too many interface reloads in one run, leaving";
+    return_from_event_loop_code = GpgFrontend::kNonRestartCode;
+  }
 
   // set return code
   ctx->rtn = return_from_event_loop_code;

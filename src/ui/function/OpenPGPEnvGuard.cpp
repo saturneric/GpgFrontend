@@ -33,13 +33,13 @@
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "ui/UISignalStation.h"
+#include "ui/function/ApplicationRestart.h"
 
 namespace GpgFrontend::UI {
 
 namespace {
 
 bool g_handler_installed = false;
-bool g_application_need_to_restart_at_once = false;
 
 }  // namespace
 
@@ -126,7 +126,7 @@ void InstallBadOpenPGPEnvHandler() {
       QApplication::instance(),
       [](BadOpenPGPEnvReason reason, const QString& detail) -> void {
         // The unit test runner shares this process, so a modal dialog
-        // ending in std::exit(0) would take the whole test run down with it.
+        // ending the application would take the whole test run down with it.
         if (Module::RetrieveRTValueTypedOrDefault<>(
                 Module::kGRTCoreNamespace, Module::kCoreStateUnitTestMode, 0) ==
             1) {
@@ -150,8 +150,11 @@ void InstallBadOpenPGPEnvHandler() {
                                                   : QMessageBox::Close);
         int ret = msg_box.exec();
 
+        // Whatever was typed meanwhile is asked about first. Whether the
+        // restart then really happens is RestartApplication()'s to say (a
+        // temporary profile refuses one), so nothing here assumes it does.
         if (ret == QMessageBox::Retry) {
-          g_application_need_to_restart_at_once = true;
+          if (!MaybeSaveOpenDocuments()) return;
           emit UISignalStation::GetInstance()
               -> SignalRestartApplication(kDeepRestartCode);
         } else {
@@ -161,7 +164,7 @@ void InstallBadOpenPGPEnvHandler() {
 }
 
 auto IsApplicationNeedRestart() -> bool {
-  return g_application_need_to_restart_at_once;
+  return PendingApplicationExit() == kDeepRestartCode;
 }
 
 }  // namespace GpgFrontend::UI

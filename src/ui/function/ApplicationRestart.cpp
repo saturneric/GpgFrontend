@@ -29,7 +29,9 @@
 #include "ui/function/ApplicationRestart.h"
 
 #include "ui/UISignalStation.h"
+#include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ProfileController.h"
+#include "ui/widgets/TextEdit.h"
 
 namespace GpgFrontend::UI {
 
@@ -37,7 +39,32 @@ namespace {
 
 bool g_handler_installed = false;
 
+/// The code a leave was asked with, until the launcher has acted on it.
+std::optional<int> g_pending_exit;
+
 }  // namespace
+
+void LeaveApplication(int code) {
+  // Recorded as well as sent: QCoreApplication::exit() does nothing while no
+  // event loop runs, which is the case during startup, before the main
+  // window's loop. The launcher reads it back there instead.
+  g_pending_exit = code;
+  QCoreApplication::exit(code);
+}
+
+auto PendingApplicationExit() -> std::optional<int> { return g_pending_exit; }
+
+void ClearPendingApplicationExit() { g_pending_exit.reset(); }
+
+auto MaybeSaveOpenDocuments() -> bool {
+  for (auto* widget : QApplication::topLevelWidgets()) {
+    auto* window = qobject_cast<QMainWindow*>(widget);
+    if (window == nullptr) continue;
+    auto* edit = qobject_cast<TextEdit*>(window->centralWidget());
+    if (edit != nullptr && !edit->MaybeSaveAnyTab()) return false;
+  }
+  return true;
+}
 
 void RestartApplication(int code) {
   // A deep restart is a new process, and a temporary profile ends with this
@@ -45,6 +72,19 @@ void RestartApplication(int code) {
   // broken environment -- would otherwise destroy it without a word.
   if (code == kDeepRestartCode && IsTemporaryProfileSession()) {
     ShowTemporaryProfileRestartRefusal(qApp->activeWindow());
+    return;
+  }
+
+  // Not while key database changes are being applied: leaving tears the core
+  // down under a folder being moved. Asked again once they are.
+  if (IsApplyingKeyDatabaseChanges()) {
+    auto* once = new QObject(qApp);
+    QObject::connect(UISignalStation::GetInstance(),
+                     &UISignalStation::SignalKeyDatabaseChangesApplied, once,
+                     [once, code]() {
+                       once->deleteLater();
+                       RestartApplication(code);
+                     });
     return;
   }
 
@@ -58,11 +98,10 @@ void RestartApplication(int code) {
     return;
   }
 
-  if (code == 0) {
-    std::exit(0);
-  } else {
-    QCoreApplication::exit(code);
-  }
+  // Leaving outright goes the same way as a restart: back out of the event
+  // loop, so the core and the profile are taken down in order rather than
+  // under whatever is still running.
+  LeaveApplication(code);
 }
 
 void InstallRestartHandler() {

@@ -55,6 +55,16 @@ void SetApplicationIdentity();
 [[noreturn]] void AbandonProcess(int exit_code);
 
 /**
+ * @brief Give the profile back -- its transient storage, then its lock --
+ * when the program leaves without ShutdownGlobalBasicEnv().
+ *
+ * For every way out after OpenProfile() mounted something: a profile that
+ * did not open, a command that only prints. Idempotent, and a no-op once
+ * shutdown has done it.
+ */
+void ReleaseProfile();
+
+/**
  * @brief The logging and libsodium a profile needs before it can be opened.
  *
  * @param p_ctx

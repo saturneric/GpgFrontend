@@ -40,6 +40,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PlatformClipboard.h"
 #include "plat/common/PlatformHtmlView.h"
 #include "plat/common/PlatformWebEditor.h"
 #include "shell/present/TranslationUtils.h"
@@ -56,8 +57,12 @@ namespace GpgFrontend::UI {
 
 namespace {
 
+/// Set by the program; see SetStartupCancelHandler().
+std::function<void()> g_startup_cancel_handler;
+
 [[noreturn]] void TerminateSelfImmediately() {
   qWarning() << "Application startup was canceled. Terminating process.";
+  if (g_startup_cancel_handler) g_startup_cancel_handler();
   std::_Exit(0);
 }
 
@@ -388,8 +393,8 @@ void WaitEnvCheckingProcess() {
 }  // namespace
 
 void PreInitGpgFrontendUI() {
-  // These must be subscribed before the core can report anything: the
-  // bad-environment path ends in std::exit(0), so a handler installed later
+  // These must be subscribed before the core can report anything: it reports
+  // a bad environment once, while starting, so a handler installed later
   // never hears it at all. Each one is idempotent.
   InstallBadOpenPGPEnvHandler();
   InstallRestartHandler();
@@ -470,6 +475,10 @@ void InitGpgFrontendUI(QApplication* app) {
   }
 }
 
+void SetStartupCancelHandler(std::function<void()> handler) {
+  g_startup_cancel_handler = std::move(handler);
+}
+
 void WaitingAllInitializationFinished() {
   if (Module::RetrieveRTValueTypedOrDefault<>(Module::kGRTCoreNamespace,
                                               Module::kCoreStateAll, 0) == 0) {
@@ -480,20 +489,28 @@ void WaitingAllInitializationFinished() {
 }
 
 auto RunGpgFrontendUI(QApplication* app) -> int {
+  // A restart runs this again after an earlier run marked the loop ended:
+  // without the reset every module's GUI request would be refused from then
+  // on.
+  UIModuleManager::MarkGuiLoopStarted();
+
   // However this returns, the GUI loop is over: a module thread still asking
   // the GUI for something is told so instead of waiting on it.
   const auto loop_ended =
       qScopeGuard([]() { UIModuleManager::MarkGuiLoopEnded(); });
 
+  // A leave asked for before there was a loop to leave -- a retry after a
+  // broken environment, a close, a termination request -- is acted on before
+  // a main window comes up over it.
+  if (const auto pending = PendingApplicationExit()) {
+    ClearPendingApplicationExit();
+    FLOG_D("leaving before the main window, code: %d", *pending);
+    return *pending;
+  }
+
   // create main window and show it
   auto main_window = QSharedPointer<GpgFrontend::UI::MainWindow>::create();
   main_window->setAttribute(Qt::WA_DeleteOnClose, false);
-
-  // pre-check, if application need to restart
-  if (IsApplicationNeedRestart()) {
-    FLOG_D("application need to restart, before main window init.");
-    return kDeepRestartCode;
-  }
 
   LOG_D() << "main window start to initialize...";
 
@@ -503,7 +520,12 @@ auto RunGpgFrontendUI(QApplication* app) -> int {
   // show main windows
   main_window->show();
 
-  return QApplication::exec();
+  const auto code = QApplication::exec();
+  // A passphrase copied for a while must not outlive the application.
+  ExpireSensitiveCopy(true);
+  // Acted on by returning it; the next round of the loop starts clean.
+  ClearPendingApplicationExit();
+  return code;
 }
 
 void GF_UI_EXPORT DestroyGpgFrontendUI() {}

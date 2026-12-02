@@ -43,9 +43,11 @@
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "plat/common/PlatformProcess.h"
 #include "plat/common/PlatformRelaunch.h"
 #include "res/GpgFrontendResource.h"
 #include "sdk/host/GFHostImpl.h"
+#include "shell/present/TranslationUtils.h"
 #include "ui/GpgFrontendUIInit.h"
 #include "ui/function/GuiProfileLoaderDelegate.h"
 
@@ -131,6 +133,12 @@ auto main(int argc, char* argv[]) -> int {
   }
   parser.process(parser_args);
 
+  // What these print is the whole point of asking; a Windows GUI program has
+  // no console to print it to unless it borrows the one it was started from.
+  if (parser.isSet("v") || parser.isSet("e") || parser.isSet("module-status")) {
+    GpgFrontend::UI::AttachParentConsole();
+  }
+
   if (parser.isSet("v")) {
     return GpgFrontend::PrintVersion();
   }
@@ -142,10 +150,18 @@ auto main(int argc, char* argv[]) -> int {
     if (const auto level = GpgFrontend::ParseLogLevelName(parser.value("l"))) {
       ctx->cli_log_level = *level;
       GpgFrontend::ApplyLogLevel(*level);
-    } else {
+    } else if (parser.value("l").trimmed().compare("none",
+                                                   Qt::CaseInsensitive) != 0) {
+      // "none" is a documented spelling for "the settings decide".
       qWarning() << "ignoring unrecognized log level:" << parser.value("l");
     }
   }
+
+  // Everything from here to the main window may need a dialog: the profile
+  // errors below, and the unlock and PIN questions while the profile opens.
+  // The profile's own language setting cannot be read before it is open, so
+  // these speak the system's language; the profile's replaces it once open.
+  GpgFrontend::InstallTranslations(QLocale());
 
   // The selection was resolved during InitApplication(), before any setting was
   // read. A failure there is reported here, where there is a usable dialog, and
@@ -165,10 +181,26 @@ auto main(int argc, char* argv[]) -> int {
   const auto profile = GpgFrontend::MakeProfile(ctx->profile_selection);
 #endif
 
+  // Whatever way main() leaves from here on, a mounted profile is given back:
+  // a package's extracted tree holds its application key unprotected, and
+  // the lock would keep the next start out. Shutdown does it itself; this is
+  // for the ways out that never reach it.
+  const auto release_profile =
+      qScopeGuard([]() { GpgFrontend::ReleaseProfile(); });
+
   if (!GpgFrontend::OpenProfile(ctx, profile, delegate)) {
     if (!ctx->fatal_error.isEmpty()) {
-      QMessageBox::critical(nullptr, "Initialization Failed", ctx->fatal_error);
-      std::_Exit(1);
+      QMessageBox::critical(nullptr, QObject::tr("Initialization Failed"),
+                            ctx->fatal_error);
+      // Gives the profile back first, then leaves without the destructors.
+      GpgFrontend::AbandonProcess(1);
+    }
+
+    // Asked about a profile that would not open is when the environment
+    // report is wanted most. It needs the profile mounted; its key-database
+    // part says so when the keys did not load.
+    if (parser.isSet("e") && GpgFrontend::ProfileSession::Loaded()) {
+      GpgFrontend::PrintEnvInfo();
     }
     return 1;
   }
@@ -206,6 +238,7 @@ auto main(int argc, char* argv[]) -> int {
     // the smoke test, not hang the runner until the job is cancelled.
     if (!GpgFrontend::Module::WaitForModuleLoading()) {
       QTextStream(stderr) << "module loading did not finish in time\n";
+      rtn = 1;
     }
 
     QString reason;
@@ -229,6 +262,9 @@ auto main(int argc, char* argv[]) -> int {
       }
     }
 
+    // Left at its default, this reads as a crash, and a crash is relaunched:
+    // every report would start another instance, for ever.
+    ctx->rtn = GpgFrontend::kNonRestartCode;
     ShutdownGlobalBasicEnv(ctx, &GpgFrontend::UI::RelaunchApplication);
     return rtn;
   }

@@ -61,16 +61,17 @@ auto GF_UI_EXPORT DescribeBadOpenPGPEnv(BadOpenPGPEnvReason reason,
 /**
  * @brief Subscribe the modal "your OpenPGP environment is unusable" dialog.
  *
- * Must be installed before the core can report a failure: that path ends in
- * std::exit(0), so a late subscriber never hears it at all. Idempotent.
+ * Must be installed before the core can report a failure, which it does once,
+ * while starting: a late subscriber never hears it at all. Idempotent.
  */
 void GF_UI_EXPORT InstallBadOpenPGPEnvHandler();
 
 /**
- * @brief Whether the user asked to retry a failed environment.
+ * @brief Whether a deep restart was asked for and is still to happen, such as
+ * the user's retry of a failed environment.
  *
- * Read once during startup to decide whether to go straight back round rather
- * than bring a main window up over a broken environment.
+ * Only true once RestartApplication() went ahead with it: a restart it
+ * refused (a temporary profile) leaves this false, and the process goes on.
  */
 auto GF_UI_EXPORT IsApplicationNeedRestart() -> bool;
 

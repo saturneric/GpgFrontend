@@ -69,13 +69,22 @@ class GF_UI_EXPORT UIModuleManager
   ~UIModuleManager() override;
 
   /**
-   * @brief Say that the GUI event loop has ended for good.
+   * @brief Say that the GUI event loop has ended (until MarkGuiLoopStarted).
    *
    * From then on a module thread asking the GUI for something gets the "no
    * answer" result instead of waiting for a loop that will not run again, and
    * one already waiting stops, as long as the GUI has not started on it.
    */
   static void MarkGuiLoopEnded();
+
+  /**
+   * @brief Undo MarkGuiLoopEnded(): the GUI event loop is running (again).
+   *
+   * A UI restart runs a new loop in the same process; without this every
+   * module call that needs the GUI thread fell back for the rest of it.
+   * Called at the start of each loop.
+   */
+  static void MarkGuiLoopStarted();
 
   /**
    * @brief Record a module's translator data reader, and install its

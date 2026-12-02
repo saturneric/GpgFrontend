@@ -43,6 +43,7 @@
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/KeyCategoryEditDialog.h"
+#include "ui/function/ApplicationRestart.h"
 #include "ui/function/ProfileController.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/main_window/GeneralMainWindow.h"
@@ -293,8 +294,10 @@ void MainWindow::Init() noexcept {
     QMessageBox::critical(
         nullptr, tr("Loading Failed"),
         tr("A critical error occurred while loading GpgFrontend."));
-    QCoreApplication::quit();
-    exit(0);
+    // Out through the event loop about to start, so the core and the profile
+    // are shut down in order. exit() here ran the static destructors under a
+    // core still at work, and left a profile opened from a file on disk.
+    LeaveApplication(kNonRestartCode);
   }
 }
 

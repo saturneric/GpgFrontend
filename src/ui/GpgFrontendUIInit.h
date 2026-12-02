@@ -49,7 +49,7 @@ void GF_UI_EXPORT InitGpgFrontendUI(QApplication *);
 void GF_UI_EXPORT WaitingAllInitializationFinished();
 
 /**
- * @brief init the UI library
+ * @brief Tear the UI library down. Nothing needs it at present.
  *
  */
 void GF_UI_EXPORT DestroyGpgFrontendUI();
@@ -73,5 +73,16 @@ void GF_UI_EXPORT InitUITranslations();
  *
  */
 void GF_UI_EXPORT InitModulesTranslations();
+
+/**
+ * @brief What Cancel on the startup dialog does.
+ *
+ * The program passes in how it leaves without waiting for the core still
+ * starting: giving the profile back, then ending the process. Without one,
+ * the process just ends.
+ *
+ * @param handler does not return
+ */
+void GF_UI_EXPORT SetStartupCancelHandler(std::function<void()> handler);
 
 };  // namespace GpgFrontend::UI

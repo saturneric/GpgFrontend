@@ -60,8 +60,6 @@
 
 namespace GpgFrontend {
 
-namespace {}  // namespace
-
 auto PreInit(const BootCxtWPtr &p_ctx) -> bool {
   BootCxtSPtr ctx = p_ctx.lock();
   if (ctx == nullptr) return false;
@@ -152,12 +150,21 @@ void InitGlobalPathEnv() {
 
   // add custom gnupg install path into env $PATH
   if (use_custom_gnupg_install_path && !custom_gnupg_install_path.isEmpty()) {
-    QString path_value = getenv("PATH");
+    const auto path_value = qEnvironmentVariable("PATH");
+    const auto modified = QDir::toNativeSeparators(
+                              QDir(custom_gnupg_install_path).absolutePath()) +
+                          QDir::listSeparator() + path_value;
 
-    qputenv("PATH",
-            (QDir(custom_gnupg_install_path).absolutePath() + ":" + path_value)
-                .toUtf8());
-    QString modified_path_value = getenv("PATH");
+    // Written in the local 8-bit encoding the C library reads it in. A PATH
+    // that cannot be said in it is left alone rather than written back
+    // damaged, for this process and every program it starts.
+    const auto encoded = modified.toLocal8Bit();
+    if (QString::fromLocal8Bit(encoded) == modified) {
+      qputenv("PATH", encoded);
+    } else {
+      qWarning() << "the custom gnupg path cannot be added to PATH in the "
+                    "system encoding";
+    }
   }
 
   // Asked for in the GnuPG settings. Written beside the application's own log
@@ -229,9 +236,9 @@ void InitGlobalBasicEnv(const BootCxtWPtr &p_ctx,
   Module::LoadGpgFrontendModules(module_init_args);
 
   // Published before anything can listen: fatal environment signals turn into a
-  // modal dialog that ends in std::exit(0), which under the test runner would
-  // kill the process in the middle of a test run. Written on both paths so the
-  // value is never merely absent.
+  // modal dialog that ends the application, which under the test runner would
+  // stop a test run in the middle. Written on both paths so the value is never
+  // merely absent.
   Module::UpsertRTValue(Module::kGRTCoreNamespace,
                         Module::kCoreStateUnitTestMode,
                         ctx->unit_test_mode ? 1 : 0);
@@ -288,6 +295,10 @@ void InitGlobalBasicEnvSync(const BootCxtWPtr &p_ctx,
   QCoreApplication::connect(CoreSignalStation::GetInstance(),
                             &CoreSignalStation::SignalGoodGnupgEnv, &loop,
                             &QEventLoop::quit);
+  // A core that cannot start says so instead, and is not waited for forever.
+  QCoreApplication::connect(CoreSignalStation::GetInstance(),
+                            &CoreSignalStation::SignalBadOpenPGPEnv, &loop,
+                            &QEventLoop::quit);
   InitGlobalBasicEnv(p_ctx, before_core);
 
   auto env_state = Module::RetrieveRTValueTypedOrDefault<>(
@@ -304,8 +315,12 @@ namespace {
 
 /// Hard deadline for the whole shutdown sequence. On a healthy machine teardown
 /// is sub-second; if we are still alive after this, something is wedged (most
-/// commonly gpgme_release() blocked on a stuck gpg-agent on Windows).
-constexpr int kShutdownWatchdogTimeoutMs = 10000;
+/// commonly gpgme_release() blocked on a stuck gpg-agent on Windows). Above
+/// the bounded waits inside teardown added up -- the module lifecycle hooks
+/// and quiescence (5 s each), the SDK idle wait, the core's drain (6 s) and
+/// its wait for a key database apply (5 s) -- so each of those gets to report
+/// and move on, and the caches still flush, before this ends the process.
+constexpr int kShutdownWatchdogTimeoutMs = 30000;
 
 /// Relaunch parameters captured up-front (on the main thread, while qApp is
 /// still valid) so that a pending deep restart can be honoured even if teardown
@@ -319,8 +334,6 @@ QString g_relaunch_program;   // NOLINT(*-avoid-non-const-global-variables)
 QStringList g_relaunch_args;  // NOLINT(*-avoid-non-const-global-variables)
 RelaunchFunction g_relaunch;  // NOLINT(*-avoid-non-const-global-variables)
 
-/// Same reason as the relaunch guard above: the session tree is deleted from
-/// whichever of the two shutdown paths gets there first, and only once.
 /**
  * @brief Relaunch the application for a pending deep restart, exactly once.
  *
@@ -340,18 +353,6 @@ void PerformDeepRestartRelaunch() {
   g_relaunch(g_relaunch_program, g_relaunch_args);
 }
 
-/**
- * @brief Delete the extracted tree of a temporary profile session, exactly
- * once.
- *
- * A session holds the package's application key unprotected on disk, so it must
- * not be left behind — including when teardown wedges and the watchdog is what
- * ends the process. Whether the changes were written back into the package was
- * decided while the window was still up; by here there is nothing left to save.
- *
- * Uses no Qt logging: it is also called from the watchdog thread, where the
- * message handler may already be gone.
- */
 /**
  * @brief Give the profile back: its transient storage, then its lock.
  *
@@ -396,6 +397,10 @@ void SetApplicationIdentity() {
   QCoreApplication::setApplicationName(GetAppProfileName());
   QCoreApplication::setOrganizationName(GetProjectOrganization());
   QCoreApplication::setApplicationVersion(GetProjectVersion());
+}
+
+void ReleaseProfile() {
+  ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
 }
 
 void AbandonProcess(int exit_code) {
