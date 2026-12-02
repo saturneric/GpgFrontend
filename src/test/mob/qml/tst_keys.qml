@@ -1072,6 +1072,25 @@ Item {
             tryVerify(() => !addSubkey.opened)
         }
 
+        // Without a passphrase the secret part is open to whoever has the
+        // file: said while the switch is off, as the desktop says it.
+        function test_no_passphrase_is_warned_of() {
+            addSubkey.begin()
+            tryVerify(() => addSubkey.opened)
+            const warning = findByName(addSubkey.contentItem, "subkeyNoPassphrase")
+            verify(warning)
+            verify(!warning.visible)
+            const toggle = findByName(addSubkey.contentItem, "subkeyPassphrase")
+            toggle.toggle()
+            verify(!toggle.checked)
+            verify(warning.visible)
+            verify(warning.text.indexOf("passphrase") >= 0)
+            toggle.toggle()
+            verify(!warning.visible)
+            addSubkey.close()
+            tryVerify(() => !addSubkey.visible)
+        }
+
         function test_a_user_id_offers_what_its_key_allows() {
             const all = {"setPrimaryUid": true, "revokeUid": true, "deleteUid": true}
             const other = {"uid": "Al <al@example.org>", "name": "Al",

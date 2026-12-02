@@ -195,6 +195,15 @@ BottomSheet {
         onToggled: sheet.changed()
     }
 
+    // Said as the desktop's wizard says it, while the passphrase is off.
+    ProblemLabel {
+        objectName: "subkeyNoPassphrase"
+        text: passphrase.checked ? ""
+              : qsTranslate("GpgFrontend::UI::KeyGenerateWizard",
+                              "Without a passphrase, anyone who obtains the secret key "
+                              + "file can sign and decrypt as you.")
+    }
+
     // Why the last try failed, above the buttons and never scrolled away:
     // the button under it tries again.
     status: ProblemLabel {

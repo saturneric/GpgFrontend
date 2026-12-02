@@ -263,6 +263,15 @@ BottomSheet {
         checked: true
     }
 
+    // Said as the desktop's wizard says it, while the passphrase is off.
+    ProblemLabel {
+        objectName: "generateNoPassphrase"
+        text: protect.checked ? ""
+              : qsTranslate("GpgFrontend::UI::KeyGenerateWizard",
+                              "Without a passphrase, anyone who obtains the secret key "
+                              + "file can sign and decrypt as you.")
+    }
+
     ProblemLabel {
         id: problem
     }
