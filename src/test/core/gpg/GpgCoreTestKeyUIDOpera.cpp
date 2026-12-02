@@ -60,7 +60,102 @@ SHYYu2cZJuck+lVxAQDxcyljEIZKVqOpNfWRZyqcRvE8kr64PymJTAPYOVdBuA==
 -----END PGP PRIVATE KEY BLOCK-----
 )";
 
+// An unprotected ed25519 key whose user IDs are, in gpg's edit menu, "Second"
+// (primary), "First", a photo ID, then "Third". gpgme leaves the photo out of
+// the key's user ID list, so "Third" is third there and fourth in the menu.
+static const char* test_photo_key_data = R"(
+-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lFgEaw8H3xYJKwYBBAHaRw8BAQdAzjJnyff/uOBOzq8NnA4JbDoCxNYSnwSAWAWf
+q/GibeEAAP9FvDGa2dXvgtNDRomQZ/9nYgLj5DLfo70pDI4ec3m2DhFZtCNQaG90
+byBUZXN0IEZpcnN0IDxmaXJzdEBwaG90by50ZXN0PoiQBBMWCgA4FiEE24S64EGk
+BNaevL/rHTLDHg7TOwYFAmsPB98CGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AA
+CgkQHTLDHg7TOwbWPAEAotO0HxQ1LqDAQWBbieFtO5yp3c2fZurJjhswnTvD1uAB
+ALc1ZJ68gqJ+rxO9Biv770Jt8Zriyi9CdScpXSRv5BME0SgnARAAAQEAAAAAAAAA
+AAAAAAD/2P/gABBKRklGAAEBAAABAAEAAP/ZiJAEExYKADgWIQTbhLrgQaQE1p68
+v+sdMsMeDtM7BgUCaw8H4AIbAwULCQgHAgYVCgkICwIEFgIDAQIeAQIXgAAKCRAd
+MsMeDtM7BnXFAP9BRFftDA5EBgNpGrShCNMBwDuXueOxl0rwQWKf+2mZ5QEAnPxG
+S+dNvBxQuBsJSDOvzBNoLDWHlGS+MpDEJyvWfgC0JVBob3RvIFRlc3QgU2Vjb25k
+IDxzZWNvbmRAcGhvdG8udGVzdD6IkAQTFgoAOBYhBNuEuuBBpATWnry/6x0ywx4O
+0zsGBQJrDwfgAhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEB0ywx4O0zsG
+WsIBALz95yIPsYVDRV7QtqXRJ2n87XvVkrzZx4HNdjsh4BeHAQCfnQ2YZtGBgLol
+Pg0LADXHx3tSxSA1sIjHVqHzLp2rDrQjUGhvdG8gVGVzdCBUaGlyZCA8dGhpcmRA
+cGhvdG8udGVzdD6IkAQTFgoAOBYhBNuEuuBBpATWnry/6x0ywx4O0zsGBQJrDwfg
+AhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEB0ywx4O0zsGNKsA/jzzWUgp
+g5iY7HXoIASu7LYgTceL5+qfrPTozXUl/bDLAP9syxaX+CO0P4P5+3ct6FI6QDj7
+p25/J16ZWc9aYOyJAg==
+=1cvJ
+-----END PGP PRIVATE KEY BLOCK-----
+)";
+
 namespace GpgFrontend::Test {
+
+namespace {
+
+constexpr auto kPhotoKeyId = "1D32C31E0ED33B06";
+constexpr auto kPhotoKeyThirdUid = "Photo Test Third <third@photo.test>";
+
+auto ImportPhotoKey() -> GpgKeyPtr {
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  KeyImportExportOperation::GetInstance().ImportKey(
+      GFBuffer(QString::fromLatin1(test_photo_key_data)));
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  return GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+      .GetKeyPtr(kPhotoKeyId);
+}
+
+auto UidNamed(const GpgKeyPtr& key, const QString& uid)
+    -> std::optional<GpgUID> {
+  for (const auto& u : key->UIDs()) {
+    if (u.GetUID() == uid) return u;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+// The menu numbers the photo along with the user IDs. Selected by its
+// position in gpgme's list, "Third" was the photo, and the photo went instead.
+TEST_F(GpgCoreTest, CoreDeleteUIDBehindPhotoTest) {
+  auto key = ImportPhotoKey();
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_EQ(key->UIDs().size(), 3);
+  ASSERT_TRUE(UidNamed(key, kPhotoKeyThirdUid).has_value());
+
+  ASSERT_OP_WITHIN(
+      UserIdOperation::GetInstance().DeleteUID(key, kPhotoKeyThirdUid), 3000);
+
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+            .GetKeyPtr(kPhotoKeyId);
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_EQ(key->UIDs().size(), 2);
+  EXPECT_FALSE(UidNamed(key, kPhotoKeyThirdUid).has_value());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+}
+
+TEST_F(GpgCoreTest, CoreRevokeUIDBehindPhotoTest) {
+  auto key = ImportPhotoKey();
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_TRUE(UidNamed(key, kPhotoKeyThirdUid).has_value());
+
+  ASSERT_OP_WITHIN(UserIdOperation::GetInstance().RevokeUID(
+                       key, kPhotoKeyThirdUid, 4, "gone"),
+                   3000);
+
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+            .GetKeyPtr(kPhotoKeyId);
+  ASSERT_TRUE(key != nullptr);
+  const auto third = UidNamed(key, kPhotoKeyThirdUid);
+  ASSERT_TRUE(third.has_value());
+  EXPECT_TRUE(third->GetRevoked());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+}
 
 TEST_F(GpgCoreTest, CoreDeleteUIDTestA) {
   auto info = KeyImportExportOperation::GetInstance().ImportKey(

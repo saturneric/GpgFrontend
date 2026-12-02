@@ -36,6 +36,52 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/**
+ * @brief What to answer the edit-key menu's "uid" command with to select
+ * @p uid, or an empty string when it may not be selected.
+ *
+ * The user ID's name hash, not its position. The menu numbers photo IDs along
+ * with the user IDs, and gpgme leaves photo IDs out of the key's list, so on a
+ * key with a photo the position picked the wrong user ID or the photo itself.
+ * The hash names exactly one user ID whatever comes before it.
+ *
+ * The first user ID is refused, as it always was here.
+ */
+auto EditMenuUidSelector(const GpgKeyPtr& key, const QString& uid) -> QString {
+  const auto uids = key->UIDs();
+  qsizetype position = -1;
+  for (qsizetype i = 0; i < uids.size(); ++i) {
+    if (uids[i].GetUID() == uid) {
+      position = i;
+      break;
+    }
+  }
+  if (position < 1) {
+    LOG_W() << "refusing to select user id at position:" << position;
+    return {};
+  }
+
+  auto* g_key = GpgmeKeyOf(*key);
+  for (auto* u = g_key != nullptr ? g_key->uids : nullptr; u != nullptr;
+       u = u->next) {
+    if (u->uid == nullptr || QString::fromUtf8(u->uid) != uid) continue;
+
+    const auto hash = QString::fromLatin1(u->uidhash);
+    // The menu reads a 40-digit argument as a hash and anything else as a
+    // number; a malformed one must not be taken for a position.
+    static const QRegularExpression kNameHash("^[0-9A-Fa-f]{40}$");
+    if (u->uidhash == nullptr || !kNameHash.match(hash).hasMatch()) break;
+    return hash;
+  }
+
+  LOG_W() << "no name hash for the user id, refusing to select it";
+  return {};
+}
+
+}  // namespace
+
 auto AddUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                      const QString& uid) -> GFError {
   auto& g_ctx = GpgCtx(ctx);
@@ -49,18 +95,8 @@ auto DeleteUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   auto& g_ctx = GpgCtx(ctx);
   auto& auto_hdlr = GpgAutomatonHandler::GetInstance(g_ctx.GetChannel());
 
-  int uid_index = -1;
-  int i = 0;
-  for (const auto& u : key->UIDs()) {
-    if (u.GetUID() == uid) {
-      uid_index = i + 1;  // gpgme uid index starts from 1
-      break;
-    }
-    ++i;
-  }
-
-  if (uid_index < 2 || uid_index > static_cast<int>(key->UIDs().size())) {
-    LOG_W() << "illegal uid_index index: " << uid_index;
+  const auto uid_selector = EditMenuUidSelector(key, uid);
+  if (uid_selector.isEmpty()) {
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
@@ -108,10 +144,10 @@ auto DeleteUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   };
 
   AutomatonActionHandler action_handler =
-      [uid_index](AutomatonHandelStruct& handler, AutomatonState state) {
+      [uid_selector](AutomatonHandelStruct& handler, AutomatonState state) {
         switch (state) {
           case GpgAutomatonHandler::kAS_SELECT:
-            return QString("uid %1").arg(uid_index);
+            return QString("uid %1").arg(uid_selector);
           case GpgAutomatonHandler::kAS_COMMAND:
             return QString("deluid");
           case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
@@ -142,18 +178,8 @@ auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                         const QString& reason_text) -> GFError {
   auto& auto_hdlr = GpgAutomatonHandler::GetInstance(ctx.GetChannel());
 
-  int uid_index = -1;
-  int i = 0;
-  for (const auto& u : key->UIDs()) {
-    if (u.GetUID() == uid) {
-      uid_index = i + 1;  // gpgme uid index starts from 1
-      break;
-    }
-    ++i;
-  }
-
-  if (uid_index < 2 || uid_index > static_cast<int>(key->UIDs().size())) {
-    LOG_W() << "illegal uid index: " << uid_index;
+  const auto uid_selector = EditMenuUidSelector(key, uid);
+  if (uid_selector.isEmpty()) {
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
@@ -232,11 +258,11 @@ auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   };
 
   AutomatonActionHandler action_handler =
-      [uid_index, reason_code, reason_text_lines](
+      [uid_selector, reason_code, reason_text_lines](
           AutomatonHandelStruct& handler, AutomatonState state) {
         switch (state) {
           case GpgAutomatonHandler::kAS_SELECT:
-            return QString("uid %1").arg(uid_index);
+            return QString("uid %1").arg(uid_selector);
           case GpgAutomatonHandler::kAS_COMMAND:
             return QString("revuid");
           case GpgAutomatonHandler::kAS_REASON_CODE:
