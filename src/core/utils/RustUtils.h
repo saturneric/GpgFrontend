@@ -261,9 +261,13 @@ auto GF_CORE_EXPORT GfrKeyAlgo2KeyAlgoId(Rust::GfrKeyAlgo algo) -> QString;
  * Uses the Rust engine to parse recipient key IDs from @p in_buffer and
  * look them up in @p key_db.
  *
+ * Each recipient carries kNO_SECRET_KEY when @p key_db holds no secret key
+ * that can decrypt for it, and no error otherwise.
+ *
  * @param key_db key database to resolve recipient key IDs against
  * @param in_buffer encrypted data buffer to analyse
- * @return list of GFRecipient structures for each identified recipient
+ * @return one GFRecipient per PKESK packet, in order; empty for an empty
+ * buffer or one the engine cannot parse
  */
 auto GF_CORE_EXPORT SniffRecipients(GFKeyDatabase& key_db,
                                     const GFBuffer& in_buffer)

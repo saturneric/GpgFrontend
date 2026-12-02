@@ -261,6 +261,9 @@ struct SniffedRecipient {
 // the FFI ownership rules are stated once rather than at every call site.
 auto sniff_recipients_raw(const GFBuffer& in_buffer)
     -> QList<SniffedRecipient> {
+  // Nothing to sniff, and no pointer to hand the engine for it.
+  if (in_buffer.Empty()) return {};
+
   Rust::GfrRecipientResultC* out_recipients = nullptr;
   size_t recipient_count = 0;
   auto err = Rust::gfr_crypto_get_recipients(
