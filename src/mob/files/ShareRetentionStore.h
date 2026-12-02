@@ -108,7 +108,10 @@ class ShareRetentionStore {
    * never reached anyone (the sheet could not be shown), so it is the
    * operation's output again, to be saved instead.
    *
-   * @return whether it was moved; when not, it stays recorded here
+   * Any grant on it is revoked first, whether or not the move then works.
+   *
+   * @return whether it was moved; when not (or when no file is recorded as
+   * @p id), what is recorded stays here
    */
   auto Withdraw(const QString& id, const QString& to) -> bool;
 

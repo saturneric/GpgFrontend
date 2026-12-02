@@ -1915,7 +1915,11 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
   if (produces) succeeded = produced;
 
   auto* source = find(job.id);
+  // A kept file's index records its last operation and result: one that
+  // made no kept output (a verify, a failure) is saved for its own sake.
+  bool save = false;
   if (source != nullptr) {
+    save = source->kept;
     source->result = result;
     source->state = cancelled   ? QStringLiteral("cancelled")
                     : succeeded ? QStringLiteral("done")
@@ -1950,13 +1954,13 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
     output->state = QStringLiteral("done");
     output->result = result;
     output->added = QDateTime::currentDateTimeUtc();
-    const auto kept = output->kept;
+    save = save || output->kept;
     insert(std::move(output));
-    if (kept) save_kept();
   } else {
     job_output_.Reset();
   }
   job_output_name_.clear();
+  if (save) save_kept();
 
   const auto phase = EndedPhase(cancelled, succeeded);
   // Recorded before it is announced, so a page that reads the record on the

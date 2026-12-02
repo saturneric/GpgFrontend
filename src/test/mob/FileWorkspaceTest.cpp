@@ -1622,6 +1622,44 @@ TEST_F(FileWorkspaceTest, KeptFilesAreListedAgainOnTheNextRun) {
   EXPECT_EQ(saved_as.value("notes.txt"), "back.txt");
 }
 
+// A kept file's last result is in the index whether or not the operation
+// made a file: here a decrypt of something that is not encrypted.
+TEST_F(FileWorkspaceTest, AKeptFilesResultIsRememberedWithoutAnOutput) {
+  const auto root = dir_.filePath("kept");
+  Do([&](auto* f) { f->OpenKept(root); });
+
+  const auto shared_path = dir_.filePath("shared.txt");
+  WriteFile(shared_path, "not encrypted at all");
+  int shared = -1;
+  Do([&](auto* f) {
+    shared =
+        f->receiveFiles({QUrl::fromLocalFile(shared_path)}).value(0).toInt();
+  });
+  ASSERT_TRUE(WaitFor(
+      [&]() { return Entry(shared).value("available").toBool(); }, 30000));
+  ASSERT_TRUE(Entry(shared).value("kept").toBool());
+
+  Do([&](auto* f) { f->decrypt({shared}); });
+  Finish();
+  EXPECT_LT(OutputOf(shared), 0);
+  const auto status =
+      Entry(shared).value("result").toMap().value("status").toInt();
+  ASSERT_LT(status, 0);
+
+  // The application ends and starts again.
+  RunOnMainThread([&]() {
+    delete files_;
+    files_ = NewWorkspace();
+    files_->OpenKept(root);
+  });
+  ASSERT_EQ(Count(), 1);
+  QVariantMap again;
+  RunOnMainThread([&]() { again = files_->entry(files_->idAt(0)); });
+  EXPECT_EQ(again.value("name").toString(), "shared.txt");
+  EXPECT_EQ(again.value("operation").toString(), "decrypt");
+  EXPECT_EQ(again.value("result").toMap().value("status").toInt(), status);
+}
+
 // Settings keeps no files: what an earlier run kept goes at the next start,
 // and new files are staged as they always were.
 TEST_F(FileWorkspaceTest, NothingIsKeptWhenSettingsSayNo) {
