@@ -33,6 +33,7 @@
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/main_window/GeneralMainWindow.h"
 #include "ui/main_window/KeyActionState.h"
+#include "ui/function/SetOwnerTrustLevel.h"
 
 namespace GpgFrontend::Test {
 
@@ -347,6 +348,17 @@ TEST(KeyGenerateProfileTest, ARelabelledAlgorithmStillMatchesItsId) {
   auto [ambiguous, none] =
       GetAlgoByIdType("nistp256", "Nonsense", KeyGenerateInfo::kSubKeyAlgos);
   EXPECT_FALSE(ambiguous);
+}
+
+TEST(OwnerTrustPreselectionTest, AMixedGroupStartsOnUndefined) {
+  // Rows: Undefined, Never, Marginal, Full, Ultimate (levels 1 to 5).
+  EXPECT_EQ(UI::OwnerTrustPreselection({4}), 3);
+  EXPECT_EQ(UI::OwnerTrustPreselection({5, 5}), 4);
+  // Level 2 doubled as "mixed": a mixed group started on Never.
+  EXPECT_EQ(UI::OwnerTrustPreselection({4, 5}), 0);
+  EXPECT_EQ(UI::OwnerTrustPreselection({2, 2}), 1);
+  EXPECT_EQ(UI::OwnerTrustPreselection({}), 0);
+  EXPECT_EQ(UI::OwnerTrustPreselection({0}), 0);
 }
 
 }  // namespace GpgFrontend::Test
