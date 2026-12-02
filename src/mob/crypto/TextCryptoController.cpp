@@ -29,6 +29,7 @@
 #include "crypto/TextCryptoController.h"
 
 #include <QPointer>
+#include <QStringDecoder>
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -328,16 +329,22 @@ void TextCryptoController::finish(const GpgOperaOutcome& outcome,
     return;
   }
   WipeString(output_);
+  bool not_utf8 = false;
   if (outcome.output && !outcome.output->Empty()) {
     // The bytes on their way to a string are plaintext too: wiped once
     // read (this copy is its own, so in place).
     auto bytes = outcome.output->ConvertToQByteArray();
-    output_ = QString::fromUtf8(bytes);
+    QStringDecoder decode(QStringDecoder::Utf8);
+    output_ = decode(bytes);
+    // Shown all the same, what is not UTF-8 as U+FFFD; the result says so,
+    // as the text is then not what was encrypted.
+    not_utf8 = decode.hasError();
     SecureWipeMemory(bytes.data(), static_cast<size_t>(bytes.size()));
   } else {
     output_.clear();
   }
   result_ = PresentResult(outcome.info);
+  if (not_utf8) result_.insert(QStringLiteral("notUtf8"), true);
   // Said by the operation and how it ended, never guessed from the text:
   // the core releases an output only when making it worked
   // (GpgOpResultInfo::OutputReleasable()) -- a message whose signature

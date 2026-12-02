@@ -252,6 +252,10 @@ Page {
         }
         if (run.revision === docRevision) {
             replaceText(crypto.output)
+            // Shown, but not as it was written: a file keeps it exactly.
+            if (crypto.result.notUtf8 === true)
+                notice.show(qsTr("Some of it is not text and cannot be shown as it "
+                                 + "is. Decrypt it as a file to keep it exactly."))
             return
         }
         offer(id, run.earlier === true)

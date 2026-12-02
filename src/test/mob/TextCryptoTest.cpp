@@ -31,6 +31,9 @@
 #include "MobileCryptoTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "crypto/TextCryptoController.h"
 #include "lifecycle/AppLifecycle.h"
@@ -201,6 +204,32 @@ TEST_F(TextCryptoTest, EncryptToAKeyAndDecryptIt) {
   RunOnMainThread([this]() { crypto_->clear(); });
   EXPECT_TRUE(Finish().output.isEmpty());
   EXPECT_FALSE(Finish().sensitive);
+}
+
+// Decrypted bytes that are not UTF-8 (Latin-1 here) are shown, but the
+// result says they are not as they were encrypted.
+TEST_F(TextCryptoTest, DecryptedBytesThatAreNotUtf8AreSaidToBe) {
+  const auto channel = UsableDefaultChannelHandle();
+  auto bob = GpgKeyRepository::GetInstance(channel).GetKeyPtr(bob_);
+  ASSERT_NE(bob, nullptr);
+  auto [err, data] = MessageCryptoOperation::GetInstance(channel).EncryptSync(
+      {bob}, GFBuffer(QByteArray("caf\xe9 cr\xe8me")), true);
+  ASSERT_TRUE(err.Ok());
+  const auto armored = ExtractParams<GFBuffer>(data, 1).ConvertToQByteArray();
+
+  Start([&](auto* c) { c->decrypt(QString::fromLatin1(armored)); });
+  const auto decrypted = Finish();
+  EXPECT_EQ(decrypted.result.value("status").toInt(), 1);
+  EXPECT_TRUE(decrypted.result.value("notUtf8").toBool());
+  EXPECT_TRUE(decrypted.output.contains(QChar(0xFFFD)));
+
+  // Text that is UTF-8 is said nothing of.
+  Start([](auto* c) { c->encrypt(QStringLiteral("caf\u00e9"), {bob_}); });
+  const auto encrypted = Finish();
+  Start([&](auto* c) { c->decrypt(encrypted.output); });
+  const auto plain = Finish();
+  EXPECT_FALSE(plain.result.contains("notUtf8"));
+  EXPECT_EQ(plain.output, QStringLiteral("caf\u00e9"));
 }
 
 TEST_F(TextCryptoTest, SignAndVerifyInTheClear) {

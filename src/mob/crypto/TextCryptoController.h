@@ -57,7 +57,9 @@ struct OperationParams;
  * passphrase the operation needs is asked through the PassphraseBroker.
  * busy holds from the call on, while it waits its turn too.
  * When it is done, output holds the text it produced (empty for a
- * verification) and result what PresentResult() makes of it.
+ * verification) and result what PresentResult() makes of it, with notUtf8
+ * set when the output was not UTF-8 and is shown with U+FFFD in its place:
+ * not the bytes that were encrypted.
  *
  * Decrypted text is sensitive: while it is held, the window is kept out of
  * screenshots and the recent-apps preview, and clear() drops it.
