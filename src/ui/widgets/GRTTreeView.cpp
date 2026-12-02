@@ -116,10 +116,12 @@ void GRTTreeView::slot_show_context_menu(const QPoint& pos) {
 
   QMenu menu(this);
 
-  menu.addAction(tr("Copy Key Path"), this, [=]() {
-    QGuiApplication::clipboard()->setText(
-        index.data(Module::kGRTPathRole).toString());
-  });
+  // Read now, not when an action fires: exec() runs an event loop, a queued
+  // publish can reset the model meanwhile, and the index would then point
+  // into a tree that no longer exists.
+  const auto path = index.data(Module::kGRTPathRole).toString();
+  menu.addAction(tr("Copy Key Path"), this,
+                 [path]() { QGuiApplication::clipboard()->setText(path); });
 
   const auto value = index.data(Module::kGRTValueRole);
   auto* copy_value = menu.addAction(tr("Copy Value"), this, [=]() {
