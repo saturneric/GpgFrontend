@@ -156,7 +156,8 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
     return {};
   }
 
-#ifdef Q_OS_WINDOWS
+  // Only Windows plans an EFS session; elsewhere EncryptDirectory() answers
+  // false with a reason.
   if (plan.driver == QLatin1StringView(kDriverEfs)) {
     QString reason;
     if (!Platform::EncryptDirectory(root, reason)) {
@@ -170,7 +171,6 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
       settled.is_encrypted_at_rest = false;
     }
   }
-#endif
 
   QByteArray fscrypt_key_id;
 
@@ -208,6 +208,16 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
               << reason;
       settled.driver = kDriverTemp;
       settled.is_encrypted_at_rest = false;
+
+      // Started over, because the attempt may have got as far as setting a
+      // policy before it gave up and dropped the key: the directory would then
+      // refuse every file created in it, and the plain fallback would fail on
+      // the first one instead of working unprotected as it says.
+      RemoveTreeWithoutFollowingLinks(root);
+      if (!QDir().mkpath(root)) {
+        LOG_E() << "cannot recreate session storage:" << root;
+        return {};
+      }
     }
   }
 #endif
@@ -342,7 +352,9 @@ void ProtectedFsProfileAccessor::RemoveTree(ProfileStorageRelease mode) {
 void HardenStorageDirectory(const QString &path) {
   if (path.isEmpty()) return;
 
-  QFile::setPermissions(path, OwnerOnly());
+  if (!QFile::setPermissions(path, OwnerOnly())) {
+    LOG_W() << "cannot make the session folder private to this user:" << path;
+  }
 
   QFile tag(path + "/CACHEDIR.TAG");
   if (tag.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -402,7 +414,7 @@ void ScrubDirectory(const QString &path) {
     // were discarded by resize(0) and never overwrote anything. Still best
     // effort -- an SSD or a copy-on-write filesystem may put them elsewhere.
     file.flush();
-    Platform::FlushToDisk(static_cast<int>(file.handle()));
+    static_cast<void>(Platform::FlushToDisk(static_cast<int>(file.handle())));
     file.resize(0);
     file.close();
 
@@ -465,11 +477,9 @@ auto ReleaseStrandedSessionStorage(const QJsonObject &pointer,
   // base can be gone too, though -- it is a temporary directory -- so what is
   // needed is any surviving path on that filesystem, which is what the nearest
   // existing ancestor is.
-#ifdef Q_OS_LINUX
   if (!base.isEmpty() && QDir::isAbsolutePath(base)) {
     base = Platform::NearestExistingAncestor(base);
   }
-#endif
 
   if (base.isEmpty() || !QDir::isAbsolutePath(base) ||
       !QFileInfo::exists(base)) {
@@ -620,17 +630,39 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
   // sitting next to the user's real profiles.
   {
     StorageCandidate candidate;
-    candidate.path = QDir::tempPath();
     candidate.driver = kDriverTemp;
-    candidate.free_bytes = ProbeFreeBytes(candidate.path);
+    candidate.path = QDir::tempPath();
 
-    if (candidate.path.isEmpty()) {
-      candidate.reason = "this system has no temporary folder";
-    } else if (candidate.free_bytes >= 0 &&
-               candidate.free_bytes < budget_bytes) {
-      candidate.reason = DescribeShortfall(candidate.free_bytes, budget_bytes);
-    } else {
-      candidate.usable = true;
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    // /tmp is shared by every account on the machine, and a session directory
+    // named by the package digest is a name anyone can predict and create
+    // first: adopting it would hand another local user the unpacked profile.
+    // So the session goes inside a base of this user's own, the same one the
+    // encrypted rung uses, made 0700 or refused when somebody else has it.
+    // Elsewhere the temporary folder is already per user.
+    if (!candidate.path.isEmpty()) {
+      candidate.path = QString("%1/gpgfrontend-%2")
+                           .arg(QDir::cleanPath(candidate.path))
+                           .arg(Platform::EffectiveUserId());
+    }
+#endif
+
+    bool claimed = !candidate.path.isEmpty();
+    if (!claimed) candidate.reason = "this system has no temporary folder";
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    claimed = claimed &&
+              Platform::ClaimPrivateDirectory(candidate.path, candidate.reason);
+#endif
+
+    if (claimed) {
+      candidate.free_bytes = ProbeFreeBytes(candidate.path);
+      if (candidate.free_bytes >= 0 && candidate.free_bytes < budget_bytes) {
+        candidate.reason =
+            DescribeShortfall(candidate.free_bytes, budget_bytes);
+      } else {
+        candidate.usable = true;
+      }
     }
     candidates << candidate;
   }
