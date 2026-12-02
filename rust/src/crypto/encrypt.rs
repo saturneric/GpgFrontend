@@ -160,8 +160,9 @@ where
 
 /// Pack a directory into a temporary tar archive, then encrypt it with public keys.
 ///
-/// The tar file is created in the OS temp directory as an anonymous file and is
-/// removed automatically when the handle is dropped.
+/// The tar file is spooled as an anonymous file in the output's folder (the
+/// OS temporary directory may be RAM-backed or small) and is removed
+/// automatically when the handle is dropped.
 pub fn encrypt_directory_internal(
     channel: i32,
     in_dir_path: &str,
@@ -835,10 +836,7 @@ where
 
     // 3. Process signing if secret keys are provided (if empty, skip signing)
     if !parsed_skeys.is_empty() {
-        let current_time = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as u32;
+        let current_time = unix_now();
 
         let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
             if is_encrypted {
