@@ -32,9 +32,8 @@ namespace GpgFrontend {
 
 GpgUID::GpgUID() = default;
 
-GpgUID::GpgUID(QSharedPointer<GFKeyMetadata> km_ref, const GFUserId &um_ref)
-    : km_ref_(std::move(km_ref)),
-      um_ref_(QSharedPointer<GFUserId>::create(um_ref)) {}
+GpgUID::GpgUID(const GFUserId &um_ref)
+    : um_ref_(QSharedPointer<GFUserId>::create(um_ref)) {}
 
 GpgUID::GpgUID(const GpgUID &) = default;
 

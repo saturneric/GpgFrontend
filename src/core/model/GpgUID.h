@@ -36,6 +36,8 @@ namespace GpgFrontend {
 /**
  * @brief A user ID of a key, as listed with it.
  *
+ * A plain value: it copies the engine's record. Default-constructed, every
+ * accessor reads as empty or false.
  */
 class GF_CORE_EXPORT GpgUID {
  public:
@@ -48,78 +50,32 @@ class GF_CORE_EXPORT GpgUID {
   /// The comment part.
   [[nodiscard]] auto GetComment() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The user ID as the engine listed it, else assembled from its parts.
   [[nodiscard]] auto GetUID() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether the user ID has been revoked.
   [[nodiscard]] auto GetRevoked() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether the engine found the user ID invalid.
   [[nodiscard]] auto GetInvalid() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return std::unique_ptr<QList<GpgTOFUInfo>>
-   */
+  /// GnuPG's trust-on-first-use records for it; empty for other engines.
   [[nodiscard]] auto GetTofuInfos() const
       -> std::unique_ptr<QList<GpgTOFUInfo>>;
 
-  /**
-   * @brief
-   *
-   * @return std::unique_ptr<QList<GpgKeySignature>>
-   */
+  /// Its certifications, when they were listed with the key.
   [[nodiscard]] auto GetSignatures() const
       -> std::unique_ptr<QList<GpgKeySignature>>;
 
-  /**
-   * @brief Construct a new Gpg U I D object
-   *
-   */
   GpgUID();
 
-  /**
-   * @brief Construct a new Gpg U I D object
-   *
-   * @param uid
-   */
-  /**
-   * @brief Construct a new Gpg U I D object
-   *
-   * @param km_ref
-   */
-  explicit GpgUID(QSharedPointer<GFKeyMetadata> km_ref, const GFUserId &um_ref);
+  explicit GpgUID(const GFUserId &um_ref);
 
-  /**
-   * @brief
-   *
-   */
   GpgUID(const GpgUID &);
 
-  /**
-   * @brief
-   *
-   * @return GpgUID&
-   */
   auto operator=(const GpgUID &) -> GpgUID &;
 
  private:
-  QSharedPointer<GFKeyMetadata> km_ref_;
   QSharedPointer<GFUserId> um_ref_;
 };
 

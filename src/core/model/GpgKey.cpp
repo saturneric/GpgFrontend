@@ -180,7 +180,7 @@ auto GpgKey::SubKeys() const -> QList<GpgSubKey> {
 auto GpgKey::UIDs() const -> QList<GpgUID> {
   QList<GpgUID> uids;
   for (const auto &uid : km_ref_->user_ids) {
-    uids.push_back(GpgUID(km_ref_, uid));
+    uids.push_back(GpgUID(uid));
   }
   return uids;
 }
