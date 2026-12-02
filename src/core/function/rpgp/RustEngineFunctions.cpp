@@ -34,17 +34,19 @@
 
 #include "core/function/SecureMemoryAllocator.h"
 
+// Declared returning void, as GFCoreRust.h declares it: two declarations of
+// one extern "C" function that differ in their return type are ill-formed.
 // NOLINTNEXTLINE
-void *gfc_secure_free_cstr(char *cstr) {
+void gfc_secure_free_cstr(char *cstr) {
   if (cstr != nullptr) {
     // Use secure zeroing before freeing the memory. NOTE: this derives the wipe
     // length from strlen(), so it is ONLY safe for genuine NUL-terminated C
     // strings. For length-delimited binary buffers (e.g. passphrase bytes) use
-    // gfc_secure_free_buffer() instead — strlen() here would read past the end.
-    std::memset(cstr, 0, std::strlen(cstr));
+    // gfc_secure_free_buffer() instead: strlen() here would read past the end.
+    // sodium_memzero, as a memset before a free may be optimized away.
+    sodium_memzero(cstr, std::strlen(cstr));
     GpgFrontend::SMAFree(cstr);
   }
-  return nullptr;
 }
 
 // NOLINTNEXTLINE
