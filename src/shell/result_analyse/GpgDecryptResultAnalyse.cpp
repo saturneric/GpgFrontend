@@ -83,7 +83,10 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
     setStatus(0);
   }
 
-  if (!recipients.empty()) {
+  // The message's own facts. A message encrypted to a passphrase carries no
+  // recipients, but once decrypted it has them all the same.
+  const bool decrypted = error_.Ok() && result_.IsGood();
+  if (!recipients.empty() || decrypted) {
     stream_ << Qt::endl;
 
     stream_ << "## " << tr("General State") << ": " << Qt::endl;
