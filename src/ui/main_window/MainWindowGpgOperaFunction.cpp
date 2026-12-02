@@ -141,8 +141,6 @@ void MainWindow::exec_file_operas_helper(
   // output.
   auto opera_results = contexts->opera_results;
 
-  const bool success = IsFileOperaSuccessful(opera_results, operation_count);
-
   // Each input is the output staged for it; that is the batch's identity.
   QHash<QString, QString> input_of_stage;
   for (const auto& category : contexts->categories) {
@@ -161,9 +159,14 @@ void MainWindow::exec_file_operas_helper(
   auto batch =
       AssignFileBatchIdentity(opera_results, staged_paths, input_paths);
 
-  if (!success) {
-    LOG_E()
-        << "One or more file operations failed. Cleaning up temporary files.";
+  // Each output on its own, as on the phone: one failed file no longer
+  // throws away the others, and an empty output is not saved as a result.
+  const auto kept =
+      KeptFileOutputs(opera_results, operation_count, staged_paths);
+
+  if (!kept.contains(true)) {
+    LOG_E() << "No file operation produced an output to keep. Cleaning up "
+               "temporary files.";
     const auto removed = CleanupSafeOutputFiles(safe_outputs);
     RemoveSafeOutputWorkDirs(safe_outputs);
     RecordDiscardedOutputs(batch, opera_results, staged_paths, removed);
@@ -171,31 +174,42 @@ void MainWindow::exec_file_operas_helper(
     return;
   }
 
+  QList<SafeOutputPath> kept_outputs;
+  QList<qsizetype> kept_index;
+  QList<bool> removed(safe_outputs.size(), true);
+  for (qsizetype i = 0; i < safe_outputs.size(); ++i) {
+    if (kept.at(i)) {
+      kept_outputs.append(safe_outputs.at(i));
+      kept_index.append(i);
+      continue;
+    }
+    // What is not kept goes now, before anything is committed.
+    removed[i] = CleanupSafeOutputFiles({safe_outputs.at(i)}).value(0, false);
+  }
+
   QStringList committed;
-  qsizetype failed_index = -1;
+  qsizetype failed_at = -1;
   auto failed_step = SafeOutputCommitStep::kMOVE_INTO_PLACE;
-  if (!commit_safe_output_files(safe_outputs, committed, &failed_index,
-                                &failed_step)) {
+  const bool all_committed = commit_safe_output_files(kept_outputs, committed,
+                                                      &failed_at, &failed_step);
+  const qsizetype failed_index =
+      all_committed ? -1 : kept_index.value(failed_at, -1);
+  if (!all_committed) {
     LOG_E() << "Failed to commit output files. Temporary files have been "
                "cleaned up, already committed outputs:"
             << committed.size();
-    const auto removed = CleanupSafeOutputFiles(safe_outputs);
-    RemoveSafeOutputWorkDirs(safe_outputs);
-
-    // The engine results stay as they were; what the report adds is that
-    // the outputs from the failed one on were not written.
-    RecordCommittedOutputs(batch, final_paths, failed_index, failed_step,
-                           staged_paths, removed);
-    slot_result_analyse_show_helper(opera_results, batch);
-    return;
+    // From the failed one on, the kept outputs are not written either.
+    for (qsizetype k = failed_at; k >= 0 && k < kept_outputs.size(); ++k) {
+      removed[kept_index.at(k)] =
+          CleanupSafeOutputFiles({kept_outputs.at(k)}).value(0, false);
+    }
   }
-
   RemoveSafeOutputWorkDirs(safe_outputs);
 
-  LOG_D() << "All file operations completed successfully. Output files have "
-             "been finalized.";
-
-  RecordCommittedOutputs(batch, final_paths, -1, failed_step, staged_paths, {});
+  // The engine results stay as they were; the report adds what became of
+  // each output.
+  RecordBatchOutputs(batch, opera_results, kept, final_paths, failed_index,
+                     failed_step, staged_paths, removed);
   slot_result_analyse_show_helper(opera_results, batch);
 }
 

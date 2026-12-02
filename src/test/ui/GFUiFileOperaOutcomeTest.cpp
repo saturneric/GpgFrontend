@@ -47,6 +47,8 @@ using GpgFrontend::OutputAction;
 using GpgFrontend::OutputFate;
 using UI::AssignFileBatchIdentity;
 using UI::IsFileOperaSuccessful;
+using UI::KeptFileOutputs;
+using UI::RecordBatchOutputs;
 using UI::RecordCommittedOutputs;
 using UI::RecordDiscardedOutputs;
 
@@ -195,6 +197,66 @@ TEST(FileOperaOutcomeTest, ASuccessfulCommitMarksEveryOutputWritten) {
   EXPECT_EQ(ctx.fates.value(0), OutputFate::kCOMMITTED);
   EXPECT_EQ(ctx.fates.value(1), OutputFate::kCOMMITTED);
   EXPECT_TRUE(ctx.output_errors.isEmpty());
+}
+
+TEST(FileOperaOutcomeTest, EachOutputIsKeptOnItsOwn) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto write = [&](const QString& name, const QByteArray& bytes) {
+    QFile f(dir.filePath(name));
+    EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(bytes);
+    return f.fileName();
+  };
+  const auto good = write(u"a.gpg"_s, "data");
+  const auto failed = write(u"b.gpg"_s, "partial");
+  const auto empty = write(u"c.gpg"_s, "");
+  const auto empty_plain = write(u"d.txt"_s, "");
+  ASSERT_TRUE(QDir(dir.path()).mkdir(u"e"_s));
+  const auto folder = dir.filePath(u"e"_s);
+  const auto gone = dir.filePath(u"f.gpg"_s);
+  const QStringList staged{good, failed, empty, empty_plain, folder, gone};
+
+  QList<GpgOperaResult> results;
+  for (const auto& path : staged) results.append(Staged(1, path));
+  results[1].op_info.status = -1;
+  for (auto& r : results) r.op_info.op = GpgOperation::kENCRYPT;
+  results[3].op_info.op = GpgOperation::kDECRYPT;
+  results[4].op_info.op = GpgOperation::kDECRYPT;
+  AssignFileBatchIdentity(results, staged, staged);
+
+  // One failed file used to discard the whole batch; an empty encryption
+  // was saved as if it were one.
+  EXPECT_EQ(KeptFileOutputs(results, staged.size(), staged),
+            (QList<bool>{true, false, false, true, true, false}));
+
+  // A result still missing: that operation may be writing, keep nothing.
+  EXPECT_EQ(KeptFileOutputs(results, staged.size() + 1, staged),
+            QList<bool>(staged.size(), false));
+}
+
+TEST(FileOperaOutcomeTest, AMixedBatchRecordsEachOutput) {
+  QList<GpgOperaResult> results{Staged(1, u"/w/a"_s), Staged(-1, u"/w/b"_s),
+                                Staged(1, u"/w/c"_s), Staged(1, u"/w/d"_s)};
+  const QStringList staged{u"/w/a"_s, u"/w/b"_s, u"/w/c"_s, u"/w/d"_s};
+  const QStringList finals{u"/o/a"_s, u"/o/b"_s, u"/o/c"_s, u"/o/d"_s};
+  auto ctx = AssignFileBatchIdentity(results, staged, staged);
+
+  // b failed and was removed; c was empty and its copy stayed; d's commit
+  // failed.
+  RecordBatchOutputs(ctx, results, {true, false, false, true}, finals, 3,
+                     SafeOutputCommitStep::kRESTORE_EXISTING, staged,
+                     {true, true, false, true});
+
+  EXPECT_EQ(ctx.fates.value(0), OutputFate::kCOMMITTED);
+  EXPECT_EQ(ctx.output_paths.value(0), u"/o/a"_s);
+  EXPECT_EQ(ctx.fates.value(1), OutputFate::kNOT_PRODUCED);
+  EXPECT_EQ(ctx.fates.value(2), OutputFate::kDISCARD_FAILED);
+  EXPECT_EQ(ctx.fates.value(3), OutputFate::kCOMMIT_FAILED);
+  ASSERT_FALSE(ctx.output_errors.value(3).isEmpty());
+  // Where the replaced file went is said, not "could not be moved".
+  EXPECT_TRUE(ctx.output_errors.value(3).first().message.contains(
+      u".gpgfrontend.backup."_s));
 }
 
 }  // namespace GpgFrontend::Test
