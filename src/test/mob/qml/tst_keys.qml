@@ -249,6 +249,47 @@ Item {
             KeyChoiceRow {}
         }
 
+        // The switch listens to one controller at a time: the one it was
+        // given before is let go, so its late answers reach nothing.
+        function test_the_switch_listens_to_its_own_controller_only() {
+            const component = Qt.createComponent(
+                "qrc:/qt/qml/GpgFrontend/Mobile/qml/components/KeyDatabaseSwitchSheet.qml")
+            compare(component.status, Component.Ready, component.errorString())
+            // A controller's two signals, as far as the sheet uses them; what
+            // is connected kept in the closure, so a copy of the object (QML
+            // may make one) hears the same.
+            const signalOf = () => {
+                const heard = []
+                return {
+                    "connect": f => heard.push(f),
+                    // One reference to a method need not be the same object
+                    // as another: what was connected goes, whichever it is.
+                    "disconnect": f => heard.pop(),
+                    "count": () => heard.length,
+                    "emit": (ok, error) => { for (const f of heard.slice()) f(ok, error) }
+                }
+            }
+            const standIn = () => ({"SignalSwitched": signalOf(), "SignalCreated": signalOf()})
+            const first = standIn()
+            const second = standIn()
+            const sheet = component.createObject(root, {"databases": first})
+            compare(first.SignalSwitched.count(), 1)
+            sheet.databases = second
+            compare(first.SignalSwitched.count(), 0)
+            compare(first.SignalCreated.count(), 0)
+            compare(second.SignalSwitched.count(), 1)
+
+            verify(sheet.start("Elsewhere", false))
+            first.SignalSwitched.emit(false, "From the old one.")
+            verify(sheet.switching)
+            second.SignalSwitched.emit(false, "From this one.")
+            verify(!sheet.switching)
+            sheet.close()
+            sheet.destroy()
+            // Gone, it is let go of too.
+            tryVerify(() => second.SignalSwitched.count() === 0)
+        }
+
         // A key database this app cannot open is listed with its type and
         // why, not to be chosen; one that opened says its type.
         function test_a_database_of_another_engine_is_shown_disabled() {

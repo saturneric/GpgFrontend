@@ -113,15 +113,26 @@ BottomSheet {
         onTriggered: if (sheet.switching) sheet.open()
     }
 
-    property QtObject listening: null
+    // The controller listened to; the one before is let go, and this one
+    // too as the sheet goes (it may outlive the sheet).
+    property var listening: null
+    function unlisten() {
+        if (!listening) return
+        listening.SignalSwitched.disconnect(sheet.switched)
+        listening.SignalCreated.disconnect(sheet.switched)
+        listening = null
+    }
     function listen() {
-        if (!databases || listening === databases) return
+        if (listening === databases) return
+        unlisten()
+        if (!databases) return
         databases.SignalSwitched.connect(sheet.switched)
         databases.SignalCreated.connect(sheet.switched)
         listening = databases
     }
     onDatabasesChanged: listen()
     Component.onCompleted: listen()
+    Component.onDestruction: unlisten()
 
     objectName: "keyDatabaseSwitch"
     title: problem.length > 0 ? (creating ? qsTr("Key database not made")
