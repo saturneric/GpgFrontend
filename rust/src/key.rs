@@ -8825,6 +8825,42 @@ mod key_tests {
         }
     }
 
+    #[test]
+    fn a_v6_message_to_a_hidden_recipient_is_decrypted() {
+        // A v6 PKESK to a hidden recipient carries no fingerprint and was not
+        // listed, so no key was ever tried: gfpipe's -R output on a v6 key
+        // could not be opened by GpgFrontend.
+        use crate::testutil::cb;
+        let key = &*keys::V6_SIGN;
+        let mut sealed = Vec::new();
+        crate::crypto::encrypt_and_sign_stream_hiding_internal(
+            0,
+            "",
+            Cursor::new(b"hidden v6".to_vec()),
+            &mut sealed,
+            &[&key.public_armored],
+            &[true],
+            &[],
+            None,
+            false,
+        )
+        .expect("encrypt");
+        let named = crate::crypto::sniff_recipients(&sealed);
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].key_id, "0000000000000000");
+
+        cb::set_seckey_answer(&key.secret_armored);
+        let plain = crate::crypto::decrypt_internal(
+            0,
+            &sealed,
+            Some(cb::seckey_fetch),
+            None,
+            std::ptr::null_mut(),
+        )
+        .expect("decrypt");
+        assert_eq!(plain.data, b"hidden v6");
+    }
+
     /// A GnuPG home whose key has two secret subkeys (encrypt, sign), with its
     /// full secret key armored, or `None` when gpg may be missing.
     fn gnupg_with_two_subkeys() -> Option<(crate::testutil::interop::Gnupg, String, Vec<String>)> {

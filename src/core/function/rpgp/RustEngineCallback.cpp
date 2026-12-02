@@ -28,6 +28,7 @@
 
 #include "RustEngineCallback.h"
 
+#include <algorithm>
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
@@ -105,6 +106,51 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char* {
   return nullptr;
 }
 
+namespace {
+/// Every secret key that may decrypt, as one armored block, for a message to
+/// a hidden recipient: such a message names no key, and the engine tries
+/// each key it is given, as gpg tries every secret key. Expired and revoked
+/// keys count, as they still open what was encrypted to them. A key with no
+/// encryption key of its own is left out, so it is never asked a passphrase.
+auto AllDecryptionSecretKeys(GFKeyDatabase& key_db) -> char* {
+  std::vector<GFBuffer> blocks;
+  for (const auto& meta : key_db.GetMetadataList()) {
+    if (!meta.has_secret) continue;
+    const bool decrypts =
+        std::any_of(meta.subkeys.begin(), meta.subkeys.end(),
+                    [](const GFSubKeyMetadata& sub) {
+                      return sub.has_secret && sub.can_encrypt;
+                    });
+    if (!decrypts) continue;
+    auto key_block = key_db.GetKeyBlocks(meta.fpr);
+    if (!key_block || key_block->secret_key.Empty()) continue;
+    GFBuffer terminated(key_block->secret_key);
+    terminated.Append("\0", 1);
+    blocks.push_back(std::move(terminated));
+  }
+  if (blocks.empty()) return nullptr;
+
+  std::vector<const char*> ptrs;
+  ptrs.reserve(blocks.size());
+  for (auto& block : blocks) ptrs.push_back(block.Data());
+
+  uint8_t* out_data = nullptr;
+  size_t out_len = 0;
+  if (Rust::gfr_export_merged_keys_as(ptrs.data(), ptrs.size(), true, true,
+                                      false, &out_data,
+                                      &out_len) != Rust::GfrStatus::Success) {
+    return nullptr;
+  }
+  auto* c_str = reinterpret_cast<char*>(SMAMalloc(out_len + 1));
+  if (c_str != nullptr) {
+    std::memcpy(c_str, out_data, out_len);
+    c_str[out_len] = '\0';
+  }
+  Rust::gfr_crypto_free_buffer(out_data, out_len);
+  return c_str;
+}
+}  // namespace
+
 auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char* {
   if ((fpr == nullptr) || (user_data == nullptr)) return nullptr;
 
@@ -112,6 +158,11 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char* {
   QString fingerprint = QString::fromUtf8(fpr);
 
   LOG_D() << "Rust FFI requested secret key for issuer: " << fingerprint;
+
+  // The wildcard key ID a hidden recipient is listed by.
+  if (fingerprint == QString(16, QChar('0'))) {
+    return AllDecryptionSecretKeys(*key_db);
+  }
 
   auto key_block = key_db->GetKeyBlocks(fingerprint);
   if (key_block && !key_block->secret_key.Empty()) {

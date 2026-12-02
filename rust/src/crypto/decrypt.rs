@@ -158,12 +158,12 @@ fn analyze_encrypted_envelope(
                     // v6 PKESK identifies it by full fingerprint (`pkesk.id()`
                     // errors for v6, so fall back to `pkesk.fingerprint()`).
                     // Either form resolves a secret key on the C++ side, which
-                    // looks up by key-id OR fingerprint. A wildcard/anonymous
-                    // recipient carries neither and is simply not listed.
-                    let recipient_id = match pkesk.id() {
-                        Ok(id) => Some(id.to_string()),
-                        Err(_) => pkesk.fingerprint().ok().flatten().map(|fp| fp.to_string()),
-                    };
+                    // looks up by key-id OR fingerprint. A hidden recipient is
+                    // listed by the wildcard key ID, a v6 one too (it carries
+                    // no fingerprint): then the host offers every key that may
+                    // decrypt. Left out, a v6 message to a hidden recipient
+                    // (gfpipe -R on a v6 key) was never tried with any key.
+                    let recipient_id = crate::crypto::pkesk_recipient_id(pkesk);
 
                     if let Some(key_id) = recipient_id {
                         let algo = pkesk
@@ -654,6 +654,9 @@ fn s2k_hash_is_weak(s2k: &pgp::types::StringToKey) -> bool {
     }
 }
 
+/// Whether `id` is the key ID a hidden recipient is listed by: the wildcard
+/// key ID of a v3 PKESK (RFC 9580 §5.1.1), which a v6 one is listed by too
+/// ([`crate::crypto::pkesk_recipient_id`]).
 fn is_anonymous(id: &str) -> bool {
     id == "0000000000000000"
 }
@@ -665,11 +668,12 @@ fn is_anonymous(id: &str) -> bool {
 /// `fetch_pubkey_cb` is `Some` and the decrypted payload contains signatures;
 /// passing `None` skips verification entirely without error.
 ///
-/// Anonymous recipients are not supported (RFC 9580 §5.1.8 leaves trying
-/// every private key a MAY): a v3 wildcard key ID ("0000000000000000") is
-/// handed to the host's key lookup, which matches no key, and a v6 wildcard
-/// PKESK names no recipient at all, so either ends in `ErrorNoKey` unless the
-/// message also has a password packet.
+/// Anonymous recipients (RFC 9580 §5.1.8): a v3 wildcard key ID and a v6
+/// PKESK with no recipient are both listed as "0000000000000000" and handed
+/// to the host's secret-key lookup like any other ID. The host may answer
+/// with several keys in one block (the desktop gives every key that can
+/// decrypt), and each is tried; with no key that opens it, the result is
+/// `ErrorNoKey` unless the message also has a password packet.
 ///
 /// `sink` decides how a SEIPD v1 payload is read and how far decompressed
 /// output may grow (see [`Sink`]). Private on purpose: the public entry points

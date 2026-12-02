@@ -1225,7 +1225,14 @@ pub(crate) fn pkesk_recipient_id(
 ) -> Option<String> {
     match pkesk.id() {
         Ok(id) => Some(id.to_string()),
-        Err(_) => pkesk.fingerprint().ok().flatten().map(|fp| fp.to_string()),
+        Err(_) => match pkesk.fingerprint() {
+            Ok(Some(fp)) => Some(fp.to_string()),
+            // A v6 PKESK to a hidden recipient names no fingerprint: listed
+            // by the wildcard key ID, as a v3 one is, so a host offers its
+            // keys for it. Left out, such a message was never decrypted.
+            Ok(None) => Some("0000000000000000".to_string()),
+            Err(_) => None,
+        },
     }
 }
 
