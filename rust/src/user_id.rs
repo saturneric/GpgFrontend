@@ -132,6 +132,26 @@ pub fn add_user_id_internal(
     new_uid_str: &str,
     fetch_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<Zeroizing<String>, GfrStatus> {
+    add_user_id_at(
+        channel,
+        secret_key_block,
+        new_uid_str,
+        false,
+        None,
+        fetch_cb,
+    )
+}
+
+/// [`add_user_id_internal`], the new User ID marked primary when
+/// `make_primary`, and placed at `at` among the User IDs (last for `None`).
+fn add_user_id_at(
+    channel: i32,
+    secret_key_block: &str,
+    new_uid_str: &str,
+    make_primary: bool,
+    at: Option<usize>,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+) -> Result<Zeroizing<String>, GfrStatus> {
     let (mut skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
     crate::key::refuse_forbidden_signer(skey.primary_key.public_params())?;
     let fpr = skey.primary_key.fingerprint().to_string();
@@ -174,16 +194,18 @@ pub fn add_user_id_internal(
         template_sig.as_ref(),
         &skey.primary_key,
         pgp::types::SigningKey::hash_alg(&skey.primary_key),
-        false,
+        make_primary,
     )?;
 
     let new_sig = cfg
         .sign_certification(&skey.primary_key, &pk, &pwd, Tag::UserId, &new_uid)
         .into_gfr()?;
 
-    skey.details
-        .users
-        .push(SignedUser::new(new_uid, vec![new_sig]));
+    let user = SignedUser::new(new_uid, vec![new_sig]);
+    match at {
+        Some(index) if index <= skey.details.users.len() => skey.details.users.insert(index, user),
+        _ => skey.details.users.push(user),
+    }
 
     skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
         .into_gfr()
@@ -215,7 +237,32 @@ pub fn update_user_id_internal(
         }
         return Ok(Zeroizing::new(secret_key_block.to_string()));
     }
-    let block_with_new = add_user_id_internal(channel, secret_key_block, new_uid, fetch_cb)?;
+    // The new one takes the old one's place, and its primary mark: it lost
+    // both, so changing the primary User ID made another one primary.
+    let (skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
+    let pk = skey.primary_key.public_key();
+    let index = skey
+        .details
+        .users
+        .iter()
+        .position(|u| u.id.id() == old_uid.as_bytes())
+        .ok_or(GfrStatus::ErrorInvalidInput)?;
+    let was_primary =
+        crate::key::uid_certification_in_force(&pk, &skey.details, None).is_some_and(|sig| {
+            sig.is_primary()
+                && skey.details.users[index]
+                    .signatures
+                    .iter()
+                    .any(|s| std::ptr::eq(s, sig))
+        });
+    let block_with_new = add_user_id_at(
+        channel,
+        secret_key_block,
+        new_uid,
+        was_primary,
+        Some(index),
+        fetch_cb,
+    )?;
     delete_user_id_internal(block_with_new.as_str(), old_uid)
 }
 
@@ -1147,6 +1194,30 @@ mod user_id_tests {
         assert!(
             sig.verify_certification(primary, Tag::UserId, &user.id)
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn updating_the_primary_user_id_keeps_it_primary_and_in_place() {
+        // It was added last and unmarked, so another User ID became primary.
+        let block = base_key();
+        let old = base_uid();
+        let with_second =
+            add_user_id_internal(0, &block, "Second <second@example.test>", None).expect("add");
+        let out = update_user_id_internal(0, &with_second, &old, "Renamed <r@example.test>", None)
+            .expect("update");
+        let key = parse(&out);
+        assert_eq!(key.details.users[0].id.id(), b"Renamed <r@example.test>");
+        let pk = key.primary_key.public_key();
+        let in_force =
+            crate::key::uid_certification_in_force(&pk, &key.details, None).expect("in force");
+        assert!(in_force.is_primary());
+        assert!(
+            key.details.users[0]
+                .signatures
+                .iter()
+                .any(|s| std::ptr::eq(s, in_force)),
+            "the renamed User ID is the primary one"
         );
     }
 
