@@ -344,11 +344,11 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE "Release")
 endif()
 
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-  add_compile_definitions(RELEASE)
-else()
-  add_compile_definitions(DEBUG)
-endif()
+# DEBUG only for the Debug configuration; every optimised one (Release,
+# RelWithDebInfo, MinSizeRel, or a distribution's own "None") is a RELEASE
+# build. Decided per configuration, so a multi-config generator (Xcode) gets
+# the right one for each, as GF_BUILD_DEBUG already does.
+add_compile_definitions($<IF:$<CONFIG:Debug>,DEBUG,RELEASE>)
 
 # use xcode archive build at macos release at default
 if(CMAKE_BUILD_TYPE STREQUAL "Release" AND APPLE)
