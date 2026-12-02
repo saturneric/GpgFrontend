@@ -2637,9 +2637,8 @@
         <translation>Odcisk klucza</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Proces weryfikacji został zatrzymany z powodu błędów.</translation>
+        <translation type="vanished">Proces weryfikacji został zatrzymany z powodu błędów.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6281,6 +6280,11 @@ GpgFrontend spróbuje teraz zaimportować klucz(e).</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Pusty plik zostanie utworzony w wybranej lokalizacji.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Nazwa nie może zawierać &lt; &gt; : &quot; | ? * ani kończyć się kropką lub spacją.</translation>
     </message>
 </context>
 <context>

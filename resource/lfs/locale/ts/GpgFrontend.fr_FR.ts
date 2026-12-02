@@ -2601,9 +2601,8 @@
         <translation>Empreinte de la clé</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Le processus de vérification a été arrêté en raison d&apos;erreurs.</translation>
+        <translation type="vanished">Le processus de vérification a été arrêté en raison d&apos;erreurs.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6378,6 +6377,11 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Un fichier vide sera créé à l&apos;emplacement sélectionné.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Le nom ne doit pas contenir &lt; &gt; : &quot; | ? * ni se terminer par un point ou un espace.</translation>
     </message>
 </context>
 <context>

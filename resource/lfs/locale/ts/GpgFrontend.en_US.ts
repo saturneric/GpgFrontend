@@ -2254,9 +2254,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation type="unfinished"></translation>
+        <translation type="vanished"></translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -5521,6 +5520,11 @@ GpgFrontend will now try to import key(s).</source>
     <message>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

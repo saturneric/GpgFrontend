@@ -2601,9 +2601,8 @@
         <translation>Impronta digitale chiave</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Il processo di verifica è stato interrotto a causa di errori</translation>
+        <translation type="vanished">Il processo di verifica è stato interrotto a causa di errori</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6380,6 +6379,11 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Verrà creato un file vuoto nella posizione selezionata.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Il nome non può contenere &lt; &gt; : &quot; | ? * né terminare con un punto o uno spazio.</translation>
     </message>
 </context>
 <context>

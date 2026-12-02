@@ -2647,9 +2647,8 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>Huella digital de la clave</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>El proceso de verificación se detuvo debido a errores.</translation>
+        <translation type="vanished">El proceso de verificación se detuvo debido a errores.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6399,6 +6398,11 @@ GpgFrontend intentará ahora importar la(s) clave(s).</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Se creará un archivo vacío en la ubicación seleccionada.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>El nombre no debe contener &lt; &gt; : &quot; | ? * ni terminar con un punto o un espacio.</translation>
     </message>
 </context>
 <context>

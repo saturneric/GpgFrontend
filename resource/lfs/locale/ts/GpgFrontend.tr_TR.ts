@@ -2562,9 +2562,8 @@
         <translation>Anahtar parmak izi</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Doğrulama işlemi hatalar nedeniyle durduruldu.</translation>
+        <translation type="vanished">Doğrulama işlemi hatalar nedeniyle durduruldu.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="264"/>
@@ -6215,6 +6214,11 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Seçilen konumda boş bir dosya oluşturulacak.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Ad, &lt; &gt; : &quot; | ? * karakterlerini içeremez veya nokta ya da boşlukla bitemez.</translation>
     </message>
 </context>
 <context>

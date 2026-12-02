@@ -2641,9 +2641,8 @@
         <translation>Отпечаток ключа</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Процесс проверки остановлен из-за ошибок.</translation>
+        <translation type="vanished">Процесс проверки остановлен из-за ошибок.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6397,6 +6396,11 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Пустой файл будет создан в выбранном расположении.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Имя не должно содержать &lt; &gt; : &quot; | ? * или заканчиваться точкой или пробелом.</translation>
     </message>
 </context>
 <context>

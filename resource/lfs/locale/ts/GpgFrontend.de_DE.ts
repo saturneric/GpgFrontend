@@ -2601,9 +2601,8 @@
         <translation>Schlüssel-Fingerabdruck</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>Der Verifizierungsprozess wurde aufgrund von Fehlern angehalten.</translation>
+        <translation type="vanished">Der Verifizierungsprozess wurde aufgrund von Fehlern angehalten.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6378,6 +6377,11 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Eine leere Datei wird am ausgewählten Ort erstellt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Der Name darf weder &lt; &gt; : &quot; | ? * enthalten noch mit einem Punkt oder einem Leerzeichen enden.</translation>
     </message>
 </context>
 <context>

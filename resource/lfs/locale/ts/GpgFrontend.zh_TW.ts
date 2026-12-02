@@ -2586,9 +2586,8 @@
         <translation>金鑰指紋</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>Verification process stopped due to errors.</source>
-        <translation>驗證程序因錯誤而停止。</translation>
+        <translation type="vanished">驗證程序因錯誤而停止。</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
@@ -6359,6 +6358,11 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>將在所選位置建立一個空檔案。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>名稱不能包含 &lt; &gt; : &quot; | ? *，也不能以句點或空格結尾。</translation>
     </message>
 </context>
 <context>
