@@ -32,7 +32,20 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/LocalizedUtils.h"
+
+namespace {
+
+/// Hash algorithms too weak to trust, by the names the engines give them.
+auto IsWeakHashAlgo(const QString& name) -> bool {
+  auto bare = name.toUpper();
+  bare.remove(QLatin1Char('-'));
+  return bare == u"MD5"_s || bare == u"SHA1"_s || bare == u"RIPEMD160"_s ||
+         bare == u"MD2"_s || bare == u"MD4"_s;
+}
+
+}  // namespace
 
 GpgFrontend::GpgVerifyResultAnalyse::GpgVerifyResultAnalyse(
     int channel, const GFError& error, GpgVerifyResult result)
@@ -99,9 +112,14 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           // GnuPG's own verdict on the key: never valid, as with a TOFU
           // binding marked bad. gpg calls such a signature a likely forgery.
           const bool distrusted = sign.GetValidity() == GpgValidity::kNEVER;
+          // A signing key several key pairs carry: valid, but by which of
+          // them nobody can tell.
+          const bool shared = !sharing_key_pairs(GpgSignature(sign)).isEmpty();
 
           if (distrusted) {
             stream_ << tr("Signing Key Not to Be Trusted") << Qt::endl;
+          } else if (shared) {
+            stream_ << tr("Valid but with Issues") << Qt::endl;
           } else if (is_fully_valid && is_green && !sign.HasTrustModel()) {
             // No trust model behind it: sound, but not vouched for.
             stream_ << tr("Valid") << Qt::endl;
@@ -143,8 +161,9 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
             }
           }
 
-          // Raising trust cannot help a key GnuPG itself rejected.
-          if (!is_fully_valid && !is_red && warnings.isEmpty()) {
+          // Raising trust cannot help a key GnuPG itself rejected, nor tell
+          // apart the key pairs sharing a signing key.
+          if (!is_fully_valid && !is_red && !shared && warnings.isEmpty()) {
             stream_ << "  - " << tr("Tips") << ": "
                     << tr("Adjust trust level to make it fully valid")
                     << Qt::endl;
@@ -223,12 +242,20 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           setStatus(-1);
           break;
         case GFErrorCode::kUNSUPPORTED_ALGORITHM:
-          stream_ << tr("Weak Hash Algorithm") << Qt::endl;
-          stream_ << "  - "
-                  << tr("The signature relies on %1, a hash algorithm too "
-                        "weak to trust, so it is not accepted")
-                         .arg(sign.GetHashAlgo())
-                  << Qt::endl;
+          if (IsWeakHashAlgo(sign.GetHashAlgo())) {
+            stream_ << tr("Weak Hash Algorithm") << Qt::endl;
+            stream_ << "  - "
+                    << tr("The signature relies on %1, a hash algorithm too "
+                          "weak to trust, so it is not accepted")
+                           .arg(sign.GetHashAlgo())
+                    << Qt::endl;
+          } else {
+            stream_ << tr("Unsupported Algorithm") << Qt::endl;
+            stream_ << "  - "
+                    << tr("The signature uses an algorithm that cannot be "
+                          "checked here, so it is not accepted")
+                    << Qt::endl;
+          }
           if (!print_signer(stream_, GpgSignature(sign))) {
             setStatus(0);
           }
@@ -246,7 +273,7 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           auto fpr = QString(sign.GetFingerprint());
           stream_ << tr("Unknown Error") << Qt::endl;
           stream_ << "  - " << tr("Key Fingerprint") << ": "
-                  << GpgFrontend::BeautifyFingerprint(fpr) << Qt::endl;
+                  << Shell::FormatFingerprint(fpr) << Qt::endl;
           setStatus(-1);
       }
       stream_ << Qt::endl;
@@ -283,6 +310,9 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
   bool any_distrusted = false;
   // Whether a signature was refused for its weak hash algorithm.
   bool any_weak_hash = false;
+  // Whether a signature was refused for an algorithm that is not a known
+  // weak hash.
+  bool any_unsupported_algo = false;
 
   for (const auto& sign : signatures) {
     GpgVerifySigInfo sig_info;
@@ -375,18 +405,34 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
         any_not_authorized = true;
         break;
       case GFErrorCode::kUNSUPPORTED_ALGORITHM:
-        // Refused for its hash, not because it does not match the data.
+        // Refused for its algorithm, not because it does not match the data.
+        // GnuPG reports an unknown public-key algorithm the same way, so
+        // only a hash known to be weak is blamed.
         sig_info.validity = GpgSigValidity::kINVALID;
-        sig_info.warnings
-            << tr("Signature relies on a weak hash algorithm (%1)")
-                   .arg(sign.GetHashAlgo());
-        any_weak_hash = true;
+        if (IsWeakHashAlgo(sign.GetHashAlgo())) {
+          sig_info.warnings
+              << tr("Signature relies on a weak hash algorithm (%1)")
+                     .arg(sign.GetHashAlgo());
+          any_weak_hash = true;
+        } else {
+          sig_info.warnings
+              << tr("Signature uses an algorithm that cannot be checked here");
+          any_unsupported_algo = true;
+        }
         break;
       case GFErrorCode::kGENERAL:
         sig_info.validity = GpgSigValidity::kERROR;
         break;
       default:
         sig_info.validity = GpgSigValidity::kUNKNOWN;
+    }
+
+    // Valid, but not to be credited to one identity: never shown as a
+    // plain good signature.
+    if (!owners.isEmpty() &&
+        (sig_info.validity == GpgSigValidity::kFULLY_VALID ||
+         sig_info.validity == GpgSigValidity::kVALID_NOT_FULLY_TRUSTED)) {
+      sig_info.validity = GpgSigValidity::kVALID_WITH_ISSUES;
     }
 
     op_info_.signatures << sig_info;
@@ -430,6 +476,11 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
               : tr("The signature by %1 is fully valid and trusted. The data "
                    "has not been tampered with.")
                     .arg(uid);
+    } else if (any_validity(GpgSigValidity::kKEY_EXPIRED)) {
+      // Valid when it was made; trust has nothing to do with it.
+      op_info_.description =
+          tr("The signature was valid when it was made, but the signing key "
+             "has expired since.");
     } else {
       op_info_.description =
           tr("The signature is valid, but the signing key is not fully "
@@ -459,6 +510,10 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
       op_info_.description =
           tr("Verification failed. GnuPG marks the signing key as never "
              "valid, so the signature may be a forgery.");
+    } else if (any_unsupported_algo && !any_weak_hash && !any_bad_signature) {
+      op_info_.description =
+          tr("Verification failed. The signature uses an algorithm that "
+             "cannot be checked here.");
     } else if (any_weak_hash && !any_bad_signature) {
       op_info_.description =
           tr("Verification failed. The signature relies on a hash algorithm "
@@ -494,11 +549,11 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
 
 auto GpgFrontend::GpgVerifyResultAnalyse::print_signer_without_key(
     QTextStream& stream, GpgSignature sign) -> bool {
-  stream_ << "- " << tr("Signed By") << "(" << tr("Fingerprint") << ")"
-          << ": "
-          << (sign.GetFingerprint().isEmpty() ? tr("<unknown>")
-                                              : sign.GetFingerprint())
-          << Qt::endl;
+  stream << "- " << tr("Signed By") << "(" << tr("Fingerprint") << ")"
+         << ": "
+         << (sign.GetFingerprint().isEmpty() ? tr("<unknown>")
+                                             : sign.GetFingerprint())
+         << Qt::endl;
   stream << "- " << tr("Public Key Algo") << ": " << sign.GetPubkeyAlgo()
          << Qt::endl;
   stream << "- " << tr("Hash Algo") << ": " << sign.GetHashAlgo() << Qt::endl;
@@ -534,7 +589,8 @@ auto GpgFrontend::GpgVerifyResultAnalyse::print_signer(QTextStream& stream,
            << Qt::endl;
     for (const auto& owner : owners) {
       stream << "    - " << owner->UID() << " ("
-             << BeautifyFingerprint(owner->Fingerprint()) << ")" << Qt::endl;
+             << Shell::FormatFingerprint(owner->Fingerprint()) << ")"
+             << Qt::endl;
     }
     setStatus(0);
   } else if (key != nullptr) {
@@ -551,9 +607,9 @@ auto GpgFrontend::GpgVerifyResultAnalyse::print_signer(QTextStream& stream,
            << QLocale().toString(key->CreationTime()) << Qt::endl;
 
   } else {
-    stream_ << "- " << tr("Signed By") << "(" << tr("Fingerprint") << ")"
-            << ": " << (fingerprint.isEmpty() ? tr("<unknown>") : fingerprint)
-            << Qt::endl;
+    stream << "- " << tr("Signed By") << "(" << tr("Fingerprint") << ")"
+           << ": " << (fingerprint.isEmpty() ? tr("<unknown>") : fingerprint)
+           << Qt::endl;
     setStatus(0);
   }
 

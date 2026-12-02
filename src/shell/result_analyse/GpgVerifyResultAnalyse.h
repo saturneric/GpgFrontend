@@ -55,7 +55,7 @@ class GF_SHELL_EXPORT GpgVerifyResultAnalyse : public GpgResultAnalyse {
    * @brief Construct the analyser with the verification result to examine.
    *
    * @param channel OpenPGP context channel
-   * @param error gpgme error code returned by the verify operation
+   * @param error the error the verify operation returned (either engine)
    * @param result verification result object containing the signature list
    */
   explicit GpgVerifyResultAnalyse(int channel, const GFError &error,
@@ -73,7 +73,8 @@ class GF_SHELL_EXPORT GpgVerifyResultAnalyse : public GpgResultAnalyse {
    * @brief Return fingerprints of signatures whose public key was not found in
    * the keyring.
    *
-   * Populated during doAnalyse() for each GPG_ERR_NO_PUBKEY signature.
+   * Populated during doAnalyse() for each signature whose status is
+   * kNO_PUBLIC_KEY.
    *
    * @return list of fingerprint strings for unknown signers
    */
