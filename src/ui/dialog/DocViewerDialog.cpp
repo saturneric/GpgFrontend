@@ -28,6 +28,7 @@
 
 #include "ui/dialog/DocViewerDialog.h"
 
+#include <cmath>
 #include <functional>
 
 namespace GpgFrontend::UI {
@@ -64,24 +65,36 @@ class ZoomGraphicsView final : public QGraphicsView {
   void FitToWindow() {
     if (scene() == nullptr || scene()->items().isEmpty()) return;
     fitInView(scene()->itemsBoundingRect(), Qt::KeepAspectRatio);
-    zoom_ = transform().m11() * source_scale_;
+    const auto fitted = transform().m11() * source_scale_;
+    // Held to the same range as every other zoom: a tiny or huge page would
+    // otherwise fit to a factor the buttons then jump away from.
+    if (fitted < kMinZoom || fitted > kMaxZoom) {
+      SetZoom(fitted);
+      return;
+    }
+    zoom_ = fitted;
     if (on_zoom_changed) on_zoom_changed(zoom_);
   }
 
  protected:
   void wheelEvent(QWheelEvent* event) override {
-    if (event->angleDelta().y() == 0) {
+    // The wheel scrolls, as in any viewer; with Ctrl it zooms. By how far it
+    // turned, not per event: a touchpad sends many small steps, each of
+    // which zoomed a whole notch.
+    const auto delta = event->angleDelta().y();
+    if (delta == 0 || !event->modifiers().testFlag(Qt::ControlModifier)) {
       QGraphicsView::wheelEvent(event);
       return;
     }
-    ZoomBy(event->angleDelta().y() > 0 ? kWheelStep : 1.0 / kWheelStep);
+    ZoomBy(std::pow(kWheelStep, static_cast<qreal>(delta) / kWheelNotch));
     event->accept();
   }
 
  private:
   static constexpr qreal kMinZoom = 0.1;
   static constexpr qreal kMaxZoom = 10.0;
-  static constexpr qreal kWheelStep = 1.15;
+  static constexpr qreal kWheelStep = 1.15;    ///< per notch of the wheel
+  static constexpr qreal kWheelNotch = 120.0;  ///< angleDelta of one notch
 
   qreal source_scale_;
   qreal zoom_ = 1.0;
