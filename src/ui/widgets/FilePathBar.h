@@ -153,6 +153,8 @@ class GF_UI_EXPORT FilePathBar : public QWidget {
 
   QCompleter* path_edit_completer_{};        ///< Completer for path input.
   QStringListModel* path_complete_model_{};  ///< Model of the completer.
+  QString completion_dir_;        ///< Folder completion_names_ was read from.
+  QStringList completion_names_;  ///< Its subfolders, for completion.
 
   QString current_path_;  ///< Absolute path currently displayed.
 
