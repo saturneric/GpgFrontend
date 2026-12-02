@@ -32,6 +32,10 @@
 // pinned clock is the one GnuPG judges by, and that gpgconf's verdict on
 // each conf file is read correctly.
 
+// GnuPG's clock: nothing to test in a build without the GnuPG engine (the
+// screenshot mode is refused for those flavors anyway).
+#if GF_ENGINE_GNUPG
+
 #include <gtest/gtest.h>
 
 #include <QDir>
@@ -241,3 +245,5 @@ TEST_F(ScreenshotClockTest, DecryptVerifyFixtureIsReadableAtTheDefaultClock) {
 }
 
 }  // namespace GpgFrontend::Test
+
+#endif  // GF_ENGINE_GNUPG
