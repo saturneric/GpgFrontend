@@ -751,10 +751,19 @@ configure_file(
   "${CMAKE_SOURCE_DIR}/cmake/ModuleHostPolicyGenerated.cpp.in"
   "${GF_MODULE_HOST_POLICY_SOURCE}" @ONLY)
 
-# Set build information
-configure_file(${CMAKE_SOURCE_DIR}/src/GpgFrontend.h.in ${CMAKE_SOURCE_DIR}/src/GpgFrontend.h @ONLY)
-configure_file(${CMAKE_SOURCE_DIR}/src/GpgFrontendBuildInfo.h.in ${CMAKE_SOURCE_DIR}/src/GpgFrontendBuildInfo.h @ONLY)
-configure_file(${CMAKE_SOURCE_DIR}/src/sdk/GFSDKBuildInfo.h.in ${CMAKE_SOURCE_DIR}/src/sdk/GFSDKBuildInfo.h @ONLY)
+# Set build information. Generated into this build tree, mirroring src/, and
+# never into the source tree: two build trees (a desktop and an android one,
+# say) would otherwise overwrite each other's copy and rebuild everything on
+# every configure. BEFORE, so a copy an older configure left in src/ cannot
+# shadow it.
+set(GF_GENERATED_SOURCE_DIR "${CMAKE_BINARY_DIR}/src")
+configure_file(${CMAKE_SOURCE_DIR}/src/GpgFrontend.h.in
+  ${GF_GENERATED_SOURCE_DIR}/GpgFrontend.h @ONLY)
+configure_file(${CMAKE_SOURCE_DIR}/src/GpgFrontendBuildInfo.h.in
+  ${GF_GENERATED_SOURCE_DIR}/GpgFrontendBuildInfo.h @ONLY)
+configure_file(${CMAKE_SOURCE_DIR}/src/sdk/GFSDKBuildInfo.h.in
+  ${GF_GENERATED_SOURCE_DIR}/sdk/GFSDKBuildInfo.h @ONLY)
+include_directories(BEFORE ${GF_GENERATED_SOURCE_DIR})
 
 # configure plist for macOS bundle
 if(APPLE)

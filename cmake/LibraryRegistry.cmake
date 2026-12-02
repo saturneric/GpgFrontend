@@ -55,7 +55,7 @@ function(register_library name out_var)
   generate_export_header(${target_name} EXPORT_FILE_NAME "${export_file}")
 
   target_precompile_headers(${target_name}
-    PUBLIC ${CMAKE_SOURCE_DIR}/src/GpgFrontend.h
+    PUBLIC ${GF_GENERATED_SOURCE_DIR}/GpgFrontend.h
     PUBLIC ${export_file})
 
   target_include_directories(${target_name} PUBLIC

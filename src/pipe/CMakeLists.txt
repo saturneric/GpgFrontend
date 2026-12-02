@@ -58,6 +58,7 @@ set_target_properties(gfpipe PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 # GpgFrontendBuildInfo.h gives the version --version prints.
 target_compile_definitions(gfpipe PRIVATE HAS_RUST_SUPPORT)
 target_include_directories(gfpipe PRIVATE
+  ${GF_GENERATED_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(gfpipe PRIVATE cxx_std_17)
 target_link_libraries(gfpipe PRIVATE gf_rust)

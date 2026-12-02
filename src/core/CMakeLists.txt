@@ -158,7 +158,7 @@ endif()
 
 # set up pch
 target_precompile_headers(${LIBRARY_TARGET}
-  PUBLIC ${CMAKE_SOURCE_DIR}/src/GpgFrontend.h
+  PUBLIC ${GF_GENERATED_SOURCE_DIR}/GpgFrontend.h
   PUBLIC GpgFrontendCore.h
   PUBLIC GFConstants.h)
 

@@ -90,7 +90,7 @@ endif()
 # bindings), so every flavor generates it, before the core is built.
 include(GNUInstallDirs)
 configure_file(${CMAKE_SOURCE_DIR}/src/GpgFrontendBuildInstallInfo.h.in
-  ${CMAKE_SOURCE_DIR}/src/GpgFrontendBuildInstallInfo.h @ONLY)
+  ${GF_GENERATED_SOURCE_DIR}/GpgFrontendBuildInstallInfo.h @ONLY)
 
 add_subdirectory(core)
 add_subdirectory(boot)
