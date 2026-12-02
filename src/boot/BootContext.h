@@ -115,6 +115,15 @@ struct BootContext {
    */
   void LoadEnvProperties();
 
+  /**
+   * @brief Log what LoadEnvProperties() resolved, as the startup banner.
+   *
+   * Apart from it because the properties are read before the log handler is
+   * installed (they say how to install it), and a banner logged then never
+   * reached the file log.
+   */
+  void LogEnvProperties();
+
  private:
   /**
    * @brief

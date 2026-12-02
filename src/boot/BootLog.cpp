@@ -145,8 +145,7 @@ void ApplyLogLevel(int level) {
   QLoggingCategory::setFilterRules(BuildQtLoggingFilterRules(level));
 
   // env_logger level name for the Rust (rPGP) crate, propagated via RUST_LOG
-  // and read by gfr_init_logger() at core init. A RUST_LOG already set by the
-  // user wins.
+  // and read by gfr_init_logger() at core init.
   const char* rust_level;
   switch (static_cast<GFLogLevel>(level)) {
     case GFLogLevel::kTRACE:
@@ -166,8 +165,14 @@ void ApplyLogLevel(int level) {
       break;
   }
 
-  if (!qEnvironmentVariableIsSet("RUST_LOG")) {
+  // A RUST_LOG the user set wins. One set here is marked as such: a deep
+  // restart hands it on to the successor, which must still follow its own
+  // level rather than take the inherited value for the user's.
+  constexpr auto kRustLogFromLevel = "GF_RUST_LOG_FROM_LEVEL";
+  if (!qEnvironmentVariableIsSet("RUST_LOG") ||
+      qEnvironmentVariableIsSet(kRustLogFromLevel)) {
     qputenv("RUST_LOG", rust_level);
+    qputenv(kRustLogFromLevel, "1");
   }
 }
 

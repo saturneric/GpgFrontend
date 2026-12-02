@@ -31,6 +31,7 @@
 
 #include "GFCoreTest.h"
 #include "boot/BootContext.h"
+#include "boot/BootLog.h"
 #include "core/GFCoreInit.h"
 #include "core/GFCoreLog.h"
 #include "core/function/basic/SingletonStorageCollection.h"
@@ -75,6 +76,44 @@ TEST(BootShutdownTest, AnAbandonedSingletonCollectionStaysInUse) {
   EXPECT_EQ(SingletonStorageCollection::GetInstance(), before);
   EXPECT_NE(before->GetSingletonStorage(typeid(BootContext)), nullptr);
   // Left abandoned: the run's own teardown takes it back with Destroy().
+}
+
+// A RUST_LOG the user set wins over the log level; one set from the level
+// follows the level, also in a successor that inherited it on a restart.
+TEST(BootLogTest, RustLogFollowsTheLevelUnlessTheUserSetIt) {
+  const auto saved_rust_log = qgetenv("RUST_LOG");
+  const auto had_rust_log = qEnvironmentVariableIsSet("RUST_LOG");
+  const auto saved_marker = qgetenv("GF_RUST_LOG_FROM_LEVEL");
+  const auto had_marker = qEnvironmentVariableIsSet("GF_RUST_LOG_FROM_LEVEL");
+  const auto level = qApp->property("GFLogLevel");
+  const auto restore = qScopeGuard([&]() {
+    if (had_rust_log) {
+      qputenv("RUST_LOG", saved_rust_log);
+    } else {
+      qunsetenv("RUST_LOG");
+    }
+    if (had_marker) {
+      qputenv("GF_RUST_LOG_FROM_LEVEL", saved_marker);
+    } else {
+      qunsetenv("GF_RUST_LOG_FROM_LEVEL");
+    }
+    ApplyLogLevel(level.isValid() ? level.toInt()
+                                  : static_cast<int>(GFLogLevel::kCRITICAL));
+  });
+
+  qunsetenv("RUST_LOG");
+  qunsetenv("GF_RUST_LOG_FROM_LEVEL");
+  ApplyLogLevel(static_cast<int>(GFLogLevel::kINFO));
+  EXPECT_EQ(qgetenv("RUST_LOG"), QByteArray("info"));
+
+  // What a relaunched successor sees: both inherited, and a new level.
+  ApplyLogLevel(static_cast<int>(GFLogLevel::kWARNING));
+  EXPECT_EQ(qgetenv("RUST_LOG"), QByteArray("warn"));
+
+  qunsetenv("GF_RUST_LOG_FROM_LEVEL");
+  qputenv("RUST_LOG", "trace");
+  ApplyLogLevel(static_cast<int>(GFLogLevel::kINFO));
+  EXPECT_EQ(qgetenv("RUST_LOG"), QByteArray("trace"));
 }
 
 }  // namespace GpgFrontend::Test
