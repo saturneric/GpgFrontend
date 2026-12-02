@@ -49,9 +49,12 @@ namespace GpgFrontend::Module {
 
 auto WaitForModuleLoading(int timeout_ms) -> bool {
   QElapsedTimer clock;
-  clock.start();
 
+  // Each wait has its own budget: the second used to share the first's clock,
+  // so a slow scan left it nothing and it reported a failure it was meant not
+  // to be.
   const auto settle = [&clock, timeout_ms](auto predicate) -> bool {
+    clock.restart();
     while (!predicate()) {
       if (clock.elapsed() > timeout_ms) return false;
       // Events as well as sleep: the loader posts back to other runners, and
@@ -81,8 +84,13 @@ auto WaitForModuleLoading(int timeout_ms) -> bool {
   // from the loader and are already final. A module that verified and then
   // failed to register would otherwise hold this open until the timeout, and
   // the report of that failure is exactly what the caller wants.
-  return settle(
-      [] { return ModuleManager::GetInstance().IsAllModulesRegistered(); });
+  if (!settle([] {
+        return ModuleManager::GetInstance().IsAllModulesRegistered();
+      })) {
+    LOG_W() << "module registration did not settle within" << timeout_ms
+            << "ms; reporting the loader's final counts anyway";
+  }
+  return true;
 }
 
 auto CollectModuleStatusReport() -> ModuleStatusReport {
