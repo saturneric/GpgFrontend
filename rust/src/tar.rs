@@ -111,22 +111,93 @@ pub fn build_tar_tempfile_in(
 
 /// True if a symlink at `entry_path` (relative to the archive root) whose
 /// target is `target` resolves, lexically, to somewhere inside the root.
+///
+/// The rule the GnuPG engine's extraction applies (ArchiveExtractPolicy
+/// without escaping symlinks): no absolute target (nor a drive letter, nor a
+/// backslash-separated one that would be absolute on Windows), and `..` only
+/// at the start of the target, never deeper than the link's own folder. A
+/// `..` after a name is refused even where it would come back inside: that
+/// name may itself be a link.
 fn symlink_stays_inside(entry_path: &Path, target: &Path) -> bool {
     use std::path::Component;
-    if target.has_root() || target.is_absolute() {
+    let text = target.to_string_lossy().replace('\\', "/");
+    let bytes = text.as_bytes();
+    if text.is_empty() || text.starts_with('/') {
         return false;
     }
-    let mut depth: usize = 0;
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return false;
+    }
     let parent = entry_path.parent().unwrap_or_else(|| Path::new(""));
-    for component in parent.components().chain(target.components()) {
+    let mut depth: usize = 0;
+    for component in parent.components() {
         match component {
             Component::Normal(_) => depth += 1,
             Component::CurDir => {}
-            Component::ParentDir => {
-                if depth == 0 {
+            Component::ParentDir => depth = depth.saturating_sub(1),
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    let mut descended = false;
+    for part in text.split('/').filter(|p| !p.is_empty()) {
+        match part {
+            "." => {}
+            ".." => {
+                if descended || depth == 0 {
                     return false;
                 }
                 depth -= 1;
+            }
+            _ => descended = true,
+        }
+    }
+    true
+}
+
+/// True if the symlink `link`, extracted under `root` (canonical), resolves
+/// inside `root` on disk. Unlike [`symlink_stays_inside`] this follows the
+/// links the target passes through: `a/l -> ..` and `a/x -> l/../../etc`
+/// each stay inside on paper, and together reach outside.
+///
+/// Every step must stay inside, a symlink passed on the way is followed (and
+/// must exist), and the last component is left as it is: a link to another
+/// link is judged by that link's own check.
+fn link_resolves_inside(root: &Path, link: &Path) -> bool {
+    use std::path::Component;
+    let Ok(target) = std::fs::read_link(link) else {
+        return false;
+    };
+    if target.has_root() || target.is_absolute() {
+        return false;
+    }
+    let Some(Ok(mut cur)) = link.parent().map(std::fs::canonicalize) else {
+        return false;
+    };
+    if !cur.starts_with(root) {
+        return false;
+    }
+    let components: Vec<Component> = target.components().collect();
+    for (i, component) in components.iter().enumerate() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !cur.pop() || !cur.starts_with(root) {
+                    return false;
+                }
+            }
+            Component::Normal(name) => {
+                cur.push(name);
+                let is_link =
+                    std::fs::symlink_metadata(&cur).is_ok_and(|meta| meta.file_type().is_symlink());
+                if is_link && i + 1 < components.len() {
+                    match std::fs::canonicalize(&cur) {
+                        Ok(real) => cur = real,
+                        Err(_) => return false,
+                    }
+                }
+                if !cur.starts_with(root) {
+                    return false;
+                }
             }
             Component::RootDir | Component::Prefix(_) => return false,
         }
@@ -141,13 +212,17 @@ fn symlink_stays_inside(entry_path: &Path, target: &Path) -> bool {
 /// creates a symlink with whatever target the archive names, so a decrypted
 /// archive could plant `x -> /home/user/.ssh` among the files. Such a link,
 /// or an entry `tar` itself declines to place, fails the whole extraction;
-/// the caller extracts into a stage it discards on error.
+/// the caller extracts into a stage it discards on error. Every link is
+/// checked on its own as it comes, and all of them again once extracted,
+/// following each other on disk: links chained through one another can
+/// reach outside where none does alone.
 pub(crate) fn unpack_contained<R: std::io::Read>(
     archive: &mut tar::Archive<R>,
     dest: &Path,
 ) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind};
     std::fs::create_dir_all(dest)?;
+    let mut links = Vec::new();
     for entry in archive.entries()? {
         let mut entry = entry?;
         let path = entry.path()?.into_owned();
@@ -165,6 +240,7 @@ pub(crate) fn unpack_contained<R: std::io::Read>(
                     ),
                 ));
             }
+            links.push(path.clone());
         }
         if !entry.unpack_in(dest)? {
             return Err(Error::new(
@@ -174,6 +250,20 @@ pub(crate) fn unpack_contained<R: std::io::Read>(
                     path.display()
                 ),
             ));
+        }
+    }
+    if !links.is_empty() {
+        let root = std::fs::canonicalize(dest)?;
+        for path in links {
+            if !link_resolves_inside(&root, &dest.join(&path)) {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    format!(
+                        "symbolic link {} points outside the archive through another link",
+                        path.display()
+                    ),
+                ));
+            }
         }
     }
     Ok(())
@@ -468,12 +558,74 @@ mod tar_tests {
         );
     }
 
+    /// An archive of `dir/a.txt` and the symlinks `links` (path, target), in
+    /// that order.
+    fn archive_with_symlinks(links: &[(&str, &str)]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut file = tar::Header::new_gnu();
+        file.set_size(1);
+        file.set_mode(0o644);
+        file.set_cksum();
+        builder
+            .append_data(&mut file, "dir/a.txt", &b"a"[..])
+            .expect("file");
+        for (path, target) in links {
+            let mut link = tar::Header::new_gnu();
+            link.set_entry_type(tar::EntryType::Symlink);
+            link.set_size(0);
+            link.set_mode(0o777);
+            builder.append_link(&mut link, path, target).expect("link");
+        }
+        builder.into_inner().expect("finish")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_chained_out_of_the_archive_fail_the_extraction() {
+        // Each stays inside on paper; together `dir/x` reaches `../etc`.
+        for links in [
+            [("dir/l", ".."), ("dir/x", "l/../../etc")],
+            [("dir/x", "l/../../etc"), ("dir/l", "..")],
+        ] {
+            let dest = tempfile::tempdir().expect("tempdir");
+            let stage = dest.path().join("stage");
+            let bytes = archive_with_symlinks(&links);
+            let mut archive = tar::Archive::new(std::io::Cursor::new(bytes));
+            assert!(
+                unpack_contained(&mut archive, &stage).is_err(),
+                "{links:?} was extracted"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_chained_inside_the_archive_are_extracted() {
+        let dest = tempfile::tempdir().expect("tempdir");
+        let bytes = archive_with_symlinks(&[("dir/l", "."), ("dir/x", "l/a.txt"), ("y", "dir/l")]);
+        let mut archive = tar::Archive::new(std::io::Cursor::new(bytes));
+        unpack_contained(&mut archive, dest.path()).expect("unpack");
+        assert_eq!(
+            std::fs::read(dest.path().join("dir/x")).expect("through the links"),
+            b"a"
+        );
+    }
+
     #[test]
     fn symlink_containment_is_judged_from_the_link_s_own_folder() {
         assert!(symlink_stays_inside(Path::new("a/b/l"), Path::new("../c")));
-        assert!(symlink_stays_inside(
+        // `..` after a name: that name may be a link itself.
+        assert!(!symlink_stays_inside(
             Path::new("a/l"),
             Path::new("./x/../y")
+        ));
+        assert!(symlink_stays_inside(Path::new("a/l"), Path::new("./x/y")));
+        assert!(!symlink_stays_inside(Path::new("a/l"), Path::new("")));
+        assert!(!symlink_stays_inside(Path::new("a/l"), Path::new("C:\\x")));
+        assert!(!symlink_stays_inside(Path::new("a/l"), Path::new("\\x")));
+        assert!(!symlink_stays_inside(
+            Path::new("a/b/l"),
+            Path::new("..\\..\\..")
         ));
         assert!(!symlink_stays_inside(
             Path::new("a/l"),
