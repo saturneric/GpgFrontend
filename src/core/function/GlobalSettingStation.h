@@ -39,10 +39,11 @@ namespace GpgFrontend {
 /**
  * @brief Singleton managing application configuration and directory paths.
  *
- * Provides access to the platform-appropriate QSettings store and resolves all
- * application directory paths (data, logs, config, modules, secure storage),
- * creating them when absent. In portable mode, data is placed alongside the
- * executable instead of the OS user-data directory.
+ * Provides access to the open profile's QSettings store and resolves all
+ * application directory paths (data, logs, config, modules, secure storage)
+ * through the profile's accessor (ProfileSession), creating them when absent.
+ * Where those live, beside the executable or in the user's data directory, is
+ * the profile's decision, not this class's.
  *
  * The application secure key itself belongs to ProfileSecureKeyManager; this
  * class only provisions the directory it lives in.
@@ -60,17 +61,19 @@ class GF_CORE_EXPORT GlobalSettingStation
       int channel = SingletonFunctionObject::GetDefaultChannel()) noexcept;
 
   /**
-   * @brief Destroy the station and release all held key material.
+   * @brief Destroy the station. It holds no key material: that belongs to
+   * ProfileSecureKeyManager.
    */
   ~GlobalSettingStation() noexcept override;
 
   /**
    * @brief Open and return the application settings store.
    *
-   * Returns an INI-backed QSettings on Windows and in portable mode; otherwise
-   * returns the platform-native QSettings.
+   * Whatever store the open profile keeps its settings in
+   * (ProfileAccessor::Settings()): its own file, or the platform's native
+   * store for a profile that has none.
    *
-   * @return QSettings instance configured for the current platform and mode
+   * @return QSettings instance of the open profile
    */
   [[nodiscard]] auto GetSettings() const -> QSettings;
 

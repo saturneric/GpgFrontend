@@ -38,6 +38,7 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/FilesystemUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend {
 
@@ -170,55 +171,9 @@ class GlobalSettingStation::Impl {
   [[nodiscard]] auto GetIntegratedModulePath() const -> QString {
     const auto exec_binary_path = GetAppDir();
 
-#ifdef Q_OS_LINUX
-    // AppImage, whether mounted or extracted. Under `gpgfrontend/` rather
-    // than directly under `usr/lib`, matching the install layout: the
-    // namespace root holds directories that a deployment tool walking
-    // `usr/lib` would otherwise scan.
-    //
-    // $APPIMAGE is set only when the .AppImage FILE is executed. AppRun sets
-    // $APPDIR in both cases -- including after `--appimage-extract`, which is
-    // how the image is run on a system without FUSE, and a workflow AppImage
-    // documents. Keying on $APPIMAGE alone sent an extracted run looking for
-    // modules beside the binary, where there are none, and the application
-    // started perfectly well with no modules and nothing to say about it.
-    //
-    // The extracted case is existence-checked rather than trusted: $APPDIR is
-    // a convention and a stray one must not redirect module discovery. When
-    // $APPIMAGE is set the answer is returned regardless, so a broken image
-    // still reports the path it meant to use.
-    const auto appdir = qEnvironmentVariable("APPDIR");
-    if (!appdir.isEmpty()) {
-      const auto candidate = appdir + "/usr/lib/gpgfrontend/modules";
-      if (IsAppImageENV() || QFileInfo(candidate).isDir()) return candidate;
-    }
-    // Flatpak
-    if (IsFlatpakENV()) {
-      return "/app/lib/gpgfrontend/modules";
-    }
-#endif
-
-#ifdef Q_OS_WINDOWS
-    // The portable and installer payloads are flat: gpgfrontend.exe in bin/
-    // with the namespaces beside it. Checked rather than returned
-    // unconditionally, so a Windows `cmake --install` -- which produces
-    // <prefix>/bin and <prefix>/lib/gpgfrontend/modules like every other
-    // platform -- falls through to the relocatable answer below instead of
-    // being told the modules are somewhere they are not.
-    const auto payload = exec_binary_path + "/../modules";
-    if (QFileInfo(payload).isDir()) return payload;
-#endif
-
-#ifdef Q_OS_MACOS
-
-#ifndef GF_BUILD_DEBUG
-    // Contents/MacOS/.. -> Contents. `PlugIns` held loose libraries, which is
-    // what this layout stopped shipping; a descriptor is a resource and its
-    // native is a framework.
-    return exec_binary_path + "/../Resources/modules";
-#endif
-
-#endif
+    // An AppImage or Flatpak, the flat Windows payload, the macOS bundle.
+    const auto packaged = Platform::PackagedModuleRoot(exec_binary_path);
+    if (!packaged.isEmpty()) return packaged;
 
     // Package or Install
     auto module_install_path = QString(APP_LIB_PATH) + "/gpgfrontend/modules";
