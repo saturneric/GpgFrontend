@@ -63,4 +63,11 @@ TEST(ShellProfileNameRulesTest, ATakenNameIsRefusedWhateverItsCase) {
             ProfileNameProblem::kNone);
 }
 
+// A name stored with spaces around it is still the name.
+TEST(ShellProfileNameRulesTest, ATakenNameIsComparedTrimmed) {
+  const QStringList taken{QStringLiteral(" Work  ")};
+  EXPECT_EQ(CheckProfileName(QStringLiteral("work"), taken),
+            ProfileNameProblem::kTaken);
+}
+
 }  // namespace GpgFrontend::Test

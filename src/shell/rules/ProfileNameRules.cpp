@@ -37,9 +37,12 @@ auto CheckProfileName(const QString& name, const QStringList& taken)
   if (trimmed.size() > kMaxProfileNameLength) {
     return ProfileNameProblem::kTooLong;
   }
-  if (taken.contains(trimmed, Qt::CaseInsensitive)) {
-    return ProfileNameProblem::kTaken;
-  }
+  // The names already taken are compared as they would be entered.
+  const auto clash = std::any_of(
+      taken.cbegin(), taken.cend(), [&trimmed](const QString& other) {
+        return other.trimmed().compare(trimmed, Qt::CaseInsensitive) == 0;
+      });
+  if (clash) return ProfileNameProblem::kTaken;
   return ProfileNameProblem::kNone;
 }
 
