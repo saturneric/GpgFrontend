@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "shell/rules/KeyExportRules.h"
+#include "ui/function/GenerateRevocationCert.h"
 
 namespace GpgFrontend::Test {
 
@@ -93,6 +94,21 @@ TEST(ExportKeyFileNameTest, TypeDistinguishesWhatWasExported) {
   EXPECT_TRUE(shortest.endsWith("_short_secret.asc"));
   EXPECT_NE(pub, full);
   EXPECT_NE(full, shortest);
+}
+
+TEST(RevocationCertSaveTest, CancelChoosesNoFile) {
+  // Cancel was taken for a choice: the certificate was written anyway, to
+  // the default name in the working directory.
+  const QStringList offered{u"/tmp/Alice.rev"_s};
+  EXPECT_TRUE(UI::ChosenSavePath(QDialog::Rejected, offered).isEmpty());
+  EXPECT_TRUE(UI::ChosenSavePath(QDialog::Accepted, {}).isEmpty());
+  EXPECT_EQ(UI::ChosenSavePath(QDialog::Accepted, offered), offered.front());
+
+  // The default name has no path separator a user ID could bring in.
+  const auto name =
+      Shell::RevocationCertFileName(u"A/B"_s, u"a@b.c"_s, u"4CAB31FD"_s);
+  EXPECT_FALSE(name.contains(u'/'));
+  EXPECT_TRUE(name.endsWith(u".rev"_s));
 }
 
 }  // namespace GpgFrontend::Test
