@@ -54,7 +54,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(unix)]
 fn lock_memory(buf: &[u8]) -> io::Result<()> {
@@ -137,10 +137,20 @@ fn unlock_memory(_buf: &[u8]) -> io::Result<()> {
 }
 
 /// A passphrase buffer that zeroes its memory when dropped.
-#[derive(Debug)]
 pub struct CachedSecret {
     data: Vec<u8>,
     locked: bool, // if locked, the secret is currently in use and should not be evicted from the cache
+}
+
+/// Never prints the passphrase: a derived `Debug` did, into any log or
+/// panic message that formatted the cache.
+impl std::fmt::Debug for CachedSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CachedSecret")
+            .field("len", &self.data.len())
+            .field("locked", &self.locked)
+            .finish()
+    }
 }
 
 impl CachedSecret {
@@ -176,6 +186,25 @@ struct PasswordCacheEntry {
     expires_at: Instant,
     /// Absolute deadline from first insertion; the sliding window cannot exceed it.
     hard_expires_at: Instant,
+}
+
+/// The longest a passphrase is kept, whatever the setting asks: a hundred
+/// years is "never forget" for any run. A longer one (the setting is any
+/// 64-bit number) made `Instant + ttl` overflow, which panics, under the
+/// cache's lock, and every passphrase operation after it failed.
+const MAX_CACHE_TTL: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
+
+/// `now` plus `ttl`, capped at [`MAX_CACHE_TTL`]. Should even that not fit
+/// the platform's clock, the entry is due at once: forgetting a passphrase
+/// is safe, panicking is not.
+fn deadline(now: Instant, ttl: Duration) -> Instant {
+    now.checked_add(ttl.min(MAX_CACHE_TTL)).unwrap_or(now)
+}
+
+/// Drop (and so wipe) every entry whose sliding window or absolute cap has
+/// passed at `now`.
+fn evict_expired(entries: &mut HashMap<PasswordCacheKey, PasswordCacheEntry>, now: Instant) {
+    entries.retain(|_, entry| entry.expires_at > now && entry.hard_expires_at > now);
 }
 
 /// Controls how the passphrase cache is consulted for a given operation.
@@ -227,6 +256,12 @@ impl PasswordCache {
         }
     }
 
+    /// The sliding window and the absolute cap, as configured.
+    #[cfg(test)]
+    pub(crate) fn windows(&self) -> (Duration, Duration) {
+        (self.ttl(), self.max_ttl())
+    }
+
     /// Current sliding idle window.
     fn ttl(&self) -> Duration {
         Duration::from_secs(self.ttl_secs.load(Ordering::Relaxed))
@@ -247,24 +282,22 @@ impl PasswordCache {
             .store(max_ttl.as_secs().max(ttl), Ordering::Relaxed);
     }
 
-    pub fn get(&self, key: &PasswordCacheKey) -> Option<Vec<u8>> {
+    pub fn get(&self, key: &PasswordCacheKey) -> Option<Zeroizing<Vec<u8>>> {
         let mut key = key.clone();
         key.fpr = key.fpr.to_uppercase(); // Ensure FPR is case-insensitive
         let now = Instant::now();
         let ttl = self.ttl();
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        // Every expired entry goes, not only this one: an entry was dropped
+        // only when its own key was looked up again, so a passphrase never
+        // asked for again stayed in memory for the rest of the run.
+        evict_expired(&mut guard, now);
 
         let entry = guard.get_mut(&key)?;
 
-        // Evict once either the sliding window or the absolute cap has elapsed.
-        if entry.expires_at <= now || entry.hard_expires_at <= now {
-            guard.remove(&key);
-            return None;
-        }
-
         // Slide the idle window forward on use, but never past the hard cap.
-        entry.expires_at = (now + ttl).min(entry.hard_expires_at);
-        Some(entry.secret.as_slice().to_vec())
+        entry.expires_at = deadline(now, ttl).min(entry.hard_expires_at);
+        Some(Zeroizing::new(entry.secret.as_slice().to_vec()))
     }
 
     pub fn put(&self, key: PasswordCacheKey, value: Vec<u8>) {
@@ -275,12 +308,13 @@ impl PasswordCache {
         // The initial sliding deadline must also respect the hard cap.
         let ttl = self.ttl().min(max_ttl);
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        evict_expired(&mut guard, now);
         guard.insert(
             key,
             PasswordCacheEntry {
                 secret: CachedSecret::new(value),
-                expires_at: now + ttl,
-                hard_expires_at: now + max_ttl,
+                expires_at: deadline(now, ttl),
+                hard_expires_at: deadline(now, max_ttl),
             },
         );
     }
@@ -296,6 +330,13 @@ impl PasswordCache {
         let fpr = fpr.to_uppercase(); // Ensure FPR is case-insensitive
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         guard.retain(|k, _| k.fpr != fpr);
+    }
+
+    /// Drop every entry cached for one key database resource, as
+    /// [`set_channel_scope`] named it: the database is gone.
+    pub fn remove_scope(&self, scope: &str) {
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        guard.retain(|k, _| k.scope != scope);
     }
 
     /// Drop every cached entry, for every channel and fingerprint.
@@ -371,7 +412,10 @@ mod tests {
     fn get_returns_stored_value() {
         let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
         cache.put(key(), b"secret".to_vec());
-        assert_eq!(cache.get(&key()).as_deref(), Some(b"secret".as_ref()));
+        assert_eq!(
+            cache.get(&key()).as_deref().map(Vec::as_slice),
+            Some(b"secret".as_ref())
+        );
     }
 
     #[test]
@@ -380,7 +424,10 @@ mod tests {
         let mut lower = key();
         lower.fpr = "deadbeef".to_string();
         cache.put(lower, b"secret".to_vec());
-        assert_eq!(cache.get(&key()).as_deref(), Some(b"secret".as_ref()));
+        assert_eq!(
+            cache.get(&key()).as_deref().map(Vec::as_slice),
+            Some(b"secret".as_ref())
+        );
     }
 
     #[test]
@@ -406,8 +453,14 @@ mod tests {
         // read both returns it and slides the idle window forward.
         let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
         cache.put(key(), b"secret".to_vec());
-        assert_eq!(cache.get(&key()).as_deref(), Some(b"secret".as_ref()));
-        assert_eq!(cache.get(&key()).as_deref(), Some(b"secret".as_ref()));
+        assert_eq!(
+            cache.get(&key()).as_deref().map(Vec::as_slice),
+            Some(b"secret".as_ref())
+        );
+        assert_eq!(
+            cache.get(&key()).as_deref().map(Vec::as_slice),
+            Some(b"secret".as_ref())
+        );
     }
 
     #[test]
@@ -428,6 +481,18 @@ mod tests {
         cache.put(other_info, b"b".to_vec());
         cache.remove_by_fpr("deadbeef");
         assert_eq!(cache.get(&key()), None);
+    }
+
+    #[test]
+    fn remove_scope_evicts_only_that_resource() {
+        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
+        let mut gone = key();
+        gone.scope = "rpgp:/dbs/gone".to_string();
+        cache.put(key(), b"a".to_vec());
+        cache.put(gone.clone(), b"b".to_vec());
+        cache.remove_scope("rpgp:/dbs/gone");
+        assert_eq!(cache.get(&gone), None);
+        assert!(cache.get(&key()).is_some());
     }
 
     #[test]
@@ -480,7 +545,9 @@ mod cache_more_tests {
         let c = cache(60, 600);
         c.put(key_for(1, "AABB", "Decryption"), b"one".to_vec());
         assert_eq!(
-            c.get(&key_for(1, "AABB", "Decryption")).as_deref(),
+            c.get(&key_for(1, "AABB", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"one"[..])
         );
         assert!(c.get(&key_for(2, "AABB", "Decryption")).is_none());
@@ -520,7 +587,10 @@ mod cache_more_tests {
             fpr: "AABB".to_string(),
             info: "Decryption".to_string(),
         };
-        assert_eq!(c.get(&lookup(-7004)).as_deref(), Some(&b"for-a"[..]));
+        assert_eq!(
+            c.get(&lookup(-7004)).as_deref().map(Vec::as_slice),
+            Some(&b"for-a"[..])
+        );
         assert!(c.get(&lookup(-7003)).is_none());
 
         set_channel_scope(-7003, None);
@@ -541,7 +611,9 @@ mod cache_more_tests {
         let c = cache(60, 600);
         c.put(key_for(0, "abcdef", "Decryption"), b"v".to_vec());
         assert_eq!(
-            c.get(&key_for(0, "ABCDEF", "Decryption")).as_deref(),
+            c.get(&key_for(0, "ABCDEF", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"v"[..])
         );
     }
@@ -551,7 +623,9 @@ mod cache_more_tests {
         let c = cache(60, 600);
         c.put(key_for(0, "ABCDEF", "Decryption"), b"v".to_vec());
         assert_eq!(
-            c.get(&key_for(0, "abcdef", "Decryption")).as_deref(),
+            c.get(&key_for(0, "abcdef", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"v"[..])
         );
     }
@@ -572,7 +646,9 @@ mod cache_more_tests {
         let c = cache(60, 600);
         c.put(key_for(0, "", "Symmetric"), b"v".to_vec());
         assert_eq!(
-            c.get(&key_for(0, "", "Symmetric")).as_deref(),
+            c.get(&key_for(0, "", "Symmetric"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"v"[..])
         );
     }
@@ -584,14 +660,20 @@ mod cache_more_tests {
         let c = cache(60, 600);
         let secret = vec![0x00, 0xFF, 0x41, 0x00, 0x7F];
         c.put(key_for(0, "AABB", "Decryption"), secret.clone());
-        assert_eq!(c.get(&key_for(0, "AABB", "Decryption")), Some(secret));
+        assert_eq!(
+            c.get(&key_for(0, "AABB", "Decryption")).map(|z| z.to_vec()),
+            Some(secret)
+        );
     }
 
     #[test]
     fn an_empty_value_round_trips() {
         let c = cache(60, 600);
         c.put(key_for(0, "AABB", "Decryption"), Vec::new());
-        assert_eq!(c.get(&key_for(0, "AABB", "Decryption")), Some(Vec::new()));
+        assert_eq!(
+            c.get(&key_for(0, "AABB", "Decryption")).map(|z| z.to_vec()),
+            Some(Vec::new())
+        );
     }
 
     #[test]
@@ -600,7 +682,9 @@ mod cache_more_tests {
         c.put(key_for(0, "AABB", "Decryption"), b"old".to_vec());
         c.put(key_for(0, "AABB", "Decryption"), b"new".to_vec());
         assert_eq!(
-            c.get(&key_for(0, "AABB", "Decryption")).as_deref(),
+            c.get(&key_for(0, "AABB", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"new"[..])
         );
     }
@@ -610,7 +694,10 @@ mod cache_more_tests {
         let c = cache(60, 600);
         let big = vec![0x5Au8; 64 * 1024];
         c.put(key_for(0, "AABB", "Decryption"), big.clone());
-        assert_eq!(c.get(&key_for(0, "AABB", "Decryption")), Some(big));
+        assert_eq!(
+            c.get(&key_for(0, "AABB", "Decryption")).map(|z| z.to_vec()),
+            Some(big)
+        );
     }
 
     #[test]
@@ -622,7 +709,9 @@ mod cache_more_tests {
         let mut first = c.get(&key_for(0, "AABB", "Decryption")).expect("hit");
         first[0] = b'X';
         assert_eq!(
-            c.get(&key_for(0, "AABB", "Decryption")).as_deref(),
+            c.get(&key_for(0, "AABB", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"original"[..])
         );
     }
@@ -657,6 +746,50 @@ mod cache_more_tests {
         assert!(c.get(&key_for(0, "AABB", "Decryption")).is_none());
         let guard = c.inner.lock().expect("lock");
         assert!(guard.is_empty(), "the expired entry must be removed");
+    }
+
+    #[test]
+    fn an_expired_entry_goes_when_any_entry_is_used() {
+        // It was dropped only when its own key was looked up again, so a
+        // passphrase never asked for again stayed in memory past its TTL.
+        let c = cache(600, 3600);
+        let stale = key_for(0, "AABB", "Decryption");
+        c.put(stale.clone(), b"old".to_vec());
+        {
+            let mut guard = c.inner.lock().expect("lock");
+            let past = Instant::now() - Duration::from_secs(1);
+            guard.get_mut(&stale).expect("entry").expires_at = past;
+        }
+        c.put(key_for(0, "CCDD", "Decryption"), b"new".to_vec());
+        {
+            let guard = c.inner.lock().expect("lock");
+            assert!(!guard.contains_key(&stale), "evicted by an unrelated put");
+        }
+
+        let other = key_for(0, "EEFF", "Decryption");
+        c.put(other.clone(), b"x".to_vec());
+        {
+            let mut guard = c.inner.lock().expect("lock");
+            let past = Instant::now() - Duration::from_secs(1);
+            guard.get_mut(&other).expect("entry").hard_expires_at = past;
+        }
+        assert!(c.get(&key_for(0, "CCDD", "Decryption")).is_some());
+        let guard = c.inner.lock().expect("lock");
+        assert!(!guard.contains_key(&other), "evicted by an unrelated get");
+    }
+
+    #[test]
+    fn a_ttl_beyond_any_clock_does_not_panic() {
+        let c = cache(u64::MAX, u64::MAX);
+        c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
+        assert!(c.get(&key_for(0, "AABB", "Decryption")).is_some());
+    }
+
+    #[test]
+    fn a_cached_secret_does_not_print_itself() {
+        let secret = CachedSecret::new(b"hunter2".to_vec());
+        assert!(!format!("{secret:?}").contains("104"), "no bytes");
+        assert!(!format!("{secret:?}").contains("hunter2"));
     }
 
     #[test]
@@ -835,7 +968,9 @@ mod cache_more_tests {
         let c2 = c.clone();
         c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
         assert_eq!(
-            c2.get(&key_for(0, "AABB", "Decryption")).as_deref(),
+            c2.get(&key_for(0, "AABB", "Decryption"))
+                .as_deref()
+                .map(Vec::as_slice),
             Some(&b"v"[..])
         );
     }
@@ -850,7 +985,7 @@ mod cache_more_tests {
                     for i in 0..100 {
                         let k = key_for(t, &format!("K{i}"), "Decryption");
                         c.put(k.clone(), vec![t as u8, i as u8]);
-                        assert_eq!(c.get(&k), Some(vec![t as u8, i as u8]));
+                        assert_eq!(c.get(&k).map(|z| z.to_vec()), Some(vec![t as u8, i as u8]));
                         c.remove(&k);
                     }
                 })
