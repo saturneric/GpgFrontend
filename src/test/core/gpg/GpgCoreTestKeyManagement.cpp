@@ -540,4 +540,19 @@ TEST_F(GpgCoreTest, CoreMoveKeyToCardValidationA) {
       .DeleteKey(key);
 }
 
+
+// The value is percent-plus escaped byte by byte. Built from signed chars, a
+// UTF-8 name was escaped as negative numbers, and "%%%1" wrote "%%" for every
+TEST(GpgSmartCardEscapeTest, ValueIsEscapedByteWise) {
+  EXPECT_EQ(PercentPlusEscapeAssuanData("Jane Doe"), QByteArray("Jane+Doe"));
+  EXPECT_EQ(PercentPlusEscapeAssuanData("a+b%c"), QByteArray("a%2Bb%25c"));
+  EXPECT_EQ(PercentPlusEscapeAssuanData(QByteArray("x\ny\rz\0", 6)),
+            QByteArray("x%0Ay%0Dz%00"));
+  // UTF-8 passes through unchanged, one byte at a time.
+  EXPECT_EQ(PercentPlusEscapeAssuanData(QString::fromUtf8("J\xc3\xbcrgen "
+                                                          "M\xc3\xbcller")
+                                            .toUtf8()),
+            QByteArray("J\xc3\xbcrgen+M\xc3\xbcller"));
+}
+
 }  // namespace GpgFrontend::Test
