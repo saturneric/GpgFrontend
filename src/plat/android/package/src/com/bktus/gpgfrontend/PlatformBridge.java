@@ -16,6 +16,7 @@ import android.content.UriPermission;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Parcelable;
 import android.os.PersistableBundle;
 import android.provider.DocumentsContract;
 import android.view.WindowManager;
@@ -53,6 +54,11 @@ public final class PlatformBridge {
     /** Shared with GpgFrontend and not taken yet (TakeSharedItems()). */
     private static final List<String> sharedUris = new ArrayList<>();
     private static String sharedText;
+    /**
+     * The most text kept from shares before the application takes it, in
+     * characters: any application may share, as often as it likes.
+     */
+    private static final int MAX_SHARED_TEXT = 4 * 1024 * 1024;
 
     /** The request the document picker is started with (pickDocuments()). */
     static final int REQUEST_PICK_DOCUMENTS = 0x4746;
@@ -284,12 +290,6 @@ public final class PlatformBridge {
     }
 
     /**
-     * Keep what @p intent shares: the documents of ACTION_SEND and
-     * ACTION_SEND_MULTIPLE, the text of an ACTION_SEND without one, the
-     * document of ACTION_VIEW. Called by GpgFrontendActivity for each intent
-     * it is started or resumed with; anything else is no share.
-     */
-    /**
      * Keep @p uri unless it names one of GpgFrontend's own providers: shared
      * by another application, it would have GpgFrontend read its own private
      * files under its own identity.
@@ -324,8 +324,25 @@ public final class PlatformBridge {
         }
     }
 
+    /**
+     * Keep what @p intent shares: the documents of ACTION_SEND and
+     * ACTION_SEND_MULTIPLE, the text of an ACTION_SEND without one, the
+     * document of ACTION_VIEW. Called by GpgFrontendActivity for each intent
+     * it is started or resumed with; anything else is no share.
+     */
     static synchronized void receive(Context context, Intent intent) {
         if (intent == null || intent.getAction() == null) return;
+        // Any application may start the activity with extras of its choosing:
+        // one that cannot be read, or is of another type than a share's,
+        // is no share, never a crash.
+        try {
+            receiveChecked(context, intent);
+        } catch (RuntimeException unreadable) {
+            // BadParcelableException, ClassCastException and the like.
+        }
+    }
+
+    private static void receiveChecked(Context context, Intent intent) {
         switch (intent.getAction()) {
             case Intent.ACTION_SEND: {
                 Uri uri = streamOf(intent);
@@ -336,20 +353,17 @@ public final class PlatformBridge {
                     // Two shares before the application takes them: both,
                     // one after the other, not only the last.
                     if (text != null && text.length() > 0) {
-                        sharedText = sharedText == null
+                        String next = sharedText == null
                                 ? text.toString()
                                 : sharedText + "\n\n" + text;
+                        // Beyond the limit: what came first is kept.
+                        if (next.length() <= MAX_SHARED_TEXT) sharedText = next;
                     }
                 }
                 break;
             }
             case Intent.ACTION_SEND_MULTIPLE: {
-                ArrayList<Uri> uris = streamsOf(intent);
-                if (uris != null) {
-                    for (Uri uri : uris) {
-                        if (uri != null) keep(context, uri);
-                    }
-                }
+                for (Uri uri : streamsOf(intent)) keep(context, uri);
                 break;
             }
             case Intent.ACTION_VIEW: {
@@ -362,20 +376,32 @@ public final class PlatformBridge {
         }
     }
 
+    /**
+     * The document of an ACTION_SEND; null when there is none or the extra
+     * is not a URI. Read as any Parcelable and checked here: before Android
+     * 13 the untyped getter hands back whatever the sender put, and a cast
+     * to Uri would throw.
+     */
     @SuppressWarnings("deprecation")
     private static Uri streamOf(Intent intent) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
-        }
-        return intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        Parcelable value = Build.VERSION.SDK_INT >= 33
+                ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Parcelable.class)
+                : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        return value instanceof Uri ? (Uri) value : null;
     }
 
+    /** The documents of an ACTION_SEND_MULTIPLE that are URIs. */
     @SuppressWarnings("deprecation")
-    private static ArrayList<Uri> streamsOf(Intent intent) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+    private static List<Uri> streamsOf(Intent intent) {
+        ArrayList<? extends Parcelable> values = Build.VERSION.SDK_INT >= 33
+                ? intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Parcelable.class)
+                : intent.<Parcelable>getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+        List<Uri> uris = new ArrayList<>();
+        if (values == null) return uris;
+        for (Object value : values) {
+            if (value instanceof Uri) uris.add((Uri) value);
         }
-        return intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+        return uris;
     }
 
     /** The documents shared since the last call, as URI strings. */
@@ -446,11 +472,11 @@ public final class PlatformBridge {
         }
     }
 
-    /** The display names of the documents in the folder; null when it cannot be listed. */
     private static boolean isFolder(String mime) {
         return DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
     }
 
+    /** The display names of the documents in the folder; null when it cannot be listed. */
     public static String[] childNames(Context context, String tree) {
         List<String> names = new ArrayList<>();
         // Files only, as the desktop lists them: a folder's name is not one
@@ -617,11 +643,6 @@ public final class PlatformBridge {
         }
     }
 
-    /**
-     * Start the application again in a new process. RestartActivity, in a
-     * process of its own, ends this one and opens the launcher's activity.
-     * Returns false when it could not be started.
-     */
     private static boolean grantsReleased;
 
     // Once per process, before anything is picked: Qt's file and folder
@@ -645,6 +666,11 @@ public final class PlatformBridge {
         }
     }
 
+    /**
+     * Start the application again in a new process. RestartActivity, in a
+     * process of its own, ends this one and opens the launcher's activity.
+     * Returns false when it could not be started.
+     */
     public static boolean restart(Context context) {
         Intent launch = context.getPackageManager()
                 .getLaunchIntentForPackage(context.getPackageName());
