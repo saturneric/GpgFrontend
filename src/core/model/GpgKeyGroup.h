@@ -281,7 +281,7 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   QStringList key_ids_;
   QDateTime creation_time_;
 
-  KeyGroupRepository* getter_ = nullptr;
+  int channel_ = -1;  ///< the repository's channel, -1 for none
 };
 
 }  // namespace GpgFrontend
