@@ -114,6 +114,19 @@ fn resolve_locked_versions(crate_dir: &str) -> std::collections::HashMap<String,
 fn main() {
     let crate_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
 
+    // Any `rerun-if-changed` line replaces cargo's own "rerun on any change in
+    // the package", and Cargo.lock alone left the header stale after an FFI
+    // change: C++ then compiled against an old struct layout and read the
+    // wrong fields. The sources, the cbindgen config and this script decide
+    // the header. cbindgen rewrites it only when its text changes, so C++ is
+    // not rebuilt for a change that leaves the header as it was.
+    for path in ["src", "cbindgen.toml", "build.rs"] {
+        println!(
+            "cargo:rerun-if-changed={}",
+            PathBuf::from(&crate_dir).join(path).display()
+        );
+    }
+
     emit_build_info(&crate_dir);
 
     let mut output_file = PathBuf::from(&crate_dir);
