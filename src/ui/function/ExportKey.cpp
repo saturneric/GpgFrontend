@@ -115,6 +115,16 @@ void ExportKey::run_export(const ExportFunction& export_function,
           return;
         }
 
+        // An engine that reported success with nothing to show for it must
+        // not lead to an empty file the user then keeps as a backup.
+        if (gf_buffer.Empty()) {
+          QMessageBox::critical(
+              dialog_parent, tr("Export Error"),
+              tr("Nothing was exported, so no file was saved. The key may "
+                 "have no part that could be exported this way."));
+          return;
+        }
+
         auto filepath = QFileDialog::getSaveFileName(
             dialog_parent, tr("Export Key To File"), file_name,
             tr("Key Files") + " (*.asc *.txt);;All Files (*)");
