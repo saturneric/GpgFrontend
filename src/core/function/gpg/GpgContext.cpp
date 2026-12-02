@@ -627,11 +627,8 @@ void GpgContext::get_gpg_conf_dirs() {
     auto configuration_name = info_split_list[0].trimmed();
     auto configuration_value = info_split_list[1].trimmed();
 
-#ifdef Q_OS_WINDOWS
-    // replace some special substrings on windows
-    // platform
-    configuration_value.replace("%3a", ":");
-#endif
+    // gpgconf percent-escapes ':', '%' and ',' on every platform.
+    configuration_value = DecodeGpgConfField(configuration_value);
 
     LOG_D() << "channel: " << GetChannel()
             << "component: " << configuration_name

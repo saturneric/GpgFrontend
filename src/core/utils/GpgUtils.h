@@ -1004,6 +1004,16 @@ auto GF_CORE_EXPORT LinuxPinentryCandidates(bool has_session_bus)
 auto GF_CORE_EXPORT DecidePinentry() -> QString;
 
 /**
+ * @brief Undo the percent escapes gpgconf writes into a field of its
+ * colon-separated output.
+ *
+ * gpgconf escapes every ':', '%' and ',' and control characters as %XX on
+ * every platform, not only the drive colon of a Windows path, and the bytes
+ * are UTF-8.
+ */
+auto GF_CORE_EXPORT DecodeGpgConfField(const QString& field) -> QString;
+
+/**
  * @brief Parse a raw user ID string (e.g. "Name <email>") into a GFUserId
  * structure.
  *
