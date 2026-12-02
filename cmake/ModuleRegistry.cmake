@@ -739,8 +739,9 @@ function(gf_add_module)
   #
   # POST_BUILD so it cannot be skipped and so it runs the moment the native
   # appears -- the failure then names the module that was just built, which is
-  # the module whose change caused it. The script skips gracefully where the
-  # platform's inspector is missing, and says so; it never passes silently.
+  # the module whose change caused it. Where the platform's inspector (nm,
+  # readelf, otool, objdump) is missing the script fails: it never passes a
+  # native it could not look at.
   if(NOT CMAKE_CROSSCOMPILING AND EXISTS
      "${CMAKE_SOURCE_DIR}/scripts/check_module_boundary.sh")
     add_custom_command(TARGET ${target_name} POST_BUILD

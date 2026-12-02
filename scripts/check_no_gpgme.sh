@@ -36,13 +36,21 @@ indent() {
   while IFS= read -r line; do echo "  $line"; done
 }
 
+# A missing or failing inspector must not read as "nothing found".
+for tool in "$nm_tool" "$readelf_tool"; do
+  command -v "$tool" >/dev/null 2>&1 ||
+    { echo "FAIL: $tool not found (set NM/READELF for a cross build)" >&2
+      exit 2; }
+done
+
 header_pattern='/(gpgme|gpg-error|assuan)\.h$'
 symbol_pattern='^_?(gpgme_|gpg_err_|gpgrt_|assuan_)'
 library_pattern='lib(gpgme|gpg-error|assuan)\.'
 
 # 1. Headers, from the dependencies the compiler recorded.
 if [[ -f "$build_dir/build.ninja" ]]; then
-  deps=$(cd "$build_dir" && ninja -t deps)
+  deps=$(cd "$build_dir" && ninja -t deps) ||
+    { echo "FAIL: ninja -t deps failed in $build_dir" >&2; exit 2; }
 else
   deps=$(find "$build_dir" \( -name '*.d' -o -name 'compiler_depend.make' \) \
     -exec cat {} +)
@@ -74,14 +82,23 @@ fi
 
 for binary in "${binaries[@]}"; do
   if [[ "$binary" != *.a ]]; then
-    needed=$("$readelf_tool" -d "$binary" | grep NEEDED |
-      grep -E "$library_pattern" || true)
+    if ! dynamic=$("$readelf_tool" -d "$binary"); then
+      fail "$readelf_tool could not read $binary"
+      continue
+    fi
+    needed=$(grep NEEDED <<<"$dynamic" | grep -E "$library_pattern" || true)
     [[ -n "$needed" ]] && fail "$binary needs: $needed"
   fi
 
-  # The symbol table, and the dynamic one for a binary that was stripped.
-  symbols=$({ "$nm_tool" "$binary" 2>/dev/null
-    "$nm_tool" -D "$binary" 2>/dev/null; } | awk '{print $NF}' |
+  # The symbol table, and the dynamic one for a binary that was stripped. A
+  # binary neither can read is a failure, not a clean result.
+  table=$("$nm_tool" "$binary" 2>/dev/null) || table=""
+  dyn_table=$("$nm_tool" -D "$binary" 2>/dev/null) || dyn_table=""
+  if [[ -z "$table" && -z "$dyn_table" ]]; then
+    fail "$nm_tool could not list the symbols of $binary"
+    continue
+  fi
+  symbols=$(printf '%s\n%s\n' "$table" "$dyn_table" | awk '{print $NF}' |
     grep -E "$symbol_pattern" | sort -u || true)
   if [[ -n "$symbols" ]]; then
     fail "$binary has GnuPG library symbols:"

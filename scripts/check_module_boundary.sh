@@ -46,15 +46,18 @@
 #                            (default: build/artifacts/{gpgfrontend,libgf_*.so})
 #     --artifact-dir DIR     where --host looks (default: build/artifacts)
 #     --expect-count N       fail unless exactly N natives were checked
+#                            (a file that could not be inspected is not)
+#     --allow-missing-tools  SKIP a file whose platform inspector is missing
+#                            instead of failing (also GF_ALLOW_MISSING_BOUNDARY_TOOLS=1)
 #     --quiet                only report failures
 #
 # Checks every file, then exits non-zero if any rule is broken, naming each
 # file and symbol.
 #
-# Tool-guarded like scripts/audit_module_natives.sh: where the platform's
-# inspector is missing the check SKIPS with a message rather than passing
-# silently, because "we could not look" and "we looked and it was fine" are
-# different answers and only one of them is a pass.
+# Where the platform's inspector is missing the check FAILS, because "we could
+# not look" and "we looked and it was fine" are different answers and only one
+# of them is a pass. --allow-missing-tools turns that into a SKIP, always
+# printed (also under --quiet) and never counted as a checked file.
 
 set -euo pipefail
 
@@ -63,6 +66,7 @@ ARTIFACT_DIR="build/artifacts"
 HOST_MODE=0
 EXPECT_COUNT=""
 QUIET=0
+ALLOW_MISSING_TOOLS="${GF_ALLOW_MISSING_BOUNDARY_TOOLS:-0}"
 FILES=()
 
 while [[ $# -gt 0 ]]; do
@@ -72,7 +76,8 @@ while [[ $# -gt 0 ]]; do
     --artifact-dir)   ARTIFACT_DIR="$2";   shift 2 ;;
     --expect-count)   EXPECT_COUNT="$2";   shift 2 ;;
     --quiet)          QUIET=1;             shift ;;
-    -h|--help)        sed -n '3,57p' "$0"; exit 0 ;;
+    --allow-missing-tools) ALLOW_MISSING_TOOLS=1; shift ;;
+    -h|--help)        sed -n '3,61p' "$0"; exit 0 ;;
     -*) echo "check_module_boundary: unknown option $1" >&2; exit 2 ;;
     *)  FILES+=("$1"); shift ;;
   esac
@@ -90,6 +95,7 @@ readonly LUA_LIBS='liblua[^ ]*|lua[0-9.]*\.dll'
 
 failures=0
 checked=0
+skipped=0
 
 fail() {
   echo "check_module_boundary: FAIL $1" >&2
@@ -98,11 +104,22 @@ fail() {
   failures=$((failures + 1))
 }
 
+# missing_tools <file> <tools>: the file cannot be inspected here.
+missing_tools() {
+  if [[ "$ALLOW_MISSING_TOOLS" == "1" ]]; then
+    echo "check_module_boundary: SKIP $1 ($2 not available)" >&2
+    skipped=$((skipped + 1))
+  else
+    fail "$1 could not be inspected: $2 not available" \
+      "(--allow-missing-tools to skip it deliberately)"
+  fi
+}
+
 check_elf() {
   local f="$1"
 
   if ! have nm || ! have readelf; then
-    say "  SKIP $f (nm/readelf not available)"
+    missing_tools "$f" "nm/readelf"
     return 0
   fi
 
@@ -147,12 +164,14 @@ check_macho() {
   local f="$1"
 
   if ! have nm || ! have otool; then
-    say "  SKIP $f (nm/otool not available)"
+    missing_tools "$f" "nm/otool"
     return 0
   fi
 
+  # -u alone: undefined external symbols. (-U is the opposite, "no undefined
+  # symbols", so -gU -u listed nothing and the rule never fired.)
   local undef exported needed
-  undef=$(nm -gU -u "$f" 2>/dev/null \
+  undef=$(nm -g -u "$f" 2>/dev/null \
             | grep -oE '\b_?GF[A-Z][A-Za-z0-9_]*' | sed 's/^_//' | sort -u \
             || true)
   exported=$(nm -gU --defined-only "$f" 2>/dev/null \
@@ -186,7 +205,7 @@ check_pe() {
   local f="$1"
 
   if ! have objdump; then
-    say "  SKIP $f (objdump not available)"
+    missing_tools "$f" "objdump"
     return 0
   fi
 
@@ -226,7 +245,7 @@ check_host_elf() {
   local f="$1"
 
   if ! have nm; then
-    say "  SKIP $f (nm not available)"
+    missing_tools "$f" "nm"
     return 0
   fi
 
@@ -250,7 +269,7 @@ check_host_macho() {
   local f="$1"
 
   if ! have nm; then
-    say "  SKIP $f (nm not available)"
+    missing_tools "$f" "nm"
     return 0
   fi
 
@@ -272,7 +291,7 @@ check_host_pe() {
   local f="$1"
 
   if ! have objdump; then
-    say "  SKIP $f (objdump not available)"
+    missing_tools "$f" "objdump"
     return 0
   fi
 
@@ -350,9 +369,10 @@ else
 fi
 for f in "${FILES[@]}"; do check_one "$f"; done
 
+checked=$((checked - skipped))
 if [[ -n "$EXPECT_COUNT" && "$checked" -ne "$EXPECT_COUNT" ]]; then
   echo "check_module_boundary: expected $EXPECT_COUNT file(s), checked \
-$checked" >&2
+$checked ($skipped skipped)" >&2
   exit 1
 fi
 
@@ -361,4 +381,8 @@ if [[ "$failures" -ne 0 ]]; then
   exit 1
 fi
 
-say "check_module_boundary: ok"
+if [[ "$skipped" -ne 0 ]]; then
+  echo "check_module_boundary: ok for $checked, $skipped NOT inspected" >&2
+else
+  say "check_module_boundary: ok"
+fi
