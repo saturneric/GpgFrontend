@@ -90,6 +90,7 @@ KeyGroupRepository::KeyGroupRepository(int channel)
 }
 
 auto KeyGroupRepository::Fetch() -> QList<QSharedPointer<GpgKeyGroup>> {
+  QMutexLocker locker(&mutex_);
   QList<QSharedPointer<GpgKeyGroup>> ret;
   for (const auto& node : key_groups_forest_) {
     ret.push_back(node->key_group);
@@ -98,17 +99,28 @@ auto KeyGroupRepository::Fetch() -> QList<QSharedPointer<GpgKeyGroup>> {
 }
 
 auto KeyGroupRepository::Remove(const QString& id) -> bool {
+  QMutexLocker locker(&mutex_);
   if (id.isEmpty() || !key_groups_forest_.contains(id)) return false;
 
+  detach_key_group(id);
+  flush_cache();
+  return true;
+}
+
+auto KeyGroupRepository::detach_key_group(const QString& id)
+    -> QList<GpgKeyGroupTreeNode*> {
   auto target_node = key_groups_forest_.value(id);
+  if (target_node == nullptr) return {};
   auto* target = target_node.get();
 
   // Both loops iterate over copies: RemoveChildren() mutates the very
   // containers we are walking.
   const auto parents = target->parents;
+  QList<GpgKeyGroupTreeNode*> former_parents;
   for (auto* parent : parents) {
     if (parent == target) continue;
     parent->RemoveChildren(target);
+    former_parents.push_back(parent);
   }
 
   // Children keep a raw back-pointer to this node. Dropping the last shared
@@ -121,17 +133,21 @@ auto KeyGroupRepository::Remove(const QString& id) -> bool {
   target->children.clear();
 
   key_groups_forest_.remove(id);
-  FlushCache();
-  return true;
+  return former_parents;
 }
 
 auto KeyGroupRepository::Rename(const QString& id, const QString& name)
     -> bool {
-  if (!key_groups_forest_.contains(id) || name.trimmed().isEmpty()) {
+  QMutexLocker locker(&mutex_);
+  if (!key_groups_forest_.contains(id)) return false;
+
+  const auto& key_group = key_groups_forest_.value(id)->key_group;
+  if (ValidateKeyGroupMetadata(name, key_group->Email()) !=
+      KeyGroupMetadataProblem::kNone) {
     return false;
   }
 
-  key_groups_forest_.value(id)->key_group->SetName(name);
+  key_group->SetName(name);
   persist_key_groups();
   return true;
 }
@@ -139,7 +155,9 @@ auto KeyGroupRepository::Rename(const QString& id, const QString& name)
 auto KeyGroupRepository::UpdateMetadata(const QString& id, const QString& name,
                                         const QString& email,
                                         const QString& comment) -> bool {
-  if (!key_groups_forest_.contains(id) || name.trimmed().isEmpty()) {
+  QMutexLocker locker(&mutex_);
+  if (!key_groups_forest_.contains(id) ||
+      ValidateKeyGroupMetadata(name, email) != KeyGroupMetadataProblem::kNone) {
     return false;
   }
 
@@ -156,6 +174,7 @@ auto KeyGroupRepository::UpdateMetadata(const QString& id, const QString& name,
 
 auto KeyGroupRepository::Contains(const QString& id, const QString& key_id)
     -> bool {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return false;
 
   // GpgKeyGroupTreeNode::KeyIds() is direct membership only; it never
@@ -165,6 +184,7 @@ auto KeyGroupRepository::Contains(const QString& id, const QString& key_id)
 
 auto KeyGroupRepository::IsAncestorOf(const QString& ancestor_id,
                                       const QString& descendant_id) -> bool {
+  QMutexLocker locker(&mutex_);
   if (ancestor_id.isEmpty() || descendant_id.isEmpty()) return false;
   if (!key_groups_forest_.contains(descendant_id)) return false;
 
@@ -194,6 +214,7 @@ auto KeyGroupRepository::IsAncestorOf(const QString& ancestor_id,
 
 auto KeyGroupRepository::CanAddKeyToKeyGroup(const QString& id,
                                              const QString& key_id) -> bool {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id) || key_id.isEmpty()) return false;
   if (key_id == id) return false;
   if (Contains(id, key_id)) return false;
@@ -207,6 +228,7 @@ auto KeyGroupRepository::CanAddKeyToKeyGroup(const QString& id,
 }
 
 auto KeyGroupRepository::ParentsOf(const QString& id) -> QStringList {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return {};
 
   QStringList ret;
@@ -218,6 +240,7 @@ auto KeyGroupRepository::ParentsOf(const QString& id) -> QStringList {
 }
 
 void KeyGroupRepository::fetch_key_groups() {
+  QMutexLocker locker(&mutex_);
   key_groups_forest_.clear();
   auto json =
       LoadKeyDatabaseScopedCache(cm_, "kgs", ctx_.KeyDBId(), ctx_.KeyDBName());
@@ -266,27 +289,31 @@ void KeyGroupRepository::persist_key_groups() {
 
 auto KeyGroupRepository::KeyGroup(const QString& id)
     -> QSharedPointer<GpgKeyGroup> {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return nullptr;
   return key_groups_forest_.value(id)->key_group;
 }
 
 void KeyGroupRepository::check_key_group(
-    const QSharedPointer<GpgKeyGroupTreeNode>& node) {
-  if (node == nullptr || node->disabled) return;
+    const QSharedPointer<GpgKeyGroupTreeNode>& node,
+    QSet<GpgKeyGroupTreeNode*>& checked) {
+  // Marked before the walk: a nested group reached again through another path
+  // has its answer already, and a ring (which AddChildren() refuses) could not
+  // loop here either.
+  if (node == nullptr || checked.contains(node.get())) return;
+  checked.insert(node.get());
 
   for (const auto& key_id : node->KeyIds()) {
     assert(key_id != node->key_group->ID());
     if (key_id == node->key_group->ID()) continue;
 
     if (IsKeyGroupID(key_id)) {
-      if (!key_groups_forest_.contains(key_id)) {
-        return;
-      }
-
       auto s_node = key_groups_forest_.value(key_id, nullptr);
-      check_key_group(s_node);
+      if (s_node == nullptr) continue;
 
-      if (s_node->key_group->IsDisabled()) {
+      check_key_group(s_node, checked);
+
+      if (s_node->disabled) {
         node->disabled = true;
         return;
       }
@@ -304,8 +331,9 @@ void KeyGroupRepository::check_key_group(
 void KeyGroupRepository::check_all_key_groups() {
   for (const auto& node : key_groups_forest_) node->disabled = false;
 
+  QSet<GpgKeyGroupTreeNode*> checked;
   for (const auto& node : key_groups_forest_) {
-    check_key_group(node);
+    check_key_group(node, checked);
 
     assert(node->key_group != nullptr);
     LOG_D() << "key group" << node->key_group->ID()
@@ -315,13 +343,18 @@ void KeyGroupRepository::check_all_key_groups() {
 }
 
 auto KeyGroupRepository::FlushCache() -> bool {
+  QMutexLocker locker(&mutex_);
+  flush_cache();
+  return true;
+}
+
+void KeyGroupRepository::flush_cache() {
   for (const auto& node : key_groups_forest_.values()) {
     node->Apply();
   }
 
   check_all_key_groups();
   persist_key_groups();
-  return true;
 }
 
 void KeyGroupRepository::build_gpg_key_group_tree() {
@@ -345,8 +378,17 @@ void KeyGroupRepository::build_gpg_key_group_tree() {
 }
 
 void KeyGroupRepository::AddKeyGroup(const GpgKeyGroup& key_group) {
+  QMutexLocker locker(&mutex_);
   auto node = SecureCreateSharedObject<GpgKeyGroupTreeNode>(key_group);
   node->key_group->SetKeyGroupGetter(this);
+
+  // Overwriting the map entry alone would free the old node while its parents
+  // and children still point at it.
+  QList<GpgKeyGroupTreeNode*> former_parents;
+  if (key_groups_forest_.contains(node->key_group->ID())) {
+    LOG_W() << "replacing key group with the same id:" << node->key_group->ID();
+    former_parents = detach_key_group(node->key_group->ID());
+  }
 
   key_groups_forest_.insert(node->key_group->ID(), node);
   LOG_D() << "add new key group" << key_group.ID()
@@ -358,18 +400,20 @@ void KeyGroupRepository::AddKeyGroup(const GpgKeyGroup& key_group) {
     auto target = key_groups_forest_.value(key_id);
     node->AddChildren(target.get());
   }
+  for (auto* parent : former_parents) parent->AddChildren(node.get());
   node->Apply();
-  FlushCache();
+  flush_cache();
 }
 
 auto KeyGroupRepository::AddKey2KeyGroup(const QString& id,
                                          const GpgAbstractKeyPtr& key) -> bool {
-  if (!key_groups_forest_.contains(id)) return false;
+  QMutexLocker locker(&mutex_);
+  if (key == nullptr || !key_groups_forest_.contains(id)) return false;
   auto key_group = key_groups_forest_.value(id);
 
   if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) {
     auto ret = key_group->AddNonKeyGroupKey(key);
-    FlushCache();
+    if (ret) flush_cache();
     return ret;
   }
 
@@ -380,19 +424,20 @@ auto KeyGroupRepository::AddKey2KeyGroup(const QString& id,
 
   auto s_key_group = key_groups_forest_.value(key->ID());
   auto ret = key_group->AddChildren(s_key_group.get());
-  FlushCache();
+  if (ret) flush_cache();
   return ret;
 }
 
 auto KeyGroupRepository::RemoveKeyFromKeyGroup(const QString& id,
                                                const QString& key_id) -> bool {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return false;
   auto key_group = key_groups_forest_.value(id);
 
   if (!IsKeyGroupID(key_id)) {
     LOG_D() << "removing non key group id" << key_id << "form key group" << id;
     key_group->RemoveNonKeyGroupKey(key_id);
-    FlushCache();
+    flush_cache();
     return true;
   }
 
@@ -403,7 +448,7 @@ auto KeyGroupRepository::RemoveKeyFromKeyGroup(const QString& id,
 
   auto s_key_group = key_groups_forest_.value(key_id);
   auto ret = key_group->RemoveChildren(s_key_group.get());
-  FlushCache();
+  if (ret) flush_cache();
   return ret;
 }
 
@@ -431,10 +476,16 @@ auto GpgKeyGroupTreeNode::AddNonKeyGroupKey(const GpgAbstractKeyPtr& key)
 }
 
 auto GpgKeyGroupTreeNode::HasAncestor(GpgKeyGroupTreeNode* target) -> bool {
-  for (const auto& parent : parents) {
-    if (parent == target || parent->HasAncestor(target)) {
-      return true;
-    }
+  // Iterative with a visited set: recursing into every parent walks a shared
+  // ancestor once per path to it, which doubles with each diamond level.
+  QSet<GpgKeyGroupTreeNode*> seen;
+  QList<GpgKeyGroupTreeNode*> pending = parents;
+  while (!pending.isEmpty()) {
+    auto* node = pending.takeLast();
+    if (node == nullptr || seen.contains(node)) continue;
+    if (node == target) return true;
+    seen.insert(node);
+    pending.append(node->parents);
   }
   return false;
 }
@@ -466,6 +517,7 @@ auto GpgKeyGroupTreeNode::RemoveNonKeyGroupKey(const QString& key) -> bool {
 }
 
 auto KeyGroupRepository::IsKeyGroupDisabled(const QString& id) -> bool {
+  QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return false;
   auto node = key_groups_forest_.value(id);
   return node->disabled;

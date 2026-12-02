@@ -84,12 +84,12 @@ struct GF_CORE_EXPORT GpgKeyGroupTreeNode {
 
   // Individual key IDs that belong to this group but are not key groups.
   QStringList non_key_group_ids;
-  // True if this key group is disabled (all its keys are unavailable).
-  bool disabled;
+  // True if this key group cannot be encrypted to: a member key is missing or
+  // cannot encrypt, or a nested group is disabled.
+  bool disabled = false;
 
   /**
-   * @brief
-   *
+   * @brief Construct an empty node with no key group.
    */
   GpgKeyGroupTreeNode() = default;
 
@@ -117,6 +117,9 @@ struct GF_CORE_EXPORT GpgKeyGroupTreeNode {
   /**
    * @brief Return whether @p target is an ancestor of this node in the
    * hierarchy.
+   *
+   * Walks the parents once each, so a wide diamond-shaped hierarchy costs
+   * as much as it has nodes.
    *
    * @param target node to test
    * @return true if @p target is a direct or indirect parent
@@ -164,6 +167,11 @@ struct GF_CORE_EXPORT GpgKeyGroupTreeNode {
  * Key groups are named collections of keys (and other key groups). This
  * repository loads groups from the durable cache, maintains a dependency tree,
  * and persists changes back to the cache.
+ *
+ * Every public function takes the repository's lock, so a refresh on a task
+ * runner and a page reading the groups on the interface thread never walk the
+ * tree while the other rebuilds it. The GpgKeyGroup objects handed out are
+ * shared, not copied.
  */
 class GF_CORE_EXPORT KeyGroupRepository
     : public SingletonFunctionObject<KeyGroupRepository> {
@@ -197,6 +205,10 @@ class GF_CORE_EXPORT KeyGroupRepository
 
   /**
    * @brief Add a new key group to the repository and persist it.
+   *
+   * A group whose id is already known replaces the stored one: the old node
+   * is detached first, and the groups that held it as a member hold the new
+   * one instead.
    *
    * @param group key group to add
    */
@@ -238,7 +250,7 @@ class GF_CORE_EXPORT KeyGroupRepository
    * @brief Replace the display name of a key group.
    *
    * @param id key group identifier
-   * @param name new display name, must not be blank
+   * @param name new display name, checked as ValidateKeyGroupMetadata() does
    * @return true if the group was found and renamed
    */
   auto Rename(const QString& id, const QString& name) -> bool;
@@ -249,10 +261,11 @@ class GF_CORE_EXPORT KeyGroupRepository
    * Membership is untouched, so only the metadata is re-persisted.
    *
    * @param id key group identifier
-   * @param name new display name, must not be blank
+   * @param name new display name
    * @param email new email address, may be empty
    * @param comment new comment, may be empty
-   * @return true if the group was found and updated
+   * @return true if the group was found and updated; false also when the name
+   * or email fails ValidateKeyGroupMetadata()
    */
   auto UpdateMetadata(const QString& id, const QString& name,
                       const QString& email, const QString& comment) -> bool;
@@ -313,7 +326,8 @@ class GF_CORE_EXPORT KeyGroupRepository
   /**
    * @brief Return whether the key group with the given identifier is disabled.
    *
-   * A group is disabled when none of its resolved keys are available.
+   * A group is disabled when any member key is missing or cannot encrypt, or
+   * when a nested group is disabled: encrypting to it would leave someone out.
    *
    * @param id key group identifier
    * @return true if the group is disabled
@@ -332,6 +346,10 @@ class GF_CORE_EXPORT KeyGroupRepository
   // What is kept here is keyed by the database's id anyway.
   CacheManager& cm_ = CacheManager::GetInstance();
 
+  // Guards key_groups_forest_ and every node in it. Recursive: a group's
+  // IsDisabled() asks this repository back from inside a locked call.
+  mutable QRecursiveMutex mutex_;
+
   // Forest of key group tree nodes indexed by group ID.
   QMap<QString, QSharedPointer<GpgKeyGroupTreeNode>> key_groups_forest_;
 
@@ -344,8 +362,18 @@ class GF_CORE_EXPORT KeyGroupRepository
   // Validate all key groups and update their disabled state.
   void check_all_key_groups();
 
-  // Validate a single key group node and update its disabled state.
-  void check_key_group(const QSharedPointer<GpgKeyGroupTreeNode>& node);
+  // Validate a single key group node and update its disabled state. A node in
+  // @p checked has been decided already and is not walked again, so a group
+  // nested in many places is checked once.
+  void check_key_group(const QSharedPointer<GpgKeyGroupTreeNode>& node,
+                       QSet<GpgKeyGroupTreeNode*>& checked);
+
+  // Detach @p id from every parent and child and drop it from the forest.
+  // Returns the parents it had.
+  auto detach_key_group(const QString& id) -> QList<GpgKeyGroupTreeNode*>;
+
+  // FlushCache() for a caller that holds mutex_.
+  void flush_cache();
 
   // Build the dependency tree across all key groups in key_groups_forest_.
   void build_gpg_key_group_tree();
