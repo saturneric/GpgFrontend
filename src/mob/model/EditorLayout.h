@@ -79,7 +79,7 @@ class EditorLayout : public QObject {
   Q_PROPERTY(bool leadingRight READ LeadingRight NOTIFY SignalLeadingChanged)
   /// How often the editor's own layout had to be put right: each time lays
   /// the whole text out again. Text that runs one way needs none.
-  Q_PROPERTY(int overrides READ Overrides CONSTANT)
+  Q_PROPERTY(int overrides READ Overrides NOTIFY SignalOverridesChanged)
 
  public:
   explicit EditorLayout(QObject* parent = nullptr);
@@ -107,6 +107,7 @@ class EditorLayout : public QObject {
  signals:
   void SignalChanged();
   void SignalLeadingChanged();
+  void SignalOverridesChanged();
 
  private:
   QPointer<QObject> target_;

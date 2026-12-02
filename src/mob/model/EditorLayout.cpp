@@ -190,6 +190,7 @@ void EditorLayout::apply() {
   option.setAlignment(alignment);
   ++overrides_;
   document_->setDefaultTextOption(option);
+  emit SignalOverridesChanged();
 }
 
 }  // namespace GpgFrontend::Mobile

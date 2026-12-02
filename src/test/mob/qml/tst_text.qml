@@ -407,6 +407,8 @@ Item {
             prefs("auto", "auto")
             text.editor.text = "hello"
             const layout = text.editorLayout
+            // Counted where a binding sees it change (not a constant).
+            verify(layout.SignalOverridesChanged !== undefined)
             wait(20)
             const before = layout.overrides
             for (let i = 0; i < 20; ++i) type(" more")
