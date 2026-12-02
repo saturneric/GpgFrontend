@@ -32,6 +32,7 @@
 #include "GpgCoreTest.h"
 #include "core/GFConstants.h"
 #include "core/function/gpg/GpgAutomatonHandler.h"
+#include "core/function/gpg/GpgCommandExecutor.h"
 #include "core/function/gpg/GpgSmartCardManager.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
@@ -410,6 +411,29 @@ TEST_F(GpgCoreTest, CoreAutomatonWatchdogTimeoutA) {
   key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
             .GetKeyPtr("822D7E13F5B85D7D");
   if (key != nullptr) KeyManagementOperation::GetInstance().DeleteKey(key);
+}
+
+// A synchronous run still hands the result to the caller's callback, which
+// used to be replaced by the one collecting the return value.
+TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
+  int called_with = -100;
+  const auto [exit_code, out, err] =
+      GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+          .GpgExecuteSync({{},
+                           {"--version"},
+                           [&](int code, const QByteArray&, const QByteArray&) {
+                             called_with = code;
+                           }});
+  EXPECT_EQ(exit_code, 0);
+  EXPECT_EQ(called_with, exit_code);
+  EXPECT_TRUE(out.contains("gpg"));
+}
+
+TEST(GpgSmartCardVersionTest, ScdaemonTwoThreeZeroItselfIsSupported) {
+  EXPECT_TRUE(GpgSmartCardManager::IsSCDVersionSupported(u"2.3.0"_s));
+  EXPECT_TRUE(GpgSmartCardManager::IsSCDVersionSupported(u"2.4.7"_s));
+  EXPECT_FALSE(GpgSmartCardManager::IsSCDVersionSupported(u"2.2.41"_s));
+  EXPECT_FALSE(GpgSmartCardManager::IsSCDVersionSupported({}));
 }
 
 // Pure command-builder: the KEYTOCARD line is assembled correctly without any
