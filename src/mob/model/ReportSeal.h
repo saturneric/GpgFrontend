@@ -42,7 +42,7 @@ namespace GpgFrontend::Mobile {
  * top of the band and the outcome along the bottom, the outcome's symbol in
  * the middle, and cancellation waves running in from the left.
  *
- * Painted by the core (PaintReportSeal), as the desktop paints it; the colours
+ * Painted by the shell (PaintReportSeal), as the desktop paints it; the colours
  * come from the page's theme rather than a widget palette. It is GpgFrontend's
  * own branding, not a signature.
  */

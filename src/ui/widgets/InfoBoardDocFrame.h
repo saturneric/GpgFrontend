@@ -397,8 +397,8 @@ class CardHeaderRow final : public StackingRow {
 };
 
 /// How a report's seal looks: what it says about the outcome, never more.
-// What a seal says happened, and how it is painted: the core's, which the
-// phone's report shares.
+// What a seal says happened, and how it is painted: the shell's
+// (shell/present/ReportSealPainter.h), which the phone's report shares.
 using GpgFrontend::ReportSealKind;
 
 /// A document heading's double rule: two hairlines, close together.

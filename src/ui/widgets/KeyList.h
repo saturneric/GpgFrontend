@@ -243,12 +243,17 @@ class KeyList : public QWidget {
   void SetCategoryManagementEnabled(bool enabled = true);
 
   /**
-   * @brief
+   * @brief Add a page of keys to the list, with its entry in the category rail.
    *
-   * @param name
-   * @param selectType
-   * @param infoType
-   * @param filter
+   * @param name the page's title
+   * @param id the page's id (its object name and settings key)
+   * @param display_mode which keys the page lists
+   * @param search_filter which of those keys are shown
+   * @param custom_columns_filter the columns the page shows
+   * @param category_id the user category the page stands for, empty for a
+   * built-in page
+   * @param color_hint the category's colour in the rail, empty for none
+   * @return the page's key table
    */
   auto AddListGroupTab(
       const QString& name, const QString& id,

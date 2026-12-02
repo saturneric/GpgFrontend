@@ -51,7 +51,8 @@ class GeneralMainWindow : public QMainWindow {
  public:
   /**
    *
-   * @param name
+   * @param id the settings name of this window's state
+   * @param parent parent widget
    */
   explicit GeneralMainWindow(QString id, QWidget* parent = nullptr);
 

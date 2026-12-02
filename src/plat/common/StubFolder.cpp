@@ -68,6 +68,8 @@ auto FolderTreeOf(const QUrl& folder) -> std::optional<FolderTree> {
   while (!pending.isEmpty()) {
     const auto [under, depth] = pending.takeFirst();
     const QDir here(under.isEmpty() ? root : dir.filePath(under));
+    // Refused whole, as Android refuses a folder its provider cannot list:
+    // an archive quietly missing one subfolder would lose its files.
     if (!here.isReadable()) return std::nullopt;
     for (const auto& info :
          here.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot |

@@ -88,8 +88,11 @@ class PassphraseBroker : public QObject {
   /// Decline the request on screen; the operation ends as cancelled.
   Q_INVOKABLE void cancel();
 
-  /// How many prompts the person has declined so far (cancel()), in every
-  /// broker: what an engine call that only says "no" can be told apart by.
+  /// How many prompts the person has declined so far with cancel(), counted
+  /// over every broker and never reset. Only a cancel() while a prompt is
+  /// pending counts; prompts declined for the person (suspend, Close()) do not.
+  /// A caller compares the count before and after an engine call that only
+  /// says "no" to tell a person's refusal from a failure.
   [[nodiscard]] static auto Declined() -> int;
 
   /// The application went to the background (@p suspended) or came back:

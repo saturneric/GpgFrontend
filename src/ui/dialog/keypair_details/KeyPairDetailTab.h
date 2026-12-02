@@ -106,8 +106,9 @@ class KeyPairDetailTab : public QWidget {
   /**
    * @brief Construct a new Key Pair Detail Tab object
    *
-   * @param key_id
-   * @param parent
+   * @param channel the key database the key is in
+   * @param key the key shown
+   * @param parent parent widget
    */
   explicit KeyPairDetailTab(int channel, GpgKeyPtr key,
                             QWidget* parent = nullptr);

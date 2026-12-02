@@ -46,7 +46,8 @@ import javax.crypto.spec.GCMParameterSpec;
  * answering -- must never read as ABSENT or CORRUPT.
  */
 public final class SecretStoreBridge {
-    // Must match SecretReadStatus's order in AndroidSecretStore.cpp.
+    // Must match StatusFromByte() in AndroidSecretStore.cpp, which maps these
+    // onto SecretReadStatus (core/function/SystemSecretStore.h).
     static final byte OK = 0;
     static final byte ABSENT = 1;
     static final byte CORRUPT = 2;

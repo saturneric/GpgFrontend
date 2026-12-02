@@ -107,16 +107,16 @@ class KeyGenProfilesController : public QObject {
   [[nodiscard]] Q_INVOKABLE QVariantMap
   suggestSubkey(const QVariantMap& primary, const QString& purpose) const;
 
-  /**
-   * @brief Store @p profile (fields as Profiles() lists them, without the
-   * shown ones) at @p index, or as a new one when @p index is -1.
-   * @return why it was not stored ("" when it was)
-   */
   /// A made-up user id for a key nobody needs to recognise, from the
   /// pattern kept with the key generation settings (the desktop's "Fill In
   /// Anonymously"): {name, email, comment}.
   [[nodiscard]] Q_INVOKABLE QVariantMap anonymousUid() const;
 
+  /**
+   * @brief Store @p profile (fields as Profiles() lists them, without the
+   * shown ones) at @p index, or as a new one when @p index is -1.
+   * @return why it was not stored ("" when it was)
+   */
   Q_INVOKABLE QString save(int index, const QVariantMap& profile);
 
   /// Remove the profile at @p index; why not ("" when it was removed): the

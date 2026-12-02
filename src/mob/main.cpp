@@ -32,7 +32,9 @@
  *
  * The window comes first and is never blocked: the profile is opened on a
  * worker (StartupController), its questions answered through the
- * InteractionBridge, and the core started once it is open.
+ * InteractionBridge, and the core started once it is open. Before the
+ * window only AppServices' housekeeping runs: the last run's staging area,
+ * expired shares and left profile packages are removed.
  */
 
 #include <QtQml/qqmlextensionplugin.h>

@@ -43,11 +43,11 @@ class SetOwnerTrustLevel : public QWidget {
   explicit SetOwnerTrustLevel(QWidget* parent);
 
   /**
-   * @brief
+   * @brief Ask for an owner trust level for @p key and set it.
    *
-   * @param key_id
-   * @return true
-   * @return false
+   * @param channel the key database the key is in
+   * @param key the key to change
+   * @return true when a level was set, false when cancelled or it failed
    */
   auto Exec(int channel, const GpgAbstractKeyPtr& key) -> bool;
 };

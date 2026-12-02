@@ -26,5 +26,5 @@
  *
  */
 
-// Moved to core/function/KeyGenProfile.cpp, which the phone builds too. Kept
+// Moved to shell/rules/KeyGenProfile.cpp, which the phone builds too. Kept
 // as a file because the build lists this directory's sources.

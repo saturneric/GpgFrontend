@@ -32,7 +32,8 @@
 
 namespace GpgFrontend::UI {
 
-// The Key Databases page's rules: the core's, which the phone's key database
+// The Key Databases page's rules: the shell's
+// (shell/models/KeyDatabaseSettingsModel.h), which the phone's key database
 // list shares.
 using GpgFrontend::KeyDatabaseSettingsModel;
 

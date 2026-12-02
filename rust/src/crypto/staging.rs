@@ -197,6 +197,9 @@ impl StagedDir {
 
 /// Move every entry of `src` into `dst`, merging directories recursively.
 /// Symlinks in `dst` are never followed: a same-named non-directory is replaced.
+///
+/// Not atomic: on an error the entries moved so far stay in `dst` (replacing
+/// what was there) and the rest stay in `src`.
 fn merge_into(src: &Path, dst: &Path) -> io::Result<()> {
     for entry in fs::read_dir(src)? {
         let entry = entry?;

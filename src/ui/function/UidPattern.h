@@ -32,7 +32,7 @@
 
 namespace GpgFrontend::UI {
 
-// Decided by the core (core/function/KeyGenProfile.h), which the phone
+// Decided by the shell (shell/rules/KeyGenProfile.h), which the phone
 // shares.
 using GpgFrontend::CheckUidPattern;
 using GpgFrontend::DescribeUidPatternProblem;

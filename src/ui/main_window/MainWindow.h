@@ -240,37 +240,39 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void SlotFileEncrypt(const QStringList& paths, bool ascii);
 
   /**
-   * @brief
+   * @brief Decrypt the files or archives at @p paths.
    *
-   * @param path
+   * @param paths the files to decrypt
    */
   void SlotFileDecrypt(const QStringList& paths);
 
   /**
-   * @brief
+   * @brief Make a detached signature for each file in @p paths.
    *
-   * @param path
+   * @param paths the files to sign
+   * @param ascii write ASCII-armored signatures
    */
   void SlotFileSign(const QStringList& paths, bool ascii);
 
   /**
-   * @brief
+   * @brief Verify the signatures (or signed files) at @p paths.
    *
-   * @param path
+   * @param paths the signature or signed files
    */
   void SlotFileVerify(const QStringList& paths);
 
   /**
-   * @brief
+   * @brief Sign and encrypt the files or folders at @p paths.
    *
-   * @param path
+   * @param paths the files or folders
+   * @param ascii write ASCII armor
    */
   void SlotFileEncryptSign(const QStringList& paths, bool ascii);
 
   /**
-   * @brief
+   * @brief Decrypt the files at @p paths and verify their signatures.
    *
-   * @param path
+   * @param paths the files to decrypt and verify
    */
   void SlotFileDecryptVerify(const QStringList& paths);
 
@@ -376,8 +378,7 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_find();
 
   /**
-   * @brief
-   *
+   * @brief Open the setup wizard, application-modal.
    */
   void slot_start_wizard();
 
@@ -507,9 +508,10 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_set_owner_trust_level_of_key();
 
   /**
-   * @brief
+   * @brief Offer to look up the keys of signatures that could not be checked,
+   * when a module answers such a search.
    *
-   * @param result_analyse
+   * @param fprs fingerprints of the missing signing keys
    */
   void slot_verifying_unknown_signature_helper(const QStringList& fprs);
 
@@ -561,9 +563,10 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_update_crypto_operations_menu(unsigned int mask);
 
   /**
-   * @brief
+   * @brief Enable the crypto actions that the checked keys and the current tab
+   * allow, and explain a blocked Encrypt in its tooltip.
    *
-   * @param results
+   * @param mask the operations to consider
    */
   void slot_update_operations_menu_by_checked_keys(unsigned int mask);
 
@@ -848,11 +851,12 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
                      const QList<QKeySequence>& shortcuts = {}) -> QAction*;
 
   /**
-   * @brief
+   * @brief Check a module operation's reply for an error.
    *
-   * @param err_code
-   * @param error_string
-   * @return QString
+   * @param p the reply: "ret" is the module's return code ("0" success, "-2"
+   *        the module has already told the user), "err" an error message
+   * @return true when the operation failed (the caller stops there), false
+   *         when it succeeded
    */
   auto handle_module_error(Module::Event::Params p) -> bool;
 
@@ -908,7 +912,8 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
                           QList<SafeOutputPath>& safe_outputs) -> bool;
 
   /**
-   * @brief
+   * @brief Check that @p keys is not empty and every key passes
+   * @p capability_check, telling the user when not.
    *
    * @param key_ids
    * @param capability_check
@@ -1013,10 +1018,12 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void set_action_context_tip(QAction* act, const std::optional<QString>& tip);
 
   /**
-   * @brief
+   * @brief Run the prepared operations behind a waiting dialog and show their
+   * results.
    *
-   * @param context
-   * @return bool
+   * @param task the dialog title
+   * @param contexts the operations and where their results go
+   * @return true when there was at least one result and every one succeeded
    */
   auto exec_operas_helper(
       const QString& task,
@@ -1061,13 +1068,13 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void exec_encoded_encrypt_helper(const QString& encoder, bool sign);
 
   /**
-   * @brief
+   * @brief Resolve the checked keys into encryption recipients for @p contexts.
    *
-   * @param contexts
-   * @param key_ids
-   * @param keys
-   * @return true
-   * @return false
+   * No checked key means symmetric encryption: @p contexts gets no keys and the
+   * answer is true.
+   *
+   * @param contexts receives the recipients in its keys field
+   * @return false when a checked key cannot encrypt or the user cancelled
    */
   auto encrypt_operation_key_validate(
       const QSharedPointer<GpgOperaContextBasement>& contexts) -> bool;

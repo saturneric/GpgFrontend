@@ -49,14 +49,16 @@ inline constexpr int kFscryptKeyIdentifierSize = 16;
 inline constexpr int kFscryptMasterKeySize = 64;
 
 /**
- * @brief Whether this build and this kernel can do fscrypt at all.
+ * @brief Whether this build can do fscrypt at all.
  *
- * False on every platform but Linux, on a Linux built against kernel headers
- * older than the v2 policy ioctls, and on a kernel that has them compiled out.
- * Asked first so that a machine which cannot do this never has a directory
- * created on it just to find out.
+ * False on every platform but Linux, and on a Linux built against kernel
+ * headers older than the v2 policy ioctls. Asked first so that a build which
+ * cannot do this never has a directory created just to find out.
  *
- * @return true when the fscrypt entry points exist
+ * Only the build is asked. Whether the running kernel and the filesystem can
+ * is a question about one directory, answered by FscryptDirectoryIsUsable().
+ *
+ * @return true when this build has the fscrypt entry points
  */
 auto GF_CORE_EXPORT FscryptAvailable() -> bool;
 

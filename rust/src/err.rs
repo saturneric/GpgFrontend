@@ -73,11 +73,12 @@ pub(crate) fn last_error() -> String {
 
 /// Return the last error message for the current thread as a heap-allocated C string.
 ///
-/// Returns null when no error is pending. Reading **consumes** the message: the
-/// thread-local slot is cleared afterwards, so a stale detail from a previous
-/// operation can never be mistaken for the current one even when a later failure
-/// path returns a bare status without recording a message. The caller must free
-/// the returned pointer with `gfr_crypto_free_string`.
+/// Returns null when no error is pending, and an empty string for a message
+/// that holds a NUL byte, which no C string can carry. Reading **consumes** the
+/// message: the thread-local slot is cleared afterwards, so a stale detail from
+/// a previous operation can never be mistaken for the current one even when a
+/// later failure path returns a bare status without recording a message. The
+/// caller must free the returned pointer with `gfr_crypto_free_string`.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_get_last_error_msg() -> *mut c_char {
     LAST_ERROR.with(|e| {

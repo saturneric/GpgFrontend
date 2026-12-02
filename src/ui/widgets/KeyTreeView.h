@@ -43,20 +43,17 @@ class KeyTreeView : public QTreeView {
   /**
    * @brief Construct a new Key Table object
    *
-   * @param _key_list
-   * @param _select_type
-   * @param _info_type
-   * @param _filter
+   * @param parent parent widget
    */
   explicit KeyTreeView(QWidget* parent = nullptr);
 
   /**
    * @brief Construct a new Key Table object
    *
-   * @param _key_list
-   * @param _select_type
-   * @param _info_type
-   * @param _filter
+   * @param channel the key database whose keys are shown
+   * @param checkable_detector which rows get a check box
+   * @param filter which keys are shown
+   * @param parent parent widget
    */
   explicit KeyTreeView(int channel,
                        GpgKeyTreeModel::Detector checkable_detector,

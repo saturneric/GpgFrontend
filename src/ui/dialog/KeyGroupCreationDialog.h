@@ -37,7 +37,8 @@ class KeyGroupCreationDialog : public GeneralDialog {
   /**
    * @brief Construct a new Key New U I D Dialog object
    *
-   * @param key
+   * @param channel the key database to create it in
+   * @param key_ids the keys the group starts with
    * @param parent
    */
   KeyGroupCreationDialog(int channel, QStringList key_ids,
@@ -45,8 +46,7 @@ class KeyGroupCreationDialog : public GeneralDialog {
 
  signals:
   /**
-   * @brief
-   *
+   * @brief The group was created.
    */
   void SignalCreated();
 

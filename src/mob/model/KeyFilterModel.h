@@ -53,8 +53,8 @@ auto NaturalCompare(const QString& a, const QString& b) -> int;
 /**
  * @brief The keys a page shows: searched, narrowed, sorted by name.
  *
- * Over a KeyRoleModel. Key groups are left out; the mobile application has
- * none.
+ * Over a KeyRoleModel. Key groups are left out unless withGroups says
+ * otherwise (or the "key_group" category is shown).
  */
 class KeyFilterModel : public QSortFilterProxyModel {
   Q_OBJECT

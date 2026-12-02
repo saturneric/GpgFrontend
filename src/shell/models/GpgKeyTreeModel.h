@@ -53,7 +53,8 @@ class GF_SHELL_EXPORT GpgKeyTreeItem {
   /**
    * @brief Construct a new Gpg Key Tree Item object
    *
-   * @param headers
+   * @param key the key (or subkey) the row stands for
+   * @param data the row's column values
    */
   explicit GpgKeyTreeItem(QSharedPointer<GpgAbstractKey> key,
                           QVariantList data);
@@ -391,10 +392,10 @@ class GF_SHELL_EXPORT GpgKeyTreeModel : public QAbstractItemModel {
  signals:
 
   /**
-   * @brief
+   * @brief A row's check box changed.
    *
-   * @param key_id
-   * @param checked
+   * @param key the key of the row
+   * @param checked whether it is checked now
    */
   void SignalKeyCheckedChanged(GpgAbstractKey *key, bool checked);
 

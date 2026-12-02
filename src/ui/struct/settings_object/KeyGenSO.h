@@ -32,7 +32,7 @@
 
 namespace GpgFrontend::UI {
 
-// The key generation settings are the core's (core/function/KeyGenProfile.h),
+// The key generation settings are the shell's (shell/rules/KeyGenProfile.h),
 // which the phone application shares.
 using GpgFrontend::KeyGenSO;
 using GpgFrontend::kLegacyKeyGenProfileCache;

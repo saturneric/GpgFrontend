@@ -41,8 +41,9 @@ class KeyPairOperaTab : public QWidget {
   /**
    * @brief Construct a new Key Pair Opera Tab object
    *
-   * @param key_id
-   * @param parent
+   * @param channel the key database the key is in
+   * @param key the key shown
+   * @param parent parent widget
    */
   KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent);
 

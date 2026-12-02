@@ -48,7 +48,7 @@
 //! - Return `GfrStatus::Success` (0) on success.
 //!
 //! Heap memory transferred to the caller must be freed with the corresponding
-//! `gfr_crypto_free_*` function exported from `ffi_mem`.
+//! `gfr_crypto_free_*` function exported from `ffi::mem`.
 //!
 //! # Module layout
 //! - `ffi` — basic runtime entry points (version, logger init)
@@ -57,6 +57,8 @@
 //! - `ffi::keygen` — key and subkey generation
 //! - `ffi::mem` — memory deallocation helpers for FFI-owned pointers
 //! - `ffi::user_id` — user ID add/delete/update/revoke/set-primary operations
+//! - `ffi::inspect`, `ffi::keypack`, `ffi::pipe`: packet inspector, key
+//!   package v3 and gfpipe entry points
 //! - `types` — `#[repr(C)]` types shared across the FFI boundary
 
 pub mod host;

@@ -112,10 +112,10 @@ QtObject {
     property real safeLeft: 0
     property real safeRight: 0
 
-    // How much of the window the on-screen keyboard covers. Pages end where
-    // it begins (the window counts it as a safe area); popups are laid over
-    // the whole window and make room themselves. The keyboard's rectangle
-    // comes in device pixels.
+    // How much of the window the on-screen keyboard covers. It is not a
+    // safe area: the window keeps its height and the keyboard is laid over
+    // its foot, so a page (the editor) and a popup each make room for it
+    // themselves. The keyboard's rectangle comes in device pixels.
     readonly property real keyboard: keyboardCover(Qt.inputMethod.visible,
                                                    Qt.inputMethod.keyboardRectangle,
                                                    windowHeight, pixelRatio)

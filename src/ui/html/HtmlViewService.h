@@ -140,7 +140,10 @@ class GF_UI_EXPORT HtmlViewService : public QObject {
 
   /* --- renderers --- */
 
-  /// From any thread; off the GUI thread it lands there, queued.
+  /// From any thread; off the GUI thread it lands there, queued, and the
+  /// answer is kOK at once: a duplicate name is refused later, on the GUI
+  /// thread, and the caller is not told. On the GUI thread the answer is
+  /// final.
   auto RegisterProvider(HtmlViewProviderInfo info) -> int;
   /// Drain, then forget: no new view, pending parts dropped, every view it
   /// serves destroyed (its consumer told LOST), then unregistered.

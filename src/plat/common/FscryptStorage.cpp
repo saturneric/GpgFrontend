@@ -34,7 +34,7 @@ namespace GpgFrontend {
 
 // No fscrypt backend in this build: every platform but Linux, and a Linux
 // built against kernel headers without the v2 policy ioctls. The real
-// implementation is plat/linux/FscryptStorage.cpp.
+// implementation is plat/linux/LinuxFscryptStorage.cpp.
 
 auto FscryptAvailable() -> bool { return false; }
 

@@ -71,8 +71,12 @@ inline constexpr QRgb kAttentionBadgeRgb = 0xFFE53935;
  * @param storage_label how the session's storage describes itself, from
  * ProfileAccessor::Label(); empty for a profile that is simply kept here. A
  * packaged session may have fallen back from memory to an ordinary folder, and
- * that is a materially weaker guarantee — showing it is what keeps the fallback
+ * that is a materially weaker guarantee: showing it is what keeps the fallback
  * a compromise rather than a lie
+ * @param key_in_memory whether the profile's own key is held in memory rather
+ * than written to the storage. Said separately from storage_label and kept
+ * narrow: it is one thing inside the session, and folding the two together
+ * would suggest the OpenPGP keys are in memory too, which they are not
  * @return caption, value and tooltip for the profile segment
  */
 auto GF_UI_EXPORT

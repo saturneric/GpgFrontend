@@ -42,9 +42,10 @@ namespace GpgFrontend::Mobile {
 /**
  * @brief Keeps the application's window out of screenshots and the
  * recent-apps preview while @c active: for a sheet where a secret is typed
- * (a profile package's passphrase), as PassphraseBroker does for an
- * engine's prompt (SecureWindowScope, counted, so the two never undo each
- * other).
+ * (a profile package's passphrase), and for the Text page while it is shown
+ * and Settings asks for it, as PassphraseBroker does for an engine's prompt
+ * and TextCryptoController for decrypted text (SecureWindowScope, counted,
+ * so none of them undoes another).
  */
 class SecureWindowGuard : public QObject {
   Q_OBJECT

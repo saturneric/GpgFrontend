@@ -32,7 +32,8 @@
 
 namespace GpgFrontend::UI {
 
-// Loading and storing them, migration included: the core's as well.
+// Loading and storing them, migration included: the shell's as well
+// (shell/rules/KeyGenProfile.h).
 using GpgFrontend::KeyGenSettingsFromStored;
 using GpgFrontend::LoadKeyGenSettings;
 using GpgFrontend::StoreKeyGenExpertMode;

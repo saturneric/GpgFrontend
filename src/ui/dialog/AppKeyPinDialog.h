@@ -44,9 +44,10 @@ class SecretEntryPanel;
  * @brief Ask for a secret that protects something on disk.
  *
  * Deliberately not PassphraseDialog: that one is bound to a
- * GpgPassphraseContext and carries a 120 second abort timer sized for gpgme's
- * pinentry callback, which would cut short a settings dialog that is waiting on
- * the answer. Only the strength scoring is shared, via PassphraseStrength.h.
+ * GpgPassphraseContext and carries the context's abort timer, sized for an
+ * engine waiting on its passphrase callback, which would cut short a settings
+ * dialog that is waiting on the answer. Only the strength scoring is shared,
+ * via the shell's PassphraseEntryRules.h.
  *
  * The dialog never touches the secret's subject. The caller decides what an
  * answer means — unlocking the application key at startup, re-sealing it from
