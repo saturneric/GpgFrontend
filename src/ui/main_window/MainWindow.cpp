@@ -44,6 +44,7 @@
 #include "ui/UISignalStation.h"
 #include "ui/dialog/KeyCategoryEditDialog.h"
 #include "ui/function/ApplicationRestart.h"
+#include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ProfileController.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/main_window/GeneralMainWindow.h"
@@ -366,6 +367,24 @@ void MainWindow::restore_settings() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+  // Not while key database changes are being applied: closing tears the core
+  // down under a folder being moved, and the stored list would name a folder
+  // that is not there yet. Closed once they are.
+  if (IsApplyingKeyDatabaseChanges()) {
+    event->ignore();
+    static const auto kPendingName = QStringLiteral("gf-pending-close");
+    delete findChild<QObject*>(kPendingName, Qt::FindDirectChildrenOnly);
+    auto* once = new QObject(this);
+    once->setObjectName(kPendingName);
+    connect(UISignalStation::GetInstance(),
+            &UISignalStation::SignalKeyDatabaseChangesApplied, once,
+            [this, once]() {
+              once->deleteLater();
+              close();
+            });
+    return;
+  }
+
   if (!edit_->MaybeSaveAnyTab()) {
     event->ignore();
     return;

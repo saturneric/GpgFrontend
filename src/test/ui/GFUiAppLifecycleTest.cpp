@@ -33,8 +33,11 @@
 #include <csignal>
 
 #include "GpgFrontendTest.h"
+#include "core/GFConstants.h"
+#include "core/model/KeyDatabaseInfo.h"
 #include "plat/common/PlatformProcess.h"
 #include "ui/GpgFrontendUIInit.h"
+#include "ui/dialog/settings/SettingsKeyDatabases.h"
 #include "ui/function/ApplicationRestart.h"
 #include "ui/function/OpenPGPEnvGuard.h"
 
@@ -79,6 +82,22 @@ TEST(ApplicationProxyTest, NoProxyWhenItIsTurnedOff) {
 TEST(ApplicationRestartTest, NoRestartIsPendingUnlessALeaveWasAskedFor) {
   EXPECT_FALSE(UI::PendingApplicationExit().has_value());
   EXPECT_FALSE(UI::IsApplicationNeedRestart());
+}
+
+// An external database pointed at another folder is another database: its
+// groups and categories are filed under the id and must not follow the entry.
+TEST(KeyDatabaseRepointTest, ANewFolderGetsANewId) {
+  KeyDatabaseInfo info;
+  info.id = "external-db";
+  info.path = "/srv/keys/a";
+
+  EXPECT_EQ(UI::RepointedKeyDatabaseId(info, "/srv/keys/a"), info.id);
+  EXPECT_EQ(UI::RepointedKeyDatabaseId(info, "/srv/keys/a/"), info.id);
+
+  const auto other = UI::RepointedKeyDatabaseId(info, "/srv/keys/b");
+  EXPECT_FALSE(other.isEmpty());
+  EXPECT_NE(other, info.id);
+  EXPECT_NE(other, QString::fromLatin1(kDefaultKeyDatabaseId));
 }
 
 #ifdef Q_OS_UNIX

@@ -168,6 +168,14 @@ class SettingsDialog : public GeneralDialog {
   void revert_all_tabs();
 
   /**
+   * @brief Whether @p page was given a place in the dialog.
+   *
+   * A page that was not (Network in a sandbox, an engine this build lacks) is
+   * hidden, and neither applied nor reloaded.
+   */
+  [[nodiscard]] auto is_offered(QWidget* page) const -> bool;
+
+  /**
    * @brief Collect the settings pages module UI scripts mounted.
    *
    * Each mount's native widget is created once, here, producing a page that
@@ -234,6 +242,7 @@ class SettingsDialog : public GeneralDialog {
   int restart_mode_{kNonRestartCode};            ///<
   QStringList restart_pages_;                    ///< pages with such a change
   bool suppress_restart_declaration_{false};     ///< set while reverting
+  bool accepting_{false};                        ///< inside SlotAccept()
   /// A page changed something that takes effect when the key databases are
   /// opened again; applied live on OK, see ApplyKeyDatabaseChanges().
   bool runtime_apply_needed_{false};

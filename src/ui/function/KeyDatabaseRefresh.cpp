@@ -28,6 +28,7 @@
 
 #include "ui/function/KeyDatabaseRefresh.h"
 
+#include "core/GFCoreInit.h"
 #include "core/function/CoreSignalStation.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyDatabaseRefresh.h"
@@ -162,6 +163,14 @@ struct ApplyState {
   QList<KeyDatabaseMove> pending;
   QPointer<QWidget> parent;          ///< where the waiting dialog is shown
   QPointer<WaitingDialog> waiting;  ///< up while an apply runs
+
+  /// What the Runtime in use was built from, put back when the apply that
+  /// replaces it fails; with the moves made on the way.
+  std::optional<KeyDatabaseConfiguration> restore;
+  QList<KeyDatabaseMove> restore_moves;
+  /// Marked while an apply ran: what the follow-up replaces, should the
+  /// running one succeed.
+  std::optional<KeyDatabaseConfiguration> next_restore;
 };
 
 auto Applying() -> ApplyState& {
@@ -169,7 +178,7 @@ auto Applying() -> ApplyState& {
   return state;
 }
 
-void ReportApplied(const KeyDatabaseApplyResult& result) {
+void ReportApplied(const KeyDatabaseApplyResult& result, bool restored) {
   if (result.published && result.errors.isEmpty() &&
       result.unavailable.isEmpty()) {
     emit UISignalStation::GetInstance()
@@ -184,6 +193,11 @@ void ReportApplied(const KeyDatabaseApplyResult& result) {
   }
   if (!result.published) {
     lines.append(QObject::tr("The key databases in use are unchanged."));
+  }
+  if (restored) {
+    lines.append(
+        QObject::tr("Your key database settings were put back to match the "
+                    "key databases in use."));
   }
 
   emit UISignalStation::GetInstance() -> SignalRefreshStatusBar(
@@ -240,6 +254,19 @@ void MarkKeyDatabaseFound(QWidget* widget) {
 
 auto IsApplyingKeyDatabaseChanges() -> bool { return Applying().running; }
 
+void MarkKeyDatabaseRestorePoint() {
+  auto& state = Applying();
+  if (!state.running) {
+    state.restore = CaptureKeyDatabaseConfiguration();
+    state.restore_moves.clear();
+    return;
+  }
+  // The oldest one wins: it is what the running apply replaces.
+  if (!state.next_restore) {
+    state.next_restore = CaptureKeyDatabaseConfiguration();
+  }
+}
+
 void ApplyKeyDatabaseChanges(const QList<KeyDatabaseMove>& moves,
                              QWidget* parent) {
   auto& state = Applying();
@@ -275,15 +302,40 @@ void ApplyKeyDatabaseChanges(const QList<KeyDatabaseMove>& moves,
         return 0;
       },
       "apply_key_database_runtime", TransferParams(),
-      [result](int, const DataObjectPtr&) {
+      [result, moves](int, const DataObjectPtr&) {
         auto& state = Applying();
         // Down before the report, which may be a box of its own; a follow-up
-        // puts it up again.
+        // puts up a new one. Forgotten here, or the follow-up would find the
+        // closed one and run with nothing in front of it.
         if (state.waiting != nullptr) state.waiting->SlotFinish();
+        state.waiting = nullptr;
+
+        // A failed apply leaves the Runtime in use as it was, so the stored
+        // configuration goes back to what it was built from: otherwise the
+        // next start opens what would not open here, and may not start at
+        // all. Not while a follow-up is queued; that one builds again.
+        state.restore_moves.append(moves);
+        bool restored = false;
+        if (result->published) {
+          state.restore = std::exchange(state.next_restore, std::nullopt);
+          state.restore_moves.clear();
+        } else if (!state.again) {
+          // Only for a candidate that failed; one given up at exit, or
+          // outrun by settings that kept changing, says nothing about them.
+          if (state.restore && !result->errors.isEmpty()) {
+            restored = RestoreKeyDatabaseConfiguration(*state.restore,
+                                                       state.restore_moves);
+          }
+          state.restore.reset();
+          state.next_restore.reset();
+          state.restore_moves.clear();
+        } else {
+          state.next_restore.reset();
+        }
 
         // Still running while the report is up: it can be a modal box, and a
         // request made from inside its loop must queue behind this one.
-        ReportApplied(*result);
+        ReportApplied(*result, restored);
         state.running = false;
 
         if (state.again) {
