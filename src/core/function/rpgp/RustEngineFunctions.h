@@ -33,8 +33,9 @@
 
 extern "C" {
 
-// NOLINTNEXTLINE
-void *gfc_secure_free_cstr(char *cstr);
+// Wipe and free a NUL-terminated C string the host allocated (SMAMalloc) and
+// handed to the Rust engine, as GFCoreRust.h declares it. NOLINTNEXTLINE
+void gfc_secure_free_cstr(char *cstr);
 
 // NOLINTNEXTLINE
 void gfc_secure_free(void *ptr, void *);
