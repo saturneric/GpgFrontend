@@ -317,10 +317,14 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
     -> int {
   GATE(ctx, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM, "native.register_widget",
        -1);
-  if (spec == nullptr || spec->struct_size < sizeof(GFNativeWidgetSpec) ||
-      spec->name == nullptr || spec->create == nullptr) {
-    return -1;
-  }
+  // The fields the spec first shipped with, not this build's sizeof; see
+  // RegisterCommand in GFHostCommand.cpp.
+  constexpr size_t kFirstShippedSize =
+      offsetof(GFNativeWidgetSpec, dialog) + sizeof(void*);
+  if (spec == nullptr || spec->struct_size < kFirstShippedSize) return -1;
+  const auto versioned = gf_sdk_internal::CopyVersioned(*spec);
+  spec = &versioned;
+  if (spec->name == nullptr || spec->create == nullptr) return -1;
   const auto kind = Kind(spec->kind);
   if (!kind.has_value()) return -1;
   // Exactly the ops table the kind says.
@@ -432,8 +436,18 @@ auto Notify(GFHostContextRef ctx, uint64_t instance, NativeWidgetKind kind,
   if (app == nullptr || QThread::currentThread() == app->thread()) {
     return deliver();
   }
-  QMetaObject::invokeMethod(app, [deliver]() { deliver(); },
-                            Qt::QueuedConnection);
+  // Queued, so 0 means only "accepted": the ownership check is made on
+  // delivery, where a refusal can only be logged (see GFSDKUI.h).
+  QMetaObject::invokeMethod(
+      app,
+      [deliver, module, instance]() {
+        if (deliver() != 0) {
+          LOG_W() << "a native notification from module" << module
+                  << "for instance" << instance
+                  << "was refused on delivery: not its own, or of another kind";
+        }
+      },
+      Qt::QueuedConnection);
   return 0;
 }
 
