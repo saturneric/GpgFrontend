@@ -34,6 +34,8 @@ namespace GpgFrontend {
 
 // The numbers GpgErrorCodes.h writes out are gpg-error.h's own.
 static_assert(GnuPGCodeOf(GFErrorCode::kCANCELED) == GPG_ERR_CANCELED);
+static_assert(GFErrorCodeOfGnuPG(GPG_ERR_FULLY_CANCELED) ==
+              GFErrorCode::kCANCELED);
 static_assert(GnuPGCodeOf(GFErrorCode::kABORTED) == GPG_ERR_USER_1);
 static_assert(GnuPGCodeOf(GFErrorCode::kGENERAL) == GPG_ERR_GENERAL);
 static_assert(GnuPGCodeOf(GFErrorCode::kNOT_SUPPORTED) ==
@@ -78,6 +80,7 @@ static_assert(GnuPGCodeOf(GFErrorCode::kTIMEOUT) == GPG_ERR_TIMEOUT);
 static_assert(GnuPGCodeOf(GFErrorCode::kIO) == GPG_ERR_EIO);
 static_assert(GnuPGCodeOf(GFErrorCode::kINTERNAL) == GPG_ERR_INTERNAL);
 static_assert(GnuPGCodeOf(GFErrorCode::kBUG) == GPG_ERR_BUG);
+static_assert(kGnuPGTimeConflict == GPG_ERR_TIME_CONFLICT);
 
 auto FromGpgError(gpgme_error_t err) -> GFError {
   const auto code = gpg_err_code(err);
