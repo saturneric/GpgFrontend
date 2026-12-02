@@ -794,8 +794,11 @@ auto FileWorkspace::sign(const QVariantList& ids, const QString& signer)
 
 auto FileWorkspace::verify(int signature_id, int data_id) -> bool {
   if (find(signature_id) == nullptr) return false;
-  // Detached: two files, each in the list.
-  if (data_id >= 0 && (signature_id == data_id || find(data_id) == nullptr)) {
+  // Detached: two files, each in the list, the data there to be read now
+  // (not a folder, not still arriving or worked on), as the signature is
+  // checked when it is queued.
+  if (data_id >= 0 && (signature_id == data_id || find(data_id) == nullptr ||
+                       find(data_id)->folder || !readable_now(data_id))) {
     return false;
   }
   Job job;

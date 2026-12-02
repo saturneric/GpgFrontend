@@ -721,6 +721,16 @@ TEST_F(FileWorkspaceTest, ADetachedSignatureVerifiesOnlyOverItsFile) {
       Entry(signature).value("result").toMap().value("signatures").toList();
   EXPECT_TRUE(State(signature) == "failed" || signatures.isEmpty() ||
               !signatures.first().toMap().value("good").toBool());
+
+  // Over a file that can no longer be read: not started.
+  const auto gone = Add("gone soon", "gone.txt");
+  ASSERT_TRUE(QFile::remove(dir_.filePath("gone.txt")));
+  Do([](auto* f) { f->refreshAvailability(); });
+  ASSERT_FALSE(Entry(gone).value("available").toBool());
+  bool started = true;
+  Do([&](auto* f) { started = f->verify(signature, gone); });
+  EXPECT_FALSE(started);
+  EXPECT_EQ(State(gone), "idle");
 }
 
 TEST_F(FileWorkspaceTest, ADocumentThatGoesAwayIsUnavailable) {
