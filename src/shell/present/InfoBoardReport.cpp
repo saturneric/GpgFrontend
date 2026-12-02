@@ -316,13 +316,13 @@ auto CodeText(unsigned int code) -> QString {
       .arg(code);
 }
 
-/// "Encrypt + Sign call · code 99": what an error belongs to, as the line
-/// under its message.
 /// The number an error is shown with: GnuPG's, as it always has been.
 auto ShownErrorCode(const GFError& err) -> unsigned int {
   return GnuPGErrorValueOf(err) & kGnuPGCodeMask;
 }
 
+/// "Encrypt + Sign call · code 99": what an error belongs to, as the line
+/// under its message.
 auto ErrorNote(const QString& scope, std::optional<unsigned int> code)
     -> QString {
   QStringList parts;

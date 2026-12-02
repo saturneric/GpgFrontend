@@ -30,24 +30,9 @@
 
 #include "GFShellExport.h"
 
-// The Status Panel's value types, now the core's (InfoBoardCard.h), which the
-// phone shares; the names stay where the desktop has always found them.
+// The Status Panel's value types, which the phone shares, live with the
+// result analysis (shell/result_analyse/InfoBoardCard.h); this header stays
+// where the desktop has always found them.
 
 #include "shell/result_analyse/InfoBoardCard.h"
 
-namespace GpgFrontend {
-
-using GpgFrontend::InfoBoardCard;
-using GpgFrontend::InfoBoardCardKind;
-using GpgFrontend::InfoBoardFieldGroup;
-using GpgFrontend::InfoBoardFieldMeta;
-using GpgFrontend::InfoBoardFieldRole;
-using GpgFrontend::InfoBoardOutcome;
-using GpgFrontend::InfoBoardSource;
-using GpgFrontend::InfoBoardStatus;
-using GpgFrontend::kINFO_ERROR_CRITICAL;
-using GpgFrontend::kINFO_ERROR_NEUTRAL;
-using GpgFrontend::kINFO_ERROR_OK;
-using GpgFrontend::kINFO_ERROR_WARN;
-
-}  // namespace GpgFrontend

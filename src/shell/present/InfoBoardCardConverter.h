@@ -34,9 +34,8 @@
 
 namespace GpgFrontend {
 
-// The domain cards of an analysed result: the core's, which the phone uses
-// too (shell/result_analyse/InfoBoardCard.h).
-using GpgFrontend::ConvertOpInfoToCards;
+// The domain cards of an analysed result, ConvertOpInfoToCards(), which the
+// phone uses too, are declared in shell/result_analyse/InfoBoardCard.h.
 
 // Serialize cards to a JSON array string. Used by the SDK to hand structured
 // results to modules, which can only pass plain string key/value params; the

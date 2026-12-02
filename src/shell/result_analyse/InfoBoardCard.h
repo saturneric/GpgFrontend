@@ -161,7 +161,8 @@ struct InfoBoardCard {
 
 // The domain cards of an analysed result: signatures, signers, recipients and
 // message metadata, each with its kind set. The result's own outcome, errors
-// and input hash are its Outcome card's (see BuildOpInfoCards on the desktop).
+// and input hash are its Outcome card's (see BuildOpInfoCards in
+// shell/present/InfoBoardReport.h).
 auto GF_SHELL_EXPORT ConvertOpInfoToCards(const GpgOpResultInfo& info)
     -> QList<InfoBoardCard>;
 
