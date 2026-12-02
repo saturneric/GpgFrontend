@@ -19,9 +19,11 @@ Item {
         id: pickerKeys
 
         ListElement { name: "Alice"; email: "alice@example.org"; keyId: "AAAA"
-                      secretState: ""; capabilities: "ESC" }
+                      secretState: ""; capabilities: "ESC"
+                      status: "ok"; statusText: "" }
         ListElement { name: "Bob"; email: "bob@example.org"; keyId: "BBBB"
-                      secretState: ""; capabilities: "ESC" }
+                      secretState: ""; capabilities: "ESC"
+                      status: "expiring_soon"; statusText: "Expires soon" }
     }
 
     KeysPage {
@@ -428,6 +430,11 @@ Item {
                       "the row is in sight")
             verify(fixed.checked && !fixed.enabled)
             verify(!free.checked)
+            // A key about to expire says so, as in the key toolbox.
+            const chip = findByName(free, "keyStatus")
+            verify(chip && chip.visible)
+            compare(chip.text, "Expires soon")
+            verify(!findByName(fixed, "keyStatus").visible)
             mouseClick(free)
             compare(picker.pickedCount, 1)
             verify(free.checked)

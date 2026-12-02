@@ -71,6 +71,9 @@ BottomSheet {
 
     KeyCategoriesController {
         id: categoryStore
+        // A membership changed: the list follows, as the key toolbox's.
+        // (Signals named Signal... have no on-handler in QML.)
+        Component.onCompleted: SignalChanged.connect(filtered.refreshCategory)
     }
 
     KeyFinder {
@@ -131,12 +134,19 @@ BottomSheet {
         // The same row as the key toolbox's. What is chosen is the
         // sheet's (picked): the row shows it, a tap asks the sheet.
         delegate: KeyChoiceRow {
+            required property string status
+            required property string statusText
+
             readonly property bool fixed: sheet.alreadySet[keyId] === true
 
             objectName: "keyPick_" + keyId
             enabled: !fixed
             chosen: fixed || sheet.picked[keyId] === true
             note: fixed ? qsTr("Already in") : ""
+            // An expiring or expired key says so here too, as in the
+            // key toolbox.
+            keyStatus: status
+            keyStatusText: statusText
             Accessible.description: [email, keyId, note]
                                     .filter(t => t.length > 0).join(", ")
             onChooseRequested: sheet.toggle(keyId)
