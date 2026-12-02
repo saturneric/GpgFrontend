@@ -35,7 +35,10 @@
 #include "ui/UISignalStation.h"
 #include "ui/function/FileTypeUtils.h"
 #include "ui/main_window/MainWindow.h"
+#include "ui/widgets/FileTreeView.h"
 #include "ui_FilePage.h"
+
+namespace GpgFrontend::UI {
 
 namespace {
 
@@ -64,18 +67,16 @@ auto FormatStorageActionText(const QStorageInfo& storage) -> QString {
     const auto used = total - available;
     const auto used_percent = static_cast<int>((used * 100) / total);
 
-    return QObject::tr("%1  ·  %2% used  ·  %3")
+    return FilePage::tr("%1  ·  %2% used  ·  %3")
         .arg(name)
         .arg(used_percent)
         .arg(storage.rootPath());
   }
 
-  return QObject::tr("%1  ·  %2").arg(name, storage.rootPath());
+  return FilePage::tr("%1  ·  %2").arg(name, storage.rootPath());
 }
 
 }  // namespace
-
-namespace GpgFrontend::UI {
 
 FilePage::FilePage(QWidget* parent, const QString& target_path)
     : QWidget(parent),
@@ -125,6 +126,12 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
   harddisk_popup_menu_ = new QMenu(this);
   harddisk_popup_menu_->setToolTipsVisible(true);
   ui_->hardDiskButton->setMenu(harddisk_popup_menu_);
+  // Built when it is opened, not polled: listing the volumes can block on an
+  // unreachable network mount, and the GUI thread then hung every few
+  // seconds whether or not anyone looked. Built fresh, the usage it shows is
+  // also current rather than as of the last time a volume came or went.
+  connect(harddisk_popup_menu_, &QMenu::aboutToShow, this,
+          &FilePage::update_harddisk_menu);
 
   // The three toggles all answer the same question — what the list shows — so
   // they belong together instead of spread down the menu.
@@ -211,7 +218,8 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
             }
 
             ui_->batchModeButton->setToolTip(
-                tr("%1 item(s) selected.").arg(selected_paths.size()));
+                tr("%n item(s) selected.", "",
+                   static_cast<int>(selected_paths.size())));
           });
   connect(this, &FilePage::SignalCurrentTabChanged, this,
           [this]() { update_main_basic_opera_menu(GetSelected()); });
@@ -228,7 +236,7 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
                 : tr("Enable batch mode to select multiple files."));
       });
 
-  QTimer::singleShot(200, this, &FilePage::update_harddisk_menu_periodic);
+  QTimer::singleShot(200, this, &FilePage::update_status_strip);
 }
 
 void FilePage::init_ui_style() {
@@ -311,8 +319,10 @@ auto FilePage::GetSelected() const -> QStringList {
 void FilePage::SlotGoPath(const QString& path) {
   const auto clean_path = QDir::cleanPath(path);
 
+  // The same test the tree applies: a folder that cannot be entered would put
+  // its path in the bar while the tree silently stayed where it was.
   QFileInfo info(clean_path);
-  if (!info.exists() || !info.isDir() || !info.isReadable()) {
+  if (!FileTreeView::CanEnterFolder(info)) {
     ui_->pathBar->ShowPathError(
         tr("The folder does not exist or cannot be opened."));
     return;
@@ -323,7 +333,6 @@ void FilePage::SlotGoPath(const QString& path) {
 }
 
 void FilePage::SlotRefreshState() {
-  update_harddisk_menu();
   SlotGoPath(ui_->treeView->GetCurrentPath());
 }
 
@@ -398,8 +407,6 @@ auto FilePage::update_harddisk_menu() -> void {
     keys.insert(key);
   }
 
-  if (keys == last_volume_keys_) return;
-
   const QSet<QString> added = keys - last_volume_keys_;
   const QSet<QString> removed = last_volume_keys_ - keys;
 
@@ -458,12 +465,6 @@ auto FilePage::update_harddisk_menu() -> void {
         harddisk_popup_menu_->addAction(tr("No Available Volumes"));
     empty_act->setEnabled(false);
   }
-}
-
-auto FilePage::update_harddisk_menu_periodic() -> void {
-  update_harddisk_menu();
-  update_status_strip();
-  QTimer::singleShot(3000, this, &FilePage::update_harddisk_menu_periodic);
 }
 
 void FilePage::update_status_strip() {

@@ -170,7 +170,8 @@ class FilePage : public QWidget {
 
   int selected_count_ = 0;  ///< Size of the last reported selection.
 
-  QSet<QString> last_volume_keys_;  ///< Cached mounted-volume keys.
+  QSet<QString>
+      last_volume_keys_;  ///< Volumes as of the last menu, to log changes.
 
   /**
    * @brief Updates the available main-window file operations.
@@ -188,21 +189,12 @@ class FilePage : public QWidget {
   void update_main_basic_opera_menu(const QStringList& selected_paths);
 
   /**
-   * @brief Rebuilds the mounted-volume popup menu.
+   * @brief Rebuilds the mounted-volume popup menu, each time it is opened.
    *
-   * The menu is updated only when the mounted-volume set has changed. Each menu
-   * item stores the corresponding root path and navigates the file page to that
-   * path when triggered.
+   * Each menu item stores the corresponding root path and navigates the file
+   * page to that path when triggered.
    */
   void update_harddisk_menu();
-
-  /**
-   * @brief Periodically refreshes the mounted-volume menu.
-   *
-   * This method schedules itself again after a short delay, allowing removable
-   * drives and other mounted volumes to appear or disappear in the UI.
-   */
-  void update_harddisk_menu_periodic();
 
   /**
    * @brief Initializes visual style and basic widget behavior.
