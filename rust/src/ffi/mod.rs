@@ -236,10 +236,16 @@ pub extern "C" fn gfr_set_channel_cache_scope(channel: i32, scope: *const c_char
 /// (see `ParseLogLevel`, which exports `RUST_LOG`). An explicit `RUST_LOG`
 /// set by the user always wins.
 ///
+/// Also installs the hook that keeps a panic's message as the last error
+/// (see [`crate::err::install_panic_message_hook`]).
+///
 /// Safe to call multiple times; subsequent calls are no-ops if the logger
 /// was already initialized.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_init_logger() {
+    // Here because this is the call every program makes before any other:
+    // from now on an `ErrorPanic` comes with its cause.
+    crate::err::install_panic_message_hook();
     let _ = env_logger::builder()
         .target(log_target())
         .filter_level(LevelFilter::Info)
