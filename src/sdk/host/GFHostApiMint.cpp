@@ -127,9 +127,30 @@ auto StatusLocked(GFHostContextRef ctx, uint32_t capability,
   return HostContextStatus::kDENIED;
 }
 
+/// Whether this refusal should be logged: the first of its kind, then every
+/// thousandth. A module thread retrying in a loop after its grant was revoked
+/// used to write one warning per call, without end.
+auto ShouldLogRefusal(HostContextStatus status, const QString& module,
+                      const char* entry_point) -> bool {
+  static QMutex mutex;
+  static QHash<QString, quint64> seen;
+  const auto key = u"%1/%2/%3"_s.arg(static_cast<int>(status))
+                       .arg(module, QString::fromLatin1(entry_point));
+  QMutexLocker locker(&mutex);
+  // Bounded: a flood of distinct keys (forged contexts naming nobody share
+  // one) must not grow this without limit either.
+  if (seen.size() > 4096 && !seen.contains(key)) seen.clear();
+  const auto n = ++seen[key];
+  return n == 1 || n % 1000 == 0;
+}
+
 void LogRefusal(HostContextStatus status, GFHostContextRef ctx,
                 uint32_t capability, uint32_t granted,
                 const char* entry_point) {
+  if (!ShouldLogRefusal(status, ContextModuleId(ctx),
+                        entry_point == nullptr ? "" : entry_point)) {
+    return;
+  }
   switch (status) {
     case HostContextStatus::kREVOKED:
       LOG_W() << "refusing" << entry_point << "for module"
