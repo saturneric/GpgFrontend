@@ -31,7 +31,6 @@
 #include "core/function/openpgp/KeyCategoryRepository.h"
 #include "shell/rules/KeyCategoryRules.h"
 #include "ui/UISignalStation.h"
-#include "ui/dialog/KeyCategoryRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyList.h"
@@ -448,7 +447,12 @@ void KeyCategoryEditDialog::slot_save() {
     const bool renamed = name != initial_name_;
     const bool recolored = selected_color_.rgb() != initial_color_.rgb();
 
-    if (renamed) repo.Rename(id, name);
+    // Refused for a built-in category, or one gone meanwhile: said here,
+    // with the dialog still open, instead of closing as if it had worked.
+    if (renamed && !repo.Rename(id, name)) {
+      error_label_->setText(tr("This category could not be renamed."));
+      return;
+    }
     if (recolored) repo.SetTabColor(id, selected_color_.name());
 
     if (renamed) {
