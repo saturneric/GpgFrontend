@@ -65,6 +65,9 @@ namespace GpgFrontend {
 /**
  * @brief Allocate @p size bytes of zeroed memory.
  *
+ * Tracked (and wiped when freed) only at secure level 1 and above; for a
+ * secret use SMASecMalloc(), which is.
+ *
  * @param size number of bytes to allocate
  * @return pointer to allocated memory, or nullptr if size is zero or allocation
  * fails
@@ -86,7 +89,9 @@ auto GF_CORE_EXPORT SMARealloc(void* ptr, size_t size) -> void*;
 /**
  * @brief Free a block allocated by SMAMalloc or SMARealloc.
  *
- * Wipes the memory before freeing when the application secure level is >= 1.
+ * Wipes the memory before freeing when the block was allocated at secure
+ * level >= 1 (the level at allocation counts, not the level now). A block from
+ * SMASecMalloc passed here by mistake is recognised and still wiped.
  *
  * @param ptr pointer to the block to free, or nullptr (no-op)
  */

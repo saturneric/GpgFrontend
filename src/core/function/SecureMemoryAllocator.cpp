@@ -198,8 +198,10 @@ auto SecureMemoryAllocator::take_info(void* ptr)
 auto SecureMemoryAllocator::Allocate(size_t size) -> void* {
   if (size == 0) return nullptr;
 
+  // Zeroed at every level, as SMAMalloc() promises: plain calloc, untracked,
+  // below level 1.
   if (secure_level_ < 1) {
-    return std::malloc(size);
+    return std::calloc(1, size);
   }
 
   auto* ptr = NormalAllocate(size);
