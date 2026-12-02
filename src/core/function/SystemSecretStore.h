@@ -29,6 +29,8 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
+#include <optional>
 
 #include "core/model/GFBuffer.h"
 
@@ -125,7 +127,9 @@ class GF_CORE_EXPORT SystemSecretStore {
    * Implementations should answer by round-tripping a probe entry rather than
    * by checking that a library loaded: a present library with no running
    * daemon, a locked keyring, or a missing entitlement all have to read as
-   * unavailable. The answer is expected to be cached for the process lifetime.
+   * unavailable. A definite answer may be cached for the process lifetime;
+   * one that came from a locked or unresponsive store must not be (see
+   * SecretStoreAvailability).
    *
    * @return true when secrets can be written and read back
    */
@@ -287,5 +291,67 @@ auto GF_CORE_EXPORT SystemSecretStoreReason() -> QString;
  * deleted
  */
 auto GF_CORE_EXPORT ProbeSystemSecretStore(SystemSecretStore& store) -> bool;
+
+/**
+ * @brief What a probe of the credential store found.
+ */
+struct GF_CORE_EXPORT SecretProbeResult {
+  bool ok = false;
+
+  /// How the step that failed ended, as far as the store could say; kOK when
+  /// the probe worked.
+  SecretReadStatus status = SecretReadStatus::kOK;
+
+  /// The platform's own wording of the failure, untranslated.
+  QString detail;
+
+  /**
+   * @brief Whether this answer holds for the rest of the process.
+   *
+   * A store that was locked or not answering may well work on the next try,
+   * so only a success, or a failure that was not one of those, is definite.
+   */
+  [[nodiscard]] auto Definite() const -> bool {
+    return ok || (status != SecretReadStatus::kLOCKED &&
+                  status != SecretReadStatus::kUNAVAILABLE);
+  }
+};
+
+/**
+ * @brief ProbeSystemSecretStore(), keeping the reason it failed.
+ *
+ * The reason is taken from the failing step itself. Asking the store
+ * afterwards does not work: the probe always removes its entry on the way out,
+ * and that call overwrites whatever the store last recorded.
+ *
+ * @param store backend to probe
+ * @return the outcome
+ */
+auto GF_CORE_EXPORT ProbeSystemSecretStoreDetailed(SystemSecretStore& store)
+    -> SecretProbeResult;
+
+/**
+ * @brief A backend's answer to IsAvailable(), probed once it is needed and
+ * kept only while it can be trusted.
+ *
+ * A probe that failed because the store was locked, or not answering, says
+ * nothing about the next attempt, and caching it would leave the store
+ * "unavailable" until the application restarts. Such a failure is given one
+ * Unlock() and probed again, and is not kept.
+ */
+class GF_CORE_EXPORT SecretStoreAvailability {
+ public:
+  /**
+   * @brief Probe @p store unless a definite answer is already known.
+   *
+   * @param store the backend this belongs to
+   * @return the outcome, the reason included when it failed
+   */
+  auto Check(SystemSecretStore& store) -> SecretProbeResult;
+
+ private:
+  std::mutex mutex_;  ///< guards known_, and keeps probes from overlapping
+  std::optional<SecretProbeResult> known_;
+};
 
 }  // namespace GpgFrontend

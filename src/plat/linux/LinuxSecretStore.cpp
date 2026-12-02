@@ -34,6 +34,7 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <array>
+#include <cstring>
 
 #include "core/function/GFBufferFactory.h"
 #include "core/function/SystemSecretStore.h"
@@ -216,6 +217,9 @@ auto ResolveLibSecret() -> const LibSecret& {
       if (!out.Loaded()) {
         failures << u"%1 loaded but its symbols could not be "
                     "resolved"_s.arg(library.fileName());
+        // Not left mapped: a half-usable copy has no business staying in the
+        // process while the next candidate is tried.
+        library.unload();
         continue;
       }
 
@@ -254,11 +258,19 @@ class LinuxSecretStore final : public SystemSecretStore {
   [[nodiscard]] auto Name() const -> QString override { return u"libsecret"_s; }
 
   [[nodiscard]] auto IsAvailable() -> bool override {
+    const auto& lib = ResolveLibSecret();
+    if (!lib.Loaded()) {
+      last_error_ = lib.error;
+      return false;
+    }
+
     // A missing daemon and a missing entry both come back as NULL, so the only
-    // honest check is a full round trip. Cached: it can prompt to unlock.
-    static const bool kAvailable =
-        ResolveLibSecret().Loaded() && ProbeSystemSecretStore(*this);
-    return kAvailable;
+    // honest check is a full round trip. Kept only while it can be trusted: it
+    // can prompt to unlock, and a keyring that was merely locked must not read
+    // as unavailable for the rest of the process.
+    const auto probe = availability_.Check(*this);
+    if (!probe.ok) last_error_ = probe.detail;
+    return probe.ok;
   }
 
   auto Read(const QString& account) -> GFBufferOrNone override {
@@ -276,7 +288,9 @@ class LinuxSecretStore final : public SystemSecretStore {
     // populated message means something actually went wrong.
     if (raw == nullptr) return {};
 
-    auto decoded = GFBufferFactory::FromBase64(GFBuffer(QByteArray(raw)));
+    // Straight into a GFBuffer: a QByteArray in between would be one more copy
+    // of the secret that nothing wipes.
+    auto decoded = GFBufferFactory::FromBase64(GFBuffer(raw, std::strlen(raw)));
     lib.Release(raw);
 
     if (!decoded) {
@@ -321,8 +335,9 @@ class LinuxSecretStore final : public SystemSecretStore {
     last_error_ = lib.TakeError(error);
 
     // clear_sync reports false when there was nothing to remove, which is the
-    // state the caller wanted either way.
-    return true;
+    // state the caller wanted either way. A GError is a real failure: the entry
+    // may still be there.
+    return last_error_.isEmpty();
   }
 
   /**
@@ -422,6 +437,8 @@ class LinuxSecretStore final : public SystemSecretStore {
  private:
   /// Message from the most recent call, empty when it did not fail.
   QString last_error_;
+
+  SecretStoreAvailability availability_;
 };
 
 }  // namespace

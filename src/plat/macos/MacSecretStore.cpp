@@ -101,26 +101,55 @@ class MacSecretStore final : public SystemSecretStore {
 
   [[nodiscard]] auto IsAvailable() -> bool override {
     // A locked or missing login keychain fails every call, and the round trip
-    // is what surfaces that.
-    static const bool available = ProbeSystemSecretStore(*this);
-    return available;
+    // is what surfaces that. Kept only while it can be trusted: a keychain the
+    // user declined to unlock this once is not unavailable for good.
+    const auto probe = availability_.Check(*this);
+    if (!probe.ok) last_error_ = probe.detail;
+    return probe.ok;
+  }
+
+  [[nodiscard]] auto LastError() const -> QString override {
+    return last_error_;
   }
 
   auto Read(const QString& account) -> GFBufferOrNone override {
+    return ReadDetailed(account).secret;
+  }
+
+  /**
+   * Only a missing item is absent. A keychain that is locked, an unlock panel
+   * that was dismissed, or one that may not be shown at all leave the item
+   * where it was, and reporting any of them as absent would put a reset in
+   * front of a key that unlocking the keychain opens.
+   */
+  auto ReadDetailed(const QString& account) -> SecretReadResult override {
     ScopedCFRef<CFMutableDictionaryRef> query(MakeQuery(account));
-    if (!query) return {};
+    if (!query) {
+      last_error_ = u"the keychain query could not be built"_s;
+      return {SecretReadStatus::kUNAVAILABLE, std::nullopt, last_error_};
+    }
 
     CFDictionarySetValue(query.Get(), kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(query.Get(), kSecMatchLimit, kSecMatchLimitOne);
 
     CFTypeRef result = nullptr;
     const auto status = SecItemCopyMatching(query.Get(), &result);
-    if (status != errSecSuccess || result == nullptr) return {};
+    if (status != errSecSuccess || result == nullptr) {
+      if (result != nullptr) CFRelease(result);
+      last_error_ = Describe(status);
+      return {StatusFor(status), std::nullopt, last_error_};
+    }
 
     ScopedCFRef<CFDataRef> data(static_cast<CFDataRef>(result));
-    return GFBuffer(
-        QByteArray(reinterpret_cast<const char*>(CFDataGetBytePtr(data.Get())),
-                   static_cast<int>(CFDataGetLength(data.Get()))));
+    last_error_.clear();
+
+    // Straight into a GFBuffer: a QByteArray in between would be one more copy
+    // of the secret that nothing wipes.
+    return {
+        SecretReadStatus::kOK,
+        GFBuffer(reinterpret_cast<const char*>(CFDataGetBytePtr(data.Get())),
+                 static_cast<size_t>(CFDataGetLength(data.Get()))),
+        {}};
   }
 
   auto Write(const QString& account, const GFBuffer& secret) -> bool override {
@@ -153,10 +182,12 @@ class MacSecretStore final : public SystemSecretStore {
     }
 
     if (status != errSecSuccess) {
-      qWarning() << "keychain write failed, status:" << status;
+      last_error_ = Describe(status);
+      qWarning() << "keychain write failed, status:" << status << last_error_;
       return false;
     }
 
+    last_error_.clear();
     return true;
   }
 
@@ -165,7 +196,48 @@ class MacSecretStore final : public SystemSecretStore {
     if (!query) return false;
 
     const auto status = SecItemDelete(query.Get());
-    return status == errSecSuccess || status == errSecItemNotFound;
+    const bool gone = status == errSecSuccess || status == errSecItemNotFound;
+    if (gone) {
+      last_error_.clear();
+    } else {
+      last_error_ = Describe(status);
+    }
+    return gone;
+  }
+
+ private:
+  /// Message from the most recent call, empty when it did not fail.
+  QString last_error_;
+
+  SecretStoreAvailability availability_;
+
+  /// What a failed keychain call means for the entry it was about.
+  static auto StatusFor(OSStatus status) -> SecretReadStatus {
+    switch (status) {
+      case errSecItemNotFound:
+        return SecretReadStatus::kABSENT;
+      case errSecDecode:
+        return SecretReadStatus::kCORRUPT;
+      // Locked, or the unlock panel was dismissed or may not be shown: the
+      // user can end each of these by unlocking the keychain.
+      case errSecInteractionNotAllowed:
+      case errSecUserCanceled:
+      case errSecAuthFailed:
+        return SecretReadStatus::kLOCKED;
+      default:
+        // Anything else must not read as gone: that would offer a reset.
+        return SecretReadStatus::kUNAVAILABLE;
+    }
+  }
+
+  /// The Security framework's own wording for @p status, untranslated.
+  static auto Describe(OSStatus status) -> QString {
+    ScopedCFRef<CFStringRef> message(
+        SecCopyErrorMessageString(status, nullptr));
+    const auto text =
+        message ? QString::fromCFString(message.Get()) : QString{};
+    return u"%1 (OSStatus %2)"_s.arg(
+        text.isEmpty() ? u"keychain error"_s : text, QString::number(status));
   }
 };
 

@@ -99,28 +99,67 @@ auto SystemSecretStoreReason() -> QString {
 }
 
 auto ProbeSystemSecretStore(SystemSecretStore& store) -> bool {
+  return ProbeSystemSecretStoreDetailed(store).ok;
+}
+
+auto ProbeSystemSecretStoreDetailed(SystemSecretStore& store)
+    -> SecretProbeResult {
   auto probe = SecureRandomGenerator::Generate(32);
   if (!probe) {
     LOG_W() << "cannot probe secret store: no random source";
-    return false;
+    return {false, SecretReadStatus::kUNAVAILABLE, u"no random source"_s};
   }
 
   if (!store.Write(kProbeAccount, *probe)) {
+    const auto reason = store.LastError();
     LOG_W() << "secret store probe write failed, backend:" << store.Name()
-            << "reason:" << store.LastError();
-    return false;
+            << "reason:" << reason;
+    // Whether a rejected write is for good cannot be told from here, so it is
+    // never taken as definite.
+    return {false, SecretReadStatus::kUNAVAILABLE, reason};
   }
 
-  auto read_back = store.Read(kProbeAccount);
+  // Taken before the entry is removed: Remove() records its own outcome over
+  // whatever the read left behind.
+  auto read_back = store.ReadDetailed(kProbeAccount);
   store.Remove(kProbeAccount);
 
-  if (!read_back || *read_back != *probe) {
-    LOG_W() << "secret store probe read-back mismatched, backend:"
-            << store.Name();
-    return false;
+  if (read_back.status != SecretReadStatus::kOK || !read_back.secret) {
+    LOG_W() << "secret store probe read-back failed, backend:" << store.Name()
+            << "reason:" << read_back.detail;
+    return {false,
+            read_back.status == SecretReadStatus::kOK
+                ? SecretReadStatus::kCORRUPT
+                : read_back.status,
+            read_back.detail};
   }
 
-  return true;
+  if (*read_back.secret != *probe) {
+    LOG_W() << "secret store probe read-back mismatched, backend:"
+            << store.Name();
+    return {false, SecretReadStatus::kCORRUPT,
+            u"the store returned something other than what was written"_s};
+  }
+
+  return {true, SecretReadStatus::kOK, {}};
+}
+
+auto SecretStoreAvailability::Check(SystemSecretStore& store)
+    -> SecretProbeResult {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  if (known_) return *known_;
+
+  auto result = ProbeSystemSecretStoreDetailed(store);
+
+  // Once, and only for a store that may merely be locked: a keyring that has
+  // not been opened this session fails the probe exactly as a missing one
+  // does, and only an explicit unlock gets it to prompt.
+  if (!result.ok && !result.Definite() && store.Unlock()) {
+    result = ProbeSystemSecretStoreDetailed(store);
+  }
+
+  if (result.Definite()) known_ = result;
+  return result;
 }
 
 }  // namespace GpgFrontend

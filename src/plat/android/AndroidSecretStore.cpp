@@ -119,17 +119,17 @@ class AndroidSecretStore final : public SystemSecretStore {
   }
 
   [[nodiscard]] auto IsAvailable() -> bool override {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (available_) return *available_;
-
-    const auto ok = ProbeSystemSecretStore(*this);
-
     // Only a definite answer is kept for the process. A probe that failed
     // because the device was locked, or the Keystore was not answering, says
     // nothing about the next attempt, and caching it would leave the store
     // "unavailable" until the application restarts.
-    if (ok || !TemporaryStatus(last_status())) available_ = ok;
-    return ok;
+    //
+    // The status comes from the probe's failing step, not from the store
+    // afterwards: the probe removes its entry on the way out, and that call
+    // records its own status over the one that mattered.
+    const auto probe = availability_.Check(*this);
+    if (!probe.ok) record(probe.status, probe.detail);
+    return probe.ok;
   }
 
   [[nodiscard]] auto LastError() const -> QString override {
@@ -201,8 +201,7 @@ class AndroidSecretStore final : public SystemSecretStore {
   }
 
  private:
-  std::mutex mutex_;  ///< guards available_
-  std::optional<bool> available_;
+  SecretStoreAvailability availability_;
 
   mutable std::mutex error_mutex_;  ///< guards last_status_ and last_error_
   SecretReadStatus last_status_ = SecretReadStatus::kOK;
@@ -210,16 +209,6 @@ class AndroidSecretStore final : public SystemSecretStore {
 
   static auto Service() -> QJniObject {
     return QJniObject::fromString(QString::fromUtf8(SystemSecretService()));
-  }
-
-  static auto TemporaryStatus(SecretReadStatus status) -> bool {
-    return status == SecretReadStatus::kLOCKED ||
-           status == SecretReadStatus::kUNAVAILABLE;
-  }
-
-  [[nodiscard]] auto last_status() const -> SecretReadStatus {
-    const std::lock_guard<std::mutex> lock(error_mutex_);
-    return last_status_;
   }
 
   void record(SecretReadStatus status, QString detail) {

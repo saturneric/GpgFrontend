@@ -61,28 +61,49 @@ class WinSecretStore final : public SystemSecretStore {
 
   [[nodiscard]] auto IsAvailable() -> bool override {
     // Always present on Windows, but probe anyway so all backends behave the
-    // same and a locked-down policy still reads as unavailable.
-    static const bool available = ProbeSystemSecretStore(*this);
-    return available;
+    // same and a locked-down policy still reads as unavailable. Kept only
+    // while it can be trusted, like every other backend's.
+    const auto probe = availability_.Check(*this);
+    if (!probe.ok) last_error_ = probe.detail;
+    return probe.ok;
+  }
+
+  [[nodiscard]] auto LastError() const -> QString override {
+    return last_error_;
   }
 
   auto Read(const QString& account) -> GFBufferOrNone override {
+    return ReadDetailed(account).secret;
+  }
+
+  /**
+   * Only a missing credential is absent. A logon session with no credential
+   * store loaded, or any other failure, leaves the entry where it was, and
+   * reporting it as absent would put a reset in front of an intact key.
+   */
+  auto ReadDetailed(const QString& account) -> SecretReadResult override {
     const auto target = TargetName(account);
 
     PCREDENTIALW credential = nullptr;
     if (CredReadW(AsWide(target), CRED_TYPE_GENERIC, 0, &credential) == FALSE) {
-      return {};
+      const auto code = GetLastError();
+      last_error_ = Describe(code);
+      return {code == ERROR_NOT_FOUND ? SecretReadStatus::kABSENT
+                                      : SecretReadStatus::kUNAVAILABLE,
+              std::nullopt, last_error_};
     }
 
-    GFBuffer secret(
-        QByteArray(reinterpret_cast<const char*>(credential->CredentialBlob),
-                   static_cast<int>(credential->CredentialBlobSize)));
+    // Straight into a GFBuffer: a QByteArray in between would be one more copy
+    // of the secret that nothing wipes.
+    GFBuffer secret(reinterpret_cast<const char*>(credential->CredentialBlob),
+                    static_cast<size_t>(credential->CredentialBlobSize));
 
     SecureZeroMemory(credential->CredentialBlob,
                      credential->CredentialBlobSize);
     CredFree(credential);
 
-    return secret;
+    last_error_.clear();
+    return {SecretReadStatus::kOK, std::move(secret), {}};
   }
 
   auto Write(const QString& account, const GFBuffer& secret) -> bool override {
@@ -102,10 +123,12 @@ class WinSecretStore final : public SystemSecretStore {
     credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
 
     if (CredWriteW(&credential, 0) == FALSE) {
-      qWarning() << "credential manager write failed, error:" << GetLastError();
+      last_error_ = Describe(GetLastError());
+      qWarning() << "credential manager write failed:" << last_error_;
       return false;
     }
 
+    last_error_.clear();
     return true;
   }
 
@@ -114,10 +137,29 @@ class WinSecretStore final : public SystemSecretStore {
 
     if (CredDeleteW(AsWide(target), CRED_TYPE_GENERIC, 0) == FALSE) {
       // Nothing to delete is the state the caller wanted.
-      return GetLastError() == ERROR_NOT_FOUND;
+      const auto code = GetLastError();
+      if (code == ERROR_NOT_FOUND) {
+        last_error_.clear();
+        return true;
+      }
+      last_error_ = Describe(code);
+      return false;
     }
 
+    last_error_.clear();
     return true;
+  }
+
+ private:
+  /// Message from the most recent call, empty when it did not fail.
+  QString last_error_;
+
+  SecretStoreAvailability availability_;
+
+  /// The system's own wording for @p code, untranslated.
+  static auto Describe(DWORD code) -> QString {
+    return u"%1 (error %2)"_s.arg(qt_error_string(static_cast<int>(code)),
+                                  QString::number(code));
   }
 };
 

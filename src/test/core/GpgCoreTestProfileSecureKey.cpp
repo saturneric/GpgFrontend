@@ -1888,6 +1888,129 @@ TEST_F(SystemSecretStoreReasonTest, ReasonFallsBackToTheStoresOwnMessage) {
   EXPECT_FALSE(SystemSecretStoreReason().isEmpty());
 }
 
+// --- probing the store -----------------------------------------------------
+
+namespace {
+
+/**
+ * A store whose read can be scripted to fail, and whose Remove() records its
+ * own outcome over the last one, as every real backend does.
+ */
+class ProbedSecretStore final : public SystemSecretStore {
+ public:
+  [[nodiscard]] auto Name() const -> QString override { return u"probed"_s; }
+  [[nodiscard]] auto IsAvailable() -> bool override {
+    return availability.Check(*this).ok;
+  }
+  [[nodiscard]] auto LastError() const -> QString override {
+    return last_error;
+  }
+  [[nodiscard]] auto Unlock() -> bool override {
+    ++unlock_calls;
+    if (!unlockable) return false;
+    read_status = SecretReadStatus::kOK;
+    return true;
+  }
+  auto Read(const QString& account) -> GFBufferOrNone override {
+    return ReadDetailed(account).secret;
+  }
+  auto ReadDetailed(const QString& account) -> SecretReadResult override {
+    if (read_status != SecretReadStatus::kOK) {
+      last_error = u"read refused"_s;
+      return {read_status, std::nullopt, last_error};
+    }
+    last_error.clear();
+    return {SecretReadStatus::kOK, entries.value(account), {}};
+  }
+  auto Write(const QString& account, const GFBuffer& secret) -> bool override {
+    ++write_calls;
+    entries.insert(account, secret);
+    last_error.clear();
+    return true;
+  }
+  auto Remove(const QString& account) -> bool override {
+    entries.remove(account);
+    last_error.clear();
+    return true;
+  }
+
+  SecretStoreAvailability availability;
+  QMap<QString, GFBuffer> entries;
+  SecretReadStatus read_status = SecretReadStatus::kOK;
+  bool unlockable = false;
+  int unlock_calls = 0;
+  int write_calls = 0;
+  QString last_error;
+};
+
+}  // namespace
+
+/**
+ * The reason a probe failed is the failing step's own. Asked of the store
+ * afterwards it was always empty: the probe removes its entry on the way out,
+ * and that call records over whatever the read said.
+ */
+TEST(SecretStoreProbeTest, TheReasonSurvivesTheCleanup) {
+  ProbedSecretStore store;
+  store.read_status = SecretReadStatus::kLOCKED;
+
+  const auto probe = ProbeSystemSecretStoreDetailed(store);
+
+  EXPECT_FALSE(probe.ok);
+  EXPECT_EQ(probe.status, SecretReadStatus::kLOCKED);
+  EXPECT_EQ(probe.detail, u"read refused"_s);
+  EXPECT_TRUE(store.LastError().isEmpty());
+  EXPECT_TRUE(store.entries.isEmpty());
+}
+
+/**
+ * A store that was only locked is not unavailable for the rest of the
+ * process: the answer is not kept, and the next question probes again.
+ */
+TEST(SecretStoreProbeTest, ALockedStoreIsAskedAgainLater) {
+  ProbedSecretStore store;
+  store.read_status = SecretReadStatus::kLOCKED;
+
+  EXPECT_FALSE(store.IsAvailable());
+  EXPECT_EQ(store.unlock_calls, 1);
+
+  store.read_status = SecretReadStatus::kOK;
+  EXPECT_TRUE(store.IsAvailable());
+
+  // A success is definite and kept: nothing is written again.
+  const auto writes = store.write_calls;
+  EXPECT_TRUE(store.IsAvailable());
+  EXPECT_EQ(store.write_calls, writes);
+}
+
+/**
+ * A store that may be locked is given one unlock before it is called
+ * unavailable.
+ */
+TEST(SecretStoreProbeTest, ALockedStoreIsUnlockedOnce) {
+  ProbedSecretStore store;
+  store.read_status = SecretReadStatus::kLOCKED;
+  store.unlockable = true;
+
+  EXPECT_TRUE(store.IsAvailable());
+  EXPECT_EQ(store.unlock_calls, 1);
+}
+
+/**
+ * A store that answered, and answered wrong, is definitely broken: that is
+ * kept, and not re-probed on every question.
+ */
+TEST(SecretStoreProbeTest, ABrokenStoreIsNotProbedAgain) {
+  ProbedSecretStore store;
+  store.read_status = SecretReadStatus::kCORRUPT;
+
+  EXPECT_FALSE(store.IsAvailable());
+  const auto writes = store.write_calls;
+  EXPECT_FALSE(store.IsAvailable());
+  EXPECT_EQ(store.write_calls, writes);
+  EXPECT_EQ(store.unlock_calls, 0);
+}
+
 /**
  * A fresh profile has no key and no data, so minting a key costs nothing.
  */
