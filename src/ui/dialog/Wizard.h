@@ -94,7 +94,6 @@ class Wizard : public QWizard {
   enum WizardPages {
     kPAGE_INTRO,
     kPAGE_CHOOSE,
-    kPAGE_GEN_KEY,
     kPAGE_CONCLUSION,
   };
   Q_ENUM(WizardPages)
@@ -241,7 +240,6 @@ class ConclusionPage : public WizardPage {
  private:
   QCheckBox* dont_show_wizard_checkbox_;  ///<
   QCheckBox* check_updates_checkbox_;     ///<
-  QCheckBox* open_help_check_box_;        ///<
 };
 
 }  // namespace GpgFrontend::UI

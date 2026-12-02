@@ -210,14 +210,9 @@ Wizard::Wizard(QWidget* parent) : QWizard(parent) {
 
   setPixmap(QWizard::LogoPixmap, logo);
 
-  const int next_page_id =
-      GetSettings().value(u"wizard.next_page"_s, kPAGE_INTRO).toInt();
-
-  if (next_page_id >= kPAGE_INTRO && next_page_id <= kPAGE_CONCLUSION) {
-    setStartId(next_page_id);
-  } else {
-    setStartId(kPAGE_INTRO);
-  }
+  // Always from the start: a "next page" read from the settings was never
+  // written by anything, and could name a page this wizard does not have.
+  setStartId(kPAGE_INTRO);
 
   setWindowTitle(tr("Welcome to GpgFrontend"));
 
