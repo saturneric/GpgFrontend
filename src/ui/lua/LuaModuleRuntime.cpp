@@ -140,8 +140,17 @@ auto LuaModuleRuntime::Load(const QByteArray& source, const QString& chunk,
     return false;
   }
   if (InEntry()) {
-    if (error != nullptr) *error = u"the UI runtime is busy"_s;
-    return false;
+    // A load that arrives during an entry (a nested event loop delivers it)
+    // runs after it, like an event or a result. It used to be refused while
+    // the module had already been told its script was accepted.
+    deferred_.append([this, source, chunk]() {
+      QString deferred_error;
+      if (!Load(source, chunk, &deferred_error)) {
+        LOG_W() << "module" << module_ << "UI script" << chunk
+                << "did not load:" << deferred_error;
+      }
+    });
+    return true;
   }
   enter_entry();
   const auto leave = qScopeGuard([this]() { leave_entry(); });
@@ -510,12 +519,12 @@ void LuaModuleRuntime::Deliver(const QString& event, const UiContext& ctx,
 
     qint64 ref_id = 0;
     if (document_id != 0) {
-      ref_id = NextId();
-      document_refs_.insert(
-          ref_id,
+      ref_id = IssueId(
+          document_refs_,
           gf::cmd::DocumentRef{
               document_id, 0,
-              ctx.document.has_value() ? ctx.document->type : QString()});
+              ctx.document.has_value() ? ctx.document->type : QString()},
+          &SameDocumentRef, true);
     }
 
     phase_ = Phase::kHANDLER;

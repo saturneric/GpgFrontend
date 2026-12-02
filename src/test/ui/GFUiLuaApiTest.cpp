@@ -237,6 +237,26 @@ auto DoCount(const gf::cmd::CommandContext&, const gf::cmd::Unit&)
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
+/// Every field optional: commands.invoke(cmd) with no arguments runs it.
+struct Maybe {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.example.luat.maybe", "Maybe", "", "", 0, 0};
+  struct Args {
+    std::optional<qint64> n;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("n", &Args::n));
+    }
+  };
+  using Result = gf::cmd::Unit;
+};
+
+std::atomic<int> g_maybe_calls{0};
+auto DoMaybe(const gf::cmd::CommandContext&, const Maybe::Args&)
+    -> gf::cmd::Outcome<gf::cmd::Unit> {
+  ++g_maybe_calls;
+  return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
+}
+
 template <typename C, auto H>
 void RegisterTestCommand() {
   const auto b = gf::cmd::Bind<C, H>();
@@ -263,6 +283,7 @@ class LuaApiTest : public ::testing::Test {
     RegisterTestCommand<Beacon, &DoBeacon>();
     RegisterTestCommand<Reenter, &DoReenter>();
     RegisterTestCommand<Count, &DoCount>();
+    RegisterTestCommand<Maybe, &DoMaybe>();
 
     CommandProvider liar;
     liar.id = "com.example.luat.liar";
@@ -1108,6 +1129,100 @@ end }
     EXPECT_TRUE(rt->TeardownLog().contains("state closed"))
         << "the deferred teardown never happened";
   }
+}
+
+// A load that arrives inside an entry (through a nested event loop) used to
+// be refused while the module had been told its script was accepted.
+TEST_F(LuaApiTest, ALoadDuringAnEntryRunsAfterIt) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local reenter = commands.get("com.example.luat.reenter")
+ui.subscribe { event = "app.ui_ready", handler = function()
+  commands.invoke(reenter, {})
+end }
+)lua"));
+  bool accepted = false;
+  g_reenter = [&]() {
+    QString error;
+    accepted = rt->Load(QByteArray(kEchoAction), u"late"_s, &error);
+    EXPECT_TRUE(rt->Actions().isEmpty()) << "it ran inside the handler";
+  };
+  rt->Deliver("app.ui_ready", {});
+  g_reenter = nullptr;
+  EXPECT_TRUE(accepted);
+  EXPECT_TRUE(Pump([&] { return rt->Actions().size() == 1; }));
+}
+
+TEST_F(LuaApiTest, InvokeWithoutArgumentsRunsACommandWhoseFieldsAreOptional) {
+  auto rt = Make();
+  g_maybe_calls = 0;
+  ASSERT_TRUE(Load(*rt, R"lua(
+local maybe = commands.get("com.example.luat.maybe")
+ui.subscribe { event = "document.saved", handler = function()
+  assert(commands.invoke(maybe))
+end }
+)lua"));
+  rt->Deliver("document.saved", {});
+  EXPECT_TRUE(Pump([] { return g_maybe_calls.load() == 1; }));
+}
+
+// ui.action and ui.subscribe used to read their function field through
+// metamethods and then clear it in the script's own table.
+TEST_F(LuaApiTest, RegisteringLeavesTheScriptsTableAlone) {
+  auto rt = Make();
+  QString error;
+  EXPECT_TRUE(Load(*rt, R"lua(
+local h = function() end
+local spec = { event = "document.saved", handler = h }
+ui.subscribe(spec)
+assert(spec.handler == h, "the handler was taken out of the table")
+local a = { id = "echo", anchor = ui.anchor("main.menu.help"),
+            command = commands.get("com.example.luat.echo"),
+            update = function() return { visible = false } end }
+ui.action(a)
+assert(type(a.update) == "function", "update was taken out of the table")
+local touched = false
+local proxied = setmetatable({ event = "document.saved" },
+  { __index = function() touched = true return h end })
+pcall(ui.subscribe, proxied)
+assert(not touched, "a metamethod ran")
+)lua",
+                   &error))
+      << error.toStdString();
+}
+
+TEST_F(LuaApiTest, ASubscriptionIdIsUsedOnce) {
+  auto rt = Make();
+  QString error;
+  EXPECT_FALSE(Load(*rt, R"lua(
+ui.subscribe { event = "document.saved", id = "s", handler = function() end }
+ui.subscribe { event = "app.ui_ready", id = "s", handler = function() end }
+)lua",
+                    &error));
+  EXPECT_TRUE(error.contains("already subscribed")) << error.toStdString();
+}
+
+// Each commands.get, and each ref to the same document, used to add an entry
+// to the runtime's tables for the life of the module.
+TEST_F(LuaApiTest, RepeatedLookupsDoNotGrowTheHostsTables) {
+  auto rt = Make();
+  QString error;
+  EXPECT_TRUE(Load(*rt, R"lua(
+commands.get("com.example.luat.echo")
+ui.subscribe { event = "document.saved", handler = function() end }
+)lua"));
+  const auto before = rt->HandleCount();
+  EXPECT_TRUE(Load(*rt, R"lua(
+for i = 1, 5000 do commands.get("com.example.luat.echo") end
+)lua",
+                   &error))
+      << error.toStdString();
+  EXPECT_EQ(rt->HandleCount(), before);
+
+  for (int i = 0; i < 3; ++i) rt->Deliver("document.saved", Doc(7), 7);
+  const auto with_one_document = rt->HandleCount();
+  rt->Deliver("document.saved", Doc(7), 7);
+  EXPECT_EQ(rt->HandleCount(), with_one_document);
 }
 
 TEST_F(LuaApiTest, StoppingIsImmediateFromAnyThread) {

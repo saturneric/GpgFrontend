@@ -76,6 +76,11 @@ auto CachedHasOpenPgp(PlainTextEditorPage* page) -> bool {
   const auto it = cache.constFind(id);
   if (it != cache.constEnd() && it->first == revision) return it->second;
   const auto answer = HasOpenPgpStructure(page->DocumentBytes());
+  // Documents come and go and their ids are never reused, so entries for
+  // closed ones would pile up for the life of the process. A few dozen open
+  // documents are the most anyone has; past that, start over.
+  constexpr qsizetype kMaxCachedDocuments = 64;
+  if (cache.size() >= kMaxCachedDocuments) cache.clear();
   cache.insert(id, {revision, answer});
   return answer;
 }
@@ -435,11 +440,18 @@ void LuaPlacements::BuildButtons(const QString& anchor, QBoxLayout* layout,
   const auto now = ctx();
 
   // One button per category; a category with several actions is a button
-  // with a menu, the way the key details dialog always showed them.
+  // with a menu, the way the key details dialog always showed them. An action
+  // without a category is a button of its own: grouped, they all sat behind
+  // a button titled after whichever came first.
   QMap<QString, QList<PlacedAction>> by_category;
   QStringList order;
+  QSet<QString> uncategorized;
   for (const auto& p : placed) {
-    const auto category = Category(p.info.command);
+    auto category = Category(p.info.command);
+    if (category.isEmpty()) {
+      category = QChar(u'\0') + p.info.id;  // no category text starts so
+      uncategorized.insert(category);
+    }
     if (!by_category.contains(category)) order.append(category);
     by_category[category].append(p);
   }
@@ -447,7 +459,7 @@ void LuaPlacements::BuildButtons(const QString& anchor, QBoxLayout* layout,
   for (const auto& category : order) {
     const auto& group = by_category[category];
     auto* button = new QPushButton();
-    if (group.size() == 1 && category.isEmpty()) {
+    if (uncategorized.contains(category)) {
       auto* action = MakeAction(group.first(), button, ctx);
       Refresh(action, group.first(), now);
       button->setText(action->text());
@@ -459,8 +471,7 @@ void LuaPlacements::BuildButtons(const QString& anchor, QBoxLayout* layout,
       QObject::connect(button, &QPushButton::clicked, action,
                        &QAction::trigger);
     } else {
-      button->setText(category.isEmpty() ? Title(group.first().info.command)
-                                         : category);
+      button->setText(category);
       auto* menu = new QMenu(button);
       bool any = false;
       for (const auto& p : group) {
