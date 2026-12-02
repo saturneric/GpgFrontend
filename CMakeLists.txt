@@ -369,6 +369,58 @@ if(GPGFRONTEND_ENABLE_ASAN)
   set(ENABLE_ASAN 1)
 endif()
 
+# Hardening: what a distribution would add, applied by default so every build
+# (AppImage, MSI, DMG, a source build) gets it. Each flag is only added when
+# the toolchain takes it, and FORTIFY only for optimised code without a
+# sanitizer and when the flags in use do not choose a level already.
+option(GPGFRONTEND_ENABLE_HARDENING
+  "Stack protector, _FORTIFY_SOURCE, full RELRO, CET and DEP/ASLR link flags" ON)
+if(GPGFRONTEND_ENABLE_HARDENING)
+  include(CheckCXXCompilerFlag)
+  include(CheckLinkerFlag)
+
+  check_cxx_compiler_flag(-fstack-protector-strong GF_HAVE_STACK_PROTECTOR)
+  if(GF_HAVE_STACK_PROTECTOR)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fstack-protector-strong>)
+    # The link line too: MinGW resolves __stack_chk_fail through libssp.
+    add_link_options(-fstack-protector-strong)
+  endif()
+
+  set(_gf_user_flags "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS} $ENV{CPPFLAGS}")
+  if(NOT ENABLE_ASAN AND NOT _gf_user_flags MATCHES "-fsanitize"
+     AND NOT _gf_user_flags MATCHES "_FORTIFY_SOURCE" AND NOT MINGW)
+    set(_gf_fortify "$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<NOT:$<CONFIG:Debug>>>")
+    add_compile_options("$<${_gf_fortify}:-U_FORTIFY_SOURCE>"
+      "$<${_gf_fortify}:-D_FORTIFY_SOURCE=2>")
+  endif()
+
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i[3-6]86)$"
+     AND NOT APPLE)
+    check_cxx_compiler_flag(-fcf-protection=full GF_HAVE_CF_PROTECTION)
+    if(GF_HAVE_CF_PROTECTION)
+      add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fcf-protection=full>)
+    endif()
+  endif()
+
+  if(UNIX AND NOT APPLE)
+    # ELF: full RELRO, so the GOT is read-only after relocation.
+    check_linker_flag(CXX "LINKER:-z,relro,-z,now" GF_HAVE_RELRO_NOW)
+    if(GF_HAVE_RELRO_NOW)
+      add_link_options("LINKER:-z,relro,-z,now")
+    endif()
+  elseif(MINGW)
+    # PE: DEP and (high-entropy) ASLR. Recent binutils default to them; older
+    # ones do not.
+    foreach(_gf_pe_flag dynamicbase nxcompat high-entropy-va)
+      string(MAKE_C_IDENTIFIER "GF_HAVE_PE_${_gf_pe_flag}" _gf_pe_var)
+      check_linker_flag(CXX "LINKER:--${_gf_pe_flag}" ${_gf_pe_var})
+      if(${_gf_pe_var})
+        add_link_options("LINKER:--${_gf_pe_flag}")
+      endif()
+    endforeach()
+  endif()
+endif()
+
 if(LINUX)
   string(TOLOWER "${CMAKE_PROJECT_NAME}" APP_NAME)
 else()
