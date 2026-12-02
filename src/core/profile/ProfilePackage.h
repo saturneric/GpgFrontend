@@ -651,7 +651,8 @@ auto GF_CORE_EXPORT ExportProfilePackage(ProfileExportRequest request)
  * form, the application key, the settings and the manifest's identity.
  *
  * Called on the thread that owns the key material and the settings: it reads
- * both. The caller fills in where it goes and how it is protected
+ * both. The durable cache is flushed first, so the files packed hold what was
+ * saved in it. The caller fills in where it goes and how it is protected
  * (dest_path, include_workspace, protection, passphrase). No secure members
  * means the application key is not at hand, and the profile cannot be packed.
  *

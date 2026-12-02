@@ -35,6 +35,7 @@
 #include "core/function/CacheManager.h"
 #include "core/function/DataObjectOperator.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
+#include "core/profile/ProfilePackage.h"
 
 namespace GpgFrontend::Test {
 
@@ -265,6 +266,29 @@ TEST_F(GFCoreTest, AResetDurableKeyIsNotWrittenBackByAFlush) {
 
   EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
   EXPECT_FALSE(RegistryContains(key));
+}
+
+// A package is made from the files, and the durable cache reaches them on a
+// timer: what was saved since its last run has to be written first, or the
+// write-back of a package session loses it with the tree it ran from.
+TEST_F(GFCoreTest, GatheringAProfileExportWritesTheDurableCacheFirst) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "durable-before-export";
+
+  cm.SaveSecDurableCache(key, GFBuffer("saved, not yet flushed"), false);
+  if (DataObjectForCacheKey(key).has_value()) {
+    cm.ResetDurableCache(key);
+    GTEST_SKIP() << "the periodic flush ran first";
+  }
+
+  const auto request = GatherOpenProfileExport("export");
+
+  auto stored = DataObjectForCacheKey(key);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(*stored, GFBuffer("saved, not yet flushed"));
+  EXPECT_TRUE(RegistryContains(key));
+
+  cm.ResetDurableCache(key);
 }
 
 // -----------------------------------------------------------------------------

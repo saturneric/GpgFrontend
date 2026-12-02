@@ -41,6 +41,7 @@
 
 #include "core/function/AESCryptoHelper.h"
 #include "core/function/ArchiveFileOperator.h"
+#include "core/function/CacheManager.h"
 #include "core/function/DataObjectOperator.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
@@ -1873,6 +1874,12 @@ auto OpenPackageSession(const QString &package_path, ProfileAccessor &storage,
 
 auto GatherOpenProfileExport(const QString &display_name)
     -> ProfileExportRequest {
+  // The durable cache reaches disk on a timer. What was saved since its last
+  // run is still only in memory, and the package is made from the files: a
+  // write-back of a package session would lose it for good, as the tree it was
+  // running from is deleted right after.
+  CacheManager::GetInstance().FlushCacheStorage();
+
   const auto &session = ProfileSession::Instance();
   const auto &profile = session.Profile();
 
