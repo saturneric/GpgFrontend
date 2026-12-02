@@ -51,16 +51,22 @@ auto GF_CORE_EXPORT EngineErrorOf(int channel, GFErrorCode code) -> GFError;
 /**
  * @brief Run a GPG operation asynchronously on the dedicated GPG task runner.
  *
- * Checks @p support_ifs against the context capabilities first; if the
- * operation is unsupported the callback is invoked with GPG_ERR_NOT_SUPPORTED
- * immediately and a null TaskHandler is returned. Otherwise the runnable is
- * executed on the GPG thread and the callback is delivered to the calling
- * thread on completion.
+ * Refused before anything is queued, with the callback called synchronously,
+ * before this returns, and a null TaskHandler returned:
+ * - kNOT_OPERATIONAL when @p channel names a key database that is gone or
+ *   never opened;
+ * - kNOT_SUPPORTED when the channel's engine lacks @p support_ifs.
+ *
+ * Otherwise the runnable is executed on the GPG thread and the callback is
+ * delivered on completion, on the application's thread (or the calling thread,
+ * see Thread::DeliverCallbacksToThisThread), with:
+ * - kCANCELED when a cancel was pending for the channel before it started;
+ * - kABORTED (application origin) when the runnable threw;
+ * - whatever the runnable returned otherwise.
  *
  * @param channel OpenPGP context channel
  * @param runnable GPG operation to execute on the runner thread
- * @param callback function invoked on the calling thread with (GpgError,
- * DataObjectPtr)
+ * @param callback function invoked with (GFError, DataObjectPtr) as above
  * @param operation human-readable operation name used for task identification
  * @param support_ifs engine capability requirements that must be satisfied
  * @return TaskHandler for the scheduled task, or a null handler if unsupported
@@ -75,14 +81,16 @@ auto GF_CORE_EXPORT RunGpgOperaAsync(int channel,
 /**
  * @brief Run a GPG operation synchronously on the calling thread.
  *
- * Checks @p support_ifs first; if unsupported returns immediately with
- * GPG_ERR_NOT_SUPPORTED.
+ * Returns kNOT_OPERATIONAL for a channel whose key database is gone or never
+ * opened, and kNOT_SUPPORTED when its engine lacks @p support_ifs, without
+ * running anything. A RequestCancelGpgOperation() for the channel aborts it
+ * in flight as well (it is not skipped beforehand).
  *
  * @param channel OpenPGP context channel
  * @param runnable GPG operation to execute
  * @param operation human-readable operation name (used for logging)
  * @param support_ifs engine capability requirements that must be satisfied
- * @return tuple of (GpgError, DataObjectPtr) with the operation result
+ * @return tuple of (GFError, DataObjectPtr) with the operation result
  */
 auto GF_CORE_EXPORT RunGpgOperaSync(int channel,
                                     const GpgOperaRunnable& runnable,
@@ -94,8 +102,9 @@ auto GF_CORE_EXPORT RunGpgOperaSync(int channel,
  * @brief Run a general operation asynchronously on the default task runner.
  *
  * @param runnable operation to execute on the runner thread
- * @param callback function invoked on the calling thread with (GFOperaStatus,
- * DataObjectPtr)
+ * @param callback function invoked with (GFOperaStatus, DataObjectPtr) on the
+ * application's thread (see Thread::DeliverCallbacksToThisThread); -1 when the
+ * runnable threw
  * @param operation human-readable operation name used for task identification
  * @return TaskHandler for the scheduled task
  */
@@ -105,16 +114,19 @@ auto GF_CORE_EXPORT RunOperaAsync(const OperaRunnable& runnable,
     -> Thread::Task::TaskHandler;
 
 /**
- * @brief Request cancellation of the GPG operation currently running on
- * @p channel.
+ * @brief Request cancellation of the GPG operations running on @p channel.
  *
  * Engine-agnostic: aborts an in-flight rPGP streaming operation (via the
- * channel's Rust cancel flag) and an in-flight GnuPG operation (via
- * gpgme_cancel_async). The cancelled operation completes through its normal
- * callback path with GPG_ERR_CANCELED. Also marks any operations still queued
- * on the GPG runner for this channel so that they are skipped rather than
- * executed. Cancellation is per-channel: other channels are unaffected. Safe to
- * call when nothing is running.
+ * channel's Rust cancel flag) and the in-flight GnuPG operations (via
+ * gpgme_cancel_async) of the threads running RunGpgOperaAsync() or
+ * RunGpgOperaSync() work on the channel; contexts not in use are left alone.
+ * Still per channel, not per operation: another caller's operation running on
+ * the same channel at that moment (a module's) is cancelled too. The
+ * cancelled operation completes through its normal callback path with
+ * kCANCELED. Also marks any operations still queued on the GPG runner for
+ * this channel so that they are skipped rather than executed. Other channels
+ * are unaffected. Safe to call when nothing is running, and never builds a
+ * context for a channel that has none.
  *
  * @param channel OpenPGP context channel of the operation to cancel
  */
@@ -147,6 +159,10 @@ auto GF_CORE_EXPORT IsGpgOperationCancelRequested(int channel) -> bool;
  * ever affects the batch it was requested for. Without the clear on exit, a
  * cancel would stay pending and later work on the channel whose wait carries
  * no cancel channel (key edits, module calls) would be skipped as cancelled.
+ *
+ * Scopes on one channel nest: only the outermost one clears, so a wait nested
+ * inside a running batch neither forgets a cancel the user asked for nor ends
+ * the batch's cancel early.
  *
  * A negative channel (a non-cancelable wait) makes the scope a no-op.
  */

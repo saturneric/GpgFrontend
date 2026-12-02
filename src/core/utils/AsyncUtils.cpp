@@ -28,7 +28,9 @@
 
 #include "AsyncUtils.h"
 
+#include <map>
 #include <mutex>
+#include <thread>
 #include <unordered_set>
 
 #include "core/GFCoreRust.h"
@@ -67,6 +69,65 @@ void SetChannelCancelled(int channel, bool cancelled) {
 auto IsChannelCancelled(int channel) -> bool {
   std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
   return g_gpg_cancelled_channels.count(channel) != 0;
+}
+
+// How many GpgOperationCancelScope are open per channel. Only the outermost
+// one clears the channel's cancel state: a scope opened by a wait nested in a
+// running batch used to clear the cancel the user had just asked for.
+std::map<int, int> g_gpg_cancel_scope_depth;
+
+// The threads running an operation of RunGpgOperaAsync or RunGpgOperaSync,
+// per channel. A cancel reaches the GnuPG contexts of these threads only, not
+// every context the channel ever handed out: one idle, or used outside these
+// two, is left alone.
+std::multimap<int, std::thread::id> g_gpg_running_threads;
+
+class RunningOperationMark {
+ public:
+  explicit RunningOperationMark(int channel)
+      : channel_(channel), thread_(std::this_thread::get_id()) {
+    std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+    it_ = g_gpg_running_threads.emplace(channel_, thread_);
+  }
+
+  ~RunningOperationMark() {
+    std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+    g_gpg_running_threads.erase(it_);
+  }
+
+  RunningOperationMark(const RunningOperationMark&) = delete;
+  auto operator=(const RunningOperationMark&) -> RunningOperationMark& = delete;
+
+ private:
+  int channel_;
+  std::thread::id thread_;
+  std::multimap<int, std::thread::id>::iterator it_;
+};
+
+[[maybe_unused]] auto RunningThreadsOf(int channel)
+    -> std::vector<std::thread::id> {
+  std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+  std::vector<std::thread::id> threads;
+  const auto [begin, end] = g_gpg_running_threads.equal_range(channel);
+  for (auto it = begin; it != end; ++it) threads.push_back(it->second);
+  return threads;
+}
+
+/// The context already built on @p channel, or null. Unlike GetInstance() it
+/// never builds one: an empty stand-in built for a channel nobody serves would
+/// be reclaimed again and report the wrong engine.
+[[maybe_unused]] auto ExistingContextOf(int channel) -> OpenPGPContext* {
+  const auto& type = typeid(OpenPGPContext);
+  std::lock_guard<std::mutex> guard(GetGlobalFunctionObjectTypeLock(type));
+  return static_cast<OpenPGPContext*>(GetChannelObjectInstance(type, channel));
+}
+
+/// Whether @p channel runs GnuPG, without building a context for it.
+[[maybe_unused]] auto IsGnuPGChannel(int channel) -> bool {
+  const auto info = LookupChannelHandle(channel);
+  if (!info.backend_type.isEmpty()) return info.backend_type == "gnupg";
+  auto* ctx = ExistingContextOf(channel);
+  return ctx != nullptr && ctx->Engine() == OpenPGPEngine::kGNUPG;
 }
 
 /// Admit work on @p channel: a lease when the handle is live, a refusal when it
@@ -127,6 +188,9 @@ auto RunGpgOperaAsync(int channel, const GpgOperaRunnable& runnable,
               [=](const DataObjectPtr& data_object) -> int {
                 (void)lease;
                 auto custom_data_object = TransferParams();
+                // Marked before the check, so a cancel landing between the
+                // two still reaches this operation.
+                const RunningOperationMark running(channel);
                 // Skip operations that are still queued when a cancel has been
                 // requested (e.g. remaining files in a batch after the user
                 // cancels the one in progress).
@@ -144,7 +208,7 @@ auto RunGpgOperaAsync(int channel, const GpgOperaRunnable& runnable,
               [=](int rtn, const DataObjectPtr& data_object) {
                 (void)lease;
                 // A runnable that threw never filled the object in.
-                if (rtn < 0) {
+                if (rtn != 0) {
                   callback(GFError::Application(GFErrorCode::kABORTED),
                            TransferParams());
                 } else {
@@ -174,7 +238,13 @@ auto RunGpgOperaSync(int channel, const GpgOperaRunnable& runnable,
   }
 
   auto data_object = TransferParams();
-  auto err = runnable(data_object);
+  GFError err;
+  {
+    // Reachable by a cancel on the channel too: a batch may run its work this
+    // way on a worker of its own.
+    const RunningOperationMark running(channel);
+    err = runnable(data_object);
+  }
   CountOperation(operation, err);
   return {err, data_object};
 }
@@ -218,12 +288,15 @@ void RequestCancelGpgOperation(int channel) {
 #endif
 
 #if GF_ENGINE_GNUPG
-  // Abort an in-flight GnuPG (gpgme) operation on this channel's context. Only
-  // GnuPG channels use a GpgContext; for rPGP channels the cast yields nullptr
-  // and the Rust cancel flag above already covers cancellation.
-  if (auto* gpg_ctx =
-          dynamic_cast<GpgContext*>(&OpenPGPContext::GetInstance(channel))) {
-    gpg_ctx->CancelCurrentOperation();
+  // Abort the in-flight GnuPG (gpgme) operations running on this channel, on
+  // the threads running one only. Only GnuPG channels use a
+  // GpgContext; for rPGP channels the cast yields nullptr and the Rust cancel
+  // flag above already covers cancellation. A channel without a context has
+  // nothing running, and none is built for it here.
+  if (auto* gpg_ctx = dynamic_cast<GpgContext*>(ExistingContextOf(channel))) {
+    for (const auto& thread : RunningThreadsOf(channel)) {
+      gpg_ctx->CancelOperationOnThread(thread);
+    }
   }
 #endif
 }
@@ -241,16 +314,32 @@ auto IsGpgOperationCancelRequested(int channel) -> bool {
 
 GpgOperationCancelScope::GpgOperationCancelScope(int channel)
     : channel_(channel) {
-  if (channel_ >= 0) ResetGpgOperationCancelState(channel_);
+  if (channel_ < 0) return;
+  bool outermost = false;
+  {
+    std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+    outermost = g_gpg_cancel_scope_depth[channel_]++ == 0;
+  }
+  if (outermost) ResetGpgOperationCancelState(channel_);
 }
 
 GpgOperationCancelScope::~GpgOperationCancelScope() {
-  if (channel_ >= 0) ResetGpgOperationCancelState(channel_);
+  if (channel_ < 0) return;
+  bool outermost = false;
+  {
+    std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+    auto it = g_gpg_cancel_scope_depth.find(channel_);
+    if (it != g_gpg_cancel_scope_depth.end() && --it->second <= 0) {
+      g_gpg_cancel_scope_depth.erase(it);
+      outermost = true;
+    }
+  }
+  if (outermost) ResetGpgOperationCancelState(channel_);
 }
 
 auto EngineErrorOf(int channel, GFErrorCode code) -> GFError {
 #if GF_ENGINE_GNUPG
-  if (OpenPGPContext::GetInstance(channel).Engine() == OpenPGPEngine::kGNUPG) {
+  if (IsGnuPGChannel(channel)) {
     return FromGpgError(ToGpgError(GFError::Application(code)));
   }
 #else
