@@ -49,9 +49,14 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
+        <!-- Every configuration change it can be told of in place: one the
+             activity is not set to take restarts it, and Qt ends the whole
+             process for that, with whatever was typed or decrypted. Bold
+             text (fontWeightAdjustment), the grammatical gender and a wide
+             colour mode included. -->
         <activity
             android:name="com.bktus.gpgfrontend.GpgFrontendActivity"
-            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|fontWeightAdjustment|grammaticalGender|colorMode|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc|density"
             android:label="-- %%INSERT_APP_NAME%% --"
             android:launchMode="singleTask"
             android:theme="@style/GfLaunch"
