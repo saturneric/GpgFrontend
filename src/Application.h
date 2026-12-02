@@ -35,14 +35,6 @@ namespace GpgFrontend {
 /**
  * @brief
  *
- * @param level
- * @return QString
- */
-auto BuildQtLoggingFilterRules(int level) -> QString;
-
-/**
- * @brief
- *
  * @param p_ctx
  * @return int
  */
