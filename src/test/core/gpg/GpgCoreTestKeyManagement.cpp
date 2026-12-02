@@ -439,6 +439,45 @@ TEST_F(GpgCoreTest, CoreSetExpireRefusesPastDateTest) {
   GpgKeyRepository::GetInstance().FlushKeyCache();
 }
 
+// gpg wrote the certificate itself, with the umask's permissions and through
+// whatever link sat at the path. It is a secret-grade file: owner-only.
+TEST_F(GpgCoreTest, CoreGenerateRevokeCertIsOwnerOnlyTest) {
+  auto info = KeyImportExportOperation::GetInstance().ImportKey(
+      GFBuffer(QString::fromLatin1(test_private_key_data)));
+  ASSERT_EQ(info->imported, 1);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                 .GetKeyPtr("822D7E13F5B85D7D");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("revoke.asc");
+  ASSERT_TRUE(KeyManagementOperation::GetInstance().GenerateRevokeCert(
+      key, path, 0, "test"));
+
+  QFile cert(path);
+  ASSERT_TRUE(cert.open(QIODevice::ReadOnly));
+  EXPECT_TRUE(cert.readAll().contains("BEGIN PGP PUBLIC KEY BLOCK"));
+#ifndef Q_OS_WINDOWS
+  EXPECT_EQ(
+      cert.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                            QFileDevice::ReadOther | QFileDevice::WriteOther),
+      QFileDevice::Permissions{});
+#endif
+
+  // A link at the path is refused rather than written through.
+  const auto target = dir.filePath("target");
+  const auto link = dir.filePath("link.asc");
+  ASSERT_TRUE(QFile::link(target, link));
+  EXPECT_FALSE(KeyManagementOperation::GetInstance().GenerateRevokeCert(
+      key, link, 0, "test"));
+  EXPECT_FALSE(QFileInfo::exists(target));
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+}
+
 // A synchronous run still hands the result to the caller's callback, which
 // used to be replaced by the one collecting the return value.
 TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
