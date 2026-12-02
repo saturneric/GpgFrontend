@@ -55,6 +55,10 @@ struct AgentSession {
   /// QProcess kills its process, and an agent that did not detach (Windows)
   /// is that process, still serving every other context on the home.
   QSharedPointer<GpgAgentProcess> agent;
+  /// The agent was already running when the first context on the home came
+  /// up: somebody else's, typically the user's own on their default GnuPG
+  /// home. Not killed to make room, and not stopped with the last context.
+  bool preexisting{false};
 };
 
 std::mutex g_agent_sessions_lock;
@@ -88,15 +92,26 @@ auto TakeSessionAgent(const QString& home) -> QSharedPointer<GpgAgentProcess> {
   return std::exchange(it->second.agent, nullptr);
 }
 
+/// Record whether the agent serving @p home is one this application found
+/// running rather than one it started.
+void MarkSessionAgentPreexisting(const QString& home, bool preexisting) {
+  std::lock_guard<std::mutex> lock(g_agent_sessions_lock);
+  auto it = g_agent_sessions.find(home);
+  if (it != g_agent_sessions.end()) it->second.preexisting = preexisting;
+}
+
 /// Count a context out; true when it was the last on this home. The last one
-/// is handed the home's agent handle in @p agent, to drop after the kill.
+/// is handed the home's agent handle in @p agent, to drop after the kill, and
+/// told in @p preexisting whether that agent was found running.
 auto LeaveAgentSession(const QString& home,
-                       QSharedPointer<GpgAgentProcess>& agent) -> bool {
+                       QSharedPointer<GpgAgentProcess>& agent,
+                       bool& preexisting) -> bool {
   std::lock_guard<std::mutex> lock(g_agent_sessions_lock);
   auto it = g_agent_sessions.find(home);
   if (it == g_agent_sessions.end()) return true;
   if (--it->second.contexts > 0) return false;
   agent = std::move(it->second.agent);
+  preexisting = it->second.preexisting;
   g_agent_sessions.erase(it);
   return true;
 }
@@ -129,9 +144,13 @@ GpgContext::~GpgContext() {
   {
     std::lock_guard<std::mutex> transition(g_agent_transition_lock);
     QSharedPointer<GpgAgentProcess> session_agent;
-    const auto last = !agent_session_held_ ||
-                      LeaveAgentSession(agent_session_home_, session_agent);
-    if (agent_ != nullptr && last) {
+    bool preexisting = false;
+    const auto last =
+        !agent_session_held_ ||
+        LeaveAgentSession(agent_session_home_, session_agent, preexisting);
+    // An agent that was running before this application came is left as it
+    // was found: it is serving whoever started it.
+    if (agent_ != nullptr && last && !preexisting) {
       kill_gpg_agent();
       agent_.reset();
     }
@@ -237,7 +256,24 @@ auto GpgContext::CreateDisposableContext() -> gpgme_ctx_t {
   }
 
   gpgme_set_armor(p_ctx, 1);
+
+  // Answers passphrase prompts the way the shared contexts do; without it an
+  // edit session on this context fell back to the agent's own pinentry.
+  gpgme_passphrase_cb_t passphrase_cb = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(thread_ctx_lock_);
+    passphrase_cb = passphrase_cb_;
+  }
+  if (passphrase_cb != nullptr) apply_passphrase_cb(p_ctx, passphrase_cb);
   return p_ctx;
+}
+
+void GpgContext::CancelOperationOnThread(std::thread::id thread) {
+  std::lock_guard<std::mutex> lock(thread_ctx_lock_);
+  const auto it = thread_ctxs_.find(thread);
+  if (it == thread_ctxs_.end()) return;
+  if (it->second.armored != nullptr) gpgme_cancel_async(it->second.armored);
+  if (it->second.binary != nullptr) gpgme_cancel_async(it->second.binary);
 }
 
 void GpgContext::CancelCurrentOperation() {
@@ -255,17 +291,21 @@ void GpgContext::CancelCurrentOperation() {
 }
 
 auto GpgContext::RestartGpgAgent() -> bool {
-  if (agent_ != nullptr) {
-    agent_ = SecureCreateSharedObject<GpgAgentProcess>(
-        GetChannel(), gpg_agent_path_, EngineHomePath());
-    if (init_args_.is_default) agent_->SetSmartCards(*init_args_.is_default);
-  }
+  // Always a new process: after KillGpgAgent() there was none to replace, and
+  // the restart then started nothing at all.
+  agent_ = SecureCreateSharedObject<GpgAgentProcess>(
+      GetChannel(), gpg_agent_path_, EngineHomePath());
+  if (init_args_.is_default) agent_->SetSmartCards(*init_args_.is_default);
 
   // ensure all gpg-agent are killed.
   kill_gpg_agent();
 
   const auto ok = launch_gpg_agent();
-  if (agent_session_held_) AdoptSessionAgent(agent_session_home_, agent_);
+  if (agent_session_held_) {
+    AdoptSessionAgent(agent_session_home_, agent_);
+    // Asked for, so the agent running now is this application's.
+    MarkSessionAgentPreexisting(agent_session_home_, false);
+  }
   return ok;
 }
 
@@ -400,7 +440,15 @@ auto GpgContext::init(const OpenPGPContextInitArgs& args) -> bool {
   {
     std::lock_guard<std::mutex> transition(g_agent_transition_lock);
     const auto first = JoinAgentSession(agent_session_home_);
-    if (first) {
+    if (first && agent_answers()) {
+      // Somebody else's agent, most often the user's own on their default
+      // GnuPG home, serving their other programs. Killing it to start ours
+      // cut those off, and so did stopping it at exit.
+      LOG_I() << "an agent is already running for this home, using it, "
+                 "channel:"
+              << GetChannel();
+      MarkSessionAgentPreexisting(agent_session_home_, true);
+    } else if (first) {
       kill_gpg_agent();
       agent_ok = launch_gpg_agent();
       AdoptSessionAgent(agent_session_home_, agent_);
@@ -455,10 +503,9 @@ auto GpgContext::set_ctx_openpgp_engine_info(gpgme_ctx_t ctx) -> bool {
       app_path.isEmpty() ? nullptr : app_path_buffer,
       database_path.isEmpty() ? nullptr : database_path_buffer);
 
-  assert(CheckGpgError(err) == GPG_ERR_NO_ERROR);
+  // Reported, not asserted: an engine that cannot be set up is an ordinary
+  // failure of this context, which the caller already handles.
   return CheckGpgError(err) == GPG_ERR_NO_ERROR;
-
-  return true;
 }
 
 auto GpgContext::common_ctx_initialize(const gpgme_ctx_t& ctx,
@@ -661,6 +708,19 @@ auto GpgContext::kill_gpg_agent() -> bool {
 
   LOG_D() << "gpgconf kill args: " << args << "channel:" << GetChannel();
 
+  // gpgconf finds the components through the home it is given. When that is
+  // a short link and the link is already gone (released at shutdown before
+  // the contexts), it found nothing and the agent outlived the application.
+  // The same link is put back for as long as the kill takes.
+  const auto engine_home = EngineHomePath();
+  const auto relinked = home_.IsRedirected() && !engine_home.isEmpty() &&
+                        !QFileInfo(engine_home).isSymLink() &&
+                        !QFileInfo::exists(engine_home) &&
+                        QFile::link(home_.key_db_path, engine_home);
+  const auto unlink = qScopeGuard([&]() {
+    if (relinked) QFile::remove(engine_home);
+  });
+
   QProcess process;
   process.setProgram(gpgconf_path);
   process.setArguments(args);
@@ -674,6 +734,33 @@ auto GpgContext::kill_gpg_agent() -> bool {
   LOG_D() << "try to kill all gnupg components: " << process.exitCode()
           << "output: " << process.readAll();
   return process.exitCode() == 0;
+}
+
+auto GpgContext::agent_answers() -> bool {
+  const auto socket = component_dirs_.value("agent-socket");
+  if (socket.isEmpty() || !QFileInfo::exists(socket)) return false;
+
+  gpgme_ctx_t ctx = nullptr;
+  if (gpgme_err_code(gpgme_new(&ctx)) != GPG_ERR_NO_ERROR) return false;
+  const auto release = qScopeGuard([ctx]() { gpgme_release(ctx); });
+
+  if (gpgme_err_code(gpgme_ctx_set_engine_info(ctx, GPGME_PROTOCOL_ASSUAN,
+                                               socket.toUtf8(), "")) !=
+          GPG_ERR_NO_ERROR ||
+      gpgme_err_code(gpgme_set_protocol(ctx, GPGME_PROTOCOL_ASSUAN)) !=
+          GPG_ERR_NO_ERROR) {
+    return false;
+  }
+
+  // A socket file left by an agent that has gone refuses the connection, so
+  // only a live agent gets past this.
+  gpgme_error_t op_err = GPG_ERR_NO_ERROR;
+  const auto err = gpgme_op_assuan_transact_ext(
+      ctx, "GETINFO pid",
+      [](void*, const void*, size_t) -> gpgme_error_t { return 0; }, nullptr,
+      nullptr, nullptr, nullptr, nullptr, &op_err);
+  return gpgme_err_code(err) == GPG_ERR_NO_ERROR &&
+         gpgme_err_code(op_err) == GPG_ERR_NO_ERROR;
 }
 
 auto GpgContext::launch_gpg_agent() -> bool {
