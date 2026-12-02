@@ -6,7 +6,6 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
-import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
@@ -246,17 +245,25 @@ public final class PlatformBridge {
         }
     }
 
-    /** Copy text the system should treat as sensitive (Android 13 and later). */
+    /**
+     * ClipDescription.EXTRA_IS_SENSITIVE by its value, which Android 13
+     * named: keyboards and clipboard tools of earlier versions read it too.
+     */
+    private static final String EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE";
+
+    /**
+     * Copy text the system should treat as sensitive: Android 13 and later
+     * hide it from the copy preview, and keyboards that know the flag keep it
+     * out of their clipboard history.
+     */
     public static boolean setSensitiveClip(Context context, String text) {
         try {
             ClipboardManager clipboard =
                     (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
             ClipData clip = ClipData.newPlainText("GpgFrontend", text);
-            if (Build.VERSION.SDK_INT >= 33) {
-                PersistableBundle extras = new PersistableBundle();
-                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
-                clip.getDescription().setExtras(extras);
-            }
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean(EXTRA_IS_SENSITIVE, true);
+            clip.getDescription().setExtras(extras);
             clipboard.setPrimaryClip(clip);
             return true;
         } catch (RuntimeException e) {
