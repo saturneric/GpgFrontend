@@ -410,7 +410,6 @@ Page {
                              + "not deleted."))
     }
 
-    // "Shared." only when a target was chosen; a dismissal says nothing.
     // The chosen files, in one share sheet; a folder cannot go along.
     function shareSelected(ids) {
         if (files.shareableCount(ids) === 0) {
@@ -427,6 +426,7 @@ Page {
         }
     }
 
+    // "Shared." only when a target was chosen; a dismissal says nothing.
     function filesShared(outcome, shared, skipped) {
         if (outcome === "handed_off") {
             files.clearSelection()
@@ -477,8 +477,13 @@ Page {
                          .arg(Wording.signatureSummary(Wording.worstSignature(signatures)))
                    : qsTr("%1 · No signature found").arg(size)
         }
+        // Kept between runs (Settings), it is not temporary, only not saved
+        // anywhere else.
         if (file.origin === "made" && file.savedName.length === 0)
-            return qsTr("%1 · Temporary, not saved").arg(size)
+            return file.kept === true
+                   ? qsTr("%1 · %2").arg(size).arg(qsTranslate(
+                         "FileDetailsSheet", "Kept in the app until you remove it."))
+                   : qsTr("%1 · Temporary, not saved").arg(size)
         return size
     }
 
@@ -502,7 +507,8 @@ Page {
             // Every signature, each by its fact and its grade.
             return Theme.signaturesTone(signatures)
         }
-        if (file.origin === "made" && file.savedName.length === 0) return Theme.warning
+        if (file.origin === "made" && file.savedName.length === 0 && file.kept !== true)
+            return Theme.warning
         return Material.secondaryTextColor
     }
 
