@@ -64,6 +64,8 @@ TEST(GFErrorTest, AGnuPGErrorKeepsWhatGnuPGSaid) {
 
   EXPECT_TRUE(FromGpgError(GPG_ERR_NO_ERROR).Ok());
   EXPECT_TRUE(FromGpgError(GPG_ERR_CANCELED).Canceled());
+  // A dismissed pinentry, as some gpg paths report it, is a cancel too.
+  EXPECT_TRUE(FromGpgError(GPG_ERR_FULLY_CANCELED).Canceled());
 }
 
 TEST(GFErrorTest, AGnuPGCodeWithNoCounterpartIsAGeneralFailure) {

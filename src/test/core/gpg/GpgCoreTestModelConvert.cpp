@@ -33,6 +33,7 @@
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgImportInformation.h"
+#include "core/model/GpgSignResult.h"
 
 namespace GpgFrontend::Test {
 
@@ -99,6 +100,32 @@ TEST(GpgModelConvertTest, GpgmeGenerateKeyResultIsCarriedOver) {
   EXPECT_EQ(result.GetFingerprint(), "ABCD");
 }
 
+// The signature mode is a value: NORMAL is 0, so testing it as a bit called
+// every normal signature "Unknown".
+TEST(GpgModelConvertTest, GpgmeSignatureModeIsNamed) {
+  const std::array<std::pair<gpgme_sig_mode_t, const char*>, 3> modes = {{
+      {GPGME_SIG_MODE_NORMAL, "Normal"},
+      {GPGME_SIG_MODE_CLEAR, "Clear"},
+      {GPGME_SIG_MODE_DETACH, "Detach"},
+  }};
+  for (const auto& [mode, name] : modes) {
+    std::array<char, 5> fpr{"ABCD"};
+    _gpgme_new_signature signature{};
+    signature.type = mode;
+    signature.fpr = fpr.data();
+    signature.hash_algo = GPGME_MD_SHA256;
+    signature.pubkey_algo = GPGME_PK_EDDSA;
+
+    _gpgme_op_sign_result raw{};
+    raw.signatures = &signature;
+
+    auto result = SignResultOf(&raw);
+    const auto signatures = result.Signatures();
+    ASSERT_EQ(signatures.size(), 1);
+    EXPECT_EQ(signatures.front().GetSigType(), QString(name));
+  }
+}
+
 TEST(GpgModelConvertTest, GpgmeImportResultIsCarriedOver) {
   EXPECT_EQ(ImportInformationOf(nullptr).considered, 0);
 
@@ -120,6 +147,51 @@ TEST(GpgModelConvertTest, GpgmeImportResultIsCarriedOver) {
   ASSERT_EQ(info.imported_keys.size(), 1U);
   EXPECT_EQ(info.imported_keys.front().fpr, "ABCD");
   EXPECT_EQ(info.imported_keys.front().import_status, 17);
+  EXPECT_TRUE(info.imported_keys.front().error.Ok());
+}
+
+TEST(GpgModelConvertTest, AKeyGnuPGRefusedCarriesItsError) {
+  std::array<char, 5> fpr{"ABCD"};
+  _gpgme_import_status status{};
+  status.fpr = fpr.data();
+  status.result = gpgme_error(GPG_ERR_BAD_SIGNATURE);
+
+  _gpgme_op_import_result raw{};
+  raw.considered = 1;
+  raw.not_imported = 1;
+  raw.imports = &status;
+
+  const auto info = ImportInformationOf(&raw);
+  ASSERT_EQ(info.imported_keys.size(), 1U);
+  EXPECT_FALSE(info.imported_keys.front().error.Ok());
+}
+
+TEST(GpgModelConvertTest, AStubbedPrimaryHoldsNoSecretOfItsOwn) {
+  // gpg --export-secret-subkeys: the key is secret, its primary a stub.
+  _gpgme_subkey subkey{};
+  _gpgme_subkey primary{};
+  primary.secret = 0;
+  primary.next = &subkey;
+  subkey.secret = 1;
+
+  _gpgme_key key{};
+  // Each adoption takes over (and later releases) one reference; one more is
+  // held here, so nothing frees what lives on this stack.
+  key._refs = 3;
+  key.secret = 1;
+  key.subkeys = &primary;
+  {
+    const auto meta = AdoptGpgmeKey(&key);
+    EXPECT_TRUE(meta.has_secret);
+    EXPECT_FALSE(meta.primary_has_secret);
+  }
+
+  primary.secret = 1;
+  {
+    const auto meta = AdoptGpgmeKey(&key);
+    EXPECT_TRUE(meta.primary_has_secret);
+  }
+  EXPECT_EQ(key._refs, 1U);
 }
 
 }  // namespace GpgFrontend::Test
