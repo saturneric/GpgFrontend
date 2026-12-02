@@ -51,6 +51,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/GpgDecryptResultAnalyse.h"
 #include "shell/result_analyse/GpgEncryptResultAnalyse.h"
 #include "shell/result_analyse/GpgSignResultAnalyse.h"
@@ -1503,7 +1504,7 @@ TEST_F(RpgpCoreTest, CoreVerifySharedSigningKeyNamesEveryKeyPair) {
   const auto report = analyse.GetResultReport();
   EXPECT_EQ(analyse.GetStatus(), 0) << report.toStdString();
   for (const auto& fpr : owners) {
-    EXPECT_TRUE(report.contains(BeautifyFingerprint(fpr)))
+    EXPECT_TRUE(report.contains(Shell::FormatFingerprint(fpr)))
         << report.toStdString();
   }
   ASSERT_EQ(analyse.GetOpInfo().signatures.size(), 1);
