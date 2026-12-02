@@ -329,10 +329,12 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    *
    * For tests only: a failing random source cannot be produced any other way,
    * and the path it takes is the one that once sealed a key of random length
-   * and zero content.
+   * and zero content. Only in a tree built with the tests.
    */
+#ifdef GF_BUILD_TESTS
   static void SetRootKeySourceForTesting(
       std::function<GFBufferOrNone(int)> source);
+#endif
 
   /**
    * @brief Whether one key is in play or a rotating set.

@@ -156,9 +156,12 @@ class GF_CORE_EXPORT MemoryAreaProfileAccessor final : public ProfileAccessor {
    * For tests only: what is held here never shares its storage with anything
    * outside, so the erasure cannot be observed any other way. A copy the
    * observer keeps shares the storage and reads back erased afterwards.
+   * Only in a tree built with the tests.
    */
+#ifdef GF_BUILD_TESTS
   static void SetForgetObserverForTesting(
       std::function<void(const GFBuffer &)> observer);
+#endif
 
  private:
   QSharedPointer<ProfileAccessor> inner_;

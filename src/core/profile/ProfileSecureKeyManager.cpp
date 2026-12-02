@@ -616,6 +616,7 @@ auto ProfileSecureKeyManager::KeyOpensStoredObjects(
       });
 }
 
+#ifdef GF_BUILD_TESTS
 namespace {
 auto RootKeySourceOverride() -> std::function<GFBufferOrNone(int)>& {
   static std::function<GFBufferOrNone(int)> source;
@@ -627,14 +628,19 @@ void ProfileSecureKeyManager::SetRootKeySourceForTesting(
     std::function<GFBufferOrNone(int)> source) {
   RootKeySourceOverride() = std::move(source);
 }
+#endif
 
 auto ProfileSecureKeyManager::new_root_key(const GFBuffer& pin,
                                            const GFBuffer& wrap,
                                            ProfileKeyLoadResult& status)
     -> GFBuffer {
+#ifdef GF_BUILD_TESTS
   const auto& source = RootKeySourceOverride();
   auto key = source ? source(kRootKeyLen)
                     : PassphraseGenerator::GenerateBytesByOpenSSL(kRootKeyLen);
+#else
+  auto key = PassphraseGenerator::GenerateBytesByOpenSSL(kRootKeyLen);
+#endif
   // No fallback. The one here passed a random quint64 to GFBuffer's size
   // constructor: a buffer of random LENGTH, zero-filled, sealed as the key.
   // An empty key is how the caller learns generation failed.

@@ -37,10 +37,12 @@ namespace GpgFrontend {
 
 namespace {
 
+#ifdef GF_BUILD_TESTS
 auto ForgetObserver() -> std::function<void(const GFBuffer &)> & {
   static std::function<void(const GFBuffer &)> observer;
   return observer;
 }
+#endif
 
 /// A copy with storage of its own. GFBuffer copies share their storage, and
 /// what is held here is erased through every share when it is replaced or
@@ -52,10 +54,12 @@ auto PrivateCopy(const GFBuffer &buffer) -> GFBuffer {
 
 }  // namespace
 
+#ifdef GF_BUILD_TESTS
 void MemoryAreaProfileAccessor::SetForgetObserverForTesting(
     std::function<void(const GFBuffer &)> observer) {
   ForgetObserver() = std::move(observer);
 }
+#endif
 
 MemoryAreaProfileAccessor::MemoryAreaProfileAccessor(
     QSharedPointer<ProfileAccessor> inner, QSet<ProfileArea> resident)
@@ -90,7 +94,9 @@ MemoryAreaProfileAccessor::~MemoryAreaProfileAccessor() {
 }
 
 void MemoryAreaProfileAccessor::ForgetDetached(GFBuffer &buffer) {
+#ifdef GF_BUILD_TESTS
   if (const auto &observer = ForgetObserver(); observer) observer(buffer);
+#endif
   buffer.Zeroize();
 }
 

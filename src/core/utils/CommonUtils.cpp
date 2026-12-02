@@ -248,10 +248,14 @@ auto HasTextOutsideSignedArmorInFile(const QString& path) -> bool {
 }
 
 auto CurrentDateTime() -> QDateTime {
+  // The screenshot mode is built only with the tests, and is the only thing
+  // that pins the clock; a build without them has no clock to pin.
+#ifdef GF_BUILD_TESTS
   const auto fixed = Module::RetrieveRTValueTypedOrDefault<qint64>(
       "core", kFixedClockRTKey, -1);
-  if (fixed < 0) return QDateTime::currentDateTime();
-  return QDateTime::fromSecsSinceEpoch(fixed);
+  if (fixed >= 0) return QDateTime::fromSecsSinceEpoch(fixed);
+#endif
+  return QDateTime::currentDateTime();
 }
 
 auto EnsureSodiumInit() -> bool {
