@@ -30,10 +30,12 @@
 #include <QAction>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QTimer>
 #include <QToolButton>
 #include <QWizard>
+#include <memory>
 
 #include "shot/ScreenshotEnv.h"
 #include "shot/ScreenshotScenario.h"
@@ -99,10 +101,12 @@ auto SettleWizard(ScenarioContext& ctx, QWizard* wizard, const QString& label)
     // The wizard fits itself to its tallest page from a queued call; one
     // queued after it has run once that fit has, and only then is a size set
     // here kept.
-    bool fitted = false;
-    QTimer::singleShot(0, wizard, [&fitted]() { fitted = true; });
+    // Shared, so the timer never writes into this frame after a wait that
+    // gave up has returned.
+    const auto fitted = std::make_shared<bool>(false);
+    QTimer::singleShot(0, wizard, [fitted]() { *fitted = true; });
     if (!ctx.WaitUntil(
-            {}, [&]() { return fitted; }, {}, u"wizard-fitted"_s) ||
+            {}, [&]() { return *fitted; }, {}, u"wizard-fitted"_s) ||
         !ctx.WaitUntil(
             [&]() { wizard->resize(ctx.GetSize()); },
             [&]() { return wizard->size() == ctx.GetSize(); }, {},
@@ -122,16 +126,17 @@ auto SettleWizard(ScenarioContext& ctx, QWizard* wizard, const QString& label)
   // Each page moves focus to its first field from a queued call; this one
   // is queued after it, so the focus ends on the button and no field draws
   // its cursor.
-  bool focus_moved = false;
-  QTimer::singleShot(0, wizard, [&]() {
-    if (forward != nullptr) forward->setFocus();
-    focus_moved = true;
-  });
+  const auto focus_moved = std::make_shared<bool>(false);
+  QTimer::singleShot(0, wizard,
+                     [focus_moved, forward = QPointer<QWidget>(forward)]() {
+                       if (forward != nullptr) forward->setFocus();
+                       *focus_moved = true;
+                     });
   return ctx.WaitSettled(
       wizard,
       [&]() {
         if (!wizard->isActiveWindow()) wizard->activateWindow();
-        return focus_moved && wizard->isActiveWindow();
+        return *focus_moved && wizard->isActiveWindow();
       },
       label);
 }

@@ -38,6 +38,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QScreen>
 #include <QStackedWidget>
 #include <QTabWidget>
@@ -45,6 +46,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QWizard>
+#include <memory>
 
 #include "core/model/SettingsObject.h"
 #include "shot/ScreenshotEnv.h"
@@ -240,11 +242,13 @@ auto OpenKeyMgmt(ScenarioContext& ctx, QSize size) -> QWidget* {
   if (mgmt == nullptr) return nullptr;
 
   // Like the main window, it queues its default layout as a zero timer;
-  // one queued after it has fired once that layout has run.
-  bool layout_done = false;
-  QTimer::singleShot(0, mgmt, [&layout_done]() { layout_done = true; });
+  // one queued after it has fired once that layout has run. The flag is
+  // shared, not a local: a wait that gives up returns before the timer
+  // fires, and the timer must not then write into a frame that is gone.
+  const auto layout_done = std::make_shared<bool>(false);
+  QTimer::singleShot(0, mgmt, [layout_done]() { *layout_done = true; });
   if (!ctx.WaitUntil(
-          {}, [&]() { return layout_done; }, {},
+          {}, [&]() { return *layout_done; }, {},
           u"key-management-laid-out"_s)) {
     return nullptr;
   }

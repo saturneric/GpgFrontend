@@ -37,6 +37,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QNetworkProxy>
+#include <QPointer>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableView>
@@ -44,6 +45,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QWizard>
+#include <memory>
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/module/ModuleSettingsPolicy.h"
@@ -372,16 +374,20 @@ auto KeyPackageExport(ScenarioContext& ctx, int step, bool gfpipe = false)
   }
   // The focus changes are applied once a later queued call has run, after
   // the page's own focus move.
-  bool focus_settled = false;
-  QTimer::singleShot(0, dialog, [&]() {
-    if (forward != nullptr && forward->isVisible()) forward->setFocus();
-    focus_settled = true;
-  });
+  // Shared and by value: a wait that gives up returns before the timer
+  // fires, and the timer must not reach into this frame afterwards.
+  const auto focus_settled = std::make_shared<bool>(false);
+  QTimer::singleShot(0, dialog,
+                     [focus_settled, forward = QPointer<QWidget>(forward)]() {
+                       if (forward != nullptr && forward->isVisible())
+                         forward->setFocus();
+                       *focus_settled = true;
+                     });
   return ctx.WaitSettled(
       dialog,
       [&]() {
         if (!dialog->isActiveWindow()) dialog->activateWindow();
-        return focus_settled && dialog->isActiveWindow();
+        return *focus_settled && dialog->isActiveWindow();
       },
       u"key-package-settled"_s);
 }
