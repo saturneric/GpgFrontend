@@ -48,6 +48,11 @@ namespace GpgFrontend {
 
 namespace {
 
+/// The backend type a stored key database carries for @p engine.
+auto BackendTypeOf(OpenPGPEngine engine) -> QString {
+  return engine == OpenPGPEngine::kGNUPG ? u"gnupg"_s : u"rpgp"_s;
+}
+
 void PublishChannelToRegisterTable(int channel, const QString& id,
                                    const QString& name, const QString& path,
                                    OpenPGPEngine engine) {
@@ -58,9 +63,8 @@ void PublishChannelToRegisterTable(int channel, const QString& id,
   Module::UpsertRTValue("core", prefix + ".database_path", path);
   // text, the same "gnupg"/"rpgp" a stored key database carries: the enum
   // itself matched no typed read, so this always came back empty
-  Module::UpsertRTValue(
-      "core", prefix + ".backend_type",
-      QString(engine == OpenPGPEngine::kGNUPG ? "gnupg" : "rpgp"));
+  Module::UpsertRTValue("core", prefix + ".backend_type",
+                        BackendTypeOf(engine));
 }
 
 }  // namespace
@@ -289,11 +293,17 @@ auto OpenPGPContext::Initialize() -> bool {
   // Recorded either way: a database that failed to open still holds its
   // handle, so the ones after it keep theirs and a caller holding this one is
   // told it is unavailable rather than handed a placeholder.
-  RegisterChannelHandle(GetChannel(), args.db_id, good_, args.generation);
-  DescribeChannelHandle(
-      GetChannel(), args.db_name, args.db_path,
-      args.engine == OpenPGPEngine::kGNUPG ? u"gnupg"_s : u"rpgp"_s,
-      args.order);
+  //
+  // A handle that is retired or belongs to another database is refused; this
+  // context is then not usable, and must not describe the other one's slot.
+  if (RegisterChannelHandle(GetChannel(), args.db_id, good_, args.generation)) {
+    DescribeChannelHandle(GetChannel(), args.db_name, args.db_path,
+                          BackendTypeOf(args.engine), args.order);
+  } else {
+    LOG_E() << "channel handle refused for this context, channel:"
+            << GetChannel();
+    good_ = false;
+  }
 
   // Published for the Runtime in use. A context built for a candidate that is
   // not yet published stays out of the register table, so a module never sees
