@@ -53,7 +53,19 @@ auto InjectPolicy(const QByteArray& html) -> QByteArray {
       u"<head(\\s[^>]*)?>"_s, QRegularExpression::CaseInsensitiveOption);
   const auto text = QString::fromUtf8(html);
   const auto m = kHead.match(text);
-  if (!m.hasMatch()) return "<head>" + meta + "</head>" + html;
+  if (!m.hasMatch()) {
+    // Made after a leading doctype (and an <html> tag right after it), not
+    // before: anything ahead of the doctype puts the page in quirks mode.
+    // Still ahead of everything else the page has.
+    static const QRegularExpression kPrologue(
+        u"^\\s*(<!DOCTYPE[^>]*>)?\\s*(<html(\\s[^>]*)?>)?"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const auto at = kPrologue.match(text).capturedEnd();
+    auto out = text.left(at).toUtf8();
+    out += "<head>" + meta + "</head>";
+    out += text.mid(at).toUtf8();
+    return out;
+  }
   auto out = text.left(m.capturedEnd()).toUtf8();
   out += meta;
   out += text.mid(m.capturedEnd()).toUtf8();

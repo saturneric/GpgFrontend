@@ -314,6 +314,14 @@ TEST(WebEditorDocumentTest, ThePolicyComesFirstInTheHead) {
   EXPECT_LT(ours, theirs) << "the Host's policy precedes the page's";
   EXPECT_TRUE(
       WebEditor::InjectPolicy("<p>no head</p>").contains("default-src"));
+  // A page without a <head> keeps its doctype first (a head made in front of
+  // it would put the page in quirks mode), and the policy still comes before
+  // anything the page has.
+  const auto made =
+      WebEditor::InjectPolicy("<!DOCTYPE html>\n<html lang=\"en\"><p>x</p>");
+  EXPECT_TRUE(made.startsWith("<!DOCTYPE html>")) << made.constData();
+  EXPECT_GT(made.indexOf("<head>"), made.indexOf("<html lang"));
+  EXPECT_LT(made.indexOf("default-src"), made.indexOf("<p>"));
   const auto csp = WebEditor::ContentSecurityPolicy();
   EXPECT_FALSE(csp.contains(u"unsafe-eval"_s));
   EXPECT_TRUE(csp.contains(u"script-src gfasset:;"_s))
