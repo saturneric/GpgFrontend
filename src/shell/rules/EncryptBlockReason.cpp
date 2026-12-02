@@ -57,7 +57,45 @@ auto FactsOf(const GpgSubKey& s_key) -> EncryptSubkeyFacts {
   facts.disabled = s_key.IsDisabled();
   facts.expired = s_key.IsExpired();
   facts.expires = s_key.ExpirationTime();
+  facts.algo_id = s_key.AlgoId();
+  facts.key_length = s_key.KeyLength();
+  facts.other_caps =
+      s_key.IsHasSignCap() || s_key.IsHasCertCap() || s_key.IsHasAuthCap();
   return facts;
+}
+
+/// What the rPGP engine refused about a key whose capabilities it cleared,
+/// or empty when that is not why it has none.
+auto RpgpRefusal(const EncryptKeyFacts& facts) -> QString {
+  if (!facts.rpgp || facts.subkeys.isEmpty()) return {};
+
+  // A DSA primary, or an RSA one under 2048 bits (which the engine does not
+  // even name), poisons the whole certificate.
+  const auto& primary = facts.subkeys.front();
+  if (primary.algo_id.startsWith(u"dsa"_s) ||
+      (primary.algo_id.isEmpty() && primary.key_length > 0 &&
+       primary.key_length < 2048)) {
+    return QCoreApplication::translate(
+               "GpgFrontend::Shell::EncryptBlockReason",
+               "The key of %1 is DSA or RSA under 2048 bits, which this "
+               "engine refuses to use (RFC 9580).")
+        .arg(facts.label);
+  }
+
+  // A subkey left with no use at all was an encryption subkey of a kind the
+  // engine cannot encrypt to.
+  for (qsizetype i = 1; i < facts.subkeys.size(); ++i) {
+    const auto& s_key = facts.subkeys[i];
+    if (s_key.other_caps || s_key.revoked) continue;
+    if (s_key.algo_id.isEmpty() || s_key.algo_id.startsWith(u"brainpool"_s)) {
+      return QCoreApplication::translate(
+                 "GpgFrontend::Shell::EncryptBlockReason",
+                 "The encryption subkey of %1 is ElGamal or Brainpool, which "
+                 "this engine cannot encrypt to.")
+          .arg(facts.label);
+    }
+  }
+  return {};
 }
 
 auto IsGroup(const GpgAbstractKey& key) -> bool {
@@ -73,6 +111,14 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
         .arg(facts.label);
   }
   if (facts.usable) return {};
+
+  if (facts.group) {
+    return QCoreApplication::translate(
+               "GpgFrontend::Shell::EncryptBlockReason",
+               "The key group %1 holds a key that is missing or cannot be "
+               "encrypted to.")
+        .arg(facts.label);
+  }
 
   if (facts.revoked) {
     return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
@@ -105,6 +151,7 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
   }
 
   if (!any_encrypt) {
+    if (auto refusal = RpgpRefusal(facts); !refusal.isEmpty()) return refusal;
     return QCoreApplication::translate(
                "GpgFrontend::Shell::EncryptBlockReason",
                "The key of %1 has no subkey that can encrypt.")
@@ -131,6 +178,9 @@ auto EncryptBlockNote(const EncryptKeyFacts& facts) -> QString {
     return QCoreApplication::translate("Wording", "Has no keys");
   }
   if (facts.usable) return {};
+  if (facts.group) {
+    return QCoreApplication::translate("Wording", "Holds an unusable key");
+  }
   if (facts.revoked) return QCoreApplication::translate("Wording", "Revoked");
   if (facts.expired) return QCoreApplication::translate("Wording", "Expired");
   if (facts.disabled) return QCoreApplication::translate("Wording", "Disabled");
@@ -144,8 +194,12 @@ auto CollectEncryptKeyFacts(const GpgAbstractKey* key) -> EncryptKeyFacts {
   facts.label = Label(*key);
   if (IsGroup(*key)) {
     const auto* group = dynamic_cast<const GpgKeyGroup*>(key);
-    facts.usable = true;
+    facts.group = true;
     facts.empty_group = group == nullptr || group->KeyIds().isEmpty();
+    // The repository disables a group when a member is gone or cannot be
+    // encrypted to; the engine then refuses the whole group.
+    facts.disabled = group == nullptr || group->IsDisabled();
+    facts.usable = !facts.disabled;
     return facts;
   }
 
@@ -158,6 +212,8 @@ auto CollectEncryptKeyFacts(const GpgAbstractKey* key) -> EncryptKeyFacts {
   facts.expires = key->ExpirationTime();
 
   if (const auto* g_key = dynamic_cast<const GpgKey*>(key); g_key != nullptr) {
+    // GnuPG names its protocol; the rPGP engine has none to name.
+    facts.rpgp = g_key->Protocol().isEmpty();
     for (const auto& s_key : g_key->SubKeys()) {
       facts.subkeys.push_back(FactsOf(s_key));
     }

@@ -73,6 +73,42 @@ TEST(ShellKeyBlockReasonTest, TheNoteGivesTheKeysOwnConditionFirst) {
   EXPECT_EQ(EncryptBlockNote(key), u"Cannot be encrypted to"_s);
 }
 
+TEST(ShellKeyBlockReasonTest, WhatTheRpgpEngineRefusesIsNamed) {
+  // rPGP clears every capability of a certificate with a DSA or short RSA
+  // primary, and the encryption flag of an ElGamal or Brainpool subkey.
+  EncryptKeyFacts key;
+  key.label = u"Old"_s;
+  key.rpgp = true;
+  Shell::EncryptSubkeyFacts primary;
+  primary.algo_id = u"dsa2048"_s;
+  primary.key_length = 2048;
+  Shell::EncryptSubkeyFacts elgamal;
+  elgamal.key_length = 2048;  // no name: the engine has none for ElGamal
+  key.subkeys = {primary, elgamal};
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"DSA or RSA under 2048"_s))
+      << DescribeEncryptBlock(key).toStdString();
+
+  key.subkeys[0].algo_id.clear();
+  key.subkeys[0].key_length = 1024;  // RSA 1024, unnamed too
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"DSA or RSA under 2048"_s));
+
+  key.subkeys[0].algo_id = u"ed25519"_s;
+  key.subkeys[0].key_length = 255;
+  key.subkeys[0].other_caps = true;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool"_s));
+  key.subkeys[1].algo_id = u"brainpoolp256r1"_s;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool"_s));
+
+  // A signing-only subkey is no refused encryption subkey.
+  key.subkeys[1].other_caps = true;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"no subkey that can"_s));
+
+  // GnuPG keeps the flags; its keys are never explained this way.
+  key.rpgp = false;
+  key.subkeys[1].other_caps = false;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"no subkey that can"_s));
+}
+
 TEST(ShellKeyBlockReasonTest, OnlyAKeyOfYourOwnSigns) {
   SignKeyFacts key;
   key.label = u"Bob"_s;

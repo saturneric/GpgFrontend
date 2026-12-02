@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/gpg/GpgCoreTest.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
@@ -41,6 +42,7 @@ namespace {
 
 using Shell::CollectEncryptKeyFacts;
 using Shell::DescribeEncryptBlock;
+using Shell::EncryptBlockNote;
 using Shell::EncryptKeyFacts;
 using Shell::EncryptSubkeyFacts;
 
@@ -124,10 +126,52 @@ TEST(EncryptBlockReasonTest, RevokedSubkeyIsNotReportedAsExpired) {
   EXPECT_FALSE(text.contains("2024")) << text.toStdString();
 }
 
-TEST(EncryptBlockReasonTest, KeyGroupIsNeverBlocked) {
+// A key group was once always usable here, while the engine refused one
+// whose member is gone: the picker offered what could not be encrypted to.
+TEST_F(GpgCoreTest, AKeyGroupIsBlockedByAMissingMember) {
+  auto& groups = KeyGroupRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& keys = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto member = keys.GetPubkeyPtr("E87C6A2D8D95C818DE93B3AE6A2764F8298DEB29");
+  ASSERT_TRUE(member != nullptr);
+  ASSERT_TRUE(member->IsHasEncrCap());
+
+  GpgKeyGroup good("Shell Good Team", {}, {}, {});
+  const auto good_id = good.ID();
+  groups.AddKeyGroup(good);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(good_id, member));
+
+  // The second member is not in the keyring at all.
+  GpgKeyGroup broken(
+      "Shell Broken Team", {}, {},
+      {member->ID(), u"00000000000000000000000000000000DEADBEEF"_s});
+  const auto broken_id = broken.ID();
+  groups.AddKeyGroup(broken);
+  ASSERT_TRUE(groups.KeyGroup(broken_id) != nullptr);
+
+  const auto good_facts = CollectEncryptKeyFacts(groups.KeyGroup(good_id));
+  EXPECT_TRUE(good_facts.group);
+  EXPECT_TRUE(good_facts.usable);
+  EXPECT_TRUE(DescribeEncryptBlock(good_facts).isEmpty());
+
+  const auto broken_facts = CollectEncryptKeyFacts(groups.KeyGroup(broken_id));
+  EXPECT_TRUE(broken_facts.group);
+  EXPECT_FALSE(broken_facts.usable);
+  EXPECT_EQ(DescribeEncryptBlock(broken_facts),
+            "The key group Shell Broken Team holds a key that is missing or "
+            "cannot be encrypted to.");
+  EXPECT_EQ(EncryptBlockNote(broken_facts), "Holds an unusable key");
+
+  groups.Remove(good_id);
+  groups.Remove(broken_id);
+}
+
+// A group the repository does not know cannot be checked, so it is not
+// offered as usable either.
+TEST(EncryptBlockReasonTest, ADetachedKeyGroupIsNotUsable) {
   auto group =
       QSharedPointer<GpgKeyGroup>::create("Team", "", "", QStringList{"A"});
-  EXPECT_TRUE(DescribeEncryptBlock(group).isEmpty());
+  EXPECT_FALSE(CollectEncryptKeyFacts(group).usable);
+  EXPECT_FALSE(DescribeEncryptBlock(group).isEmpty());
 }
 
 // The fixture key and its encryption subkey both expired on 2023-09-05.
