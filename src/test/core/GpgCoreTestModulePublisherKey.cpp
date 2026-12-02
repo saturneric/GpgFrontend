@@ -178,7 +178,7 @@ TEST(ModulePublisherKeyTest, MalformedFilesAreRefused) {
       header + '\n' + QByteArray(64, 'A'),  // upper case
       header + '\n' + QByteArray(64, 'g'),  // not hex
       header + '\n' + good_hex + "\n\n",    // trailing junk
-      header + "\r\n" + good_hex,           // header with CR
+      header + "\r\r\n" + good_hex,         // header with junk
   };
   for (const auto& contents : bad) {
     QByteArray seed;
@@ -195,6 +195,20 @@ TEST(ModulePublisherKeyTest, MalformedFilesAreRefused) {
   EXPECT_TRUE(Module::ParseModulePublisherSecretKey(
       header + '\n' + good_hex + "\r\n", seed, reason));
   EXPECT_EQ(seed, QByteArray(32, '\xaa'));
+  // A file whose every line ends in CRLF, as a Windows editor saves it, used
+  // to be refused as "not a key file" while a CRLF on the key line was fine.
+  EXPECT_TRUE(Module::ParseModulePublisherSecretKey(
+      header + "\r\n" + good_hex + "\r\n", seed, reason));
+  EXPECT_EQ(seed, QByteArray(32, '\xaa'));
+}
+
+TEST(ModulePublisherKeyTest, OnlyAKeyHasAFingerprint) {
+  EXPECT_TRUE(
+      Module::ModulePublisherKeyFingerprint(QByteArray(31, '\x01')).isEmpty());
+  EXPECT_TRUE(
+      Module::ModulePublisherKeyFingerprint(QByteArray(33, '\x01')).isEmpty());
+  EXPECT_FALSE(
+      Module::ModulePublisherKeyFingerprint(QByteArray(32, '\x01')).isEmpty());
 }
 
 TEST(ModulePublisherKeyTest, TheCanonicalTextIsWhatTheTrustStoreRecords) {

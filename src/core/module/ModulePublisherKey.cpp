@@ -61,7 +61,7 @@ auto IsLowerHex(const QByteArray& text) -> bool {
   return true;
 }
 
-/// `header \n hex [\n | \r\n]`, and nothing else.
+/// `header (\n | \r\n) hex [\n | \r\n]`, and nothing else.
 auto ParseTyped(const QByteArray& contents, const char* header,
                 const char* what, QByteArray& out, QString& reason) -> bool {
   const QByteArray expected_header(header);
@@ -76,8 +76,12 @@ auto ParseTyped(const QByteArray& contents, const char* header,
     return false;
   }
 
+  // The header line may end in CRLF as the key line may: a file saved by a
+  // Windows editor is still the same key.
   const auto newline = contents.indexOf('\n');
-  if (newline < 0 || contents.left(newline) != expected_header) {
+  auto header_line = newline < 0 ? QByteArray() : contents.left(newline);
+  if (header_line.endsWith('\r')) header_line.chop(1);
+  if (newline < 0 || header_line != expected_header) {
     reason = QString("this is not a %1 file: it must begin with \"%2\"")
                  .arg(what, QString::fromLatin1(header));
     return false;
@@ -108,7 +112,9 @@ auto ParseTyped(const QByteArray& contents, const char* header,
 auto ReadSmallFile(const QString& path, QByteArray& out, QString& reason)
     -> bool {
   QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
+  // Unbuffered: a buffered read leaves a copy of a secret key file in the
+  // device's own buffer, which nothing here can wipe.
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) {
     reason = QString("\"%1\" could not be read").arg(path);
     return false;
   }
@@ -154,7 +160,9 @@ auto ModulePublisherKeyText(const QByteArray& public_key) -> QString {
 }
 
 auto ModulePublisherKeyFingerprint(const QByteArray& public_key) -> QString {
-  if (public_key.isEmpty()) return {};
+  // Only a key: a malformed one used to be "fingerprinted" too, and a person
+  // comparing fingerprints would have compared one of a non-key.
+  if (public_key.size() != crypto_sign_PUBLICKEYBYTES) return {};
   return BeautifyFingerprint(QString::fromLatin1(public_key.toHex().toUpper()));
 }
 
