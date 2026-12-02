@@ -381,6 +381,20 @@ Item {
             verify(tall.opened)
         }
 
+        // Two opened one after the other, the second before the first has
+        // slid in: the second is on top, and Back closes it, not the first.
+        function test_a_sheet_opened_while_another_slides_in_is_on_top() {
+            tall.open()
+            over.open()
+            tryVerify(() => tall.opened && over.opened)
+            compare(Sheets.open[Sheets.open.length - 1], over)
+            keyClick(Qt.Key_Back)
+            tryVerify(() => !over.visible)
+            verify(tall.opened)
+            tall.close()
+            tryVerify(() => !tall.visible)
+        }
+
         // One sheet closing as another opens (a menu sheet opening the
         // next): the new one keeps the focus Back comes through, though the
         // closing one hands it back to what had it before once it is gone.

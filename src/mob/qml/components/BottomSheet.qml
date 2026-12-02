@@ -161,7 +161,10 @@ Popup {
     // past the open sheet to the page under it.
     focus: true
     onOpened: {
-        Sheets.push(sheet)
+        // Listed as it began to show (onAboutToShow), where it belongs: a
+        // sheet opened while this one slid in stays over it. Listed again
+        // only if it fell off the list meanwhile and is not going.
+        if (!closing && Sheets.open.indexOf(sheet) < 0) Sheets.push(sheet)
         Qt.callLater(keepFocus)
     }
     // Gone from the open sheets as soon as it starts to go: Back pressed
