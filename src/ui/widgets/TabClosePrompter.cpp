@@ -89,13 +89,16 @@ auto TabClosePrompter::ChooseSavePath(QWidget* parent, const QString& suggested,
 
 void TabClosePrompter::SaveFailed(QWidget* parent, const QString& path,
                                   const QString& error) {
-  QMessageBox::warning(
-      parent,
+  // Plain text: a file name is not markup, whatever characters it has.
+  QMessageBox box(
+      QMessageBox::Warning,
       QCoreApplication::translate("GpgFrontend::UI::TextEdit", "Warning"),
       QCoreApplication::translate("GpgFrontend::UI::TextEdit",
-                                  "Cannot read file %1:\n%2.")
-          .arg(path)
-          .arg(error));
+                                  "Cannot save \"%1\".\n%2")
+          .arg(path, error),
+      QMessageBox::Ok, parent);
+  box.setTextFormat(Qt::PlainText);
+  box.exec();
 }
 
 }  // namespace GpgFrontend::UI

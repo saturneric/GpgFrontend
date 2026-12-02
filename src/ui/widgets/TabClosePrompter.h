@@ -68,7 +68,7 @@ class GF_UI_EXPORT TabClosePrompter {
   virtual auto ChooseSavePath(QWidget* parent, const QString& suggested,
                               const QString& filter) -> QString;
 
-  /// Writing @p path failed.
+  /// Saving @p path (a file, or a tab's title) failed, for @p error.
   virtual void SaveFailed(QWidget* parent, const QString& path,
                           const QString& error);
 };
