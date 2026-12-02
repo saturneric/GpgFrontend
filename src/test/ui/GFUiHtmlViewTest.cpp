@@ -407,6 +407,21 @@ TEST(HtmlViewDocumentTest, ThePolicyComesFirstAndTheBodyStaysAnAttribute) {
   }
   EXPECT_TRUE(doc.contains("srcdoc=\"&lt;base target=&quot;_top&quot;&gt;"))
       << "links go to the top document, where the renderer sees them";
+  // Per-document settings: repeated inside the body's own document, before
+  // anything of the sender's.
+  const auto inner = doc.mid(doc.indexOf("srcdoc=\""));
+  const auto sender = inner.indexOf("&quot;&gt;&lt;/iframe&gt;");
+  const auto referrer = inner.indexOf(
+      "&lt;meta name=&quot;referrer&quot; "
+      "content=&quot;no-referrer&quot;&gt;");
+  const auto prefetch = inner.indexOf(
+      "&lt;meta http-equiv=&quot;x-dns-prefetch-control&quot; "
+      "content=&quot;off&quot;&gt;");
+  ASSERT_GE(sender, 0);
+  EXPECT_GE(referrer, 0);
+  EXPECT_GE(prefetch, 0);
+  EXPECT_LT(referrer, sender);
+  EXPECT_LT(prefetch, sender);
   EXPECT_EQ(doc.count("<iframe"), 1)
       << "the body opened no element: " << doc.toStdString();
   EXPECT_EQ(doc.count("<script"), 0);
