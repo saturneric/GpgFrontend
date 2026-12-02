@@ -31,6 +31,12 @@ on:
     paths-ignore:
       - "resource/lfs/locale/**"
       - "**.md"
+  # The unit tests on a pull request too, before it is merged rather than after.
+  pull_request:
+    branches: ["main", "release/**"]
+    paths-ignore:
+      - "resource/lfs/locale/**"
+      - "**.md"
 env:
   BUILD_TYPE: RelWithDebInfo
   # Every target compiles with a precompiled header, and ccache refuses those
@@ -45,8 +51,9 @@ jobs:
   build:
     runs-on: ubuntu-latest-large
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           lfs: "false"
           submodules: recursive
           # The version comes from git describe: full history and tags.
@@ -85,7 +92,7 @@ jobs:
         uses: ./.github/actions/install-qt6
 
       - name: ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
           # Holds the RelWithDebInfo and the ASan objects; 500 MB evicted.
@@ -93,8 +100,9 @@ jobs:
 
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
         with:
+          toolchain: stable
           components: clippy
 
       # The crates cargo builds: rust/target for clippy and the Rust tests,
@@ -257,8 +265,9 @@ jobs:
   unit-tests-release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           lfs: "false"
           submodules: recursive
           # The version comes from git describe: full history and tags.
@@ -279,14 +288,16 @@ jobs:
         uses: ./.github/actions/install-qt6
 
       - name: ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
           max-size: 1G
 
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
+        with:
+          toolchain: stable
 
       # The crates Corrosion builds into build/cargo. Only our own crate is
       # rebuilt on a restore; the dependencies are reused.
@@ -343,8 +354,9 @@ jobs:
   android-host:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           lfs: "false"
           submodules: recursive
           # The version comes from git describe: full history and tags.
@@ -364,14 +376,16 @@ jobs:
         uses: ./.github/actions/install-qt6
 
       - name: ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
           max-size: 1G
 
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
+        with:
+          toolchain: stable
 
       # The crates Corrosion builds into build-android/cargo. Only our own
       # crate is rebuilt on a restore; the dependencies are reused.
