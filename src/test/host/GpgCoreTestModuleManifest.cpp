@@ -206,6 +206,35 @@ TEST(ModuleManifestTest, RejectsABadDigest) {
   EXPECT_FALSE(ParseObject(o2).ok);
 }
 
+// A path declared twice made the declarations outnumber the distinct members,
+// and the verifier only looked for an undeclared member when the counts
+// differed: one extra, unsigned member slipped through.
+TEST(ModuleManifestTest, RejectsAResourceDeclaredTwice) {
+  auto o = GoodManifestObject();
+  const auto entry =
+      QJsonObject{{"path", "icons/a.svg"}, {"sha256", QString(64, 'a')}};
+  o["resources"] = QJsonArray{entry, entry};
+  EXPECT_FALSE(ParseObject(o).ok);
+}
+
+TEST(ModuleManifestTest, RejectsDuplicateCapabilitiesAndMisshapenEvents) {
+  auto o = GoodManifestObject();
+  o["capabilities"] = QJsonArray{"gpg", "gpg"};
+  EXPECT_FALSE(ParseObject(o).ok) << "a capability declared twice";
+
+  for (const auto* bad : {"1EVENT", "EVENT ID", "EVENT-ID", "EVENT.ID"}) {
+    auto e = GoodManifestObject();
+    e["events"] = QJsonArray{bad};
+    EXPECT_FALSE(ParseObject(e).ok) << bad;
+  }
+}
+
+TEST(ModuleManifestTest, RejectsAnIntegerOutOfRange) {
+  auto o = GoodManifestObject();
+  o["security_epoch"] = 1e12;
+  EXPECT_FALSE(ParseObject(o).ok);
+}
+
 TEST(ModuleManifestTest, AnEmptyResourceListIsFine) {
   // The inversion of the old rule, and deliberate. `files` had to be non-empty
   // because it covered the module binary, and a manifest covering nothing
@@ -254,6 +283,24 @@ TEST(ModuleManifestTest, CanonicalJsonIsStableAcrossRuns) {
   ASSERT_TRUE(Module::CanonicalJson(GoodManifestObject(), a));
   ASSERT_TRUE(Module::CanonicalJson(GoodManifestObject(), b));
   EXPECT_EQ(a, b);
+}
+
+// Each UTF-16 unit used to be converted on its own, and either half of a
+// surrogate pair alone becomes U+FFFD.
+TEST(ModuleManifestTest, CanonicalJsonKeepsCharactersOutsideTheBmp) {
+  QByteArray out;
+  const auto text = QString::fromUtf8("\xF0\x9F\x94\x91 \xF0\xA0\x80\x80");
+  ASSERT_TRUE(Module::CanonicalJson(QJsonObject{{"name", text}}, out));
+  EXPECT_EQ(out, QByteArray("{\"name\":\"") + text.toUtf8() + "\"}");
+}
+
+// Casting a double qint64 cannot hold is undefined; such a number is refused.
+TEST(ModuleManifestTest, CanonicalJsonRefusesNumbersOutsideTheExactRange) {
+  QByteArray out;
+  EXPECT_FALSE(Module::CanonicalJson(QJsonObject{{"n", 1e300}}, out));
+  out.clear();
+  EXPECT_TRUE(
+      Module::CanonicalJson(QJsonObject{{"n", 9007199254740992.0}}, out));
 }
 
 TEST(ModuleManifestTest, CanonicalJsonEscapesControlCharacters) {

@@ -218,10 +218,12 @@ auto ConcludeVerification(ModuleOrigin origin, const QByteArray& manifest_bytes,
                         .arg(declared.path));
     }
   }
-  if (actual_digests.size() != m.resources.size()) {
-    QStringList declared_paths;
+  // Every member, always, not only when the counts differ: a declaration
+  // listed twice made the counts agree while one member went undeclared.
+  {
+    QSet<QString> declared_paths;
     declared_paths.reserve(m.resources.size());
-    for (const auto& f : m.resources) declared_paths.append(f.path);
+    for (const auto& f : m.resources) declared_paths.insert(f.path);
     for (auto it = actual_digests.constBegin(); it != actual_digests.constEnd();
          ++it) {
       if (!declared_paths.contains(it.key())) {

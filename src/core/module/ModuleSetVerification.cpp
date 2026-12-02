@@ -96,9 +96,17 @@ auto VerifyModuleNamespace(const ModuleEntryTrustPolicy& policy,
     return result;
   }
 
+  // Compared canonically: the entry's path is resolved, the listing's is
+  // not, and a namespace reached through a link listed its own entry native
+  // as a stray helper.
   const QDir native_dir(native.path);
+  const auto entry_canonical = QFileInfo(result.entry.path).canonicalFilePath();
   for (const auto& file : native_dir.entryInfoList(QDir::Files)) {
-    if (file.absoluteFilePath() == result.entry.path) continue;
+    if (file.absoluteFilePath() == result.entry.path ||
+        (!entry_canonical.isEmpty() &&
+         file.canonicalFilePath() == entry_canonical)) {
+      continue;
+    }
     result.helpers.append(file.absoluteFilePath());
   }
 
@@ -157,6 +165,17 @@ auto VerifyModuleSet(const ModuleEntryTrustPolicy& policy, const QString& root,
           {ns.fileName() + "/" + file.dir().dirName() + "/" + file.fileName(),
            "a private helper the descriptor does not bind; the platform "
            "loader resolves it, and nothing here vouches for it"});
+    }
+
+    // The namespace key is derived from the id, so two namespaces claiming
+    // one id should not exist -- and if they do, the second must not
+    // silently replace the first.
+    if (const auto earlier = result.verified.constFind(id);
+        earlier != result.verified.constEnd()) {
+      result.problems.append(
+          {ns.fileName(), QString("it declares \"%1\", which %2 declares too")
+                              .arg(id, earlier.value())});
+      continue;
     }
 
     const auto& entry = checked.entry;
