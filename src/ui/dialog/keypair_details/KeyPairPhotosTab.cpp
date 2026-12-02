@@ -84,8 +84,7 @@ KeyPairPhotosTab::KeyPairPhotosTab(int channel, GpgKeyPtr key,
     item->setTextAlignment(Qt::AlignCenter);
     table_widget->setItem(current_index, 3, item);
 
-    // Thumbnail
-    item = new QTableWidgetItem();
+    // Thumbnail: a cell widget, no item
     QPixmap pixmap;
     pixmap.loadFromData(info.payload, "JPG");
     auto* label = new QLabel();

@@ -32,6 +32,7 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
@@ -104,7 +105,7 @@ KeyUIDSignDialog::KeyUIDSignDialog(int channel, const GpgKeyPtr& key,
   }
 
   auto* fpr_label =
-      new QLabel(BeautifyFingerprint(m_key_->Fingerprint()), target);
+      new QLabel(Shell::FormatFingerprint(m_key_->Fingerprint()), target);
   fpr_label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
   fpr_label->setTextFormat(Qt::PlainText);
   fpr_label->setWordWrap(true);

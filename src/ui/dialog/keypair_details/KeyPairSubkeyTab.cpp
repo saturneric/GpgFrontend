@@ -38,6 +38,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/ADSKsPicker.h"
 #include "ui/dialog/RevocationOptionsDialog.h"
@@ -48,6 +49,7 @@
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 #if GF_ENGINE_GNUPG
 #include "ui/function/MoveKeyToCard.h"
 #endif
@@ -380,7 +382,9 @@ void KeyPairSubkeyTab::slot_refresh_subkey_list() {
     tmp0->setTextAlignment(Qt::AlignCenter);
     subkey_list_->setItem(row, 0, tmp0);
 
-    auto type = s_key.IsHasCertCap() ? tr("Primary Key") : tr("Subkey");
+    // The primary is the key pair's own fingerprint, not whichever key
+    // carries the certify flag: a v4 primary may lack it.
+    auto type = is_primary(s_key) ? tr("Primary Key") : tr("Subkey");
     if (s_key.IsADSK()) type = tr("ADSK");
 
     auto* tmp1 = new QTableWidgetItem(type);
@@ -391,7 +395,8 @@ void KeyPairSubkeyTab::slot_refresh_subkey_list() {
     tmp2->setTextAlignment(Qt::AlignCenter);
     subkey_list_->setItem(row, 2, tmp2);
 
-    auto* tmp3 = new QTableWidgetItem(GetUsagesByAbstractKey(&s_key));
+    auto* tmp3 = new QTableWidgetItem(
+        Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key)));
     tmp3->setTextAlignment(Qt::AlignCenter);
     subkey_list_->setItem(row, 3, tmp3);
 
@@ -508,10 +513,8 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   algorithm_detail_var_label_->setText(s_key.Algo());
   created_var_label_->setText(LongDateTimeText(s_key.CreationTime()));
 
-  QString buffer;
-  QTextStream usage_steam(&buffer);
-
-  usage_var_label_->setText(GetUsagesByAbstractKey(&s_key));
+  usage_var_label_->setText(
+      Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key)));
 
   // Show the situation that secret key not exists.
   master_key_exist_var_label_->setText(
@@ -525,43 +528,27 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   }
   card_key_label_->setText(smart_card_info);
 
-  if (!s_key.IsSecretKey()) {
-    auto palette_expired = master_key_exist_var_label_->palette();
-    palette_expired.setColor(master_key_exist_var_label_->foregroundRole(),
-                             Qt::red);
-    master_key_exist_var_label_->setPalette(palette_expired);
-  } else {
-    auto palette_valid = master_key_exist_var_label_->palette();
-    palette_valid.setColor(master_key_exist_var_label_->foregroundRole(),
-                           Qt::darkGreen);
-    master_key_exist_var_label_->setPalette(palette_valid);
-  }
+  // A public key has no secret to miss: muted, not flagged.
+  SetLabelTextColor(master_key_exist_var_label_,
+                    s_key.IsSecretKey()    ? AccentColor(palette(), true)
+                    : key_->IsPrivateKey() ? WarningColor(palette())
+                                           : MutedTextColor(palette()));
 
-  card_key_label_->setText(smart_card_info);
-
-  auto card_palette = card_key_label_->palette();
-  if (s_key.IsCardKey()) {
-    card_palette.setColor(card_key_label_->foregroundRole(), Qt::darkGreen);
-  } else {
-    card_palette.setColor(card_key_label_->foregroundRole(),
-                          palette().color(QPalette::WindowText));
-  }
-  card_key_label_->setPalette(card_palette);
+  SetLabelTextColor(card_key_label_,
+                    s_key.IsCardKey() ? AccentColor(palette(), true)
+                                      : palette().color(QPalette::WindowText));
 
   if (set_expire_supported_) {
-    const time_t subkey_time_t = s_key.ExpirationTime().toSecsSinceEpoch();
+    const auto expires = Shell::ExpiryOrNull(&s_key);
 
-    expire_var_label_->setText(subkey_time_t == 0
-                                   ? tr("Never Expires")
-                                   : LongDateTimeText(s_key.ExpirationTime()));
+    expire_var_label_->setText(expires.isNull() ? tr("Never Expires")
+                                                : LongDateTimeText(expires));
 
-    auto palette = expire_var_label_->palette();
-    palette.setColor(expire_var_label_->foregroundRole(),
-                     subkey_time_t != 0 && s_key.ExpirationTime() <
-                                               QDateTime::currentDateTime()
-                         ? Qt::red
-                         : Qt::darkGreen);
-    expire_var_label_->setPalette(palette);
+    SetLabelTextColor(
+        expire_var_label_,
+        !expires.isNull() && expires < QDateTime::currentDateTime()
+            ? DangerColor(palette())
+            : AccentColor(palette(), true));
   } else {
     expire_var_label_->clear();
   }
@@ -578,36 +565,35 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   shared_title_label_->setVisible(!others.isEmpty());
   shared_var_label_->setVisible(!others.isEmpty());
 
-  key_type_var_label_->setText(s_key.IsHasCertCap() ? tr("Primary Key")
-                                                    : tr("Subkey"));
+  key_type_var_label_->setText(is_primary(s_key) ? tr("Primary Key")
+                               : s_key.IsADSK()  ? tr("ADSK")
+                                                 : tr("Subkey"));
 
   revoke_var_label_->setText(s_key.IsRevoked() ? tr("Yes") : tr("No"));
-
-  auto revoke_palette = revoke_var_label_->palette();
-  revoke_palette.setColor(revoke_var_label_->foregroundRole(),
-                          s_key.IsRevoked() ? Qt::red : Qt::darkGreen);
-  revoke_var_label_->setPalette(revoke_palette);
+  SetLabelTextColor(revoke_var_label_, s_key.IsRevoked()
+                                           ? DangerColor(palette())
+                                           : AccentColor(palette(), true));
 }
 
 void KeyPairSubkeyTab::create_subkey_opera_menu() {
   subkey_opera_menu_ = new QMenu(this);
-  edit_subkey_act_ = new QAction(tr("Set Expiry..."));
+  edit_subkey_act_ = new QAction(tr("Set Expiry..."), this);
   connect(edit_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_edit_subkey);
 
-  delete_subkey_act_ = new QAction(tr("Delete..."));
+  delete_subkey_act_ = new QAction(tr("Delete..."), this);
   connect(delete_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_delete_subkey);
 
-  revoke_subkey_act_ = new QAction(tr("Revoke..."));
+  revoke_subkey_act_ = new QAction(tr("Revoke..."), this);
   connect(revoke_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_revoke_subkey);
 
-  modify_subkey_passphrase_act_ = new QAction(tr("Change Passphrase"));
+  modify_subkey_passphrase_act_ = new QAction(tr("Change Passphrase"), this);
   connect(modify_subkey_passphrase_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_modify_subkey_passphrase);
 
-  move_to_card_act_ = new QAction(tr("Move to Card"));
+  move_to_card_act_ = new QAction(tr("Move to Card"), this);
   connect(move_to_card_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_move_subkey_to_card);
 
@@ -643,7 +629,7 @@ void KeyPairSubkeyTab::slot_edit_subkey() {
 
   QStringList fprs;
   for (const auto& s_key : selected_subkeys()) {
-    if (s_key.IsSecretKey()) fprs.append(s_key.Fingerprint());
+    if (!is_primary(s_key)) fprs.append(s_key.Fingerprint());
   }
   if (fprs.isEmpty()) return;
 
@@ -671,6 +657,10 @@ auto KeyPairSubkeyTab::selected_subkeys() const -> QList<GpgSubKey> {
   return selected;
 }
 
+auto KeyPairSubkeyTab::is_primary(const GpgSubKey& s_key) const -> bool {
+  return s_key.Fingerprint() == key_->Fingerprint();
+}
+
 auto KeyPairSubkeyTab::subkey_index(const GpgSubKey& s_key) const -> int {
   int index = 0;
   for (const auto& sk : key_->SubKeys()) {
@@ -692,7 +682,9 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   const bool only_subkeys = all([&](const GpgSubKey& s_key) {
     return s_key.Fingerprint() != primary_fpr;
   });
-  // Every change but an export re-signs with the primary key's secret.
+  // Every change but an export re-signs with the primary key's secret; the
+  // subkey's own secret is not needed (or need not be here) for its expiry,
+  // revocation or deletion.
   const bool editable = key_->IsPrivateKey() && key_->IsHasMasterKey();
   const bool one = selected.size() == 1;
 
@@ -707,16 +699,11 @@ void KeyPairSubkeyTab::update_subkey_actions() {
                           });
   const bool can_edit_expire =
       set_expire_supported_ && editable && only_subkeys &&
-      all([](const GpgSubKey& s_key) { return s_key.IsSecretKey(); });
+      all([](const GpgSubKey& s_key) { return !s_key.IsRevoked(); });
   const bool can_revoke =
       revoke_subkey_supported_ && editable && only_subkeys &&
-      all([](const GpgSubKey& s_key) {
-        return (s_key.IsSecretKey() || s_key.IsADSK()) && !s_key.IsRevoked();
-      });
-  const bool can_delete = delete_subkey_supported_ && editable &&
-                          only_subkeys && all([](const GpgSubKey& s_key) {
-                            return s_key.IsSecretKey() || s_key.IsADSK();
-                          });
+      all([](const GpgSubKey& s_key) { return !s_key.IsRevoked(); });
+  const bool can_delete = delete_subkey_supported_ && editable && only_subkeys;
   // An ADSK has no secret material of ours to re-protect.
   const bool can_modify_passphrase =
       modify_subkey_passphrase_supported_ && editable && one && only_subkeys &&
@@ -862,6 +849,8 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
   const auto channel = current_gpg_context_channel_;
   const auto key = key_;
   auto deleted = std::make_shared<int>(0);
+  // The wait runs a nested event loop: the dialog may close in it.
+  const QPointer<KeyPairSubkeyTab> self = this;
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Deleting Subkey"), channel, [=]() {
         for (const auto index : indices) {
@@ -873,6 +862,11 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
         }
         return GFError{};
       });
+  if (self.isNull()) {
+    if (*deleted > 0)
+      emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
+    return;
+  }
 
   if (!err.Ok()) {
     if (*deleted > 0) emit SignalKeyDatabaseRefresh();
@@ -990,6 +984,8 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
            this](int code, const QString& text) {
             // A revocation removes nothing, so every position stays valid.
             auto revoked = std::make_shared<int>(0);
+            // The wait runs a nested event loop: the dialog may close in it.
+            const QPointer<KeyPairSubkeyTab> self = this;
             const auto err = GpgOperaHelper::RunOffGuiThread(
                 this, tr("Revoking Subkey"), channel, [=]() {
                   for (const auto index : indices) {
@@ -1000,16 +996,23 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
                   }
                   return GFError{};
                 });
+            if (self.isNull()) {
+              if (*revoked > 0) {
+                emit UISignalStation::GetInstance()
+                    -> SignalKeyDatabaseRefresh();
+              }
+              return;
+            }
             if (!err.Ok()) {
               if (*revoked > 0) emit SignalKeyDatabaseRefresh();
               if (err.Canceled()) return;
               QMessageBox::critical(
-                  nullptr, tr("Revocation Failed"),
+                  this, tr("Revocation Failed"),
                   tr("Failed to revoke the subkey. Please try again.") +
                       "\n\n" + DescribeGFError(err).second);
             } else {
               QMessageBox::information(
-                  nullptr, tr("Revocation Successful"),
+                  this, tr("Revocation Successful"),
                   count == 1
                       ? tr("The subkey has been successfully revoked.")
                       : tr("%n subkeys have been revoked.", nullptr, count));

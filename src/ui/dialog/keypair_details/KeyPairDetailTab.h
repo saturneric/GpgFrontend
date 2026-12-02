@@ -65,8 +65,6 @@ class KeyPairDetailTab : public QWidget {
   QGroupBox* owner_box_;        ///< Groupbox containing owner information
   QGroupBox* key_box_;          ///< Groupbox containing key information
   QGroupBox* fingerprint_box_;  ///< Groupbox containing fingerprint information
-  QGroupBox* additional_uid_box_;  ///< Groupbox containing information about
-                                   ///< additional uids
 
   QLabel* name_var_label_;      ///< Label containing the keys name
   QLabel* email_var_label_;     ///< Label containing the keys email
@@ -104,7 +102,7 @@ class KeyPairDetailTab : public QWidget {
 
  public:
   /**
-   * @brief Construct a new Key Pair Detail Tab object
+   * @brief Construct the overview tab of a key's details.
    *
    * @param channel the key database the key is in
    * @param key the key shown

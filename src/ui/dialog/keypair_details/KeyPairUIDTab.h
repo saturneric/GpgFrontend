@@ -37,7 +37,7 @@ class KeyPairUIDTab : public QWidget {
 
  public:
   /**
-   * @brief Construct a new Key Pair U I D Tab object
+   * @brief Construct the user ID tab of a key's details.
    *
    * @param channel the key database the key is in
    * @param key the key shown

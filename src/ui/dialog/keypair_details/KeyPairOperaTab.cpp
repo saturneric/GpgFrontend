@@ -26,7 +26,6 @@
  *
  */
 
-#include "ui/lua/LuaPlacements.h"
 #include "KeyPairOperaTab.h"
 
 #include <utility>
@@ -34,6 +33,7 @@
 #include "KeySetExpireDateDialog.h"
 #include "core/function/GFBufferFactory.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
@@ -52,6 +52,8 @@
 #include "ui/function/ImportKey.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/SetOwnerTrustLevel.h"
+#include "ui/function/UIStyle.h"
+#include "ui/lua/LuaPlacements.h"
 
 namespace GpgFrontend::UI {
 
@@ -122,15 +124,16 @@ KeyPairOperaTab::KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   auto if_owner_trust_level_supported =
       IsOpSupported<SetOwnerTrustLevelOpTag>(channel);
-  auto* set_owner_trust_level_button =
-      new QPushButton(tr("Set Owner Trust Level"));
-  connect(set_owner_trust_level_button, &QPushButton::clicked, this,
-          &KeyPairOperaTab::slot_set_owner_trust_level);
 
   opera_key_box->setLayout(vbox_p_k);
   m_vbox->addWidget(opera_key_box);
-  // modify owner trust of public key
+  // modify owner trust of public key; made only when shown, so it is never
+  // left without a parent
   if (!m_key_->IsPrivateKey() && if_owner_trust_level_supported) {
+    auto* set_owner_trust_level_button =
+        new QPushButton(tr("Set Owner Trust Level"));
+    connect(set_owner_trust_level_button, &QPushButton::clicked, this,
+            &KeyPairOperaTab::slot_set_owner_trust_level);
     vbox_p_k->addWidget(set_owner_trust_level_button);
   }
   // Module actions for this key, in the anchor scripts name.
@@ -153,6 +156,18 @@ KeyPairOperaTab::KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent)
   connect(this, &KeyPairOperaTab::SignalKeyDatabaseRefresh,
           UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefresh);
+
+  // The key as it is now: a changed expiry was otherwise prefilled stale the
+  // next time, and exports took the old copy.
+  connect(UISignalStation::GetInstance(),
+          &UISignalStation::SignalKeyDatabaseRefreshDone, this, [this]() {
+            auto refreshed =
+                GpgKeyRepository::GetInstance(current_gpg_context_channel_)
+                    .GetKeyPtr(m_key_->ID());
+            // Deleted while open: keep the last state.
+            if (refreshed == nullptr || !refreshed->IsGood()) return;
+            m_key_ = std::move(refreshed);
+          });
 }
 
 void KeyPairOperaTab::CreateOperaMenu() {
@@ -180,7 +195,7 @@ void KeyPairOperaTab::CreateOperaMenu() {
           &KeyPairOperaTab::slot_gen_revoke_cert);
 
   auto* revoke_cert_import_action =
-      new QAction(tr("Import Revoke Certificate"));
+      new QAction(tr("Import Revoke Certificate"), this);
   connect(revoke_cert_import_action, &QAction::triggered, this,
           &KeyPairOperaTab::slot_import_revoke_cert);
 
@@ -237,8 +252,12 @@ void KeyPairOperaTab::slot_import_revoke_cert() {
   // Show a information box with explanation about private key
   int ret = QMessageBox::information(
       this, tr("Import Key Revocation Certificate"),
-      "<h3>" + tr("You are about to import the") + "<font color=\"red\">" +
-          " " + tr("REVOCATION CERTIFICATE") + " " + "</font>!</h3>\n" +
+      "<h3>" +
+          tr("You are about to import a %1!")
+              .arg(QString("<span style=\"color:%1\">%2</span>")
+                       .arg(DangerColor(palette()).name(),
+                            tr("REVOCATION CERTIFICATE"))) +
+          "</h3>\n" +
           tr("A successful import will result in the key being irreversibly "
              "revoked.") +
           "<br />" + tr("Do you REALLY want to execute this operation?"),

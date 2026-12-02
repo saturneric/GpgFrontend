@@ -39,7 +39,7 @@ class KeyPairOperaTab : public QWidget {
   Q_OBJECT
  public:
   /**
-   * @brief Construct a new Key Pair Opera Tab object
+   * @brief Construct the operations tab of a key's details.
    *
    * @param channel the key database the key is in
    * @param key the key shown

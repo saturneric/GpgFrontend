@@ -31,10 +31,12 @@
 #include "core/function/openpgp/UserIdOperation.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/KeyGenerateHelper.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 KeyNewUIDDialog::KeyNewUIDDialog(int channel, GpgKeyPtr key, QWidget* parent)
@@ -137,34 +139,28 @@ void KeyNewUIDDialog::refresh_widgets_state() {
   const auto email = email_->text().trimmed();
   const auto comment = comment_->text().trimmed();
 
-  QString message;
-  bool valid = true;
+  // The rule key generation uses (shell); only the wording is this
+  // dialog's. The name's length is only advisory (handled at submit).
+  const auto check = CheckKeyGenIdentity(name, email, comment);
+  const bool valid = check.Ok();
 
-  // A user id needs a name; its length is only advisory (handled at submit).
+  QString message;
   if (name.isEmpty()) {
-    valid = false;
     message = tr("Enter a name for the User ID.");
+  } else if (!check.name.isEmpty() || !check.comment.isEmpty()) {
     // The name and comment become part of an RFC 2822 mail name-addr
-    // ("Name (Comment) <email>"); reject the structural delimiters '(', ')',
-    // '<', '>' and control characters or the resulting UID would be malformed.
-  } else if (!IsValidUserIdComponent(name) ||
-             !IsValidUserIdComponent(comment)) {
-    valid = false;
+    // ("Name (Comment) <email>"), so its delimiters are refused.
     message = tr(
         "Name and comment must not contain the characters '(', ')', '<', '>' "
         "or control characters.");
-    // The email address is optional, but if one is given it must be usable.
-  } else if (!email.isEmpty() && !IsEmailAddress(email)) {
-    valid = false;
+  } else if (!check.email.isEmpty()) {
     message = tr("Please give a valid email address.");
   } else {
     message = tr("Ready to create the User ID.");
   }
 
-  auto palette = summary_label_->palette();
-  palette.setColor(summary_label_->foregroundRole(),
-                   valid ? Qt::darkGreen : Qt::red);
-  summary_label_->setPalette(palette);
+  SetLabelTextColor(summary_label_, valid ? AccentColor(palette(), true)
+                                          : DangerColor(palette()));
   summary_label_->setText(message);
 
   button_box_->button(QDialogButtonBox::Ok)->setEnabled(valid);

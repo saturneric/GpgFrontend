@@ -224,6 +224,11 @@ class KeyPairSubkeyTab : public QWidget {
   [[nodiscard]] auto subkey_index(const GpgSubKey& s_key) const -> int;
 
   /**
+   * @brief Whether @p s_key is the key pair's primary key.
+   */
+  [[nodiscard]] auto is_primary(const GpgSubKey& s_key) const -> bool;
+
+  /**
    * @brief Select the rows of the keys @p fprs; the primary key's row when
    * none of them is listed.
    */

@@ -33,6 +33,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/model/GpgKey.h"
 #include "core/utils/CommonUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/DateTimeText.h"
 #include "ui/function/KeyDatabaseRefresh.h"
@@ -75,18 +76,22 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
   owner_box_ = new QGroupBox(tr("Owner"));
   key_box_ = new QGroupBox(tr("Primary Key"));
   fingerprint_box_ = new QGroupBox(tr("Fingerprint"));
-  additional_uid_box_ = new QGroupBox(tr("Additional UIDs"));
   // Named for the manual's screenshots, which crop to these boxes.
   owner_box_->setObjectName(u"ownerBox"_s);
   key_box_->setObjectName(u"primaryKeyBox"_s);
   fingerprint_box_->setObjectName(u"fingerprintBox"_s);
 
+  // Plain text: a user ID is whatever the key's author wrote, and as rich
+  // text it could pose as another name or pull in a remote image.
   name_var_label_ = new QLabel();
+  name_var_label_->setTextFormat(Qt::PlainText);
   name_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   email_var_label_ = new QLabel();
+  email_var_label_->setTextFormat(Qt::PlainText);
   email_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
   comment_var_label_ = new QLabel();
+  comment_var_label_->setTextFormat(Qt::PlainText);
   comment_var_label_->setWordWrap(true);
   comment_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   key_id_var_label_ = new CopyableLabel();
@@ -241,19 +246,18 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
 }
 
 void KeyPairDetailTab::slot_refresh_key_info() {
-  // Show the situation that primary key not exists.
-  primary_key_exist_var_label_->setText(
-      key_->IsHasMasterKey() ? tr("Exists") : tr("Does not exist"));
-  if (!key_->IsHasMasterKey()) {
-    auto palette_expired = primary_key_exist_var_label_->palette();
-    palette_expired.setColor(primary_key_exist_var_label_->foregroundRole(),
-                             Qt::red);
-    primary_key_exist_var_label_->setPalette(palette_expired);
+  // Whether the primary key's secret is here. A public key has none to
+  // miss, so it is not flagged as if something were wrong with it.
+  if (!key_->IsPrivateKey()) {
+    primary_key_exist_var_label_->setText(tr("Public key only"));
+    SetLabelTextColor(primary_key_exist_var_label_, MutedTextColor(palette()));
+  } else if (key_->IsHasMasterKey()) {
+    primary_key_exist_var_label_->setText(tr("Exists"));
+    SetLabelTextColor(primary_key_exist_var_label_,
+                      AccentColor(palette(), true));
   } else {
-    auto palette_valid = primary_key_exist_var_label_->palette();
-    palette_valid.setColor(primary_key_exist_var_label_->foregroundRole(),
-                           Qt::darkGreen);
-    primary_key_exist_var_label_->setPalette(palette_valid);
+    primary_key_exist_var_label_->setText(tr("Does not exist"));
+    SetLabelTextColor(primary_key_exist_var_label_, WarningColor(palette()));
   }
 
   name_var_label_->setText(key_->Name());
@@ -262,17 +266,11 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   comment_var_label_->setText(key_->Comment());
   key_id_var_label_->SetValue(key_->ID());
 
-  QString buffer;
-  QTextStream usage_steam(&buffer);
-
-  if (key_->IsHasCertCap()) {
-    usage_steam << tr("Certificate") << " ";
-  }
-  if (key_->IsHasEncrCap()) usage_steam << tr("Encrypt") << " ";
-  if (key_->IsHasSignCap()) usage_steam << tr("Sign") << " ";
-  if (key_->IsHasAuthCap()) usage_steam << tr("Auth") << " ";
-
-  usage_var_label_->setText(usage_steam.readAll());
+  // What the key can do whoever holds its secrets: the key's own getters ask
+  // whether this device can, so someone else's key read encrypt-only.
+  usage_var_label_->setText(
+      Shell::CapabilityWords(Shell::KeyCapabilitiesOf(key_.get()))
+          .join(u", "_s));
   if (owner_trust_supported_) {
     owner_trust_var_label_->setText(key_->OwnerTrust());
   } else {
@@ -295,16 +293,12 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   key_size_val = QString::number(key_->PrimaryKeyLength());
 
   if (expire_supported_) {
-    if (key_->ExpirationTime().toSecsSinceEpoch() == 0) {
-      expire_var_label_->setText(tr("Never Expire"));
-    } else {
-      expire_var_label_->setText(LongDateTimeText(key_->ExpirationTime()));
-    }
-
-    auto palette = expire_var_label_->palette();
-    palette.setColor(expire_var_label_->foregroundRole(),
-                     key_->IsExpired() ? Qt::red : Qt::darkGreen);
-    expire_var_label_->setPalette(palette);
+    const auto expires = Shell::ExpiryOrNull(key_.get());
+    expire_var_label_->setText(expires.isNull() ? tr("Never Expire")
+                                                : LongDateTimeText(expires));
+    SetLabelTextColor(expire_var_label_, key_->IsExpired()
+                                             ? DangerColor(palette())
+                                             : AccentColor(palette(), true));
   } else {
     expire_var_label_->clear();
   }
@@ -353,7 +347,9 @@ void KeyPairDetailTab::slot_refresh_key() {
   auto refreshed_key =
       GpgKeyRepository::GetInstance(current_gpg_context_channel_)
           .GetKeyPtr(key_->ID());
-  assert(refreshed_key != nullptr);
+  // The key may have been deleted while its details are open; keep showing
+  // the last state rather than dereferencing nothing.
+  if (refreshed_key == nullptr || !refreshed_key->IsGood()) return;
 
   std::swap(this->key_, refreshed_key);
   this->slot_refresh_key_info();
