@@ -100,6 +100,15 @@ auto GF_CORE_EXPORT ExecutableFileName(const QString &name) -> QString;
 auto GF_CORE_EXPORT GpgconfFallbackPaths() -> QStringList;
 
 /**
+ * @brief How many bytes a unix socket's path may take here, its NUL included
+ * (the size of sockaddr_un::sun_path).
+ *
+ * -1 where sockets are not addressed through sun_path at all, as Windows
+ * GnuPG's are not: there is no length to budget against.
+ */
+auto GF_CORE_EXPORT UnixSocketPathCapacity() -> int;
+
+/**
  * @brief Whether a D-Bus session bus can be reached.
  *
  * $DBUS_SESSION_BUS_ADDRESS, or the $XDG_RUNTIME_DIR/bus socket GLib and

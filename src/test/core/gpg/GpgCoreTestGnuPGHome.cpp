@@ -39,8 +39,22 @@
 #include "core/function/gpg/GnuPGHome.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/module/ModuleManager.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend::Test {
+
+// The budget leaves room for the longest socket name, its NUL, and the one
+// byte gpg-agent's own check takes on top.
+TEST_F(GFCoreTest, GnuPGSocketBudgetIsTheSocketPathCapacityLessTheSuffix) {
+  const auto capacity = Platform::UnixSocketPathCapacity();
+  if (capacity < 0) {
+    EXPECT_EQ(GnuPGSocketBudget::Bytes(), -1);
+    return;
+  }
+  EXPECT_EQ(
+      GnuPGSocketBudget::Bytes(),
+      capacity - static_cast<int>(sizeof("/S.gpg-agent.browser") - 1) - 2);
+}
 
 // gpg-agent could not create its sockets because the key database path was
 // longer than a unix socket address can hold, and nothing checked. These pin

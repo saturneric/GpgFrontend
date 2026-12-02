@@ -31,6 +31,10 @@
 #include <QDir>
 #include <QFileInfo>
 
+#ifndef Q_OS_WINDOWS
+#include <sys/un.h>
+#endif
+
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/utils/CommonUtils.h"
 
@@ -131,6 +135,14 @@ auto GpgconfFallbackPaths() -> QStringList {
   return {u"C:/Program Files (x86)/gnupg/bin/gpgconf.exe"_s};
 #else
   return {u"/usr/local/bin/gpgconf"_s, u"/usr/bin/gpgconf"_s};
+#endif
+}
+
+auto UnixSocketPathCapacity() -> int {
+#if defined(Q_OS_WINDOWS)
+  return -1;
+#else
+  return static_cast<int>(sizeof(sockaddr_un::sun_path));
 #endif
 }
 

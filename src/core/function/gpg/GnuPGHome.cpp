@@ -28,6 +28,8 @@
 
 #include "GnuPGHome.h"
 
+#include "plat/common/PlatformEnv.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -86,16 +88,9 @@ auto OverBudgetReason(const QString& path) -> QString {
 }  // namespace
 
 auto GnuPGSocketBudget::Bytes() -> int {
-#ifdef Q_OS_WINDOWS
-  // Windows gnupg does not address these sockets through sun_path, so there is
-  // no length to budget against.
-  return -1;
-#else
-#ifdef Q_OS_MACOS
-  constexpr int kSunPathSize = 104;
-#else
-  constexpr int kSunPathSize = 108;
-#endif
+  const int sun_path_size = Platform::UnixSocketPathCapacity();
+  if (sun_path_size < 0) return -1;
+
   constexpr int kLongestSocketSuffix =
       static_cast<int>(sizeof("/S.gpg-agent.browser") - 1);
 
@@ -106,8 +101,7 @@ auto GnuPGSocketBudget::Bytes() -> int {
   //
   // so a name that exactly fills sun_path with its NUL is still refused. With
   // only -1, an 83-byte home on macOS passed here and then made gpg-agent exit.
-  return kSunPathSize - kLongestSocketSuffix - 2;
-#endif
+  return sun_path_size - kLongestSocketSuffix - 2;
 }
 
 auto GnuPGSocketBudget::Fits(const QString& path) -> bool {
