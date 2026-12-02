@@ -131,8 +131,9 @@ auto GF_UI_EXPORT SandboxTokens(bool frame_same_origin = false) -> QString;
  *
  * The policy first in <head>, then the body -- references rewritten,
  * escaped -- as the srcdoc of a sandboxed iframe: no script, forms or
- * downloads, an opaque origin, and navigation only on a user's click,
- * before the engine's own enforcement is even reached.
+ * downloads, an opaque origin (the document's own with @p frame_same_origin,
+ * see SandboxTokens()), and navigation only on a user's click, before the
+ * engine's own enforcement is even reached.
  */
 auto GF_UI_EXPORT BuildDocument(const QString& body, const QString& session,
                                 bool frame_same_origin = false) -> QByteArray;

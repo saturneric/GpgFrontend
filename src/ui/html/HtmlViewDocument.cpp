@@ -212,8 +212,15 @@ auto BuildDocument(const QString& body, const QString& session,
   // hook sees a click and hands it to the Host. First, so it is the base
   // element that counts; the body's own <base> cannot set an href under
   // base-uri 'none', and comes second for the target.
-  const auto srcdoc = EscapeAttribute(u"<base target=\"_top\">"_s +
-                                      RewriteCidReferences(body, session));
+  //
+  // The no-referrer and no-prefetch metas are repeated inside: they are
+  // per-document settings, and the outer document's own do not reach the
+  // body's document in every engine.
+  const auto srcdoc = EscapeAttribute(
+      u"<base target=\"_top\">"
+      "<meta name=\"referrer\" content=\"no-referrer\">"
+      "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"_s +
+      RewriteCidReferences(body, session));
   const auto document =
       QString(
           "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
