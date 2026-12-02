@@ -310,9 +310,13 @@ auto GpgOperaHelper::BuildSimpleGpgFileOperasHelper(
           // no usable result. The error is kept as recorded either way.
           if (auto stopped = StoppedOperaInfo<ResultType, AnalyseType, false>(
                   channel, err, data_obj)) {
-            auto aborted = GpgOperaResult{*stopped, QFileInfo(path).fileName()};
+            // Named like a finished one: a verify of a combined file has its
+            // input in o_path, and the report listed it with no name.
+            const auto& source = path.isEmpty() ? o_path : path;
+            auto aborted =
+                GpgOperaResult{*stopped, QFileInfo(source).fileName()};
             aborted.input_index = index;
-            aborted.source_path = path;
+            aborted.source_path = source;
             aborted.staged_output_path = o_path;
             opera_results.append(aborted);
             return;
@@ -368,9 +372,13 @@ auto GpgOperaHelper::BuildComplexGpgFileOperasHelper(
           if (auto stopped = StoppedOperaInfo<ResultTypeA, AnalyseTypeA,
                                               ResultTypeB, AnalyseTypeB, false>(
                   channel, err, data_obj)) {
-            auto aborted = GpgOperaResult{*stopped, QFileInfo(path).fileName()};
+            // Named like a finished one: a verify of a combined file has its
+            // input in o_path, and the report listed it with no name.
+            const auto& source = path.isEmpty() ? o_path : path;
+            auto aborted =
+                GpgOperaResult{*stopped, QFileInfo(source).fileName()};
             aborted.input_index = index;
-            aborted.source_path = path;
+            aborted.source_path = source;
             aborted.staged_output_path = o_path;
             opera_results.append(aborted);
             return;

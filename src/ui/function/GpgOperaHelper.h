@@ -354,6 +354,12 @@ class GpgOperaHelper : QObject {
   /**
    * @brief Run multiple operations behind a modal waiting dialog.
    *
+   * Only one batch runs at a time. While one is running, a second call runs
+   * nothing: it puts a "still running" message in the status bar and returns
+   * at once, and the caller cannot tell this from a finished batch. Callers
+   * that stage output must therefore not treat a return as "the operations
+   * ran".
+   *
    * @param parent parent widget
    * @param title dialog title
    * @param operas operations to run
