@@ -49,24 +49,19 @@ static_assert(kRejectThreshold % kAlphanumSize == 0,
               "reject threshold must be a whole multiple of the alphabet");
 
 /**
- * @brief Draw @p len random bytes, falling back to Qt on any shortfall.
+ * @brief Draw @p len random bytes from the secure generator.
+ *
+ * A passphrase is a secret: when the secure source fails it is refused, never
+ * made from a weaker one.
  */
 auto DrawRandomBytes(int len) -> GFBufferOrNone {
   auto buffer = SecureRandomGenerator::Generate(len);
 
   // a short buffer is as unusable as a missing one: consuming it would read
-  // past its end. both cases take the fallback.
+  // past its end.
   if (!buffer || buffer->Size() < static_cast<size_t>(len)) {
-    LOG_W() << "generate random bytes using gnupg and openssl failed, fallback "
-               "to qt random generator, len: "
-            << len;
-
-    QByteArray random_bytes(len, 0);
-    for (int i = 0; i < len; ++i) {
-      random_bytes[i] =
-          static_cast<char>(QRandomGenerator::global()->bounded(256));
-    }
-    return GFBuffer(random_bytes);
+    LOG_E() << "the secure random generator failed, len:" << len;
+    return {};
   }
 
   return buffer;
