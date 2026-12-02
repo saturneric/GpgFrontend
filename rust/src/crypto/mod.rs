@@ -34,6 +34,9 @@
 //! - [`sign`]    — inline, clear-text, and detached signing (streaming + in-memory)
 //! - [`verify`]  — detached-signature verification over seekable streams + in-memory verify
 //! - [`decrypt`] — decryption with optional integrated signature verification (streaming + in-memory)
+//! - [`cleartext`]: cleartext-signed messages (RFC 9580 §7)
+//! - [`staging`]: transactional output: decrypted plaintext is committed only
+//!   after the integrity check
 //!
 //! All internal result types carry only Rust-owned data; the FFI layer in
 //! `ffi::crypto` converts them into the `GfrXxxResultC` structs expected by C++.
@@ -692,6 +695,22 @@ mod rfc9580_policy_tests {
             .iter()
             .map(|sig| sig_entry_from_packet(sig, GfrSignMode::Detached))
             .collect()
+    }
+
+    #[test]
+    fn a_certificate_is_fetched_once_for_all_its_signatures() {
+        // Two signatures by one key fetched its certificate twice, and each
+        // signature was checked against both copies.
+        use crate::testutil::cb;
+        let entries = detached_entries(SIG_STRONG_WEAK);
+        assert_eq!(entries.len(), 2);
+        // The pair is made by the aux-sha1 key.
+        cb::set_pubkey_answer(crate::testutil::corpus::AUX_SHA1);
+        cb::reset_pubkey_fetch_count();
+        let certs =
+            fetch_certs_for_signatures(&entries, Some(cb::pubkey_fetch), std::ptr::null_mut());
+        assert_eq!(certs.len(), 1);
+        assert_eq!(cb::pubkey_fetch_count(), 1);
     }
 
     #[test]
@@ -1357,16 +1376,28 @@ fn fetch_certs_for_signatures(
     fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
     user_data: *mut std::ffi::c_void,
 ) -> Vec<SignedPublicKey> {
-    let mut certs = Vec::new();
+    // One copy of each certificate: several signatures by one key fetched it
+    // once per signature, and every signature was then checked against every
+    // copy, a hash of the whole signed file each time.
+    let mut certs: Vec<SignedPublicKey> = Vec::new();
     if let Some(cb) = fetch_pubkey_cb {
         for sig in signatures {
+            if certs
+                .iter()
+                .any(|cert| cert_contains_issuer(cert, &sig.fpr))
+            {
+                continue;
+            }
             let c_fpr = std::ffi::CString::new(sig.fpr.clone()).unwrap_or_default();
             let c_key_block = cb(c_fpr.as_ptr(), user_data);
 
             if !c_key_block.is_null() {
                 if let Ok(key_str) = unsafe { std::ffi::CStr::from_ptr(c_key_block) }.to_str() {
                     if let Ok((cert, _)) = SignedPublicKey::from_string(key_str) {
-                        certs.push(cert);
+                        let fpr = cert.primary_key.fingerprint();
+                        if !certs.iter().any(|c| c.primary_key.fingerprint() == fpr) {
+                            certs.push(cert);
+                        }
                     }
                 }
 

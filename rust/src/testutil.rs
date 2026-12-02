@@ -1113,7 +1113,21 @@ pub mod cb {
         PUBKEY_ANSWER.with(|a| *a.borrow_mut() = None);
     }
 
+    thread_local! {
+        /// How many times [`pubkey_fetch`] was called on this thread.
+        static PUBKEY_FETCHES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub fn reset_pubkey_fetch_count() {
+        PUBKEY_FETCHES.with(|c| c.set(0));
+    }
+
+    pub fn pubkey_fetch_count() -> usize {
+        PUBKEY_FETCHES.with(Cell::get)
+    }
+
     pub extern "C" fn pubkey_fetch(_issuer: *const c_char, _user_data: *mut c_void) -> *mut c_char {
+        PUBKEY_FETCHES.with(|c| c.set(c.get() + 1));
         PUBKEY_ANSWER.with(|a| match a.borrow().as_deref() {
             Some(block) => CString::new(block).unwrap_or_default().into_raw(),
             None => std::ptr::null_mut(),
