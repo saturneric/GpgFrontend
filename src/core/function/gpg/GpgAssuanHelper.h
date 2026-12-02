@@ -29,6 +29,7 @@
 #pragma once
 
 #include <chrono>
+#include <mutex>
 
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/typedef/GpgErrorTypedef.h"
@@ -106,19 +107,19 @@ class GF_CORE_EXPORT GpgAssuanHelper
   /**
    * @brief Send a command and collect its status lines.
    *
-   * @param type
-   * @param command
-   * @return std::tuple<bool, QStringList>
+   * @param type the component
+   * @param command the command line
+   * @return the error (0 on success) and the status lines
    */
   auto SendStatusCommand(GpgComponentType type, const QString& command)
       -> std::tuple<GpgError, QStringList>;
 
   /**
-   * @brief
+   * @brief Send a command and collect its data lines.
    *
-   * @param type
-   * @param command
-   * @return auto
+   * @param type the component
+   * @param command the command line
+   * @return the error (0 on success) and the data lines
    */
   auto SendDataCommand(GpgComponentType type, const QString& command)
       -> std::tuple<GpgError, QStringList>;
@@ -132,6 +133,13 @@ class GF_CORE_EXPORT GpgAssuanHelper
  private:
   OpenPGPContext& ctx_ =
       OpenPGPContext::GetInstance(SingletonFunctionObject::GetChannel());
+
+  /// Guards ctx_map_, connect_failures_ and every transaction on a cached
+  /// connection: one helper serves the GUI thread and the task runners, and a
+  /// gpgme context is not safe to use from two threads at once. Recursive
+  /// because connecting sends the pinentry OPTION commands on the connection
+  /// it has just made.
+  std::recursive_mutex mutex_;
 
   QMap<GpgComponentType, QSharedPointer<struct gpgme_context>> ctx_map_;
   QString gpgconf_path_;

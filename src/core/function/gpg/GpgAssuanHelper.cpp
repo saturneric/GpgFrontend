@@ -65,6 +65,7 @@ auto GpgAssuanHelper::record_connect_failure(GpgComponentType type,
 }
 
 auto GpgAssuanHelper::ConnectToSocket(GpgComponentType type) -> GpgError {
+  const std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (ctx_map_.contains(type)) return GPG_ERR_NO_ERROR;
 
   // Replay a recent failure rather than paying for it again. Without this every
@@ -130,7 +131,7 @@ auto GpgAssuanHelper::ConnectToSocket(GpgComponentType type) -> GpgError {
   LOG_D() << "connected to socket by assuan protocol: "
           << info.absoluteFilePath() << "channel:" << GetChannel();
 
-  gpgme_error_t op_err;
+  gpgme_error_t op_err = GPG_ERR_NO_ERROR;
   err = gpgme_op_assuan_transact_ext(p_ctx.get(), "GETINFO pid",
                                      simple_data_callback, nullptr, nullptr,
                                      nullptr, nullptr, nullptr, &op_err);
@@ -208,6 +209,7 @@ auto GpgAssuanHelper::send_command(GpgComponentType type,
                                    const InqueryCallback& inquery_cb,
                                    const StatusCallback& status_cb, int depth)
     -> GpgError {
+  const std::lock_guard<std::recursive_mutex> lock(mutex_);
   if (!ctx_map_.contains(type)) {
     LOG_W() << "haven't connect to: " << component_type_to_q_string(type)
             << ", trying to make a connection";
@@ -224,7 +226,7 @@ auto GpgAssuanHelper::send_command(GpgComponentType type,
 
   LOG_D() << "sending assuan command: " << command;
 
-  GpgError op_err;
+  GpgError op_err = GPG_ERR_NO_ERROR;
   auto err = gpgme_op_assuan_transact_ext(
       ctx_map_[type].get(), command.toUtf8(), default_data_callback, &context,
       default_inquery_callback, &context, default_status_callback, &context,
@@ -238,7 +240,7 @@ auto GpgAssuanHelper::send_command(GpgComponentType type,
     // a fresh one. Bounded, because an agent that keeps dropping the pipe used
     // to recurse here until the stack ran out.
     constexpr int kMaxReconnects = 1;
-    if (CheckGpgError(op_err) == 32877 && depth < kMaxReconnects) {
+    if (gpgme_err_code(op_err) == GPG_ERR_EPIPE && depth < kMaxReconnects) {
       ctx_map_.remove(type);
       return send_command(type, command, data_cb, inquery_cb, status_cb,
                           depth + 1);
@@ -348,7 +350,7 @@ auto GpgAssuanHelper::default_inquery_callback(void* opaque, const char* name,
   auto ctx = *static_cast<QSharedPointer<AssuanCallbackContext>*>(opaque);
   ctx->inquery_name = QString::fromUtf8(name);
   ctx->inquery_args = QString::fromUtf8(args);
-  if (ctx->status_cb) ctx->inquery_cb(ctx);
+  if (ctx->inquery_cb) ctx->inquery_cb(ctx);
   return GPG_ERR_NO_ERROR;
 }
 
@@ -411,6 +413,7 @@ auto GpgAssuanHelper::simple_data_callback(void* opaque, const void* buffer,
 }
 
 void GpgAssuanHelper::ResetAllConnections() {
+  const std::lock_guard<std::recursive_mutex> lock(mutex_);
   ctx_map_.clear();
 
   // Also forget the suppressed failures: this is the path the maintenance
