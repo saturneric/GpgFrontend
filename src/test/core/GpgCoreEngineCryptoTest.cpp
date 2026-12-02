@@ -1151,6 +1151,37 @@ TEST_P(GpgCoreEngineTest, EncryptingToAGroupWithAMissingMemberIsRefused) {
   groups.Remove(group_id);
 }
 
+// A subkey's id names the key pair carrying it, on a warm cache as on a cold
+// one. The warm path used to hand back the cached subkey cast to a key pair,
+// which is a null pointer.
+TEST_P(GpgCoreEngineTest, ASubkeyIdFindsItsKeyPairOnAWarmCache) {
+  auto key = GenerateFullKey("subkey_lookup");
+  ASSERT_TRUE(key != nullptr);
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  ASSERT_TRUE(repo.FlushKeyCache());
+
+  const auto subkeys = key->SubKeys();
+  ASSERT_GE(subkeys.size(), 2);
+  const auto& sub = subkeys.at(1);
+
+  for (const auto& id : {sub.ID(), sub.Fingerprint()}) {
+    auto found = repo.GetKeyPtr(id);
+    ASSERT_TRUE(found != nullptr) << id.toStdString();
+    EXPECT_EQ(found->Fingerprint(), key->Fingerprint());
+    auto pub = repo.GetPubkeyPtr(id);
+    ASSERT_TRUE(pub != nullptr) << id.toStdString();
+    EXPECT_EQ(pub->Fingerprint(), key->Fingerprint());
+  }
+
+  // An id nobody has stays unknown, asked twice in a row.
+  const auto nobody = QString(40, QChar('E'));
+  EXPECT_TRUE(repo.GetKeyPtr(nobody) == nullptr);
+  EXPECT_TRUE(repo.GetKeyPtr(nobody) == nullptr);
+
+  DeleteKey(key);
+}
+
 // What a key server returns for one key is imported only where it is that
 // key; anything else it sends along is left out and counted.
 TEST_P(GpgCoreEngineTest, AKeyServerAnswerKeepsOnlyTheRequestedKey) {
