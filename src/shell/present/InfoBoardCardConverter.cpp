@@ -67,10 +67,18 @@ auto card_to_json(const InfoBoardCard& card) -> QJsonObject {
   for (qsizetype i = 0; i < card.fields.size(); ++i) {
     const auto m = card.MetaAt(i);
     any_meta = any_meta || !m.note.isEmpty() || m.technical ||
-               m.group != InfoBoardFieldGroup::kDETAIL;
-    meta.append(QJsonObject{{u"note"_s, m.note},
-                            {u"technical"_s, m.technical},
-                            {u"group"_s, static_cast<int>(m.group)}});
+               m.group != InfoBoardFieldGroup::kDETAIL ||
+               m.role != InfoBoardFieldRole::kNONE || m.summarized;
+    QJsonObject entry{{u"note"_s, m.note},
+                      {u"technical"_s, m.technical},
+                      {u"group"_s, static_cast<int>(m.group)}};
+    // Which field is the reason, so a report rebuilt from these cards finds
+    // it in any language and does not say it twice.
+    if (m.role == InfoBoardFieldRole::kREASON) {
+      entry.insert(u"role"_s, u"reason"_s);
+    }
+    if (m.summarized) entry.insert(u"summarized"_s, true);
+    meta.append(entry);
   }
   if (any_meta) obj.insert(u"meta"_s, meta);
   if (!card.source.IsEmpty()) {
@@ -133,7 +141,11 @@ auto card_from_json(const QJsonObject& obj) -> InfoBoardCard {
         {m.value(u"note"_s).toString(), m.value(u"technical"_s).toBool(),
          group >= 0 && group <= static_cast<int>(InfoBoardFieldGroup::kDETAIL)
              ? static_cast<InfoBoardFieldGroup>(group)
-             : InfoBoardFieldGroup::kDETAIL});
+             : InfoBoardFieldGroup::kDETAIL,
+         m.value(u"role"_s).toString() == "reason"_L1
+             ? InfoBoardFieldRole::kREASON
+             : InfoBoardFieldRole::kNONE,
+         m.value(u"summarized"_s).toBool()});
   }
   return card;
 }
