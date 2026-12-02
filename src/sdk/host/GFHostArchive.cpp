@@ -37,6 +37,8 @@
 #include "core/function/ArchiveFileOperator.h"
 #include "core/model/GFBuffer.h"
 #include "private/GFHostGate.h"
+#include "private/GFHostTransfer.h"
+#include "private/GFHostVersioned.h"
 
 namespace gf_sdk_internal {
 
@@ -44,9 +46,9 @@ namespace {
 
 auto ZipWrite(GFHostContextRef ctx, const GFArchiveEntry* entries, size_t count,
               GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, 0, "archive.zip_write", -1);
   if (out == nullptr || (entries == nullptr && count != 0)) return -1;
-  *out = nullptr;
 
   // The writer trusts its paths, so they are held to the rule the reader
   // enforces: an archive this builds is one this would accept.
@@ -62,7 +64,13 @@ auto ZipWrite(GFHostContextRef ctx, const GFArchiveEntry* entries, size_t count,
       return -1;
     }
     member.directory = e.directory != 0;
-    if (!member.directory) member.bytes = gf_host::GFBufferViewToCore(e.data);
+    if (!member.directory && e.data != nullptr) {
+      // A stale or foreign handle is a refusal; it used to be written into
+      // the archive as an empty file.
+      auto bytes = gf_sdk_internal::ReadBuffer(e.data, "archive.zip_write");
+      if (!bytes.has_value()) return -1;
+      member.bytes = std::move(*bytes);
+    }
     members.append(std::move(member));
   }
 
@@ -92,10 +100,16 @@ auto ZipRead(GFHostContextRef ctx, GFBufferView in,
              GFBufferRef* reason) -> int {
   GATE(ctx, 0, "archive.zip_read", -1);
   if (reason != nullptr) *reason = nullptr;
+  // The fields the limits first shipped with, not this build's sizeof; see
+  // RegisterCommand in GFHostCommand.cpp.
+  constexpr size_t kFirstShippedSize =
+      offsetof(GFArchiveLimits, max_entries) + sizeof(int32_t);
   if (fn == nullptr || limits == nullptr ||
-      limits->struct_size < sizeof(GFArchiveLimits)) {
+      limits->struct_size < kFirstShippedSize) {
     return -1;
   }
+  const auto versioned = gf_sdk_internal::CopyVersioned(*limits);
+  limits = &versioned;
 
   auto policy = GpgFrontend::ArchiveExtractPolicy::Strict(
       limits->max_total_bytes, limits->max_entries);
