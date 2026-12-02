@@ -41,22 +41,34 @@
 
 auto GFAppVersion(GFSDKContext* ctx) -> const char* {
   GF_SDK_REQUIRE(ctx, app, "GFAppVersion", "");
-  return g->version(hctx);
+  // Never NULL: the host's own refusal answers NULL, and these are documented
+  // as strings a caller may hand straight to strlen.
+  const char* text = g->version(hctx);
+  return text != nullptr ? text : "";
 }
 
 auto GFAppGitCommitHash(GFSDKContext* ctx) -> const char* {
   GF_SDK_REQUIRE(ctx, app, "GFAppGitCommitHash", "");
-  return g->git_commit_hash(hctx);
+  // Never NULL: the host's own refusal answers NULL, and these are documented
+  // as strings a caller may hand straight to strlen.
+  const char* text = g->git_commit_hash(hctx);
+  return text != nullptr ? text : "";
 }
 
 auto GFAppQtVersion(GFSDKContext* ctx) -> const char* {
   GF_SDK_REQUIRE(ctx, app, "GFAppQtVersion", "");
-  return g->qt_env_version(hctx);
+  // Never NULL: the host's own refusal answers NULL, and these are documented
+  // as strings a caller may hand straight to strlen.
+  const char* text = g->qt_env_version(hctx);
+  return text != nullptr ? text : "";
 }
 
 auto GFAppUserAgent(GFSDKContext* ctx) -> const char* {
   GF_SDK_REQUIRE(ctx, app, "GFAppUserAgent", "");
-  return g->http_user_agent(hctx);
+  // Never NULL: the host's own refusal answers NULL, and these are documented
+  // as strings a caller may hand straight to strlen.
+  const char* text = g->http_user_agent(hctx);
+  return text != nullptr ? text : "";
 }
 
 auto GFAppLocale(GFSDKContext* ctx) -> char* {
