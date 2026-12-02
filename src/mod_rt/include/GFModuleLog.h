@@ -95,9 +95,11 @@
 /// This module's SDK context.
 ///
 /// Declared here rather than taken from GFModule.h, which includes this file
-/// before declaring it. Reading it is a plain load of a pointer that never
-/// changes after activation, which is what lets a module's own worker thread
-/// log without any thread-local state being involved.
+/// before declaring it. Reading it is a plain atomic load of a pointer, which
+/// is what lets a module's own worker thread log without any thread-local
+/// state being involved. A later activation with a different host table
+/// publishes a new context; the previous one is never freed, so a thread
+/// still holding it logs into a revoked grant rather than freed memory.
 auto GFModuleSdkContext() -> GFSDKContext*;
 
 /// One message, with the level checked before anything is formatted.

@@ -79,8 +79,9 @@
  * There is deliberately no "retired" flag here. A field written at teardown
  * and read from worker threads is a race, and an atomic one would only be a
  * faster route to an answer the host already gives: after the host releases a
- * module's grant, every primitive refuses the context with a status that says
- * it was revoked rather than merely denied. The host registry is the single
+ * module's grant, every primitive refuses the context. The module sees the
+ * call's ordinary failure value; the host's log is what says the grant was
+ * revoked rather than merely denied. The host registry is the single
  * authority on whether a call may proceed.
  *
  * ## Growth

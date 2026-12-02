@@ -137,11 +137,10 @@ class GFEventAnswer {
  * A value type. Cheap to copy and safe to outlive the handler, which is what
  * the deferred-answer case requires.
  *
- * Parameter values are held as the octets they arrived as. The old transport
- * flattened everything into QMap<QString,QString>, so binary payloads had to
- * be base64-encoded by the sender and decoded by the receiver; Bytes() removes
- * that round trip and with it a class of corruption that only shows up on
- * non-UTF-8 input.
+ * Parameter values are held as the octets they arrived as, so non-UTF-8 text
+ * survives without a decode and re-encode. The wire still carries each value
+ * as a NUL-terminated C string: a value cannot hold a NUL byte, and binary
+ * that may contain one must be encoded (base64, hex) by the sender.
  */
 class GFEvent {
  public:
@@ -152,7 +151,11 @@ class GFEvent {
   [[nodiscard]] auto Str(const QString& key) const -> QString;
   [[nodiscard]] auto Int(const QString& key, int fallback = 0) const -> int;
 
-  /// The exact octets, with no text decoding anywhere on the path.
+  /// The octets as they arrived, with no text decoding anywhere on the path.
+  ///
+  /// The wire carries each value as a NUL-terminated C string, so a value
+  /// ends at its first NUL byte: binary that may contain one has to be
+  /// encoded by the sender.
   [[nodiscard]] auto Bytes(const QString& key) const -> QByteArray;
 
   /// Every parameter, as text. For the rare handler that wants to iterate.

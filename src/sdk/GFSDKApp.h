@@ -48,7 +48,8 @@
 extern "C" {
 #endif
 
-/** Borrowed, static for the life of the process. */
+/** Borrowed, static for the life of the process. Never NULL: "" when the
+ *  call is refused. */
 const char* GFAppVersion(GFSDKContext* ctx);
 const char* GFAppGitCommitHash(GFSDKContext* ctx);
 const char* GFAppQtVersion(GFSDKContext* ctx);
@@ -95,7 +96,9 @@ int GFAppIsNightlyIdentity(GFSDKContext* ctx);
  * Inside an AppImage the new process is the .AppImage file, so one replaced
  * on disk comes back as the new version.
  *
- * @return 0 the restart was requested, -1 refused or a host too old to do it
+ * @return 0 the restart was requested (it happens later, on the GUI thread,
+ *         and whether the user then lets it happen is not reported back);
+ *         -1 refused, or a host too old to do it
  */
 int GFAppRestart(GFSDKContext* ctx);
 

@@ -33,7 +33,8 @@ namespace gf::runtime {
 /// Forget every editor this module embedded. At deactivation.
 void ForgetWebEditors();
 
-/// Drop the previous activation's engines. At activation.
+/// Drop the previous activation's engines. At activation; they are
+/// destroyed on the GUI thread.
 void ResetWebEditorEngines();
 
 }  // namespace gf::runtime

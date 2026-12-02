@@ -780,14 +780,23 @@ typedef struct GFCommandSpec {
  * @brief Supplies translation data for a locale.
  *
  * @param locale BCP-47 locale string, e.g. "en_US"
- * @param data set to a caller-owned buffer holding the raw data
- * @return 0 on success
+ * @param data set to a buffer holding the raw `.qm` data, allocated with
+ *        GFMemAlloc(ctx, GF_ARENA_NORMAL, ...); the host takes it and frees
+ *        it, whatever the return value
+ * @return the number of bytes in @p data; 0 or negative when there is no
+ *         data for @p locale
  */
 typedef int (*GFTranslatorDataReader)(const char* locale, char** data);
 
 /* --- in-memory archives (see GFSDKArchive.h) ---------------------------- */
 
-/** @brief One entry to write. Borrowed for the duration of the call. */
+/**
+ * @brief One entry to write. Borrowed for the duration of the call.
+ *
+ * FROZEN: unlike the other structs here it carries no struct_size, so the
+ * host steps an array of them by this exact layout. A new field means a new
+ * struct and a new entry point, never an appended member.
+ */
 typedef struct GFArchiveEntry {
   const char* path;  /**< UTF-8, relative, '/'-separated */
   GFBufferView data; /**< file contents; ignored for a directory */

@@ -179,6 +179,11 @@ struct GFModuleHooks {
   /// requests. Everything it registered with the Host (commands, widgets,
   /// scripts, subscriptions, translations) the Host withdraws itself, before
   /// this runs; there is nothing to unregister here. May be null.
+  ///
+  /// Not guaranteed to run. When a host call is still inside the module
+  /// after the host's bounded wait for it to drain, this hook is skipped: the
+  /// module stays inert behind its closed gate, and the host refuses to
+  /// activate it again until those calls have returned.
   GFResult (*on_deactivate)();
 
   /// Final teardown. No module code runs after this returns.

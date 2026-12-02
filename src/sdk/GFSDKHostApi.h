@@ -339,7 +339,8 @@ typedef struct GFHostGpgApi {
   int (*list_addresses)(GFHostContextRef ctx, int channel, int secret_only,
                         GFStringListRef* out);
 
-  /* --- appended; check struct_size before reading (GF_SDK_REQUIRE does) --- */
+  /* --- appended; check struct_size before reading: GF_SDK_GROUP_HAS(g, member)
+   * does, GF_SDK_REQUIRE checks only that the group exists --- */
 
   /** Encrypt with a passphrase only; the Host asks for it, as its own
    *  symmetric encryption does. See GFGpgEncryptSymmetric. */
@@ -450,7 +451,8 @@ typedef struct GFHostStorageApi {
   /** @p out owned on success. Returns 0 on a hit, negative when absent. */
   int (*cache_get)(GFHostContextRef ctx, int store, const char* key,
                    GFBufferRef* out);
-  /** @p ttl_seconds <= 0 means no expiry. */
+  /** @p ttl_seconds: GF_STORE_SESSION only, <= 0 no expiry; durable stores
+   *  ignore it. */
   int (*cache_set)(GFHostContextRef ctx, int store, const char* key,
                    GFBufferView value, int64_t ttl_seconds);
   int (*cache_remove)(GFHostContextRef ctx, int store, const char* key);
@@ -572,7 +574,8 @@ typedef struct GFHostNativeWidgetApi {
   /* dialogs */
   int (*dialog_close)(GFHostContextRef ctx, uint64_t instance);
 
-  /* --- appended; check struct_size before reading (GF_SDK_REQUIRE does) --- */
+  /* --- appended; check struct_size before reading: GF_SDK_GROUP_HAS(g, member)
+   * does, GF_SDK_REQUIRE checks only that the group exists --- */
 
   /** A module-persisted document was saved to @p path; @p title is what its
    *  tab says now. Clears the tab's modified mark. */
@@ -704,7 +707,8 @@ typedef struct GFHostApi {
   const GFHostStorageApi* storage;
   const GFHostProcessApi* process;
 
-  /* --- appended; check struct_size before reading (GF_SDK_REQUIRE does) --- */
+  /* --- appended; check struct_size before reading: GF_SDK_GROUP_HAS(g, member)
+   * does, GF_SDK_REQUIRE checks only that the group exists --- */
 
   /* always present: each command states the capabilities it needs */
   const GFHostCommandApi* command;

@@ -53,8 +53,10 @@
  *
  * Ownership. Every GFBufferRef handed to a function here -- arguments,
  * blobs, results -- is TRANSFERRED to the callee, on success and failure
- * alike. The blob ARRAY is borrowed; its elements are not. No `char*`
- * changes owner in either direction.
+ * alike, refusals at the door included. The blob ARRAY is borrowed; its
+ * elements are not. A handle the caller does not own (another module's, or
+ * a stale one) is never taken and fails the call. No `char*` changes owner
+ * in either direction.
  *
  * Most modules never call these directly: GFSDKCommand.hpp derives all of it
  * from a typed C++ command definition.
@@ -75,7 +77,14 @@ int GFCommandRegister(GFSDKContext* ctx, const GFCommandSpec* spec);
 int GFCommandUnregister(GFSDKContext* ctx, const char* id);
 
 /**
- * @brief Invoke a command by id. Never blocks, never waits for a thread.
+ * @brief Invoke a command by id. Never waits for another thread.
+ *
+ * The caller's thread is not parked on a queue, but the call is not
+ * necessarily asynchronous either: a provider that runs on the calling
+ * thread runs inline, and a provider that finishes at once does so before
+ * this returns. @p done may therefore run before GFCommandInvoke() returns,
+ * and before @p out_call_id has been written; code in @p done must not rely
+ * on either.
  *
  * @p flags is reserved and must be 0.
  *
@@ -95,7 +104,11 @@ int GFCommandComplete(GFSDKContext* ctx, uint64_t call_id, int status,
 /** Cancel a call this module made. After it returns, `done` never runs. */
 int GFCommandCancel(GFSDKContext* ctx, uint64_t call_id);
 
-/** For a handler: whether the caller has cancelled @p call_id. 1 or 0. */
+/**
+ * For a handler: whether the caller has cancelled @p call_id. 1 or 0. Also 1
+ * for a call that is over, for one this module is not the provider of, and
+ * when the call is refused: in every such case the handler should stop.
+ */
 int GFCommandIsCancelled(GFSDKContext* ctx, uint64_t call_id);
 
 /** The CBOR descriptor of a command. Owned; release with GFBufferRelease. */
@@ -104,7 +117,12 @@ int GFCommandDescribe(GFSDKContext* ctx, const char* id, GFBufferRef* out);
 /** Every registered command id starting with @p prefix ("" for all). */
 int GFCommandList(GFSDKContext* ctx, const char* prefix, GFStringListRef* out);
 
-/** A command's state for this caller, as GF_CMD_STATE_* bits. */
+/**
+ * A command's state for this caller, as GF_CMD_STATE_* bits. State is a
+ * question about the interface and is answered on the GUI thread only: from
+ * any other thread this returns GF_CMD_E_UNAVAILABLE with @p out_bits 0,
+ * whatever the command's state.
+ */
 int GFCommandQueryState(GFSDKContext* ctx, const char* id, uint32_t* out_bits);
 
 /**

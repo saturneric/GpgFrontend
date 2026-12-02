@@ -97,6 +97,13 @@ int GFUILoadScript(GFSDKContext* ctx, const char* chunk_name,
  * number, and every call below is refused for an instance the calling
  * module does not own, or of another kind. Most modules use the C++ classes
  * in GFModuleNativeWidget.h instead of these.
+ *
+ * The notifications (Document*, Settings*, Dialog*) are delivered on the GUI
+ * thread. Called there, the return value is the answer: 0 delivered, negative
+ * refused. Called from any other thread the notification is queued, the
+ * ownership check runs on delivery, and 0 means only "accepted for delivery":
+ * a refusal at delivery is logged, not returned. GFNativeDocumentResult
+ * consumes the result's capsule either way.
  */
 
 int GFNativeWidgetRegister(GFSDKContext* ctx, const GFNativeWidgetSpec* spec);

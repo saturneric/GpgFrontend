@@ -73,7 +73,8 @@ void SendAnswer(const QString& event_id, const QString& trigger_id,
 /// which is what every Host-side consumer of an answer reads.
 auto ResultToParams(const GFEventResult& result) -> QMap<QString, QString>;
 
-/// The table the module handed over, indexed for dispatch. Built once.
+/// The table the module handed over, indexed for dispatch. Rebuilt at each
+/// activation, and emptied when an activation fails or the module unloads.
 auto HookTable() -> QHash<QString, GFEventHook>&;
 
 }  // namespace gf::runtime

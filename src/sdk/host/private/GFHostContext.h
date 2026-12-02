@@ -58,7 +58,8 @@ namespace gf_sdk_internal {
  *        the table AND unknown to the capability check, so reaching its
  *        primitives some other way does not help.
  * @return borrowed; the record behind it is never freed, and is refused
- *         once ReleaseHostApi() has revoked it
+ *         once ReleaseHostApi() has revoked it. nullptr when @p module_id
+ *         is null or empty.
  */
 auto MintHostApi(const char* module_id, uint32_t granted) -> const GFHostApi*;
 
@@ -134,8 +135,9 @@ struct CallTicket {
  * what stops a release from landing between them.
  *
  * @param ctx the context from the module's own GFHostApi
- * @param capability one GF_HOST_CAP_* bit, or 0 to require only that @p ctx
- *        is live, which is all the always-granted groups need
+ * @param capability GF_HOST_CAP_* bits, every one of which must be granted
+ *        (a mask of two needs both), or 0 to require only that @p ctx is
+ *        live, which is all the always-granted groups need
  * @param entry_point the SDK name to blame in the log
  */
 auto BeginCall(GFHostContextRef ctx, uint32_t capability,

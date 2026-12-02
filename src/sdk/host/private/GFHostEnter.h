@@ -63,8 +63,11 @@ auto EnterModule(const QByteArray& module_utf8, Fn&& fn) -> bool {
 /**
  * @brief The widget @p make returns from inside module @p module_utf8.
  *
- * A factory hands back an untyped pointer; whatever it is, if it is not a
- * QWidget it is deleted rather than leaked or used.
+ * A factory hands back an untyped pointer, which the SDK contract says is a
+ * QWidget*. A QObject that is not a widget is deleted rather than leaked or
+ * used. A pointer that is not a QObject at all cannot be told apart through
+ * `void*`: reading it as one is undefined, and nothing here can make it safe,
+ * which is why the contract names the type.
  *
  * @return nullptr when the module is not entered or made no widget
  */

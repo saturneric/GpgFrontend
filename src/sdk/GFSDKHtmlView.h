@@ -39,7 +39,9 @@
  *
  * Two halves. A CONSUMER (capability "html.view") embeds a view into a
  * widget of its own and hands it a body and its parts. A RENDERER
- * (capability "html.provider") supplies the engine. The Host sits between
+ * (capability "html.provider") supplies the engine. Either half also needs
+ * "ui" and "ui.custom": every call is refused without all three, because a
+ * view or a renderer always lives in a native widget. The Host sits between
  * them and owns everything that decides safety: the policy, the document
  * the body is wrapped in, which slot a view may occupy, and which parts a
  * document may ask for.

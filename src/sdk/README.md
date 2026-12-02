@@ -140,9 +140,11 @@ store: `GF_STORE_DURABLE` and `GF_STORE_SECURE_DURABLE` never see each other's
 values, and neither do two modules. An empty value is the same as no value, and
 `cache_get` reports an absent key as negative.
 
-Values written before keys were scoped (under the old shared `__module_<key>`
-name) move to the key of the first module that reads them. The old key named
-no owner, so this is one-shot, not a scoping rule.
+A value 2.2 wrote moves to the module's current key the first time that module
+reads it, unless the old name could also have been another module's (2.2 joined
+id, store and key with `_`, so `a.b` with key `3_c` and `a.b_2` with key `c`
+wrote the same name): such a value is left where it was. The unscoped names of
+2.1 (`__module_<key>`) recorded no owner and are never read.
 
 The register table (`GFStorageState*`, `gf::sdk::StateText` and friends) is a
 different store: session-only, and shared. Anyone may read any namespace; a

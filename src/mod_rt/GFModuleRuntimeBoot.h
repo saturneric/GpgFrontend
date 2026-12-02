@@ -103,14 +103,16 @@ void AdoptHostApi(const GFHostApi* host, const char* module_id);
 /**
  * @brief This module's SDK context, or nullptr before activation.
  *
- * The storage is a function-local static and is never destroyed. That is
- * deliberate: a module may still be running code on a thread it failed to
- * stop, and freeing this would turn a refusable call into a read of freed
- * memory. Nothing is reclaimed at teardown; the host revokes the grant
- * instead, and every primitive then refuses.
+ * Each context is allocated once and never destroyed. That is deliberate: a
+ * module may still be running code on a thread it failed to stop, and freeing
+ * one would turn a refusable call into a read of freed memory. Nothing is
+ * reclaimed at teardown; the host revokes the grant instead, and every
+ * primitive then refuses -- allocation included, so code running after
+ * deactivation must expect GFMemAlloc to return NULL.
  *
- * Safe to call from any thread: after activation it is a plain load of a
- * pointer that never changes again.
+ * Safe to call from any thread: an atomic load. A reactivation with the same
+ * host table keeps the context; one with a different table publishes a new
+ * context, and the old one stays valid (and revoked).
  */
 auto SdkContext() -> GFSDKContext*;
 
@@ -139,8 +141,10 @@ auto AdoptBootstrapInfo(const GFModuleBootstrapInfo* info,
                         const char* fallback_id, const char* fallback_version,
                         const char* fallback_context) -> RuntimeFacts;
 
-/// Whether a host table is usable: non-null, and big enough for every group
-/// the runtime reaches into. The module side never checked this before.
+/// Whether a host table is usable: non-null, big enough for every group the
+/// runtime reaches into, and with every always-granted group present (buffer,
+/// log, app, event, bootstrap, list) -- activation calls into event and
+/// bootstrap directly, without a further check.
 auto HostApiIsUsable(const GFHostApi* host) -> bool;
 
 }  // namespace gf::runtime

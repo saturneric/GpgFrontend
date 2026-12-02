@@ -43,9 +43,12 @@ extern "C" {
  * host's -- recording which module a handle was issued to, so teardown can
  * reclaim what was leaked, and naming a module in a log line.
  *
- * It is NOT an authorization input. Authorization is the context a call
- * carries, because a module's own worker threads never pass through here at
- * all -- which was the whole reason the context exists.
+ * It is never taken from the module's word. Authorization is the context a
+ * call carries; the gate sets the attribution FROM that context, and the
+ * handle registry then uses it to refuse a handle issued to another module.
+ * So it does decide handle ownership, but only ever as a consequence of a
+ * context the host minted -- which is why a take made before the gate must
+ * attribute from the context itself (ScopedTransferOwner).
  *
  * Every handle the SDK issues is recorded against a module so that teardown
  * can say who leaked what, and reclaim it. A call made through a module's

@@ -96,9 +96,10 @@ int GFGpgImportKeysMatching(GFSDKContext* ctx, int channel, GFBufferView data,
  * @brief The primary UID of @p key_id, split into its parts.
  *
  * Each out-parameter is OWNED and released with GFBufferRelease; pass NULL
- * for a part you do not want. This replaced a struct whose three `char*`
- * members had to be freed one by one, which is exactly the ownership shape
- * the rest of this SDK was rewritten to remove.
+ * for a part you do not want. Every part asked for is NULL on failure. This
+ * replaced a struct whose three `char*` members had to be freed one by one,
+ * which is exactly the ownership shape the rest of this SDK was rewritten to
+ * remove.
  *
  * @return 0 on success, negative when the key is unknown or has no UID
  */
@@ -119,10 +120,17 @@ int GFGpgKeyPrimaryUid(GFSDKContext* ctx, int channel, const char* key_id,
  *
  * The capsule is CONSUMED, so ask for everything needed in one call.
  *
+ * @p out must have its `struct_size` set; the host writes no further than
+ * that, and every part reads NULL whenever the call is refused.
+ *
  * @param operation one of @ref GFGpgAnalyseOperation
  * @param want a mask of GF_GPG_ANALYSE_WANT_*; a part not asked for comes
  *        back NULL
- * @return positive or zero on success, negative on a bad request
+ * @return the analysed operation's status: 1 when it succeeded, 0 when it
+ *         succeeded with warnings, -1 when it failed. -1 is also a refused
+ *         request (no capability, an unknown operation, a capsule that is
+ *         not the caller's or already consumed); then every part is NULL,
+ *         while a failed operation still carries the parts asked for.
  */
 int GFGpgAnalyseResult(GFSDKContext* ctx, int channel, int operation,
                        uint32_t err, const char* capsule_id, uint32_t want,

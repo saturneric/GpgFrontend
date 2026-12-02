@@ -49,10 +49,11 @@
  * pre-allocate one to hand over: nothing on the other side will free it, so
  * doing it simply leaks.
  *
- * The one exception is a struct rather than an argument: the few aggregates a
- * module builds and hands over whole -- `GFModuleEventParam`,
- * `GFCommandExecuteContext` -- still transfer, so their `char*` members are
- * allocated with GFMemStrDup (`DUP`).
+ * The one exception is a struct rather than an argument: an event answer's
+ * `GFModuleEventParam` list still transfers, so its nodes and `char*` members
+ * are allocated with GFMemAlloc / GFMemStrDup (`DUP`, `SECDUP`). A
+ * `GFCommandExecuteContext` does not: the host copies what it needs and the
+ * module keeps owning the array, the contexts and their strings.
  *
  * **SDK return values are owned.** Reclaim them, which is what the `U...`
  * family below is for.

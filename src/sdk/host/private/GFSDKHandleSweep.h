@@ -45,8 +45,10 @@ namespace gf_sdk_internal {
 /**
  * @brief The module this thread is currently working for.
  *
- * Empty when the SDK was not entered through the host -- a module's own
- * worker thread, or the application itself.
+ * Set by the gate of every SDK call, from the context the call presents --
+ * a module's own worker thread included -- and by the host around each
+ * callback into a module. Empty outside both: the application itself, or a
+ * host thread doing its own work.
  *
  * @return the module identifier, or an empty string
  */

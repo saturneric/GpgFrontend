@@ -168,7 +168,12 @@ typedef struct GFModuleApi {
    *  withdrawn everything it registered, and waited for host calls already
    *  inside it -- so this never races a host call into the state it tears
    *  down. Cannot refuse: a nonzero return is logged, and the module is
-   *  inactive either way. Its grant is revoked after this returns. */
+   *  inactive either way. Its grant is revoked after this returns.
+   *
+   *  May NOT run: when a host call is still inside the module after the
+   *  bounded wait, this hook is skipped, the module stays inert behind its
+   *  closed gate, and it cannot be activated again until those calls have
+   *  returned. A module must not rely on it for anything but stopping work. */
   int (*deactivate)(void);
 
   /** Final teardown. No module code runs after this returns. */

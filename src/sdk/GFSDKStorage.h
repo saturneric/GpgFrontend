@@ -91,7 +91,10 @@ int GFStorageSettingRemove(GFSDKContext* ctx, int scope, const char* key);
 int GFStorageCacheGet(GFSDKContext* ctx, int store, const char* key,
                       GFBufferRef* out);
 
-/** @param ttl_seconds <= 0 means no expiry. */
+/**
+ * @param ttl_seconds for GF_STORE_SESSION only, <= 0 meaning no expiry. The
+ *        durable stores keep a value until it is removed and ignore it.
+ */
 int GFStorageCacheSet(GFSDKContext* ctx, int store, const char* key,
                       GFBufferView value, int64_t ttl_seconds);
 
@@ -102,6 +105,13 @@ int GFStorageCacheRemove(GFSDKContext* ctx, int store, const char* key);
  * Shared state, visible to the host and to other modules. Text and bool are
  * kept apart because the table really does store typed values and a lookup of
  * the wrong type is a miss, not a conversion.
+ *
+ * Session-only. Anyone may read any namespace; a module WRITES only its own,
+ * which is named by its id (passing another is refused). Namespaces and keys
+ * are lower-cased. A module's namespace is held as one segment, so no key can
+ * reach another module's values or the host's `core` ones, and it is dropped
+ * when the module is deactivated. A text write from a stale or foreign
+ * buffer handle is refused, never stored as "".
  */
 
 /** @return 0 on a hit with @p out owned; negative when absent or not text. */

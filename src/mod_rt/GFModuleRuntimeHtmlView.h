@@ -34,7 +34,8 @@ namespace gf::runtime {
 /// deactivation, after the Host has withdrawn them.
 void ForgetHtmlViews();
 
-/// Drop the previous activation's renderers. At activation.
+/// Drop the previous activation's renderers. At activation; they are
+/// destroyed on the GUI thread.
 void ResetHtmlRenderers();
 
 }  // namespace gf::runtime

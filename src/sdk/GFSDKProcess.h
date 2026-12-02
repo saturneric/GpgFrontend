@@ -48,11 +48,15 @@ extern "C" {
 /**
  * @brief Run every command in @p contexts and wait for all of them.
  *
- * Each context's callback fires as its command completes. The array and the
- * contexts are borrowed for the duration of the call, which is synchronous;
- * the `data` pointer inside each remains the caller's to free.
+ * Each context's callback fires as its command completes, on a worker thread
+ * of the host's process runner -- not on the calling thread -- and inside the
+ * module's entry gate, so it is not called once the module is deactivated. A
+ * context whose callback is NULL is skipped: its command is not run. The
+ * array and the contexts are borrowed for the duration of the call, which is
+ * synchronous; the `data` pointer inside each remains the caller's to free.
  *
- * @return 0 when the batch ran, negative on a bad request
+ * @return 0 when the batch ran (contexts that were skipped included),
+ *         negative on a bad request
  */
 int GFProcessExecute(GFSDKContext* ctx, GFCommandExecuteContext** contexts,
                      size_t count);
