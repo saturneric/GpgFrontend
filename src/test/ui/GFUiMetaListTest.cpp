@@ -100,4 +100,18 @@ TEST(MetaListTest, AnInfoBoardCardBecomesRows) {
   EXPECT_EQ(rows.at(1).caption, "Status");
 }
 
+TEST(MetaListTest, WhatAModuleSuppliesIsShownAsText) {
+  // A module manifest feeds both the link row and the hover text.
+  const auto html =
+      MetaListLinkHtml(u"https://example.org/?a=1&b=\"x\""_s, u"<b>bold</b>"_s);
+  EXPECT_FALSE(html.contains("<b>"));
+  EXPECT_TRUE(html.contains("&lt;b&gt;bold&lt;/b&gt;"));
+  EXPECT_TRUE(html.contains("a=1&amp;b=&quot;x&quot;"));
+
+  const auto tip = MetaListToolTip(u"<img src=x> & more"_s);
+  EXPECT_FALSE(tip.contains("<img"));
+  EXPECT_TRUE(tip.contains("&lt;img src=x&gt;"));
+  EXPECT_TRUE(MetaListToolTip({}).isEmpty());
+}
+
 }  // namespace GpgFrontend::UI::Test

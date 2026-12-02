@@ -78,7 +78,7 @@ class RowsView : public QTreeWidget {
 }  // namespace
 
 auto UnverifiedRowsCaveat() -> QString {
-  return QObject::tr(
+  return MetaListPanel::tr(
       "These come from the file's unencrypted header, which anyone holding the "
       "file can change.");
 }
@@ -123,6 +123,17 @@ auto MetaListSummaryText(const QList<MetaListRow>& rows) -> QString {
   }
 
   return lines.join("\n");
+}
+
+auto MetaListLinkHtml(const QString& link, const QString& value) -> QString {
+  return u"<a href=\"%1\">%2</a>"_s.arg(link.toHtmlEscaped(),
+                                        value.toHtmlEscaped());
+}
+
+auto MetaListToolTip(const QString& text) -> QString {
+  // A tooltip that looks like markup is rendered as markup.
+  if (text.isEmpty()) return {};
+  return Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
 }
 
 auto ToMetaListRows(const QList<QPair<QString, QString>>& fields)
@@ -270,7 +281,7 @@ void MetaListPanel::apply_row(QTreeWidgetItem* item, const MetaListRow& row) {
     QStringList tip;
     if (row.path || row.value.size() > 40) tip << row.value;
     if (!row.detail.isEmpty()) tip << row.detail;
-    item->setToolTip(column, tip.join("\n\n"));
+    item->setToolTip(column, MetaListToolTip(tip.join("\n\n")));
   }
 
   item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
@@ -324,7 +335,7 @@ void MetaListPanel::rebuild() {
       item->setFlags(Qt::ItemIsEnabled);
       item->setFirstColumnSpanned(true);
       item->setText(0, row.caption);
-      item->setToolTip(0, row.detail);
+      item->setToolTip(0, MetaListToolTip(row.detail));
       item->setForeground(0, MutedTextColor(palette()));
       item->setSizeHint(0,
                         QSize(0, tree_->fontMetrics().height() + kRowPadding));
@@ -362,8 +373,7 @@ void MetaListPanel::rebuild() {
 
       // Opened only when the reader clicks it; nothing is ever fetched to
       // render the row.
-      auto* label = new QLabel(
-          u"<a href=\"%1\">%2</a>"_s.arg(row.link, row.value), tree_);
+      auto* label = new QLabel(MetaListLinkHtml(row.link, row.value), tree_);
       label->setTextInteractionFlags(Qt::TextBrowserInteraction);
       label->setOpenExternalLinks(true);
       tree_->setItemWidget(item, 1, label);
@@ -380,7 +390,7 @@ void MetaListPanel::rebuild() {
       detail->setFlags(Qt::ItemIsEnabled);
       detail->setText(1, row.detail);
       detail->setForeground(1, MutedTextColor(palette()));
-      detail->setToolTip(1, row.detail);
+      detail->setToolTip(1, MetaListToolTip(row.detail));
       detail->setSizeHint(
           0, QSize(0, tree_->fontMetrics().height() + kRowPadding));
     }

@@ -130,6 +130,16 @@ auto GF_UI_EXPORT ToMetaListRows(const QList<QPair<QString, QString>>& fields)
     -> QList<MetaListRow>;
 
 /**
+ * @brief The rich text of a row that links somewhere: @p value shown, @p link
+ * opened. Both escaped, since a module's manifest can supply them.
+ */
+auto GF_UI_EXPORT MetaListLinkHtml(const QString& link, const QString& value)
+    -> QString;
+
+/// A tooltip that shows @p text as written, never as rich text.
+auto GF_UI_EXPORT MetaListToolTip(const QString& text) -> QString;
+
+/**
  * @brief The one key/value list in the application.
  *
  * Always used as the content of a CreateCard(), or dropped straight into a
