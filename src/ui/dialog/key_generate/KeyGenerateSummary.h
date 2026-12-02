@@ -73,8 +73,8 @@ auto GF_UI_EXPORT NextKeyGenerateStep(KeyGenerateStep step, bool expert)
  */
 auto GF_UI_EXPORT KeyGenerateStepTitle(KeyGenerateStep step) -> QString;
 
-// CheckKeyGenIdentity() and KeyGenIdentityCheck are core's
-// (core/function/KeyGenProfile.h): the mobile application checks a new user
+// CheckKeyGenIdentity() and KeyGenIdentityCheck are the shell's
+// (shell/rules/KeyGenProfile.h): the mobile application checks a new user
 // id the same way.
 using GpgFrontend::CheckKeyGenIdentity;
 using GpgFrontend::KeyGenIdentityCheck;
@@ -144,8 +144,8 @@ auto GF_UI_EXPORT KeyGenTileTitle(KeyGenTileRole role) -> QString;
  */
 auto GF_UI_EXPORT KeyGenTileDescription(KeyGenTileRole role) -> QString;
 
-// How an algorithm and a profile's algorithms are called: in the core
-// (core/function/KeyGenProfile.h), which the phone application shares.
+// How an algorithm and a profile's algorithms are called: in the shell
+// (shell/rules/KeyGenProfile.h), which the phone application shares.
 using GpgFrontend::DescribeKeyAlgo;
 using GpgFrontend::DescribeKeyGenProfileAlgos;
 
