@@ -48,7 +48,8 @@ TEST(CopyableLabelTest, AV4FingerprintStaysOnOneLine) {
   const auto text = UI::FingerprintDisplayText(kV4Fingerprint);
 
   EXPECT_FALSE(text.contains('\n'));
-  EXPECT_EQ(text.split(' ').size(), 8);
+  // Fours, as GnuPG prints a v4 fingerprint.
+  EXPECT_EQ(text.split(' ').size(), 10);
 }
 
 TEST(CopyableLabelTest, AV6FingerprintBreaksIntoTwoBalancedLines) {

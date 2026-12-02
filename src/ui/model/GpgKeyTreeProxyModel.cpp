@@ -30,6 +30,7 @@
 
 #include "core/model/GpgKey.h"
 #include "shell/models/GpgKeyTreeModel.h"
+#include "shell/models/KeySearchMatcher.h"
 
 namespace GpgFrontend::UI {
 
@@ -74,15 +75,12 @@ auto GpgKeyTreeProxyModel::filterAcceptsRow(
     infos << sourceModel()->data(index).toString();
   }
 
-  // Not every row is a GpgKey: a subkey has no UIDs of its own, and a key
-  // group is not a GpgKey at all, so the cast has to be checked.
-  if (const auto *g_key = dynamic_cast<const GpgKey *>(key); g_key != nullptr) {
-    for (const auto &uid : g_key->UIDs()) infos << uid.GetUID();
-  }
+  // The same rule as the key table's search (and the phone's): every user ID,
+  // and a fingerprint found however it was grouped when it was copied. A
+  // subkey or a group has no user IDs of its own; KeySearchUids gives none.
+  infos << KeySearchUids(key);
 
-  return std::any_of(infos.cbegin(), infos.cend(), [&](const QString &info) {
-    return info.contains(filter_keywords_, Qt::CaseInsensitive);
-  });
+  return KeySearchMatches(infos, key->Fingerprint(), filter_keywords_);
 }
 
 void GpgKeyTreeProxyModel::SetRecursiveFiltering(bool enabled) {

@@ -28,21 +28,22 @@
 
 #include "ui/widgets/CopyableLabel.h"
 
-#include "core/utils/CommonUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::UI {
 
 namespace {
 
-/// A v4 fingerprint (40 hex digits) is eight groups and fits on one line.
-constexpr qsizetype kSingleLineGroups = 8;
+/// A v4 fingerprint (40 hex digits) is ten groups of four and fits on one
+/// line; a v6 one (64) is thirteen groups of five and takes two.
+constexpr qsizetype kSingleLineGroups = 10;
 constexpr int kCopiedNoticeMsecs = 1500;
 
 }  // namespace
 
 auto FingerprintDisplayText(const QString& fingerprint) -> QString {
-  const auto groups =
-      BeautifyFingerprint(fingerprint).split(' ', Qt::SkipEmptyParts);
+  // Grouped as GnuPG prints it, like every other fingerprint on screen.
+  const auto groups = Shell::FingerprintGroups(fingerprint);
   if (groups.size() <= kSingleLineGroups) return groups.join(' ');
 
   const auto first_line = (groups.size() + 1) / 2;
