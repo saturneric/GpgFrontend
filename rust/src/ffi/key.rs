@@ -40,10 +40,7 @@ use crate::key::{
     get_ecdh_kdf_params_internal, import_rev_cert_internal, merge_key_block_report,
     modify_key_password_internal, revoke_subkey_internal, update_key_expiration_internal,
 };
-use crate::key::{
-    export_merged_keys, export_merged_public_keys, export_merged_secret_keys,
-    export_secret_subkeys, extract_public_key_internal,
-};
+use crate::key::{export_merged_keys, export_secret_subkeys, extract_public_key_internal};
 use crate::types::{
     GfrBuffer, GfrKeyMetadataC, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrRecipientResultC,
     GfrRevocationCode, GfrStatus, GfrSubkeyMetadataC, GfrUserIdC,
@@ -332,64 +329,6 @@ pub extern "C" fn gfr_crypto_get_recipients(
     }
 }
 
-/// Merge multiple armored key blocks and export the combined result.
-///
-/// `keys_ptr` is an array of `keys_len` armored key block C strings. If
-/// `secret` is true, the merged secret key is returned; otherwise only the
-/// public key is included. On success `*out_armored_ptr` is set to a
-/// heap-allocated armored key string. Free with `gfr_crypto_free_string`.
-///
-/// # Safety
-/// `keys_ptr` must point to a valid array of `keys_len` non-null C strings;
-/// `out_armored_ptr` must be non-null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gfr_export_merged_keys(
-    keys_ptr: *const *const c_char,
-    keys_len: usize,
-    secret: bool,
-    out_armored_ptr: *mut *mut c_char,
-) -> GfrStatus {
-    clear_last_error();
-    // Parsing caller-supplied armored key blocks runs through rPGP, which can
-    // panic on malformed packets. Guard the whole body in `catch_unwind` (as the
-    // sibling parsing entry points do) so a panic never unwinds across the
-    // `extern "C"` boundary, which is undefined behavior.
-    let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        if keys_ptr.is_null() || out_armored_ptr.is_null() {
-            return Err(GfrStatus::ErrorInvalidInput);
-        }
-
-        let c_str_ptrs = unsafe { slice::from_raw_parts(keys_ptr, keys_len) };
-        let mut rust_strs = Vec::with_capacity(keys_len);
-
-        for &ptr in c_str_ptrs {
-            if ptr.is_null() {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            match unsafe { CStr::from_ptr(ptr).to_str() } {
-                Ok(s) => rust_strs.push(s),
-                Err(_) => return Err(GfrStatus::ErrorInvalidInput),
-            }
-        }
-
-        let armored_string = if secret {
-            export_merged_secret_keys(&rust_strs)?
-        } else {
-            export_merged_public_keys(&rust_strs)?
-        };
-
-        let c_str = CString::new(armored_string).map_err(|_| GfrStatus::ErrorArmorFailed)?;
-        unsafe { *out_armored_ptr = c_str.into_raw() };
-        Ok(())
-    });
-
-    match result {
-        Ok(Ok(_)) => GfrStatus::Success,
-        Ok(Err(e)) => e,
-        Err(_) => GfrStatus::ErrorPanic,
-    }
-}
-
 /// Merge key blocks and export them as asked: secret or public, armored or as
 /// plain packets, whole or minimal (third-party certifications left out).
 ///
@@ -419,7 +358,8 @@ pub unsafe extern "C" fn gfr_export_merged_keys_as(
         *out_len = 0;
     }
     // Parsing caller-supplied key blocks runs through rPGP, which can panic on
-    // malformed packets; see gfr_export_merged_keys().
+    // malformed packets. Guarded in `catch_unwind` so a panic never unwinds
+    // across the `extern "C"` boundary, which is undefined behavior.
     let result = catch_unwind(|| -> Result<zeroize::Zeroizing<Vec<u8>>, GfrStatus> {
         let rust_strs = unsafe { c_str_array(keys_ptr, keys_len) }?;
         export_merged_keys(&rust_strs, secret, armored, minimal)
@@ -511,7 +451,7 @@ pub unsafe extern "C" fn gfr_export_secret_subkeys(
         *out_len = 0;
     }
     // Parsing a caller-supplied key block runs through rPGP, which can panic
-    // on malformed packets; see gfr_export_merged_keys().
+    // on malformed packets; see gfr_export_merged_keys_as().
     let result = catch_unwind(|| -> Result<zeroize::Zeroizing<Vec<u8>>, GfrStatus> {
         if key_block.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
@@ -1376,34 +1316,74 @@ mod ffi_key_tests {
         }
     }
 
-    // -- export_merged_keys ------------------------------------------------------
+    // -- export_merged_keys_as ---------------------------------------------------
+
+    /// Run gfr_export_merged_keys_as() for public, armored, whole keys.
+    fn export_public(ptrs: &[*const c_char]) -> (GfrStatus, Vec<u8>) {
+        let mut data = std::ptr::null_mut();
+        let mut len = 0usize;
+        let status = unsafe {
+            gfr_export_merged_keys_as(
+                ptrs.as_ptr(),
+                ptrs.len(),
+                false,
+                true,
+                false,
+                &mut data,
+                &mut len,
+            )
+        };
+        if data.is_null() {
+            return (status, Vec::new());
+        }
+        let bytes = unsafe { slice::from_raw_parts(data, len) }.to_vec();
+        crate::ffi::mem::gfr_crypto_free_buffer(data, len);
+        (status, bytes)
+    }
 
     #[test]
-    fn export_merged_keys_rejects_null_arguments() {
-        let mut out = std::ptr::null_mut();
+    fn export_merged_keys_as_rejects_null_arguments() {
+        let mut data = std::ptr::null_mut();
+        let mut len = 0usize;
         assert_eq!(
-            unsafe { gfr_export_merged_keys(std::ptr::null(), 0, false, &mut out) },
+            unsafe {
+                gfr_export_merged_keys_as(
+                    std::ptr::null(),
+                    0,
+                    false,
+                    true,
+                    false,
+                    &mut data,
+                    &mut len,
+                )
+            },
             GfrStatus::ErrorInvalidInput
         );
         let blocks = [CString::new("x").expect("no NUL")];
         let ptrs: Vec<*const c_char> = blocks.iter().map(|c| c.as_ptr()).collect();
         assert_eq!(
-            unsafe { gfr_export_merged_keys(ptrs.as_ptr(), 1, false, std::ptr::null_mut()) },
+            unsafe {
+                gfr_export_merged_keys_as(
+                    ptrs.as_ptr(),
+                    1,
+                    false,
+                    true,
+                    false,
+                    std::ptr::null_mut(),
+                    &mut len,
+                )
+            },
             GfrStatus::ErrorInvalidInput
         );
     }
 
     #[test]
-    fn export_merged_keys_combines_two_certificates() {
+    fn export_merged_keys_as_combines_two_certificates() {
         let a = CString::new(keys::V4_SIGN.public_armored.as_str()).expect("no NUL");
         let b = CString::new(keys::V6_SIGN.public_armored.as_str()).expect("no NUL");
-        let ptrs: Vec<*const c_char> = vec![a.as_ptr(), b.as_ptr()];
-        let mut out = std::ptr::null_mut();
-        assert_eq!(
-            unsafe { gfr_export_merged_keys(ptrs.as_ptr(), ptrs.len(), false, &mut out) },
-            GfrStatus::Success
-        );
-        let merged = take(out);
+        let (status, merged) = export_public(&[a.as_ptr(), b.as_ptr()]);
+        assert_eq!(status, GfrStatus::Success);
+        let merged = String::from_utf8(merged).expect("armored text");
         assert_eq!(
             crate::key::extract_metadata_many_internal(&merged)
                 .expect("metadata")
@@ -1413,11 +1393,9 @@ mod ffi_key_tests {
     }
 
     #[test]
-    fn export_merged_keys_with_a_null_element_is_rejected() {
+    fn export_merged_keys_as_with_a_null_element_is_rejected() {
         let a = CString::new(keys::V4_SIGN.public_armored.as_str()).expect("no NUL");
-        let ptrs: Vec<*const c_char> = vec![a.as_ptr(), std::ptr::null()];
-        let mut out = std::ptr::null_mut();
-        let status = unsafe { gfr_export_merged_keys(ptrs.as_ptr(), ptrs.len(), false, &mut out) };
+        let (status, _) = export_public(&[a.as_ptr(), std::ptr::null()]);
         assert_ne!(status, GfrStatus::Success);
     }
 

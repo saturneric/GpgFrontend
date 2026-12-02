@@ -1721,6 +1721,10 @@ pub fn filter_public_keys_internal(
 /// Merge multiple armored secret key blocks into a single secret key armor block.
 ///
 /// All input blocks must be secret keys; a public-key block returns `ErrorInvalidInput`.
+/// Tests only: the armored secret it returns is a plain `String` nothing wipes.
+/// Production code goes through [`export_merged_keys`], which keeps it in a
+/// `Zeroizing` buffer.
+#[cfg(test)]
 pub fn export_merged_secret_keys(key_blocks: &[&str]) -> Result<String, GfrStatus> {
     let mut armored = export_merged_keys(key_blocks, true, true, false)?;
     String::from_utf8(std::mem::take(&mut *armored)).map_err(|_| GfrStatus::ErrorArmorFailed)
