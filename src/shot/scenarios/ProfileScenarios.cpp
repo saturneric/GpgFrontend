@@ -29,6 +29,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QLineEdit>
 #include <QWizard>
 #include <array>
@@ -65,7 +66,12 @@ constexpr std::array kDemoProfiles = {
 
 /**
  * @brief Write the demo profiles into this installation's profiles folder,
- *        as New Profile would have made them.
+ *        as New Profile would have made them, for as long as the scenario
+ *        runs.
+ *
+ * The folder is the user's own, so each demo profile is removed again when
+ * the scenario ends (the context lets go of what it keeps), and a folder
+ * that was there before is refused rather than overwritten or removed.
  */
 auto SeedDemoProfiles(ScenarioContext& ctx) -> bool {
   const auto root = qApp->property("GFProfilesRoot").toString();
@@ -73,14 +79,37 @@ auto SeedDemoProfiles(ScenarioContext& ctx) -> bool {
     ctx.Fail(kEXIT_USAGE, u"profiles-root-missing"_s);
     return false;
   }
+
+  const auto seeded = QSharedPointer<QStringList>::create();
+  auto cleanup = QSharedPointer<QObject>::create();
+  QObject::connect(cleanup.data(), &QObject::destroyed, [seeded]() {
+    for (const auto& dir : *seeded) QDir(dir).removeRecursively();
+  });
+  ctx.Keep(cleanup);
+
   for (const auto& demo : kDemoProfiles) {
     const auto dir = QDir(root).filePath(QString::fromLatin1(demo.id));
+    // Only a folder this mode made (an earlier run that did not finish) is
+    // taken over; anything else there is a real profile and is left alone.
+    if (QFileInfo::exists(dir)) {
+      const auto existing = ReadProfileMarker(ProfileMarkerPathFor(dir));
+      if (!existing ||
+          existing->display_name != QString::fromLatin1(demo.name) ||
+          existing->profile_id != QString::fromLatin1(demo.id)) {
+        ctx.Fail(kEXIT_USAGE, u"seed-exists"_s, dir);
+        return false;
+      }
+    }
+    if (!QDir().mkpath(dir)) {
+      ctx.Fail(kEXIT_USAGE, u"seed-failed"_s, dir);
+      return false;
+    }
+    seeded->append(dir);
     auto marker = NewProfileMarker(QString::fromLatin1(demo.id),
                                    QString::fromLatin1(demo.name),
                                    ProfileKind::kPERSIST, true);
     marker.last_opened = QString::fromLatin1(demo.last_opened);
-    if (!QDir().mkpath(dir) ||
-        !WriteProfileMarker(ProfileMarkerPathFor(dir), marker)) {
+    if (!WriteProfileMarker(ProfileMarkerPathFor(dir), marker)) {
       ctx.Fail(kEXIT_USAGE, u"seed-failed"_s, dir);
       return false;
     }
