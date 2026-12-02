@@ -251,6 +251,20 @@ auto GFKeyDatabase::GetKeyByIdentifier(const QString& identifier)
   return GFKey{.metadata = *meta, .blocks = *blocks};
 }
 
+auto GFKeyDatabase::GetKeyByPrimaryFpr(const QString& fpr)
+    -> std::optional<GFKey> {
+  if (!on_owner_thread()) {
+    return run_on_owner([&]() { return GetKeyByPrimaryFpr(fpr); });
+  }
+  QSqlQuery query(db_);
+  query.prepare("SELECT fpr FROM key_metadata WHERE fpr = :fpr");
+  query.bindValue(":fpr", fpr.trimmed().toUpper());
+  if (!query.exec() || !query.next()) return std::nullopt;
+
+  // Resolved to itself: an exact primary fingerprint comes first.
+  return GetKeyByIdentifier(query.value(0).toString());
+}
+
 auto GFKeyDatabase::Init(const QString& path) -> bool {
   if (owner_ == nullptr) {
     owner_ = std::make_unique<QThread>();
