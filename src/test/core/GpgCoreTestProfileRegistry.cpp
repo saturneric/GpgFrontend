@@ -244,6 +244,27 @@ TEST_F(ProfileRegistryDiskTest, ANamelessMarkerFallsBackToTheFolderName) {
   EXPECT_EQ(scanned[0].name, QString("work"));
 }
 
+/**
+ * A folder in the profiles directory is a named profile whatever its marker
+ * claims. Read as the installed root, deleting it removed the credential
+ * entry every installation's own key depends on.
+ */
+TEST_F(ProfileRegistryDiskTest, AMarkerCannotTalkAFolderIntoAnotherKind) {
+  for (const auto& kind : {QString("installed-root"), QString("portable-root"),
+                           QString("something-new"), QString("packaged")}) {
+    const auto root = profiles_root_ + "/work";
+    QDir().mkpath(root);
+    ProfileMarker marker;
+    marker.schema_version = 2;
+    marker.kind = kind;
+    ASSERT_TRUE(WriteProfileMarker(ProfileMarkerPathFor(root), marker));
+
+    const auto scanned = ScanProfilesRoot(profiles_root_);
+    ASSERT_EQ(scanned.size(), 1);
+    EXPECT_EQ(scanned[0].kind, ProfileKind::kPERSIST) << kind.toStdString();
+  }
+}
+
 TEST_F(ProfileRegistryDiskTest, ScanIgnoresDirectoriesThatCannotBeProfileIds) {
   // A directory name is the identity, so one that could never have been minted
   // as an id is not a profile of ours whatever it contains.

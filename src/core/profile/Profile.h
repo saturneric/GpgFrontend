@@ -468,6 +468,9 @@ class GF_CORE_EXPORT PersistProfile final : public UnpackagedProfile {
   [[nodiscard]] auto IsRegistrable() const -> bool override;
   [[nodiscard]] auto LaunchArguments() const -> QStringList override;
 
+  /// False in a portable build, whose named profiles travel with it.
+  [[nodiscard]] auto AllowsSystemKeychain() const -> bool override;
+
  private:
   QString id_;
 };

@@ -31,6 +31,7 @@
 #include <QDir>
 
 #include "core/profile/Profile.h"
+#include "core/utils/BuildInfoUtils.h"
 
 namespace GpgFrontend::Test {
 
@@ -54,8 +55,12 @@ TEST(ProfileKindsTest, OnlyProfilesThatStayHereMayUseTheKeychain) {
   // another, so honouring the request would strand the profile rather than
   // protect it.
   EXPECT_TRUE(InstalledRootProfile(kInstalledRoot).AllowsSystemKeychain());
-  EXPECT_TRUE(PersistProfile("work", QString(kInstalledRoot) + "/profiles/work")
-                  .AllowsSystemKeychain());
+
+  // A named profile stays here only where the build does: a portable one keeps
+  // its profiles in the directory it travels with.
+  EXPECT_EQ(PersistProfile("work", QString(kInstalledRoot) + "/profiles/work")
+                .AllowsSystemKeychain(),
+            !IsPortableBuild());
 
   EXPECT_FALSE(PortableRootProfile(kPortableRoot).AllowsSystemKeychain());
   EXPECT_FALSE(

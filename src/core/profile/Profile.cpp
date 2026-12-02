@@ -35,6 +35,7 @@
 #include "core/profile/ProfileRegistry.h"
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/profile/ProtectedFsProfileAccessor.h"
+#include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/IOUtils.h"
 
@@ -216,6 +217,13 @@ auto PersistProfile::Id() const -> QString { return id_; }
 
 auto PersistProfile::IsRegistrable() const -> bool { return true; }
 
+auto PersistProfile::AllowsSystemKeychain() const -> bool {
+  // A portable build keeps its named profiles in the portable directory, so
+  // they travel to the next computer with it exactly as its root profile does,
+  // and a key sealed with this one's credential store cannot be opened there.
+  return !IsPortableBuild();
+}
+
 auto PersistProfile::LaunchArguments() const -> QStringList {
   return {"--profile", id_};
 }
@@ -294,13 +302,30 @@ auto TransientProfile::ProvisionStorage() -> ProfileMountResult {
 }
 
 void TransientProfile::DiscardSessionStorage() {
-  if (storage_) storage_->Release(ProfileStorageRelease::kSCRUB);
+  bool storage_gone = true;
+  if (storage_) {
+    const auto root = storage_->PathOf(ProfileArea::kRoot);
+    storage_->Release(ProfileStorageRelease::kSCRUB);
+    storage_gone = root.isEmpty() || !QFileInfo::exists(root);
+  }
   storage_.reset();
+
+  if (anchor_.isEmpty()) return;
+
+  // Kept while the tree is still there: the anchor holds the only record of
+  // where it went, and without it no later sweep would come back for what may
+  // be an unpacked copy of somebody's keys.
+  if (!storage_gone) {
+    LOG_W() << "session storage could not be removed; its anchor is kept for "
+               "a later sweep:"
+            << anchor_;
+    return;
+  }
 
   // The anchor was made only so that it could be locked. Leaving it behind
   // would litter the profiles folder with one empty directory per session that
   // failed to open, and the sweep deliberately ignores those.
-  if (!anchor_.isEmpty()) RemoveTreeWithoutFollowingLinks(anchor_);
+  RemoveTreeWithoutFollowingLinks(anchor_);
 }
 
 auto TransientProfile::Root() const -> QString {
