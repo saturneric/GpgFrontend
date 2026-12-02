@@ -41,13 +41,28 @@ namespace gf::runtime {
 
 namespace {
 
+/// Free an answer list this module built and could not hand over. Each
+/// member goes back to the arena it came from.
+void FreeParams(GFModuleEventParam* params) {
+  auto* ctx = SdkContext();
+  while (params != nullptr) {
+    auto* next = params->next;
+    GFMemFree(ctx, GF_ARENA_NORMAL, const_cast<char*>(params->name));
+    GFMemFree(ctx, GF_ARENA_SECURE, const_cast<char*>(params->value));
+    GFMemFree(ctx, GF_ARENA_NORMAL, params);
+    params = next;
+  }
+}
+
 /// Take a parameter list, freeing every node and buffer in it.
 auto ConsumeParams(GFModuleEventParam* params) -> QMap<QString, QByteArray> {
   QMap<QString, QByteArray> out;
 
   GFModuleEventParam* current = params;
   while (current != nullptr) {
-    // UDUPN keeps the octets; the value is NOT read as text anywhere here.
+    // The value is kept as octets and NOT read as text here. The wire is a
+    // NUL-terminated C string, so it ends at the first NUL; see
+    // GFEvent::Bytes().
     const auto name = UDUP(current->name);
     auto value =
         current->value == nullptr
@@ -104,16 +119,31 @@ auto ResultToParams(const GFEventResult& result) -> QMap<QString, QString> {
 
 void SendAnswer(const QString& event_id, const QString& trigger_id,
                 const QMap<QString, QString>& params) {
+  // Checked before anything is allocated: a deferred answer can arrive after
+  // the module was deactivated, when the host has revoked the grant and every
+  // allocation is refused. Building the list first wrote through the NULL
+  // the allocator returned.
+  auto* ctx = SdkContext();
+  if (ctx == nullptr || ctx->host == nullptr || ctx->host->event == nullptr) {
+    return;
+  }
+
   // The whole GFModuleEvent this used to allocate for a reply is gone: the
   // host reads two strings and a parameter list, and the answer struct says
-  // exactly that. Building an envelope for the host to discard was three
-  // allocations per answer that nothing ever freed once the host stopped
-  // receiving it.
+  // exactly that.
   GFModuleEventParam* head = nullptr;
   GFModuleEventParam* prev = nullptr;
   for (auto it = params.keyValueBegin(); it != params.keyValueEnd(); ++it) {
     auto* node = static_cast<GFModuleEventParam*>(
-        GFMemAlloc(SdkContext(), GF_ARENA_NORMAL, sizeof(GFModuleEventParam)));
+        GFMemAlloc(ctx, GF_ARENA_NORMAL, sizeof(GFModuleEventParam)));
+    if (node == nullptr) {
+      // Refused part way (a revoked grant, or no memory): nothing is sent,
+      // and what was built so far is given back rather than leaked.
+      FreeParams(head);
+      MLogWarn("could not build the answer to event " + event_id +
+               "; it is not sent");
+      return;
+    }
     node->name = DUP(it->first.toUtf8());
     node->value = SECDUP(it->second.toUtf8());
     node->next = nullptr;
@@ -130,10 +160,6 @@ void SendAnswer(const QString& event_id, const QString& trigger_id,
   // primitive rather than through a public SDK spelling. The host reads which
   // module is answering from the context; the parameter list is transferred,
   // and the host frees it on both the delivered and not-found paths.
-  auto* ctx = SdkContext();
-  if (ctx == nullptr || ctx->host == nullptr || ctx->host->event == nullptr) {
-    return;
-  }
 
   // Named, not temporaries: constData() on a temporary QByteArray dangles at
   // the end of the full expression, and the host reads these during the call.

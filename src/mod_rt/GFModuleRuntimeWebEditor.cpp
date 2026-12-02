@@ -30,6 +30,7 @@
 
 #include <QHash>
 #include <list>
+#include <memory>
 
 #include "GFModuleRuntimeBoot.h"
 #include "GFSDKBuffer.h"
@@ -240,6 +241,13 @@ void ForgetWebEditors() {
   RunOnGuiThread([]() { EditorHandlers().clear(); });
 }
 
-void ResetWebEditorEngines() { Registrations().clear(); }
+void ResetWebEditorEngines() {
+  // As ResetHtmlRenderers: the engines belong to the GUI thread, and are
+  // destroyed there rather than on the module runner.
+  auto old = std::make_shared<std::list<Registration>>();
+  old->splice(old->end(), Registrations());
+  if (old->empty()) return;
+  RunOnGuiThread([old]() { old->clear(); });
+}
 
 }  // namespace gf::runtime
