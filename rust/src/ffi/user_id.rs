@@ -64,7 +64,9 @@ pub extern "C" fn gfr_crypto_delete_user_id(
         }
 
         let block_str = unsafe { key_block.as_str() }?;
-        let uid_str = unsafe { CStr::from_ptr(target_uid) }.to_str().unwrap_or("");
+        let uid_str = unsafe { CStr::from_ptr(target_uid) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
         let new_block = delete_user_id_internal(block_str, uid_str)?;
 
@@ -107,7 +109,9 @@ pub extern "C" fn gfr_crypto_add_user_id(
         }
 
         let block_str = unsafe { secret_key_block.as_str() }?;
-        let uid_str = unsafe { CStr::from_ptr(new_uid) }.to_str().unwrap_or("");
+        let uid_str = unsafe { CStr::from_ptr(new_uid) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
         let new_block = add_user_id_internal(channel, block_str, uid_str, Some(fetch_pwd_cb))?;
 
@@ -151,8 +155,12 @@ pub extern "C" fn gfr_crypto_update_user_id(
         }
 
         let block_str = unsafe { secret_key_block.as_str() }?;
-        let old_str = unsafe { CStr::from_ptr(old_uid) }.to_str().unwrap_or("");
-        let new_str = unsafe { CStr::from_ptr(new_uid) }.to_str().unwrap_or("");
+        let old_str = unsafe { CStr::from_ptr(old_uid) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
+        let new_str = unsafe { CStr::from_ptr(new_uid) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
         let new_block =
             update_user_id_internal(channel, block_str, old_str, new_str, Some(fetch_pwd_cb))?;
@@ -197,7 +205,7 @@ pub extern "C" fn gfr_crypto_set_primary_user_id(
         let block_str = unsafe { secret_key_block.as_str() }?;
         let uid_str = unsafe { std::ffi::CStr::from_ptr(target_uid) }
             .to_str()
-            .unwrap_or("");
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
         let new_block =
             set_primary_user_id_internal(channel, block_str, uid_str, Some(fetch_pwd_cb))?;

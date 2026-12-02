@@ -68,7 +68,11 @@ pub extern "C" fn gfr_crypto_sign_data(
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
-        let name_str = unsafe { CStr::from_ptr(name) }.to_str().unwrap_or("");
+        // Refused if not UTF-8, as the other entry points refuse it: read as
+        // "" it was silently dropped.
+        let name_str = unsafe { CStr::from_ptr(name) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
         let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
 
         let skey_blocks = unsafe { super::key_blocks_arg(secret_keys, signers_count) }?;
@@ -234,7 +238,7 @@ pub extern "C" fn gfr_crypto_sign_file(
 /// Verify the signature(s) on an in-memory data buffer.
 ///
 /// For detached mode `sig_data`/`sig_len` must point to the separate signature.
-/// Public keys are fetched on demand via `fetch_pubkey_cb`/`free_cb`.
+/// Public keys are fetched on demand via `fetch_pubkey_cb`.
 /// On success `out_result` contains the verified payload and per-signature status.
 /// Free with `gfr_crypto_free_verify_result`.
 ///
@@ -339,7 +343,7 @@ pub extern "C" fn gfr_crypto_verify_data(
 /// signed content (a clear-text message's signed text has CRLF line endings),
 /// written only once the whole message has been read; with null it is read
 /// and discarded, never held in memory. The file is read as a stream, so it
-/// may be of any size. Public keys are fetched via `fetch_pubkey_cb`/`free_cb`.
+/// may be of any size. Public keys are fetched via `fetch_pubkey_cb`.
 /// Free with `gfr_crypto_free_verify_result`.
 ///
 /// # Safety
@@ -363,25 +367,19 @@ pub extern "C" fn gfr_crypto_verify_file(
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
-        let in_path_str = unsafe { std::ffi::CStr::from_ptr(in_file_path) }
-            .to_str()
-            .unwrap_or("");
-
-        let sig_path_str = if !sig_file_path.is_null() {
-            unsafe { std::ffi::CStr::from_ptr(sig_file_path) }
+        // A path that is not UTF-8 is refused: read as "" it named no file,
+        // and an output path lost that way discarded the signed content.
+        let path_arg = |path: *const c_char| -> Result<&str, GfrStatus> {
+            if path.is_null() {
+                return Ok("");
+            }
+            unsafe { std::ffi::CStr::from_ptr(path) }
                 .to_str()
-                .unwrap_or("")
-        } else {
-            ""
+                .map_err(|_| GfrStatus::ErrorInvalidInput)
         };
-
-        let out_path_str = if !out_file_path.is_null() {
-            unsafe { std::ffi::CStr::from_ptr(out_file_path) }
-                .to_str()
-                .unwrap_or("")
-        } else {
-            ""
-        };
+        let in_path_str = path_arg(in_file_path)?;
+        let sig_path_str = path_arg(sig_file_path)?;
+        let out_path_str = path_arg(out_file_path)?;
 
         let stream_result = match mode {
             // ---------------------------------------------------------

@@ -372,7 +372,11 @@ pub extern "C" fn gfr_crypto_encrypt_and_sign_data(
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
-        let name_str = unsafe { CStr::from_ptr(name) }.to_str().unwrap_or("");
+        // Refused if not UTF-8, as the other entry points refuse it: read as
+        // "" it was silently dropped.
+        let name_str = unsafe { CStr::from_ptr(name) }
+            .to_str()
+            .map_err(|_| GfrStatus::ErrorInvalidInput)?;
         let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
 
         // Safely extract public keys
@@ -670,7 +674,7 @@ pub extern "C" fn gfr_crypto_encrypt_and_sign_directory(
 
 /// Symmetrically encrypt an in-memory buffer using a password.
 ///
-/// The password is fetched via `fetch_pwd_cb`/`free_cb`. On success
+/// The password is fetched via `fetch_pwd_cb`. On success
 /// `out_result` contains the ciphertext; `meta.invalid_recipients` is null.
 /// Free with `gfr_crypto_free_encrypt_result`.
 ///
