@@ -198,12 +198,15 @@ TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
   for (size_t t = 0; t < workers.size(); ++t) {
     workers[t] = std::thread([&cm, &mismatches, t]() {
       for (int i = 0; i < 2000; ++i) {
-        const auto key = QString("rt-%1-%2").arg(t).arg(i % 50);
+        const auto key = QString("rt-%1-%2").arg(t).arg(i % 20);
         const auto value = QString("v%1").arg(i);
         cm.SaveCache(key, value);
         const auto read = cm.LoadCache(key);
-        // Only this thread writes this key.
-        if (read != value) ++mismatches;
+        // Only this thread writes this key, so a value read is this thread's
+        // last one. The cache is bounded (a QCache), and the other threads'
+        // writes may evict the key between the two calls: an empty read is
+        // an eviction, not a race.
+        if (!read.isEmpty() && read != value) ++mismatches;
         if (i % 7 == 0) cm.ResetCache(key);
       }
     });
