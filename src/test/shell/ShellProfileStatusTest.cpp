@@ -404,4 +404,16 @@ TEST(ShellProfileStatusTest, OnlyTheFallbackStorageOutcomeStaysOnScreen) {
   EXPECT_TRUE(ShowsDetailInline(plain.detail, plain.degraded));
 }
 
+// The desktop's list, its title and the phone each had their own copy.
+TEST(ShellProfileStatusTest, EveryKindOfProfileHasItsName) {
+  EXPECT_EQ(Shell::ProfileKindName(ProfileKind::kINSTALLED_ROOT),
+            QStringLiteral("Default"));
+  EXPECT_EQ(Shell::ProfileKindName(ProfileKind::kPORTABLE_ROOT),
+            QStringLiteral("Portable"));
+  EXPECT_EQ(Shell::ProfileKindName(ProfileKind::kPACKAGED),
+            QStringLiteral("From a package"));
+  EXPECT_EQ(Shell::ProfileKindName(ProfileKind::kEPHEMERAL),
+            QStringLiteral("Temporary"));
+}
+
 }  // namespace GpgFrontend::Test

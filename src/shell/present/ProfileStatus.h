@@ -148,6 +148,17 @@ auto GF_SHELL_EXPORT ProfileStatusText(const QList<StatusSection>& sections)
  */
 auto GF_SHELL_EXPORT CurrentProfileDisplayName() -> QString;
 
+namespace Shell {
+
+/**
+ * @brief What a kind of profile is called: "Default", "Portable", "From a
+ * package", "Temporary", or "Local" for one of the user's own. The one word
+ * both interfaces use for it.
+ */
+auto GF_SHELL_EXPORT ProfileKindName(ProfileKind kind) -> QString;
+
+}  // namespace Shell
+
 /**
  * @brief One reading on the profile status.
  *

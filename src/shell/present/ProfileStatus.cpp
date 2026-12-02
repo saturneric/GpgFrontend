@@ -176,16 +176,31 @@ auto DescribeAppKeyProtection(AppKeyProtection protection, bool allows_keychain)
   return {value, {}, false};
 }
 
+auto Shell::ProfileKindName(ProfileKind kind) -> QString {
+  // The desktop said these first, through QObject::tr(); the context keeps
+  // their translations.
+  switch (kind) {
+    case ProfileKind::kINSTALLED_ROOT:
+      return QCoreApplication::translate("QObject", "Default");
+    case ProfileKind::kPORTABLE_ROOT:
+      return QCoreApplication::translate("QObject", "Portable");
+    case ProfileKind::kPACKAGED:
+      return QCoreApplication::translate("QObject", "From a package");
+    case ProfileKind::kEPHEMERAL:
+      return QCoreApplication::translate("QObject", "Temporary");
+    default:
+      return QCoreApplication::translate("QObject", "Local");
+  }
+}
+
 auto CurrentProfileDisplayName() -> QString {
   const auto& session = ProfileSession::Instance();
 
-  switch (session.Profile().Kind()) {
+  switch (const auto kind = session.Profile().Kind()) {
     case ProfileKind::kINSTALLED_ROOT:
-      return QObject::tr("Default");
     case ProfileKind::kPORTABLE_ROOT:
-      return QObject::tr("Portable");
     case ProfileKind::kEPHEMERAL:
-      return QObject::tr("Temporary");
+      return Shell::ProfileKindName(kind);
     default:
       break;
   }
