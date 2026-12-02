@@ -81,8 +81,8 @@ inline auto operator~(KeyMenuAbility hs) -> KeyMenuAbility {
   return static_cast<KeyMenuAbility>(~static_cast<T>(hs));
 }
 
-// The colour of a category with none of its own: the core's, which the phone
-// application shares.
+// The colour of a category with none of its own: the shell's
+// (shell/rules/KeyCategoryRules.h), which the phone application shares.
 using GpgFrontend::KeyCategoryDefaultColor;
 using GpgFrontend::KeyCategoryFallbackColor;
 
@@ -95,32 +95,17 @@ class KeyList : public QWidget {
 
  public:
   /**
-   * @brief Construct a new Key List object
+   * @brief A key list over key database @p channel.
    *
-   */
-  explicit KeyList(QWidget* parent = nullptr);
-
-  /**
-   * @brief Construct a new Key List object
-   *
-   * @param menu_ability
+   * @param channel the key database shown
+   * @param menu_ability which tools and menus the list offers
+   * @param fixed_columns_filter the columns this list can ever show
    * @param parent
    */
   explicit KeyList(
       int channel, KeyMenuAbility menu_ability,
       GpgKeyTableColumn fixed_columns_filter = GpgKeyTableColumn::kALL,
       QWidget* parent = nullptr);
-
-  /**
-   * @brief
-   *
-   * @param channel
-   * @param menu_ability
-   * @param fixed_column_filter
-   */
-  void InitAfter(
-      int channel, KeyMenuAbility menu_ability,
-      GpgKeyTableColumn fixed_columns_filter = GpgKeyTableColumn::kALL);
 
   /**
    * @brief Scope under which this key list persists its tab order.
@@ -301,15 +286,6 @@ class KeyList : public QWidget {
   auto CheckOnly(const QStringList& fingerprints) -> int;
 
   /**
-   * @brief Set the Checked object
-   *
-   * @param keyIds
-   * @param key_table
-   */
-  static void SetChecked(const KeyIdArgsList& key_ids,
-                         const KeyTable& key_table);
-
-  /**
    * @brief Get the Selected Key object
    *
    * @return QString
@@ -336,14 +312,6 @@ class KeyList : public QWidget {
    * @return GpgAbstractKeyPtrList
    */
   auto GetSelectedGpgKeys() -> GpgKeyPtrList;
-
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
-  [[maybe_unused]] auto ContainsPrivateKeys() -> bool;
 
   /**
    * @brief Move keyboard focus into the search box and select what is there.
@@ -491,7 +459,7 @@ class KeyList : public QWidget {
  private:
   QSharedPointer<Ui_KeyList> ui_;                                    ///<
   std::function<void(const GpgKey&, QWidget*)> m_action_ = nullptr;  ///<
-  int current_gpg_context_channel_;
+  int current_gpg_context_channel_ = 0;
 
   /// The channel the category rail was last built from, -1 if it never was.
   /// Categories belong to one database, so a list that switches database has
