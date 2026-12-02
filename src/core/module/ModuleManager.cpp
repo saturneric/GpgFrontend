@@ -1014,6 +1014,12 @@ class ModuleManager::Impl {
       }
     }
 
+    // What it published in the register table goes with it: a value that
+    // outlived the module would read as current to whoever asked next,
+    // including a later module claiming the same id. The namespace is the
+    // folded one the SDK writes (see StateAddress in GFHostApiTables.cpp).
+    grt_->RemoveKV(GRTSegment(id), {});
+
     // It can no longer answer what it was asked; its askers are told so.
     fail_awaiting(id, u"the module was deactivated"_s);
     return true;

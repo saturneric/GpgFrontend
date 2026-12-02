@@ -88,7 +88,9 @@ class GlobalRegisterTable::Impl {
   }
 
   auto RemoveKV(const Namespace& n, const Key& k) -> bool {
-    QStringList const segments = (n + "." + k).split('.');
+    // An empty key names the namespace itself.
+    QStringList const segments =
+        k.isEmpty() ? n.split('.') : (n + "." + k).split('.');
 
     {
       std::unique_lock lock(lock_);

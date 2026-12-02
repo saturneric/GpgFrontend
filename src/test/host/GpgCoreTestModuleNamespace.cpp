@@ -68,6 +68,23 @@ auto WellFormed(const QString& key) -> bool {
 
 }  // namespace
 
+// ------------------------------------------------------------ reserved ids
+
+// The bare project id, the Host's command namespace and its register table
+// namespace were all claimable: `com.bktus.gpgfrontend` wrote into every
+// integrated module's namespace, `org.gpgfrontend` took the Host's commands.
+TEST(ModuleNamespaceTest, TheProjectsNamespacesAreReservedByWholeParts) {
+  for (const auto* id :
+       {"com.bktus.gpgfrontend", "com.bktus.gpgfrontend.module.im",
+        "org.gpgfrontend", "org.gpgfrontend.x", "core.env", "core.a.b"}) {
+    EXPECT_TRUE(Module::IsReservedModuleId(QString::fromLatin1(id))) << id;
+  }
+  for (const auto* id : {"com.bktus.gpgfrontendx", "com.bktus", "corex.y",
+                         "org.gpgfrontendx.y", "com.example.core"}) {
+    EXPECT_FALSE(Module::IsReservedModuleId(QString::fromLatin1(id))) << id;
+  }
+}
+
 // --------------------------------------------------------------------- shape
 
 TEST(ModuleNamespaceTest, AKeyHasTheDocumentedShape) {
