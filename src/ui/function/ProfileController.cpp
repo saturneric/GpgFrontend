@@ -48,6 +48,8 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "plat/common/PlatformRelaunch.h"
+#include "shell/present/ProfileStatus.h"
+#include "shell/rules/ProfileNameRules.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/MetaListDialog.h"
 #include "ui/dialog/SecretPrompt.h"
@@ -59,6 +61,11 @@
 namespace GpgFrontend::UI {
 
 namespace {
+
+/// The shortest passphrase a package being written back may be sealed with.
+/// Lower than kMinSecretLength because a package sealed before that floor
+/// existed may use this many, and its owner re-typing it must not be refused.
+constexpr int kLegacyPackagePassphraseFloor = 4;
 
 /// Options whose value is a separate argument, so stripping the option also
 /// strips what belongs to it.
@@ -102,14 +109,44 @@ auto Launch(const QStringList& args) -> ProfileLaunchResult {
 }
 
 auto AskImportName(QWidget* parent, const QString& suggestion) -> QString {
-  bool accepted = false;
-  const auto name = QInputDialog::getText(
-      parent, QObject::tr("Name This Profile"),
-      QObject::tr("What should this profile be called on this computer?"),
-      QLineEdit::Normal, suggestion, &accepted);
-  if (!accepted) return {};
+  // The same rule as naming a new profile, the phone's included: the list
+  // would otherwise show two rows nobody can tell apart.
+  QStringList taken;
+  for (const auto& entry : LoadProfiles().profiles) taken.append(entry.name);
 
-  return name.trimmed().isEmpty() ? suggestion : name.trimmed();
+  auto proposal = suggestion;
+  for (;;) {
+    bool accepted = false;
+    auto name =
+        QInputDialog::getText(
+            parent, QObject::tr("Name This Profile"),
+            QObject::tr("What should this profile be called on this computer?"),
+            QLineEdit::Normal, proposal, &accepted)
+            .trimmed();
+    if (!accepted) return {};
+    if (name.isEmpty()) name = suggestion.trimmed();
+
+    switch (Shell::CheckProfileName(name, taken)) {
+      case Shell::ProfileNameProblem::kNone:
+        return name;
+      case Shell::ProfileNameProblem::kEmpty:
+        return {};
+      case Shell::ProfileNameProblem::kTooLong:
+        QMessageBox::warning(
+            parent, QObject::tr("Name This Profile"),
+            QObject::tr("A profile name can be at most %1 characters long.")
+                .arg(Shell::kMaxProfileNameLength));
+        break;
+      case Shell::ProfileNameProblem::kTaken:
+        QMessageBox::warning(
+            parent, QObject::tr("Name This Profile"),
+            QObject::tr("There is already a profile called \"%1\". Choose "
+                        "another name.")
+                .arg(name));
+        break;
+    }
+    proposal = name;
+  }
 }
 
 void FinishImport(QWidget* parent, const QString& package_path,
@@ -296,9 +333,18 @@ auto CurrentProfileRoots() -> ProfileRoots {
 
   // Only offer the portable entry where one actually exists. Listing it on an
   // installed copy would show a profile the user can never open.
+  // A path test, not a string test: "/media/usb/GF2" starts with
+  // "/media/usb/GF" too.
+  const auto portable = ResolvePortableDataPath();
+  const auto inside_portable = [&portable](const QString& path) {
+    if (portable.isEmpty() || path.isEmpty()) return false;
+    const auto root = QDir::cleanPath(portable);
+    const auto candidate = QDir::cleanPath(path);
+    return candidate == root || candidate.startsWith(root + "/");
+  };
   if (profile.Kind() == ProfileKind::kPORTABLE_ROOT ||
-      roots.profiles_root.startsWith(ResolvePortableDataPath())) {
-    roots.portable_root = ResolvePortableDataPath();
+      inside_portable(roots.profiles_root)) {
+    roots.portable_root = portable;
   }
   return roots;
 }
@@ -326,18 +372,7 @@ auto LoadProfiles() -> ProfileRegistryData {
 }
 
 auto ProfileKindDisplayName(ProfileKind kind) -> QString {
-  switch (kind) {
-    case ProfileKind::kINSTALLED_ROOT:
-      return QObject::tr("Default");
-    case ProfileKind::kPORTABLE_ROOT:
-      return QObject::tr("Portable");
-    case ProfileKind::kPACKAGED:
-      return QObject::tr("From a package");
-    case ProfileKind::kEPHEMERAL:
-      return QObject::tr("Temporary");
-    default:
-      return QObject::tr("Local");
-  }
+  return Shell::ProfileKindName(kind);
 }
 
 auto ProfileTargetLockRoot(const ProfileTarget& target) -> QString {
@@ -467,10 +502,8 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
   // Cancel is not an answer: the next attempt to close asks again.
   if (box.Choice() != save) return false;
 
-  auto request = packaged->WriteBackRequest();
-
-  auto passphrase = request.passphrase;
-  if (request.protection == ProfilePackageProtection::kPIN &&
+  auto passphrase = packaged->Passphrase();
+  if (packaged->Protection() == ProfilePackageProtection::kPIN &&
       passphrase.Empty()) {
     // Only reachable when this process did not open the package itself — a deep
     // restart comes back on the same file with nothing carried over in memory.
@@ -481,14 +514,15 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
     // single typo here seals the file under something nobody knows, including
     // the person who just typed it.
     //
-    // The floor is lowered to one character for this prompt alone. A package
-    // sealed before the floor existed may use four, and someone re-typing the
-    // passphrase their file already has must not be forced to give it a new one
-    // just to save their work.
+    // The floor is lowered to four characters for this prompt alone. A
+    // package sealed before the floor existed may use four, and someone
+    // re-typing the passphrase their file already has must not be forced to
+    // give it a new one just to save their work. Not lower: this chooses what
+    // the whole profile, key included, is sealed with.
     auto texts = DefaultSecretPromptTexts(SecretPromptSubject::kProfilePackage,
                                           SecretPromptMode::kSET);
     texts.context_rows = BuildProfilePackageRows(QFileInfo(file), {}, false);
-    texts.min_length = 1;
+    texts.min_length = kLegacyPackagePassphraseFloor;
 
     AppKeyPinDialog dialog(SecretPromptMode::kSET, texts, parent);
     if (dialog.exec() != QDialog::Accepted) return false;
@@ -496,50 +530,20 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
     passphrase = dialog.Pin();
     if (passphrase.Empty()) return false;
   }
+
+  // Gathered the way every other export of the open profile is, so the
+  // write-back cannot drift from it: what it leaves out (the Recycle Bin's key
+  // databases), and the version it says a reader needs. Only where it goes and
+  // which package it is come from the file this session was opened from.
+  const auto identity = packaged->WriteBackRequest();
+  auto request = GatherOpenProfileExport(CurrentProfileDisplayName());
+  request.dest_path = identity.dest_path;
+  request.include_workspace = identity.include_workspace;
+  request.protection = identity.protection;
   request.passphrase = passphrase;
-
-  const auto& profile = session.Profile();
-
-  // The key database paths that travel are normalised to the `@profile/` form,
-  // so the copy finds its keys at whatever root it is opened under. The
-  // sender's own stored list is left exactly as it is: it names directories on
-  // this machine, which is right here and wrong everywhere else, and the
-  // rewritten copy goes into the package as a member of its own below.
-  const auto stored = KeyDatabaseListSO(SettingsObject(kKeyDatabaseListObject));
-  const auto packed =
-      RewriteKeyDatabaseListForPacking(stored.key_databases, profile.Root());
-
-  const auto& marker = session.Marker();
-
-  // Read here rather than inside the packing: the key manager and QSettings
-  // both belong to this thread, and the packing does not run on it.
-  // One call, because which key comes from where is not this file's business
-  // to remember: ResolveSecureAreaMembers() is where that lives.
-  request.secure_members =
-      ResolveSecureAreaMembers(session.Accessor(), session.Keys().RootKey());
-  auto settings = GetSettings();
-  request.settings = SnapshotSettings(settings);
-
-  request.manifest.schema_version = marker.schema_version > 0
-                                        ? marker.schema_version
-                                        : GetAppProfileSchemaVersion();
-  request.manifest.min_reader_version = marker.min_reader_version > 0
-                                            ? marker.min_reader_version
-                                            : GetAppProfileMinReaderSchema();
-  request.manifest.app_profile = GetAppProfileName();
-  request.manifest.display_name = CurrentProfileDisplayName();
-  request.manifest.key_databases = DescribeKeyDatabasesForManifest(packed);
-
-  // Sealed here, on the thread that owns the key material, for the same reason
-  // the settings are snapshotted here. Without it the package would carry the
-  // stored object instead, and that one names directories on this machine.
-  if (auto member = MakeTravellingKeyDatabaseMember(
-          packed,
-          TravellingDefaultKeyDatabaseId(stored.default_database_id, packed))) {
-    request.data_object_members.append(*member);
-  } else {
-    LOG_W() << "the package will carry the stored key database list unchanged";
-  }
+  request.manifest.package_id = identity.manifest.package_id;
+  request.manifest.profile_id = identity.manifest.profile_id;
+  request.manifest.self_contained = identity.manifest.self_contained;
 
   if (request.secure_members.isEmpty()) {
     QMessageBox::critical(
@@ -551,6 +555,7 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
   }
 
   auto result = std::make_shared<ProfilePackageWriteResult>();
+  auto saved = std::make_shared<bool>(false);
   GpgOperaHelper::WaitForOpera(
       parent, QObject::tr("Saving Profile"), [=](const OperaWaitingHd& op_hd) {
         RunOperaAsync(
@@ -582,11 +587,15 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
               }
 
               g_session_write_back_settled = true;
-              on_done();
+              *saved = true;
             },
             "write_back_profile_session");
       });
 
+  // Only once the wait is over. While it lasts the window refuses to close --
+  // that is what keeps it open under a running operation -- so the close that
+  // on_done() asks for was swallowed, and Save Changes left the window open.
+  if (*saved && on_done) on_done();
   return false;
 }
 
@@ -668,44 +677,59 @@ void ImportProfileInteractive(QWidget* parent, const QString& path,
     return;
   }
 
-  GFBuffer passphrase;
-  if (inspection.header.protection == ProfilePackageProtection::kPIN) {
-    // The same prompt the startup path uses, so a passphrase is asked for the
-    // same way wherever a profile file is opened. The header was already read
-    // above, so its claims come free — and are shown as claims: it sits outside
-    // the sealed payload, where anyone holding the file could have written it.
-    const auto entered = AppKeyPinDialog::AskPackagePassphrase(
-        parent, AppKeyPinDialog::Mode::kUNLOCK, false,
-        BuildProfilePackageRows(QFileInfo(path), inspection.header, true));
-    if (!entered.has_value()) return;
-    passphrase = *entered;
-  }
+  const bool protected_package =
+      inspection.header.protection == ProfilePackageProtection::kPIN;
 
-  const auto roots = CurrentProfileRoots();
-  const auto staging =
-      MakeProfilePackageScratchDir(roots.profiles_root, "extract");
-  if (staging.isEmpty()) {
-    QMessageBox::critical(parent, QObject::tr("Cannot Import Profile"),
-                          QObject::tr("A temporary folder could not be made."),
-                          QMessageBox::Ok);
+  // A wrong passphrase is asked again, as it is when the file is opened at
+  // startup; everything else is a property of the file and is reported.
+  for (bool retry = false;; retry = true) {
+    GFBuffer passphrase;
+    if (protected_package) {
+      // The same prompt the startup path uses, so a passphrase is asked for
+      // the same way wherever a profile file is opened. The header was already
+      // read above, so its claims come free, and are shown as claims: it sits
+      // outside the sealed payload, where anyone holding the file could have
+      // written it.
+      const auto entered = AppKeyPinDialog::AskPackagePassphrase(
+          parent, AppKeyPinDialog::Mode::kUNLOCK, retry,
+          BuildProfilePackageRows(QFileInfo(path), inspection.header, true));
+      if (!entered.has_value()) return;
+      passphrase = *entered;
+    }
+
+    const auto roots = CurrentProfileRoots();
+    const auto staging =
+        MakeProfilePackageScratchDir(roots.profiles_root, "extract");
+    if (staging.isEmpty()) {
+      QMessageBox::critical(
+          parent, QObject::tr("Cannot Import Profile"),
+          QObject::tr("A temporary folder could not be made."),
+          QMessageBox::Ok);
+      return;
+    }
+
+    auto result = std::make_shared<ProfilePackageReadResult>();
+    GpgOperaHelper::WaitForOpera(
+        parent, QObject::tr("Reading Profile"),
+        [=](const OperaWaitingHd& op_hd) {
+          RunOperaAsync(
+              [=](const DataObjectPtr&) -> GFOperaStatus {
+                *result = ReadProfilePackage(path, staging, passphrase);
+                return result->Ok() ? 0 : -1;
+              },
+              [=](GFOperaStatus, const DataObjectPtr&) { op_hd(); },
+              "read_profile_package");
+        });
+
+    if (protected_package &&
+        result->status == ProfilePackageReadStatus::kBAD_PASSPHRASE) {
+      QDir(staging).removeRecursively();
+      continue;
+    }
+
+    FinishImport(parent, path, staging, *result, on_changed, on_opened);
     return;
   }
-
-  auto result = std::make_shared<ProfilePackageReadResult>();
-  GpgOperaHelper::WaitForOpera(
-      parent, QObject::tr("Reading Profile"), [=](const OperaWaitingHd& op_hd) {
-        RunOperaAsync(
-            [=](const DataObjectPtr&) -> GFOperaStatus {
-              *result = ReadProfilePackage(path, staging, passphrase);
-              return result->Ok() ? 0 : -1;
-            },
-            [=](GFOperaStatus, const DataObjectPtr&) {
-              op_hd();
-              FinishImport(parent, path, staging, *result, on_changed,
-                           on_opened);
-            },
-            "read_profile_package");
-      });
 }
 
 namespace {

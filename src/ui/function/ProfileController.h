@@ -295,8 +295,9 @@ void GF_UI_EXPORT CreateProfileInteractive(
 /**
  * @brief Read a `.gfp` into a new profile on this computer.
  *
- * Asynchronous: reading and decrypting the package runs on a worker, so the
- * callbacks fire well after this returns.
+ * Reading and decrypting the package runs on a worker, but this waits for it
+ * behind a progress dialog, so the callbacks have fired by the time it
+ * returns. A wrong passphrase is asked for again.
  *
  * @param parent parent for the dialogs
  * @param on_changed invoked once the profile list has changed

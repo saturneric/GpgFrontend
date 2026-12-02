@@ -34,6 +34,7 @@
 #include "core/model/SettingsObject.h"
 #include "core/profile/ProfilePackage.h"
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
+#include "shell/rules/KeyExportRules.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/ProfileController.h"
@@ -276,11 +277,15 @@ auto ProfileExportDialog::choice() const -> ProfileExportChoice {
 }
 
 void ProfileExportDialog::slot_choose_destination() {
+  // Sanitised: the name is the user's, and a '/' or a reserved name in it
+  // would point the suggestion at another folder or at nothing.
+  auto stem = Shell::SanitiseFileNameField(
+      display_name_.simplified().replace(' ', '-').toLower());
+  if (stem.isEmpty()) stem = QStringLiteral("profile");
   auto suggestion = QString("%1/%2%3").arg(
       destination_.isEmpty() ? GetDefaultUserFilePath()
                              : QFileInfo(destination_).absolutePath(),
-      display_name_.simplified().replace(' ', '-').toLower(),
-      kProfilePackageExtension);
+      stem, kProfilePackageExtension);
 
   const auto chosen = QFileDialog::getSaveFileName(
       this, tr("Export Profile"), suggestion, ProfilePackageNameFilter());
