@@ -387,6 +387,118 @@ TEST_F(KeyActionsTest, KeysAreImportedFromTheClipboard) {
   RunOnMainThread([]() { QGuiApplication::clipboard()->clear(); });
 }
 
+// Quick Generate makes the default profile named in Settings or nothing:
+// never another in its place, as on the desktop.
+TEST_F(KeyActionsTest, QuickGenerateNeverFallsBackToAnotherProfile) {
+  QString fine;
+  RunOnMainThread([&]() { fine = actions_->quickProblem(); });
+  EXPECT_TRUE(fine.isEmpty()) << fine.toStdString();
+
+  const auto before = LoadKeyGenSettings();
+  auto missing = before;
+  missing.default_profile = "No Such Profile";
+  StoreKeyGenSettings(missing);
+  QString refused;
+  RunOnMainThread([&]() { refused = actions_->quickProblem(); });
+  StoreKeyGenSettings(before);
+  EXPECT_FALSE(refused.isEmpty());
+}
+
+// An import is key work under way: a key database is not switched under it
+// (KeyDatabasesController::WorkUnderWay()), as under a key action.
+TEST_F(KeyActionsTest, AnImportIsKeyWorkUnderWay) {
+  bool during = false;
+  RunOnMainThread([&]() {
+    importer_->importText("-----BEGIN PGP PUBLIC KEY BLOCK-----\n");
+    during = KeyActionsController::AnyRunning();
+  });
+  EXPECT_TRUE(during);
+  bool busy = true;
+  ASSERT_TRUE(WaitFor(
+      [&]() {
+        RunOnMainThread([&]() { busy = importer_->Busy(); });
+        return !busy;
+      },
+      30000));
+  EXPECT_FALSE(KeyActionsController::AnyRunning());
+}
+
+// A post-quantum key's new encryption subkey is a hybrid, both halves of
+// it: ML-KEM alone names no algorithm the engine makes.
+TEST_F(KeyActionsTest, APostQuantumKeyGetsAHybridEncryptionSubkey) {
+  QVariantList profiles;
+  RunOnMainThread([this, &profiles]() { profiles = actions_->Profiles(); });
+  int pqc = -1;
+  for (int i = 0; i < profiles.size(); ++i) {
+    if (profiles.at(i)
+            .toMap()
+            .value("storedName")
+            .toString()
+            .startsWith("ML-DSA-65")) {
+      pqc = i;
+    }
+  }
+  if (pqc < 0) GTEST_SKIP() << "the engine makes no ML-DSA key";
+  const auto made = Act([pqc](auto* a) {
+    a->generate("Quantum Safe", "pqc@mobile.example.invalid", pqc, false);
+  });
+  ASSERT_TRUE(made.succeeded)
+      << made.detail.value("error").toString().toStdString();
+  const auto fpr = made.detail.value("fingerprint").toString();
+
+  const auto added =
+      Act([&](auto* a) { a->addSubkey(fpr, "encrypt", "forever", false); });
+  EXPECT_TRUE(added.succeeded)
+      << added.detail.value("error").toString().toStdString();
+  ASSERT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
+}
+
+// A secret key's backup imported over its public key, already here: the
+// secret part is told and the list read again, not "already have these".
+TEST_F(KeyActionsTest, TheSecretPartOfAKeyAlreadyHereIsTold) {
+  const auto made = Act([](auto* a) {
+    a->generate("Secret Later", "later@mobile.example.invalid", 0, false);
+  });
+  ASSERT_TRUE(made.succeeded);
+  const auto fpr = made.detail.value("fingerprint").toString();
+
+  QTemporaryDir dir;
+  QString name;
+  RunOnMainThread([&]() { name = actions_->secretKeyFileName(fpr); });
+  const auto path = dir.filePath(name);
+  ASSERT_TRUE(Act([&](auto* a) {
+                a->exportSecret(fpr, QUrl::fromLocalFile(path));
+              }).succeeded);
+  const auto pub = Act([&fpr](auto* a) { a->exportPublic(fpr); });
+  ASSERT_TRUE(pub.succeeded);
+  const auto armored = pub.detail.value("armored").toString();
+
+  // Only its public part here.
+  ASSERT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
+  ASSERT_EQ(Import([&armored](auto* i) { i->importText(armored); })
+                .value("imported")
+                .toInt(),
+            1);
+
+  bool told = false;
+  QMetaObject::Connection connection;
+  RunOnMainThread([&]() {
+    connection =
+        QObject::connect(importer_, &KeyImportController::SignalFinished,
+                         [&told](bool imported) { told = imported; });
+  });
+  const auto secret =
+      Import([&path](auto* i) { i->importFile(QUrl::fromLocalFile(path)); });
+  RunOnMainThread([&]() { QObject::disconnect(connection); });
+  EXPECT_EQ(secret.value("imported").toInt(), 0);
+  EXPECT_EQ(secret.value("secretAdded").toInt(), 1);
+  EXPECT_TRUE(told);
+  QVariantMap back;
+  RunOnMainThread([&]() { back = actions_->describe(fpr); });
+  EXPECT_TRUE(back.value("hasSecret").toBool());
+  ASSERT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
+}
+
 // A backup of the secret key goes to a file, never through QML; a key with
 // no secret part here has none to back up.
 TEST_F(KeyActionsTest, TheSecretKeyIsBackedUpToAFile) {
@@ -425,6 +537,7 @@ TEST_F(KeyActionsTest, TheSecretKeyIsBackedUpToAFile) {
   const auto restored =
       Import([&path](auto* i) { i->importFile(QUrl::fromLocalFile(path)); });
   EXPECT_EQ(restored.value("secretImported").toInt(), 1);
+  EXPECT_EQ(restored.value("secretAdded").toInt(), 0);
   QVariantMap back;
   RunOnMainThread([&]() { back = actions_->describe(fpr); });
   EXPECT_TRUE(back.value("hasSecret").toBool());
@@ -1568,6 +1681,14 @@ TEST_F(KeyActionsTest, AnAmbiguousSubkeyIsAskedAndPinned) {
   EXPECT_EQ(choice.value("name"), "Two Subkeys");
   const auto subkeys = choice.value("subkeys").toList();
   ASSERT_EQ(subkeys.size(), 2);
+  // One that never expires has no date, never the epoch ("1970-01-01").
+  int never = 0;
+  for (const auto& s : subkeys) {
+    const auto expires = s.toMap().value("expires").toDateTime();
+    if (!expires.isValid()) ++never;
+    EXPECT_TRUE(!expires.isValid() || expires.date().year() > 1970);
+  }
+  EXPECT_GE(never, 1);
   // Signing asks nothing of a recipient.
   EXPECT_TRUE(selection.subkeyChoices("sign").isEmpty());
 

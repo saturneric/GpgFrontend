@@ -38,19 +38,22 @@
 namespace GpgFrontend::Mobile {
 
 /**
- * @brief Make, export and delete keys, for the Keys pages.
+ * @brief Make, change, export and delete keys, for the Keys pages.
  *
  * Each action runs on the GPG task runner and ends with SignalFinished(
- * action, succeeded, detail), action being "generate", "export" or "delete":
+ * action, succeeded, detail), action being the one named below or a change
+ * of a key ("add_uid", "add_subkey", "expiration", "passphrase", the
+ * revocations, "primary_uid", "delete_uid", "delete_subkey"):
  *
  *  - generate: detail {fingerprint}; a new key's passphrase is asked through
  *    the PassphraseBroker.
  *  - export: detail {armored}, the public key as text.
- *  - export_secret: detail {}, the secret key written to a file.
+ *  - export_secret, save_revocation: detail {}, written to a file.
  *  - delete: detail {}.
  *
- * A failed action's detail has {error}. After generate and delete the key
- * list wants a refresh; the page asks for it.
+ * A failed action's detail has {error}. An action that changed keys reads
+ * the key list again itself (KeyListController::Reload()), whether or not
+ * the page that asked is still there.
  */
 class KeyActionsController : public QObject {
   Q_OBJECT
@@ -107,6 +110,11 @@ class KeyActionsController : public QObject {
 
   /// Read the profiles again, after Settings changed them.
   Q_INVOKABLE void reloadProfiles();
+
+  /// Why Quick Generate cannot make a key here, empty when it can: the
+  /// default profile named in Settings is not one this key database can
+  /// make. Never another profile in its place, as on the desktop.
+  [[nodiscard]] Q_INVOKABLE QString quickProblem() const;
 
   /// The public key @p fingerprint, armored.
   Q_INVOKABLE void exportPublic(const QString& fingerprint);
@@ -237,8 +245,13 @@ class KeyActionsController : public QObject {
   bool busy_ = false;
 
  public:
-  /// Whether a key action is under way in any instance.
+  /// Whether a key action is under way in any instance, or other key work
+  /// counted with CountRunning() (an import).
   [[nodiscard]] static auto AnyRunning() -> bool;
+
+  /// Count key work done elsewhere (KeyImportController) as running: +1
+  /// as it starts, -1 as it ends. A key database is not switched under it.
+  static void CountRunning(int change);
 
  private:
   auto begin() -> bool;

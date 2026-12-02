@@ -288,6 +288,26 @@ void KeyActionsController::generateCustom(
 
 void KeyActionsController::reloadProfiles() { emit SignalProfilesChanged(); }
 
+auto KeyActionsController::quickProblem() const -> QString {
+  const auto stored = LoadStoredKeyGenProfiles();
+  const auto offered =
+      OfferedKeyGenProfiles(UsableDefaultChannelHandle(), stored.profiles);
+  const auto index = PickDefaultKeyGenProfile(offered, stored.default_profile);
+  // The default profile named in Settings, not merely one that will do: a
+  // one-tap key is only made as the key that was asked for (the desktop's
+  // QuickGenerateKey(), in its words).
+  const auto named_missing =
+      !stored.default_profile.isEmpty() &&
+      (index < 0 || offered.at(index).profile.name.compare(
+                        stored.default_profile, Qt::CaseInsensitive) != 0);
+  if (index < 0 || named_missing) {
+    return QObject::tr(
+        "The default key generation profile cannot be generated in this key "
+        "database. Choose another one in Settings, under Key Generation.");
+  }
+  return {};
+}
+
 void KeyActionsController::addCustomSubkey(const QString& fingerprint,
                                            const QVariantMap& choices,
                                            bool with_passphrase) {
@@ -430,7 +450,9 @@ void KeyActionsController::addSubkey(const QString& fingerprint,
     }
 
     auto info = SecureCreateSharedObject<KeyGenerateInfo>(true);
-    ApplySubkeyPurpose(*info, subkey_purpose, algo);
+    // A hybrid (ML-KEM under a post-quantum primary) gets its second half,
+    // as the desktop's editor gives it.
+    ApplySubkeyPurpose(*info, subkey_purpose, algo, channel);
     const auto never = IsNeverExpiringValidity(validity);
     info->SetNonExpired(never);
     if (!never) {
@@ -547,12 +569,8 @@ auto KeyActionsController::revocationFileName(const QString& fingerprint) const
     -> QString {
   const auto key = FindKey(UsableDefaultChannelHandle(), fingerprint);
   if (key == nullptr) return {};
-  // The public key's name, as an export names it, ending in .rev.
-  auto name = Shell::ExportKeyFileName(
-      key->Name(), key->Email(), key->ID(),
-      Shell::KeyExportOptionsFor(Shell::KeyExportKind::kPublic).type);
-  if (name.endsWith(QStringLiteral(".asc"))) name.chop(4);
-  return name + QStringLiteral(".rev");
+  // The desktop's name for it, in this platform's file name style.
+  return Shell::RevocationCertFileName(key->Name(), key->Email(), key->ID());
 }
 
 void KeyActionsController::deleteSubkey(const QString& fingerprint,
@@ -679,6 +697,8 @@ auto ChangesKeys(const QString& action) -> bool {
 }  // namespace
 
 auto KeyActionsController::AnyRunning() -> bool { return g_running.load() > 0; }
+
+void KeyActionsController::CountRunning(int change) { g_running += change; }
 
 auto KeyActionsController::begin() -> bool {
   if (busy_) return false;

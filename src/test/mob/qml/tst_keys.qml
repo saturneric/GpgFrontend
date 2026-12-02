@@ -47,6 +47,9 @@ Item {
         property var validities: []
         property var made: []
         function reloadProfiles() {}
+        // Why Quick Generate cannot run here; empty when it can.
+        property string quickRefusal: ""
+        function quickProblem() { return quickRefusal }
         function checkIdentity(name, email, comment) {
             return identityRules.checkIdentity(name, email, comment)
         }
@@ -590,6 +593,21 @@ Item {
         function init() {
             fakeMaker.made = []
             fakeMaker.busy = false
+        }
+
+        // The default profile named in Settings, or no key: never another
+        // in its place. Said as a failure, nothing made.
+        function test_quick_key_refused_without_its_profile() {
+            let said = ""
+            const heard = error => { said = error }
+            maker.quickFailed.connect(heard)
+            fakeMaker.quickRefusal = "No such profile here."
+            maker.quick()
+            fakeMaker.quickRefusal = ""
+            maker.quickFailed.disconnect(heard)
+            compare(fakeMaker.made.length, 0)
+            compare(said, "No such profile here.")
+            verify(!maker.working)
         }
 
         // Quick key shows no form: only the passphrase is asked (by the

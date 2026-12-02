@@ -45,8 +45,9 @@ namespace GpgFrontend::Mobile {
  *
  * Runs the core's KeyImportExportOperation on the GPG task runner and
  * reports {considered, imported (new keys), updated (keys already here that
- * gained something: a user ID, a subkey, a signature or revocation, the
- * secret part), unchanged, notImported, secretImported, fingerprints}; or
+ * gained something: a user ID, a subkey, a signature or revocation),
+ * unchanged, notImported, secretImported, secretAdded (keys already here
+ * that gained their secret part), fingerprints}; or
  * {problem: "unreadable" | "too_large"} when a file could not be read, and an
  * empty map when what was read is no key data.
  */

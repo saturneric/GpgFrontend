@@ -47,6 +47,8 @@ BottomSheet {
             const said = []
             if (r.imported > 0) said.push(qsTr("Imported %n key(s).", "", r.imported))
             if (r.updated > 0) said.push(qsTr("Updated %n key(s).", "", r.updated))
+            if (r.secretAdded > 0)
+                said.push(qsTr("Added the secret part of %n key(s).", "", r.secretAdded))
             outcome.text = said.join(" ")
             KeyListController.refresh()
         } else if (r.unchanged > 0) {
@@ -57,6 +59,8 @@ BottomSheet {
     }
 
     function importClipboard() {
+        // One import at a time: a second is not refused as an empty clipboard.
+        if (importer.busy) return
         outcome.text = ""
         if (!importer.importClipboard())
             outcome.text = qsTr("The clipboard has no text to import. Copy a "

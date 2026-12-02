@@ -53,6 +53,13 @@ BottomSheet {
         // Once: a second tap while it runs makes no second key.
         if (working) return
         actions.reloadProfiles()
+        // The default profile named in Settings, or no key at all: never
+        // another profile quietly in its place.
+        const problem = actions.quickProblem()
+        if (problem.length > 0) {
+            sheet.quickFailed(problem)
+            return
+        }
         const uid = profileStore.anonymousUid()
         quickRunning = true
         actions.generate(uid.name, uid.email, 0, true, uid.comment)

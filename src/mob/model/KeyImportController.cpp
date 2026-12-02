@@ -40,9 +40,17 @@
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/IOUtils.h"
+#include "model/KeyActionsController.h"
 #include "shell/present/KeyImportStatus.h"
 
 namespace GpgFrontend::Mobile {
+
+namespace {
+
+/// The import status bit of a key with its secret part (GPGME_IMPORT_SECRET).
+constexpr int kImportSecretBit = 16;
+
+}  // namespace
 
 KeyImportController::KeyImportController(QObject* parent) : QObject(parent) {}
 
@@ -89,6 +97,9 @@ void KeyImportController::run(std::function<Read()> read) {
   if (busy_) return;
   busy_ = true;
   emit SignalBusyChanged();
+  // Counted as key work: a key database is not switched under an import,
+  // which writes to the one it started on.
+  KeyActionsController::CountRunning(+1);
 
   const auto channel = UsableDefaultChannelHandle();
   QPointer<KeyImportController> self(this);
@@ -106,6 +117,7 @@ void KeyImportController::run(std::function<Read()> read) {
       },
       "mobile_key_import", TransferParams(),
       [self](int rtn, const DataObjectPtr& data) {
+        KeyActionsController::CountRunning(-1);
         if (self == nullptr) return;
 
         QVariantMap result;
@@ -127,13 +139,20 @@ void KeyImportController::run(std::function<Read()> read) {
             // (secretImported): its status bit is set for one already here
             // too.
             int updated = 0;
+            int new_secret = 0;
             for (const auto& key : info->imported_keys) {
               fingerprints << key.fpr;
-              if (Shell::KeyImportChangeOf(key.import_status) ==
-                  Shell::KeyImportChange::kUpdated) {
-                ++updated;
+              const auto change = Shell::KeyImportChangeOf(key.import_status);
+              if (change == Shell::KeyImportChange::kUpdated) ++updated;
+              if (change == Shell::KeyImportChange::kNewKey &&
+                  (key.import_status & kImportSecretBit) != 0) {
+                ++new_secret;
               }
             }
+            // The secret part of a key already here, its public part
+            // unchanged: what restoring a backup over the public key does.
+            const int secret_added =
+                std::max(0, info->secret_imported - new_secret);
             result = {
                 {QStringLiteral("considered"), info->considered},
                 {QStringLiteral("imported"), info->imported},
@@ -141,10 +160,12 @@ void KeyImportController::run(std::function<Read()> read) {
                 {QStringLiteral("unchanged"), info->unchanged},
                 {QStringLiteral("notImported"), info->not_imported},
                 {QStringLiteral("secretImported"), info->secret_imported},
+                {QStringLiteral("secretAdded"), secret_added},
                 {QStringLiteral("fingerprints"), fingerprints},
             };
-            // Anything new is shown: an update too (a revocation above all).
-            imported = info->imported > 0 || updated > 0;
+            // Anything new is shown: an update too (a revocation above all),
+            // and a secret part for a key already here.
+            imported = info->imported > 0 || updated > 0 || secret_added > 0;
           }
         }
 
