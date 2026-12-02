@@ -33,6 +33,30 @@
 
 namespace GpgFrontend::UI {
 
+/**
+ * @brief One log entry, to find it again in a later snapshot of the ring
+ * buffer, where its position moves once the buffer is full.
+ */
+struct LogViewMark {
+  QDateTime timestamp;
+  QString text;  ///< the entry as the view shows it
+};
+
+/**
+ * @brief Where the entries after @p mark start in @p logs.
+ *
+ * @param logs a snapshot of the log ring buffer, oldest first
+ * @param mark an entry seen before; nullopt for none
+ * @return the index after the newest entry matching @p mark; 0 when there is
+ * no mark or it is no longer in @p logs (every entry is then newer)
+ */
+auto GF_UI_EXPORT LogEntriesAfter(const QList<GFLogEntry>& logs,
+                                  const std::optional<LogViewMark>& mark)
+    -> qsizetype;
+
+/// The line a log entry is shown as.
+auto GF_UI_EXPORT LogViewLine(const GFLogEntry& entry) -> QString;
+
 class LogViewDialog : public GeneralDialog {
   Q_OBJECT
  public:
@@ -65,15 +89,21 @@ class LogViewDialog : public GeneralDialog {
    */
   void init_ui();
 
-  static auto format_entry(const GFLogEntry& entry) -> QString;
   void update_status_label(qsizetype total);
+
+  /// @brief Show the entries in @p logs from @p from on that pass the filter.
+  void append_entries(const QList<GFLogEntry>& logs, qsizetype from,
+                      const QString& filter);
 
  private:
   GFLogManager& lm_ = GFLogManager::Instance();
   QPlainTextEdit* log_text_edit_ = nullptr;
   QLineEdit* filter_edit_ = nullptr;
   QLabel* status_label_ = nullptr;
-  qsizetype last_log_count_ = 0;
+  /// The newest entry shown; nullopt when the view has to be filled anew.
+  std::optional<LogViewMark> last_shown_;
+  /// The newest entry when Clear View was pressed: it and older stay hidden.
+  std::optional<LogViewMark> cleared_at_;
 
   QPushButton* refresh_button_ = nullptr;
   QPushButton* copy_button_ = nullptr;
