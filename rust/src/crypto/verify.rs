@@ -271,7 +271,7 @@ pub fn verify_internal(
                 return Err(GfrStatus::ErrorUnsupportedFeature);
             }
             let clear_data = if was_compressed {
-                read_to_end_capped(&mut msg)?
+                read_to_end_capped(&mut msg, in_memory_decompression_cap(data.len() as u64))?
             } else {
                 msg.as_data_vec().into_gfr()?
             };
