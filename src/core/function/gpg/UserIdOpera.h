@@ -34,52 +34,49 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief Add a user ID to a key with GnuPG.
  *
- * @param ctx
- * @param key
- * @param uid
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the new user ID, "Name (Comment) <email>"
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto AddUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                      const QString& uid) -> GFError;
 
 /**
- * @brief
+ * @brief Remove a user ID from a key with GnuPG.
  *
- * @param ctx
- * @param key
- * @param uid
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto DeleteUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                         const QString& uid) -> GFError;
 
 /**
- * @brief
+ * @brief Revoke a user ID with GnuPG.
  *
- * @param ctx
- * @param key
- * @param uid
- * @param reason_code
- * @param reason_text
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @param reason_code 0 (no reason) or 4 (user ID no longer valid);
+ * other values are refused with kINVALID_VALUE
+ * @param reason_text optional free text stored in the revocation
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                         const QString& uid, int reason_code,
                         const QString& reason_text) -> GFError;
 
 /**
- * @brief
+ * @brief Make a user ID the primary one with GnuPG.
  *
- * @param ctx
- * @param key
- * @param uid
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto SetPrimaryUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                             const QString& uid) -> GFError;

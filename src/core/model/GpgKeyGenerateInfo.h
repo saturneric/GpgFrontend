@@ -199,7 +199,8 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
       -> QList<KeyAlgo>;
 
   /**
-   * @brief
+   * @brief The primary key algorithm @p algo_id, hybrids included, whether or
+   * not an engine in use offers it.
    *
    * @param algo_id
    * @return std::tuple<bool, KeyAlgo>

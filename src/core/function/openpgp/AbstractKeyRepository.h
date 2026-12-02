@@ -71,7 +71,7 @@ class GF_CORE_EXPORT AbstractKeyRepository
    * @brief Look up multiple keys by their key IDs or fingerprints.
    *
    * @param key_ids list of key ID or fingerprint strings
-   * @return list of abstract key pointers (nullptr entries for missing keys)
+   * @return the keys found, in the order asked; missing ones are left out
    */
   auto GetKeys(const QStringList& key_ids) -> GpgAbstractKeyPtrList;
 

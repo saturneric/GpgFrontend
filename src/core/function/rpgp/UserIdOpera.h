@@ -34,49 +34,48 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief Add a user ID to a key with the rPGP engine.
  *
- * @param ctx
- * @param key
- * @param uid
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the new user ID, "Name (Comment) <email>"
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto AddUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                     const QString& uid) -> GFError;
 
 /**
- * @brief
+ * @brief Remove a user ID from a key with the rPGP engine.
  *
- * @param ctx
- * @param key
- * @param uid_index
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto DeleteUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                        const QString& uid) -> GFError;
 
 /**
- * @brief Set the Primary U I D Rpgp Impl object
+ * @brief Make a user ID the primary one with the rPGP engine.
  *
- * @param ctx
- * @param key
- * @param uid_index
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto SetPrimaryUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                            const QString& uid) -> GFError;
 
 /**
- * @brief
+ * @brief Revoke a user ID with the rPGP engine.
  *
- * @param ctx
- * @param key
- * @param uid_index
- * @return true
- * @return false
+ * @param ctx the context of the key database the key is in
+ * @param key the key to change
+ * @param uid the full user ID text, as GpgUID::GetUID() gives it
+ * @param reason_code 0 (no reason) or 4 (user ID no longer valid);
+ * other values give no reason
+ * @param reason_text optional free text stored in the revocation
+ * @return an Ok() GFError on success, otherwise the reason
  */
 auto RevokeUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                        const QString& uid, int reason_code,

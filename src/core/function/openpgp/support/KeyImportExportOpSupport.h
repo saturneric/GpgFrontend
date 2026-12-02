@@ -34,7 +34,7 @@
  *
  * Defines op tags for: ImportKey, ImportRevCert, ExportKeys,
  * ExportKeyAsOpenSSHFormat (GnuPG only), ExportKeysAsync, ExportAllKeys,
- * ExportSubkey (GnuPG only).
+ * ExportSubkey.
  */
 
 #include "core/function/openpgp/helper/OpSupport.h"

@@ -82,30 +82,29 @@ class GF_CORE_EXPORT GpgAssuanHelper
   ~GpgAssuanHelper();
 
   /**
-   * @brief
+   * @brief Connect to the Assuan socket of a GnuPG component, starting it if
+   * needed.
    *
-   * @return true
-   * @return false
+   * @return GPG_ERR_NO_ERROR (0) on success, otherwise the error
    */
   auto ConnectToSocket(GpgComponentType) -> GpgError;
 
   /**
-   * @brief
+   * @brief Send an Assuan command to a component, connecting first if needed.
    *
-   * @param type
-   * @param command
-   * @param data_cb
-   * @param inquery_cb
-   * @param status_cb
-   * @return true
-   * @return false
+   * @param type the component (gpg-agent, dirmngr, ...)
+   * @param command the command line
+   * @param data_cb called for each data line
+   * @param inquery_cb called for each inquiry
+   * @param status_cb called for each status line
+   * @return GPG_ERR_NO_ERROR (0) on success, otherwise the error
    */
   auto SendCommand(GpgComponentType type, const QString& command,
                    DataCallback data_cb, InqueryCallback inquery_cb,
                    StatusCallback status_cb) -> GpgError;
 
   /**
-   * @brief
+   * @brief Send a command and collect its status lines.
    *
    * @param type
    * @param command

@@ -98,8 +98,7 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
         out_file_path_utf8.constData(), recipient_buffers.data(),
         recipient_buffers.size(), ascii, &encrypt_result);
   } else {
-    // Call Rust FFI. Ensure in_buffer is a null-terminated C-string if Rust
-    // expects it.
+    // The paths cross as NUL-terminated UTF-8; the data is never a C string.
     status = Rust::gfr_crypto_encrypt_file(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), recipient_buffers.data(),
@@ -554,8 +553,7 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
         out_file_path_utf8.constData(), ascii, FetchPasswordCallback,
         &encrypt_result);
   } else {
-    // Call Rust FFI. Ensure in_buffer is a null-terminated C-string if Rust
-    // expects it.
+    // The paths cross as NUL-terminated UTF-8; the data is never a C string.
     status = Rust::gfr_crypto_encrypt_file_symmetric(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), ascii, FetchPasswordCallback,

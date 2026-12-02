@@ -35,7 +35,7 @@ namespace GpgFrontend {
 extern "C" {
 
 /**
- * @brief
+ * @brief Hand the engine the public key block of @p fpr from the key database.
  *
  * @param fpr
  * @param user_data
@@ -44,7 +44,7 @@ extern "C" {
 auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
 
 /**
- * @brief
+ * @brief Hand the engine the secret key block of @p fpr from the key database.
  *
  * @param fpr
  * @param user_data
@@ -53,7 +53,9 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
 auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
 
 /**
- * @brief
+ * @brief Get a passphrase for the engine: a symmetric passphrase given up
+ * front, then the channel's PasswordFetcher, then the user through
+ * PassphraseService.
  *
  * @param key_hint_fpr
  * @param user_data

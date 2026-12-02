@@ -99,7 +99,7 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   [[nodiscard]] auto CreateDisposableContext() -> gpgme_ctx_t;
 
   /**
-   * @brief
+   * @brief Stop every GnuPG component of this home and start a fresh agent.
    *
    * @return true
    * @return false
@@ -107,7 +107,7 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   auto RestartGpgAgent() -> bool;
 
   /**
-   * @brief
+   * @brief Stop every GnuPG component of this home (`gpgconf --kill all`).
    *
    * @return true
    * @return false

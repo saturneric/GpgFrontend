@@ -33,31 +33,24 @@
 namespace GpgFrontend {
 
 /**
- * @brief Interface for checking if the current engine support the requirement
- * for a specific function or feature.
- *
+ * @brief One engine requirement: a given engine at or above a given version.
  */
 class GF_CORE_EXPORT EngineSupportIf {
  public:
-  /**
-   * @brief Construct a new Engine Support If object
-   *
-   */
+  /// Any GnuPG ("0.0.0" and up).
   EngineSupportIf();
 
   /**
-   * @brief Construct a new Engine Support If object
-   *
-   * @param engine
-   * @param version_requirement
+   * @brief Require `engine` at version `version` ("x.y.z") or newer.
    */
   EngineSupportIf(OpenPGPEngine engine, QString version);
 
   /**
-   * @brief Check if the engine support the requirement
+   * @brief Whether the context runs the required engine at a version that is
+   * not older than the required one.
    *
-   * @param ctx
-   * @return auto
+   * The engine is compared first, so a context of another engine is never
+   * asked for its version.
    */
   [[nodiscard]] auto IsSupport(const OpenPGPContext& ctx) const -> bool;
 
@@ -67,25 +60,24 @@ class GF_CORE_EXPORT EngineSupportIf {
 };
 
 /**
- * @brief Check if the current engine support any of the requirements in the
- * list
+ * @brief Whether the context on `channel` meets any one of `if_cond`.
  *
- * @param if_cond
- * @return true
- * @return false
+ * @param channel the channel whose context is checked
+ * @param if_cond the alternatives; an empty list is never met
+ * @return true when at least one requirement holds
  */
 auto GF_CORE_EXPORT GpgContextSupportIf(int channel,
                                         const QList<EngineSupportIf>& if_cond)
     -> bool;
 
 /**
- * @brief
+ * @brief GpgContextSupportIf(), logging a warning with `log` (usually the
+ * caller's location) when no requirement holds.
  *
- * @param ctx
- * @param if_cond
- * @param log_message
- * @return true
- * @return false
+ * @param channel the channel whose context is checked
+ * @param log what to add to the warning
+ * @param if_cond the alternatives; an empty list is never met
+ * @return true when at least one requirement holds
  */
 auto GF_CORE_EXPORT GpgContextSupportIfWithLog(
     int channel, const QString& log, const QList<EngineSupportIf>& if_cond)

@@ -36,104 +36,50 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief A certification on a user ID, as listed with its key.
  *
+ * A plain value: it copies the engine's record and never refers back to the
+ * key it was listed with.
  */
 class GF_CORE_EXPORT GpgKeySignature {
  public:
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether this is a revocation of an earlier certification.
   [[nodiscard]] auto IsRevoked() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether the certification has expired.
   [[nodiscard]] auto IsExpired() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether the engine found the certification invalid.
   [[nodiscard]] auto IsInvalid() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
+  /// Whether the certification may be exported (not a local one).
   [[nodiscard]] auto IsExportable() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return gpgme_error_t
-   */
+  /// The engine's verdict on the certification; empty (success) when good.
   [[nodiscard]] auto GetStatus() const -> GFError;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The certifying key's ID.
   [[nodiscard]] auto GetKeyID() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The certifying key's public key algorithm, as the engine names it.
   [[nodiscard]] auto GetPubkeyAlgo() const -> QString;
 
-  /**
-   * @brief Create a time object
-   *
-   * @return QDateTime
-   */
+  /// When the certification was made.
   [[nodiscard]] auto GetCreateTime() const -> QDateTime;
 
-  /**
-   * @brief
-   *
-   * @return QDateTime
-   */
+  /// When the certification expires; the epoch (0) when it never does.
   [[nodiscard]] auto GetExpireTime() const -> QDateTime;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The certifying key's main user ID, when the engine knows it.
   [[nodiscard]] auto GetUID() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The name part of GetUID().
   [[nodiscard]] auto GetName() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The email part of GetUID().
   [[nodiscard]] auto GetEmail() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The comment part of GetUID().
   [[nodiscard]] auto GetComment() const -> QString;
 
   /**

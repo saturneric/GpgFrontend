@@ -45,7 +45,8 @@ namespace GpgFrontend {
  * A key category is a named, user-defined bucket that groups keys within one
  * key database for organisational purposes. Categories are membership-based
  * (a set of key IDs), scoped per key database, and persisted through the
- * durable cache under the key "kcats:<key_db_name>". The same cache also stores
+ * durable cache under the key "kcats:<key_db_id>" (the database's name for
+ * one that has no id yet). The same cache also stores
  * per-tab colours and per-scope tab orders.
  */
 class GF_CORE_EXPORT KeyCategoryRepository

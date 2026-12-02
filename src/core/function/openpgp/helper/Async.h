@@ -119,7 +119,11 @@ auto RunRegisteredForward(OpenPGPContext& ctx, Args&&... args) {
   // Held for the call: a synchronous operation can wait on the GUI thread (a
   // passphrase prompt runs a nested event loop), and a reload reclaiming this
   // channel from inside that loop would destroy the objects still on the
-  // stack. Not a gate -- a channel that cannot be leased runs as before.
+  // stack. Not a gate -- a channel that cannot be leased runs as before. A
+  // retired handle refuses every new lease, also to work that already holds
+  // one and is finishing on it, and a refusal could not be reported through
+  // the many return types this forwards (some answer only via a callback).
+  // Admission belongs to whoever starts the work, as RunGpgOperaAsync() does.
   const auto lease = TryAcquireEngineLease(ctx.GetChannel(), nullptr, true);
   auto stored_args =
       std::make_tuple(std::decay_t<Args>(std::forward<Args>(args))...);

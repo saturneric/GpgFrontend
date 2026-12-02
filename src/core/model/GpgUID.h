@@ -34,30 +34,18 @@
 
 namespace GpgFrontend {
 /**
- * @brief
+ * @brief A user ID of a key, as listed with it.
  *
  */
 class GF_CORE_EXPORT GpgUID {
  public:
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The name part.
   [[nodiscard]] auto GetName() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The email part.
   [[nodiscard]] auto GetEmail() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
+  /// The comment part.
   [[nodiscard]] auto GetComment() const -> QString;
 
   /**

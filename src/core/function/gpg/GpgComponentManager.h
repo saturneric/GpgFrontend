@@ -41,46 +41,43 @@ class GF_CORE_EXPORT GpgComponentManager
   static constexpr bool kEngineScoped = true;
 
   /**
-   * @brief Construct a new Gpg Assuan Helper object
+   * @brief Construct the component manager of a channel.
    *
    * @param channel
    */
   explicit GpgComponentManager(int channel);
 
   /**
-   * @brief
+   * @brief The version the channel's gpg-agent reports.
    *
-   * @return true
-   * @return false
+   * @return the version, or an empty string when the agent cannot be asked
    */
   auto GetGpgAgentVersion() -> QString;
 
   /**
-   * @brief
+   * @brief The version the channel's scdaemon reports.
    *
-   * @return true
-   * @return false
+   * @return the version, or an empty string when it cannot be asked
    */
   auto GetScdaemonVersion() -> QString;
 
   /**
-   * @brief
+   * @brief Ask the agent to reload its configuration and forget cached
+   * passphrases.
    *
+   * @return whether the agent accepted the request
    */
   auto ReloadGpgAgent() -> bool;
 
   /**
-   * @brief
+   * @brief Ask the agent to stop.
    *
-   * @return true
-   * @return false
+   * @return whether the agent accepted the request
    */
   auto GpgKillAgent() -> bool;
 
   /**
-   * @brief
-   *
-   * @return auto
+   * @brief Forget the cached versions and the assuan connections.
    */
   void Reset();
 

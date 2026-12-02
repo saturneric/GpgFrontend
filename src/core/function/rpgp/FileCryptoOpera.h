@@ -34,15 +34,16 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief Encrypt the file (or folder) @p in_path to @p keys and write the
+ * result to @p out_path. A folder is packed into a tar archive first.
  *
- * @param ctx_
- * @param keys
- * @param in_path
- * @param ascii
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param keys the recipients
+ * @param in_path the file or folder to encrypt
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the encrypted file is written
+ * @param data_object receives the operation's result object (GpgEncryptResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
                          const GpgAbstractKeyPtrList& keys,
@@ -51,15 +52,18 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
                          const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Encrypt the folder @p in_path as a tar archive to @p keys, in the
+ * background.
  *
- * @param ctx_
- * @param keys
- * @param in_path
- * @param ascii
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param keys the recipients
+ * @param in_path the folder to encrypt
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the encrypted archive is written
+ * @param cb called with the error and the result object (GpgEncryptResult) when
+ * the operation ends, delivered as RunGpgOperaAsync() delivers it
+ * @return an Ok() GFError: the operation runs in the background and its
+ * outcome reaches @p cb only
  */
 auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
@@ -67,41 +71,44 @@ auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
     -> GFError;
 
 /**
- * @brief
+ * @brief Decrypt @p in_path into the file @p out_path.
  *
- * @param ctx_
- * @param in_path
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param in_path the encrypted file
+ * @param out_path where the decrypted file is written
+ * @param data_object receives the operation's result object (GpgDecryptResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto DecryptFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                          const QString& out_path,
                          const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Decrypt an encrypted tar archive and extract it into the folder
+ * @p out_path, in the background.
  *
- * @param ctx_
- * @param in_path
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param in_path the encrypted archive
+ * @param out_path the folder the archive is extracted into
+ * @param cb called with the error and the result object (GpgDecryptResult) when
+ * the operation ends, delivered as RunGpgOperaAsync() delivers it
+ * @return an Ok() GFError: the operation runs in the background and its
+ * outcome reaches @p cb only
  */
 auto DecryptArchiveRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                             const QString& out_path,
                             const GFOperationCallback& cb) -> GFError;
 
 /**
- * @brief
+ * @brief Make a detached signature of @p in_path with @p key.
  *
- * @param ctx_
- * @param key
- * @param in_path
- * @param ascii
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param key the signing keys
+ * @param in_path the file to sign
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the signature is written
+ * @param data_object receives the operation's result object (GpgSignResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& key,
                       const QString& in_path, bool ascii,
@@ -109,29 +116,32 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& key,
     -> GFError;
 
 /**
- * @brief
+ * @brief Verify the detached signature @p sign_path over the file
+ * @p data_path.
  *
- * @param ctx_
- * @param data_path
- * @param sign_path
- * @param data_object
- * @return GpgError
+ * @param ctx_ the context of the key database to use
+ * @param data_path the signed file
+ * @param sign_path the detached signature
+ * @param data_object receives the operation's result object (GpgVerifyResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
                         const QString& sign_path,
                         const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Sign the file (or folder) @p in_path with @p sign_keys and encrypt
+ * it to @p enc_keys. A folder is packed into a tar archive first.
  *
- * @param ctx
- * @param enc_keys
- * @param sign_keys
- * @param in_path
- * @param ascii
- * @param out_path
- * @param data_object
- * @return GpgError
+ * @param ctx the context of the key database to use
+ * @param enc_keys the recipients
+ * @param sign_keys the signing keys
+ * @param in_path the file or folder
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the result is written
+ * @param data_object receives the operation's result object (GpgEncryptResult
+ * and GpgSignResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& enc_keys,
@@ -141,16 +151,20 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
                              const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Sign and encrypt the folder @p in_path as a tar archive, in the
+ * background.
  *
- * @param ctx
- * @param enc_keys
- * @param sign_keys
- * @param in_path
- * @param ascii
- * @param out_path
- * @param cb
- * @return GpgError
+ * @param ctx the context of the key database to use
+ * @param enc_keys the recipients
+ * @param sign_keys the signing keys
+ * @param in_path the folder
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the result is written
+ * @param cb called with the error and the result object (GpgEncryptResult and
+ * GpgSignResult) when the operation ends, delivered as RunGpgOperaAsync()
+ * delivers it
+ * @return an Ok() GFError: the operation runs in the background and its
+ * outcome reaches @p cb only
  */
 auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
                             const GpgAbstractKeyPtrList& enc_keys,
@@ -160,41 +174,46 @@ auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
                             const GFOperationCallback& cb) -> GFError;
 
 /**
- * @brief
+ * @brief Decrypt @p in_path into @p out_path and verify the signatures inside.
  *
- * @param ctx
- * @param data_path
- * @param sign_path
- * @param data_object
- * @return GpgError
+ * @param ctx the context of the key database to use
+ * @param in_path the encrypted (and signed) file
+ * @param out_path where the decrypted file is written
+ * @param data_object receives the operation's result object (GpgDecryptResult
+ * and GpgVerifyResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto DecryptVerifyFileRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
                                const QString& out_path,
                                const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Decrypt and verify an encrypted tar archive and extract it into the
+ * folder @p out_path, in the background.
  *
- * @param ctx
- * @param data_path
- * @param sign_path
- * @param data_object
- * @return GpgError
+ * @param ctx the context of the key database to use
+ * @param in_path the encrypted archive
+ * @param out_path the folder the archive is extracted into
+ * @param cb called with the error and the result object (GpgDecryptResult and
+ * GpgVerifyResult) when the operation ends, delivered as RunGpgOperaAsync()
+ * delivers it
+ * @return an Ok() GFError: the operation runs in the background and its
+ * outcome reaches @p cb only
  */
 auto DecryptVerifyArchiveRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
                                   const QString& out_path,
                                   const GFOperationCallback& cb) -> GFError;
 
 /**
- * @brief
+ * @brief Encrypt the file (or folder) @p in_path with a passphrase only.
  *
- * @param ctx_
- * @param in_path
- * @param ascii
- * @param out_path
+ * @param ctx_ the context of the key database to use
+ * @param in_path the file or folder to encrypt
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the encrypted file is written
  * @param passphrase the password to encrypt with; empty asks for one as usual
- * @param data_object
- * @return GpgError
+ * @param data_object receives the operation's result object (GpgEncryptResult)
+ * @return the operation's error; an Ok() GFError on success
  */
 auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                                   bool ascii, const QString& out_path,
@@ -202,15 +221,18 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                                   const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Encrypt the folder @p in_path as a tar archive with a passphrase
+ * only, in the background.
  *
- * @param ctx_
- * @param in_path
- * @param ascii
- * @param out_path
+ * @param ctx_ the context of the key database to use
+ * @param in_path the folder to encrypt
+ * @param ascii write ASCII armor instead of binary
+ * @param out_path where the encrypted archive is written
  * @param passphrase the password to encrypt with; empty asks for one as usual
- * @param cb
- * @return GpgError
+ * @param cb called with the error and the result object (GpgEncryptResult) when
+ * the operation ends, delivered as RunGpgOperaAsync() delivers it
+ * @return an Ok() GFError: the operation runs in the background and its
+ * outcome reaches @p cb only
  */
 auto EncryptSymmetricDirRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                                  bool ascii, const QString& out_path,

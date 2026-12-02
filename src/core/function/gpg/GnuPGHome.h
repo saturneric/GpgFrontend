@@ -155,8 +155,11 @@ class GF_CORE_EXPORT GnuPGHomeLinkStore
    *
    * Chosen once, from the first candidate short enough to host a link at all:
    * the XDG runtime directory (per-user, mode 0700) where there is one, then
-   * the temporary directory. Both are already per-user and private, so a
-   * predictable name in a world-writable /tmp is not a concern.
+   * the temporary directory. Only the first is private: the second is /tmp on
+   * a system without XDG runtime directories, shared by every user. A link is
+   * made there under a random name by a call that refuses an existing name,
+   * and the sticky bit keeps others from replacing it, so nobody else can
+   * plant or swap the link; what it points at keeps its own permissions.
    *
    * Every link name is the same length, so this is target-independent and can
    * be asked before a particular key database is in hand.

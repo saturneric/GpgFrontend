@@ -68,7 +68,8 @@ class GF_CORE_EXPORT GpgSmartCardManager
   auto GetSerialNumbers() -> QStringList;
 
   /**
-   * @brief
+   * @brief Make the card with this serial number the one gpg-agent talks to
+   * (SCD SWITCHCARD).
    *
    * @return std::tuple<bool, QString>
    */
@@ -76,7 +77,7 @@ class GF_CORE_EXPORT GpgSmartCardManager
       -> std::tuple<GpgError, QString>;
 
   /**
-   * @brief
+   * @brief Read the card's OpenPGP application data (SCD LEARN --force).
    *
    * @return QSharedPointer<GpgOpenPGPCard>
    */
@@ -84,17 +85,15 @@ class GF_CORE_EXPORT GpgSmartCardManager
       -> QSharedPointer<GpgOpenPGPCard>;
 
   /**
-   * @brief
+   * @brief Run the card-edit "fetch" command for the card @p serial_number,
+   * which retrieves the public key from the URL stored on the card.
    *
-   * @param key
-   * @param subkey_index
-   * @return true
-   * @return false
+   * @return GPG_ERR_NO_ERROR (0) on success, otherwise the error.
    */
   auto Fetch(const QString& serial_number) -> GpgError;
 
   /**
-   * @brief
+   * @brief Set a card attribute (SCD SETATTR @p attr @p value).
    *
    * @return std::tuple<bool, QString>
    */
@@ -102,7 +101,8 @@ class GF_CORE_EXPORT GpgSmartCardManager
       -> std::tuple<GpgError, QString>;
 
   /**
-   * @brief
+   * @brief Change or reset a card PIN (SCD PASSWD); gpg-agent asks for the
+   * PINs through pinentry.
    *
    * @param pin_ref
    * @return std::tuple<bool, QString>
@@ -110,9 +110,10 @@ class GF_CORE_EXPORT GpgSmartCardManager
   auto ModifyPin(const QString& pin_ref) -> std::tuple<GpgError, QString>;
 
   /**
-   * @brief
+   * @brief Generate a new key on the card @p serial_number (card-edit
+   * "generate"), with the user ID made of @p name, @p email and @p comment.
    *
-   * @return auto
+   * @return {GPG_ERR_NO_ERROR, status} on success; {error, message} otherwise
    */
   auto GenerateKey(const QString& serial_number, const QString& name,
                    const QString& email, const QString& comment,

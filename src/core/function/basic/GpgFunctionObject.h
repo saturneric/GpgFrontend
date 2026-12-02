@@ -189,8 +189,13 @@ class SingletonFunctionObject : public ChannelObject {
   /**
    * @brief Return the T singleton for the given channel, creating it if needed.
    *
-   * Thread-safe: acquires the per-type lock to check for an existing instance,
-   * then the per-channel lock to create one if absent.
+   * Thread-safe. T is looked up and, when absent, constructed while the
+   * per-type lock is held (the storage takes its own per-channel lock inside
+   * that). So T's constructor, and its member initialisers, must never call
+   * T::GetInstance() for any channel: the type lock is not recursive and that
+   * call deadlocks. Other types' GetInstance() is fine there, as long as no
+   * cycle leads back to T. For a context that is slow to build, use
+   * CreateInstance(), which builds outside the lock.
    *
    * @param channel channel ID to retrieve (defaults to
    * kGpgFrontendDefaultChannel)

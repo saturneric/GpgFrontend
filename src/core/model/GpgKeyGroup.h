@@ -92,10 +92,8 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override;
 
   /**
-   * @brief
-   *
-   * @return true
-   * @return false
+   * @brief Whether this is a group at all: false for a default-constructed
+   * one, which has no ID.
    */
   [[nodiscard]] auto IsGood() const -> bool override;
 

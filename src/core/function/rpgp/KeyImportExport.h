@@ -37,9 +37,10 @@ namespace GpgFrontend {
 /**
  * @brief
  *
- * @param ctx
- * @param in_buffer
- * @return auto
+ * @param ctx the context of the key database to import into
+ * @param in_buffer an armored or binary key block
+ * @return what was imported, or a null pointer when the buffer is empty, holds
+ * nothing that can be read or the context has no key database
  */
 auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation>;
@@ -70,16 +71,10 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
     -> std::tuple<GFError, GFBuffer>;
 
 /**
- * @brief
+ * @brief ExportKeysRpgpImpl() for the operation runner: the exported bytes go
+ * into @p data_object as one GFBuffer.
  *
- * @param ctx
- * @param keys
- * @param secret
- * @param ascii
- * @param shortest
- * @param ssh_mode
- * @param data_object
- * @return GpgError
+ * @return the export's error; Ok() on success
  */
 auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys, bool secret,
@@ -87,16 +82,15 @@ auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const DataObjectPtr& data_object) -> GFError;
 
 /**
- * @brief
+ * @brief Export the public keys of @p keys and, when @p secret is set, their
+ * secret keys after them, as one buffer in @p data_object.
  *
- * @param ctx
- * @param keys
- * @param secret
- * @param ascii
- * @param shortest
- * @param ssh_mode
- * @param data_object
- * @return GpgError
+ * @param ctx the context of the key database the keys are in
+ * @param keys the keys to export; an empty list answers kCANCELED
+ * @param secret append the secret keys
+ * @param ascii write ASCII armor instead of binary
+ * @param data_object receives the exported bytes as one GFBuffer
+ * @return the first error; Ok() on success
  */
 auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
                            const GpgAbstractKeyPtrList& keys, bool secret,
@@ -104,7 +98,8 @@ auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
     -> GFError;
 
 /**
- * @brief
+ * @brief Apply a key revocation certificate to the key it revokes, which
+ * must already be in the context's key database.
  *
  * @param ctx
  * @param in_buffer

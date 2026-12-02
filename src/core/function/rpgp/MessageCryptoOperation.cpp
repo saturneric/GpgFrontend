@@ -90,8 +90,7 @@ auto EncryptRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
   Rust::GfrEncryptResultC encrypt_result;
   memset(&encrypt_result, 0, sizeof(encrypt_result));
 
-  // Call Rust FFI. Ensure in_buffer is a null-terminated C-string if Rust
-  // expects it.
+  // The data crosses as a pointer and a length, never as a C string.
   auto status = Rust::gfr_crypto_encrypt_data(
       ctx_.GetChannel(), name.c_str(),
       reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size(),
