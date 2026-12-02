@@ -67,14 +67,12 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
                  const CopyProgress& progress) -> bool {
   // A local file is written beside itself and put in its place only once
   // whole: a copy that fails leaves what was there before as it was. A
-  // document (picked to be written, so made for this) is written where it
-  // is; one that fails is deleted, never left looking like the whole file.
+  // document is written where it is; one that fails once written to is
+  // deleted, never left looking like the whole file. Not before: the picker
+  // may have handed over a file the person already had, to be replaced.
   const auto document = IsDocument(to);
   QFile in(from);
-  if (!in.open(QIODevice::ReadOnly)) {
-    if (document) DeleteFolderDocument(QUrl(to));
-    return false;
-  }
+  if (!in.open(QIODevice::ReadOnly)) return false;
   QSaveFile local(to);
   QFile direct(to);
   QFileDevice& out = document ? static_cast<QFileDevice&>(direct) : local;
@@ -97,9 +95,14 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
   constexpr qint64 kChunk = 1024 * 1024;
   const auto total = in.size();
   qint64 copied = 0;
-  while (!in.atEnd()) {
+  // Read until nothing comes: a document provider may hand over a pipe,
+  // whose atEnd() is true before anything has been read.
+  for (;;) {
     const auto chunk = in.read(kChunk);
-    if (chunk.isEmpty() && in.error() != QFileDevice::NoError) return fail();
+    if (chunk.isEmpty()) {
+      if (in.error() != QFileDevice::NoError) return fail();
+      break;
+    }
     copied += chunk.size();
     if (copied > limit) return fail();
     if (out.write(chunk) != chunk.size()) return fail();
@@ -120,8 +123,9 @@ auto WriteWhole(const char* data, qint64 size, const QString& to) -> bool {
            local.write(data, size) == size && local.commit();
   }
   QFile direct(to);
-  auto written = direct.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-                 direct.write(data, size) == size && direct.flush();
+  // Not opened: nothing was written, and what was there stays.
+  if (!direct.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+  auto written = direct.write(data, size) == size && direct.flush();
   direct.close();
   written = written && direct.error() == QFileDevice::NoError;
   if (!written) DeleteFolderDocument(QUrl(to));
@@ -207,11 +211,15 @@ auto Sha256OfFile(const QString& path, const std::function<bool()>& wanted)
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return {{}, QStringLiteral("unreadable")};
   QCryptographicHash hasher(QCryptographicHash::Sha256);
-  while (!file.atEnd()) {
+  // Until nothing comes, as CopyLimited() reads: not by atEnd().
+  for (;;) {
     if (wanted && !wanted()) return {};
     const auto chunk = file.read(kChunk);
-    if (chunk.isEmpty() && file.error() != QFileDevice::NoError) {
-      return {{}, QStringLiteral("unreadable")};
+    if (chunk.isEmpty()) {
+      if (file.error() != QFileDevice::NoError) {
+        return {{}, QStringLiteral("unreadable")};
+      }
+      break;
     }
     hasher.addData(chunk);
   }

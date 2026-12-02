@@ -38,7 +38,9 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <array>
+#include <thread>
 #ifndef _WIN32
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -2083,6 +2085,31 @@ TEST(CopyLimitedTest, ACopyThatFailsLeavesTheFileThereAsItWas) {
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), QByteArray(64, 'n'));
 }
+
+#ifndef _WIN32
+// A document provider may hand over a pipe: nothing is there to read until
+// its writer gets to it, and atEnd() said "done" before the first byte.
+TEST(CopyLimitedTest, APipeIsReadUntilItsWriterIsDone) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto pipe = dir.filePath("pipe");
+  ASSERT_EQ(::mkfifo(QFile::encodeName(pipe).constData(), 0600), 0);
+  const QByteArray sent(3 * 1024 * 1024 + 7, 'p');
+  std::thread writer([&pipe, &sent]() {
+    QFile out(pipe);
+    if (!out.open(QIODevice::WriteOnly)) return;
+    // Late, so the reader finds nothing at first.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    out.write(sent);
+  });
+  const auto to = dir.filePath("to");
+  EXPECT_TRUE(GpgFrontend::Mobile::CopyLimited(pipe, to, sent.size()));
+  writer.join();
+  QFile copied(to);
+  ASSERT_TRUE(copied.open(QIODevice::ReadOnly));
+  EXPECT_EQ(copied.readAll(), sent);
+}
+#endif
 
 TEST_F(FileWorkspaceTest, ASaveThatFailsLeavesWhatWasThereAndNothingEmpty) {
   // The copy is made to fail by taking away read permission, which root

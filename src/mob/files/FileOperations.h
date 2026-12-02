@@ -72,7 +72,11 @@ using CopyProgress = std::function<void(qint64 copied, qint64 total)>;
  *
  * Nothing that looks like the whole file is left by a copy that fails: a
  * local file that was at @p to stays as it was, a document (content://) is
- * deleted. @p progress hears each piece of a copy of more than one.
+ * deleted once it was written to. One that could not be opened, or a copy
+ * whose source could not be, is left as it was: the picker may have handed
+ * over a file the person already had. @p progress hears each piece of a
+ * copy of more than one. Read until nothing comes, not by atEnd(): a
+ * provider may hand over a pipe.
  */
 auto CopyLimited(const QString& from, const QString& to, qint64 limit,
                  const CopyProgress& progress = {}) -> bool;
@@ -80,7 +84,7 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
 /**
  * @brief Write @p size bytes at @p data to @p to, as CopyLimited() writes:
  * whole, or not at all (a local file there stays as it was, a document is
- * deleted).
+ * deleted once written to, and left as it was when it would not open).
  */
 auto WriteWhole(const char* data, qint64 size, const QString& to) -> bool;
 
