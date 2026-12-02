@@ -30,6 +30,8 @@
 
 #include "GpgFrontendTest.h"
 #include "core/model/GpgAbstractKey.h"
+#include "core/model/GpgKey.h"
+#include "core/model/GpgSubKey.h"
 #include "ui/dialog/KeysPicker.h"
 #include "ui/widgets/KeyCategoryRail.h"
 
@@ -40,6 +42,7 @@ namespace {
 using UI::IsCustomCategoryId;
 using UI::KeysPickerBuiltinCategories;
 using UI::KeysPickerCategoryAccepts;
+using UI::MergePickedRecipients;
 using UI::OrderIdsBy;
 
 /// A primary key with only the facts a category reads.
@@ -72,6 +75,50 @@ class StubKey : public GpgAbstractKey {
   [[nodiscard]] auto CreationTime() const -> QDateTime override { return {}; }
   [[nodiscard]] auto ExpirationTime() const -> QDateTime override { return {}; }
 };
+
+/// A key group: never shown in the picker.
+class StubGroup : public StubKey {
+ public:
+  StubGroup() { id = u"#&GROUP0001"_s; }
+  [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override {
+    return GpgAbstractKeyType::kGPG_KEYGROUP;
+  }
+};
+
+/// A key pair with a sign-only primary and two encryption subkeys. @p marked
+/// is the index of the part pinned with the `!` marker, -1 for none.
+auto TwoSubkeyKey(QChar fill, int marked = -1) -> GpgKeyPtr {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, fill);
+  meta.key_id = meta.fpr.right(16);
+  meta.key_ver = 4;
+  for (int i = 0; i < 3; ++i) {
+    GFSubKeyMetadata part;
+    part.fpr = i == 0 ? meta.fpr : QString(39, fill) + QString::number(i);
+    part.key_id = part.fpr.right(16);
+    part.can_sign = i == 0;
+    part.can_encrypt = i != 0;
+    part.marked = i == marked;
+    meta.subkeys.append(part);
+  }
+  return QSharedPointer<GpgKey>::create(meta);
+}
+
+auto FprsOf(const GpgAbstractKeyPtrList& keys) -> QStringList {
+  QStringList fprs;
+  for (const auto& k : keys) fprs << k->Fingerprint();
+  return fprs;
+}
+
+/// The part a picked key is pinned to, empty for none.
+auto PinnedOf(const GpgAbstractKeyPtr& k) -> QString {
+  const auto key = qSharedPointerDynamicCast<GpgKey>(k);
+  if (key == nullptr) return {};
+  for (const auto& s_key : key->SubKeys()) {
+    if (s_key.IsMarked()) return s_key.Fingerprint();
+  }
+  return {};
+}
 
 auto IdsOf(const QList<UI::KeyCategoryEntry>& entries) -> QStringList {
   QStringList ids;
@@ -132,6 +179,68 @@ TEST(KeysPickerCategoryTest, CustomCategoryHoldsItsMembers) {
   EXPECT_TRUE(KeysPickerCategoryAccepts(u"cat:WORK"_s, &filed, members));
   EXPECT_FALSE(KeysPickerCategoryAccepts(u"cat:WORK"_s, &other, members));
   EXPECT_FALSE(KeysPickerCategoryAccepts(u"cat:WORK"_s, &filed, {}));
+}
+
+TEST(KeysPickerMergeTest, OtherRecipientsAndGroupsStay) {
+  // The file was encrypted to only the picked subset once: the group and
+  // the unambiguous key were dropped after the confirm dialog showed them.
+  auto group = QSharedPointer<StubGroup>::create();
+  auto plain = QSharedPointer<StubKey>::create();
+  const auto ambiguous = TwoSubkeyKey(u'A');
+  const GpgAbstractKeyPtrList confirmed{plain, ambiguous, group};
+
+  // Nothing changed in the picker: the key ticked as it came.
+  const auto same =
+      MergePickedRecipients(confirmed, {ambiguous}, {TwoSubkeyKey(u'A', 0)});
+  EXPECT_FALSE(same.changed);
+  ASSERT_EQ(same.keys.size(), 3);
+  EXPECT_EQ(same.keys.at(0), confirmed.at(0));
+  // The key itself, unpinned: the engine still picks its subkey.
+  EXPECT_EQ(same.keys.at(1), ambiguous);
+  EXPECT_EQ(same.keys.at(2), confirmed.at(2));
+}
+
+TEST(KeysPickerMergeTest, PinnedSubkeysReplaceTheirKey) {
+  auto group = QSharedPointer<StubGroup>::create();
+  const auto ambiguous = TwoSubkeyKey(u'A');
+  const GpgAbstractKeyPtrList confirmed{ambiguous, group};
+
+  // The second subkey pinned, and the key ticked too: the pin wins, so the
+  // key is not encrypted to twice.
+  const auto merged = MergePickedRecipients(
+      confirmed, {ambiguous}, {TwoSubkeyKey(u'A', 0), TwoSubkeyKey(u'A', 2)});
+  EXPECT_FALSE(merged.changed);
+  ASSERT_EQ(merged.keys.size(), 2);
+  EXPECT_EQ(PinnedOf(merged.keys.at(0)), QString(39, u'A') + u"2"_s);
+  EXPECT_EQ(merged.keys.at(1), confirmed.at(1));
+}
+
+TEST(KeysPickerMergeTest, UntickedKeyIsLeftOutAndAskedAgain) {
+  auto plain = QSharedPointer<StubKey>::create();
+  const auto a = TwoSubkeyKey(u'A');
+  const auto b = TwoSubkeyKey(u'B');
+  const GpgAbstractKeyPtrList confirmed{a, plain, b};
+
+  const auto merged =
+      MergePickedRecipients(confirmed, {a, b}, {TwoSubkeyKey(u'B', 1)});
+  EXPECT_TRUE(merged.changed);
+  EXPECT_EQ(FprsOf(merged.keys),
+            (QStringList{plain->Fingerprint(), QString(40, u'B')}));
+  EXPECT_EQ(PinnedOf(merged.keys.at(1)), QString(39, u'B') + u"1"_s);
+
+  // Nothing picked at all leaves only those not asked about.
+  const auto none = MergePickedRecipients(confirmed, {a, b}, {});
+  EXPECT_TRUE(none.changed);
+  EXPECT_EQ(FprsOf(none.keys), QStringList{plain->Fingerprint()});
+}
+
+TEST(KeysPickerMergeTest, AKeyNotConfirmedIsANewRecipient) {
+  const auto a = TwoSubkeyKey(u'A');
+  const auto merged = MergePickedRecipients(
+      {a}, {a}, {TwoSubkeyKey(u'A', 0), TwoSubkeyKey(u'C', 1)});
+  EXPECT_TRUE(merged.changed);
+  EXPECT_EQ(FprsOf(merged.keys),
+            (QStringList{QString(40, u'A'), QString(40, u'C')}));
 }
 
 TEST(KeyCategoryRailTest, CustomIdsAreTheCatPrefixed) {

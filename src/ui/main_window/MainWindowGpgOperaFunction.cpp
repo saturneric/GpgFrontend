@@ -481,19 +481,34 @@ auto MainWindow::resolve_encrypt_recipients_helper(
     return confirmed_mix(keys);
   }
 
-  // Only prompt when a recipient exposes more than one usable encryption
-  // subkey — otherwise the auto-selection is unambiguous.
-  if (!HasAmbiguousEncryptionSubkey(keys)) return confirmed_mix(keys);
+  // Only the recipients with more than one usable encryption subkey are
+  // asked about; for the others the auto-selection is unambiguous.
+  GpgAbstractKeyPtrList ambiguous;
+  for (const auto& key : keys) {
+    if (HasAmbiguousEncryptionSubkey({key})) ambiguous.push_back(key);
+  }
+  if (ambiguous.isEmpty()) return confirmed_mix(keys);
 
   auto picker = QSharedPointer<EncryptionKeysPicker>(
-      new EncryptionKeysPicker(channel, keys, this),
+      new EncryptionKeysPicker(channel, ambiguous, this),
       [](EncryptionKeysPicker* p) { p->deleteLater(); });
+  // Already confirmed: unticking one is the choice to leave it out.
+  picker->SetCheckedKeys(ambiguous);
   picker->exec();
   if (picker->result() == QDialog::Rejected) {
     canceled = true;
     return {};
   }
-  return confirmed_mix(picker->GetKeys());
+
+  // The answer goes back into the whole list: the other recipients and the
+  // key groups stay.
+  const auto merged = MergePickedRecipients(keys, ambiguous, picker->GetKeys());
+  if (merged.keys.isEmpty() ||
+      (merged.changed && !confirm_recipients_helper(merged.keys))) {
+    canceled = true;
+    return {};
+  }
+  return confirmed_mix(merged.keys);
 }
 
 auto MainWindow::resolve_sign_keys_helper(int channel,
