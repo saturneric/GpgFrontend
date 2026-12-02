@@ -32,6 +32,7 @@
 #include "shell/models/GpgKeyTableModel.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/ShowKeyDetails.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyTableEmptyState.h"
 
 namespace GpgFrontend::UI {
@@ -402,6 +403,8 @@ void KeyTable::resizeEvent(QResizeEvent* event) {
 }
 
 void KeyTable::SetFilterKeyword(const QString& keyword) {
+  // A tab switched to with the keyword it already has is not filtered again.
+  if (keyword == current_keyword_) return;
   current_keyword_ = keyword;
   proxy_model_.SetSearchKeywords(keyword);
 
@@ -519,6 +522,14 @@ void KeyTable::SetRowChecked(int row) const {
   model()->setData(model()->index(row, 0), Qt::Checked, Qt::CheckStateRole);
 }
 
+void KeyTable::SetRowsChecked(const QList<int>& rows) {
+  if (rows.isEmpty()) return;
+  bulk_checking_ = true;
+  for (const auto row : rows) SetRowChecked(row);
+  bulk_checking_ = false;
+  emit SignalKeyChecked();
+}
+
 void KeyTable::ToggleSelectedRowsChecked() {
   const auto rows = selectionModel() != nullptr
                         ? selectionModel()->selectedRows()
@@ -576,7 +587,7 @@ void KeyTable::paintEvent(QPaintEvent* event) {
                         : DescribeKeyTableEmptyState(reason, current_keyword_);
 
   QPainter painter(viewport());
-  painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+  painter.setPen(MutedTextColor(palette()));
   painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
                    Qt::AlignCenter | Qt::TextWordWrap, text);
 }
