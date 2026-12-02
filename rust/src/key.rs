@@ -1754,7 +1754,8 @@ fn fetch_old_password(
     Ok(password_from_zeroizing_bytes(bytes))
 }
 
-/// Prompt for the new passphrase to re-protect the key with.
+/// Prompt for the new passphrase to re-protect the key with; `None` when the
+/// user chose none, which leaves the key unprotected, as `gpg --passwd` does.
 ///
 /// Only ever called once the key has actually been unlocked, so the user is not
 /// asked to choose a new passphrase for a key they could not open.
@@ -1763,7 +1764,7 @@ fn fetch_new_password(
     target_fpr: &str,
     purpose: &str,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
-) -> Result<Password, GfrStatus> {
+) -> Result<Option<Password>, GfrStatus> {
     let bytes = fetch_password_with_cache(
         Some(&PASSWORD_CACHE),
         PasswordCachePolicy::Bypass,
@@ -1779,10 +1780,57 @@ fn fetch_new_password(
     )?;
 
     if bytes.is_empty() {
-        return Err(GfrStatus::ErrorFetchPasswordFailed);
+        return Ok(None);
     }
 
-    Ok(password_from_zeroizing_bytes(bytes))
+    Ok(Some(password_from_zeroizing_bytes(bytes)))
+}
+
+/// Whether a secret key `params` describes is protected by a passphrase. A
+/// GnuPG stub (see [`is_gnu_stub`]) reads as encrypted but holds no secret,
+/// so it has no passphrase to remove or set: a key with stubs (exported with
+/// `gpg --export-secret-subkeys`) could never have its passphrase changed.
+fn is_locked(params: &SecretParams) -> bool {
+    params.is_encrypted() && !is_gnu_stub(params)
+}
+
+/// Protect `key` with `new_pw`, or leave it unprotected for `None`. A stub
+/// is left as it is.
+fn protect_with<K>(key: &mut K, new_pw: Option<&Password>) -> Result<(), GfrStatus>
+where
+    K: ProtectableSecret,
+{
+    if is_gnu_stub(key.params()) {
+        return Ok(());
+    }
+    match new_pw {
+        Some(pw) => key.protect(pw),
+        None => Ok(()),
+    }
+}
+
+/// The primary key and subkey secret packets, as [`protect_with`] treats them.
+trait ProtectableSecret {
+    fn params(&self) -> &SecretParams;
+    fn protect(&mut self, pw: &Password) -> Result<(), GfrStatus>;
+}
+
+impl ProtectableSecret for pgp::packet::SecretKey {
+    fn params(&self) -> &SecretParams {
+        self.secret_params()
+    }
+    fn protect(&mut self, pw: &Password) -> Result<(), GfrStatus> {
+        self.set_password(rand::thread_rng(), pw).into_gfr()
+    }
+}
+
+impl ProtectableSecret for pgp::packet::SecretSubkey {
+    fn params(&self) -> &SecretParams {
+        self.secret_params()
+    }
+    fn protect(&mut self, pw: &Password) -> Result<(), GfrStatus> {
+        self.set_password(rand::thread_rng(), pw).into_gfr()
+    }
 }
 
 /// Prompt for a key's current passphrase again, targeted at `fpr`.
@@ -1904,11 +1952,11 @@ fn change_whole_key_password(
         .to_string()
         .to_uppercase();
 
-    let any_encrypted = secret_key.primary_key.secret_params().is_encrypted()
+    let any_encrypted = is_locked(secret_key.primary_key.secret_params())
         || secret_key
             .secret_subkeys
             .iter()
-            .any(|s| s.key.secret_params().is_encrypted());
+            .any(|s| is_locked(s.key.secret_params()));
 
     // Unlock everything first, so the new passphrase is only asked for once the
     // key is proven to open — never prompt for a new password before the old one
@@ -1925,7 +1973,7 @@ fn change_whole_key_password(
         None
     };
 
-    if secret_key.primary_key.secret_params().is_encrypted() {
+    if is_locked(secret_key.primary_key.secret_params()) {
         let primary = &mut secret_key.primary_key;
         remove_password_with_retry(
             channel,
@@ -1938,7 +1986,7 @@ fn change_whole_key_password(
     }
 
     for subkey in secret_key.secret_subkeys.iter_mut() {
-        if subkey.key.secret_params().is_encrypted() {
+        if is_locked(subkey.key.secret_params()) {
             let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
             let key = &mut subkey.key;
             remove_password_with_retry(
@@ -1953,6 +2001,7 @@ fn change_whole_key_password(
     }
 
     // Everything is open; now collect the single new passphrase and apply it.
+    // None leaves every key unprotected.
     let new_pw = fetch_new_password(
         channel,
         &primary_fpr,
@@ -1960,19 +2009,14 @@ fn change_whole_key_password(
         fetch_pwd_cb,
     )?;
 
-    let mut rng = rand::thread_rng();
-
-    secret_key
-        .primary_key
-        .set_password(&mut rng, &new_pw)
-        .into_gfr()?;
+    protect_with(&mut secret_key.primary_key, new_pw.as_ref())?;
 
     // Invalidate cache entries for this key
     PASSWORD_CACHE.remove_by_fpr(&primary_fpr);
 
     for subkey in secret_key.secret_subkeys.iter_mut() {
         let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
-        subkey.key.set_password(&mut rng, &new_pw).into_gfr()?;
+        protect_with(&mut subkey.key, new_pw.as_ref())?;
 
         // Decrypt and sign cache under the subkey fingerprint, so a stale entry
         // here would keep serving the passphrase that was just replaced.
@@ -1996,11 +2040,13 @@ fn change_single_key_password(
         .to_string()
         .to_uppercase();
 
-    let mut rng = rand::thread_rng();
-
     if primary_fpr == target_fpr {
+        // A stub holds no secret to protect.
+        if is_gnu_stub(secret_key.primary_key.secret_params()) {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
         // Unlock the key first; only prompt for the new passphrase once it opens.
-        if secret_key.primary_key.secret_params().is_encrypted() {
+        if is_locked(secret_key.primary_key.secret_params()) {
             let old_pw = fetch_old_password(
                 channel,
                 target_fpr,
@@ -2025,10 +2071,7 @@ fn change_single_key_password(
             fetch_pwd_cb,
         )?;
 
-        secret_key
-            .primary_key
-            .set_password(&mut rng, &new_pw)
-            .into_gfr()?;
+        protect_with(&mut secret_key.primary_key, new_pw.as_ref())?;
 
         // Invalidate cache entries for this key
         PASSWORD_CACHE.remove_by_fpr(&primary_fpr);
@@ -2043,9 +2086,13 @@ fn change_single_key_password(
             continue;
         }
 
+        if is_gnu_stub(subkey.key.secret_params()) {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
+
         // Unlock the subkey first; only prompt for the new passphrase once it
         // opens, so a mistyped current passphrase never costs a new one.
-        if subkey.key.secret_params().is_encrypted() {
+        if is_locked(subkey.key.secret_params()) {
             let old_pw = fetch_old_password(
                 channel,
                 target_fpr,
@@ -2070,7 +2117,7 @@ fn change_single_key_password(
             fetch_pwd_cb,
         )?;
 
-        subkey.key.set_password(&mut rng, &new_pw).into_gfr()?;
+        protect_with(&mut subkey.key, new_pw.as_ref())?;
 
         // Decrypt and sign cache under the subkey fingerprint, so a stale entry
         // here would keep serving the passphrase that was just replaced.
@@ -2132,7 +2179,7 @@ pub fn remove_key_password_internal(
 
     // A GnuPG stub holds no secret, so it has no passphrase to remove: it is
     // kept as it is.
-    let locked = |params: &SecretParams| params.is_encrypted() && !is_gnu_stub(params);
+    let locked = is_locked;
     let any_encrypted = locked(secret_key.primary_key.secret_params())
         || secret_key
             .secret_subkeys
@@ -9098,4 +9145,149 @@ mod key_tests {
         assert!(genuine.subkeys.iter().all(|s| !s.can_renc));
     }
 
+    // -- modify_key_password_internal ------------------------------------------
+
+    const NEW_PASSPHRASE: &str = "a-new-passphrase";
+
+    /// Unlocks with `CORRECT_PASSPHRASE`, and answers a request for a new
+    /// passphrase with [`NEW_PASSPHRASE`].
+    extern "C" fn pwd_old_then_new(
+        _channel: i32,
+        state: crate::types::GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut crate::types::GfrPasswordFetchStatus,
+        _user_data: *mut std::ffi::c_void,
+    ) -> i32 {
+        let pw: &[u8] = if state.ask_for_new {
+            NEW_PASSPHRASE.as_bytes()
+        } else {
+            crate::testutil::cb::CORRECT_PASSPHRASE.as_bytes()
+        };
+        let (ptr, len) = crate::testutil::leak_as_c_buffer(pw);
+        unsafe {
+            *out_pwd = ptr;
+            *out_status = crate::types::GfrPasswordFetchStatus::Provided;
+        }
+        len as i32
+    }
+
+    /// Unlocks with `CORRECT_PASSPHRASE`, and answers a request for a new
+    /// passphrase with an empty one, chosen as such.
+    extern "C" fn pwd_old_then_empty(
+        channel: i32,
+        state: crate::types::GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut crate::types::GfrPasswordFetchStatus,
+        user_data: *mut std::ffi::c_void,
+    ) -> i32 {
+        if state.ask_for_new {
+            unsafe { *out_status = crate::types::GfrPasswordFetchStatus::Empty };
+            return 0;
+        }
+        pwd_old_then_new(channel, state, out_pwd, out_status, user_data)
+    }
+
+    fn opens_with(key: &pgp::packet::SecretKey, pw: &str) -> bool {
+        matches!(key.unlock(&Password::from(pw), |_, _| Ok(())), Ok(Ok(())))
+    }
+
+    fn sub_opens_with(key: &pgp::packet::SecretSubkey, pw: &str) -> bool {
+        matches!(key.unlock(&Password::from(pw), |_, _| Ok(())), Ok(Ok(())))
+    }
+
+    #[test]
+    fn changing_the_passphrase_reprotects_the_primary_and_every_subkey() {
+        let block = protected(&keys::V4_SIGN, crate::testutil::cb::CORRECT_PASSPHRASE);
+        let out = modify_key_password_internal(9301, &block, None, Some(pwd_old_then_new))
+            .expect("the passphrase is changed");
+        let sk = parse_secret(&out.secret);
+        let primary = &sk.primary_key;
+        assert!(opens_with(primary, NEW_PASSPHRASE));
+        assert!(!opens_with(
+            primary,
+            crate::testutil::cb::CORRECT_PASSPHRASE
+        ));
+        assert!(!sk.secret_subkeys.is_empty());
+        for sub in &sk.secret_subkeys {
+            assert!(sub_opens_with(&sub.key, NEW_PASSPHRASE));
+            assert!(!sub_opens_with(
+                &sub.key,
+                crate::testutil::cb::CORRECT_PASSPHRASE
+            ));
+        }
+    }
+
+    #[test]
+    fn an_empty_new_passphrase_leaves_the_key_unprotected() {
+        // As `gpg --passwd` does with an empty passphrase; it used to be
+        // refused as a failed fetch.
+        let block = protected(&keys::V4_SIGN, crate::testutil::cb::CORRECT_PASSPHRASE);
+        let out = modify_key_password_internal(9302, &block, None, Some(pwd_old_then_empty))
+            .expect("an empty passphrase is accepted");
+        let sk = parse_secret(&out.secret);
+        assert!(!sk.primary_key.secret_params().is_encrypted());
+        assert!(
+            sk.secret_subkeys
+                .iter()
+                .all(|s| !s.key.secret_params().is_encrypted())
+        );
+
+        // One subkey alone, too.
+        let fpr = keys::V4_SIGN.enc_subkey_fpr();
+        let out = modify_key_password_internal(9303, &block, Some(fpr), Some(pwd_old_then_empty))
+            .expect("an empty passphrase is accepted");
+        let sk = parse_secret(&out.secret);
+        for sub in &sk.secret_subkeys {
+            let is_target = fpr_upper(&sub.key) == fpr;
+            assert_eq!(!sub.key.secret_params().is_encrypted(), is_target);
+        }
+        assert!(sk.primary_key.secret_params().is_encrypted());
+    }
+
+    #[test]
+    fn an_empty_passphrase_answers_only_a_request_for_a_new_one() {
+        // An unlock request answered with an empty passphrase is a failed
+        // fetch, as before.
+        let block = protected(&keys::V4_SIGN, crate::testutil::cb::CORRECT_PASSPHRASE);
+        extern "C" fn pwd_always_empty(
+            _channel: i32,
+            _state: crate::types::GfrPassphraseState,
+            _out_pwd: *mut *mut u8,
+            out_status: *mut crate::types::GfrPasswordFetchStatus,
+            _user_data: *mut std::ffi::c_void,
+        ) -> i32 {
+            unsafe { *out_status = crate::types::GfrPasswordFetchStatus::Empty };
+            0
+        }
+        let err = modify_key_password_internal(9304, &block, None, Some(pwd_always_empty))
+            .err()
+            .expect("refused");
+        assert_eq!(err, GfrStatus::ErrorFetchPasswordFailed);
+    }
+
+    #[test]
+    fn a_key_with_a_stubbed_primary_can_change_its_passphrase() {
+        // `gpg --export-secret-subkeys` leaves the primary a GnuPG stub, which
+        // reads as encrypted. It was asked to unlock with the passphrase and
+        // refused it, so such a key could never change its passphrase.
+        let protected_block = protected(&keys::V4_SIGN, crate::testutil::cb::CORRECT_PASSPHRASE);
+        let fpr = keys::V4_SIGN.enc_subkey_fpr();
+        let stubbed = export_secret_subkeys(&protected_block, &[fpr], true).unwrap();
+        let stubbed = std::str::from_utf8(&stubbed).unwrap();
+
+        let out = modify_key_password_internal(9305, stubbed, None, Some(pwd_old_then_new))
+            .expect("the passphrase is changed");
+        let sk = parse_secret(&out.secret);
+        assert!(is_gnu_stub(sk.primary_key.secret_params()), "still a stub");
+        assert_eq!(sk.secret_subkeys.len(), 1);
+        assert!(sub_opens_with(&sk.secret_subkeys[0].key, NEW_PASSPHRASE));
+
+        // The stub alone has no passphrase to change.
+        let primary = keys::V4_SIGN.primary_fpr.clone();
+        let err =
+            modify_key_password_internal(9306, stubbed, Some(&primary), Some(pwd_old_then_new))
+                .err()
+                .expect("refused");
+        assert_eq!(err, GfrStatus::ErrorInvalidInput);
+    }
 }
