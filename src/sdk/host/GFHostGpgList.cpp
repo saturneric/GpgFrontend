@@ -181,6 +181,7 @@ void BuildViews(GFGpgRecipientListImpl* impl) {
     view.key_found = r.key_found;
     view.has_secret = r.has_secret;
     view.hidden = r.hidden;
+    view.primary_fingerprint = r.primary_fingerprint.constData();
     impl->views.append(view);
   }
 }

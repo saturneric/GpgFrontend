@@ -204,6 +204,12 @@ typedef struct GFGpgRecipientRow {
   int key_found;
   int has_secret; /**< the only field answering "can this be opened here" */
   int hidden;     /**< sender used --hidden-recipient */
+
+  /* --- appended; present when struct_size covers it -------------------- */
+
+  /** Of the certificate owning the key this resolved to -- its primary --
+   *  while @ref fingerprint is usually an encryption subkey's; "" if none. */
+  const char* primary_fingerprint;
 } GFGpgRecipientRow;
 
 /* --- user interface ------------------------------------------------------ */

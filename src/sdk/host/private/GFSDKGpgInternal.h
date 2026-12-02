@@ -94,6 +94,9 @@ struct RecipientRow {
   QByteArray fingerprint;
   /// Primary UID of the key this resolved to; empty when nothing resolved.
   QByteArray uid;
+  /// The fingerprint of the certificate that owns the key this resolved to
+  /// (its primary); empty when nothing resolved.
+  QByteArray primary_fingerprint;
   /// Whether @ref key_id names a key this channel's key database holds at all.
   int key_found = 0;
   /// Whether the secret half is held -- the only field that answers "can this

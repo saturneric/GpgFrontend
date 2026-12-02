@@ -329,6 +329,34 @@ TEST_P(GpgCoreEngineTest, SdkEncryptRefusesAnUnknownRecipientAndAStaleInput) {
   DeleteKey(key);
 }
 
+// A PKESK names the encryption subkey; the row now also says whose
+// certificate that is.
+TEST_P(GpgCoreEngineTest, SdkARecipientRowNamesTheOwningCertificate) {
+  auto key = GenerateFullKey("sdk_recipient_primary");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+  auto in = GFBuf::Copy(Ctx(), QByteArray("whose?"));
+  GFGpgResult enc(Ctx());
+  ASSERT_EQ(GFGpgEncrypt(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1,
+                         enc.Out()),
+            GF_GPG_OK);
+  auto ciphertext = GFBuf::Copy(Ctx(), enc.DataCopy());
+
+  GFGpgRecipientListRef list = nullptr;
+  ASSERT_EQ(GFGpgSniffRecipients(Ctx(), Channel(), ciphertext.View(), &list),
+            0);
+  ASSERT_GE(GFGpgRecipientCount(Ctx(), list), 1U);
+  const auto* row = GFGpgRecipientAt(Ctx(), list, 0);
+  ASSERT_NE(row, nullptr);
+  ASSERT_GE(row->struct_size, offsetof(GFGpgRecipientRow, primary_fingerprint) +
+                                  sizeof(const char*));
+  EXPECT_EQ(QString::fromUtf8(row->primary_fingerprint), key->Fingerprint());
+  GFGpgRecipientRelease(Ctx(), list);
+
+  DeleteKey(key);
+}
+
 // A passphrase alone, asked for the Host's way: the module never sees it,
 // and the message names no key, so only that passphrase opens it.
 TEST_P(GpgCoreEngineTest, SdkSymmetricEncryptionNamesNoKeyAndRoundTrips) {

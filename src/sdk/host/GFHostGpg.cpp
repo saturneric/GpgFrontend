@@ -53,6 +53,7 @@
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgSignResult.h"
+#include "core/model/GpgSubKey.h"
 #include "core/model/GpgUID.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/typedef/GpgTypedef.h"
@@ -325,11 +326,11 @@ auto AnalyseResultInfoByCapsule(int channel, uint32_t err,
                                 const char* capsule_id, const char** analyse,
                                 const char** cards, const char** info_json)
     -> int {
-  if (analyse == nullptr) return -1;
-
-  // Taken first: the capsule is consumed on first use, and one left behind by
-  // a refusal below would only sit in the index until evicted.
+  // Taken first, before any refusal: the capsule is consumed on first use,
+  // and one left behind by a refusal below would only sit in the index until
+  // evicted.
   auto capsule = TakeResultModel(capsule_id);
+  if (analyse == nullptr) return -1;
 
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
   if (!lease) return -1;
@@ -573,6 +574,16 @@ auto SniffRecipientRows(int channel, const GpgFrontend::GFBuffer& data)
       row.pub_algo = key->PublicKeyAlgo().toUtf8();
       row.fingerprint = key->Fingerprint().toUtf8();
       row.uid = key->UID().toUtf8();
+      // A PKESK names the encryption subkey, so `fingerprint` is usually the
+      // subkey's; this is the certificate's, which is what a reader is.
+      row.primary_fingerprint = row.fingerprint;
+      if (key->KeyType() == GpgFrontend::GpgAbstractKeyType::kGPG_SUBKEY) {
+        const auto* sub =
+            dynamic_cast<const GpgFrontend::GpgSubKey*>(key.get());
+        const auto primary = sub == nullptr ? nullptr : sub->Convert2GpgKey();
+        row.primary_fingerprint =
+            primary == nullptr ? QByteArray() : primary->Fingerprint().toUtf8();
+      }
     }
     rows.append(row);
   }
