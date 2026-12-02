@@ -157,17 +157,21 @@ auto GF_UI_EXPORT RegisterNamedQObject(const QString& id, QObject* p)
  *
  * The bytes as the document holds them, line endings included, with any module
  * view flushed back first -- exactly what the application's own operations
- * act on. Empty when no tab is open, or when the current tab is not a text
- * tab.
+ * act on. An empty QByteArray is an empty text tab; std::nullopt means there
+ * is no text tab to read.
  *
  * A typed function rather than a Q_INVOKABLE on TextEdit: reaching a widget
  * method by string name from across the module boundary makes a gf_ui
  * internal a de-facto ABI that nothing checks, and renaming it would break
  * modules at run time with no build error anywhere.
  *
- * Safe to call from any thread; the read is marshalled to the GUI thread.
+ * Safe to call from any thread: off the GUI thread the read is queued to it
+ * and the caller blocks until the GUI thread has run it. Once the GUI is
+ * closing (dispatch gate closed, event loop ended) it answers std::nullopt
+ * without waiting.
  *
- * @return the bytes, or std::nullopt when no text tab is open
+ * @return the bytes, or std::nullopt when no text tab is open or the GUI can
+ *         no longer answer
  */
 auto GF_UI_EXPORT CurrentEditorContent() -> std::optional<QByteArray>;
 
