@@ -33,6 +33,7 @@
 #include "core/utils/GpgUtils.h"
 #include "model/ChangeRelay.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/EncryptBlockReason.h"
 
@@ -121,12 +122,9 @@ auto KeyRoleModel::data(const QModelIndex& index, int role) const -> QVariant {
       return key->IsRevoked();
     case kCreatedRole:
       return key->CreationTime();
-    case kExpiresRole: {
+    case kExpiresRole:
       // The engines give 0 for "never": no date, as describe() has it.
-      const auto expires = key->ExpirationTime();
-      return expires.isValid() && expires.toSecsSinceEpoch() > 0 ? expires
-                                                                 : QDateTime();
-    }
+      return Shell::ExpiryOrNull(key);
     case kAlgorithmRole:
       return key->Algo();
     case kSecretStateRole:
@@ -187,37 +185,18 @@ auto KeyRoleModel::Capabilities(const GpgAbstractKey* key) -> QString {
   if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
     return {};
   }
-  // A key that cannot be used gives nothing, whatever its parts could do:
-  // as GnuPG lists a key's overall capabilities only for a usable one.
-  const auto status = GetKeyStatus(key);
-  if (status != GpgKeyStatus::kOk && status != GpgKeyStatus::kExpiringSoon) {
-    return {};
+  // Anything else that says it is a key answers for itself, while usable.
+  if (dynamic_cast<const GpgKey*>(key) == nullptr) {
+    const auto status = GetKeyStatus(key);
+    if (status != GpgKeyStatus::kOk && status != GpgKeyStatus::kExpiringSoon) {
+      return {};
+    }
+    return GetUsagesByAbstractKey(key);
   }
-  const auto* gpg_key = dynamic_cast<const GpgKey*>(key);
-  // Anything else that says it is a key answers for itself.
-  if (gpg_key == nullptr) return GetUsagesByAbstractKey(key);
-
-  // What its usable parts -- the primary key first, then the subkeys -- can
-  // do together, whoever holds their secrets: the key's own "can sign" and
-  // "can certify" ask for the secret here too (what this device can do with
-  // it), and a public key would then seem to sign nothing.
-  bool certify = false;
-  bool encrypt = false;
-  bool sign = false;
-  bool authenticate = false;
-  for (const auto& part : gpg_key->SubKeys()) {
-    if (part.IsRevoked() || part.IsExpired() || part.IsDisabled()) continue;
-    certify = certify || part.IsHasCertCap();
-    encrypt = encrypt || part.IsHasEncrCap();
-    sign = sign || part.IsHasSignCap();
-    authenticate = authenticate || part.IsHasAuthCap();
-  }
-  QString letters;
-  if (certify) letters += QLatin1Char('C');
-  if (encrypt) letters += QLatin1Char('E');
-  if (sign) letters += QLatin1Char('S');
-  if (authenticate) letters += QLatin1Char('A');
-  return letters;
+  // What its usable parts can do together, whoever holds their secrets; a
+  // key that cannot be used gives nothing. The desktop's rule, with "R" for
+  // an additional decryption subkey.
+  return Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key));
 }
 
 auto KeyRoleModel::MapOf(const QModelIndex& index) -> QVariantMap {

@@ -26,6 +26,8 @@
  *
  */
 
+#include <QSignalSpy>
+
 #include "MobileTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
@@ -579,6 +581,28 @@ TEST(WorkSelectionTest, AChoiceTakenUpAgainLeavesOutWhatCannotBeUsed) {
   // The next choice makes it old news.
   selection.addRecipient(Fpr("CCCC0003"));
   EXPECT_EQ(selection.DroppedCount(), 0);
+
+  // Left out again, as many as last time but another key: told all the
+  // same, so the page reads the choice again.
+  selection.addRecipient(Fpr("EEEE0005"));
+  selection.revalidate();
+  ASSERT_EQ(selection.DroppedCount(), 1);
+  ASSERT_EQ(selection.Recipients(), QStringList{Fpr("CCCC0003")});
+  GpgKeyTableModel later{0,
+                         {Key("Carol", "carol@example.org", "CCCC0003",
+                              [](FakeKey& k) { k.revoked = true; }),
+                          Key("Erin", "erin@example.org", "EEEE0005",
+                              [](FakeKey& k) { k.revoked = true; })}};
+  roles.setSourceModel(&later);
+  // Read once, as a page does: what it shows is worked out once per change.
+  EXPECT_EQ(selection.RecipientKeys().size(), 1);
+  QSignalSpy changed(&selection, &WorkSelection::SignalChanged);
+  selection.revalidate();
+  EXPECT_TRUE(selection.Recipients().isEmpty());
+  EXPECT_EQ(selection.DroppedCount(), 1);
+  EXPECT_GE(changed.count(), 1);
+  EXPECT_TRUE(selection.RecipientKeys().isEmpty());
+  roles.setSourceModel(&after);
 }
 
 TEST(WorkSelectionTest, ASignerThatIsGoneIsReported) {

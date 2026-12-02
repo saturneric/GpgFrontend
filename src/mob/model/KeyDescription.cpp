@@ -36,15 +36,11 @@
 #include "core/function/openpgp/support/UserIdOperaOpSupport.h"
 #include "core/utils/GpgUtils.h"
 #include "model/KeyRoleModel.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Mobile {
 
 namespace {
-
-/// A date the engines give as 0 for "none".
-auto DateOrNone(const QDateTime& time) -> QDateTime {
-  return time.isValid() && time.toSecsSinceEpoch() > 0 ? time : QDateTime();
-}
 
 auto Usage(bool certify, bool encrypt, bool sign, bool authenticate)
     -> QVariantMap {
@@ -94,7 +90,7 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
         // This part's own, in GnuPG's letters, whether or not it is usable.
         {QStringLiteral("capabilities"), GetUsagesByAbstractKey(&sub)},
         {QStringLiteral("created"), sub.CreationTime()},
-        {QStringLiteral("expires"), DateOrNone(sub.ExpirationTime())},
+        {QStringLiteral("expires"), Shell::ExpiryOrNull(sub.ExpirationTime())},
         {QStringLiteral("secret"), sub.IsSecretKey()},
         {QStringLiteral("card"), sub.IsCardKey()},
         {QStringLiteral("expired"), sub.IsExpired()},
@@ -108,7 +104,7 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
   // a revoked key is changed no more (the desktop hides those tabs): it is
   // shared, backed up or deleted.
   const auto own =
-      key->IsPrivateKey() && key->IsHasMasterKey() && !key->IsRevoked();
+      Shell::CheckOwnKeyChange(key.get()) == Shell::OwnKeyChange::kAllowed;
   const auto can = QVariantMap{
       {QStringLiteral("addSubkey"),
        own && IsOpSupported<GenerateSubKeyTag>(channel)},
@@ -151,8 +147,9 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
        Usage(key->IsHasActualCertCap(), key->IsHasActualEncrCap(),
              key->IsHasActualSignCap(), key->IsHasActualAuthCap())},
       {QStringLiteral("created"), key->CreationTime()},
-      {QStringLiteral("expires"), DateOrNone(key->ExpirationTime())},
-      {QStringLiteral("lastUpdate"), DateOrNone(key->LastUpdateTime())},
+      {QStringLiteral("expires"), Shell::ExpiryOrNull(key->ExpirationTime())},
+      {QStringLiteral("lastUpdate"),
+       Shell::ExpiryOrNull(key->LastUpdateTime())},
       {QStringLiteral("hasSecret"), key->IsPrivateKey()},
       {QStringLiteral("primarySecret"), key->IsHasMasterKey()},
       // GnuPG's mark, as the key lists show it (sec, sec#, sec>, pub).

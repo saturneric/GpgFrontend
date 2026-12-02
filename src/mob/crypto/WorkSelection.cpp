@@ -35,10 +35,11 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/model/GpgKey.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/GpgUtils.h"
 #include "model/KeyRoleModel.h"
-#include "core/model/GpgKey.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/RecipientConfirm.h"
 #include "shell/rules/RecipientRules.h"
 
@@ -379,7 +380,9 @@ auto WorkSelection::subkeyChoices(const QString& op) const -> QVariantList {
           {QStringLiteral("keyId"), s_key.ID()},
           {QStringLiteral("algorithm"), s_key.Algo()},
           {QStringLiteral("created"), s_key.CreationTime()},
-          {QStringLiteral("expires"), s_key.ExpirationTime()},
+          // Null for one that never expires: the engines give the epoch.
+          {QStringLiteral("expires"),
+           Shell::ExpiryOrNull(s_key.ExpirationTime())},
           {QStringLiteral("primary"),
            s_key.Fingerprint().compare(key->Fingerprint(),
                                        Qt::CaseInsensitive) == 0},
@@ -448,8 +451,12 @@ void WorkSelection::revalidate() {
   // Said for this opening: what an earlier one left out is old news, but
   // a choice just taken up for another database says what it lost.
   const auto dropped = drop_unusable();
-  const auto now = database_id_ != before ? dropped_ + dropped : dropped;
-  if (now != dropped_) {
+  const auto switched = database_id_ != before;
+  const auto now = switched ? dropped_ + dropped : dropped;
+  // Told whenever the choice changed, not only when the count of what was
+  // left out did: the same count may name other keys, or another
+  // database's choice.
+  if (now != dropped_ || dropped > 0 || switched) {
     dropped_ = now;
     emit SignalChanged();
   }

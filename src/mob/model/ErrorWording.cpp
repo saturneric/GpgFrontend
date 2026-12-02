@@ -28,49 +28,15 @@
 
 #include "model/ErrorWording.h"
 
-#include <QCoreApplication>
-
-#include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Mobile {
 
 auto DescribeActionError(const GFError& err) -> QVariantMap {
-  // An engine that reports success but hands back nothing has still failed:
-  // describing its success code would read as "Success".
-  const auto failed =
-      err.Ok() ? GFError::Application(GFErrorCode::kGENERAL) : err;
-  const auto said = [](const char* reason, const QString& text) {
-    return QVariantMap{{QStringLiteral("error"), text},
-                       {QStringLiteral("reason"), QString::fromLatin1(reason)}};
-  };
-
-  if (failed.Canceled()) {
-    return said("cancelled",
-                QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
-                                            "Cancelled."));
-  }
-  switch (failed.code) {
-    case GFErrorCode::kBAD_PASSPHRASE:
-      return said("bad_passphrase",
-                  QCoreApplication::translate(
-                      "GpgFrontend::Mobile::ErrorWording",
-                      "The passphrase was wrong. Try again with the "
-                      "right one."));
-    case GFErrorCode::kNO_PASSPHRASE:
-      return said("no_passphrase",
-                  QCoreApplication::translate(
-                      "GpgFrontend::Mobile::ErrorWording",
-                      "No passphrase was given, so the key could not be "
-                      "used."));
-    case GFErrorCode::kINVALID_VALUE:
-    case GFErrorCode::kINVALID_ARGUMENT:
-      return said("invalid", QCoreApplication::translate(
-                                 "GpgFrontend::Mobile::ErrorWording",
-                                 "This cannot be used. Check what you "
-                                 "entered and try again."));
-    default:
-      return said("failed", DescribeGFError(failed).second);
-  }
+  // The words both interfaces use; "reason" lets a sheet tell them apart.
+  const auto words = Shell::DescribeErrorForPeople(err);
+  return {{QStringLiteral("error"), words.text},
+          {QStringLiteral("reason"), words.reason}};
 }
 
 }  // namespace GpgFrontend::Mobile
