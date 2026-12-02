@@ -348,6 +348,38 @@ TEST(KeyGenProfileTest, SavingWhatWasAppliedGivesTheSameProfile) {
   }
 }
 
+TEST(KeyGenProfileTest, AChosenKeyVersionIsKeptByTheProfile) {
+  // A v6 key of classic algorithms: the version is a choice, written down.
+  auto profile = MakeDefaultKeyGenProfiles().front();
+  profile.key_version = 6;
+  const auto back = KeyGenProfileFromJson(KeyGenProfileToJson(profile));
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(back->key_version, 6);
+
+  const auto r =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(r.has_value());
+  KeyGenerateInfo key;
+  QSharedPointer<KeyGenerateInfo> subkey;
+  ApplyKeyGenProfile(*r, Now(), key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 6);
+  EXPECT_EQ(KeyGenProfileFromInfo(key, subkey, Now()).key_version, 6);
+
+  // The engine's default is no choice, and is not written down.
+  profile.key_version = 0;
+  EXPECT_FALSE(KeyGenProfileToJson(profile).contains("key_version"));
+  const auto plain =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(plain.has_value());
+  ApplyKeyGenProfile(*plain, Now(), key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 0);
+
+  // A version no key is made in reads as the default.
+  auto odd = KeyGenProfileToJson(profile);
+  odd["key_version"] = 5;
+  EXPECT_EQ(KeyGenProfileFromJson(odd)->key_version, 0);
+}
+
 TEST(KeyGenProfileTest, PostQuantumNeedsTheV6Format) {
   KeyGenerateInfo key;
   key.SetAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()));
@@ -448,6 +480,21 @@ TEST(KeyGenerateHelperTest, ASubkeyIsMadeForOneJobOnly) {
   EXPECT_TRUE(info.IsAllowSign());
   EXPECT_FALSE(info.IsAllowEncr());
   EXPECT_FALSE(info.IsAllowAuth());
+}
+
+TEST(KeyGenerateHelperTest, AHybridSubkeyGetsItsSecondHalf) {
+  // ML-KEM alone names no algorithm: the engine's first pairing comes along.
+  const auto ky768 = Find(u"ky768"_s, {}, SubkeyAlgos());
+  const auto halves = ky768.SubAlgos(kGpgFrontendDefaultChannel);
+  if (halves.isEmpty()) GTEST_SKIP() << "this engine makes no ML-KEM subkey";
+
+  KeyGenerateInfo info(true);
+  ApplySubkeyPurpose(info, SubkeyPurpose::kEncrypt, ky768,
+                     kGpgFrontendDefaultChannel);
+  EXPECT_EQ(info.GetAlgo(), ky768);
+  EXPECT_EQ(info.SubAlgo(), halves.front());
+  EXPECT_TRUE(info.IsAllowEncr());
+  EXPECT_FALSE(info.IsAllowSign());
 }
 
 TEST(KeyGenerateHelperTest, AKeyIsV4UnlessItsAlgorithmsNeedV6) {

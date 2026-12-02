@@ -2869,6 +2869,22 @@ TEST(RecycledKeyDatabaseTest, DeletionRefusesAnythingButADirectChildOfDbs) {
   EXPECT_EQ(ReadSentinel(root.path() + "/elsewhere"), "not ours");
 }
 
+TEST(RecycledKeyDatabaseTest,
+     ADeletedFolderNamesThePassphraseScopeItsChannelHad) {
+  // The scope a deletion forgets is the one an rPGP channel on that folder
+  // cached its passphrases under.
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/old"));
+  const auto path = root.path() + "/dbs/old";
+
+  EXPECT_EQ(RpgpPasswordCacheScope(path),
+            (u"rpgp:"_s + KeyDatabasePhysicalLocation(path)).toUtf8());
+  EXPECT_TRUE(RpgpPasswordCacheScope({}).isEmpty());
+  // Nothing to forget is not an error.
+  ForgetRpgpPasswordCacheScope({});
+}
+
 TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderStillReferenced) {
   QTemporaryDir root;
   ASSERT_TRUE(root.isValid());

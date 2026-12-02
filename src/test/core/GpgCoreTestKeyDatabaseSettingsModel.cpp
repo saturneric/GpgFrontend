@@ -392,6 +392,10 @@ TEST(KeyDatabaseNameTest, ANameIsWhatAFolderMayBeCalled) {
   EXPECT_FALSE(IsKeyDatabaseNameText(u"a/b"_s));
   EXPECT_FALSE(IsKeyDatabaseNameText(u"Schlüssel"_s));
   EXPECT_FALSE(IsKeyDatabaseNameText({}));
+  // A device name on Windows cannot be a folder there, on any platform.
+  EXPECT_FALSE(IsKeyDatabaseNameText(u"CON"_s));
+  EXPECT_FALSE(IsKeyDatabaseNameText(u"com1"_s));
+  EXPECT_TRUE(IsKeyDatabaseNameText(u"CONTACTS"_s));
 }
 
 TEST(KeyDatabaseNameTest, ATakenNameIsTakenWhateverItsCase) {
