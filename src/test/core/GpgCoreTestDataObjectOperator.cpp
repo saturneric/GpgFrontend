@@ -86,6 +86,18 @@ TEST(DataObjectOperatorSingletonTest, StoreAndLoadBuffer) {
   EXPECT_EQ(*got, plain);
 }
 
+// An object that decrypts but is not JSON is damaged. It used to come back as
+// an empty document, which a reader cannot tell from "nothing stored yet".
+TEST(DataObjectOperatorSingletonTest, AnObjectThatIsNotJsonReadsAsAbsent) {
+  auto& op = DataObjectOperator::GetInstance();
+
+  ASSERT_FALSE(op.StoreSecDataObj("singleton-not-json", GFBuffer("{not json"))
+                   .isEmpty());
+  EXPECT_FALSE(op.GetDataObject("singleton-not-json").has_value());
+  EXPECT_TRUE(op.HasDataObj("singleton-not-json"));
+  EXPECT_TRUE(op.RemoveDataObj("singleton-not-json"));
+}
+
 TEST(DataObjectOperatorSingletonTest, GetByRef) {
   auto& op = DataObjectOperator::GetInstance();
 

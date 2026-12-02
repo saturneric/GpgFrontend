@@ -152,8 +152,10 @@ auto DeriveObjectKey(const GpgFrontend::GFBuffer& key,
   return out;
 }
 
-auto CheckDataObjectByRef(const QString& ref_hex, bool expect_json)
-    -> DataObjectCheckResult {
+/// Check the object named @p ref_hex in @p dir (the data object directory
+/// when empty).
+auto CheckDataObjectByRef(const QString& ref_hex, bool expect_json,
+                          const QString& dir = {}) -> DataObjectCheckResult {
   DataObjectCheckResult r;
   r.ref_hex = ref_hex;
 
@@ -166,7 +168,8 @@ auto CheckDataObjectByRef(const QString& ref_hex, bool expect_json)
   const auto ref =
       GpgFrontend::GFBuffer(QByteArray::fromHex(ref_hex.toLatin1()));
   const auto ref_path =
-      GpgFrontend::GetGSS().GetDataObjectsDir() + "/" + ref_hex;
+      (dir.isEmpty() ? GpgFrontend::GetGSS().GetDataObjectsDir() : dir) + "/" +
+      ref_hex;
   r.path = ref_path;
 
   QFileInfo fi(ref_path);
@@ -328,13 +331,19 @@ auto LoadGcState(const QString& path) -> QJsonObject {
 }
 
 auto SaveGcState(const QString& path, const QJsonObject& state) -> bool {
-  QFile f(path);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+  // Replaced whole: a write cut short in place would leave a state file that
+  // does not parse, and with it every grace period would start over.
+  QSaveFile f(path);
+  if (!f.open(QIODevice::WriteOnly)) {
     LOG_W() << "failed to write data object gc state:" << path;
     return false;
   }
 
-  f.write(QJsonDocument(state).toJson(QJsonDocument::Indented));
+  const auto bytes = QJsonDocument(state).toJson(QJsonDocument::Indented);
+  if (f.write(bytes) != bytes.size() || !f.commit()) {
+    LOG_W() << "failed to write data object gc state:" << path;
+    return false;
+  }
   return true;
 }
 
@@ -704,7 +713,23 @@ auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
       LOG_I() << "data object GC stopped: the core is shutting down";
       return ctx.report;
     }
-    MaybeQuarantineOrDelete(result, &ctx);
+
+    // The classification may be stale by now: the object can have been
+    // written again since (a setting saved meanwhile). Checked once more right
+    // before acting, so a freshly written object is never set aside.
+    auto current = result;
+    if (IsValidRefHex(result.ref_hex)) {
+      if (!QFileInfo::exists(result.path)) continue;
+      current = CheckDataObjectByRef(result.ref_hex, false);
+      if (current.health == DataObjectHealth::kOK) {
+        if (ctx.state.contains(result.ref_hex)) {
+          ctx.state.remove(result.ref_hex);
+          ctx.state_dirty = true;
+        }
+        continue;
+      }
+    }
+    MaybeQuarantineOrDelete(current, &ctx);
   }
 
   const auto quarantine_dir = DataObjectQuarantineDir(gss);
@@ -722,8 +747,24 @@ auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
     const auto quarantine_entries =
         qdir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 
+    const auto objects_dir = gss.GetDataObjectsDir();
     for (const auto& info : quarantine_entries) {
       ctx.report.total++;
+
+      // Checked again before it is deleted: an object set aside because its
+      // key was missing opens again once the key is back, and goes home.
+      if (IsValidRefHex(info.fileName())) {
+        const auto now_health =
+            CheckDataObjectByRef(info.fileName(), false, quarantine_dir).health;
+        const auto home = objects_dir + "/" + info.fileName();
+        if (now_health == DataObjectHealth::kOK && !QFileInfo::exists(home) &&
+            QFile::rename(info.absoluteFilePath(), home)) {
+          LOG_I() << "restored quarantined data object:" << info.fileName();
+          ctx.state.remove(info.fileName());
+          ctx.state_dirty = true;
+          continue;
+        }
+      }
 
       DataObjectCheckResult result;
       result.ref_hex = info.fileName();
@@ -842,6 +883,7 @@ auto DataObjectOperator::StoreSecDataObj(const QString& key,
   store_.Ensure(ProfileArea::kDataObjects);
 
   auto ref = get_object_ref(key);
+  if (ref.Empty()) return {};
   return write_encr_object(ref, value);
 }
 
@@ -897,11 +939,14 @@ auto DataObjectOperator::HasDataObj(const QString& key) -> bool {
 
 auto DataObjectOperator::get_object_ref(const QString& obj_name) -> GFBuffer {
   if (obj_name.isEmpty()) {
-    auto random =
-        PassphraseGenerator::GetInstance().Generate(32).value_or(GFBuffer(
-            QString::number(QRandomGenerator64::securelySeeded().generate())));
-
-    return GFBufferFactory::ToHMACSha256(l_key_, random).value_or(GFBuffer{});
+    // No weaker fallback: a reference made from a 64-bit number could be
+    // guessed, and an object with no reference is simply not stored.
+    auto random = PassphraseGenerator::GetInstance().Generate(32);
+    if (!random) {
+      LOG_E() << "no random data for a data object reference";
+      return {};
+    }
+    return GFBufferFactory::ToHMACSha256(l_key_, *random).value_or(GFBuffer{});
   }
 
   return GFBufferFactory::ToHMACSha256(l_key_, GFBuffer(obj_name))
@@ -959,13 +1004,16 @@ auto DataObjectOperator::read_decr_json_object(const GFBuffer& ref)
   auto plaintext = read_decr_object(ref);
   if (!plaintext) return {};
 
-  try {
-    return QJsonDocument::fromJson(plaintext->ConvertToQByteArray());
-  } catch (...) {
-    const auto ref_hex = ref.ConvertToQByteArray().toHex();
-    LOG_W() << "failed to get data object:" << ref_hex << " caught exception.";
+  // fromJson() never throws; a document that does not parse is reported as
+  // absent, not handed out as an empty one that callers take for real data.
+  QJsonParseError err{};
+  auto doc = QJsonDocument::fromJson(plaintext->ConvertToQByteArray(), &err);
+  if (err.error != QJsonParseError::NoError) {
+    LOG_W() << "data object is not valid JSON:"
+            << ref.ConvertToQByteArray().toHex() << err.errorString();
     return {};
   }
+  return doc;
 }
 
 auto DataObjectOperator::seal_object(const GFBuffer& ref, const GFBuffer& value)
