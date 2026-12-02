@@ -28,14 +28,23 @@
 
 #include "UISignalStation.h"
 
+#include <mutex>
+
 namespace GpgFrontend::UI {
 
 std::unique_ptr<UISignalStation> UISignalStation::instance = nullptr;
 
 auto UISignalStation::GetInstance() -> UISignalStation* {
-  if (instance == nullptr) {
+  // Once, whichever thread asks first, and always living on the GUI thread:
+  // a station first reached from a worker would otherwise belong to that
+  // worker, and every connection made to it would deliver there.
+  static std::once_flag once;
+  std::call_once(once, []() {
     instance = std::unique_ptr<UISignalStation>(new UISignalStation());
-  }
+    if (auto* app = QCoreApplication::instance(); app != nullptr) {
+      instance->moveToThread(app->thread());
+    }
+  });
   return instance.get();
 }
 
