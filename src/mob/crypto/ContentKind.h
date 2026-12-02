@@ -40,9 +40,11 @@ namespace GpgFrontend::Mobile {
  * "plain", "message" (encrypted), "signed" (signed in the clear),
  * "signature" (a detached one), "public_key", "private_key".
  *
- * A label and a suggestion of what to do, never a gate: every operation
- * stays offered whatever the text looks like. Text before the armor (a
- * quoted mail, say) does not change what the armor is.
+ * A label and a suggestion of what to do. Only what cannot work is held
+ * back (TextOperationAllowed(): decrypting text that holds no message,
+ * verifying text that holds no signature); every other operation stays
+ * offered whatever the text looks like. Text before the armor (a quoted
+ * mail, say) does not change what the armor is.
  */
 auto ClassifyText(const QString& text) -> QString;
 
@@ -55,6 +57,16 @@ auto ClassifyText(const QString& text) -> QString;
  * operation stays offered whatever the name says.
  */
 auto ClassifyFileName(const QString& name) -> QString;
+
+/// What a file holds, and how that is known.
+struct FileKind {
+  /// "message" (encrypted or signed data), "signature", "key", or empty.
+  QString kind;
+  /// Its bytes said so (an armor header, a first packet), not its name.
+  bool confirmed = false;
+  /// Named as OpenPGP data, and its bytes say it is not.
+  bool refuted = false;
+};
 
 /**
  * @brief What a file holds, from its name and its first bytes @p head: the
@@ -70,18 +82,6 @@ auto ClassifyFileName(const QString& name) -> QString;
  * Nothing is decrypted, and like ClassifyFileName() it is a label, never a
  * gate.
  */
-/// What a file holds, and how that is known.
-struct FileKind {
-  /// "message" (encrypted or signed data), "signature", "key", or empty.
-  QString kind;
-  /// Its bytes said so (an armor header, a first packet), not its name.
-  bool confirmed = false;
-  /// Named as OpenPGP data, and its bytes say it is not.
-  bool refuted = false;
-};
-
-/// What the file named @p name holds, by its first bytes @p head, and
-/// whether the bytes or the name decided (see above).
 auto ClassifyFileHeadOf(const QString& name, const QByteArray& head)
     -> FileKind;
 
@@ -115,6 +115,11 @@ class ContentKind : public QObject {
   /// TextOperationAllowed() for QML.
   [[nodiscard]] Q_INVOKABLE bool allowsText(const QString& op,
                                             const QString& kind) const;
+  /// Whether @p text holds more than its one signed or message block: text
+  /// before or after it, or a second block. The engines refuse to verify
+  /// such text (HasTextOutsideSignedArmor()), so Verify is not offered.
+  [[nodiscard]] Q_INVOKABLE bool textOutsideSignature(
+      const QString& text) const;
 };
 
 }  // namespace GpgFrontend::Mobile

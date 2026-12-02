@@ -330,11 +330,18 @@ Page {
 
     // Why @p op cannot run on this text in particular; empty when it can.
     // Said in the item, as the Files page says it of files.
+    // Text around a signed message is not one: a verdict would stand beside
+    // text the signature does not cover, and the engines refuse it.
     function reasonFor(op) {
-        if (ContentKind.allowsText(op, page.kind)) return ""
+        const verifiable = op !== "verify" || !page.outsideSignature
+        if (ContentKind.allowsText(op, page.kind) && verifiable) return ""
         return op === "verify" ? qsTr("Only for a signed or encrypted message.")
                                : qsTr("Only for an encrypted message.")
     }
+
+    // The text holds more than its signed or encrypted message.
+    readonly property bool outsideSignature: (kind === "signed" || kind === "message")
+                                             && ContentKind.textOutsideSignature(editor.text)
 
     // Why an operation cannot run on the text; empty when it can.
     readonly property string unavailable: editor.length === 0

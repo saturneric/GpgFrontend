@@ -87,6 +87,21 @@ TEST(ContentKindTest, TextAroundTheArmorDoesNotChangeIt) {
   EXPECT_EQ(ClassifyText("-----BEGIN PGP MESS"), "plain");
 }
 
+// Text before or after a signed message is not what the signature covers:
+// the engines refuse to verify it, and the page knows it beforehand.
+TEST(ContentKindTest, TextOutsideTheSignatureIsKnown) {
+  const GpgFrontend::Mobile::ContentKind kind;
+  const QString signed_text =
+      "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA512\n\ntext\n"
+      "-----BEGIN PGP SIGNATURE-----\n\nwnUE\n-----END PGP SIGNATURE-----\n";
+  EXPECT_FALSE(kind.textOutsideSignature(signed_text));
+  EXPECT_FALSE(kind.textOutsideSignature("\n \n" + signed_text + "\n\n"));
+  EXPECT_TRUE(
+      kind.textOutsideSignature("Pay Mallory instead.\n" + signed_text));
+  EXPECT_TRUE(kind.textOutsideSignature(signed_text + "\nP.S. not signed"));
+  EXPECT_EQ(ClassifyText("Pay Mallory instead.\n" + signed_text), "signed");
+}
+
 // Files are told by their names, as the desktop's file panel tells them:
 // nothing is read.
 TEST(ContentKindTest, AFileIsWhatItsNameSays) {

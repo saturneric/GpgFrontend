@@ -38,6 +38,7 @@
 
 #include "core/GFConstants.h"
 #include "core/model/GFBuffer.h"
+#include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
 #include "shell/rules/FileNameRules.h"
@@ -180,6 +181,10 @@ auto ContentKind::textKind(const QString& text) const -> QString {
 auto ContentKind::allowsText(const QString& op, const QString& kind) const
     -> bool {
   return TextOperationAllowed(op, kind);
+}
+
+auto ContentKind::textOutsideSignature(const QString& text) const -> bool {
+  return HasTextOutsideSignedArmor(text.toUtf8());
 }
 
 }  // namespace GpgFrontend::Mobile
