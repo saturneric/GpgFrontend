@@ -60,9 +60,7 @@ const GFModuleHooks* g_hooks = nullptr;
 /// Whether a field is within the hook table as the module compiled it.
 template <typename M>
 auto HooksCover(const GFModuleHooks* hooks, M GFModuleHooks::* member) -> bool {
-  const auto* base = reinterpret_cast<const char*>(hooks);
-  const auto* field = reinterpret_cast<const char*>(&(hooks->*member));
-  return hooks->struct_size >= static_cast<size_t>(field - base) + sizeof(M);
+  return gf::runtime::Covers(hooks, member);
 }
 
 /// Build the dispatch index, and report what the module says it handles.

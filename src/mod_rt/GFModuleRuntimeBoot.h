@@ -37,6 +37,19 @@
 
 namespace gf::runtime {
 
+/// Whether a struct written by the other side is long enough to contain a
+/// field.
+///
+/// The growth rule for these tables is append-only, so "the writer is older
+/// than this field" and "this field is present" are the same question asked
+/// of struct_size. Asking it is what makes appending safe later.
+template <typename T, typename M>
+auto Covers(const T* t, M T::* member) -> bool {
+  const auto* base = reinterpret_cast<const char*>(t);
+  const auto* field = reinterpret_cast<const char*>(&(t->*member));
+  return t->struct_size >= static_cast<size_t>(field - base) + sizeof(M);
+}
+
 /**
  * @brief What this module knows about itself, copied out of the host's payload.
  *
