@@ -44,9 +44,11 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
 
+#include <QDateTime>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlEngine>
 #include <QtQuickControls2/QQuickStyle>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -55,6 +57,7 @@
 #include "boot/BootContext.h"
 #include "core/function/CoreSignalStation.h"
 #include "core/model/GpgPassphraseContext.h"
+#include "lifecycle/AppLifecycle.h"
 #include "shell/present/TranslationUtils.h"
 #include "startup/InteractionBridge.h"
 
@@ -99,6 +102,20 @@ class TestSupport : public QObject {
   Q_INVOKABLE [[nodiscard]] QVariant answer() const {
     std::lock_guard lock(mutex_);
     return pin_answer_;
+  }
+
+  /// Go to the background and come back @p seconds later, through the
+  /// application's own AppLifecycle (what it tells the pages included).
+  Q_INVOKABLE void stayInBackground(int seconds) {
+    auto* lifecycle =
+        GpgFrontend::Mobile::AppLifecycle::create(nullptr, nullptr);
+    if (lifecycle == nullptr) return;
+    auto now = std::make_shared<qint64>(QDateTime::currentMSecsSinceEpoch());
+    lifecycle->SetClock([now]() { return *now; });
+    lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
+    *now += qint64{seconds} * 1000;
+    lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
+    lifecycle->SetClock([]() { return QDateTime::currentMSecsSinceEpoch(); });
   }
 
   /// Ask for a passphrase as the core does when an operation needs one; a

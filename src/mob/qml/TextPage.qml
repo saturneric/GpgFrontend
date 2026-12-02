@@ -360,13 +360,6 @@ Page {
         id: history
     }
 
-    // Away from the application as long as Settings allows: decrypted text
-    // goes, Undo included; what was typed by hand stays.
-    Connections {
-        target: AppLifecycle
-        function onSignalWipeSensitiveText() { page.wipeSensitive() }
-    }
-
     // Decrypted text goes; text typed by hand is not touched.
     function wipeSensitive() {
         if (crypto.sensitive) wipe()
@@ -385,9 +378,16 @@ Page {
 
     // Signals named Signal... have no on-handler in QML. A stand-in for
     // the engine is told by its test when it finishes.
+    // Away from the application as long as Settings allows: decrypted text
+    // goes, Undo included; what was typed by hand stays. AppLifecycle
+    // outlives the page, so the connection is undone with it.
     Component.onCompleted: {
         engine.SignalFinished.connect(page.finished)
         actions.SignalShared.connect(page.shared)
+        AppLifecycle.SignalWipeSensitiveText.connect(page.wipeSensitive)
+    }
+    Component.onDestruction: {
+        AppLifecycle.SignalWipeSensitiveText.disconnect(page.wipeSensitive)
     }
 
     header: AppBar {

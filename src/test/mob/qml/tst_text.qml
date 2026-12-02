@@ -211,15 +211,20 @@ Item {
         }
 
         // Away too long: decrypted text goes, Undo included; text typed by
-        // hand is never cleared.
+        // hand is never cleared. Told by AppLifecycle itself (300 seconds
+        // without a profile), not by calling the page.
         function test_only_decrypted_text_is_cleared_in_the_background() {
             type("my own draft")
-            text.wipeSensitive()
+            TestSupport.stayInBackground(600)
             compare(text.editor.text, "my own draft")
             compare(fake.clears, 0)
 
             fake.sensitive = true
-            text.wipeSensitive()
+            TestSupport.stayInBackground(10)
+            compare(text.editor.text, "my own draft")
+            compare(fake.clears, 0)
+
+            TestSupport.stayInBackground(600)
             compare(text.editor.text, "")
             compare(fake.clears, 1)
             verify(!text.editor.canUndo)
