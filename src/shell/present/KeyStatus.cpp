@@ -75,8 +75,10 @@ auto MatchesBuiltinKeyCategory(const QString& id, const GpgAbstractKey* key)
   if (id == u"has_private_key"_s) return key->IsPrivateKey() && !lapsed;
   if (id == u"expiring_soon"_s) return IsKeyExpiringSoon(key);
   if (id == u"no_primary_key"_s) {
-    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEY) return false;
-    return !dynamic_cast<const GpgKey*>(key)->IsHasMasterKey() && !lapsed;
+    // By its class, not its type alone: anything may say it is a key.
+    const auto* g_key = dynamic_cast<const GpgKey*>(key);
+    if (g_key == nullptr) return false;
+    return !g_key->IsHasMasterKey() && !lapsed;
   }
   if (id == u"revoked"_s) return key->IsRevoked();
   if (id == u"expired"_s) return key->IsExpired();
