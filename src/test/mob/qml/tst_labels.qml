@@ -131,6 +131,30 @@ Item {
             ListRow { text: "A fact" }
         }
 
+        // A chosen key's row is read by TalkBack as the key it is: the
+        // face draws the words, the row carries them.
+        function test_a_chosen_keys_row_is_named() {
+            const fpr = "0123456789ABCDEF0123456789ABCDEF01234567"
+            WorkSelection.addRecipient(fpr)
+            const component = Qt.createComponent(
+                "qrc:/qt/qml/GpgFrontend/Mobile/qml/components/SelectedKeysSheet.qml")
+            compare(component.status, Component.Ready, component.errorString())
+            const sheet = component.createObject(root)
+            sheet.open()
+            tryVerify(() => sheet.opened)
+            const list = findChild(sheet.contentItem, "selectedKeys")
+            verify(list)
+            tryVerify(() => list.count === 1)
+            const row = list.itemAtIndex(0)
+            verify(row)
+            verify(row.Accessible.name.length > 0, "unnamed")
+            compare(row.Accessible.name, row.text)
+            sheet.close()
+            tryVerify(() => !sheet.visible)
+            sheet.destroy()
+            WorkSelection.removeRecipient(fpr)
+        }
+
         function test_a_rows_badges_keep_its_margin() {
             compare(chipRow.rightPadding, Theme.gap)
             const end = primaryChip.mapToItem(chipRow, primaryChip.width, 0).x

@@ -48,6 +48,13 @@ BottomSheet {
             rightPadding: 4
             topPadding: 6
             bottomPadding: 6
+            // Named for TalkBack: the face below draws the text, the row is
+            // what it reads.
+            text: Wording.keyName(modelData)
+            Accessible.name: text
+            Accessible.description: [modelData.email || "", modelData.keyId || "",
+                                     issue.length > 0 ? (modelData.note || "") : ""]
+                                    .filter(t => t.length > 0).join(", ")
             onClicked: if (issue !== "missing") sheet.aboutKeyRequested(modelData)
 
             contentItem: KeyChoiceFace {
