@@ -398,6 +398,26 @@ TEST(StartupTest, AProfileHeldByALiveProcessIsNotForced) {
   EXPECT_TRUE(run.output.contains("state: kFAILED"));
 }
 
+// The profile's own language is known only once it is open: until then,
+// what is said about opening it is in the system's language.
+TEST(StartupTest, AProfileThatWillNotOpenIsToldInTheSystemsLanguage) {
+  const auto message_in = [](const char* locale) {
+    QProcessEnvironment env;
+    for (const auto* name : {"LANG", "LC_ALL", "LC_MESSAGES"}) {
+      env.insert(name, locale);
+    }
+    env.insert("LANGUAGE", QString::fromLatin1(locale).section('.', 0, 0));
+    const auto run = RunScenario("held-lock", env);
+    const auto at = run.output.indexOf("message: ");
+    return at < 0 ? QString() : run.output.mid(at).section('\n', 0, 0);
+  };
+  const auto english = message_in("en_US.UTF-8");
+  const auto german = message_in("de_DE.UTF-8");
+  ASSERT_FALSE(english.isEmpty());
+  ASSERT_FALSE(german.isEmpty());
+  EXPECT_NE(english, german) << english.toStdString();
+}
+
 TEST(StartupTest, QuittingWhileAQuestionWaitsEndsCleanly) {
   const auto run = RunScenario("pending-shutdown");
   EXPECT_EQ(run.exit_code, 0) << run.output.toStdString();

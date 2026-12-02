@@ -154,6 +154,10 @@ void StartupController::Start(QQuickWindow* window) {
 void StartupController::BeginOpening() {
   if (begun_) return;
   begun_ = true;
+  // The profile's own language is known only once it is open; until then
+  // its questions (the PIN, a reset) and why it would not open are in the
+  // system's. start_core() installs the profile's choice.
+  InstallTranslations(QLocale());
   set_state(State::kOPENING_PROFILE);
 
   job_ = std::make_shared<StartupJob>(ctx_, bridge_);
