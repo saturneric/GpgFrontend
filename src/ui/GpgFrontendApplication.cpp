@@ -72,27 +72,35 @@ GpgFrontendApplication::GpgFrontendApplication(int &argc, char *argv[])
 
 bool GpgFrontendApplication::notify(QObject *receiver, QEvent *event) {
 #ifdef RELEASE
+  // Events are delivered on every thread with a loop, and a message box can
+  // only be shown on this one; elsewhere the exception is only logged.
+  const bool on_gui_thread = QThread::currentThread() == thread();
   try {
     return QApplication::notify(receiver, event);
   } catch (const std::exception &ex) {
     FLOG_W("exception was caught in notify: %s", ex.what());
-    QMessageBox::information(
-        nullptr, tr("Standard Exception Thrown"),
-        tr("Oops, an standard exception was thrown "
-           "during the running of the "
-           "program. This is not a serious problem, it may "
-           "be the negligence of the programmer, "
-           "please report this problem if you can."));
+    if (on_gui_thread) {
+      QMessageBox::information(
+          nullptr, tr("Standard Exception Thrown"),
+          tr("Oops, an standard exception was thrown "
+             "during the running of the "
+             "program. This is not a serious problem, it may "
+             "be the negligence of the programmer, "
+             "please report this problem if you can."));
+    }
   } catch (...) {
     FLOG_W("unknown exception was caught in notify");
-    QMessageBox::information(
-        nullptr, tr("Unhandled Exception Thrown"),
-        tr("Oops, an unhandled exception was thrown "
-           "during the running of the program. This is not a "
-           "serious problem, it may be the negligence of the programmer, "
-           "please report this problem if you can."));
+    if (on_gui_thread) {
+      QMessageBox::information(
+          nullptr, tr("Unhandled Exception Thrown"),
+          tr("Oops, an unhandled exception was thrown "
+             "during the running of the program. This is not a "
+             "serious problem, it may be the negligence of the programmer, "
+             "please report this problem if you can."));
+    }
   }
-  return -1;
+  // Not delivered.
+  return false;
 #else
   return QApplication::notify(receiver, event);
 #endif
