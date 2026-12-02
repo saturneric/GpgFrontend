@@ -57,7 +57,11 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
 
   for (size_t i = 0; i < gfr_meta.user_id_count; ++i) {
     const auto& user_id = gfr_meta.user_ids[i];
-    auto uid = GFUserId(QString::fromUtf8(user_id.user_id));
+    const auto text = QString::fromUtf8(user_id.user_id);
+    auto uid = GFUserId(text);
+    // As the key spells it: the parts, trimmed and reassembled, need not
+    // give the same text back, and an edit by User ID needs that text.
+    uid.raw = text;
 
     uid.is_primary = user_id.is_primary;
     uid.is_revoked = user_id.is_revoked;
@@ -84,6 +88,7 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
     sub_meta.can_encrypt = subkey_meta.can_encrypt;
     sub_meta.can_auth = subkey_meta.can_auth;
     sub_meta.can_certify = subkey_meta.can_certify;
+    sub_meta.can_renc = subkey_meta.can_renc;
     sub_meta.is_revoked = subkey_meta.is_revoked;
 
     meta.subkeys.push_back(sub_meta);

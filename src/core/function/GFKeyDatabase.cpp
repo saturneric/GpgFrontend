@@ -33,6 +33,9 @@
 #include <QThread>
 #include <optional>
 
+#include "core/utils/MemoryUtils.h"
+#include "plat/common/PlatformFs.h"
+
 namespace GpgFrontend {
 
 static constexpr int kCurrentSchemaVersion = 5;
@@ -73,9 +76,58 @@ auto PrimaryKeyAsSubKey(const GFKeyMetadata& meta) -> GFSubKeyMetadata {
   sub.can_auth = meta.can_auth;
   sub.can_certify = meta.can_certify;
   sub.key_length = meta.key_length;
-  sub.is_revoked = false;  // primary key itself is not revoked, even if all
-                           // its user IDs are revoked
+  // The key's own revocation and disabling are its primary key's: GnuPG
+  // lists the primary as the first subkey with both, and a revoked key's
+  // primary must not read as usable. (is_revoked is the primary key's own
+  // revocation, not that of its User IDs.)
+  sub.is_revoked = meta.is_revoked;
+  sub.is_disabled = meta.is_disabled;
   return sub;
+}
+
+/// The key_metadata columns ReadKeyMetadataRow() reads, in its order.
+constexpr auto kKeyMetadataColumns =
+    "fpr, key_id, algo, created_at, has_secret, is_revoked, is_disabled, "
+    "key_length, can_sign, can_encrypt, can_auth, can_certify, update_time, "
+    "key_ver, expires_at, primary_has_secret";
+
+/// The primary key's own columns of the current row of @p query, selected
+/// as kKeyMetadataColumns; user IDs and subkeys are loaded separately.
+auto ReadKeyMetadataRow(const QSqlQuery& query) -> GFKeyMetadata {
+  GFKeyMetadata meta;
+  meta.fpr = query.value(0).toString();
+  meta.key_id = query.value(1).toString();
+  meta.algo = query.value(2).toInt();
+  meta.created_at = query.value(3).toLongLong();
+  meta.has_secret = query.value(4).toBool();
+  meta.is_revoked = query.value(5).toBool();
+  meta.is_disabled = query.value(6).toBool();
+  meta.key_length = static_cast<unsigned int>(query.value(7).toUInt());
+  meta.can_sign = query.value(8).toBool();
+  meta.can_encrypt = query.value(9).toBool();
+  meta.can_auth = query.value(10).toBool();
+  meta.can_certify = query.value(11).toBool();
+  meta.update_time =
+      QDateTime::fromString(query.value(12).toString(), Qt::ISODate)
+          .toSecsSinceEpoch();
+  meta.key_ver = query.value(13).toInt();
+  meta.expires_at = query.value(14).toLongLong();
+  meta.primary_has_secret = query.value(15).toBool();
+  return meta;
+}
+
+/// The bytes of a key block column, read without a detour through QString.
+/// The secret block is the secret key, so the buffer the driver handed out
+/// is wiped once copied into secure memory; a QString copy of it never was.
+auto TakeBlockColumn(const QSqlQuery& query, int column) -> GFBuffer {
+  const auto value = query.value(column);
+  if (value.isNull()) return {};
+  auto bytes = value.toByteArray();
+  GFBuffer out(bytes);
+  // Wiped in place: shared with the query's own copy, which is wiped too.
+  SecureWipeMemory(const_cast<char*>(bytes.constData()),
+                   static_cast<size_t>(bytes.size()));
+  return out;
 }
 }  // namespace
 
@@ -154,32 +206,10 @@ auto GFKeyDatabase::GetMetadataList() -> QList<GFKeyMetadata> {
   QList<GFKeyMetadata> list;
   QSqlQuery query(db_);
 
-  if (query.exec(R"(
-        SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, is_disabled, key_length,
-               can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at,
-               primary_has_secret
-        FROM key_metadata
-      )")) {
+  if (query.exec(
+          QString("SELECT %1 FROM key_metadata").arg(kKeyMetadataColumns))) {
     while (query.next()) {
-      GFKeyMetadata meta;
-      meta.fpr = query.value(0).toString();
-      meta.key_id = query.value(1).toString();
-      meta.algo = query.value(2).toInt();
-      meta.created_at = query.value(3).toLongLong();
-      meta.has_secret = query.value(4).toBool();
-      meta.is_revoked = query.value(5).toBool();
-      meta.is_disabled = query.value(6).toBool();
-      meta.key_length = static_cast<unsigned int>(query.value(7).toUInt());
-      meta.can_sign = query.value(8).toBool();
-      meta.can_encrypt = query.value(9).toBool();
-      meta.can_auth = query.value(10).toBool();
-      meta.can_certify = query.value(11).toBool();
-      meta.update_time =
-          QDateTime::fromString(query.value(12).toString(), Qt::ISODate)
-              .toSecsSinceEpoch();
-      meta.key_ver = query.value(13).toInt();
-      meta.expires_at = query.value(14).toLongLong();
-      meta.primary_has_secret = query.value(15).toBool();
+      auto meta = ReadKeyMetadataRow(query);
 
       // Load user IDs for this primary key
       meta.user_ids = load_user_ids_for_parent(meta.fpr);
@@ -220,8 +250,8 @@ auto GFKeyDatabase::GetKeyBlocks(const QString& identifier)
 
   if (query.exec() && query.next()) {
     GFKeyBlocks blocks;
-    blocks.public_key = GFBuffer(query.value(0).toString());
-    blocks.secret_key = GFBuffer(query.value(1).toString());
+    blocks.public_key = TakeBlockColumn(query, 0);
+    blocks.secret_key = TakeBlockColumn(query, 1);
     return blocks;
   }
 
@@ -282,18 +312,6 @@ auto GFKeyDatabase::Init(const QString& path) -> bool {
     LOG_E() << "key database home does not exist at path: " << path;
     return false;
   }
-
-  // create a directory for the database if it does not exist
-  QDir dir = db_home_info.absoluteDir();
-  if (!dir.exists()) {
-    if (!dir.mkpath(".")) {
-      LOG_E() << "failed to create directory for key database at path: "
-              << path;
-      return false;
-    }
-  }
-
-  LOG_I() << "created directory for key database at path: " << path;
 
   // target database file is under the created directory
   QFileInfo key_db_file_info(path + "/gf_keydb.sqlite");
@@ -397,14 +415,18 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   uid_del_query.bindValue(":fpr", meta.fpr.toUpper());
   uid_del_query.exec();
 
+  // A User ID is kept as the key spells it: assembled from its parsed parts,
+  // two that differ only in spacing became one, and the UNIQUE constraint
+  // then refused the whole key. The same text listed twice is kept once.
   QSqlQuery uid_insert_query(db_);
   uid_insert_query.prepare(R"(
-    INSERT INTO user_ids (fpr, user_id, is_primary, is_revoked) VALUES (:fpr, :user_id, :is_primary, :is_revoked)
+    INSERT OR IGNORE INTO user_ids (fpr, user_id, is_primary, is_revoked) VALUES (:fpr, :user_id, :is_primary, :is_revoked)
   )");
 
   for (const auto& uid : meta.user_ids) {
     uid_insert_query.bindValue(":fpr", meta.fpr.toUpper());
-    uid_insert_query.bindValue(":user_id", uid.ToString());
+    uid_insert_query.bindValue(":user_id",
+                               uid.raw.isEmpty() ? uid.ToString() : uid.raw);
     uid_insert_query.bindValue(":is_primary", uid.is_primary ? 1 : 0);
     uid_insert_query.bindValue(":is_revoked", uid.is_revoked ? 1 : 0);
     if (!uid_insert_query.exec()) {
@@ -464,10 +486,22 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   )");
   query.bindValue(":fpr", meta.fpr.toUpper());
   query.bindValue(":public_key", blocks.public_key.ConvertToQString());
-  query.bindValue(":secret_key", blocks.secret_key.ConvertToQString());
+  // As bytes, never as a QString that is freed unwiped; wiped once written.
+  // An armored block is ASCII, so a reader taking it as text sees the same.
+  auto secret_bytes = blocks.secret_key.Empty()
+                          ? QByteArray()
+                          : blocks.secret_key.ConvertToQByteArray();
+  query.bindValue(":secret_key", secret_bytes);
 
-  if (!query.exec()) {
+  const bool blocks_saved = query.exec();
+  if (!blocks_saved) {
     LOG_E() << "SaveKey blocks error: " << query.lastError().text();
+  }
+  query.finish();
+  query.bindValue(":secret_key", QVariant());
+  SecureWipeMemory(const_cast<char*>(secret_bytes.constData()),
+                   static_cast<size_t>(secret_bytes.size()));
+  if (!blocks_saved) {
     db_.rollback();
     return false;
   }
@@ -491,34 +525,13 @@ auto GFKeyDatabase::GetKeyMetadata(const QString& identifier)
   // 2. Now securely query the primary key table using the guaranteed primary
   // FPR
   QSqlQuery query(db_);
-  query.prepare(R"(
-    SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, key_length,
-           can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at,
-           primary_has_secret
-    FROM key_metadata WHERE fpr = :fpr
-  )");
+  query.prepare(QString("SELECT %1 FROM key_metadata WHERE fpr = :fpr")
+                    .arg(kKeyMetadataColumns));
   // Bind the resolved fingerprint, not the original identifier!
   query.bindValue(":fpr", real_primary_fpr);
 
   if (query.exec() && query.next()) {
-    GFKeyMetadata meta;
-    meta.fpr = query.value(0).toString();
-    meta.key_id = query.value(1).toString();
-    meta.algo = query.value(2).toInt();
-    meta.created_at = query.value(3).toLongLong();
-    meta.has_secret = query.value(4).toBool();
-    meta.is_revoked = query.value(5).toBool();
-    meta.key_length = static_cast<unsigned int>(query.value(6).toUInt());
-    meta.can_sign = query.value(7).toBool();
-    meta.can_encrypt = query.value(8).toBool();
-    meta.can_auth = query.value(9).toBool();
-    meta.can_certify = query.value(10).toBool();
-    meta.update_time =
-        QDateTime::fromString(query.value(11).toString(), Qt::ISODate)
-            .toSecsSinceEpoch();
-    meta.key_ver = query.value(12).toInt();
-    meta.expires_at = query.value(13).toLongLong();
-    meta.primary_has_secret = query.value(14).toBool();
+    auto meta = ReadKeyMetadataRow(query);
 
     // Load user IDs
     meta.user_ids = load_user_ids_for_parent(meta.fpr);
@@ -696,11 +709,23 @@ auto GFKeyDatabase::ResolvePrimaryFpr(const QString& identifier) -> QString {
 
   QSqlQuery query(db_);
 
-  // 2. First, check if it's already a Primary Key (FPR or Key ID)
-  query.prepare("SELECT fpr FROM key_metadata WHERE fpr = :id OR key_id = :id");
+  // 2. First, check if it's already a Primary Key: by its fingerprint, which
+  // is exact, then by its key ID. A key ID anyone can collide with names
+  // the certificate holding a secret first, then the oldest; without an
+  // order, whichever row came first answered, an attacker's key as likely as
+  // the user's own.
+  query.prepare("SELECT fpr FROM key_metadata WHERE fpr = :id");
   query.bindValue(":id", clean_id);
   if (query.exec() && query.next()) {
     return query.value(0).toString();  // Return itself
+  }
+
+  query.prepare(
+      "SELECT fpr FROM key_metadata WHERE key_id = :id "
+      "ORDER BY has_secret DESC, created_at ASC, fpr ASC");
+  query.bindValue(":id", clean_id);
+  if (query.exec() && query.next()) {
+    return query.value(0).toString();
   }
 
   // 3. If not found, check if it's a Subkey. If yes, return its parent's FPR.
@@ -796,19 +821,14 @@ auto GFKeyDatabase::SetMeta(const QString& name, const QString& value) -> bool {
 
 auto GFKeyDatabase::load_user_ids_for_parent(const QString& fpr)
     -> QList<GFUserId> {
-  auto real_primary_fpr = ResolvePrimaryFpr(fpr);
-  if (real_primary_fpr.isEmpty()) {
-    LOG_W()
-        << "Attempted to load user IDs for non-existent key with identifier: "
-        << fpr;
-    return {};
-  }
-
+  // Called with a primary fingerprint read from key_metadata: resolving it
+  // again cost a scan of the table for every key listed.
   QList<GFUserId> uids;
   QSqlQuery query(db_);
   query.prepare(
-      "SELECT user_id, is_primary, is_revoked FROM user_ids WHERE fpr = :fpr");
-  query.bindValue(":fpr", real_primary_fpr);
+      "SELECT user_id, is_primary, is_revoked FROM user_ids WHERE fpr = :fpr "
+      "ORDER BY rowid");
+  query.bindValue(":fpr", fpr);
 
   if (query.exec()) {
     while (query.next()) {
@@ -817,6 +837,7 @@ auto GFKeyDatabase::load_user_ids_for_parent(const QString& fpr)
       auto is_revoked = query.value(2).toBool();
 
       GFUserId uid(uid_str);
+      uid.raw = uid_str;
       uid.is_primary = is_primary;
       uid.is_revoked = is_revoked;
 
@@ -856,13 +877,32 @@ auto GFKeyDatabase::ensure_schema() -> bool {
     return false;
   }
 
+  // Each step and the version it reaches commit together, so a crash part
+  // way leaves the database at the version before, which the next start
+  // migrates again. Committed separately, tables made without the version
+  // set read as a non-empty database of version 0 that nothing could open.
+  const auto step = [this](const std::function<bool()>& migrate,
+                           int reached) -> bool {
+    if (!db_.transaction()) {
+      LOG_E() << "cannot begin a schema migration:" << db_.lastError().text();
+      return false;
+    }
+    if (!migrate() || !set_schema_version(reached)) {
+      db_.rollback();
+      return false;
+    }
+    if (!db_.commit()) {
+      LOG_E() << "cannot commit a schema migration:" << db_.lastError().text();
+      db_.rollback();
+      return false;
+    }
+    return true;
+  };
+
   if (version == 0) {
     if (is_database_empty()) {
       LOG_I() << "empty database detected, creating schema v1";
-      if (!create_schema_latest()) {
-        return false;
-      }
-      if (!set_schema_version(1)) {
+      if (!step([this]() { return create_schema_latest(); }, 1)) {
         return false;
       }
       version = 1;
@@ -872,39 +912,19 @@ auto GFKeyDatabase::ensure_schema() -> bool {
   while (version < kCurrentSchemaVersion) {
     switch (version) {
       case 1:
-        if (!migrate_v1_to_v2()) {
-          return false;
-        }
-        if (!set_schema_version(2)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v1_to_v2(); }, 2)) return false;
         version = 2;
         break;
       case 2:
-        if (!migrate_v2_to_v3()) {
-          return false;
-        }
-        if (!set_schema_version(3)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v2_to_v3(); }, 3)) return false;
         version = 3;
         break;
       case 3:
-        if (!migrate_v3_to_v4()) {
-          return false;
-        }
-        if (!set_schema_version(4)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v3_to_v4(); }, 4)) return false;
         version = 4;
         break;
       case 4:
-        if (!migrate_v4_to_v5()) {
-          return false;
-        }
-        if (!set_schema_version(5)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v4_to_v5(); }, 5)) return false;
         version = 5;
         break;
       default:
@@ -929,6 +949,8 @@ auto GFKeyDatabase::ensure_schema() -> bool {
             << kCurrentSchemaVersion << "(min reader:" << min_reader << ")";
     return true;
   }
+
+  if (!ensure_indexes()) return false;
 
   if (GetMeta(kMinReaderSchemaName) !=
           QString::number(kMinReaderSchemaVersion) &&
@@ -1086,7 +1108,7 @@ auto GFKeyDatabase::migrate_v3_to_v4() -> bool {
     // A subkey's fingerprint was the whole key, so the first certificate to
     // claim a subkey owned it: the real certificate could not be imported
     // after a squatter's, and a lookup by the subkey found the squatter.
-    if (!db_.transaction()) return false;
+    // Runs inside ensure_schema()'s transaction.
     const QStringList steps = {
         R"(CREATE TABLE subkey_metadata_v4 (
           fpr TEXT NOT NULL COLLATE NOCASE,
@@ -1121,11 +1143,9 @@ auto GFKeyDatabase::migrate_v3_to_v4() -> bool {
       if (!query.exec(step)) {
         LOG_E() << "failed to rebuild subkey_metadata:"
                 << query.lastError().text();
-        db_.rollback();
         return false;
       }
     }
-    if (!db_.commit()) return false;
   }
 
   // Lookups by a subkey no longer hit the primary key's index.
@@ -1148,6 +1168,28 @@ auto GFKeyDatabase::migrate_v4_to_v5() -> bool {
     if (!query.exec("ALTER TABLE key_metadata "
                     "ADD COLUMN primary_has_secret INTEGER DEFAULT 1")) {
       LOG_E() << "failed to add key_metadata.primary_has_secret:"
+              << query.lastError().text();
+      return false;
+    }
+  }
+  return true;
+}
+
+auto GFKeyDatabase::ensure_indexes() -> bool {
+  // Not part of the schema version: an index changes no reader's view, so a
+  // database of any version gets them, and an older release keeps working.
+  QSqlQuery query(db_);
+  const QStringList indexes = {
+      "CREATE INDEX IF NOT EXISTS key_metadata_by_key_id "
+      "ON key_metadata(key_id)",
+      "CREATE INDEX IF NOT EXISTS subkey_metadata_by_fpr "
+      "ON subkey_metadata(fpr)",
+      "CREATE INDEX IF NOT EXISTS subkey_metadata_by_key_id "
+      "ON subkey_metadata(key_id)",
+  };
+  for (const auto& index : indexes) {
+    if (!query.exec(index)) {
+      LOG_E() << "failed to index the key database:"
               << query.lastError().text();
       return false;
     }

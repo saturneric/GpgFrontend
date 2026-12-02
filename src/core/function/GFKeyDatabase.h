@@ -71,11 +71,11 @@ class GF_CORE_EXPORT GFKeyDatabase {
    * @brief Open or create the database at @p path and migrate the schema if
    * needed.
    *
-   * Creates the directory and database file (gf_keydb.sqlite) if they do not
-   * exist, enables WAL and foreign-key pragmas, and runs any pending
-   * migrations.
+   * Creates the database file (gf_keydb.sqlite) if it does not exist,
+   * enables WAL and foreign-key pragmas, and runs any pending migrations,
+   * each committed together with the schema version it reaches.
    *
-   * @param path directory in which to place the database file
+   * @param path directory in which to place the database file; it must exist
    * @return true on success, false if the directory, connection, or schema
    * setup fails
    */
@@ -171,7 +171,10 @@ class GF_CORE_EXPORT GFKeyDatabase {
    * @brief Resolve a fingerprint or key ID to the corresponding primary key
    * fingerprint.
    *
-   * Accepts fingerprints and key IDs for both primary keys and subkeys.
+   * Accepts fingerprints and key IDs for both primary keys and subkeys. A
+   * primary fingerprint wins over everything else, then a primary key ID,
+   * then a subkey. Among several keys sharing a key ID or a subkey, one
+   * holding a secret comes first, then the oldest primary key ID.
    *
    * @param identifier fingerprint or key ID to resolve
    * @return primary fingerprint string, or an empty string if not found
@@ -275,9 +278,9 @@ class GF_CORE_EXPORT GFKeyDatabase {
   /**
    * @brief Load all user IDs belonging to the primary key identified by @p fpr.
    *
-   * @param fpr fingerprint or key ID; resolved to the primary fingerprint
-   * internally
-   * @return list of GFUserId, primary UID first
+   * @param fpr the primary fingerprint, as key_metadata stores it
+   * @return list of GFUserId, primary UID first, each with its stored text
+   * as raw
    */
   auto load_user_ids_for_parent(const QString& fpr) -> QList<GFUserId>;
 
@@ -370,6 +373,14 @@ class GF_CORE_EXPORT GFKeyDatabase {
    * @return true on success, false if the column cannot be added
    */
   auto migrate_v4_to_v5() -> bool;
+
+  /**
+   * @brief Create the lookup indexes if missing: primary key IDs, subkey
+   * fingerprints and subkey key IDs.
+   *
+   * @return true on success
+   */
+  auto ensure_indexes() -> bool;
 
   /**
    * @brief Restrict the database directory and files to the current user via OS

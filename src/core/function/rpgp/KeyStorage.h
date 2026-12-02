@@ -39,23 +39,21 @@
 namespace GpgFrontend {
 
 /**
- * @brief Extracts keys from a key block
+ * @brief Parse every key in a key block into its metadata and blocks.
  *
- * @param buffer
- * @return std::optional<GFKeyMetadata>
+ * @param buffer an armored or binary key block, possibly holding several keys
+ * @return the keys found; empty when the block cannot be parsed
  */
 auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey>;
 
 /**
- * @brief Creates or updates a GFKey in the database based on the provided
- * metadata and key blocks. If a key with the same fingerprint already exists,
- * it will be updated with the new metadata and key blocks. If no such key
- * exists, a new entry will be created in the database.
+ * @brief Save @p key in the key database of @p channel, replacing a stored key
+ * with the same fingerprint (no merge), then flush the key cache.
  *
- * @param key_db
- * @param key
- * @return true
- * @return false
+ * @param channel OpenPGP context channel whose key database is used
+ * @param key the metadata and key blocks to store
+ * @return true if the key was saved; false when the channel has no key
+ * database or the save fails
  */
 auto CreateOrUpdateGFKeyInDatabase(int channel, const GFKey& key) -> bool;
 
@@ -93,11 +91,16 @@ auto GF_CORE_EXPORT ReplaceKeyInDatabaseRpgp(int channel,
 auto SaveGFKeyToDatabase(GFKeyDatabase& key_db, const GFKey& key) -> bool;
 
 /**
- * @brief Get the Key By Key Ids For Decryption object
+ * @brief Find the first stored key that can decrypt for one of @p key_ids.
  *
- * @param key_db
- * @param key_ids
- * @return std::optional<GFKey>
+ * Each ID (key ID or fingerprint, of a primary key or a subkey) is looked up in
+ * order; the first whose matching key part has its secret here gives the
+ * answer.
+ *
+ * @param key_db the key database to search
+ * @param key_ids the recipient key IDs of a message
+ * @return the whole key (metadata and blocks), or std::nullopt when no listed
+ * key has a usable secret here
  */
 auto GetKeyByKeyIdsForDecryption(GFKeyDatabase& key_db,
                                  const QStringList& key_ids)
