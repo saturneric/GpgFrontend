@@ -190,6 +190,7 @@ auto GF_CORE_EXPORT BuildGpgKeyDatabaseInfos(
 
   std::sort(infos.begin(), infos.end(),
             [](const KeyDatabaseInfo& a, const KeyDatabaseInfo& b) -> bool {
+              if (a.order != b.order) return a.order < b.order;
               return a.channel < b.channel;
             });
 
@@ -212,13 +213,15 @@ auto GF_CORE_EXPORT GetGpgKeyDatabaseInfos() -> QList<KeyDatabaseInfo> {
     info.name = handle.name;
     info.path = handle.path;
     info.backend_type = handle.backend_type;
+    info.order = handle.order;
     info.valid = true;
     reported.append(info);
   }
 
-  // Ordered by channel and holding one entry per live context, rather than
-  // indexed by channel: a list indexed by channel has a slot for every channel
-  // no context reported, and those slots are key databases that do not exist.
+  // Ordered as the user ordered the list (by channel within a place) and
+  // holding one entry per live context, rather than indexed by channel: a list
+  // indexed by channel has a slot for every channel no context reported, and
+  // those slots are key databases that do not exist.
   return BuildGpgKeyDatabaseInfos(reported);
 }
 

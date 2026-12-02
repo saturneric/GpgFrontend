@@ -449,6 +449,25 @@ TEST_F(GFCoreTest, BuildGpgKeyDatabaseInfosOrdersByChannel) {
   EXPECT_EQ(result[2].name, QString("two"));
 }
 
+// A database reopened after its folder moved comes back on a fresh, higher
+// channel. It keeps its place in the list instead of dropping to the end.
+TEST_F(GFCoreTest, BuildGpgKeyDatabaseInfosKeepsTheConfiguredOrder) {
+  auto first = MakeInfo("first", "/db/first", true, 9);
+  first.order = 0;
+  auto second = MakeInfo("second", "/db/second", true, 2);
+  second.order = 1;
+  auto third = MakeInfo("third", "/db/third", true, 3);
+  third.order = 2;
+
+  auto result = BuildGpgKeyDatabaseInfos({third, second, first});
+
+  ASSERT_EQ(result.size(), 3);
+  EXPECT_EQ(result[0].name, QString("first"));
+  EXPECT_EQ(result[0].channel, 9);
+  EXPECT_EQ(result[1].name, QString("second"));
+  EXPECT_EQ(result[2].name, QString("third"));
+}
+
 // Channels are not required to be the contiguous run starting at zero that
 // startup usually builds. A database on a channel past the end of that run
 // used to be written past the end of a list sized by context count -- or
