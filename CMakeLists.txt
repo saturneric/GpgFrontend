@@ -890,6 +890,13 @@ add_subdirectory(third_party)
 # single source of truth for the UI locales shared by the app and all modules
 include(${CMAKE_SOURCE_DIR}/cmake/Translations.cmake)
 
+# ModuleRegistry.cmake resets these when modules are built; a tree
+# reconfigured without them must not keep the last run's list, or the install
+# rules and build-info.json would name modules that are no longer built.
+set(GPGFRONTEND_MODULE_TARGETS "" CACHE INTERNAL "All modules" FORCE)
+set(GPGFRONTEND_MODULE_DIRECTORY_KEYS "" CACHE INTERNAL
+  "module id=directory key, as CMake derives them" FORCE)
+
 if(BUILD_MODULES)
   # Before modules/, because every module links it.
   add_subdirectory(src/mod_rt)
