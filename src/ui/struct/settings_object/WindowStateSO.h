@@ -37,6 +37,8 @@ struct WindowStateSO {
   int y = 100;
   int width = 400;
   int height = 200;
+  /// Shown maximized; x/y/width/height are then the size it returns to.
+  bool maximized = false;
 
   WindowStateSO() = default;
 
@@ -49,6 +51,7 @@ struct WindowStateSO {
     if (const auto v = j["y"]; v.isDouble()) y = v.toInt();
     if (const auto v = j["width"]; v.isDouble()) width = v.toInt();
     if (const auto v = j["height"]; v.isDouble()) height = v.toInt();
+    if (const auto v = j["maximized"]; v.isBool()) maximized = v.toBool();
   }
 
   [[nodiscard]] auto Json() const -> QJsonObject {
@@ -59,6 +62,7 @@ struct WindowStateSO {
     j["y"] = y;
     j["width"] = width;
     j["height"] = height;
+    j["maximized"] = maximized;
     return j;
   }
 };

@@ -55,7 +55,7 @@ struct GF_UI_EXPORT GpgOperaContextBasement {
   GpgAbstractKeyPtrList keys;
   GpgAbstractKeyPtrList singer_keys;
   QStringList unknown_fprs;
-  bool ascii;
+  bool ascii = true;
   // The password every symmetric encryption of a batch uses, asked for once
   // up front; empty lets each operation ask for its own.
   GFBuffer symmetric_passphrase;

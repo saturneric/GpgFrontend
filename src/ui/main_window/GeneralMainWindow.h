@@ -50,6 +50,8 @@ namespace GpgFrontend::UI {
 class GeneralMainWindow : public QMainWindow {
  public:
   /**
+   * @brief Construct a main window whose geometry and state are saved under
+   * @p id.
    *
    * @param id the settings name of this window's state
    * @param parent parent widget

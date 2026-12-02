@@ -151,6 +151,11 @@ void GeneralMainWindow::restoreSettings() noexcept {
       target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
 
       setGeometry(target_rect);
+
+      // The normal rect above is what un-maximizing returns to.
+      if (window_state.maximized) {
+        setWindowState(windowState() | Qt::WindowMaximized);
+      }
     } else {
       LOG_D() << "general main window: " << id_
               << ", no window geometry data to restore, move to center of "
@@ -171,9 +176,13 @@ void GeneralMainWindow::slot_save_settings() noexcept {
   try {
     SettingsObject general_windows_state(id_ + "_state");
 
-    // update geo of current dialog
-    size_ = this->size();
-    pos_ = this->pos();
+    // The client area, as setGeometry() restores it: pos() is the frame's
+    // corner, so the window crept down by its title bar on every start. A
+    // maximized window keeps the size it returns to.
+    const auto geometry =
+        isMaximized() || isFullScreen() ? normalGeometry() : this->geometry();
+    size_ = geometry.size();
+    pos_ = geometry.topLeft();
 
     WindowStateSO window_state;
     window_state.x = pos_.x();
@@ -181,6 +190,7 @@ void GeneralMainWindow::slot_save_settings() noexcept {
     window_state.width = size_.width();
     window_state.height = size_.height();
     window_state.window_save = true;
+    window_state.maximized = isMaximized();
     window_state.window_state_data = this->saveState().toBase64();
 
     general_windows_state.Store(window_state.Json());
