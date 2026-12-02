@@ -32,6 +32,9 @@
 
 #include "GpgFrontendTest.h"
 #include "ui/function/DocumentReplace.h"
+#include "ui/widgets/PlainTextEditorPage.h"
+#include "ui/widgets/TextEdit.h"
+#include "ui/widgets/TextEditTabWidget.h"
 
 namespace GpgFrontend::Test {
 
@@ -108,6 +111,52 @@ TEST(DocumentReplaceTest, DocumentTextOfNothingIsEmpty) {
   QTextDocument doc;
   EXPECT_TRUE(UI::DocumentText(&doc).isEmpty());
   EXPECT_TRUE(UI::DocumentText(nullptr).isEmpty());
+}
+
+// Quoting marks the document's own lines, never the places a long paragraph
+// wraps on screen; an empty last line is left alone.
+TEST(DocumentReplaceTest, QuotingMarksEachLineOnce) {
+  QTextDocument doc;
+  doc.setPlainText(u"first line\n"_s + QString(500, u'x') + u"\n\nlast\n"_s);
+
+  UI::TextEdit::QuoteDocumentLines(&doc);
+  EXPECT_EQ(doc.toPlainText(),
+            u"> first line\n> "_s + QString(500, u'x') + u"\n> \n> last\n"_s);
+
+  doc.undo();
+  EXPECT_EQ(doc.toPlainText(),
+            u"first line\n"_s + QString(500, u'x') + u"\n\nlast\n"_s)
+      << "one undo step";
+
+  QTextDocument empty;
+  UI::TextEdit::QuoteDocumentLines(&empty);
+  EXPECT_EQ(empty.toPlainText(), u"> "_s);
+}
+
+// A document is written back with the line breaks most of its lines had, so
+// one stray LF in a CRLF file does not rewrite every line (nor the reverse).
+TEST(DocumentReplaceTest, LineBreaksAreCountedByKind) {
+  using UI::PlainTextEditorPage;
+  EXPECT_EQ(PlainTextEditorPage::CountLineBreaks("a\r\nb\r\nc\nd"),
+            std::make_pair(qsizetype{2}, qsizetype{1}));
+  EXPECT_EQ(PlainTextEditorPage::CountLineBreaks("\na\nb\r\n"),
+            std::make_pair(qsizetype{1}, qsizetype{2}));
+  EXPECT_EQ(PlainTextEditorPage::CountLineBreaks("no breaks\r"),
+            std::make_pair(qsizetype{0}, qsizetype{0}));
+}
+
+// Only UTF-8 text is opened in the editor: anything else would be shown with
+// replacement characters and written back that way by the first save.
+TEST(DocumentReplaceTest, OnlyUtf8TextOpensInTheEditor) {
+  using W = UI::TextEditTabWidget;
+  using P = W::TextFileProblem;
+  EXPECT_EQ(W::ClassifyTextFile({}), P::kNONE);
+  EXPECT_EQ(W::ClassifyTextFile(u"plain, ümlaut, 鍵"_s.toUtf8()), P::kNONE);
+  EXPECT_EQ(W::ClassifyTextFile("\xEF\xBB\xBFwith a BOM"), P::kNONE);
+  EXPECT_EQ(W::ClassifyTextFile("caf\xE9 in Latin-1"), P::kNOT_UTF8);
+  EXPECT_EQ(W::ClassifyTextFile("cut off \xE9\xA5"), P::kNOT_UTF8);
+  EXPECT_EQ(W::ClassifyTextFile(QByteArray("a\0b", 3)), P::kBINARY);
+  EXPECT_EQ(W::ClassifyTextFile(QByteArray("\xFF\xFEh\0i\0", 6)), P::kUTF16);
 }
 
 }  // namespace GpgFrontend::Test

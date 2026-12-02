@@ -59,6 +59,24 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
    */
   [[nodiscard]] static auto RecoveryCacheDelay(qint64 dirty_for_ms) -> int;
 
+  /// Why the text editor would not open @p bytes as a file's text.
+  enum class TextFileProblem {  // NOLINT(performance-enum-size)
+    kNONE,      ///< UTF-8 text: opened, and saved back as it was
+    kBINARY,    ///< has NUL bytes: not text at all
+    kUTF16,     ///< UTF-16 text (by its byte order mark)
+    kNOT_UTF8,  ///< text in another encoding, which saving would rewrite
+  };
+
+  /**
+   * @brief Whether @p bytes can be edited and saved back without change.
+   *
+   * The editor reads and writes UTF-8 only. Text in any other encoding would
+   * open with replacement characters, and saving it would write those over
+   * the original bytes, so it is not opened at all.
+   */
+  [[nodiscard]] static auto ClassifyTextFile(const QByteArray& bytes)
+      -> TextFileProblem;
+
   /**
    * @brief Whether unsaved edits are waiting for the recovery cache.
    */
@@ -254,8 +272,9 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   void SlotRestoreTextEditorsCacheNow();
 
   /**
-   * @brief Write the recovery cache now, for the tabs open at this
-   * moment, instead of waiting for the next pause in typing.
+   * @brief Rewrites the recovery cache from the open tabs now, dropping any
+   *        pending debounce: after a save or a close, what it holds must no
+   *        longer bring that work back.
    */
   void SlotRefreshRecoveryCache();
 
@@ -350,6 +369,25 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   /// the tabs means they have been destroyed, not that there is nothing to
   /// keep, so it must never clear the recovery cache.
   bool recovery_shutting_down_ = false;
+  /// Recovery entries no open tab stands for: ones that could not be
+  /// restored (their key is not available, say) or are for another handler.
+  /// Written back with every snapshot until they can be, so an autosave never
+  /// drops unsaved work that simply did not come back this time.
+  QJsonArray recovery_carried_entries_;
+  /// The pages of the last snapshot written; an unchanged snapshot is not
+  /// written again.
+  QJsonArray recovery_last_pages_;
+  /// A tab's last encrypted entry, reused while its bytes and description
+  /// are unchanged, so a pause in typing re-encrypts only the tabs that
+  /// changed.
+  struct RecoveryEntryMemo {
+    QByteArray digest;
+    QJsonObject entry;
+  };
+  QHash<const PlainTextEditorPage*, RecoveryEntryMemo> recovery_memo_;
+
+  /// Mount the module views of tabs held while their module was away.
+  void remount_held_pages();
   /**
    * @brief
    *

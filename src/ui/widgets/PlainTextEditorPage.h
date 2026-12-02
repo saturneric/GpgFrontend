@@ -107,6 +107,16 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   [[nodiscard]] auto DocumentBytes() const -> QByteArray;
 
   /**
+   * @brief How many line breaks in @p bytes are CRLF, and how many bare LF.
+   *
+   * The editor stores one kind of line break, so a document is written back
+   * with the kind most of its lines had: a file with a stray LF among CRLF
+   * lines keeps its CRLF, rather than having every line rewritten.
+   */
+  [[nodiscard]] static auto CountLineBreaks(const QByteArray& bytes)
+      -> std::pair<qsizetype, qsizetype>;
+
+  /**
    * @brief Mount a module's native document widget as the primary view.
    *
    * The Host talks to the view only
@@ -197,9 +207,10 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   /**
    * @brief Asks the primary view to reserialize itself into the document.
    *
-   * A no-op when there is no primary view, or when it does not declare
-   * FlushToSource(). Callers use this before reading the document for a save
-   * or a crypto operation, so the bytes they read are never stale.
+   * A no-op when there is no primary view, when it has no edits the document
+   * lacks (PrimaryViewIsDirty()), or when its native entry gives no
+   * document.save hook. Callers use this before reading the document for a
+   * save or a crypto operation, so the bytes they read are never stale.
    */
   void FlushPrimaryView();
 
@@ -253,6 +264,25 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   auto ModulePrepareRecovery() -> bool;
   /// Whether ModulePrepareRecovery() would be taken at all.
   [[nodiscard]] auto ModuleKeepsRecovery() const -> bool;
+
+  /**
+   * @brief The module that persisted this document is not running, and the
+   *        page holds the last copy its view handed over.
+   *
+   * That copy is the module's own record, not text for the user: it is kept
+   * hidden and read-only, never saved by the Host, and goes into the
+   * recovery cache like any unsaved tab. Mounting the module's view again
+   * hands it back.
+   */
+  [[nodiscard]] auto AwaitsModule() const -> bool { return awaiting_module_; }
+
+  /**
+   * @brief Hold the document as a module's record until its view returns.
+   *
+   * Used when the view is withdrawn, and when a tab comes back from the
+   * recovery cache before its module is running.
+   */
+  void HoldForModule();
 
   /**
    * @brief A name the mounted view suggests for saving this tab, if any.
@@ -537,6 +567,16 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   bool source_unlocked_ = false;
   bool prefers_compact_status_dock_ = false;
   bool module_persisted_ = false;
+  /// See AwaitsModule().
+  bool awaiting_module_ = false;
+  /// Says why the document is not shown, while awaiting_module_.
+  QLabel* awaiting_module_label_ = nullptr;
+  /// Pulls a module-persisted view's record into the document a few seconds
+  /// after an edit, so a withdrawn module leaves a recent copy behind: once
+  /// it is gone it can no longer be asked.
+  QTimer* module_snapshot_timer_ = nullptr;
+  /// The document-to-view reload of the mounted view; dropped with the view.
+  QMetaObject::Connection primary_view_reload_;
   void refresh_source_lock();
   void module_saved(const QString& path, const QString& title);
   /// The view's entry, while it persists the document itself.
@@ -562,14 +602,22 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   auto mount_primary_view(QWidget* view) -> bool;
   void set_source_unlocked(bool on);
 
-  /// The native view's module was withdrawn: drop its view, show the source.
+  /// The native view's module was withdrawn: drop its view, and show the
+  /// source, or hold a module-persisted document (HoldForModule()).
   void withdraw_native_view();
+
+  /// Show or collapse the status row under the editor.
+  void set_status_row_visible(bool visible);
 
   QString full_file_path_;  ///< File path associated with this editor page.
   bool sign_marked_{};  ///< Whether OpenPGP signature metadata was formatted.
   bool read_done_ = false;  ///< Whether asynchronous file loading has finished.
   size_t read_bytes_ = 0;   ///< Number of file bytes inserted into the editor.
-  bool is_crlf_ = false;    ///< Whether CRLF line endings were detected.
+  /// Whether the document is written with CRLF line endings: true when the
+  /// bytes it came from had more CRLF than bare LF line breaks.
+  bool is_crlf_ = false;
+  qsizetype crlf_breaks_ = 0;  ///< CRLF line breaks read so far (ReadFile).
+  qsizetype lf_breaks_ = 0;    ///< Bare LF line breaks read so far (ReadFile).
   bool last_insert_has_partial_cr_ =
       false;                        ///< Whether previous chunk ended with '\r'.
   QByteArray partial_utf8_;  ///< A UTF-8 sequence cut off by the last chunk.

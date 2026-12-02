@@ -150,6 +150,10 @@ class GF_UI_EXPORT TextEdit : public QWidget {
   /**
    * @brief Returns the plain text of the current text editor page.
    *
+   * A mounted module view is asked to write itself back first, as
+   * CurPlainTextForOperation() does, so the text is never older than what the
+   * user sees.
+   *
    * @return Current plain text, or an empty string if the current tab is not a
    *         text editor page.
    */
@@ -285,12 +289,20 @@ class GF_UI_EXPORT TextEdit : public QWidget {
                                                  bool is_text_page)
       -> ResultTarget;
 
+  /**
+   * @brief Puts "> " in front of every line of @p document.
+   *
+   * Lines are the document's own (its blocks), never the lines a wrapped
+   * paragraph is shown on. An empty last line, the one after a final line
+   * break, is left alone. One undo step.
+   */
+  static void QuoteDocumentLines(QTextDocument* document);
+
  public slots:
   /**
    * @brief Quotes every line in the current text editor.
    *
-   * A "> " prefix is inserted at the beginning of each line. The whole
-   * operation is grouped as one undo/redo edit block.
+   * See QuoteDocumentLines().
    */
   void SlotQuote() const;
 

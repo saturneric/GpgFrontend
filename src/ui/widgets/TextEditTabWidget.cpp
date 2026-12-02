@@ -96,6 +96,9 @@ auto ContainsPagePointer(
 }
 
 constexpr auto kEditorPagesCacheKey = "editor_pages_cache";
+/// An entry's "cipher" when its content is EncryptLite()'d; entries without
+/// one were written with Encrypt().
+constexpr auto kRecoveryCipherLite = "lite";
 
 void SaveEditorPagesRecoveryCache(const QJsonObject& object,
                                   bool flush = true) {
@@ -119,6 +122,13 @@ TextEditTabWidget::TextEditTabWidget(QWidget* parent) : QTabWidget(parent) {
 
   connect(recovery_cache_timer_, &QTimer::timeout, this,
           [this]() -> void { flush_recovery_cache(false); });
+
+  // A module's UI coming (back) up: the documents held for it get its view
+  // again. Queued, so the mount never runs inside the change that announced
+  // it.
+  connect(
+      &Lua::LuaHost::Instance(), &Lua::LuaHost::SignalChanged, this,
+      [this]() -> void { remount_held_pages(); }, Qt::QueuedConnection);
 
   connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() -> void {
     // From here on the tabs are being torn down, so an empty sweep means
@@ -285,17 +295,48 @@ auto TextEditTabWidget::can_open_as_text_file(const QFileInfo& file_info,
     return false;
   }
 
-  const QByteArray sample = file.read(4096);
-  if (sample.contains('\0')) {
-    if (error_message != nullptr) {
-      *error_message = tr("The file \"%1\" appears to be a binary file and "
-                          "will not be opened.")
-                           .arg(file_info.fileName());
+  // The whole of it: it is at most kMaxTextEditorFileSize, and a byte that
+  // is not UTF-8 anywhere in it would be rewritten by the first save.
+  const QByteArray bytes = file.readAll();
+  const auto problem = ClassifyTextFile(bytes);
+  if (problem != TextFileProblem::kNONE && error_message != nullptr) {
+    const auto name = file_info.fileName();
+    switch (problem) {
+      case TextFileProblem::kBINARY:
+        *error_message = tr("The file \"%1\" appears to be a binary file and "
+                            "will not be opened.")
+                             .arg(name);
+        break;
+      case TextFileProblem::kUTF16:
+      case TextFileProblem::kNOT_UTF8:
+        *error_message =
+            tr("The file \"%1\" is not UTF-8 text. The text editor only "
+               "edits UTF-8, and saving this file would change its bytes, so "
+               "it will not be opened.")
+                .arg(name);
+        break;
+      case TextFileProblem::kNONE:
+        break;
     }
-    return false;
   }
+  return problem == TextFileProblem::kNONE;
+}
 
-  return true;
+auto TextEditTabWidget::ClassifyTextFile(const QByteArray& bytes)
+    -> TextFileProblem {
+  // A UTF-16 byte order mark: what follows is full of NUL bytes, and would
+  // otherwise be called binary.
+  if (bytes.startsWith("\xFF\xFE") || bytes.startsWith("\xFE\xFF")) {
+    return TextFileProblem::kUTF16;
+  }
+  if (bytes.contains('\0')) return TextFileProblem::kBINARY;
+
+  // Stateless: a sequence cut off at the end is an error too, not a
+  // character waiting for more bytes.
+  QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+  [[maybe_unused]] const QString text = decoder.decode(bytes);
+  return decoder.hasError() ? TextFileProblem::kNOT_UTF8
+                            : TextFileProblem::kNONE;
 }
 
 void TextEditTabWidget::dragEnterEvent(QDragEnterEvent* event) {
@@ -671,16 +712,12 @@ void TextEditTabWidget::update_file_page_tab_title(QWidget* page,
 void TextEditTabWidget::SlotCacheTextEditors() {
   const int tab_count = this->count();
 
-  struct TextEditorStatus {
-    int index;
-    QString title;
-    QString file_path;
-    QString page_type;
-    QString icon_name;
-    GFBuffer content;
-  };
+  auto& key_mgr = ProfileSession::Instance().Keys();
+  const auto key_id =
+      QString::fromLatin1(key_mgr.ActiveKeyId().ConvertToQByteArray().toHex());
 
-  QList<TextEditorStatus> unsaved_pages;
+  QJsonArray unsaved_page_array;
+  QHash<const PlainTextEditorPage*, RecoveryEntryMemo> memo;
 
   for (int i = 0; i < tab_count; i++) {
     auto* target_page = qobject_cast<PlainTextEditorPage*>(this->widget(i));
@@ -726,57 +763,82 @@ void TextEditTabWidget::SlotCacheTextEditors() {
       icon_name = u":/icons/file.png"_s;
     }
 
-    unsaved_pages.push_back({
-        i,
-        tab_title,
-        target_page->GetFilePath(),
-        page_type,
-        icon_name,
-        GFBuffer(content),
-    });
+    // A module's own document, live or held for it: restored, it waits for
+    // that module instead of showing its record as text.
+    const bool module_persisted =
+        target_page->IsModulePersisted() || target_page->AwaitsModule();
 
+    QJsonObject page_json;
+    page_json["type"] = page_type;
+    page_json["recovery_type"] = "text_editor";
+    page_json["title"] = tab_title;
+    page_json["file_path"] = target_page->GetFilePath();
+    page_json["icon_name"] = icon_name;
+    if (module_persisted) page_json["module_persisted"] = true;
+
+    // Everything the entry says, the content included, so an unchanged tab
+    // reuses its ciphertext instead of being encrypted again.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QJsonDocument(page_json).toJson(QJsonDocument::Compact));
+    hash.addData(key_id.toLatin1());
+    hash.addData(content);
+    const auto digest = hash.result();
+
+    const auto cached = recovery_memo_.constFind(target_page);
+    if (cached != recovery_memo_.constEnd() && cached->digest == digest) {
+      page_json = cached->entry;
+    } else {
+      // The lite scheme: the profile key is random, high-entropy key
+      // material, so the Argon2id stretching Encrypt() adds is pure cost --
+      // and it was paid per tab on the GUI thread at every pause in typing.
+      auto encrypted_content =
+          GFBufferFactory::EncryptLite(key_mgr.ActiveKey(), GFBuffer(content));
+      auto base64_content = encrypted_content
+                                ? GFBufferFactory::ToBase64(*encrypted_content)
+                                : std::nullopt;
+      if (!base64_content) {
+        WipeByteArray(content);
+        continue;
+      }
+      page_json["content"] = base64_content->ConvertToQString();
+      page_json["key_id"] = key_id;
+      page_json["cipher"] = kRecoveryCipherLite;
+    }
     WipeByteArray(content);
+
+    memo.insert(target_page, {digest, page_json});
+    page_json["index"] = i;
+    unsaved_page_array.push_back(page_json);
   }
 
-  if (unsaved_pages.empty()) {
+  recovery_memo_ = std::move(memo);
+
+  LOG_D() << "caching text editor status, unsaved page count:"
+          << unsaved_page_array.size()
+          << ", carried entries:" << recovery_carried_entries_.size();
+
+  // Entries no tab stands for go with every snapshot, or the first autosave
+  // after a start that could not restore them would delete them for good.
+  for (const auto& entry : recovery_carried_entries_) {
+    unsaved_page_array.push_back(entry);
+  }
+
+  if (unsaved_page_array.isEmpty()) {
     // Never on the way out. The snapshot that matters was written moments
     // earlier, while the tabs still existed; clearing it here because they
     // have since been destroyed is what silently threw away the user's
     // unsaved work on almost every quit.
-    if (!recovery_shutting_down_) ClearEditorPagesRecoveryCache(true);
+    if (!recovery_shutting_down_) {
+      ClearEditorPagesRecoveryCache(true);
+      recovery_last_pages_ = {};
+    }
     return;
   }
 
-  auto& key_mgr = ProfileSession::Instance().Keys();
-  QJsonArray unsaved_page_array;
-
-  for (const auto& page : unsaved_pages) {
-    QJsonObject page_json;
-    page_json["index"] = page.index;
-    page_json["type"] = page.page_type;
-    page_json["recovery_type"] = "text_editor";
-    page_json["title"] = page.title;
-    page_json["file_path"] = page.file_path;
-    page_json["icon_name"] = page.icon_name;
-
-    auto encrypted_content =
-        GFBufferFactory::Encrypt(key_mgr.ActiveKey(), page.content);
-    if (!encrypted_content) continue;
-
-    auto base64_content = GFBufferFactory::ToBase64(*encrypted_content);
-    if (!base64_content) continue;
-
-    page_json["content"] = base64_content->ConvertToQString();
-    page_json["key_id"] = QString::fromLatin1(
-        key_mgr.ActiveKeyId().ConvertToQByteArray().toHex());
-
-    unsaved_page_array.push_back(page_json);
-  }
-
-  if (unsaved_page_array.isEmpty()) {
-    if (!recovery_shutting_down_) ClearEditorPagesRecoveryCache(true);
-    return;
-  }
+  // Nothing changed since the last snapshot: rewriting it would only move
+  // its timestamp, and that alone defeated the cache's own "same value, no
+  // write" check.
+  if (unsaved_page_array == recovery_last_pages_) return;
 
   QJsonObject root;
   root["version"] = 2;
@@ -784,10 +846,8 @@ void TextEditTabWidget::SlotCacheTextEditors() {
       QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
   root["pages"] = unsaved_page_array;
 
-  LOG_D() << "caching text editor status, unsaved page count:"
-          << unsaved_pages.size();
-
   SaveEditorPagesRecoveryCache(root, true);
+  recovery_last_pages_ = unsaved_page_array;
 }
 
 void TextEditTabWidget::SlotRestoreTextEditorsCache() {
@@ -845,6 +905,13 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
 
   auto& key_mgr = ProfileSession::Instance().Keys();
   QJsonArray next_recovery_pages;
+  // An entry no tab came back for is kept, and goes with every later
+  // snapshot: the key it needs may be available at the next start.
+  recovery_carried_entries_ = {};
+  const auto carry = [&](const QJsonValue& entry) {
+    next_recovery_pages.push_back(entry);
+    recovery_carried_entries_.push_back(entry);
+  };
   QPointer<PlainTextEditorPage> last_restored_page;
   int restored_count = 0;
 
@@ -852,14 +919,14 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
     bool restored = false;
 
     if (!value_ref.isObject()) {
-      next_recovery_pages.push_back(value_ref);
+      carry(value_ref);
       continue;
     }
 
     auto json = value_ref.toObject();
 
     if (!json.contains("title") || !json.contains("content")) {
-      next_recovery_pages.push_back(value_ref);
+      carry(value_ref);
       continue;
     }
 
@@ -906,14 +973,14 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
     if (recovery_type_key != "text_editor") {
       LOG_D() << "skipping recovery entry handled elsewhere, recovery_type:"
               << recovery_type;
-      next_recovery_pages.push_back(value_ref);
+      carry(value_ref);
       continue;
     }
 
     auto encrypted_content =
         GFBufferFactory::FromBase64(GFBuffer(base64_content));
     if (!encrypted_content) {
-      next_recovery_pages.push_back(value_ref);
+      carry(value_ref);
       continue;
     }
 
@@ -930,7 +997,9 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
     }
 
     if (!key.Empty()) {
-      auto content = GFBufferFactory::Decrypt(key, *encrypted_content);
+      auto content = json["cipher"].toString() == kRecoveryCipherLite
+                         ? GFBufferFactory::DecryptLite(key, *encrypted_content)
+                         : GFBufferFactory::Decrypt(key, *encrypted_content);
       if (content) {
         const auto restore_title = NormalizeTabTitle(title).isEmpty()
                                        ? generate_new_title("untitled", "txt")
@@ -983,6 +1052,13 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
           // the view from the document: doing it first would hand the view an
           // empty page.
           mount_module_view(page, page_type);
+
+          // A module's own document whose module is not running yet: its
+          // record is held, not shown as text, until the module returns.
+          if (json["module_persisted"].toBool() &&
+              page->PrimaryView() == nullptr) {
+            page->HoldForModule();
+          }
         }
 
         // The raw editor may now be inside the mounted view rather than the
@@ -1010,10 +1086,13 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
     if (!restored) {
       LOG_W() << "failed to restore text editor tab, title:" << title
               << ", type:" << page_type << ", recovery_type:" << recovery_type;
-      next_recovery_pages.push_back(value_ref);
+      carry(value_ref);
     }
   }
 
+  // Written here rather than by a snapshot, so the next snapshot is never
+  // taken for an unchanged one.
+  recovery_last_pages_ = {};
   if (next_recovery_pages.isEmpty()) {
     ClearEditorPagesRecoveryCache(true);
   } else {
@@ -1226,14 +1305,14 @@ void TextEditTabWidget::schedule_recovery_cache(PlainTextEditorPage* page) {
   if (recovery_restoring_) return;
   if (page->property("recovery_suspended").toBool()) return;
 
-  const bool restore_text_editor_page =
-      SettingItems::kRestoreTextEditorPage.Read(GetSettings());
-  if (!restore_text_editor_page) return;
-
   auto* document = page->GetTextPage()->document();
   if (document == nullptr || !document->isModified()) return;
 
+  // The setting is read once per round of edits, not per keystroke.
   if (!ContainsPagePointer(recovery_dirty_pages_, page)) {
+    const bool restore_text_editor_page =
+        SettingItems::kRestoreTextEditorPage.Read(GetSettings());
+    if (!restore_text_editor_page) return;
     recovery_dirty_pages_.push_back(QPointer<PlainTextEditorPage>(page));
   }
 
@@ -1286,6 +1365,14 @@ void TextEditTabWidget::SlotRefreshRecoveryCache() {
   recovery_dirty_since_.invalidate();
 
   SlotCacheTextEditors();
+}
+
+void TextEditTabWidget::remount_held_pages() {
+  for (int i = 0; i < count(); ++i) {
+    auto* page = qobject_cast<PlainTextEditorPage*>(widget(i));
+    if (page == nullptr || !page->AwaitsModule()) continue;
+    mount_module_view(page, page->property("type").toString());
+  }
 }
 
 auto TextEditTabWidget::PageForDocument(qint64 id) -> QWidget* {

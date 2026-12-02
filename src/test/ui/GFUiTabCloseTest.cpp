@@ -44,6 +44,7 @@
 #include "sdk/GFSDKBuffer.h"
 #include "sdk/GFSDKUI.h"
 #include "ui/function/TabManagement.h"
+#include "ui/lua/NativeInstances.h"
 #include "ui/widgets/EditorEmptyView.h"
 #include "ui/widgets/OpenTabsPopup.h"
 #include "ui/widgets/PlainTextEditorPage.h"
@@ -122,6 +123,7 @@ struct ViewLog {
   int recovery_result = 1;
   int prepared = 0;
   bool dirty = false;
+  QByteArray loaded;  ///< what the view was last handed by load()
 };
 ViewLog g_view;
 GFSDKContext* g_view_ctx = nullptr;
@@ -130,7 +132,14 @@ constexpr auto kRecoveryCopy = "note recovery record";
 auto ViewCreate(void*, uint64_t, GFBufferView) -> void* {
   return new QWidget();
 }
-void ViewLoad(void*, uint64_t, GFBufferView) {}
+void ViewLoad(void*, uint64_t, GFBufferView bytes) {
+  const auto* data = static_cast<const char*>(GFBufferData(g_view_ctx, bytes));
+  g_view.loaded =
+      data == nullptr
+          ? QByteArray()
+          : QByteArray(data,
+                       static_cast<qsizetype>(GFBufferSize(g_view_ctx, bytes)));
+}
 auto ViewCloseRequested(void*, uint64_t) -> int {
   ++g_view.requested;
   return 0;
@@ -205,6 +214,10 @@ class TabCloseTest : public ::testing::Test {
       Tabs()->SlotRefreshRecoveryCache();
       delete edit_;
     });
+    // An entry a test left unrestorable is carried by every snapshot, so the
+    // cache is emptied outright.
+    CacheManager::GetInstance().SaveDurableCache(
+        u"editor_pages_cache"_s, QJsonDocument(QJsonObject()), true);
     SetRestore(SettingItems::kRestoreTextEditorPage.Default());
     GFNativeWidgetUnregister((*owner_)(), "note");
     owner_.reset();
@@ -479,6 +492,170 @@ TEST_F(TabCloseTest, QuittingKeepsANoteInTheRecoveryCacheWithoutAsking) {
   EXPECT_EQ(g_view.decided_save + g_view.decided_discard, 0)
       << "neither saved nor discarded: kept";
   EXPECT_EQ(g_view.requested, 0);
+}
+
+// A module that goes away while its document is open: the page holds the last
+// record the view handed over, never shows it as editable text, never saves
+// it as a file, keeps it for recovery, and hands it back when the view is
+// mounted again.
+TEST_F(TabCloseTest, AWithdrawnNoteIsHeldUntilItsModuleReturns) {
+  SetRestore(true);
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto target = dir.filePath(u"n.json"_s);
+
+  OnGui([&] {
+    const auto n = Note(u"n.textpack"_s);
+    auto* page = Page(n);
+    ASSERT_NE(page, nullptr);
+    // The record the view last handed over, as a snapshot pulls it.
+    g_view.dirty = true;
+    page->FlushPrimaryView();
+    ASSERT_EQ(TextOf(n), QString::fromLatin1(kRecoveryCopy));
+
+    UI::NativeInstances::Instance().WithdrawAll(QString::fromLatin1(kOwner));
+
+    EXPECT_TRUE(page->AwaitsModule());
+    EXPECT_FALSE(page->IsModulePersisted()) << "no longer the view's to save";
+    EXPECT_EQ(page->PrimaryView(), nullptr);
+    EXPECT_TRUE(page->GetTextPage()->isHidden()) << "not shown as source";
+    EXPECT_TRUE(page->GetTextPage()->isReadOnly());
+    EXPECT_TRUE(page->GetTextPage()->document()->isModified());
+    EXPECT_EQ(TextOf(n), QString::fromLatin1(kRecoveryCopy));
+    bool has_opinion = false;
+    EXPECT_TRUE(page->PrimaryViewCryptoOperations(has_opinion).isEmpty());
+    EXPECT_TRUE(has_opinion) << "no operation applies to the record";
+
+    // The Host does not write the module's record out as a file.
+    answers_->save_path = target;
+    EXPECT_FALSE(edit_->SlotSaveAs());
+    EXPECT_EQ(answers_->save_failed, 1);
+    EXPECT_FALSE(QFileInfo::exists(target));
+
+    // Kept for the next start, marked as the module's.
+    Tabs()->SlotRefreshRecoveryCache();
+    const auto cache =
+        CacheManager::GetInstance().LoadDurableCache(u"editor_pages_cache"_s);
+    const auto pages = cache.object().value(u"pages"_s).toArray();
+    ASSERT_EQ(pages.size(), 1);
+    EXPECT_TRUE(pages.at(0).toObject().value(u"module_persisted"_s).toBool());
+
+    // Closing it asks; Save cannot be done, so the tab stays with its record.
+    answers_->one = UI::SaveChoice::kSAVE;
+    edit_->CloseTabs({n});
+    EXPECT_EQ(answers_->asked_one, 1);
+    ASSERT_NE(Page(n), nullptr);
+    EXPECT_EQ(TextOf(n), QString::fromLatin1(kRecoveryCopy));
+
+    // The module is back: its view is mounted again and given the record.
+    g_view.loaded.clear();
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + u".note"_s));
+    page->SetModulePersisted(true);
+    EXPECT_FALSE(page->AwaitsModule());
+    EXPECT_TRUE(page->IsModulePersisted());
+    EXPECT_EQ(g_view.loaded, QByteArray(kRecoveryCopy));
+  });
+  EXPECT_EQ(g_view.decided_save + g_view.decided_discard, 0);
+}
+
+// Quitting with a held record and restore on keeps it without asking; with
+// restore off it is asked about, and Discard lets it go.
+TEST_F(TabCloseTest, AHeldNoteIsKeptOnQuitOrAskedAbout) {
+  SetRestore(true);
+  OnGui([&] {
+    const auto n = Note(u"n.textpack"_s);
+    g_view.dirty = true;
+    Page(n)->FlushPrimaryView();
+    UI::NativeInstances::Instance().WithdrawAll(QString::fromLatin1(kOwner));
+    ASSERT_TRUE(Page(n)->AwaitsModule());
+
+    EXPECT_TRUE(edit_->MaybeSaveAnyTab());
+    EXPECT_EQ(answers_->asked_one + answers_->asked_many, 0);
+  });
+
+  SetRestore(false);
+  OnGui([&] {
+    const auto n = UI::TextEditTabWidget::TabIdOf(Tabs()->CurTextPage());
+    answers_->one = UI::SaveChoice::kDISCARD;
+    edit_->CloseTabs({n});
+    EXPECT_EQ(answers_->asked_one, 1);
+    EXPECT_EQ(Page(n), nullptr);
+  });
+}
+
+// An entry that could not be restored (its key is not available) survives
+// every later snapshot instead of being dropped by the first autosave.
+TEST_F(TabCloseTest, AnEntryThatCouldNotBeRestoredIsKept) {
+  SetRestore(true);
+  QJsonObject lost;
+  lost[u"title"_s] = u"lost.txt"_s;
+  lost[u"type"_s] = u"text"_s;
+  lost[u"recovery_type"_s] = u"text_editor"_s;
+  lost[u"content"_s] = QString::fromLatin1(QByteArray("ciphertext").toBase64());
+  lost[u"key_id"_s] = u"00112233"_s;  // no such key
+  QJsonObject root;
+  root[u"version"_s] = 2;
+  root[u"pages"_s] = QJsonArray{lost};
+  CacheManager::GetInstance().SaveDurableCache(u"editor_pages_cache"_s,
+                                               QJsonDocument(root), true);
+
+  OnGui([&] {
+    Tabs()->SlotRestoreTextEditorsCacheNow();
+    EXPECT_EQ(Tabs()->count(), 0) << "nothing to restore it with";
+
+    // Typing in a new tab takes a snapshot; the lost entry goes with it.
+    Plain(u"a.txt"_s, u"alpha"_s);
+    Tabs()->SlotRefreshRecoveryCache();
+    const auto pages = CacheManager::GetInstance()
+                           .LoadDurableCache(u"editor_pages_cache"_s)
+                           .object()
+                           .value(u"pages"_s)
+                           .toArray();
+    QStringList titles;
+    for (const auto& p : pages) {
+      titles << p.toObject().value(u"title"_s).toString();
+    }
+    EXPECT_TRUE(titles.contains(u"lost.txt"_s))
+        << titles.join(u", "_s).toStdString();
+    EXPECT_TRUE(titles.contains(u"a.txt"_s))
+        << titles.join(u", "_s).toStdString();
+
+    // And with the tab closed, it is still there.
+    answers_->one = UI::SaveChoice::kDISCARD;
+    edit_->CloseTabs(Tabs()->TabIds());
+    const auto after = CacheManager::GetInstance()
+                           .LoadDurableCache(u"editor_pages_cache"_s)
+                           .object()
+                           .value(u"pages"_s)
+                           .toArray();
+    ASSERT_EQ(after.size(), 1);
+    EXPECT_EQ(after.at(0).toObject().value(u"title"_s).toString(),
+              u"lost.txt"_s);
+  });
+}
+
+// An unchanged tab is not encrypted again for every snapshot: its entry, and
+// so the cache, stays exactly as it was.
+TEST_F(TabCloseTest, AnUnchangedTabKeepsItsRecoveryEntry) {
+  SetRestore(true);
+  OnGui([&] {
+    const auto a = Plain(u"a.txt"_s, u"alpha"_s);
+    Tabs()->SlotRefreshRecoveryCache();
+    const auto load = [] {
+      return CacheManager::GetInstance()
+          .LoadDurableCache(u"editor_pages_cache"_s)
+          .object();
+    };
+    const auto first = load();
+    ASSERT_EQ(first.value(u"pages"_s).toArray().size(), 1);
+
+    Tabs()->SlotRefreshRecoveryCache();
+    EXPECT_EQ(load(), first) << "same ciphertext, same timestamp";
+
+    Page(a)->GetTextPage()->appendPlainText(u"beta"_s);
+    Tabs()->SlotRefreshRecoveryCache();
+    EXPECT_NE(load().value(u"pages"_s), first.value(u"pages"_s));
+  });
 }
 
 // The recovery snapshot waits for a pause in typing, but someone who never

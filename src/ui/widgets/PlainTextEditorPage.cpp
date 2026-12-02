@@ -50,6 +50,18 @@
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// Debounce of the footer's SHA-256 after an edit.
+constexpr int kSha256DelayMs = 500;
+/// The same, for a document of more than kLargeDocumentChars.
+constexpr int kSha256LargeDelayMs = 2500;
+constexpr int kLargeDocumentChars = 256 * 1024;
+/// How soon after an edit a module-persisted view's record is pulled.
+constexpr int kModuleSnapshotMs = 3000;
+
+}  // namespace
+
 PlainTextEditorPage::PlainTextEditorPage(QString file_path, QWidget *parent)
     : QWidget(parent),
       ui_(GpgFrontend::SecureCreateSharedObject<Ui_PlainTextEditor>()),
@@ -65,7 +77,12 @@ PlainTextEditorPage::PlainTextEditorPage(QString file_path, QWidget *parent)
 
     update_status_bar();
     set_editor_modified(ui_->textPage->document()->isModified());
-    sha256_timer_->start();
+    // The hash reads the whole document, so a large one waits for a longer
+    // pause before it is hashed again.
+    sha256_timer_->start(ui_->textPage->document()->characterCount() >
+                                 kLargeDocumentChars
+                             ? kSha256LargeDelayMs
+                             : kSha256DelayMs);
 
     // The paragraphs re-resolve themselves during layout, so this is only here
     // for the document anchor: which edge the lines align to and which side the
@@ -82,7 +99,7 @@ PlainTextEditorPage::PlainTextEditorPage(QString file_path, QWidget *parent)
 
   sha256_timer_ = new QTimer(this);
   sha256_timer_->setSingleShot(true);
-  sha256_timer_->setInterval(500);
+  sha256_timer_->setInterval(kSha256DelayMs);
   connect(sha256_timer_, &QTimer::timeout, this,
           &PlainTextEditorPage::slot_update_sha256);
 
@@ -162,6 +179,9 @@ void PlainTextEditorPage::init_editor_style() {
 
   setAcceptDrops(false);
 
+  // Only the page's own status labels (by name or by the statusBadge
+  // property): a rule for every QLabel would also restyle the labels of a
+  // mounted view or a notification.
   setStyleSheet(R"(
 QWidget#PlainTextEditorPage QPlainTextEdit#PlainTextEditor {
   border: 1px solid palette(mid);
@@ -170,11 +190,12 @@ QWidget#PlainTextEditorPage QPlainTextEdit#PlainTextEditor {
   selection-color: palette(highlighted-text);
 }
 
-QWidget#PlainTextEditorPage QLabel {
+QWidget#PlainTextEditorPage QLabel[statusBadge="true"],
+QWidget#PlainTextEditorPage QLabel#loadingLabel {
   padding: 1px 5px;
 }
 
-QWidget#PlainTextEditorPage QLabel[loading="true"] {
+QWidget#PlainTextEditorPage QLabel#loadingLabel[loading="true"] {
   color: palette(highlight);
 }
 )");
@@ -262,10 +283,26 @@ auto PlainTextEditorPage::GetPlainText() -> QString {
   return DocumentText(ui_->textPage->document());
 }
 
+auto PlainTextEditorPage::CountLineBreaks(const QByteArray &bytes)
+    -> std::pair<qsizetype, qsizetype> {
+  qsizetype crlf = 0;
+  qsizetype lf = 0;
+  for (qsizetype i = bytes.indexOf('\n'); i >= 0;
+       i = bytes.indexOf('\n', i + 1)) {
+    if (i > 0 && bytes.at(i - 1) == '\r') {
+      ++crlf;
+    } else {
+      ++lf;
+    }
+  }
+  return {crlf, lf};
+}
+
 void PlainTextEditorPage::load_bytes_into_editor(const QByteArray &bytes) {
   // Recorded before the text goes in, because once it is in the document the
   // evidence is gone: the editor stores bare LF either way.
-  is_crlf_ = bytes.contains("\r\n");
+  const auto [crlf, lf] = CountLineBreaks(bytes);
+  is_crlf_ = crlf > lf;
 
   ui_->textPage->setPlainText(QString::fromUtf8(bytes));
 }
@@ -285,7 +322,8 @@ void PlainTextEditorPage::SetOperationResultBytes(const QByteArray &bytes) {
     // One edit block, so a single Ctrl+Z brings back the text the operation
     // replaced. Only on request: that history keeps the old text, and after
     // an encryption the old text is the plaintext.
-    is_crlf_ = bytes.contains("\r\n");
+    const auto [crlf, lf] = CountLineBreaks(bytes);
+    is_crlf_ = crlf > lf;
     ReplaceDocumentText(ui_->textPage->document(), QString::fromUtf8(bytes),
                         true);
   } else {
@@ -359,7 +397,7 @@ void PlainTextEditorPage::slot_format_gpg_header() {
   sign_marked_ = true;
 
   QTextCharFormat sign_format;
-  sign_format.setForeground(QBrush(QColor::fromRgb(110, 110, 110)));
+  sign_format.setForeground(QBrush(MutedTextColor(palette())));
   sign_format.setFontPointSize(
       std::max(8, ui_->textPage->font().pointSize() - 1));
 
@@ -441,6 +479,8 @@ void PlainTextEditorPage::ReadFile() {
   partial_utf8_.clear();
   sign_marked_ = false;
   is_crlf_ = false;
+  crlf_breaks_ = 0;
+  lf_breaks_ = 0;
 
   auto *text_page = this->GetTextPage();
 
@@ -464,8 +504,15 @@ void PlainTextEditorPage::ReadFile() {
   connect(this, &PlainTextEditorPage::SignalUIBytesDisplayed, read_task,
           &FileReadTask::SignalFileBytesReadNext, Qt::QueuedConnection);
 
-  connect(this, &PlainTextEditorPage::close, read_task,
-          [=]() { emit read_task->SignalTaskShouldEnd(0); });
+  // A page closed or destroyed mid-load stops the read: the task holds the
+  // file open until it is told to end. QWidget::close() is a slot, not a
+  // signal, so it is the page's destroyed() that is listened to (the page is
+  // WA_DeleteOnClose, and a tab close deletes it). The task lives on the
+  // runner thread; the guard covers a task that already ended by itself.
+  connect(this, &QObject::destroyed, read_task,
+          [read_task = QPointer<FileReadTask>(read_task)]() {
+            if (!read_task.isNull()) emit read_task->SignalTaskShouldEnd(0);
+          });
 
   connect(read_task, &FileReadTask::SignalFileBytesReadEnd, this, [=]() {
     FLOG_D("file read done");
@@ -499,6 +546,20 @@ void PlainTextEditorPage::ReadFile() {
     text_page->setFocus();
   });
 
+  // What was read so far is not the file: it stays read-only, so it can
+  // never be saved over the file as if it were the whole of it.
+  connect(read_task, &FileReadTask::SignalFileReadFailed, this, [=]() {
+    LOG_W() << "reading the file for the editor failed:" << target_path;
+    partial_utf8_.clear();
+    last_insert_has_partial_cr_ = false;
+    text_page->blockSignals(false);
+    text_page->document()->blockSignals(false);
+    text_page->setUndoRedoEnabled(true);
+    text_page->document()->setModified(false);
+    text_page->document()->clearUndoRedoStacks();
+    set_loading_state(true, tr("The file could not be read."));
+  });
+
   task_runner->PostTask(read_task);
 }
 
@@ -513,9 +574,11 @@ void PlainTextEditorPage::slot_insert_text(QByteArray bytes_data) {
     last_insert_has_partial_cr_ = false;
   }
 
-  if (!is_crlf_ && bytes_data.contains("\r\n")) {
-    is_crlf_ = true;
-  }
+  // The CR held back above is counted with the LF that follows it.
+  const auto [crlf, lf] = CountLineBreaks(bytes_data);
+  crlf_breaks_ += crlf;
+  lf_breaks_ += lf;
+  is_crlf_ = crlf_breaks_ > lf_breaks_;
 
   // A UTF-8 sequence cut by the chunk boundary waits for the rest of it in
   // the next chunk instead of becoming replacement characters.
@@ -609,11 +672,13 @@ class NativeDocumentPort : public NativeContainer {
 };
 
 void PlainTextEditorPage::withdraw_native_view() {
-  // The module that drew this document is gone. The document itself was
-  // always this page's -- it keeps its bytes -- so what remains is to stop
-  // showing the module's view of it and show the source instead, editable,
-  // since no module is left to have an opinion about editing it.
+  // The module that drew this document is gone, and its entry with it: the
+  // view can no longer be asked anything, not even for its latest copy.
+  const bool was_module_persisted = module_persisted_;
   native_instance_ = 0;
+  module_persisted_ = false;
+  if (module_snapshot_timer_ != nullptr) module_snapshot_timer_->stop();
+  QObject::disconnect(primary_view_reload_);
   if (!primary_view_.isNull()) delete primary_view_.data();
   if (view_switcher_ != nullptr) {
     // The source unlock button lives in the switcher.
@@ -622,16 +687,64 @@ void PlainTextEditorPage::withdraw_native_view() {
     source_unlock_ = nullptr;
   }
   source_unlocked_ = false;
+
+  // A document the module persisted itself: what the page holds is the last
+  // record its view handed over, which only that module can read or save.
+  // Shown as editable source it would be saved by the Host as a file, and
+  // closed without a word; it is held instead, still unsaved work.
+  if (was_module_persisted) {
+    HoldForModule();
+    return;
+  }
+
+  // Otherwise the document was always this page's -- it keeps its bytes --
+  // so what remains is to stop showing the module's view of it and show the
+  // source instead, editable, since no module is left to have an opinion
+  // about editing it.
   ui_->textPage->setVisible(true);
   ui_->textPage->setReadOnly(false);
-  ui_->sha256Label->setHidden(false);
-  ui_->characterLabel->setHidden(false);
-  ui_->lfLabel->setHidden(false);
-  ui_->encodingLabel->setHidden(false);
-  ui_->horizontalSpacer->changeSize(40, 20, QSizePolicy::Expanding,
-                                    QSizePolicy::Minimum);
-  ui_->horizontalLayout->invalidate();
+  set_status_row_visible(true);
   emit SignalCryptoOperationsChanged();
+}
+
+void PlainTextEditorPage::HoldForModule() {
+  awaiting_module_ = true;
+  ui_->textPage->setVisible(false);
+  ui_->textPage->setReadOnly(true);
+  set_status_row_visible(false);
+
+  if (awaiting_module_label_ == nullptr) {
+    awaiting_module_label_ = new QLabel(this);
+    awaiting_module_label_->setWordWrap(true);
+    awaiting_module_label_->setAlignment(Qt::AlignCenter);
+    awaiting_module_label_->setTextFormat(Qt::PlainText);
+    awaiting_module_label_->setText(
+        tr("The module that opened this document is not running. Its last "
+           "copy is kept in this tab and comes back when the module is "
+           "enabled again."));
+    SetLabelTextColor(awaiting_module_label_, MutedTextColor(palette()));
+    ui_->verticalLayout->insertWidget(
+        ui_->verticalLayout->indexOf(ui_->textPage), awaiting_module_label_, 1);
+  }
+  awaiting_module_label_->setVisible(true);
+  emit SignalCryptoOperationsChanged();
+}
+
+void PlainTextEditorPage::set_status_row_visible(bool visible) {
+  ui_->loadingLabel->setHidden(true);
+  ui_->sha256Label->setHidden(!visible);
+  ui_->characterLabel->setHidden(!visible);
+  ui_->lfLabel->setHidden(!visible);
+  ui_->encodingLabel->setHidden(!visible);
+  if (visible) {
+    ui_->horizontalSpacer->changeSize(40, 20, QSizePolicy::Expanding,
+                                      QSizePolicy::Minimum);
+  } else {
+    ui_->horizontalSpacer->changeSize(0, 0, QSizePolicy::Fixed,
+                                      QSizePolicy::Fixed);
+    ui_->horizontalLayout->setContentsMargins(0, 0, 0, 0);
+  }
+  ui_->horizontalLayout->invalidate();
 }
 
 PlainTextEditorPage::~PlainTextEditorPage() {
@@ -712,21 +825,21 @@ auto PlainTextEditorPage::mount_primary_view(QWidget *view) -> bool {
   primary_view_ = view;
   view->setParent(this);
 
+  // The module is back: what the page held for it goes to the view below,
+  // through the same reload every mount does.
+  if (awaiting_module_) {
+    awaiting_module_ = false;
+    delete awaiting_module_label_;
+    awaiting_module_label_ = nullptr;
+  }
+
   // A mounted module view (currently just email) replaces the raw editor as
   // what the tab is actually about: line/column, char count, line-ending and
   // checksum all describe the raw editor text, which nobody is looking at
   // behind that view. Collapse the whole status row rather than leave an
   // empty strip -- shrink the spacer and margins along with the labels, or
   // the row keeps its height even with every label hidden.
-  ui_->loadingLabel->setHidden(true);
-  ui_->sha256Label->setHidden(true);
-  ui_->characterLabel->setHidden(true);
-  ui_->lfLabel->setHidden(true);
-  ui_->encodingLabel->setHidden(true);
-  ui_->horizontalSpacer->changeSize(0, 0, QSizePolicy::Fixed,
-                                    QSizePolicy::Fixed);
-  ui_->horizontalLayout->setContentsMargins(0, 0, 0, 0);
-  ui_->horizontalLayout->invalidate();
+  set_status_row_visible(false);
 
   const int editor_index = ui_->verticalLayout->indexOf(ui_->textPage);
   ui_->verticalLayout->insertWidget(editor_index, view);
@@ -742,14 +855,15 @@ auto PlainTextEditorPage::mount_primary_view(QWidget *view) -> bool {
   // follow that, but must not react to its own writes coming back -- hence the
   // flag and, for the queued case where the flag has already been cleared, the
   // revision check.
-  connect(ui_->textPage->document(), &QTextDocument::contentsChanged, this,
-          [this]() {
-            if (primary_view_syncing_ || primary_view_.isNull()) return;
-            if (ui_->textPage->document()->revision() == source_generation_) {
-              return;
-            }
-            ReloadPrimaryView();
-          });
+  primary_view_reload_ = connect(
+      ui_->textPage->document(), &QTextDocument::contentsChanged, this,
+      [this]() {
+        if (primary_view_syncing_ || primary_view_.isNull()) return;
+        if (ui_->textPage->document()->revision() == source_generation_) {
+          return;
+        }
+        ReloadPrimaryView();
+      });
 
   show_primary_view(true);
 
@@ -879,6 +993,11 @@ void PlainTextEditorPage::module_saved(const QString &path,
 auto PlainTextEditorPage::PrimaryViewCryptoOperations(bool &has_opinion) const
     -> QStringList {
   has_opinion = false;
+  // A module's record held while the module is away: nothing applies to it.
+  if (awaiting_module_) {
+    has_opinion = true;
+    return {};
+  }
   // The Host's crypto never touches a document it does not hold. Encrypt
   // and Decrypt alone may be offered: the view does them itself, when it
   // says it can.
@@ -944,6 +1063,22 @@ void PlainTextEditorPage::slot_primary_view_modified() {
   if (primary_view_syncing_) return;
   ui_->textPage->document()->setModified(true);
   set_editor_modified(true);
+
+  // A module-persisted view's record is pulled within a few seconds of an
+  // edit, whether or not the recovery cache is on: if the module is withdrawn
+  // the page can no longer ask for it, and holds only what it pulled last.
+  // Not restarted by later edits, so someone who never pauses still gets one.
+  if (module_persisted_) {
+    if (module_snapshot_timer_ == nullptr) {
+      module_snapshot_timer_ = new QTimer(this);
+      module_snapshot_timer_->setSingleShot(true);
+      module_snapshot_timer_->setInterval(kModuleSnapshotMs);
+      connect(module_snapshot_timer_, &QTimer::timeout, this,
+              [this]() { FlushPrimaryView(); });
+    }
+    if (!module_snapshot_timer_->isActive()) module_snapshot_timer_->start();
+  }
+
   emit SignalPrimaryViewEdited();
 }
 
@@ -965,7 +1100,10 @@ void PlainTextEditorPage::FlushPrimaryView() {
   // it built with CRLF endings has to be remembered as a CRLF document, or
   // saving it would write back the LF the editor stores internally and break
   // the signature that was just made over it.
-  if (bytes.contains("\r\n")) is_crlf_ = true;
+  // A record with no line breaks at all says nothing about them.
+  if (const auto [crlf, lf] = CountLineBreaks(bytes); crlf + lf > 0) {
+    is_crlf_ = crlf > lf;
+  }
 
   // Guarded on both sides: this write raises contentsChanged, and without the
   // flag the handler would push the text straight back into the view, which

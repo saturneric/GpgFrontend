@@ -152,6 +152,12 @@ void TextEdit::SlotSave() {
 
   auto* text_page = CurPageTextEdit();
 
+  // A module's record held while the module is away: save_page() refuses.
+  if (text_page != nullptr && text_page->AwaitsModule()) {
+    save_page(text_page, text_page->GetFilePath());
+    return;
+  }
+
   // A document its view persists itself: the view saves it.
   if (text_page != nullptr && text_page->IsModulePersisted()) {
     text_page->ModuleSaveRequested(false);
@@ -180,8 +186,19 @@ auto TextEdit::saveFile(const QString& file_name) -> bool {
 
 auto TextEdit::save_page(PlainTextEditorPage* page, const QString& file_name)
     -> bool {
-  if (file_name.isEmpty()) return false;
   if (page == nullptr) return false;
+
+  // What it holds is the module's record, which only that module can write;
+  // written by the Host it would replace the document with that record.
+  if (page->AwaitsModule()) {
+    prompter_->SaveFailed(
+        this, TextEditTabWidget::TabTitleOf(page),
+        tr("The module that opened this document is not running. Enable it "
+           "again to save the document; until then it is kept in this tab."));
+    return false;
+  }
+
+  if (file_name.isEmpty()) return false;
 
   // A mounted view owns the document's real content until it hands it back, so
   // it is asked for it before the bytes are read. Without this a message edited
@@ -209,8 +226,10 @@ auto TextEdit::save_page(PlainTextEditorPage* page, const QString& file_name)
     QApplication::restoreOverrideCursor();
 
     if (!written) {
+      // Read before cancelWriting(), which replaces it with its own.
+      const auto error = file.errorString();
       file.cancelWriting();
-      prompter_->SaveFailed(this, file_name, file.errorString());
+      prompter_->SaveFailed(this, file_name, error);
       return false;
     }
 
@@ -252,6 +271,7 @@ auto TextEdit::SlotSaveAs() -> bool {
 
 auto TextEdit::save_page_as(PlainTextEditorPage* page) -> bool {
   if (page == nullptr) return false;
+  if (page->AwaitsModule()) return save_page(page, page->GetFilePath());
   QString path;
   if (!page->GetFilePath().isEmpty()) {
     path = page->GetFilePath();
@@ -471,26 +491,29 @@ auto TextEdit::CurPageFileTreeView() const -> FilePage* {
   return tab_widget_->CurFilePage();
 }
 
+void TextEdit::QuoteDocumentLines(QTextDocument* document) {
+  if (document == nullptr) return;
+
+  // Block by block: QTextCursor::EndOfLine is the end of the line on screen,
+  // so walking by it put "> " in the middle of every wrapped paragraph.
+  QTextCursor cursor(document);
+  cursor.beginEditBlock();
+  const auto last = document->lastBlock();
+  for (auto block = document->begin(); block.isValid(); block = block.next()) {
+    const bool trailing_empty =
+        block == last && block.length() <= 1 && block != document->begin();
+    if (trailing_empty) break;
+    cursor.setPosition(block.position());
+    cursor.insertText(u"> "_s);
+  }
+  cursor.endEditBlock();
+}
+
 void TextEdit::SlotQuote() const {
   if (tab_widget_->count() == 0 || CurTextPage() == nullptr) {
     return;
   }
-
-  QTextCursor cursor(CurTextPage()->GetTextPage()->document());
-
-  // beginEditBlock() and endEditBlock() make the operation a single undo/redo
-  // step
-  cursor.beginEditBlock();
-  cursor.setPosition(0);
-  cursor.insertText("> ");
-  while (!cursor.isNull() && !cursor.atEnd()) {
-    cursor.movePosition(QTextCursor::EndOfLine);
-    cursor.movePosition(QTextCursor::NextCharacter);
-    if (!cursor.atEnd()) {
-      cursor.insertText("> ");
-    }
-  }
-  cursor.endEditBlock();
+  QuoteDocumentLines(CurTextPage()->GetTextPage()->document());
 }
 
 void TextEdit::SlotFillTextEditWithText(const QString& text) const {
@@ -537,8 +560,8 @@ void TextEdit::SlotPrint() {
   }
   QPrinter printer;
 
-  auto* dlg = new QPrintDialog(&printer, this);
-  if (dlg->exec() != QDialog::Accepted) {
+  QPrintDialog dlg(&printer, this);
+  if (dlg.exec() != QDialog::Accepted) {
     return;
   }
   if (document != nullptr) {
@@ -636,9 +659,9 @@ void TextEdit::SlotSelectAll() const {
 }
 
 auto TextEdit::CurPlainText() const -> QString {
-  auto* plain_text_tab = CurTextPage();
-  if (plain_text_tab == nullptr) return {};
-  return plain_text_tab->GetPlainText();
+  // Flushed too: a module view keeps its edits until asked, and a caller
+  // reading the document behind it would get the text from before them.
+  return CurPlainTextForOperation();
 }
 
 auto TextEdit::CurPlainTextForOperation() const -> QString {
