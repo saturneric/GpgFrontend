@@ -40,11 +40,13 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/Profile.h"
 #include "core/profile/ProfileRegistry.h"
 #include "core/struct/settings_object/KeyDatabaseItemSO.h"
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend::Test {
@@ -343,6 +345,44 @@ TEST_F(GFCoreTest, KeyDatabasePathActionCreatesFullChainInsideAppData) {
 TEST_F(GFCoreTest, KeyDatabasePathActionRejectsExistingFile) {
   EXPECT_EQ(DecideKeyDatabasePathAction(false, true, true, true),
             KeyDatabasePathAction::kREJECT);
+}
+
+// "Inside app data" is judged a whole segment at a time on cleaned paths: a
+// ".." that climbs out, or a sibling sharing the prefix, is outside.
+TEST_F(GFCoreTest, InsideAppDataIsJudgedBySegments) {
+  EXPECT_TRUE(IsPathInsideDirectory("/data/app", "/data/app"));
+  EXPECT_TRUE(IsPathInsideDirectory("/data/app/dbs/work", "/data/app"));
+  EXPECT_TRUE(IsPathInsideDirectory("/data/app/dbs/", "/data/app/"));
+  EXPECT_FALSE(IsPathInsideDirectory("/data/app/../elsewhere", "/data/app"));
+  EXPECT_FALSE(IsPathInsideDirectory("/data/app-other/db", "/data/app"));
+  EXPECT_FALSE(IsPathInsideDirectory("/data", "/data/app"));
+  EXPECT_FALSE(IsPathInsideDirectory("", "/data/app"));
+}
+
+// A managed database's folder is one plain name under dbs/: never a path, a
+// control character or a Windows device name.
+TEST_F(GFCoreTest, ManagedKeyDatabasePathRefusesNamesThatAreNoFolder) {
+  const QString root = "/data/app";
+  EXPECT_EQ(ManagedKeyDatabasePath(root, " Work "), "/data/app/dbs/Work");
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "..").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "../escape").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "a\\b").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "tab\there").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "CON").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "nul.keys").isEmpty());
+  EXPECT_TRUE(ManagedKeyDatabasePath(root, "com1").isEmpty());
+  EXPECT_FALSE(ManagedKeyDatabasePath(root, "CONSOLE").isEmpty());
+
+  EXPECT_TRUE(IsOSReservedFileName("Con "));
+  EXPECT_TRUE(IsOSReservedFileName("LPT9.txt"));
+  EXPECT_FALSE(IsOSReservedFileName("COM10"));
+  EXPECT_FALSE(IsOSReservedFileName("Contacts"));
+
+  const QRegularExpression pattern(
+      QStringLiteral("^%1$").arg(QLatin1StringView(kKeyDatabaseNamePattern)));
+  EXPECT_TRUE(pattern.match("My Keys-2_b").hasMatch());
+  EXPECT_FALSE(pattern.match("tab\there").hasMatch());
+  EXPECT_FALSE(pattern.match("line\nbreak").hasMatch());
 }
 
 // A stored entry without a "channel" field must not surface an indeterminate

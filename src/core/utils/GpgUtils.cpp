@@ -52,6 +52,9 @@
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/FilesystemUtils.h"
+#include "plat/common/PlatformEnv.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend {
 
@@ -684,6 +687,18 @@ auto DecideKeyDatabasePathAction(bool exists_as_dir, bool exists_as_file,
                          : KeyDatabasePathAction::kREJECT;
 }
 
+auto IsPathInsideDirectory(const QString& path, const QString& dir) -> bool {
+  if (path.isEmpty() || dir.isEmpty()) return false;
+  // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
+  // and neither is "<dir>-other".
+  const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
+  const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
+  if (clean_path == clean_dir) return true;
+  const auto prefix =
+      clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
+  return clean_path.startsWith(prefix);
+}
+
 auto IsProfileRelativeKeyDatabasePath(const QString& stored_path) -> bool {
   return stored_path == QLatin1StringView(kProfilePathToken) ||
          stored_path.startsWith(QLatin1StringView(kProfilePathToken) + '/');
@@ -802,7 +817,7 @@ auto GetCanonicalKeyDatabasePath(const QDir& app_path, const QString& path)
   const auto action = DecideKeyDatabasePathAction(
       info.exists() && info.isDir(), info.exists() && !info.isDir(),
       QFileInfo(info.absolutePath()).isDir(),
-      info.absoluteFilePath().startsWith(app_data_path));
+      IsPathInsideDirectory(info.absoluteFilePath(), app_data_path));
 
   switch (action) {
     case KeyDatabasePathAction::kUSE_AS_IS:
@@ -934,10 +949,7 @@ auto KeyDatabasePhysicalLocation(const QString& path) -> QString {
   auto location = info.canonicalFilePath();
   if (location.isEmpty()) location = QDir::cleanPath(info.absoluteFilePath());
 
-#ifdef Q_OS_WINDOWS
-  location = location.toLower();
-#endif
-  return location;
+  return Platform::CaseFoldedPath(location);
 }
 
 auto ResolveKeyDatabaseResourceId(const QString& backend_type,
@@ -996,37 +1008,38 @@ auto GF_CORE_EXPORT ConvertKey2GpgKeyIdList(int channel,
   return ret;
 }
 
-auto GF_CORE_EXPORT ConvertKey2GpgKeyList(int channel,
-                                          const GpgAbstractKeyPtrList& keys)
-    -> GpgKeyPtrList {
-  GpgKeyPtrList recipients;
+namespace {
 
-  QSet<QString> s;
+/// The keys @p keys name, groups expanded, each key and group visited once
+/// across the whole walk (@p seen): a group reached along several paths --
+/// nested groups sharing members -- is expanded once, not once per path,
+/// which made a layered group exponential.
+void CollectGpgKeys(int channel, const GpgAbstractKeyPtrList& keys,
+                    QSet<QString>& seen, GpgKeyPtrList& out) {
   for (const auto& key : keys) {
-    if (key == nullptr || key->IsDisabled() || s.contains(key->ID())) continue;
+    if (key == nullptr || key->IsDisabled() || seen.contains(key->ID())) {
+      continue;
+    }
+    seen.insert(key->ID());
 
     if (key->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
-      recipients.push_back(qSharedPointerDynamicCast<GpgKey>(key));
+      if (auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key)) {
+        out.push_back(gpg_key);
+      }
     } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      auto key_ids = qSharedPointerDynamicCast<GpgKeyGroup>(key)->KeyIds();
-      recipients += ConvertKey2GpgKeyList(
+      auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
+      if (group == nullptr) continue;
+      CollectGpgKeys(
           channel,
-          AbstractKeyRepository::GetInstance(channel).GetKeys(key_ids));
+          AbstractKeyRepository::GetInstance(channel).GetKeys(group->KeyIds()),
+          seen, out);
     }
-
-    s.insert(key->ID());
   }
-
-  assert(std::all_of(keys.begin(), keys.end(),
-                     [](const auto& key) { return key->IsGood(); }));
-
-  return recipients;
 }
 
-auto GF_CORE_EXPORT UnusableKeyIds(int channel,
-                                   const GpgAbstractKeyPtrList& keys)
-    -> QStringList {
-  QStringList unusable;
+/// UnusableKeyIds() for @p keys, each group looked into once (@p seen_groups).
+void CollectUnusableKeyIds(int channel, const GpgAbstractKeyPtrList& keys,
+                           QSet<QString>& seen_groups, QStringList& unusable) {
   for (const auto& key : keys) {
     if (key == nullptr) {
       unusable.append(QString());
@@ -1037,9 +1050,14 @@ auto GF_CORE_EXPORT UnusableKeyIds(int channel,
       continue;
     }
     if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) continue;
+    if (seen_groups.contains(key->ID())) continue;
+    seen_groups.insert(key->ID());
+
+    auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
+    if (group == nullptr) continue;
 
     // A member missing from the repository is as unusable as a disabled one.
-    const auto key_ids = qSharedPointerDynamicCast<GpgKeyGroup>(key)->KeyIds();
+    const auto key_ids = group->KeyIds();
     const auto members =
         AbstractKeyRepository::GetInstance(channel).GetKeys(key_ids);
     for (const auto& id : key_ids) {
@@ -1048,8 +1066,27 @@ auto GF_CORE_EXPORT UnusableKeyIds(int channel,
           [&id](const auto& m) { return m != nullptr && m->ID() == id; });
       if (!found) unusable.append(id);
     }
-    unusable += UnusableKeyIds(channel, members);
+    CollectUnusableKeyIds(channel, members, seen_groups, unusable);
   }
+}
+
+}  // namespace
+
+auto GF_CORE_EXPORT ConvertKey2GpgKeyList(int channel,
+                                          const GpgAbstractKeyPtrList& keys)
+    -> GpgKeyPtrList {
+  GpgKeyPtrList recipients;
+  QSet<QString> seen;
+  CollectGpgKeys(channel, keys, seen, recipients);
+  return recipients;
+}
+
+auto GF_CORE_EXPORT UnusableKeyIds(int channel,
+                                   const GpgAbstractKeyPtrList& keys)
+    -> QStringList {
+  QStringList unusable;
+  QSet<QString> seen_groups;
+  CollectUnusableKeyIds(channel, keys, seen_groups, unusable);
   return unusable;
 }
 
@@ -1074,9 +1111,8 @@ auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
     -> QList<GpgKey> {
   QList<GpgKey> recipients;
 
-  auto g_keys = ConvertKey2GpgKeyList(channel, keys);
-  for (const auto& key : g_keys) {
-    recipients.push_back(*qSharedPointerDynamicCast<GpgKey>(key));
+  for (const auto& key : ConvertKey2GpgKeyList(channel, keys)) {
+    recipients.push_back(*key);
   }
 
   return recipients;
@@ -1100,44 +1136,8 @@ auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool {
   return id.startsWith("#&");
 }
 
-auto GF_CORE_EXPORT HasDBusSessionBus() -> bool {
-#ifdef Q_OS_LINUX
-  if (!qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").isEmpty()) return true;
-
-  // With the variable unset, GLib and libdbus both try this socket.
-  const auto runtime_dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
-  return !runtime_dir.isEmpty() &&
-         QFileInfo::exists(QDir(runtime_dir).filePath("bus"));
-#else
-  return false;
-#endif
-}
-
-auto GF_CORE_EXPORT LinuxPinentryCandidates(bool has_session_bus)
-    -> QStringList {
-  // pinentry-gnome3 asks the gcr prompter over the session bus. Without one
-  // it quietly falls back to curses on the terminal, which a GUI user never
-  // sees.
-  QStringList candidates = {"pinentry-qt", "pinentry-gtk", "pinentry-gtk2"};
-  if (has_session_bus) candidates.prepend("pinentry-gnome3");
-  return candidates;
-}
-
 auto GF_CORE_EXPORT DecidePinentry() -> QString {
-#ifdef Q_OS_LINUX
-  const auto has_session_bus = HasDBusSessionBus();
-  if (!has_session_bus) {
-    LOG_D() << "no d-bus session bus, skipping pinentry-gnome3";
-  }
-  QStringList preferred_list = LinuxPinentryCandidates(has_session_bus);
-  QStringList search_paths = {"/bin", "/usr/bin", "/usr/local/bin"};
-#elif defined(Q_OS_MACOS)
-  QStringList preferred_list = {"pinentry-mac", "pinentry-qt"};
-  QStringList search_paths = {"/opt/homebrew/bin", "/usr/local/bin"};
-#else
-  QStringList preferred_list = {"pinentry-qt"};
-  QStringList search_paths = {};
-#endif
+  const auto [preferred_list, search_paths] = Platform::PinentrySearchOrder();
 
   if (IsFlatpakENV()) {
     LOG_D() << "set flatpak pinentry to /app/bin/pinentry-qt";
@@ -1570,6 +1570,20 @@ auto ManagedKeyDatabasePath(const QString& app_data_path, const QString& name)
     -> QString {
   const auto trimmed = name.trimmed();
   if (app_data_path.isEmpty() || trimmed.isEmpty()) return {};
+
+  // One plain folder name, never a path: "..", a separator or a control
+  // character would put the folder somewhere else (or nowhere), and a Windows
+  // device name is no folder at all.
+  const auto plain =
+      std::none_of(trimmed.cbegin(), trimmed.cend(), [](QChar c) {
+        return c == QLatin1Char('/') || c == QLatin1Char('\\') ||
+               c.category() == QChar::Other_Control;
+      });
+  if (!plain || trimmed == QLatin1String(".") ||
+      trimmed == QLatin1String("..") || IsOSReservedFileName(trimmed)) {
+    LOG_W() << "not a key database folder name:" << trimmed;
+    return {};
+  }
 
   return QDir::cleanPath(app_data_path + "/dbs/" + trimmed);
 }
