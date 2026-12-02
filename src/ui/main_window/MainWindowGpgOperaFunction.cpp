@@ -391,9 +391,15 @@ auto MainWindow::check_encrypt_keys_helper(const GpgAbstractKeyPtrList& keys)
   // Name the recipient and, for an expired key, the date: "cannot be used"
   // alone leaves the user guessing which key and why.
   for (const auto& key : keys) {
-    if (key == nullptr || can_encrypt(key)) continue;
+    if (key == nullptr) continue;
 
+    // A group always says it can encrypt; whether its members can is in its
+    // block reason. A missing member was otherwise left out of a module's
+    // recipients without a word.
     const auto reason = Shell::DescribeEncryptBlock(key);
+    const auto group = key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
+    if (group ? reason.isEmpty() : can_encrypt(key)) continue;
+
     QMessageBox::critical(this, tr("Cannot Encrypt"),
                           reason.isEmpty() ? generic : reason);
     return {};
