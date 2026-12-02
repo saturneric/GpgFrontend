@@ -27,10 +27,11 @@ ApplicationWindow {
     // section, and only then leave -- to the background, as Android 12 and
     // later leave every application: closing would end the session, and
     // with it unsaved files, the text and any operation under way. Popups
-    // take Back themselves.
+    // take Back themselves. While it starts as well: closing then would
+    // stop opening the profile half way. Only a start that failed closes.
     onClosing: function(close) {
         if (shell.item && shell.item.back && shell.item.back()) close.accepted = false
-        else if (StartupController.state === StartupController.State.kREADY
+        else if (StartupController.state !== StartupController.State.kFAILED
                  && AppLifecycle.toBackground()) close.accepted = false
     }
 
