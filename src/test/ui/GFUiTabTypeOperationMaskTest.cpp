@@ -238,4 +238,56 @@ TEST(GFUiTabTypeOperationMaskTest,
   EXPECT_TRUE(reason.isEmpty());
 }
 
+namespace {
+
+/// A key that can encrypt and sign, unless disabled.
+class MaskStubKey : public GpgAbstractKey {
+ public:
+  bool disabled = false;
+
+  [[nodiscard]] auto ID() const -> QString override {
+    return u"0123456789ABCDEF"_s;
+  }
+  [[nodiscard]] auto Fingerprint() const -> QString override { return ID(); }
+  [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override {
+    return GpgAbstractKeyType::kGPG_KEY;
+  }
+  [[nodiscard]] auto Name() const -> QString override { return u"Ann"_s; }
+  [[nodiscard]] auto Email() const -> QString override { return {}; }
+  [[nodiscard]] auto Comment() const -> QString override { return {}; }
+  [[nodiscard]] auto IsPrivateKey() const -> bool override { return false; }
+  [[nodiscard]] auto IsHasEncrCap() const -> bool override { return true; }
+  [[nodiscard]] auto IsHasSignCap() const -> bool override { return true; }
+  [[nodiscard]] auto IsHasCertCap() const -> bool override { return true; }
+  [[nodiscard]] auto IsHasAuthCap() const -> bool override { return false; }
+  [[nodiscard]] auto IsRevoked() const -> bool override { return false; }
+  [[nodiscard]] auto IsDisabled() const -> bool override { return disabled; }
+  [[nodiscard]] auto IsExpired() const -> bool override { return false; }
+  [[nodiscard]] auto IsGood() const -> bool override { return true; }
+  [[nodiscard]] auto PublicKeyAlgo() const -> QString override { return {}; }
+  [[nodiscard]] auto Algo() const -> QString override { return {}; }
+  [[nodiscard]] auto CreationTime() const -> QDateTime override { return {}; }
+  [[nodiscard]] auto ExpirationTime() const -> QDateTime override { return {}; }
+};
+
+}  // namespace
+
+// A disabled key was skipped, so Encrypt stayed enabled for it and the
+// engine refused afterwards; the phone never offered it.
+TEST(GFUiTabTypeOperationMaskTest, ADisabledKeyBlocksEncryptAndSaysWhy) {
+  auto key = QSharedPointer<MaskStubKey>::create();
+  QString reason;
+  const auto usable =
+      MainWindow::OperationsMaskForCheckedKeys({key}, false, &reason);
+  EXPECT_TRUE((usable & OperationMenu::kEncrypt) != 0U);
+  EXPECT_TRUE(reason.isEmpty());
+
+  key->disabled = true;
+  const auto blocked =
+      MainWindow::OperationsMaskForCheckedKeys({key}, false, &reason);
+  EXPECT_EQ(blocked & OperationMenu::kEncrypt, 0U);
+  EXPECT_EQ(blocked & OperationMenu::kEncryptAndSign, 0U);
+  EXPECT_FALSE(reason.isEmpty());
+}
+
 }  // namespace GpgFrontend::Test

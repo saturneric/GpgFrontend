@@ -27,6 +27,8 @@
  */
 #include "ui/function/TabManagement.h"
 
+#include "plat/common/PlatformFs.h"
+
 namespace GpgFrontend::UI {
 
 auto TabsToClose(TabCloseScope scope, int anchor, const QList<bool>& modified)
@@ -229,9 +231,11 @@ auto FileIdentityKey(const QString& path) -> QString {
   const QFileInfo info(path);
   auto key = info.canonicalFilePath();
   if (key.isEmpty()) key = QDir::cleanPath(info.absoluteFilePath());
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-  key = key.toCaseFolded();
-#endif
+  // For telling two open documents apart, so the usual rule of the platform:
+  // a key is only compared, never opened.
+  if (Platform::FileNameCaseSensitivity() == Qt::CaseInsensitive) {
+    key = key.toCaseFolded();
+  }
   return key;
 }
 

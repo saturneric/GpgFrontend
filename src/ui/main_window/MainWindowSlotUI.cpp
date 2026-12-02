@@ -29,6 +29,7 @@
 #include "MainWindow.h"
 #include "core/GFConstants.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/ProfileLock.h"
@@ -356,9 +357,10 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
   // A document its module keeps may have nothing to save yet -- a note
   // still encrypted, say -- and says so.
   const auto* module_page = edit_->CurPageTextEdit();
-  const bool save_refused = module_page != nullptr &&
-                            module_page->IsModulePersisted() &&
-                            !module_page->ModuleSaveAllowed();
+  const bool save_refused =
+      module_page != nullptr && ((module_page->IsModulePersisted() &&
+                                  !module_page->ModuleSaveAllowed()) ||
+                                 module_page->AwaitsModule());
   save_act_->setDisabled(disable || save_refused);
   save_as_act_->setDisabled(disable || save_refused);
   cut_act_->setDisabled(disable);
@@ -424,7 +426,8 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     // what it does (Encrypt, at most), and that alone decides.
     const auto* text_page = edit_->CurPageTextEdit();
     tab_type_menu_mask_ =
-        text_page != nullptr && text_page->IsModulePersisted()
+        text_page != nullptr &&
+                (text_page->IsModulePersisted() || text_page->AwaitsModule())
             ? ~0U
             : OperationsMaskForTabType(type, [](const QString& id) {
                 return Module::IsEventListening(id);
@@ -433,6 +436,10 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     // ...and narrowed again by what the open document actually admits of.
     // There is nothing to decrypt in a message that is not encrypted.
     tab_type_menu_mask_ &= current_page_state_mask();
+
+    // With no tab at all there is nothing to operate on: checking a key must
+    // not bring back what was disabled above.
+    if (page == nullptr) tab_type_menu_mask_ = 0;
 
     slot_update_operations_menu_by_checked_keys(operations_menu_mask_);
   }
@@ -666,6 +673,13 @@ void MainWindow::dispatch_general_op(
     return;
   }
 
+  // Held for a module that is not running: the page holds the module's own
+  // record, and no Host operation runs on it.
+  if (const auto* text_page = edit_->CurPageTextEdit();
+      text_page != nullptr && text_page->AwaitsModule()) {
+    return;
+  }
+
   const auto type = page->property("type").toString();
   if (type == "text") {
     on_text();
@@ -747,9 +761,11 @@ auto MainWindow::OperationsMaskForCheckedKeys(const GpgAbstractKeyPtrList& keys,
     temp &= ~OperationMenu::kSymmetricEncrypt;
 
     for (const auto& key : keys) {
-      if (key == nullptr || key->IsDisabled()) continue;
+      if (key == nullptr) continue;
 
-      if (!key->IsHasEncrCap()) {
+      // The same rule the encryption itself and the phone apply: a disabled
+      // key or key group cannot be encrypted to either.
+      if (!Shell::CollectEncryptKeyFacts(key).usable) {
         temp &= ~(OperationMenu::kEncrypt | OperationMenu::kEncryptAndSign);
         if (block_reason != nullptr && block_reason->isEmpty()) {
           *block_reason = Shell::DescribeEncryptBlock(key);
@@ -769,7 +785,8 @@ void MainWindow::slot_update_operations_menu_by_checked_keys(
   QString encrypt_block_reason;
   const auto temp = OperationsMaskForCheckedKeys(
       m_key_list_->GetCheckedKeys(),
-      page != nullptr && page->IsModulePersisted(), &encrypt_block_reason);
+      page != nullptr && (page->IsModulePersisted() || page->AwaitsModule()),
+      &encrypt_block_reason);
 
   slot_update_crypto_operations_menu(operations_menu_mask_ &
                                      tab_type_menu_mask_ & mask & temp);
@@ -827,9 +844,20 @@ void MainWindow::set_action_context_tip(QAction* act,
 }
 
 void MainWindow::slot_update_engine_status() {
-  if (status_indicator_bar_ == nullptr) return;
-
   const auto channel = m_key_list_->GetCurrentGpgContextChannel();
+
+  // Whether keys can be generated is the database's engine's to say, and it
+  // was only read once at startup: switching to a database whose engine
+  // cannot left New Keypair enabled, or the other way round.
+  if (generate_key_pair_act_ != nullptr) {
+    generate_key_pair_act_->setDisabled(
+        !IsOpSupported<GenerateKeyTag>(channel));
+  }
+  if (quick_generate_key_act_ != nullptr && generate_key_pair_act_ != nullptr) {
+    quick_generate_key_act_->setDisabled(!generate_key_pair_act_->isEnabled());
+  }
+
+  if (status_indicator_bar_ == nullptr) return;
   auto& ctx = OpenPGPContext::GetInstance(channel);
 
   const auto engine = ctx.Engine();

@@ -580,7 +580,7 @@ auto MainWindow::check_and_notify_invalid_key_dbs() -> void {
 
   // Main summary text (Large font)
   msg_box->setText(
-      tr("Detected %1 invalid key database(s).").arg(invalid_count));
+      tr("Detected %n invalid key database(s).", nullptr, invalid_count));
   // Secondary description text
   msg_box->setInformativeText(
       tr("The application cannot load these databases. "

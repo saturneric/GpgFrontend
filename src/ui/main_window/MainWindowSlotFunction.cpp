@@ -36,6 +36,7 @@
 #include "core/utils/MemoryUtils.h"
 #include "shell/present/GpgOperaResult.h"
 #include "shell/present/InfoBoardCardConverter.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/GpgResultAnalyse.h"
 #include "ui/UIModuleManager.h"
 #include "ui/dialog/KeysPicker.h"
@@ -114,6 +115,9 @@ void MainWindow::slot_find() {
     edit_->CurPageTextEdit()->ModuleFindRequested();
     return;
   }
+  // Held for a module that is not running: the page holds its record, which
+  // is nothing to search.
+  if (edit_->CurPageTextEdit()->AwaitsModule()) return;
 
   // At first close verifynotification, if existing
   edit_->CurPageTextEdit()->CloseNoteByClass("FindWidget");
@@ -123,7 +127,8 @@ void MainWindow::slot_find() {
 }
 
 /*
- * Append the selected (not checked!) Key(s) To Textedit
+ * Append the public key of the selected (not checked) key to the current
+ * tab; with several selected, the first one's.
  */
 void MainWindow::slot_append_selected_keys() {
   auto keys = m_key_list_->GetSelectedKeys();
@@ -154,35 +159,30 @@ void MainWindow::slot_append_keys_create_datetime() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr) return;
 
-  auto create_datetime_format_str_local =
-      QLocale().toString(key->CreationTime()) + " (" + tr("Localize") + ") " +
-      "\n";
-  auto create_datetime_format_str =
-      QLocale().toString(key->CreationTime().toUTC()) + " (" + tr("UTC") +
-      ") " + "\n ";
-  edit_->SlotAppendText2CurTextPage(create_datetime_format_str_local +
-                                    create_datetime_format_str);
+  // Whole phrases, so a translation may place the time where its language
+  // puts it.
+  const auto created = key->CreationTime();
+  edit_->SlotAppendText2CurTextPage(
+      tr("%1 (Local Time)").arg(QLocale().toString(created)) + "\n" +
+      tr("%1 (UTC)").arg(QLocale().toString(created.toUTC())) + "\n");
 }
 
 void MainWindow::slot_append_keys_expire_datetime() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr) return;
 
-  auto expire_datetime_format_str_local =
-      QLocale().toString(key->ExpirationTime()) + " (" + tr("Local Time") +
-      ") " + "\n";
-  auto expire_datetime_format_str =
-      QLocale().toString(key->ExpirationTime().toUTC()) + " (UTC) " + "\n";
-
-  edit_->SlotAppendText2CurTextPage(expire_datetime_format_str_local +
-                                    expire_datetime_format_str);
+  const auto expires = key->ExpirationTime();
+  edit_->SlotAppendText2CurTextPage(
+      tr("%1 (Local Time)").arg(QLocale().toString(expires)) + "\n" +
+      tr("%1 (UTC)").arg(QLocale().toString(expires.toUTC())) + "\n");
 }
 
 void MainWindow::slot_append_keys_fingerprint() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr) return;
 
-  auto fingerprint_format_str = BeautifyFingerprint(key->Fingerprint()) + "\n";
+  auto fingerprint_format_str =
+      Shell::FormatFingerprint(key->Fingerprint()) + "\n";
 
   edit_->SlotAppendText2CurTextPage(fingerprint_format_str);
 }
@@ -199,8 +199,14 @@ void MainWindow::slot_copy_default_uid_to_clipboard() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) return;
 
+  // A key whose user IDs were all dropped has none to copy.
+  const auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
+  if (gpg_key == nullptr) return;
+  const auto uids = gpg_key->UIDs();
+  if (uids.empty()) return;
+
   QClipboard* cb = QApplication::clipboard();
-  cb->setText(qSharedPointerDynamicCast<GpgKey>(key)->UIDs().front().GetUID());
+  cb->setText(uids.front().GetUID());
 }
 
 void MainWindow::slot_copy_key_id_to_clipboard() {
@@ -253,7 +259,7 @@ void MainWindow::slot_refresh_current_file_view() {
 void MainWindow::slot_import_key_from_edit() {
   if (edit_->TabCount() == 0 || edit_->CurPageTextEdit() == nullptr) return;
 
-  auto plain_text = edit_->CurPlainText().toUtf8();
+  auto plain_text = edit_->CurPlainTextForOperation().toUtf8();
   ImportKeys(this, m_key_list_->GetCurrentGpgContextChannel(),
              GFBuffer(plain_text));
 
@@ -262,8 +268,8 @@ void MainWindow::slot_import_key_from_edit() {
 
 void MainWindow::slot_verifying_unknown_signature_helper(
     const QStringList& fprs) {
-  // check if event is listened by any module
-  if (!Module::IsEventListening("REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT") ||
+  // Only offered when a module answers the request made below.
+  if (!Module::IsEventListening("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT") ||
       fprs.empty()) {
     return;
   }
@@ -290,11 +296,11 @@ void MainWindow::slot_verifying_unknown_signature_helper(
                             QMessageBox::Yes | QMessageBox::No);
 
   if (user_response == QMessageBox::Yes) {
-    if (Module::IsEventListening("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT")) {
-      const auto fpr_values = fpr_set.values();
+    // Every missing key is looked up, not only the first one listed.
+    for (const auto& fpr : fpr_set) {
       Module::TriggerEvent("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT",
                            {
-                               {"fingerprint", GFBuffer(fpr_values.first())},
+                               {"fingerprint", GFBuffer(fpr)},
                            });
     }
 
@@ -487,21 +493,23 @@ void MainWindow::SlotCustomEncrypt(const QString& type) {
           .arg(type));
   if (page == nullptr) return;
 
-  auto keys = m_key_list_->GetCheckedKeys();
-  if (keys.isEmpty()) {
-    QMessageBox::warning(this, tr("No Key Selected"),
-                         tr("Please select a key for encryption."));
-    return;
-  }
+  const int channel = m_key_list_->GetCurrentGpgContextChannel();
+
+  // The same checks as the built-in Encrypt: a key that cannot encrypt is
+  // named and refused, not quietly left out of the recipients.
+  const auto keys = check_encrypt_keys_helper(m_key_list_->GetCheckedKeys());
+  if (keys.isEmpty()) return;
 
   if (!confirm_recipients_helper(keys)) return;
   if (!confirm_recipient_mix_helper(keys)) return;
 
-  auto key_ids =
-      ConvertKey2GpgKeyIdList(m_key_list_->GetCurrentGpgContextChannel(), keys);
+  auto key_ids = ConvertKey2GpgKeyIdList(channel, keys);
 
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
+
+  // The prompts above took time; the keys must still be from this database.
+  if (!same_key_database_helper(channel)) return;
 
   run_custom_op(event_id, tr("Encrypting"),
                 {{"body_data", *sec_buf_base64},
@@ -552,19 +560,17 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
                     .arg(type));
   if (page == nullptr) return;
 
-  auto keys = m_key_list_->GetCheckedKeys();
+  const int channel = m_key_list_->GetCurrentGpgContextChannel();
 
-  if (keys.isEmpty()) {
-    QMessageBox::warning(this, tr("No Key Selected"),
-                         tr("Please select a key for encrypting this document."));
-    return;
-  }
+  // The same checks as the built-in Encrypt and Sign.
+  const auto keys = check_encrypt_keys_helper(m_key_list_->GetCheckedKeys());
+  if (keys.isEmpty()) return;
 
   if (!confirm_recipients_helper(keys)) return;
   if (!confirm_recipient_mix_helper(keys)) return;
 
   auto picker = QSharedPointer<SigningKeysPicker>(
-      new SigningKeysPicker(m_key_list_->GetCurrentGpgContextChannel(), this),
+      new SigningKeysPicker(channel, this),
       [](SigningKeysPicker* picker) { picker->deleteLater(); });
 
   picker->exec();
@@ -588,11 +594,12 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
     return;
   }
 
-  auto key_ids =
-      ConvertKey2GpgKeyIdList(m_key_list_->GetCurrentGpgContextChannel(), keys);
+  auto key_ids = ConvertKey2GpgKeyIdList(channel, keys);
 
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
+
+  if (!same_key_database_helper(channel)) return;
 
   run_custom_op(event_id, tr("Encrypting and Signing"),
                 {{"body_data", *sec_buf_base64},
@@ -613,8 +620,19 @@ void MainWindow::SlotCustomDecryptVerify(const QString& type) {
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
 
+  // The verification of the decrypted bytes goes to the message surface too,
+  // so its badge says what the board says.
   run_custom_op(event_id, tr("Decrypting and Verifying"),
-                {{"data", *sec_buf_base64}}, apply_custom_op_data(page));
+                {{"data", *sec_buf_base64}},
+                [this, page](Module::Event::Params& p) {
+                  if (!p["data"].Empty()) {
+                    edit_->SetGFBuffer2Page(page, p.value("data"));
+                  }
+                  if (p.contains("verification")) {
+                    edit_->ApplyVerificationToPage(
+                        page, p.value("verification").ConvertToQByteArray());
+                  }
+                });
 }
 
 auto MainWindow::apply_custom_op_data(const QPointer<QWidget>& page)

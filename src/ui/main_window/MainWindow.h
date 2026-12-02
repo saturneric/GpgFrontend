@@ -210,8 +210,9 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void SlotEncryptSign();
 
   /**
-   * @details Show a passphrase dialog and decrypt the text of currently active
-   * tab.
+   * @details Decrypt the text of the currently active tab. A module that
+   * recognises its own encoding of a message decodes it first; the engine
+   * asks for any passphrase it needs.
    */
   void SlotDecrypt();
 
@@ -318,10 +319,11 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void SlotCustomDecryptVerify(const QString& type);
 
   /**
-   * @details get value of member restartNeeded to needed.
-   * @param needed true, if application has to be restarted
+   * @details Remember how the application has to restart when the wizard
+   * closes.
+   * @param mode the restart code (kNonRestartCode for none)
    */
-  void SlotSetRestartNeeded(int);
+  void SlotSetRestartNeeded(int mode);
 
   /**
    * @brief
@@ -383,7 +385,8 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_start_wizard();
 
   /**
-   * @details start the wizard
+   * @details Show the startup wizard once, when it is turned on for startup
+   * and the window is visible.
    */
   void slot_maybe_show_wizard();
 
@@ -393,7 +396,8 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_import_key_from_edit();
 
   /**
-   * @details Append the selected keys to currently active textedit.
+   * @details Append the public key of the selected key (the first one, with
+   * several selected) to the currently active tab.
    */
   void slot_append_selected_keys();
 
@@ -468,9 +472,9 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
 
   /**
    * @details Disable tab related actions, if number of tabs is 0.
-   * @param number number of the opened tabs and -1, if no tab is opened
+   * @param index the current tab index, -1 when no tab is open
    */
-  void slot_switch_menu_control_mode(int);
+  void slot_switch_menu_control_mode(int index);
 
   /**
    * @brief Runs the operation a mounted tab view asked for.
@@ -915,10 +919,10 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * @brief Check that @p keys is not empty and every key passes
    * @p capability_check, telling the user when not.
    *
-   * @param key_ids
-   * @param capability_check
-   * @param capability_err_string
-   * @return GpgKeyList
+   * @param keys the checked keys
+   * @param capability_check what each key must be able to do
+   * @param capability_err_string the message shown for a key that fails
+   * @return @p keys when all pass, otherwise an empty list
    */
   auto check_keys_helper(
       const GpgAbstractKeyPtrList& keys,

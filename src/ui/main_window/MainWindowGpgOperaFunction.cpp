@@ -36,6 +36,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
+#include "plat/common/PlatformFs.h"
 #include "shell/present/InfoBoardCardConverter.h"
 #include "shell/rules/EncryptBlockReason.h"
 #include "shell/rules/FileNameRules.h"
@@ -279,16 +280,12 @@ auto MainWindow::check_write_file_paths_helper(const QStringList& o_paths)
     -> bool {
   // Two inputs of one batch can map to one output ("a.gpg" and "a.asc"), and
   // the second used to replace the first while both were reported saved.
-#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
-  constexpr auto kNameCase = Qt::CaseInsensitive;
-#else
-  constexpr auto kNameCase = Qt::CaseSensitive;
-#endif
+  const auto name_case = Platform::FileNameCaseSensitivity();
   QStringList seen;
   QStringList duplicates;
   for (const auto& o_path : o_paths) {
     const auto key = QDir::cleanPath(QFileInfo(o_path).absoluteFilePath());
-    if (seen.contains(key, kNameCase)) {
+    if (seen.contains(key, name_case)) {
       if (!duplicates.contains(o_path)) duplicates.append(o_path);
     } else {
       seen.append(key);
@@ -587,16 +584,37 @@ void MainWindow::SlotSign() {
 
   auto keys = m_key_list_->GetCheckedKeys();
 
+  // A checked key that cannot sign is left out, and the person is told which
+  // and why rather than finding fewer signatures afterwards.
   GpgAbstractKeyPtrList sign_keys;
+  QStringList left_out;
   for (const auto& k : keys) {
-    if (k->IsHasSignCap()) sign_keys.push_back(k);
+    const auto facts = Shell::CollectSignKeyFacts(k.get());
+    if (facts.usable) {
+      sign_keys.push_back(k);
+    } else {
+      left_out << Shell::DescribeSignBlock(facts);
+    }
+  }
+  if (!left_out.isEmpty() &&
+      QMessageBox::warning(
+          this, tr("Sign"),
+          tr("These checked keys cannot sign and are left out:") + "\n\n" +
+              left_out.join("\n"),
+          QMessageBox::Ok | QMessageBox::Cancel,
+          QMessageBox::Ok) != QMessageBox::Ok) {
+    return;
   }
 
   bool canceled = false;
   contexts->keys = resolve_sign_keys_helper(channel, sign_keys, canceled);
   if (canceled || contexts->keys.isEmpty()) return;
 
-  contexts->GetContextBuffer(0).append(GFBuffer(edit_->CurPlainText()));
+  // The document's own bytes, as for Encrypt: a signature covers exact
+  // octets, so it must be over what Save would write.
+  auto plain_bytes = edit_->CurDocumentBytesForOperation();
+  contexts->GetContextBuffer(0).append(GFBuffer(plain_bytes));
+  WipeByteArray(plain_bytes);
   if (!same_key_database_helper(channel)) return;
 
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
@@ -613,7 +631,8 @@ void MainWindow::SlotDecrypt() {
   // A module may recognise the text as its own encoding of an OpenPGP
   // message and hand that message back; one that fails to decode it ends the
   // operation. Unclaimed, the text is decrypted as it is, below.
-  const auto decoded = exec_decoder_stage_helper(edit_->CurPlainText());
+  const auto decoded =
+      exec_decoder_stage_helper(edit_->CurPlainTextForOperation());
   if (decoded.kind == CodecStageResult::Kind::kFailed) {
     show_codec_failure_helper(tr("Decrypt"), decoded);
     return;
@@ -630,7 +649,8 @@ void MainWindow::SlotDecrypt() {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
-  contexts->GetContextBuffer(0).append(GFBuffer(edit_->CurPlainText()));
+  contexts->GetContextBuffer(0).append(
+      GFBuffer(edit_->CurPlainTextForOperation()));
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               GpgOperaHelper::BuildOperasDecrypt);
   exec_operas_helper(tr("Decrypting"), contexts.Base());
@@ -642,7 +662,10 @@ void MainWindow::SlotVerify() {
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
 
-  contexts->GetContextBuffer(0).append(GFBuffer(edit_->CurPlainText()));
+  // Judged as the document holds it, line endings included: a copy
+  // rewritten to LF could verify where the document does not.
+  contexts->GetContextBuffer(0).append(
+      GFBuffer(edit_->CurDocumentBytesForOperation()));
   GpgOperaHelper::BuildOperas(contexts.Base(), 0,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasVerify);
@@ -700,7 +723,8 @@ void MainWindow::SlotDecryptVerify() {
 
   const int channel = m_key_list_->GetCurrentGpgContextChannel();
 
-  const auto decoded = exec_decoder_stage_helper(edit_->CurPlainText());
+  const auto decoded =
+      exec_decoder_stage_helper(edit_->CurPlainTextForOperation());
   if (decoded.kind == CodecStageResult::Kind::kFailed) {
     show_codec_failure_helper(tr("Decrypt Verify"), decoded);
     return;
@@ -721,7 +745,8 @@ void MainWindow::SlotDecryptVerify() {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
-  contexts->GetContextBuffer(0).append(GFBuffer(edit_->CurPlainText()));
+  contexts->GetContextBuffer(0).append(
+      GFBuffer(edit_->CurPlainTextForOperation()));
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               GpgOperaHelper::BuildOperasDecryptVerify);
   exec_operas_helper(tr("Decrypting and Verifying"), contexts.Base());
@@ -770,6 +795,7 @@ void MainWindow::exec_encoded_encrypt_helper(const QString& encoder,
   WipeByteArray(plain_bytes);
 
   contexts->GetContextBuffer(0).append(secure_plain_text);
+  if (!same_key_database_helper(channel)) return;
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               sign ? GpgOperaHelper::BuildOperasEncryptSign
                                    : GpgOperaHelper::BuildOperasEncrypt);
@@ -783,8 +809,10 @@ void MainWindow::exec_encoded_encrypt_helper(const QString& encoder,
   contexts->operas.clear();
 
   if (contexts->opera_results.empty()) return;
+  // A warning (an unknown recipient, say) still encrypted: it is encoded and
+  // the warning reported with it. Only output that was not made stops here.
   for (const auto& result : contexts->opera_results) {
-    if (result.op_info.status <= 0) {
+    if (!result.op_info.OutputReleasable()) {
       slot_result_analyse_show_helper(contexts->opera_results);
       return;
     }
@@ -948,13 +976,12 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     -> bool {
   QStringList final_output_paths;
   for (const auto& path : paths) {
-    // Category 1 is the archive one: a folder to encrypt, or the .tar.*
-    // ciphertext one became.
+    // Category 1 is the archive one: a folder to encrypt, or the encrypted
+    // archive one became (.tar or .zip, then .gpg, .pgp or .asc, any case,
+    // as the phone names them).
     const QFileInfo info(path);
-    const auto extension = info.completeSuffix();
-    const bool archive = op == kDECRYPT
-                             ? extension == "tar.gpg" || extension == "tar.asc"
-                             : info.isDir();
+    const bool archive =
+        op == kDECRYPT ? IsOpenPGPArchiveFile(info) : info.isDir();
     const auto final_path =
         archive ? SetExtensionOfOutputFileForArchive(path, op, contexts.ascii)
                 : SetExtensionOfOutputFile(path, op, contexts.ascii);
@@ -1003,7 +1030,11 @@ void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii) {
     contexts->symmetric_passphrase = *passphrase;
   }
 
-  if (!same_key_database_helper(channel)) return;
+  if (!same_key_database_helper(channel)) {
+    // The staging folders made above would stay behind, hidden.
+    RemoveSafeOutputWorkDirs(safe_outputs);
+    return;
+  }
 
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               GpgOperaHelper::BuildOperasFileEncrypt);
@@ -1076,7 +1107,11 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
     return;
   }
 
-  if (!same_key_database_helper(channel)) return;
+  if (!same_key_database_helper(channel)) {
+    // The staging folders made above would stay behind, hidden.
+    RemoveSafeOutputWorkDirs(safe_outputs);
+    return;
+  }
 
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               GpgOperaHelper::BuildOperasFileSign);
@@ -1095,8 +1130,9 @@ void MainWindow::SlotFileVerify(const QStringList& paths) {
     QString sign_file_path = path;
     QString data_file_path;
 
-    // The phone's verify sheet pairs by the same rule.
-    const auto match = Shell::MatchVerifyFile(info.fileName());
+    // The phone's verify sheet pairs by the same rule. An .asc with no data
+    // file beside it is a whole signed message, verified alone.
+    const auto match = Shell::MatchVerifyFileAt(info);
     bool const possible_singleton_target =
         match.role == Shell::VerifyFileRole::kCombined;
     if (possible_singleton_target) {
@@ -1179,7 +1215,11 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
     return;
   }
 
-  if (!same_key_database_helper(channel)) return;
+  if (!same_key_database_helper(channel)) {
+    // The staging folders made above would stay behind, hidden.
+    RemoveSafeOutputWorkDirs(safe_outputs);
+    return;
+  }
 
   GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
                               GpgOperaHelper::BuildOperasFileEncryptSign);
