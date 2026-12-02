@@ -344,6 +344,11 @@ auto GFKeyDatabase::Init(const QString& path) -> bool {
 
 void GFKeyDatabase::secure_storage_permissions(const QString& db_dir,
                                                const QString& db_file) {
+  // Mode bits only keep other accounts out on POSIX. On Windows Qt maps them
+  // onto the read-only attribute, and the ACL the folder inherits (the
+  // user's profile) decides who can read the database.
+  if (!Platform::OwnerOnlyPermissionsAreEnforced()) return;
+
   // Restrict the storage directory to the owner only (0700) so other local
   // users cannot traverse into it to reach the key material.
   if (!QFile::setPermissions(db_dir, QFileDevice::ReadOwner |
