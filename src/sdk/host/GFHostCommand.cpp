@@ -40,6 +40,7 @@
 #include "private/GFHostEnter.h"
 #include "private/GFHostGate.h"
 #include "private/GFHostTransfer.h"
+#include "private/GFHostVersioned.h"
 #include "private/GFSDKGpgInternal.h"
 #include "private/GFSDKPrivate.h"
 #include "ui/command/CommandRegistry.h"
@@ -133,8 +134,17 @@ auto AllowlistOf(const QString& module) -> std::optional<QStringList> {
 
 auto RegisterCommand(GFHostContextRef ctx, const GFCommandSpec* spec) -> int {
   GATE(ctx, 0, "command.register_command", GF_CMD_E_DENIED);
-  if (spec == nullptr || spec->struct_size < sizeof(GFCommandSpec) ||
-      spec->id == nullptr || spec->handler == nullptr) {
+  // The fields the spec first shipped with, not this build's sizeof: a field
+  // appended later would otherwise refuse every module built before it. What
+  // an older spec lacks reads as zero.
+  constexpr size_t kFirstShippedSize =
+      offsetof(GFCommandSpec, user) + sizeof(void*);
+  if (spec == nullptr || spec->struct_size < kFirstShippedSize) {
+    return GF_CMD_E_BAD_ARGS;
+  }
+  const auto versioned = gf_sdk_internal::CopyVersioned(*spec);
+  spec = &versioned;
+  if (spec->id == nullptr || spec->handler == nullptr) {
     return GF_CMD_E_BAD_ARGS;
   }
 
@@ -225,19 +235,31 @@ auto UnregisterCommand(GFHostContextRef ctx, const char* id) -> int {
                                gf_sdk_internal::ContextModuleId(ctx));
 }
 
-auto Invoke(GFHostContextRef ctx, const char* id, uint32_t /*flags*/,
+auto Invoke(GFHostContextRef ctx, const char* id, uint32_t flags,
             GFBufferRef args_cbor, GFBufferRef* blobs, size_t blob_count,
             GFCommandDoneFn done, void* user, uint64_t* out_call_id) -> int {
   if (out_call_id != nullptr) *out_call_id = 0;
-  GATE(ctx, 0, "command.invoke", GF_CMD_E_DENIED);
 
+  // Taken before the gate, so a refused call does not leak what it was handed
+  // -- under the caller's own attribution, so only its own handles are taken.
   QCborMap args;
   std::vector<gf::cmd::Blob> taken;
-  if (!TakePayload(args_cbor, blobs, blob_count, "command.invoke", args,
-                   taken)) {
+  bool payload_ok = false;
+  {
+    const gf_sdk_internal::ScopedTransferOwner owner(ctx);
+    payload_ok = owner.Engaged() && TakePayload(args_cbor, blobs, blob_count,
+                                                "command.invoke", args, taken);
+  }
+
+  GATE(ctx, 0, "command.invoke", GF_CMD_E_DENIED);
+  if (!payload_ok || id == nullptr) return GF_CMD_E_BAD_ARGS;
+  // Reserved, and refused while it means nothing: a module setting a bit a
+  // later host gives meaning to must not have been silently relying on this
+  // host ignoring it.
+  if (flags != 0) {
+    LOG_W() << "command.invoke: reserved flags" << flags << "must be 0";
     return GF_CMD_E_BAD_ARGS;
   }
-  if (id == nullptr) return GF_CMD_E_BAD_ARGS;
 
   CommandCaller caller;
   caller.module = gf_sdk_internal::ContextModuleId(ctx);
@@ -269,12 +291,19 @@ auto Invoke(GFHostContextRef ctx, const char* id, uint32_t /*flags*/,
 auto Complete(GFHostContextRef ctx, uint64_t call_id, int status,
               GFBufferRef result_cbor, GFBufferRef* blobs, size_t blob_count,
               const char* error) -> int {
-  GATE(ctx, 0, "command.complete", GF_CMD_E_DENIED);
-
+  // Taken before the gate, as in Invoke.
   gf::cmd::RawResult r;
   r.status = status;
-  if (!TakePayload(result_cbor, blobs, blob_count, "command.complete",
-                   r.result, r.blobs)) {
+  bool payload_ok = false;
+  {
+    const gf_sdk_internal::ScopedTransferOwner owner(ctx);
+    payload_ok =
+        owner.Engaged() && TakePayload(result_cbor, blobs, blob_count,
+                                       "command.complete", r.result, r.blobs);
+  }
+
+  GATE(ctx, 0, "command.complete", GF_CMD_E_DENIED);
+  if (!payload_ok) {
     r = {GF_CMD_E_FAILED,
          0,
          {},
@@ -294,13 +323,15 @@ auto Cancel(GFHostContextRef ctx, uint64_t call_id) -> int {
 
 auto IsCancelled(GFHostContextRef ctx, uint64_t call_id) -> int {
   GATE(ctx, 0, "command.is_cancelled", 1);
-  return Registry().IsCancelled(call_id) ? 1 : 0;
+  return Registry().IsCancelled(call_id, gf_sdk_internal::ContextModuleId(ctx))
+             ? 1
+             : 0;
 }
 
 auto Describe(GFHostContextRef ctx, const char* id, GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, 0, "command.describe", GF_CMD_E_DENIED);
   if (id == nullptr || out == nullptr) return GF_CMD_E_BAD_ARGS;
-  *out = nullptr;
   const auto d = Registry().Describe(QString::fromUtf8(id));
   if (!d.has_value()) return GF_CMD_E_UNKNOWN;
   *out = IssueMap(*d, gf_sdk_internal::ContextModuleId(ctx),
@@ -310,6 +341,7 @@ auto Describe(GFHostContextRef ctx, const char* id, GFBufferRef* out) -> int {
 
 auto List(GFHostContextRef ctx, const char* prefix, GFStringListRef* out)
     -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, 0, "command.list", GF_CMD_E_DENIED);
   if (out == nullptr) return GF_CMD_E_BAD_ARGS;
   const auto ids = Registry().List(
@@ -320,9 +352,9 @@ auto List(GFHostContextRef ctx, const char* prefix, GFStringListRef* out)
 
 auto QueryState(GFHostContextRef ctx, const char* id, uint32_t* out_bits)
     -> int {
+  if (out_bits != nullptr) *out_bits = 0;
   GATE(ctx, 0, "command.query_state", GF_CMD_E_DENIED);
   if (id == nullptr || out_bits == nullptr) return GF_CMD_E_BAD_ARGS;
-  *out_bits = 0;
   if (!Registry().Contains(QString::fromUtf8(id))) return GF_CMD_E_UNKNOWN;
 
   // State is a question about the UI, answerable on its thread only.

@@ -96,18 +96,21 @@ auto GFCommandCancel(GFSDKContext* ctx, uint64_t call_id) -> int {
 }
 
 auto GFCommandIsCancelled(GFSDKContext* ctx, uint64_t call_id) -> int {
-  GF_SDK_REQUIRE(ctx, command, "GFCommandIsCancelled", 0);
+  // 1 on refusal, as the host answers: a handler that cannot ask should stop.
+  GF_SDK_REQUIRE(ctx, command, "GFCommandIsCancelled", 1);
   return g->is_cancelled(hctx, call_id);
 }
 
 auto GFCommandDescribe(GFSDKContext* ctx, const char* id, GFBufferRef* out)
     -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, command, "GFCommandDescribe", GF_CMD_E_UNAVAILABLE);
   return g->describe(hctx, id, out);
 }
 
 auto GFCommandList(GFSDKContext* ctx, const char* prefix, GFStringListRef* out)
     -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, command, "GFCommandList", GF_CMD_E_UNAVAILABLE);
   return g->list(hctx, prefix, out);
 }

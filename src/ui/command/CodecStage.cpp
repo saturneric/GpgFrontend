@@ -28,6 +28,7 @@
 
 #include "CodecStage.h"
 
+#include <QCoreApplication>
 #include <QPointer>
 #include <QTimer>
 
@@ -73,9 +74,14 @@ class Run : public QObject {
     const auto ticket = CommandRegistry::Instance().Invoke(
         id, args, std::move(st.blobs), CommandCaller{{}, 0, "host"}, {},
         [self, attempt, id](gf::cmd::RawResult r) {
-          if (self.isNull()) return;
+          // Possibly on the provider's thread. The QPointer is only read on
+          // the thread that owns the Run: checking it here and posting to
+          // self.data() raced the Run's destruction on the GUI thread, so the
+          // answer goes to the application object and is checked there.
+          auto* app = QCoreApplication::instance();
+          if (app == nullptr) return;
           QMetaObject::invokeMethod(
-              self.data(),
+              app,
               [self, attempt, id, r = std::move(r)]() mutable {
                 if (!self.isNull()) self->OnAnswer(attempt, id, std::move(r));
               },

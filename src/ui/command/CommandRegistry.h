@@ -180,7 +180,15 @@ class GF_UI_EXPORT CommandRegistry {
   /// Cancel a call @p caller made. After this returns, its `done` never runs.
   auto Cancel(quint64 call_id, const QString& caller) -> int;
 
-  [[nodiscard]] auto IsCancelled(quint64 call_id) -> bool;
+  /**
+   * @brief Whether @p call_id was cancelled, or is over.
+   *
+   * @param provider when given, the module asking: only the call's own
+   *        provider learns its state, anyone else is told it is over
+   */
+  [[nodiscard]] auto IsCancelled(
+      quint64 call_id, const std::optional<QString>& provider = std::nullopt)
+      -> bool;
 
   [[nodiscard]] auto Describe(const QString& id) -> std::optional<QCborMap>;
   [[nodiscard]] auto List(const QString& prefix = {}) -> QStringList;

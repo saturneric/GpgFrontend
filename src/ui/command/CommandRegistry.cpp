@@ -225,6 +225,15 @@ auto CommandRegistry::Register(CommandProvider provider,
       return GF_CMD_E_DENIED;
     }
   } else {
+    // Never the Host's namespace, whatever the module is called: a module
+    // named `org.gpgfrontend` owns `org.gpgfrontend.decrypt` by the rule
+    // below, and once it registered first the Host's own registration of
+    // that command was refused.
+    if (provider.id.startsWith(u"org.gpgfrontend."_s)) {
+      LOG_W() << "module" << provider.owner << "may not register command"
+              << provider.id << ": the namespace is the Host's";
+      return GF_CMD_E_DENIED;
+    }
     if (!Module::IsOwnedName(provider.owner, provider.id)) {
       LOG_W() << "module" << provider.owner << "may not register command"
               << provider.id << ": outside its namespace";
@@ -436,12 +445,18 @@ auto CommandRegistry::Cancel(quint64 call_id, const QString& caller) -> int {
   return GF_CMD_OK;
 }
 
-auto CommandRegistry::IsCancelled(quint64 call_id) -> bool {
+auto CommandRegistry::IsCancelled(quint64 call_id,
+                                  const std::optional<QString>& provider)
+    -> bool {
   QMutexLocker locker(&mutex_);
   const auto it = pending_.find(call_id);
   // A call that is no longer pending is over, one way or another: a handler
   // asking should stop.
-  return it == pending_.end() || it->second->cancelled.load();
+  if (it == pending_.end()) return true;
+  // Another module's call is none of the asker's business: it is told what
+  // it would be told about a call that does not exist.
+  if (provider.has_value() && it->second->provider != *provider) return true;
+  return it->second->cancelled.load();
 }
 
 auto CommandRegistry::Describe(const QString& id) -> std::optional<QCborMap> {
