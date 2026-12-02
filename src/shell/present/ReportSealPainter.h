@@ -75,7 +75,8 @@ struct ReportSealStyle {
 };
 
 /**
- * @brief @p a and @p b mixed @p wa to @p wb.
+ * @brief @p a and @p b mixed @p wa to @p wb, alpha included; @p a when the
+ * weights are negative or add up to nothing.
  */
 auto GF_SHELL_EXPORT BlendReportColor(const QColor& a, const QColor& b, int wa,
                                       int wb) -> QColor;

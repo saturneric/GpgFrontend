@@ -41,10 +41,13 @@ namespace GpgFrontend {
 
 auto BlendReportColor(const QColor& a, const QColor& b, int wa, int wb)
     -> QColor {
+  // No weight at all, or a negative one, mixes nothing: the first colour.
+  if (wa < 0 || wb < 0 || wa + wb <= 0) return a;
   const int w = wa + wb;
-  return {(a.red() * wa + b.red() * wb) / w,
-          (a.green() * wa + b.green() * wb) / w,
-          (a.blue() * wa + b.blue() * wb) / w};
+  return QColor::fromRgb((a.red() * wa + b.red() * wb) / w,
+                         (a.green() * wa + b.green() * wb) / w,
+                         (a.blue() * wa + b.blue() * wb) / w,
+                         (a.alpha() * wa + b.alpha() * wb) / w);
 }
 
 void PaintReportSeal(QPainter& p, const QRectF& bounds, ReportSealKind kind,
