@@ -32,6 +32,7 @@
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/function/KeyGenSettings.h"
 #include "ui/function/KeyGenerateHelper.h"
+#include "ui/widgets/ExpiryPicker.h"
 
 namespace GpgFrontend::Test {
 
@@ -298,6 +299,18 @@ TEST(KeyGenerateHelperTest, AlgorithmListsNameEachEntryOnce) {
   EXPECT_TRUE(labels.contains(u"Ed25519"_s));
   EXPECT_TRUE(labels.contains(u"RSA"_s));
   EXPECT_FALSE(labels.contains(u"RSA (RSA)"_s));
+}
+
+// "Custom date" starts where the list was, never at its minimum (which made
+// a one-day key); after "never" there is no date, and two years is offered.
+TEST(KeyGenerateSummaryTest, ACustomExpiryStartsWhereTheListWas) {
+  const auto now = QDateTime(QDate(2026, 3, 1), QTime(12, 0), QTimeZone::UTC);
+  using UI::ExpiryPicker;
+  EXPECT_EQ(ExpiryPicker::CustomStartFor(u"2y"_s, now), now.addYears(2));
+  EXPECT_EQ(ExpiryPicker::CustomStartFor(u"90d"_s, now).date(),
+            now.addDays(90).date());
+  EXPECT_EQ(ExpiryPicker::CustomStartFor(u"forever"_s, now), now.addYears(2));
+  EXPECT_EQ(ExpiryPicker::CustomStartFor({}, now), now.addYears(2));
 }
 
 }  // namespace GpgFrontend::Test
