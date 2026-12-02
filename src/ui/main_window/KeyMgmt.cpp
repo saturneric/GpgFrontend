@@ -31,6 +31,7 @@
 #include <cassert>
 #include <optional>
 
+#include "core/function/KeyPackageOperator.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -47,6 +48,7 @@
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
@@ -831,21 +833,25 @@ void KeyMgmt::SlotDeleteCheckedKeys() {
 void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
   if (keys.empty()) return;
 
-  QString keynames;
-  for (const auto& key : keys) {
-    if (!key->IsGood()) continue;
-    keynames.append(key->Name());
-    keynames.append("<i> &lt;");
-    keynames.append(key->Email());
-    keynames.append("&gt; </i><br/>");
-  }
+  // Every key that goes is listed, whatever its state, and a secret key going
+  // with it is said plainly, as the phone says it.
+  const auto text = Shell::DescribeKeyDeletion(Shell::KeyDeletionFactsOf(keys));
 
-  int const ret = QMessageBox::warning(
-      this, tr("Deleting Keys"),
-      "<b>" + tr("Are you sure that you want to delete the following keys?") +
-          "</b><br/><br/>" + keynames + +"<br/>" +
-          tr("The action can not be undone."),
-      QMessageBox::No | QMessageBox::Yes, QMessageBox::No);
+  QStringList labels;
+  for (const auto& label : text.keys) labels << label.toHtmlEscaped();
+
+  QMessageBox box(this);
+  box.setIcon(text.removes_secret ? QMessageBox::Critical
+                                  : QMessageBox::Warning);
+  box.setWindowTitle(text.title);
+  box.setTextFormat(Qt::RichText);
+  box.setText(QStringLiteral("<b>%1</b><br/><br/>%2<br/><br/>%3")
+                  .arg(text.question.toHtmlEscaped(), labels.join("<br/>"),
+                       text.consequence.toHtmlEscaped()));
+  box.setStandardButtons(QMessageBox::No | QMessageBox::Yes);
+  box.setDefaultButton(QMessageBox::No);
+  box.setEscapeButton(QMessageBox::No);
+  const int ret = box.exec();
 
   if (ret == QMessageBox::Yes) {
     const auto deleted = KeyManagementOperation::GetInstance(
@@ -952,10 +958,11 @@ void KeyMgmt::bulk_set_owner_trust() {
         << tr("Ultimate");
 
   bool ok = false;
+  const int key_count = static_cast<int>(keys.size());
   QString item = QInputDialog::getItem(
       this, tr("Modify Owner Trust Level"),
-      tr("Trust level to apply to %1 checked key(s):").arg(keys.size()), items,
-      0, false, &ok);
+      tr("Trust level to apply to %n checked key(s):", nullptr, key_count),
+      items, 0, false, &ok);
   if (!ok || item.isEmpty()) return;
 
   // The list is in level order, Undefined (1) to Ultimate (5).
@@ -965,6 +972,8 @@ void KeyMgmt::bulk_set_owner_trust() {
   // On the GPG runner: each call drives gpg --edit-key, which used to block
   // the GUI thread for the whole loop.
   auto failed_count = std::make_shared<int>(0);
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyMgmt> self(this);
   GpgOperaHelper::RunOffGuiThread(
       this, tr("Modifying Owner Trust"), channel, [=]() -> GFError {
         for (const auto& key : keys) {
@@ -976,12 +985,13 @@ void KeyMgmt::bulk_set_owner_trust() {
         }
         return {};
       });
+  if (self == nullptr) return;
   const int failed = *failed_count;
 
   if (failed > 0) {
     QMessageBox::warning(
         this, tr("Partially Failed"),
-        tr("Failed to set owner trust on %1 key(s).").arg(failed));
+        tr("Failed to set owner trust on %n key(s).", nullptr, failed));
   }
   emit SignalKeyStatusUpdated();
 }
@@ -1001,19 +1011,21 @@ void KeyMgmt::bulk_extend_expiry() {
     // Not the same as "nothing selected", and the difference is the whole
     // answer: expiry is set by whoever owns the key, so someone else's public
     // key can never be extended no matter how many you pick.
+    const int target_count = static_cast<int>(targets.size());
     QMessageBox::information(
         this, tr("Nothing to Extend"),
         tr("None of the %n selected key(s) has a private key, so their expiry "
            "cannot be changed. Expiry is set on keys you own.",
-           "", static_cast<int>(targets.size())));
+           "", target_count));
     return;
   }
 
   QDialog dialog(this);
   dialog.setWindowTitle(tr("Extend Expiry of Checked Keys"));
   auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new QLabel(
-      tr("New expiry date to apply to %1 private key(s):").arg(keys.size())));
+  const int key_count = static_cast<int>(keys.size());
+  layout->addWidget(new QLabel(tr(
+      "New expiry date to apply to %n private key(s):", nullptr, key_count)));
 
   auto* expires_edit =
       new QDateTimeEdit(QDateTime::currentDateTime().addYears(2));
@@ -1042,6 +1054,8 @@ void KeyMgmt::bulk_extend_expiry() {
   // On the GPG runner: this loop used to run inside the waiting dialog's own
   // body on the GUI thread, so the dialog never painted.
   auto failed_count = std::make_shared<int>(0);
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyMgmt> self(this);
   GpgOperaHelper::RunOffGuiThread(
       this, tr("Extending Expiry"), channel, [=]() -> GFError {
         // gpg --edit-key holds a process-wide keyring lock, so the keys must be
@@ -1056,11 +1070,12 @@ void KeyMgmt::bulk_extend_expiry() {
         }
         return {};
       });
+  if (self == nullptr) return;
 
-  if (*failed_count > 0) {
+  if (const int failed = *failed_count; failed > 0) {
     QMessageBox::warning(
         this, tr("Partially Failed"),
-        tr("Failed to update expiry on %1 key(s).").arg(*failed_count));
+        tr("Failed to update expiry on %n key(s).", nullptr, failed));
   }
   emit SignalKeyStatusUpdated();
 }
@@ -1070,7 +1085,10 @@ void KeyMgmt::backup_all_private_keys() {
   for (const auto& key :
        GpgKeyRepository::GetInstance(key_list_->GetCurrentGpgContextChannel())
            .Fetch()) {
-    if (key != nullptr && key->IsPrivateKey() && key->IsGood()) {
+    // A key whose secret is only a stub or on a card would give a backup
+    // that cannot sign or decrypt.
+    if (key != nullptr && key->IsGood() &&
+        KeyPackageOperator::HasExportableSecret(*key)) {
       keys.push_back(key);
     }
   }
@@ -1152,10 +1170,6 @@ void KeyMgmt::SlotExportAsOpenSSHFormat() {
                   }
 
                   auto gf_buffer = ExtractParams<GFBuffer>(data_obj, 0);
-                  if (!err.Ok()) {
-                    RaiseMessageBox(this, err);
-                    return;
-                  }
 
                   if (gf_buffer.Empty()) {
                     QMessageBox::critical(
@@ -1170,12 +1184,19 @@ void KeyMgmt::SlotExportAsOpenSSHFormat() {
 
                   QString const file_name = QFileDialog::getSaveFileName(
                       this, tr("Export OpenSSH Key To File"), "authorized_keys",
-                      tr("OpenSSH Public Key Files") + "All Files (*)");
+                      tr("OpenSSH Public Key Files") +
+                          " (*.pub authorized_keys);;" + tr("All Files") +
+                          " (*)");
+                  if (file_name.isEmpty()) return;
 
-                  if (!file_name.isEmpty()) {
-                    WriteFileGFBuffer(file_name, gf_buffer);
-                    emit SignalStatusBarChanged(tr("key(s) exported"));
+                  // A file that could not be written is no export.
+                  if (!WriteFileGFBuffer(file_name, gf_buffer)) {
+                    QMessageBox::critical(
+                        this, tr("Export Error"),
+                        tr("Couldn't open %1 for writing").arg(file_name));
+                    return;
                   }
+                  emit SignalStatusBarChanged(tr("key(s) exported"));
                 });
       });
 }
@@ -1237,6 +1258,7 @@ auto KeyMgmt::build_key_action_context() const -> KeyActionContext {
       ctx.selection_is_gpg_key = key->KeyType() == GpgAbstractKeyType::kGPG_KEY;
       ctx.selection_is_private = key->IsPrivateKey();
       ctx.selection_has_email = !key->Email().isEmpty();
+      ctx.selection_change = Shell::CheckOwnKeyChange(key.get());
     }
   }
 
@@ -1391,11 +1413,22 @@ void KeyMgmt::populate_key_category_menu(int channel,
     if (k != nullptr) key_ids << k->ID();
   }
 
+  const int key_count = static_cast<int>(key_ids.size());
   add_key_2_category_menu_->setTitle(
-      key_ids.size() > 1 ? tr("Category (%1 keys)").arg(key_ids.size())
-                         : tr("Category"));
+      key_count > 1 ? tr("Category (%n keys)", nullptr, key_count)
+                    : tr("Category"));
 
   auto& repo = KeyCategoryRepository::GetInstance(channel);
+
+  // Asked when an entry is chosen, as the main window's menu does: a reload of
+  // the key databases can land while the menu or a prompt is open, and the
+  // channel it was filled from is then reclaimed. The same database is found
+  // again by id; -1 when it is gone.
+  const auto database_id = LookupChannelHandle(channel).database_id;
+  const auto live_channel = [channel, database_id]() -> int {
+    if (!IsRetiredChannelHandle(channel)) return channel;
+    return database_id.isEmpty() ? -1 : ResolveDatabaseHandle(database_id);
+  };
 
   // When viewing a custom category tab, offer to remove the keys from it.
   if (current_tab_id.startsWith("cat:")) {
@@ -1406,7 +1439,9 @@ void KeyMgmt::populate_key_category_menu(int channel,
       auto* remove_act =
           add_key_2_category_menu_->addAction(tr("Remove From This Category"));
       connect(remove_act, &QAction::triggered, this, [=]() {
-        auto& r = KeyCategoryRepository::GetInstance(channel);
+        const auto target = live_channel();
+        if (target < 0) return;
+        auto& r = KeyCategoryRepository::GetInstance(target);
         for (const auto& id : key_ids)
           r.RemoveKeyFromCategory(current_tab_id, id);
         emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
@@ -1427,7 +1462,9 @@ void KeyMgmt::populate_key_category_menu(int channel,
     act->setCheckable(true);
     act->setChecked(all_members);
     connect(act, &QAction::triggered, this, [=](bool checked) {
-      auto& r = KeyCategoryRepository::GetInstance(channel);
+      const auto target = live_channel();
+      if (target < 0) return;
+      auto& r = KeyCategoryRepository::GetInstance(target);
       for (const auto& id : key_ids) {
         if (checked) {
           r.AddKey2Category(category_id, id);
@@ -1442,7 +1479,9 @@ void KeyMgmt::populate_key_category_menu(int channel,
   add_key_2_category_menu_->addSeparator();
   auto* new_act = add_key_2_category_menu_->addAction(tr("New Category..."));
   connect(new_act, &QAction::triggered, this, [=]() {
-    (new KeyCategoryEditDialog(channel, {}, key_ids,
+    const auto target = live_channel();
+    if (target < 0) return;
+    (new KeyCategoryEditDialog(target, {}, key_ids,
                                key_list_->GetCategoryColors(), this))
         ->show();
   });
@@ -1477,13 +1516,14 @@ void KeyMgmt::refresh_status_summary() {
           .arg(expiring_soon)
           .arg(unusable));
 
+  const auto soon_days = GetKeyExpiringSoonDays();
   status_summary_label_->setToolTip(
-      expiring_soon > 0 ? tr("%1 key(s) expire within %2 days. See the "
-                             "\"Expiring Soon\" tab.")
-                              .arg(expiring_soon)
-                              .arg(GetKeyExpiringSoonDays())
-                        : tr("No key expires within the next %1 days.")
-                              .arg(GetKeyExpiringSoonDays()));
+      expiring_soon > 0
+          ? tr("%n key(s) expire within %1 days. See the "
+               "\"Expiring Soon\" tab.",
+               nullptr, expiring_soon)
+                .arg(soon_days)
+          : tr("No key expires within the next %1 days.").arg(soon_days));
 }
 
 namespace {

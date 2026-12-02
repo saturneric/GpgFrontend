@@ -90,6 +90,19 @@ auto SingleOwnKey(const KeyActionContext& ctx) -> KeyActionState {
 }
 
 /**
+ * @brief SingleOwnKey(), plus the key being one that can still be changed
+ * here: the same rule as the phone's.
+ */
+auto SingleChangeableKey(const KeyActionContext& ctx) -> KeyActionState {
+  const auto base = SingleOwnKey(ctx);
+  if (!base.enabled) return base;
+  if (ctx.selection_change != Shell::OwnKeyChange::kAllowed) {
+    return Blocked(Shell::DescribeOwnKeyChange(ctx.selection_change));
+  }
+  return Ok();
+}
+
+/**
  * @brief Enabled when at least one key is checked or selected.
  */
 auto AnyTarget(const KeyActionContext& ctx) -> KeyActionState {
@@ -151,7 +164,10 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
     // --- one key we own ----------------------------------------------------
     case KeyAction::kSetExpiry:
     case KeyAction::kGenerateRevokeCert:
+      return SingleChangeableKey(ctx);
+
     case KeyAction::kExportPrivateKey:
+      // Exporting needs only the secret here, not a key that can be changed.
       return SingleOwnKey(ctx);
 
     case KeyAction::kExportPublicKey:
@@ -161,7 +177,7 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
 
     case KeyAction::kGenerateSubkey:
       if (!ctx.subkey_generation_supported) return Unsupported();
-      return SingleOwnKey(ctx);
+      return SingleChangeableKey(ctx);
 
     // --- one key belonging to somebody else -------------------------------
     case KeyAction::kCertify: {
