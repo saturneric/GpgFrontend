@@ -42,7 +42,7 @@ using TaskRunnerPtr = QSharedPointer<TaskRunner>;
  *
  * Each TaskRunnerType maps to a lazily-created, auto-started TaskRunner backed
  * by its own thread. Callers retrieve runners by type and post tasks to them.
- * StopAllTeakRunner() stops every runner at application shutdown.
+ * StopAllTaskRunner() stops every runner at application shutdown.
  */
 class GF_CORE_EXPORT TaskRunnerGetter
     : public GpgFrontend::SingletonFunctionObject<TaskRunnerGetter> {
@@ -68,12 +68,16 @@ class GF_CORE_EXPORT TaskRunnerGetter
       int channel = SingletonFunctionObject::GetDefaultChannel());
 
   /**
-   * @brief Return the TaskRunner for the given type, creating and starting it if needed.
+   * @brief Return the TaskRunner for the given type, creating and starting it
+   * if needed.
    *
    * Thread-safe; lazily creates a new TaskRunner on first access for each type.
    *
-   * @param runner_type type of task runner to retrieve (default: kTaskRunnerType_Default)
-   * @return shared pointer to the TaskRunner; always valid
+   * @param runner_type type of task runner to retrieve (default:
+   * kTaskRunnerType_Default)
+   * @return shared pointer to the TaskRunner, never null; after
+   * StopAllTaskRunner() it may be a stopped runner, which drops what is
+   * posted to it (see TaskRunner::Stop)
    */
   auto GetTaskRunner(TaskRunnerType runner_type = kTaskRunnerType_Default)
       -> TaskRunnerPtr;
@@ -84,10 +88,11 @@ class GF_CORE_EXPORT TaskRunnerGetter
    * Should be called during application shutdown before destroying the
    * singletons, which a runner still running would go on using.
    *
-   * @param timeout_ms how long all of them together may take
+   * @param timeout_ms how long all of them together may take; negative
+   * waits for as long as it takes
    * @return whether every runner stopped
    */
-  auto StopAllTeakRunner(int timeout_ms = 5000) -> bool;
+  auto StopAllTaskRunner(int timeout_ms = 5000) -> bool;
 
  private:
   // Map from runner type to its TaskRunner instance.

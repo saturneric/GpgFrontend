@@ -35,6 +35,8 @@
 #include <unistd.h>
 #endif
 
+#include "core/thread/FileReadTask.h"
+#include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/IOUtils.h"
 
 namespace GpgFrontend::Test {
@@ -688,5 +690,167 @@ TEST(IOUtilsTreeWalkTest, ANestedJunctionIsRemovedWithoutEnteringIt) {
   QFile::setPermissions(sentinel, sentinel_mode | QFileDevice::WriteOwner);
 }
 #endif
+
+
+namespace {
+
+/// What a FileReadTask reported, written from the runner thread.
+struct FileReadOutcome {
+  std::atomic<bool> ended{false};
+  std::atomic<bool> failed{false};
+  std::atomic<bool> destroyed{false};
+  std::atomic<int> bytes{0};
+};
+
+/// Run a FileReadTask on @p path, asking for each next chunk at once, and
+/// wait up to 10 s for it to be destroyed.
+auto ReadWithFileReadTask(const QString& path)
+    -> std::shared_ptr<FileReadOutcome> {
+  auto outcome = std::make_shared<FileReadOutcome>();
+  auto* task = new Thread::FileReadTask(path);
+  QObject::connect(
+      task, &Thread::FileReadTask::SignalFileBytesRead, task,
+      [outcome, task](const QByteArray& bytes) {
+        outcome->bytes += static_cast<int>(bytes.size());
+        emit task->SignalFileBytesReadNext();
+      },
+      Qt::DirectConnection);
+  QObject::connect(
+      task, &Thread::FileReadTask::SignalFileBytesReadEnd, task,
+      [outcome]() { outcome->ended = true; }, Qt::DirectConnection);
+  QObject::connect(
+      task, &Thread::FileReadTask::SignalFileReadFailed, task,
+      [outcome]() { outcome->failed = true; }, Qt::DirectConnection);
+  QObject::connect(task, &QObject::destroyed,
+                   [outcome]() { outcome->destroyed = true; });
+
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+
+  for (int waited = 0; !outcome->destroyed.load() && waited < 10000; ++waited) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return outcome;
+}
+
+}  // namespace
+
+TEST(FileReadTaskTest, ReadsTheWholeFileAndEnds) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto path =
+      WriteTempFile(temp_dir.path(), "big.txt", QByteArray(20000, 'x'));
+
+  const auto outcome = ReadWithFileReadTask(path);
+  EXPECT_TRUE(outcome->destroyed.load());
+  EXPECT_TRUE(outcome->ended.load());
+  EXPECT_FALSE(outcome->failed.load());
+  EXPECT_EQ(outcome->bytes.load(), 20000);
+}
+
+// A path that is not a file reads as empty, and the task still ends: it used
+// to stay alive for good, holding its runner slot.
+TEST(FileReadTaskTest, ADirectoryReadsAsEmptyAndTheTaskEnds) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  const auto outcome = ReadWithFileReadTask(temp_dir.path());
+  EXPECT_TRUE(outcome->destroyed.load());
+  EXPECT_TRUE(outcome->ended.load());
+  EXPECT_FALSE(outcome->failed.load());
+}
+
+#ifndef _WIN32
+// A file that cannot be opened is reported as a failure, not as an empty
+// file the editor would then show (and save) as empty, and the task ends.
+TEST(FileReadTaskTest, AnUnreadableFileFailsAndTheTaskEnds) {
+  if (::geteuid() == 0) GTEST_SKIP() << "root reads any file";
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto path = WriteTempFile(temp_dir.path(), "locked.txt", "secret");
+  ASSERT_TRUE(QFile::setPermissions(path, QFileDevice::Permissions()));
+
+  const auto outcome = ReadWithFileReadTask(path);
+  QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+  EXPECT_TRUE(outcome->destroyed.load());
+  EXPECT_TRUE(outcome->failed.load());
+  EXPECT_FALSE(outcome->ended.load());
+  EXPECT_EQ(outcome->bytes.load(), 0);
+}
+#endif
+
+// A task that holds its own life cycle and throws in Run() is still ended:
+// nothing else would ever end it.
+TEST(TaskLifeCycleTest, AHeldTaskThatThrowsStillEnds) {
+  class ThrowingTask : public Thread::Task {
+   public:
+    ThrowingTask() : Task("throwing_task") { HoldOnLifeCycle(true); }
+    auto Run() -> int override { throw std::runtime_error("boom"); }
+  };
+
+  auto destroyed = std::make_shared<std::atomic<bool>>(false);
+  auto* task = new ThrowingTask();
+  QObject::connect(task, &QObject::destroyed,
+                   [destroyed]() { *destroyed = true; });
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+
+  for (int waited = 0; !destroyed->load() && waited < 10000; ++waited) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_TRUE(destroyed->load());
+}
+
+// Cancel drops a task that has not started: its runnable never runs and its
+// callback is never called. Once started, Cancel leaves it alone, and it ends
+// through its callback as usual.
+TEST(TaskLifeCycleTest, CancelOnlyDropsATaskThatHasNotStarted) {
+  struct Seen {
+    std::atomic<int> runs{0};
+    std::atomic<int> callbacks{0};
+    std::atomic<bool> destroyed{false};
+  };
+  auto runner = Thread::TaskRunnerGetter::GetInstance().GetTaskRunner(
+      Thread::TaskRunnerGetter::kTaskRunnerType_IO);
+
+  auto dropped = std::make_shared<Seen>();
+  auto handler = runner->RegisterTask(
+      "dropped",
+      [dropped](const DataObjectPtr&) {
+        ++dropped->runs;
+        return 0;
+      },
+      [dropped](int, const DataObjectPtr&) { ++dropped->callbacks; }, nullptr);
+  QObject::connect(handler.GetTask(), &QObject::destroyed,
+                   [dropped]() { dropped->destroyed = true; });
+  handler.Cancel();
+
+  auto kept = std::make_shared<Seen>();
+  auto started = runner->RegisterTask(
+      "kept",
+      [kept](const DataObjectPtr&) {
+        ++kept->runs;
+        return 0;
+      },
+      [kept](int, const DataObjectPtr&) { ++kept->callbacks; }, nullptr);
+  QObject::connect(started.GetTask(), &QObject::destroyed,
+                   [kept]() { kept->destroyed = true; });
+  started.Start();
+  started.Cancel();  // already started: left alone
+
+  for (int waited = 0;
+       !(dropped->destroyed.load() && kept->destroyed.load()) && waited < 10000;
+       ++waited) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_TRUE(dropped->destroyed.load());
+  EXPECT_EQ(dropped->runs.load(), 0);
+  EXPECT_EQ(dropped->callbacks.load(), 0);
+  EXPECT_TRUE(kept->destroyed.load());
+  EXPECT_EQ(kept->runs.load(), 1);
+  EXPECT_EQ(kept->callbacks.load(), 1);
+}
 
 }  // namespace GpgFrontend::Test

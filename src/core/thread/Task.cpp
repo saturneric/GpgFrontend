@@ -28,7 +28,8 @@
 
 #include "core/thread/Task.h"
 
-#include <qscopedpointer.h>
+#include <atomic>
+#include <cstdint>
 
 #include "utils/MemoryUtils.h"
 
@@ -113,11 +114,41 @@ class Task::Impl {
   }
 
   /**
-   * @brief Set the Finish After Run object
+   * @brief Whether the task, not its return from Run(), says when it ends.
    *
-   * @param finish_after_run
+   * @param hold_on true when the task emits SignalTaskShouldEnd itself
    */
-  void HoldOnLifeCycle(bool hold_on) { parent_->setAutoDelete(!hold_on); }
+  void HoldOnLifeCycle(bool hold_on) { hold_on_ = hold_on; }
+
+  [[nodiscard]] auto HoldsLifeCycle() const -> bool { return hold_on_; }
+
+  /**
+   * @brief Claim the task for running; false when it already ran, is
+   * running, or was cancelled.
+   */
+  auto BeginRun() -> bool {
+    auto expected = State::kIdle;
+    if (state_.compare_exchange_strong(expected, State::kRunning)) return true;
+    expected = State::kQueued;
+    return state_.compare_exchange_strong(expected, State::kRunning);
+  }
+
+  /**
+   * @brief Mark the task as asked to run; false when that already happened
+   * or it was cancelled.
+   */
+  auto BeginStart() -> bool {
+    auto expected = State::kIdle;
+    return state_.compare_exchange_strong(expected, State::kQueued);
+  }
+
+  /**
+   * @brief Claim the task for cancelling; false when it already started.
+   */
+  auto BeginCancel() -> bool {
+    auto expected = State::kIdle;
+    return state_.compare_exchange_strong(expected, State::kCancelled);
+  }
 
   /**
    * @brief
@@ -141,12 +172,20 @@ class Task::Impl {
   TaskCallback callback_;                ///<
   int rtn_ = Task::kInitialRTN;          ///<
   DataObjectPtr data_object_ = nullptr;  ///<
+  /// Ended by the task itself rather than by Run() returning.
+  bool hold_on_ = false;
+
+  enum class State : std::uint8_t { kIdle, kQueued, kRunning, kCancelled };
+  /// Started and cancelled are exclusive: a task that started is never
+  /// deleted by a cancel while its end is still on the way to the callback.
+  std::atomic<State> state_{State::kIdle};
   /// Where the callback runs; see CallbackContextOfThisThread().
   QSharedPointer<QObject> callback_context_;
 
   void init() {
-    //
-    HoldOnLifeCycle(false);
+    // A task deletes itself once it ended (SignalTaskEnd below); a thread
+    // pool deleting it as well after run() would free it twice.
+    parent_->setAutoDelete(false);
 
     //
     connect(parent_, &Task::SignalRun, parent_, &Task::slot_exception_safe_run);
@@ -223,11 +262,13 @@ void Task::run() { this->SafelyRun(); }
 Task::TaskHandler::TaskHandler(Task *task) : task_(task) {}
 
 void Task::TaskHandler::Start() {
-  if (task_ != nullptr) task_->SafelyRun();
+  if (task_ != nullptr && task_->p_->BeginStart()) task_->SafelyRun();
 }
 
 void Task::TaskHandler::Cancel() {
-  if (task_ != nullptr) emit task_->SignalTaskEnd();
+  // Only a task that has not started: one already running emits its end on
+  // its own, and deleting it here would leave that end to a freed task.
+  if (task_ != nullptr && task_->p_->BeginCancel()) emit task_->SignalTaskEnd();
 }
 
 auto Task::TaskHandler::GetTask() -> Task * {
@@ -236,17 +277,23 @@ auto Task::TaskHandler::GetTask() -> Task * {
 }
 
 void Task::slot_exception_safe_run() noexcept {
+  // Runs once: a second start, or a start after a cancel, does nothing.
+  if (!p_->BeginRun()) return;
+
   auto rtn = p_->GetRTN();
+  bool threw = false;
   try {
     // Run() will set rtn by itself
     rtn = this->Run();
 
   } catch (...) {
     LOG_W() << "exception was caught at task: {}" << GetFullID();
+    threw = true;
   }
 
-  // raise signal to anounce after runnable returned
-  if (this->autoDelete()) emit this->SignalTaskShouldEnd(rtn);
+  // A task holding its life cycle ends itself, except when Run() threw: then
+  // nothing is left to end it, and it would wait forever.
+  if (!p_->HoldsLifeCycle() || threw) emit this->SignalTaskShouldEnd(rtn);
 }
 
 auto Task::GetRTN() -> int { return p_->GetRTN(); }

@@ -1024,7 +1024,7 @@ void DestroyGpgFrontendCore() {
   qDebug() << "Stopping all task runner...";
   const QDeadlineTimer drain(kTeardownDrainTimeoutMs);
   const bool runners_stopped =
-      Thread::TaskRunnerGetter::GetInstance().StopAllTeakRunner(
+      Thread::TaskRunnerGetter::GetInstance().StopAllTaskRunner(
           static_cast<int>(drain.remainingTime()));
 
   // Reclamations already handed off finish before the storages they came out

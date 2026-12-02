@@ -30,17 +30,14 @@
 
 #include "core/thread/Task.h"
 
-namespace GpgFrontend::UI {
+namespace GpgFrontend::Thread {
 
 /**
- * @brief Task that reads a file in fixed-size chunks and emits each chunk as a
- * signal.
+ * @brief Reads a file in chunks on a task runner, one chunk per request.
  *
- * Uses an event-loop-driven approach: each chunk triggers SignalFileBytesRead,
- * then SignalFileBytesReadNext to schedule the next read. This keeps the runner
- * thread responsive. HoldOnLifeCycle(true) prevents auto-deletion between
- * reads. SignalFileBytesReadEnd is emitted when the file is fully read or does
- * not exist.
+ * Holds its own life cycle: it ends (SignalTaskShouldEnd) after the last
+ * chunk, after a failure, or when the reader emits SignalTaskShouldEnd to
+ * stop early.
  */
 class GF_CORE_EXPORT FileReadTask : public GpgFrontend::Thread::Task {
   Q_OBJECT
@@ -55,11 +52,14 @@ class GF_CORE_EXPORT FileReadTask : public GpgFrontend::Thread::Task {
   ~FileReadTask() override;
 
   /**
-   * @brief Open the file and begin the chunked read sequence.
+   * @brief Open the file and read the first chunk.
    *
-   * Returns -1 if the file cannot be opened or is not readable.
+   * A path that is not a file reads as empty: SignalFileBytesReadEnd. A file
+   * that cannot be opened emits SignalFileReadFailed. Either way the task
+   * then ends.
    *
-   * @return 0 on success, -1 on open failure
+   * @return 0 when reading started or the path is not a file, -1 when the
+   * file could not be opened
    */
   int Run() override;
 
@@ -72,13 +72,19 @@ class GF_CORE_EXPORT FileReadTask : public GpgFrontend::Thread::Task {
   void SignalFileBytesRead(QByteArray bytes);
 
   /**
-   * @brief Emitted when the entire file has been read or the file does not
-   * exist.
+   * @brief Emitted when the entire file has been read or the path is not a
+   * file.
    */
   void SignalFileBytesReadEnd();
 
   /**
-   * @brief Emitted internally to trigger reading the next chunk.
+   * @brief Emitted instead of SignalFileBytesReadEnd when the file could not
+   * be opened or a read failed: what was read so far is not the whole file.
+   */
+  void SignalFileReadFailed();
+
+  /**
+   * @brief Emitted by the reader to ask for the next chunk.
    */
   void SignalFileBytesReadNext();
 
@@ -87,15 +93,27 @@ class GF_CORE_EXPORT FileReadTask : public GpgFrontend::Thread::Task {
   QString read_file_path_;
   // File handle kept open across chunk reads.
   QFile target_file_;
-  // Event loop used to interleave chunk reads with the runner's event loop.
-  QEventLoop looper_;
+  // Set once the end, or a failure, was reported; later requests are ignored.
+  bool finished_ = false;
+
+  /**
+   * @brief Close the file, report how it ended, and end the task.
+   *
+   * @param ok whether the whole file was read
+   */
+  void finish(bool ok);
 
  private slots:
   /**
-   * @brief Read the next chunk and emit SignalFileBytesRead, or emit
-   * SignalFileBytesReadEnd and SignalTaskShouldEnd when done.
+   * @brief Read the next chunk and emit SignalFileBytesRead, or finish when
+   * the file is at its end or the read failed.
    */
   void slot_read_bytes();
 };
 
+}  // namespace GpgFrontend::Thread
+
+namespace GpgFrontend::UI {
+// Its old home, kept for the editor that uses it.
+using FileReadTask = GpgFrontend::Thread::FileReadTask;
 }  // namespace GpgFrontend::UI
