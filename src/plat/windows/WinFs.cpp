@@ -47,7 +47,57 @@ auto StatRegularFile(const QString &path) -> RegularFileStamp {
   stamp.size = info.size();
   stamp.modified_ms =
       info.fileTime(QFileDevice::FileModificationTime).toMSecsSinceEpoch();
+
+  // The file index and volume serial are what an inode and device are on
+  // POSIX; the change time moves on any rewrite or rename onto the path.
+  // Opened for its attributes only, shared every way, so this never stands in
+  // the way of anyone else.
+  const auto native = QDir::toNativeSeparators(path).toStdWString();
+  const auto handle =
+      CreateFileW(native.c_str(), FILE_READ_ATTRIBUTES,
+                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return stamp;
+
+  BY_HANDLE_FILE_INFORMATION by_handle{};
+  if (GetFileInformationByHandle(handle, &by_handle) != 0) {
+    stamp.file_id = (static_cast<quint64>(by_handle.nFileIndexHigh) << 32) |
+                    by_handle.nFileIndexLow;
+    stamp.device_id = by_handle.dwVolumeSerialNumber;
+  }
+  FILE_BASIC_INFO basic{};
+  if (GetFileInformationByHandleEx(handle, FileBasicInfo, &basic,
+                                   sizeof(basic)) != 0) {
+    // 100-nanosecond intervals.
+    stamp.changed_ns = static_cast<qint64>(basic.ChangeTime.QuadPart) * 100;
+  }
+  CloseHandle(handle);
   return stamp;
+}
+
+auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // A file just written is often opened at once by a virus scanner or the
+  // search indexer, without sharing delete access, and a rename then fails
+  // with a sharing violation or access denied until they let go: tried again
+  // for about a second. Any other failure (the name is taken, the folder is
+  // gone) is final at once. Never replaces an existing file, like
+  // QFile::rename().
+  constexpr int kTries = 20;
+  const auto source = QDir::toNativeSeparators(from).toStdWString();
+  const auto target = QDir::toNativeSeparators(to).toStdWString();
+  for (int attempt = 1;; ++attempt) {
+    if (MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH) !=
+        0) {
+      return true;
+    }
+    const auto error = GetLastError();
+    const bool busy = error == ERROR_SHARING_VIOLATION ||
+                      error == ERROR_LOCK_VIOLATION ||
+                      error == ERROR_ACCESS_DENIED;
+    if (!busy || attempt >= kTries) return false;
+    Sleep(50);
+  }
 }
 
 void ExcludeFromIndexAndBackup(const QString &path) {
@@ -57,15 +107,31 @@ void ExcludeFromIndexAndBackup(const QString &path) {
   auto attributes = GetFileAttributesW(native.c_str());
   if (attributes == INVALID_FILE_ATTRIBUTES) return;
 
-  // TEMPORARY is a hint to the cache manager to avoid flushing, not a promise.
-  attributes |= FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
-  SetFileAttributesW(native.c_str(), attributes);
+  // TEMPORARY is a hint to the cache manager to avoid flushing, not a promise,
+  // and it is a file attribute only: SetFileAttributesW() refuses the whole
+  // call for a directory that asks for it, which used to leave the folder in
+  // the search index too.
+  attributes |= FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    attributes |= FILE_ATTRIBUTE_TEMPORARY;
+  }
+  if (SetFileAttributesW(native.c_str(), attributes) == 0) {
+    qWarning() << "cannot keep a folder out of the search index:" << path
+               << GetLastError();
+  }
 }
 
-void FlushToDisk(int fd) {
-  // Not flushed, as it never has been here: FlushFileBuffers() on the handle
-  // behind the descriptor would be the equivalent of fsync().
-  Q_UNUSED(fd)
+auto FlushToDisk(int fd) -> bool {
+  // A file QFile opened itself has no C runtime descriptor here, and then
+  // there is nothing to flush through: answered as done, since the caller has
+  // no better handle to try.
+  if (fd < 0) return true;
+
+  const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+  if (handle == INVALID_HANDLE_VALUE) return true;
+
+  // The equivalent of fsync().
+  return FlushFileBuffers(handle) != 0;
 }
 
 auto LockedMemoryLimit() -> qint64 { return -1; }

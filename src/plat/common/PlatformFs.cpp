@@ -33,6 +33,71 @@
 
 namespace GpgFrontend::Platform {
 
+auto FileNameCaseSensitivity() -> Qt::CaseSensitivity {
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+  return Qt::CaseInsensitive;
+#else
+  return Qt::CaseSensitive;
+#endif
+}
+
+auto CaseFoldedPath(const QString &path) -> QString {
+#ifdef Q_OS_WINDOWS
+  return path.toLower();
+#else
+  return path;
+#endif
+}
+
+auto OwnerOnlyPermissionsAreEnforced() -> bool {
+#ifdef Q_OS_WINDOWS
+  return false;
+#else
+  return true;
+#endif
+}
+
+// The answers where the platform has no such thing; the real ones are in
+// unix/, linux/ and windows/.
+
+#ifndef Q_OS_UNIX
+
+auto EffectiveUserId() -> uint { return 0; }
+
+auto ClaimPrivateDirectory(const QString &, QString &reason) -> bool {
+  reason = "this system has no owner-only folders";
+  return false;
+}
+
+#endif
+
+#if !defined(Q_OS_LINUX) && !defined(Q_OS_FREEBSD)
+
+auto IsRamBackedPath(const QString &, QString &reason) -> bool {
+  reason = "no memory-backed filesystem is known on this system";
+  return false;
+}
+
+#endif
+
+#ifndef Q_OS_LINUX
+
+auto IsFscryptCapableOrigin(const QString &, QString &reason) -> bool {
+  reason = "this system has no fscrypt";
+  return false;
+}
+
+#endif
+
+#ifndef Q_OS_WINDOWS
+
+auto EncryptDirectory(const QString &, QString &reason) -> bool {
+  reason = "this system has no file encryption of its own";
+  return false;
+}
+
+#endif
+
 auto NearestExistingAncestor(const QString &path) -> QString {
   auto current = QDir::cleanPath(path);
 

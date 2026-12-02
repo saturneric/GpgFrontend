@@ -30,9 +30,14 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include "plat/common/PlatformFs.h"
+
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#endif
 
 namespace GpgFrontend::Test {
 
@@ -86,9 +91,128 @@ TEST(PlatformFsTest, StatRegularFileReportsSizeAndStaysStable) {
   EXPECT_EQ(first.size, second.size);
   EXPECT_EQ(first.modified_ms, second.modified_ms);
   EXPECT_EQ(first.file_id, second.file_id);
+  EXPECT_TRUE(first.SameAs(second));
 
 #ifdef Q_OS_UNIX
   EXPECT_NE(first.file_id, 0U);
+  EXPECT_GE(first.changed_ns, 0);
+#endif
+}
+
+// A file renamed over the path is another file, even with the same size and
+// modification time: its inode, and the change time no one can set back,
+// tell them apart.
+TEST(PlatformFsTest, AFileSwappedInWithTheSameTimesIsNotTheSame) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto path = dir.filePath("module");
+  const auto other = dir.filePath("swap");
+  for (const auto& name : {path, other}) {
+    QFile file(name);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("same bytes");
+    file.close();
+  }
+  const auto modified =
+      QFileInfo(path).fileTime(QFileDevice::FileModificationTime);
+  {
+    QFile file(other);
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(file.setFileTime(modified, QFileDevice::FileModificationTime));
+  }
+
+  const auto before = Platform::StatRegularFile(path);
+  ASSERT_TRUE(QFile::remove(path));
+  ASSERT_TRUE(QFile::rename(other, path));
+  const auto after = Platform::StatRegularFile(path);
+
+  EXPECT_EQ(before.size, after.size);
+  EXPECT_EQ(before.modified_ms, after.modified_ms);
+#ifdef Q_OS_UNIX
+  EXPECT_EQ(before.device_id, after.device_id);
+#endif
+  EXPECT_FALSE(before.SameAs(after));
+}
+
+TEST(PlatformFsTest, RenameRetryingWhileBusyMovesButNeverReplaces) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto from = dir.filePath("from");
+  const auto to = dir.filePath("to");
+  const auto taken = dir.filePath("taken");
+  for (const auto& name : {from, taken}) {
+    QFile file(name);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(name.toUtf8());
+  }
+
+  EXPECT_TRUE(Platform::RenameFileRetryingWhileBusy(from, to));
+  EXPECT_FALSE(QFileInfo::exists(from));
+  EXPECT_TRUE(QFileInfo::exists(to));
+
+  EXPECT_FALSE(Platform::RenameFileRetryingWhileBusy(to, taken));
+  QFile kept(taken);
+  ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
+  EXPECT_EQ(kept.readAll(), taken.toUtf8());
+
+  EXPECT_FALSE(Platform::RenameFileRetryingWhileBusy(from, to));
+
+  // A staged archive output is a directory: it moves the same way.
+  ASSERT_TRUE(QDir(dir.path()).mkpath("staged/inner"));
+  EXPECT_TRUE(Platform::RenameFileRetryingWhileBusy(dir.filePath("staged"),
+                                                    dir.filePath("placed")));
+  EXPECT_TRUE(QFileInfo(dir.filePath("placed/inner")).isDir());
+  EXPECT_FALSE(
+      Platform::RenameFileRetryingWhileBusy(dir.filePath("placed"), taken));
+}
+
+TEST(PlatformFsTest, CaseIsFoldedOnlyWhereNoFilesystemKeepsItApart) {
+  const QString path = u"/Some/Key DB"_s;
+#ifdef Q_OS_WINDOWS
+  EXPECT_EQ(Platform::CaseFoldedPath(path), u"/some/key db"_s);
+#else
+  // A macOS volume may be case-sensitive: folding would name another file.
+  EXPECT_EQ(Platform::CaseFoldedPath(path), path);
+#endif
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+  EXPECT_EQ(Platform::FileNameCaseSensitivity(), Qt::CaseInsensitive);
+#else
+  EXPECT_EQ(Platform::FileNameCaseSensitivity(), Qt::CaseSensitive);
+#endif
+}
+
+// Every question has an answer on every platform, so callers need no
+// #ifdef: where the platform has no such thing, the answer is no, with a
+// reason.
+TEST(PlatformFsTest, EveryPlatformAnswersEveryQuestion) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  QString reason;
+  const auto encrypted = Platform::EncryptDirectory(dir.path(), reason);
+#ifndef Q_OS_WINDOWS
+  EXPECT_FALSE(encrypted);
+  EXPECT_FALSE(reason.isEmpty());
+#else
+  Q_UNUSED(encrypted)
+#endif
+
+  reason.clear();
+  const auto fscrypt = Platform::IsFscryptCapableOrigin(dir.path(), reason);
+  EXPECT_TRUE(fscrypt || !reason.isEmpty());
+
+  reason.clear();
+  const auto in_memory = Platform::IsRamBackedPath(dir.path(), reason);
+  EXPECT_TRUE(in_memory || !reason.isEmpty());
+
+#ifdef Q_OS_UNIX
+  EXPECT_TRUE(Platform::OwnerOnlyPermissionsAreEnforced());
+#else
+  EXPECT_FALSE(Platform::OwnerOnlyPermissionsAreEnforced());
+  EXPECT_EQ(Platform::EffectiveUserId(), 0U);
+  EXPECT_FALSE(Platform::ClaimPrivateDirectory(dir.filePath("p"), reason));
 #endif
 }
 
@@ -112,6 +236,18 @@ TEST(PlatformFsTest, DuplicateFdGivesAnIndependentDescriptor) {
   EXPECT_EQ(file.write("still open"), 10);
 }
 
+TEST(PlatformFsTest, FlushToDiskSaysWhetherTheDataIsDurable) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  QFile file(dir.filePath("file"));
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+  ASSERT_EQ(file.write("bytes"), 5);
+  ASSERT_TRUE(file.flush());
+
+  EXPECT_TRUE(Platform::FlushToDisk(file.handle()));
+}
+
 TEST(PlatformFsTest, ExcludeFromIndexAndBackupLeavesTheDirectoryUsable) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -123,6 +259,27 @@ TEST(PlatformFsTest, ExcludeFromIndexAndBackupLeavesTheDirectoryUsable) {
 }
 
 #ifdef Q_OS_UNIX
+
+TEST(PlatformFsTest, FlushToDiskRefusesAClosedDescriptor) {
+  EXPECT_FALSE(Platform::FlushToDisk(-1));
+}
+
+/**
+ * A duplicated descriptor keeps close-on-exec: dup() drops it, and the copy
+ * then leaks into every process started while it is open.
+ */
+TEST(PlatformFsTest, DuplicateFdKeepsCloseOnExec) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  QFile file(dir.filePath("file"));
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+
+  const auto copy = Platform::DuplicateFd(file.handle());
+  ASSERT_GE(copy, 0);
+  EXPECT_NE(::fcntl(copy, F_GETFD) & FD_CLOEXEC, 0);
+  EXPECT_EQ(Platform::CloseFd(copy), 0);
+}
 
 TEST(PlatformFsTest, ClaimPrivateDirectoryCreatesOwnerOnly) {
   QTemporaryDir dir;

@@ -28,7 +28,11 @@
 
 #include "plat/common/PlatformEnv.h"
 
+#include <QDir>
+#include <QFileInfo>
+
 #include "core/profile/ProfileSecureKeyManager.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend::Platform {
 
@@ -37,6 +41,128 @@ auto DefaultAppKeyProtection() -> AppKeyProtection {
   return AppKeyProtection::kKEYCHAIN;
 #else
   return AppKeyProtection::kNONE;
+#endif
+}
+
+auto AppImageDirPath() -> QString {
+#ifdef Q_OS_LINUX
+  if (!IsAppImageENV()) return {};
+
+  const auto dir = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalPath();
+
+  // canonicalPath() answers "." -- not an empty string -- when $APPIMAGE names
+  // a file that is not there. Taken at face value that is a relative data
+  // root, so the profile would follow the process's working directory.
+  return QDir::isAbsolutePath(dir) ? dir : QString{};
+#else
+  return {};
+#endif
+}
+
+auto PackagedModuleRoot(const QString &app_dir) -> QString {
+#if defined(Q_OS_LINUX)
+  // AppImage, whether mounted or extracted. Under `gpgfrontend/` rather
+  // than directly under `usr/lib`, matching the install layout: the
+  // namespace root holds directories that a deployment tool walking
+  // `usr/lib` would otherwise scan.
+  //
+  // $APPIMAGE is set only when the .AppImage FILE is executed. AppRun sets
+  // $APPDIR in both cases -- including after `--appimage-extract`, which is
+  // how the image is run on a system without FUSE, and a workflow AppImage
+  // documents. Keying on $APPIMAGE alone sent an extracted run looking for
+  // modules beside the binary, where there are none, and the application
+  // started perfectly well with no modules and nothing to say about it.
+  //
+  // The extracted case is existence-checked rather than trusted: $APPDIR is
+  // a convention and a stray one must not redirect module discovery. When
+  // $APPIMAGE is set the answer is returned regardless, so a broken image
+  // still reports the path it meant to use.
+  Q_UNUSED(app_dir)
+  const auto appdir = qEnvironmentVariable("APPDIR");
+  if (!appdir.isEmpty()) {
+    const auto candidate = appdir + "/usr/lib/gpgfrontend/modules";
+    if (IsAppImageENV() || QFileInfo(candidate).isDir()) return candidate;
+  }
+  if (IsFlatpakENV()) return u"/app/lib/gpgfrontend/modules"_s;
+  return {};
+#elif defined(Q_OS_WINDOWS)
+  // The portable and installer payloads are flat: gpgfrontend.exe in bin/
+  // with the namespaces beside it. Checked rather than returned
+  // unconditionally, so a Windows `cmake --install` -- which produces
+  // <prefix>/bin and <prefix>/lib/gpgfrontend/modules like every other
+  // platform -- falls through to the relocatable answer instead of being
+  // told the modules are somewhere they are not.
+  const auto payload = app_dir + "/../modules";
+  return QFileInfo(payload).isDir() ? payload : QString{};
+#elif defined(Q_OS_MACOS) && !defined(GF_BUILD_DEBUG)
+  // Contents/MacOS/.. -> Contents. `PlugIns` held loose libraries, which is
+  // what this layout stopped shipping; a descriptor is a resource and its
+  // native is a framework.
+  return app_dir + "/../Resources/modules";
+#else
+  Q_UNUSED(app_dir)
+  return {};
+#endif
+}
+
+auto BundledHelperPath(const QString &app_dir, const QString &name) -> QString {
+  const QDir dir(app_dir);
+#if defined(Q_OS_MACOS)
+  // Contents/MacOS/GpgFrontend -> Contents/Helpers/<name>
+  return dir.filePath(u"../Helpers/"_s + name);
+#else
+  // bin/, $APPDIR/usr/bin and /app/bin: beside the application.
+  return dir.filePath(ExecutableFileName(name));
+#endif
+}
+
+auto ExecutableFileName(const QString &name) -> QString {
+#ifdef Q_OS_WINDOWS
+  return name + u".exe"_s;
+#else
+  return name;
+#endif
+}
+
+auto GpgconfFallbackPaths() -> QStringList {
+#if defined(Q_OS_MACOS)
+  return {u"/usr/local/bin/gpgconf"_s, u"/opt/homebrew/bin/gpgconf"_s};
+#elif defined(Q_OS_WINDOWS)
+  return {u"C:/Program Files (x86)/gnupg/bin/gpgconf.exe"_s};
+#else
+  return {u"/usr/local/bin/gpgconf"_s, u"/usr/bin/gpgconf"_s};
+#endif
+}
+
+auto HasDBusSessionBus() -> bool {
+#ifdef Q_OS_LINUX
+  if (!qEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS").isEmpty()) return true;
+
+  // With the variable unset, GLib and libdbus both try this socket.
+  const auto runtime_dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+  return !runtime_dir.isEmpty() &&
+         QFileInfo::exists(QDir(runtime_dir).filePath("bus"));
+#else
+  return false;
+#endif
+}
+
+auto LinuxPinentryCandidates(bool has_session_bus) -> QStringList {
+  QStringList candidates = {u"pinentry-qt"_s, u"pinentry-gtk"_s,
+                            u"pinentry-gtk2"_s};
+  if (has_session_bus) candidates.prepend(u"pinentry-gnome3"_s);
+  return candidates;
+}
+
+auto PinentrySearchOrder() -> PinentrySearch {
+#if defined(Q_OS_LINUX)
+  return {LinuxPinentryCandidates(HasDBusSessionBus()),
+          {u"/bin"_s, u"/usr/bin"_s, u"/usr/local/bin"_s}};
+#elif defined(Q_OS_MACOS)
+  return {{u"pinentry-mac"_s, u"pinentry-qt"_s},
+          {u"/opt/homebrew/bin"_s, u"/usr/local/bin"_s}};
+#else
+  return {{u"pinentry-qt"_s}, {}};
 #endif
 }
 

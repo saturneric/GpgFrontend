@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend::Test {
 
@@ -68,13 +69,13 @@ class ScopedEnv {
 }  // namespace
 
 TEST(PinentryTest, CandidatesPreferGnome3WithSessionBus) {
-  EXPECT_EQ(LinuxPinentryCandidates(true),
+  EXPECT_EQ(Platform::LinuxPinentryCandidates(true),
             QStringList({"pinentry-gnome3", "pinentry-qt", "pinentry-gtk",
                          "pinentry-gtk2"}));
 }
 
 TEST(PinentryTest, CandidatesSkipGnome3WithoutSessionBus) {
-  const auto candidates = LinuxPinentryCandidates(false);
+  const auto candidates = Platform::LinuxPinentryCandidates(false);
   EXPECT_FALSE(candidates.contains("pinentry-gnome3"));
   ASSERT_FALSE(candidates.isEmpty());
   EXPECT_EQ(candidates.front(), "pinentry-qt");
@@ -85,7 +86,7 @@ TEST(PinentryTest, SessionBusFromAddressVariable) {
   const ScopedEnv address("DBUS_SESSION_BUS_ADDRESS",
                           QByteArray("unix:path=/nonexistent/bus"));
   const ScopedEnv runtime("XDG_RUNTIME_DIR", std::nullopt);
-  EXPECT_TRUE(HasDBusSessionBus());
+  EXPECT_TRUE(Platform::HasDBusSessionBus());
 }
 
 TEST(PinentryTest, SessionBusFromRuntimeDirSocket) {
@@ -94,19 +95,34 @@ TEST(PinentryTest, SessionBusFromRuntimeDirSocket) {
 
   const ScopedEnv address("DBUS_SESSION_BUS_ADDRESS", std::nullopt);
   const ScopedEnv runtime("XDG_RUNTIME_DIR", runtime_dir.path().toLocal8Bit());
-  EXPECT_FALSE(HasDBusSessionBus());
+  EXPECT_FALSE(Platform::HasDBusSessionBus());
 
   QFile bus(runtime_dir.filePath("bus"));
   ASSERT_TRUE(bus.open(QIODevice::WriteOnly));
   bus.close();
-  EXPECT_TRUE(HasDBusSessionBus());
+  EXPECT_TRUE(Platform::HasDBusSessionBus());
 }
 
 TEST(PinentryTest, NoSessionBusWithoutAddressOrRuntimeDir) {
   const ScopedEnv address("DBUS_SESSION_BUS_ADDRESS", std::nullopt);
   const ScopedEnv runtime("XDG_RUNTIME_DIR", std::nullopt);
-  EXPECT_FALSE(HasDBusSessionBus());
+  EXPECT_FALSE(Platform::HasDBusSessionBus());
 }
+
+TEST(PinentryTest, TheLinuxSearchFollowsTheSessionBus) {
+  {
+    const ScopedEnv address("DBUS_SESSION_BUS_ADDRESS", std::nullopt);
+    const ScopedEnv runtime("XDG_RUNTIME_DIR", std::nullopt);
+    const auto search = Platform::PinentrySearchOrder();
+    EXPECT_EQ(search.names, Platform::LinuxPinentryCandidates(false));
+    EXPECT_TRUE(search.directories.contains("/usr/bin"));
+  }
+  const ScopedEnv address("DBUS_SESSION_BUS_ADDRESS",
+                          QByteArray("unix:path=/nonexistent/bus"));
+  EXPECT_EQ(Platform::PinentrySearchOrder().names.front(), "pinentry-gnome3");
+}
+#endif
+
 // gpgconf escapes these on every platform, not only a Windows drive colon.
 TEST(GpgConfOutputTest, EveryEscapedFieldIsDecoded) {
   EXPECT_EQ(DecodeGpgConfField("C%3a\\GnuPG\\bin\\gpg.exe"),
@@ -118,6 +134,24 @@ TEST(GpgConfOutputTest, EveryEscapedFieldIsDecoded) {
   EXPECT_EQ(DecodeGpgConfField("/usr/bin/gpg"), "/usr/bin/gpg");
 }
 
+TEST(GpgConfOutputTest, ExecutablesAreNamedAsThePlatformNamesThem) {
+#ifdef Q_OS_WINDOWS
+  EXPECT_EQ(Platform::ExecutableFileName("gpgconf"), "gpgconf.exe");
+#else
+  EXPECT_EQ(Platform::ExecutableFileName("gpgconf"), "gpgconf");
 #endif
+  for (const auto& path : Platform::GpgconfFallbackPaths()) {
+    EXPECT_TRUE(QFileInfo(path).fileName().startsWith("gpgconf"))
+        << path.toStdString();
+  }
+#ifdef Q_OS_MACOS
+  EXPECT_TRUE(Platform::BundledHelperPath("/A.app/Contents/MacOS", "gfpipe")
+                  .endsWith("Contents/Helpers/gfpipe"));
+#else
+  EXPECT_EQ(QFileInfo(Platform::BundledHelperPath("/opt/gf/bin", "gfpipe"))
+                .fileName(),
+            Platform::ExecutableFileName("gfpipe"));
+#endif
+}
 
 }  // namespace GpgFrontend::Test

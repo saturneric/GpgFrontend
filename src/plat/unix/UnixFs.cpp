@@ -30,11 +30,14 @@
 
 #ifdef Q_OS_UNIX
 
+#include <fcntl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <QDir>
 #include <QFile>
+#include <cerrno>
 
 #include "core/profile/ProfileStoragePlan.h"
 
@@ -50,17 +53,42 @@ auto StatRegularFile(const QString &path) -> RegularFileStamp {
   }
   stamp.size = static_cast<qint64>(st.st_size);
 #if defined(Q_OS_MACOS)
-  stamp.modified_ms = static_cast<qint64>(st.st_mtimespec.tv_sec) * 1000 +
-                      st.st_mtimespec.tv_nsec / 1000000;
+  const auto &modified = st.st_mtimespec;
+  const auto &changed = st.st_ctimespec;
 #else
-  stamp.modified_ms = static_cast<qint64>(st.st_mtim.tv_sec) * 1000 +
-                      st.st_mtim.tv_nsec / 1000000;
+  const auto &modified = st.st_mtim;
+  const auto &changed = st.st_ctim;
 #endif
+  stamp.modified_ms =
+      static_cast<qint64>(modified.tv_sec) * 1000 + modified.tv_nsec / 1000000;
+  stamp.changed_ns =
+      static_cast<qint64>(changed.tv_sec) * 1000000000 + changed.tv_nsec;
+  // An inode number is only unique on its device: a file swapped in from
+  // another filesystem can carry the same one.
   stamp.file_id = static_cast<quint64>(st.st_ino);
+  stamp.device_id = static_cast<quint64>(st.st_dev);
   return stamp;
 }
 
-void FlushToDisk(int fd) { ::fsync(fd); }
+auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // Nothing here holds a file against a rename. QDir::rename moves files and
+  // directories alike and, unlike QFile::rename, never falls back to a copy.
+  return QDir().rename(from, to);
+}
+
+auto FlushToDisk(int fd) -> bool {
+  if (fd < 0) return false;
+
+  int rc = 0;
+  do {
+    rc = ::fsync(fd);
+  } while (rc != 0 && errno == EINTR);
+
+  // EINVAL is a descriptor that cannot be synced at all, which leaves nothing
+  // to wait for. Anything else is a write that may not have reached the disk.
+  return rc == 0 || errno == EINVAL;
+}
 
 auto LockedMemoryLimit() -> qint64 {
   struct rlimit limit{};
@@ -71,7 +99,11 @@ auto LockedMemoryLimit() -> qint64 {
   return -1;
 }
 
-auto DuplicateFd(int fd) -> int { return ::dup(fd); }
+auto DuplicateFd(int fd) -> int {
+  // dup() drops close-on-exec, and the copy would leak into every process
+  // started after it.
+  return ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+}
 
 auto CloseFd(int fd) -> int { return ::close(fd); }
 

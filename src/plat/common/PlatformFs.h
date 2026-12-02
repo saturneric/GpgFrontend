@@ -40,10 +40,23 @@ struct RegularFileStamp {
   qint64 size = -1;
   qint64 modified_ms = -1;
   quint64 file_id = 0;  ///< inode, or 0 where the platform has none to offer
+  quint64 device_id = 0;  ///< the device the inode is on, or 0 likewise
+  /// When the inode last changed (st_ctime), or -1 where the platform has no
+  /// such time. Any rewrite, rename onto the path or permission change moves
+  /// it, and unlike the modification time nobody can set it back.
+  qint64 changed_ns = -1;
+
+  /// The same file, unchanged, as far as the platform can tell.
+  [[nodiscard]] auto SameAs(const RegularFileStamp &o) const -> bool {
+    return size == o.size && modified_ms == o.modified_ms &&
+           file_id == o.file_id && device_id == o.device_id &&
+           changed_ns == o.changed_ns;
+  }
 };
 
 /**
- * @brief Size, modification time and file id of a regular file.
+ * @brief Size, modification and change times, inode and device of a regular
+ * file.
  *
  * @return a stamp whose size is -1 when the path is not a regular file
  */
@@ -71,9 +84,14 @@ void GF_CORE_EXPORT ExcludeFromIndexAndBackup(const QString &path);
 /**
  * @brief Push what is written to a file descriptor through to the disk.
  *
- * A no-op where the platform offers no such call for a C runtime descriptor.
+ * Retried across interruptions. Where the platform has no descriptor to flush
+ * through (Windows, for a file QFile opened itself) there is nothing to do and
+ * the answer is true.
+ *
+ * @param fd the file's C runtime descriptor
+ * @return false when the data may not have reached the disk
  */
-void GF_CORE_EXPORT FlushToDisk(int fd);
+auto GF_CORE_EXPORT FlushToDisk(int fd) -> bool;
 
 /**
  * @brief How many bytes this process may lock in memory.
@@ -86,9 +104,49 @@ auto GF_CORE_EXPORT LockedMemoryLimit() -> qint64;
 auto GF_CORE_EXPORT DuplicateFd(int fd) -> int;
 auto GF_CORE_EXPORT CloseFd(int fd) -> int;
 
-#ifdef Q_OS_UNIX
+/**
+ * @brief How file names compare on this platform's usual filesystems:
+ * case-insensitively on Windows and macOS, sensitively elsewhere.
+ *
+ * For telling the user two names would collide. Not for naming a file: a
+ * macOS volume may be case-sensitive, so a path is never folded on the
+ * strength of this alone (see CaseFoldedPath()).
+ */
+auto GF_CORE_EXPORT FileNameCaseSensitivity() -> Qt::CaseSensitivity;
 
-/// The effective user id of this process.
+/**
+ * @brief @p path folded to one case where the platform's filesystems never
+ * tell case apart (Windows), unchanged everywhere else.
+ *
+ * For comparing locations, never for opening one.
+ */
+auto GF_CORE_EXPORT CaseFoldedPath(const QString &path) -> QString;
+
+/**
+ * @brief Rename the file or directory @p from to @p to, replacing nothing.
+ *
+ * Retried for a moment where another process may hold either file open
+ * without sharing it -- on Windows, a virus scanner or the search indexer
+ * that opened a file just written. Elsewhere a single QDir::rename().
+ *
+ * @return whether the file was renamed
+ */
+auto GF_CORE_EXPORT RenameFileRetryingWhileBusy(const QString &from,
+                                                const QString &to) -> bool;
+
+/**
+ * @brief Whether owner-only permission bits (QFile::setPermissions() with
+ * ReadOwner|WriteOwner) actually keep other local accounts out.
+ *
+ * True on POSIX systems. False on Windows, where Qt maps them onto the
+ * read-only attribute and the ACL inherited from the folder decides who can
+ * read the file: a caller that relies on them for privacy has to say so, or
+ * choose a folder whose ACL already is private (the user's profile).
+ */
+auto GF_CORE_EXPORT OwnerOnlyPermissionsAreEnforced() -> bool;
+
+/// The effective user id of this process; 0 where there are no user ids
+/// (Windows).
 auto GF_CORE_EXPORT EffectiveUserId() -> uint;
 
 /**
@@ -96,27 +154,21 @@ auto GF_CORE_EXPORT EffectiveUserId() -> uint;
  * not.
  *
  * Created 0700 when it is not there. When it is, it is accepted only if it is
- * a real directory, owned by this user and closed to everyone else.
+ * a real directory, owned by this user and closed to everyone else. Refused,
+ * with a reason, where there are no POSIX owners and modes (Windows).
  */
 auto GF_CORE_EXPORT ClaimPrivateDirectory(const QString &path, QString &reason)
     -> bool;
-
-#endif
-
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
 
 /**
  * @brief Whether a path is on a filesystem that lives in memory.
  *
  * Reported rather than assumed: $XDG_RUNTIME_DIR is a tmpfs on every systemd
- * distribution and on none of them is that a guarantee.
+ * distribution and on none of them is that a guarantee. Always false, with a
+ * reason, off Linux and FreeBSD.
  */
 auto GF_CORE_EXPORT IsRamBackedPath(const QString &path, QString &reason)
     -> bool;
-
-#endif
-
-#ifdef Q_OS_LINUX
 
 /**
  * @brief Whether the filesystem a path would land on implements fscrypt.
@@ -124,14 +176,11 @@ auto GF_CORE_EXPORT IsRamBackedPath(const QString &path, QString &reason)
  * A pre-filter and not the answer: the feature is per-superblock, so an ext4
  * here still has to be asked properly. What it settles cheaply is the common
  * case -- a temporary directory on a tmpfs, which cannot carry a policy at all
- * -- without opening or creating anything.
+ * -- without opening or creating anything. Always false, with a reason, off
+ * Linux.
  */
 auto GF_CORE_EXPORT IsFscryptCapableOrigin(const QString &path, QString &reason)
     -> bool;
-
-#endif
-
-#ifdef Q_OS_WINDOWS
 
 /**
  * @brief Ask NTFS to encrypt everything created inside a directory from here
@@ -144,11 +193,9 @@ auto GF_CORE_EXPORT IsFscryptCapableOrigin(const QString &path, QString &reason)
  * Verified by reading the attribute back rather than trusting the return
  * value, and then by creating a file and asking about that. A driver that
  * claims an encryption it did not get is worse than one that admits it has
- * none.
+ * none. Always false, with a reason, off Windows.
  */
 auto GF_CORE_EXPORT EncryptDirectory(const QString &path, QString &reason)
     -> bool;
-
-#endif
 
 }  // namespace GpgFrontend::Platform
