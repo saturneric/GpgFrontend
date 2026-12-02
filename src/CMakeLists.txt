@@ -368,7 +368,32 @@ install(FILES "${CMAKE_SOURCE_DIR}/resource/appstream/com.bktus.gpgfrontend.desk
   DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications"
   COMPONENT runtime)
 
-install(FILES "${CMAKE_SOURCE_DIR}/resource/appstream/com.bktus.gpgfrontend.metainfo.xml"
+# The source file rates the Flathub build, which has no update check. A build
+# that ships the update check (m_ver_check) uses an online API, so its OARS
+# social-info is "mild": the installed copy says so (PrivacyPolicy.md 4.1).
+set(GF_METAINFO_SOURCE
+  "${CMAKE_SOURCE_DIR}/resource/appstream/com.bktus.gpgfrontend.metainfo.xml")
+set(GF_METAINFO_INSTALLED "${GF_METAINFO_SOURCE}")
+if(TARGET gf_mod_ver_check)
+  file(READ "${GF_METAINFO_SOURCE}" _gf_metainfo)
+  set(_gf_social_info_none
+    "<content_attribute id=\"social-info\">none</content_attribute>")
+  string(FIND "${_gf_metainfo}" "${_gf_social_info_none}" _gf_social_at)
+  if(_gf_social_at EQUAL -1)
+    message(FATAL_ERROR "the metainfo has no social-info \"none\" to raise; "
+      "update src/CMakeLists.txt with it")
+  endif()
+  string(REPLACE "${_gf_social_info_none}"
+    "<content_attribute id=\"social-info\">mild</content_attribute>"
+    _gf_metainfo "${_gf_metainfo}")
+  set(GF_METAINFO_INSTALLED
+    "${CMAKE_CURRENT_BINARY_DIR}/metainfo/com.bktus.gpgfrontend.metainfo.xml")
+  file(CONFIGURE OUTPUT "${GF_METAINFO_INSTALLED}" CONTENT "${_gf_metainfo}"
+    @ONLY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${GF_METAINFO_SOURCE}")
+endif()
+install(FILES "${GF_METAINFO_INSTALLED}"
   DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/metainfo"
   COMPONENT runtime)
 
