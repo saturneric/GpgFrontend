@@ -60,14 +60,18 @@ auto GF_CORE_EXPORT WriteFileGFBuffer(const QString& file_name, GFBuffer data)
  * @brief Read the entire contents of a file into a QByteArray.
  *
  * @param file_name path to the file to read
- * @param data output parameter filled with the file contents on success
- * @return true on success, false if the file could not be opened
+ * @param data output parameter filled with the file contents on success,
+ * empty otherwise
+ * @return true on success, false if the file could not be opened or read
  */
 auto GF_CORE_EXPORT ReadFile(const QString& file_name, QByteArray& data)
     -> bool;
 
 /**
- * @brief Write a QByteArray to a file, overwriting any existing content.
+ * @brief Write a QByteArray to a file, replacing any existing content.
+ *
+ * Written beside the file and renamed over it once complete, so a failed
+ * write leaves an existing file as it was.
  *
  * @param file_name destination file path
  * @param data data to write
@@ -77,10 +81,12 @@ auto GF_CORE_EXPORT WriteFile(const QString& file_name, const QByteArray& data)
     -> bool;
 
 /**
- * @brief Calculate the SHA-256 hash of a file and return it as a hex string.
+ * @brief The file hash report as text: FormatFileHashInfo() of
+ * CalculateFileHashInfo().
  *
  * @param file_path path to the file to hash
- * @return hex-encoded SHA-256 digest string
+ * @return the report (name, size, MD5, SHA-1, SHA-256), or an error report
+ * naming the file when it cannot be read
  */
 auto GF_CORE_EXPORT CalculateHash(const QString& file_path) -> QString;
 
@@ -93,7 +99,8 @@ auto GF_CORE_EXPORT CalculateHash(const QString& file_path) -> QString;
  * localized string back into data.
  *
  * @param file_path path to the file to hash
- * @return ordered list of (key, value) pairs, empty if the file is unreadable
+ * @return ordered list of (key, value) pairs, empty if the file cannot be
+ * opened or a read fails
  */
 auto GF_CORE_EXPORT CalculateFileHashInfo(const QString& file_path)
     -> QList<QPair<QString, QString>>;
@@ -129,15 +136,19 @@ auto GF_CORE_EXPORT CalculateBinaryChacksum(QIODevice& io) -> QString;
 auto GF_CORE_EXPORT CalculateBinaryChacksum(const QString& path) -> QString;
 
 /**
- * @brief Return the path to a new temporary file in the system temp directory.
+ * @brief Return a fresh path in the system temp directory.
+ *
+ * Nothing is created there, so another user sharing the directory could
+ * create it first: for data, use CreateTempFileAndWriteData(), which creates
+ * its file exclusively and owner-only.
  *
  * @return absolute path to a temporary file (not yet created)
  */
 auto GF_CORE_EXPORT GetTempFilePath() -> QString;
 
 /**
- * @brief Create a temporary file, write string @p data to it, and return its
- * path.
+ * @brief Create a new owner-only temporary file, write string @p data to it,
+ * and return its path. The caller removes it.
  *
  * @param data string content to write
  * @return absolute path to the created temporary file, or empty on failure
@@ -145,8 +156,8 @@ auto GF_CORE_EXPORT GetTempFilePath() -> QString;
 auto GF_CORE_EXPORT CreateTempFileAndWriteData(const QString& data) -> QString;
 
 /**
- * @brief Create a temporary file, write binary @p data to it, and return its
- * path.
+ * @brief Create a new owner-only temporary file, write binary @p data to it,
+ * and return its path. The caller removes it.
  *
  * @param data binary content to write
  * @return absolute path to the created temporary file, or empty on failure
@@ -158,8 +169,8 @@ auto GF_CORE_EXPORT CreateTempFileAndWriteData(const GFBuffer& data) -> QString;
  *
  * @param path file path to check
  * @param read true to check readability, false to check writability
- * @return tuple of (ok flag, error message string); error string is empty on
- * success
+ * @return tuple of (ok flag, message): the reason when not ok, the translated
+ * word "Success" otherwise
  */
 auto GF_CORE_EXPORT TargetFilePreCheck(const QString& path, bool read)
     -> std::tuple<bool, QString>;
@@ -194,6 +205,10 @@ enum class SafeOutputCommitStep : std::uint8_t {
   kSTAGED_OUTPUT_MISSING,  ///< nothing was staged at the temporary path
   kMOVE_EXISTING_ASIDE,    ///< the existing final file could not be renamed
   kMOVE_INTO_PLACE,        ///< the staged output could not be renamed
+  /// the staged output could not be renamed, and the existing final file,
+  /// already moved aside, could not be put back: it stays under a hidden
+  /// ".<name>.gpgfrontend.backup.<random>" name in the same folder
+  kRESTORE_EXISTING,
 };
 
 /**
@@ -214,7 +229,8 @@ auto GF_CORE_EXPORT KeptFolderPath(const QString& final_path) -> QString;
  * @param final_path path the output belongs at
  * @param failed_step set to the step that failed when this returns false;
  *        untouched otherwise
- * @return true if the output is in place, false if nothing was changed
+ * @return true if the output is in place; false if nothing was changed, or,
+ * with kRESTORE_EXISTING, if the original could not be put back
  */
 auto GF_CORE_EXPORT
 CommitSafeOutputFile(const QString& temp_path, const QString& final_path,

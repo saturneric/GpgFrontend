@@ -691,6 +691,49 @@ TEST(IOUtilsTreeWalkTest, ANestedJunctionIsRemovedWithoutEnteringIt) {
 }
 #endif
 
+// A temp file holding data is made new, owner-only and whole: the temp
+// directory may be shared with other users.
+TEST(IOUtilsTempFileTest, TempDataFileIsOwnerOnlyAndHoldsTheData) {
+  const auto path = CreateTempFileAndWriteData(GFBuffer(QString("payload")));
+  ASSERT_FALSE(path.isEmpty());
+  QByteArray read;
+  EXPECT_TRUE(ReadFile(path, read));
+  EXPECT_EQ(read, QByteArray("payload"));
+#ifndef _WIN32
+  EXPECT_EQ(QFile::permissions(path) &
+                (QFileDevice::ReadGroup | QFileDevice::ReadOther |
+                 QFileDevice::WriteGroup | QFileDevice::WriteOther),
+            QFileDevice::Permissions());
+#endif
+  EXPECT_NE(CreateTempFileAndWriteData(QString("x")), path);
+  QFile::remove(path);
+}
+
+// Reading something that opens but cannot be read is a failure, not an empty
+// file.
+TEST(IOUtilsTempFileTest, ReadFileOfADirectoryFails) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  QByteArray data("stale");
+  EXPECT_FALSE(ReadFile(temp_dir.path(), data));
+  EXPECT_TRUE(data.isEmpty());
+}
+
+// WriteFile replaces a file through a staged copy and leaves nothing beside
+// it.
+TEST(IOUtilsTempFileTest, WriteFileReplacesTheWholeFile) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto path = WriteTempFile(temp_dir.path(), "out.txt", "a longer old");
+  ASSERT_TRUE(WriteFile(path, "new"));
+  QByteArray read;
+  ASSERT_TRUE(ReadFile(path, read));
+  EXPECT_EQ(read, QByteArray("new"));
+  EXPECT_EQ(QDir(temp_dir.path())
+                .entryList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)
+                .size(),
+            1);
+}
 
 namespace {
 

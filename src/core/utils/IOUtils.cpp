@@ -30,28 +30,43 @@
 
 #include "core/function/GFBufferFactory.h"
 #include "core/utils/FilesystemUtils.h"
+#include "plat/common/PlatformFs.h"
 
 namespace {
 
-auto GetFileHashQt(const QString& file_path,
-                   QCryptographicHash::Algorithm algorithm) -> QByteArray {
-  QFile file(file_path);
-  if (!file.open(QIODevice::ReadOnly)) return {};
+struct FileDigests {
+  QByteArray md5;
+  QByteArray sha1;
+  QByteArray sha256;
+};
 
-  QCryptographicHash hash(algorithm);
+/// MD5, SHA-1 and SHA-256 of the file at @p file_path, read once; nullopt
+/// when it cannot be opened or a read fails (a digest of what was read so
+/// far would look valid and be wrong).
+auto GetFileDigestsQt(const QString& file_path) -> std::optional<FileDigests> {
+  QFile file(file_path);
+  if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+
+  QCryptographicHash md5(QCryptographicHash::Md5);
+  QCryptographicHash sha1(QCryptographicHash::Sha1);
+  QCryptographicHash sha256(QCryptographicHash::Sha256);
 
   GpgFrontend::GFBuffer buffer(GpgFrontend::kSecBufferSize);
   const auto buffer_size = static_cast<qint64>(buffer.Size());
 
   while (!file.atEnd()) {
     const auto n = file.read(buffer.Data(), buffer_size);
-    if (n < 0) return {};
+    if (n < 0) return std::nullopt;
     if (n == 0) break;
 
-    hash.addData(QByteArray::fromRawData(buffer.Data(), n));
+    const auto chunk = QByteArrayView(buffer.Data(), n);
+    md5.addData(chunk);
+    sha1.addData(chunk);
+    sha256.addData(chunk);
   }
+  if (file.error() != QFileDevice::NoError) return std::nullopt;
 
-  return hash.result();
+  return FileDigests{md5.result(), sha1.result(), sha256.result()};
 }
 
 // Prefix of the work directories staged outputs are written into. Each one is
@@ -142,27 +157,40 @@ auto RemoveStagedPath(const QString& path) -> bool {
 namespace GpgFrontend {
 
 auto ReadFile(const QString& file_name, QByteArray& data) -> bool {
+  data.clear();
   QFile file(file_name);
   if (!file.open(QIODevice::ReadOnly)) {
     LOG_W() << "failed to open file: " << file_name;
     return false;
   }
   data = file.readAll();
+  // readAll() reports a failed read only through error(): half a file is not
+  // the file.
+  if (file.error() != QFileDevice::NoError) {
+    LOG_W() << "failed to read file:" << file_name << file.errorString();
+    data.clear();
+    return false;
+  }
   file.close();
   return true;
 }
 
 auto WriteFile(const QString& file_name, const QByteArray& data) -> bool {
-  QFile file(file_name);
+  // Written beside the target and renamed over it on commit: a failed or
+  // short write (a full disk) leaves the old file as it was, not truncated.
+  QSaveFile file(file_name);
   if (!file.open(QIODevice::WriteOnly)) {
     LOG_W() << "failed to open file for writing: " << file_name;
     return false;
   }
-  // A short write -- a full disk -- is a failure, not a smaller file.
-  const auto written = file.write(data);
-  file.close();
-  if (written != data.size() || file.error() != QFileDevice::NoError) {
+  if (file.write(data) != data.size()) {
     LOG_W() << "failed to write the whole file:" << file_name;
+    file.cancelWriting();
+    return false;
+  }
+  if (!file.commit()) {
+    LOG_W() << "failed to write the whole file:" << file_name
+            << file.errorString();
     return false;
   }
   return true;
@@ -199,7 +227,9 @@ auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
   // Written to a new file beside the target and renamed over it on commit,
   // so a failed or short write never leaves a truncated file, and the content
   // is never readable by others: the new file is owner-only before any byte
-  // is written.
+  // is written. On Windows (Platform::OwnerOnlyPermissionsAreEnforced() is
+  // false) the bits only clear the read-only attribute and the folder's ACL
+  // decides who can read the file.
   QSaveFile file(file_name);
   if (!file.open(QIODevice::WriteOnly)) return false;
 
@@ -227,23 +257,17 @@ auto CalculateFileHashInfo(const QString& file_path)
 
   // Read and hash the file exactly once; everything else is derived from these
   // fields so no consumer ever has to parse formatted text back into data.
+  const auto digests = GetFileDigestsQt(file_path);
+  if (!digests) return fields;
+
   fields.append({QCoreApplication::tr("Filename"), info.fileName()});
   fields.append({QCoreApplication::tr("File Size") + u"(bytes)"_s,
                  QString::number(info.size())});
   fields.append({QCoreApplication::tr("File Size"),
                  GetHumanFriendlyFileSize(info.size())});
-  fields.append(
-      {u"MD5"_s,
-       QString::fromLatin1(
-           GetFileHashQt(file_path, QCryptographicHash::Md5).toHex())});
-  fields.append(
-      {u"SHA1"_s,
-       QString::fromLatin1(
-           GetFileHashQt(file_path, QCryptographicHash::Sha1).toHex())});
-  fields.append(
-      {u"SHA256"_s,
-       QString::fromLatin1(
-           GetFileHashQt(file_path, QCryptographicHash::Sha256).toHex())});
+  fields.append({u"MD5"_s, QString::fromLatin1(digests->md5.toHex())});
+  fields.append({u"SHA1"_s, QString::fromLatin1(digests->sha1.toHex())});
+  fields.append({u"SHA256"_s, QString::fromLatin1(digests->sha256.toHex())});
 
   return fields;
 }
@@ -265,7 +289,8 @@ auto FormatFileHashInfo(const QList<QPair<QString, QString>>& fields)
 
 auto CalculateHash(const QString& file_path) -> QString {
   QFileInfo const info(file_path);
-  if (!info.isFile() || !info.isReadable()) {
+  const auto fields = CalculateFileHashInfo(file_path);
+  if (fields.isEmpty()) {
     QString buffer;
     QTextStream ss(&buffer);
     ss << "# " << QCoreApplication::tr("Error: cannot read target file")
@@ -275,7 +300,7 @@ auto CalculateHash(const QString& file_path) -> QString {
     return ss.readAll();
   }
 
-  return FormatFileHashInfo(CalculateFileHashInfo(file_path));
+  return FormatFileHashInfo(fields);
 }
 
 auto GetTempFilePath() -> QString {
@@ -284,16 +309,40 @@ auto GetTempFilePath() -> QString {
   return temp_dir + "/" + filename;
 }
 
+namespace {
+
+/// A new owner-only file in the temp directory holding @p data, or an empty
+/// path when it could not be written whole. The temp directory may be shared
+/// with other users, so the file is never readable by them, and never
+/// created where something already is.
+auto WriteNewPrivateTempFile(const char* data, qint64 size) -> QString {
+  QTemporaryFile file(QDir::tempPath() + "/XXXXXX.data");
+  file.setAutoRemove(false);
+  // QTemporaryFile creates the file exclusively, owner-only (0600).
+  if (!file.open()) {
+    LOG_W() << "cannot create a temporary file:" << file.errorString();
+    return {};
+  }
+  const auto path = file.fileName();
+  if (file.write(data, size) != size || !file.flush()) {
+    LOG_W() << "cannot write the temporary file:" << path;
+    file.close();
+    QFile::remove(path);
+    return {};
+  }
+  file.close();
+  return path;
+}
+
+}  // namespace
+
 auto CreateTempFileAndWriteData(const QString& data) -> QString {
-  auto temp_file = GetTempFilePath();
-  WriteFile(temp_file, data.toUtf8());
-  return temp_file;
+  const auto bytes = data.toUtf8();
+  return WriteNewPrivateTempFile(bytes.constData(), bytes.size());
 }
 
 auto CreateTempFileAndWriteData(const GFBuffer& data) -> QString {
-  auto temp_file = GetTempFilePath();
-  WriteFile(temp_file, data.ConvertToQByteArray());
-  return temp_file;
+  return WriteNewPrivateTempFile(data.Data(), static_cast<qint64>(data.Size()));
 }
 
 auto TargetFilePreCheck(const QString& path, bool read)
@@ -360,18 +409,26 @@ auto CommitSafeOutputFile(const QString& temp_path, const QString& final_path,
 
   bool has_backup = false;
 
-  // QDir::rename moves files and directories alike (an archive decryption
-  // stages a directory).
+  // Files and directories alike (an archive decryption stages a directory).
+  // Retried for a moment on Windows, where a virus scanner or the indexer
+  // often holds a file just written.
   if (QFileInfo::exists(final_path) || QFileInfo(final_path).isSymLink()) {
-    if (!QDir().rename(final_path, backup_path)) {
+    if (!Platform::RenameFileRetryingWhileBusy(final_path, backup_path)) {
       return fail(SafeOutputCommitStep::kMOVE_EXISTING_ASIDE);
     }
 
     has_backup = true;
   }
 
-  if (!QDir().rename(temp_path, final_path)) {
-    if (has_backup) QDir().rename(backup_path, final_path);
+  if (!Platform::RenameFileRetryingWhileBusy(temp_path, final_path)) {
+    if (has_backup &&
+        !Platform::RenameFileRetryingWhileBusy(backup_path, final_path)) {
+      // The original is not lost, but it is no longer where it was: say so
+      // rather than "nothing changed".
+      LOG_E() << "the replaced output could not be put back; it is at:"
+              << backup_path;
+      return fail(SafeOutputCommitStep::kRESTORE_EXISTING);
+    }
     return fail(SafeOutputCommitStep::kMOVE_INTO_PLACE);
   }
 
@@ -383,7 +440,7 @@ auto CommitSafeOutputFile(const QString& temp_path, const QString& final_path,
   const QFileInfo backup_info(backup_path);
   if (backup_info.isDir() && !IsLinkEntry(backup_info)) {
     const auto kept = KeptFolderPath(final_path);
-    if (!QDir().rename(backup_path, kept)) {
+    if (!Platform::RenameFileRetryingWhileBusy(backup_path, kept)) {
       LOG_W() << "the replaced folder stays at:" << backup_path;
     }
     return true;
@@ -469,8 +526,9 @@ auto CalculateBinaryChacksum(QIODevice& io) -> QString {
   // pipeline computes every one it compares against. This kept a private
   // QCryptographicHash loop, so the digest a module was admitted on came from
   // a different library than the digest its package was signed over.
-  // (GetFileHashQt() above is unrelated: it offers several algorithms for the
-  // file-info panel to display, and nothing decides anything on its output.)
+  // (GetFileDigestsQt() above is unrelated: it offers several algorithms for
+  // the file-info panel to display, and nothing decides anything on its
+  // output.)
   return GFBufferFactory::Sha256HexOfDevice(io);
 }
 
