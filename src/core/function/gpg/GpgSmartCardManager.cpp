@@ -148,7 +148,14 @@ auto GpgSmartCardManager::Fetch(const QString& serial_number) -> GpgError {
 }
 
 auto GpgSmartCardManager::IsSCDVersionSupported() -> bool {
-  return GFSoftwareVersionGreaterThan(info_.GetScdaemonVersion(), "2.3.0");
+  return IsSCDVersionSupported(info_.GetScdaemonVersion());
+}
+
+auto GpgSmartCardManager::IsSCDVersionSupported(const QString& version)
+    -> bool {
+  // 2.3.0 itself included, as the card dialog says.
+  return !version.trimmed().isEmpty() &&
+         GFCompareSoftwareVersion(version, u"2.3.0"_s) >= 0;
 }
 
 auto GpgSmartCardManager::GetSerialNumbers() -> QStringList {
@@ -252,39 +259,27 @@ auto GpgSmartCardManager::FetchCardInfoBySerialNumber(
   return SecureCreateSharedObject<GpgOpenPGPCard>(card_info);
 }
 
-auto PercentDataEscape(const QByteArray& data, bool plus_escape = false,
-                       const QString& prefix = QString()) -> QString {
-  QString result;
+auto PercentPlusEscapeAssuanData(const QByteArray& data) -> QByteArray {
+  constexpr std::array<char, 16> kHex = {'0', '1', '2', '3', '4', '5',
+                                         '6', '7', '8', '9', 'A', 'B',
+                                         'C', 'D', 'E', 'F'};
+  QByteArray result;
+  result.reserve(data.size());
 
-  if (!prefix.isEmpty()) {
-    for (QChar ch : prefix) {
-      if (ch == '%' || ch.unicode() < 0x20) {
-        result +=
-            QString("%%%1")
-                .arg(static_cast<int>(ch.unicode()), 2, 16, QLatin1Char('0'))
-                .toUpper();
-      } else {
-        result += ch;
-      }
-    }
-  }
-
-  for (char ch : data) {
-    if (ch == '\0') {
-      result += "%00";
-    } else if (ch == '%') {
-      result += "%25";
-    } else if (plus_escape && ch == ' ') {
+  // Byte by byte, unsigned: a UTF-8 sequence is passed through as it is, and
+  // only the bytes the line format gives a meaning to are escaped.
+  for (const char ch : data) {
+    const auto byte = static_cast<unsigned char>(ch);
+    if (byte == ' ') {
       result += '+';
-    } else if (plus_escape && (ch < 0x20 || ch == '+')) {
-      result += QString("%%%1")
-                    .arg(static_cast<int>(ch), 2, 16, QLatin1Char('0'))
-                    .toUpper();
+    } else if (byte < 0x20 || byte == '%' || byte == '+') {
+      result += '%';
+      result += kHex.at(byte >> 4);
+      result += kHex.at(byte & 0x0F);
     } else {
-      result += QLatin1Char(ch);
+      result += ch;
     }
   }
-
   return result;
 }
 
@@ -299,9 +294,17 @@ auto GpgSmartCardManager::ModifyAttr(const QString& attr, const QString& value)
     return {GPG_ERR_INV_ARG, "ATTR or Value is empty"};
   }
 
-  const auto command = QString("SCD SETATTR %1 ").arg(attr);
+  // The attribute name is the command's own word and may not carry anything
+  // that would end or split the line.
+  for (const QChar ch : attr) {
+    if (ch.unicode() <= 0x20 || ch == '%') {
+      return {GPG_ERR_INV_ARG, "ATTR contains invalid characters"};
+    }
+  }
+
   const auto escaped_command =
-      PercentDataEscape(value.trimmed().toUtf8(), true, command);
+      QString::fromUtf8(QByteArray("SCD SETATTR ") + attr.toUtf8() + ' ' +
+                        PercentPlusEscapeAssuanData(value.trimmed().toUtf8()));
 
   auto [err, status] =
       assuan_.SendStatusCommand(GpgComponentType::kGPG_AGENT, escaped_command);

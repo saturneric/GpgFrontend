@@ -41,6 +41,19 @@ class GpgSubKey;
 class GFBuffer;
 
 /**
+ * @brief Escape a value for an Assuan command line the way scdaemon's
+ * percent-plus unescaping reads it back.
+ *
+ * A space becomes '+'; '%', '+' and every control byte become %XX; every other
+ * byte, including each byte of a UTF-8 sequence, is passed through unchanged.
+ *
+ * @param data the raw value
+ * @return the escaped value
+ */
+auto GF_CORE_EXPORT PercentPlusEscapeAssuanData(const QByteArray& data)
+    -> QByteArray;
+
+/**
  * @brief
  *
  */
@@ -52,7 +65,7 @@ class GF_CORE_EXPORT GpgSmartCardManager
   static constexpr bool kEngineScoped = true;
 
   /**
-   * @brief Construct a new Gpg Key Manager object
+   * @brief Construct the smart card manager for one key database channel
    *
    * @param channel
    */
@@ -69,7 +82,8 @@ class GF_CORE_EXPORT GpgSmartCardManager
   /**
    * @brief
    *
-   * @return std::tuple<bool, QString>
+   * @return {GPG_ERR_NO_ERROR, ""} on success; otherwise the error and the
+   * agent's status text (GPG_ERR_USER_1 when the reply has an unexpected form).
    */
   auto SelectCardBySerialNumber(const QString&)
       -> std::tuple<GpgError, QString>;
@@ -77,7 +91,8 @@ class GF_CORE_EXPORT GpgSmartCardManager
   /**
    * @brief
    *
-   * @return QSharedPointer<GpgOpenPGPCard>
+   * @return the card info, or nullptr when the engine has no GnuPG, the serial
+   * number is empty, the command fails or the reply cannot be parsed.
    */
   auto FetchCardInfoBySerialNumber(const QString&)
       -> QSharedPointer<GpgOpenPGPCard>;
@@ -95,7 +110,8 @@ class GF_CORE_EXPORT GpgSmartCardManager
   /**
    * @brief
    *
-   * @return std::tuple<bool, QString>
+   * @return {GPG_ERR_NO_ERROR, status} on success; {error, message} otherwise
+   * (GPG_ERR_INV_ARG for an empty or malformed @p attr or an empty @p value).
    */
   auto ModifyAttr(const QString& attr, const QString& value)
       -> std::tuple<GpgError, QString>;
@@ -103,8 +119,9 @@ class GF_CORE_EXPORT GpgSmartCardManager
   /**
    * @brief
    *
-   * @param pin_ref
-   * @return std::tuple<bool, QString>
+   * @param pin_ref OPENPGP.1 (PIN), OPENPGP.3 (Admin PIN) or OPENPGP.2
+   * (resets the PIN with the Reset Code); other values are passed as they are.
+   * @return {GPG_ERR_NO_ERROR, status} on success; {error, message} otherwise
    */
   auto ModifyPin(const QString& pin_ref) -> std::tuple<GpgError, QString>;
 
@@ -167,12 +184,13 @@ class GF_CORE_EXPORT GpgSmartCardManager
   static auto FirstKeyPacketVersion(const GFBuffer& binary) -> int;
 
   /**
-   * @brief
-   *
-   * @return true
-   * @return false
+   * @brief Whether the scdaemon in use is 2.3.0 or later, which the card
+   * functions need.
    */
   auto IsSCDVersionSupported() -> bool;
+
+  /// Whether scdaemon @p version is 2.3.0 or later; false when unknown.
+  static auto IsSCDVersionSupported(const QString& version) -> bool;
 
  private:
   OpenPGPContext& ctx_ =
