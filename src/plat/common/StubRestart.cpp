@@ -36,13 +36,17 @@
 #include <QCoreApplication>
 #include <QProcess>
 
+#include "core/utils/CommonUtils.h"
+
 namespace GpgFrontend {
 
 auto RestartApplication() -> bool {
   auto arguments = QCoreApplication::arguments();
   if (!arguments.isEmpty()) arguments.removeFirst();
-  return QProcess::startDetached(QCoreApplication::applicationFilePath(),
-                                 arguments);
+  // The same program the desktop relaunch starts: inside an AppImage the
+  // executable's own path is in a mount that goes away with this process.
+  return QProcess::startDetached(
+      RelaunchProgram(QCoreApplication::applicationFilePath()), arguments);
 }
 
 auto SendToBackground() -> bool { return false; }

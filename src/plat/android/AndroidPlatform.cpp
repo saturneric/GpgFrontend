@@ -161,8 +161,17 @@ void ShareFiles(const QStringList& paths, const QString& mime_type,
 
   QJniEnvironment env;
   auto* strings = env.findClass("java/lang/String");
-  auto* array =
-      env->NewObjectArray(static_cast<jsize>(paths.size()), strings, nullptr);
+  auto* array = strings == nullptr
+                    ? nullptr
+                    : env->NewObjectArray(static_cast<jsize>(paths.size()),
+                                          strings, nullptr);
+  if (array == nullptr) {
+    // Out of memory, with an exception pending that must not reach the next
+    // JNI call.
+    env.checkAndClearExceptions();
+    session.Failed(request, QStringLiteral("no share sheet"));
+    return;
+  }
   for (qsizetype i = 0; i < paths.size(); ++i) {
     const auto path = QJniObject::fromString(paths.at(i));
     env->SetObjectArrayElement(array, static_cast<jsize>(i),
