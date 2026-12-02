@@ -78,9 +78,8 @@ struct StartupJob {
       std::this_thread::sleep_for(std::chrono::milliseconds(delay));
     }
 
-    // The profile opened last time another was chosen (ProfilesController).
-    chosen = ProfilesController::ApplyChosenProfile(
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+    // The profile chosen last time (chosen) was applied by BeginOpening(),
+    // on the interface thread: it sets the environment.
     ctx->SelectProfile();
     if (!ctx->profile_error.isEmpty()) {
       error = ctx->profile_error;
@@ -161,6 +160,11 @@ void StartupController::BeginOpening() {
   set_state(State::kOPENING_PROFILE);
 
   job_ = std::make_shared<StartupJob>(ctx_, bridge_);
+  // The profile opened last time another was chosen (ProfilesController):
+  // here, before the worker starts, as it sets GF_PROFILE in the
+  // environment, which no other thread may be reading meanwhile.
+  job_->chosen = ProfilesController::ApplyChosenProfile(
+      QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
   worker_ = QThread::create([job = job_]() { job->Run(); });
   // Freed with this controller: by then Shutdown() has waited for it, or the
   // process is being abandoned and frees nothing.

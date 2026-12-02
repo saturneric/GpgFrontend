@@ -64,8 +64,9 @@ struct StartupJob;
  * Objects reached from the startup worker, and why that is safe:
  * - CoreSignalStation, a lazily created QObject: created here, on the
  *   interface thread, before the worker starts.
- * - The startup properties: written to AppPropertyStore from the worker,
- *   copied to qApp here when the worker has finished (MirrorToApp()).
+ * - The startup properties: written to qApp's dynamic properties from the
+ *   worker (BootContext::LoadEnvProperties()); nothing on the interface
+ *   thread reads them before the worker has finished.
  * - GlobalSettingStation, ProfileLoader, ProfileSession, ProfileLock and the
  *   secret store are not QObjects; the worker is the only thread using them
  *   until it has finished.
