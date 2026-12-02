@@ -91,8 +91,8 @@ using SecretKeyEdit = std::function<Rust::GfrStatus(
  *
  * @param fpr the key to edit
  * @param what the edit, for the log and the engine's error detail
- * @return GPG_ERR_NO_ERROR, the engine's own error for a refused edit, or
- * GPG_ERR_GENERAL when there is no secret key to edit or storing failed
+ * @return an Ok() GFError, the engine's own error for a refused edit, or
+ * kGENERAL when there is no secret key to edit or storing failed
  */
 auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
                        const char* what, const SecretKeyEdit& edit) -> GFError;

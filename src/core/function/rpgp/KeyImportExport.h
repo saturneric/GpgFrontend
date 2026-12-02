@@ -35,7 +35,10 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief Import the keys in @p in_buffer into the context's key database,
+ * merging each with a stored key of the same fingerprint. A buffer that holds
+ * no key but a revocation certificate is imported as one
+ * (ImportRevCertRpgpImpl()).
  *
  * @param ctx the context of the key database to import into
  * @param in_buffer an armored or binary key block
@@ -45,14 +48,6 @@ namespace GpgFrontend {
 auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation>;
 
-/**
- * @brief
- *
- * @param ctx
- * @param keys
- * @param secret
- * @return std::tuple<GpgError, GFBuffer>
- */
 /**
  * @brief Export the secret subkeys @p subkey_fprs of one key with its primary
  * written as a GnuPG stub, as `gpg --export-secret-subkeys FPR!...` does. v4
@@ -66,6 +61,18 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
                            bool ascii) -> std::tuple<GFError, GFBuffer>;
 
+/**
+ * @brief Export @p keys as one key block.
+ *
+ * @param ctx the context of the key database the keys are in
+ * @param keys the keys to export
+ * @param secret export the secret keys instead of the public ones
+ * @param ascii write ASCII armor instead of binary
+ * @param shortest leave third-party certifications out (minimal export)
+ * @param ssh_mode SSH format; this engine cannot write it and answers
+ * kNOT_SUPPORTED
+ * @return the error (Ok() on success) and the exported bytes
+ */
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                         bool secret, bool ascii, bool shortest, bool ssh_mode)
     -> std::tuple<GFError, GFBuffer>;
@@ -101,9 +108,10 @@ auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
  * @brief Apply a key revocation certificate to the key it revokes, which
  * must already be in the context's key database.
  *
- * @param ctx
- * @param in_buffer
- * @return QSharedPointer<GpgImportInformation>
+ * @param ctx the context of the key database
+ * @param in_buffer the certificate, armored or binary
+ * @return what was imported, or a null pointer when the certificate cannot
+ * be read or its key is not here
  */
 auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation>;
