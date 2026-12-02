@@ -74,4 +74,20 @@ auto MatchVerifyFile(const QString& name) -> VerifyFileMatch {
           .partner_names = {name + u".sig"_s, name + u".asc"_s}};
 }
 
+auto MatchVerifyFileAt(const QFileInfo& info) -> VerifyFileMatch {
+  auto match = MatchVerifyFile(info.fileName());
+  if (match.role != VerifyFileRole::kSignature ||
+      !info.fileName().endsWith(u".asc"_s, Qt::CaseInsensitive)) {
+    return match;
+  }
+  const QDir dir = info.dir();
+  const bool partner_here = std::any_of(
+      match.partner_names.cbegin(), match.partner_names.cend(),
+      [&dir](const QString& partner) {
+        return !partner.isEmpty() && QFileInfo(dir.filePath(partner)).isFile();
+      });
+  if (!partner_here) return {.role = VerifyFileRole::kCombined};
+  return match;
+}
+
 }  // namespace GpgFrontend::Shell

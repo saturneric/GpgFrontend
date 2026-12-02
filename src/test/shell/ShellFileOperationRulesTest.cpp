@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include "shell/rules/FileNameRules.h"
 #include "shell/rules/FileOperationRules.h"
 
 namespace GpgFrontend::Test {
@@ -94,6 +95,52 @@ TEST(ShellFileOperationRulesTest, ASignatureIsPairedWithTheFileItNames) {
   const auto both = Shell::MatchVerifyFile(u"report.pdf.gpg"_s);
   EXPECT_EQ(both.role, Shell::VerifyFileRole::kCombined);
   EXPECT_TRUE(both.partner_names.isEmpty());
+}
+
+// An .asc may be a message signed in the clear; verifying one alone asked
+// for a data file that was never there.
+TEST(ShellFileOperationRulesTest, AnAscWithoutItsDataIsVerifiedAlone) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto touch = [&dir](const QString& name) {
+    QFile file(dir.filePath(name));
+    return file.open(QIODevice::WriteOnly);
+  };
+  ASSERT_TRUE(touch(u"letter.txt.asc"_s));
+  ASSERT_TRUE(touch(u"report.pdf.asc"_s));
+  ASSERT_TRUE(touch(u"report.pdf"_s));
+  ASSERT_TRUE(touch(u"report.pdf.sig"_s));
+
+  EXPECT_EQ(
+      Shell::MatchVerifyFileAt(QFileInfo(dir.filePath(u"letter.txt.asc"_s)))
+          .role,
+      Shell::VerifyFileRole::kCombined);
+  const auto detached =
+      Shell::MatchVerifyFileAt(QFileInfo(dir.filePath(u"report.pdf.asc"_s)));
+  EXPECT_EQ(detached.role, Shell::VerifyFileRole::kSignature);
+  EXPECT_EQ(detached.partner_names, QStringList{u"report.pdf"_s});
+  // A .sig is never a message.
+  EXPECT_EQ(
+      Shell::MatchVerifyFileAt(QFileInfo(dir.filePath(u"missing.bin.sig"_s)))
+          .role,
+      Shell::VerifyFileRole::kSignature);
+}
+
+// Decrypted, an archive becomes a folder named without its suffixes; a name
+// that was nothing but suffixes named the folder the archive was in.
+TEST(ShellFileOperationRulesTest, AnArchiveDecryptsIntoAFolderOfItsName) {
+  const auto out = [](const QString& path) {
+    return SetExtensionOfOutputFileForArchive(path, kDECRYPT, false);
+  };
+  EXPECT_EQ(out(u"/d/photos.tar.gpg"_s), u"/d/photos"_s);
+  EXPECT_EQ(out(u"/d/photos.ZIP.asc"_s), u"/d/photos"_s);
+  EXPECT_EQ(out(u"/d/my.backup.tar.pgp"_s), u"/d/my.backup"_s);
+  EXPECT_EQ(out(u"/d/plain.gpg"_s), u"/d/plain"_s);
+  EXPECT_EQ(out(u"/d/.tar.gpg"_s), u"/d/.tar.gpg.out"_s);
+  EXPECT_EQ(out(u"/d/photos.tar"_s), u"/d/photos.tar.out"_s);
+
+  EXPECT_EQ(SetExtensionOfOutputFile(u"/d/.gpg"_s, kDECRYPT, false),
+            u"/d/.gpg.out"_s);
 }
 
 }  // namespace GpgFrontend::Test

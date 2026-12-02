@@ -73,7 +73,8 @@ auto GF_SHELL_EXPORT FileOperationAllowed(FileOperation op,
 // NOLINTNEXTLINE(performance-enum-size)
 enum class VerifyFileRole {
   kCombined,   ///< .gpg or .pgp: the data and its signature in one file
-  kSignature,  ///< .sig or .asc: a detached signature
+  kSignature,  ///< .sig or .asc: a detached signature (an .asc may also be a
+               ///< whole message, see MatchVerifyFileAt())
   kData,       ///< anything else: the data a detached signature is of
 };
 
@@ -97,5 +98,19 @@ struct GF_SHELL_EXPORT VerifyFileMatch {
  * @return the match
  */
 auto GF_SHELL_EXPORT MatchVerifyFile(const QString& name) -> VerifyFileMatch;
+
+/**
+ * @brief MatchVerifyFile() for a file on disk, which can look next to it.
+ *
+ * An ".asc" is armored text: a detached signature, or a whole message signed
+ * in the clear or inline. Without its data file beside it, it is taken for
+ * the second and verified alone, rather than asking for a file that is not
+ * there.
+ *
+ * @param info the file chosen for verifying
+ * @return the match
+ */
+auto GF_SHELL_EXPORT MatchVerifyFileAt(const QFileInfo& info)
+    -> VerifyFileMatch;
 
 }  // namespace GpgFrontend::Shell
