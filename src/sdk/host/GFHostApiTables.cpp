@@ -137,8 +137,18 @@ auto BufOutstanding(GFHostContextRef ctx) -> size_t {
   return GFBufferOutstandingCount(id.constData());
 }
 
+/// Whether @p arena is one the SDK defines. Anything else used to be served
+/// from the normal arena, so a secret asked for with a mistyped arena landed
+/// in memory nothing wipes -- and freeing through the wrong allocator aborts.
+auto KnownArena(int arena, const char* what) -> bool {
+  if (arena == GF_ARENA_NORMAL || arena == GF_ARENA_SECURE) return true;
+  LOG_W() << what << ": unknown arena" << arena;
+  return false;
+}
+
 auto MemAlloc(GFHostContextRef ctx, int arena, uint32_t size) -> void* {
   GATE(ctx, 0, "buffer.mem_alloc", nullptr);
+  if (!KnownArena(arena, "buffer.mem_alloc")) return nullptr;
   return arena == GF_ARENA_SECURE ? GFSecAllocateMemory(size)
                                   : GFAllocateMemory(size);
 }
@@ -146,12 +156,15 @@ auto MemAlloc(GFHostContextRef ctx, int arena, uint32_t size) -> void* {
 auto MemRealloc(GFHostContextRef ctx, int arena, void* p, uint32_t size)
     -> void* {
   GATE(ctx, 0, "buffer.mem_realloc", nullptr);
+  if (!KnownArena(arena, "buffer.mem_realloc")) return nullptr;
   return arena == GF_ARENA_SECURE ? GFSecReallocateMemory(p, size)
                                   : GFReallocateMemory(p, size);
 }
 
 void MemFree(GFHostContextRef ctx, int arena, void* p) {
   GATE_VOID(ctx, 0, "buffer.mem_free");
+  // Leaked rather than freed through a guess: the wrong allocator aborts.
+  if (!KnownArena(arena, "buffer.mem_free")) return;
   if (arena == GF_ARENA_SECURE) {
     GFSecFreeMemory(p);
   } else {
@@ -161,6 +174,7 @@ void MemFree(GFHostContextRef ctx, int arena, void* p) {
 
 auto MemStrDup(GFHostContextRef ctx, int arena, const char* s) -> char* {
   GATE(ctx, 0, "buffer.mem_strdup", nullptr);
+  if (!KnownArena(arena, "buffer.mem_strdup")) return nullptr;
   return arena == GF_ARENA_SECURE ? GFModuleSecStrDup(s) : GFModuleStrDup(s);
 }
 
@@ -274,13 +288,15 @@ auto EventSubscribe(GFHostContextRef ctx, const char* event_id) -> int {
 
 auto EventAnswer(GFHostContextRef ctx, const GFModuleEventAnswer* answer)
     -> int {
-  GATE(ctx, 0, "event.answer", -1);
-  if (answer == nullptr) return -1;
-
   // The parameter list is transferred whatever happens next, so it is taken
-  // over first: a refused answer must not leak it.
-  const auto params = ConvertEventParamsToMap(answer->params);
-  if (answer->trigger_id == nullptr) return -1;
+  // over first -- before the gate, too: a refused answer must not leak it.
+  // It is plain process-allocator memory, not a handle, so taking it needs
+  // no attribution.
+  const auto params = answer == nullptr
+                          ? QMap<QString, GpgFrontend::GFBuffer>{}
+                          : ConvertEventParamsToMap(answer->params);
+  GATE(ctx, 0, "event.answer", -1);
+  if (answer == nullptr || answer->trigger_id == nullptr) return -1;
 
   return GpgFrontend::Module::ModuleManager::GetInstance().AnswerEvent(
              QString::fromUtf8(answer->trigger_id),
@@ -546,8 +562,17 @@ auto GpgImportKeys(GFHostContextRef ctx, int channel, void* parent,
   // The parent is ignored: the Host parents its own import dialog, and a
   // pointer from a module is never taken for a widget.
   (void)parent;
-  return GFGpgImportKeys(channel, static_cast<const char*>(GFBufferData(data)),
-                         static_cast<int>(GFBufferSize(data)));
+  // A stale or foreign handle is a refusal, not an empty import; and the
+  // size goes through int, so anything larger is refused rather than cut.
+  const auto bytes = gf_sdk_internal::ReadBuffer(data, "gpg.import_keys");
+  if (!bytes) return -1;
+  if (bytes->Size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    LOG_W() << "gpg.import_keys: refusing" << bytes->Size()
+            << "bytes; the import takes at most 2 GiB";
+    return -1;
+  }
+  return GFGpgImportKeys(channel, static_cast<const char*>(bytes->Data()),
+                         static_cast<int>(bytes->Size()));
 }
 
 auto GpgImportKeysMatching(GFHostContextRef ctx, int channel, GFBufferView data,
@@ -965,10 +990,13 @@ auto StorageStateSetText(GFHostContextRef ctx, const char* ns, const char* key,
   QString k;
   if (!StateAddress(ctx, ns, key, true, n, k)) return -1;
 
-  const auto* data = static_cast<const char*>(GFBufferData(value));
-  const auto size = GFBufferSize(value);
-  const auto text = QString::fromUtf8(data == nullptr ? "" : data,
-                                      static_cast<qsizetype>(size));
+  // A stale or foreign handle is a refusal: it used to read as no bytes and
+  // overwrite the value with "".
+  const auto bytes =
+      gf_sdk_internal::ReadBuffer(value, "storage.state_set_text");
+  if (!bytes) return -1;
+  const auto text = QString::fromUtf8(static_cast<const char*>(bytes->Data()),
+                                      static_cast<qsizetype>(bytes->Size()));
   return GpgFrontend::Module::UpsertRTValue(n, k, text) ? 0 : -1;
 }
 
@@ -1117,7 +1145,11 @@ const GFHostStorageApi kStorageApi = {
 auto ProcessExecute(GFHostContextRef ctx, GFCommandExecuteContext** contexts,
                     size_t count) -> int {
   GATE(ctx, GF_HOST_CAP_PROCESS, "process.execute", -1);
-  if (contexts == nullptr || count == 0) return -1;
+  // Refused rather than narrowed: a count past int32 used to wrap.
+  if (contexts == nullptr || count == 0 ||
+      count > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+    return -1;
+  }
   GFExecuteCommandBatchSync(ModuleIdOf(ctx), contexts,
                             static_cast<int32_t>(count));
   return 0;
