@@ -29,6 +29,7 @@
 #include "shell/rules/KeyDatabaseNames.h"
 
 #include "core/model/KeyDatabaseInfo.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
@@ -36,7 +37,10 @@ namespace GpgFrontend {
 auto IsKeyDatabaseNameText(const QString& name) -> bool {
   static const QRegularExpression kAllowed(
       QStringLiteral("^%1$").arg(QLatin1StringView(kKeyDatabaseNamePattern)));
-  return kAllowed.match(name).hasMatch();
+  // A name Windows keeps for a device ("CON", "nul.txt") cannot be a folder
+  // there; ManagedKeyDatabasePath() would refuse it later without a word.
+  return kAllowed.match(name).hasMatch() &&
+         !IsOSReservedFileName(name.trimmed());
 }
 
 auto IsKeyDatabaseNameTaken(const QString& name,

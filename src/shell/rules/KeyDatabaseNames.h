@@ -38,7 +38,8 @@
 namespace GpgFrontend {
 
 /**
- * @brief Whether @p name uses only kKeyDatabaseNamePattern's characters.
+ * @brief Whether @p name uses only kKeyDatabaseNamePattern's characters and
+ * is not a name Windows reserves for a device (IsOSReservedFileName()).
  */
 auto GF_SHELL_EXPORT IsKeyDatabaseNameText(const QString& name) -> bool;
 

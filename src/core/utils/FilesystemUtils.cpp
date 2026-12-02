@@ -66,4 +66,18 @@ auto GetHumanFriendlyFileSize(int64_t size) -> QString {
   return (QString().setNum(num, 'f', 2) + " " + unit);
 }
 
+auto IsOSReservedFileName(const QString &name) -> bool {
+  static const QSet<QString> kReservedNames = {
+      "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
+      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
+      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+  };
+
+  // Up to the first period, trailing spaces dropped: Windows reads
+  // "NUL.tar.gz" and "NUL " as the NUL device just as much as "NUL".
+  auto stem = name.section(QLatin1Char('.'), 0, 0);
+  while (stem.endsWith(QLatin1Char(' '))) stem.chop(1);
+  return kReservedNames.contains(stem.toUpper());
+}
+
 }  // namespace GpgFrontend

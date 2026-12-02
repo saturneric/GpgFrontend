@@ -50,4 +50,16 @@ auto GF_CORE_EXPORT GetFileSizeByPath(const QString& path,
  */
 auto GF_CORE_EXPORT GetHumanFriendlyFileSize(int64_t size) -> QString;
 
+/**
+ * @brief Whether Windows reads @p name as a device (CON, NUL, COM1, LPT1...)
+ * rather than a file, whatever the platform this runs on.
+ *
+ * Case-insensitive, and judged up to the first period with trailing spaces
+ * dropped, as Windows does: "nul.txt" and "Con " are devices too. A file or
+ * folder of such a name cannot be made there, or names the device instead.
+ *
+ * @param name a single file or folder name
+ */
+auto GF_CORE_EXPORT IsOSReservedFileName(const QString& name) -> bool;
+
 }  // namespace GpgFrontend
