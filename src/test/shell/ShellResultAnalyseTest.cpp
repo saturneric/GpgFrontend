@@ -197,6 +197,22 @@ TEST(ShellResultAnalyseTest, OnlyAWeakHashIsCalledWeak) {
       << sha1->GetOpInfo().description.toStdString();
 }
 
+// A bad signature first does not hide the signatures after it.
+TEST(ShellResultAnalyseTest, ABadSignatureLeavesTheOthersListed) {
+  GFVerifyResult result;
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kBAD_SIGNATURE));
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kUNKNOWN_ERROR));
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kNO_KEY));
+  GpgVerifyResultAnalyse analyse(kUnusedChannel, GFError{},
+                                 GpgVerifyResult(result));
+  analyse.Analyse();
+
+  const auto report = analyse.GetResultReport();
+  EXPECT_TRUE(report.contains("Signature [3]")) << report.toStdString();
+  EXPECT_LT(analyse.GetStatus(), 0);
+  EXPECT_EQ(analyse.GetOpInfo().signatures.size(), 3);
+}
+
 // A signature dated ahead of now is refused for its date, by either engine,
 // and said so rather than shown as a general error.
 TEST(ShellResultAnalyseTest, ASignatureFromTheFutureSaysSo) {
