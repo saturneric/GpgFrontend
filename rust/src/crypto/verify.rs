@@ -82,12 +82,23 @@ where
     //    consult the cancel flag directly and surface `ErrorCanceled` rather than
     //    a spurious "not verified" result.
     let mut is_verified = false;
+    let io_failed = std::cell::Cell::new(false);
     attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-        signature_verdict_stream(cert, &sig_packets[i], &mut data_stream, channel, t)
+        signature_verdict_stream(
+            cert,
+            &sig_packets[i],
+            &mut data_stream,
+            channel,
+            t,
+            &io_failed,
+        )
     });
 
     if crate::cancel::is_cancelled(channel) {
         return Err(GfrStatus::ErrorCanceled);
+    }
+    if io_failed.get() {
+        return Err(crate::crypto::stream_read_failure(channel));
     }
 
     Ok(VerifyStreamResultInternal {

@@ -1261,17 +1261,51 @@ pub(crate) fn signature_verdict_stream<R: Read + Seek>(
     stream: &mut R,
     channel: i32,
     created_at: u32,
+    io_failed: &std::cell::Cell<bool>,
 ) -> KeyVerdict {
     cert_verdict(cert, created_at, |key| {
-        if !signature_is_evaluable(sig) || stream.seek(SeekFrom::Start(0)).is_err() {
+        if !signature_is_evaluable(sig) {
             return false;
         }
-        let mut cancellable = crate::cancel::CancellableReader::new(channel, &mut *stream);
+        if stream.seek(SeekFrom::Start(0)).is_err() {
+            io_failed.set(true);
+            return false;
+        }
+        let cancellable = crate::cancel::CancellableReader::new(channel, &mut *stream);
+        let mut reader = ReadErrorTrap {
+            inner: cancellable,
+            failed: io_failed,
+        };
         match key {
-            None => sig.verify(&cert.primary_key, &mut cancellable).is_ok(),
-            Some(sk) => sig.verify(&sk.key, &mut cancellable).is_ok(),
+            None => sig.verify(&cert.primary_key, &mut reader).is_ok(),
+            Some(sk) => sig.verify(&sk.key, &mut reader).is_ok(),
         }
     })
+}
+
+/// A reader that notes in `failed` that a read failed. A signature whose
+/// data could not be read was reported as not matching it, so a genuine
+/// signature over a file on a failing disk read as forged.
+struct ReadErrorTrap<'a, R> {
+    inner: R,
+    failed: &'a std::cell::Cell<bool>,
+}
+
+impl<R: Read> Read for ReadErrorTrap<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf).inspect_err(|_| self.failed.set(true))
+    }
+}
+
+/// The error a stream verification ends with when a read failed: canceled
+/// when the user stopped it, else an I/O error, never a verdict on a
+/// signature over data that was never read.
+pub(crate) fn stream_read_failure(channel: i32) -> GfrStatus {
+    if crate::cancel::is_cancelled(channel) {
+        return GfrStatus::ErrorCanceled;
+    }
+    set_last_error("the signed data could not be read");
+    GfrStatus::ErrorIo
 }
 
 /// Upper bound on how many nested compression layers a message may carry before
