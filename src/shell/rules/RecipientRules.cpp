@@ -89,7 +89,8 @@ auto UsableSubkeys(const GpgAbstractKeyPtr& key, Capability&& capability)
   const auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
   if (gpg_key == nullptr) return usable;
   for (const auto& s_key : gpg_key->SubKeys()) {
-    if (capability(s_key) && !s_key.IsRevoked() && !s_key.IsExpired()) {
+    if (capability(s_key) && !s_key.IsRevoked() && !s_key.IsExpired() &&
+        !s_key.IsDisabled()) {
       usable << s_key;
     }
   }
@@ -99,8 +100,10 @@ auto UsableSubkeys(const GpgAbstractKeyPtr& key, Capability&& capability)
 }  // namespace
 
 auto UsableSigningSubkeys(const GpgAbstractKeyPtr& key) -> QList<GpgSubKey> {
-  return UsableSubkeys(
-      key, [](const GpgSubKey& s_key) { return s_key.IsHasSignCap(); });
+  // Offering a subkey whose secret is not here would fail at signing time.
+  return UsableSubkeys(key, [](const GpgSubKey& s_key) {
+    return s_key.IsHasSignCap() && s_key.IsSecretKey();
+  });
 }
 
 auto UsableEncryptionSubkeys(const GpgAbstractKeyPtr& key)

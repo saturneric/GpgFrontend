@@ -44,11 +44,15 @@ namespace GpgFrontend {
  *
  * Each entry lists, for one recipient, whether each subkey the message may be
  * encrypted to is post-quantum. A recipient counts as post-quantum only if
- * all of them are: which usable subkey is chosen is up to the engine (GnuPG
- * takes the newest, rPGP the first), so this may report a mix the engine
- * would avoid, but never misses one. A recipient with no such subkey says
- * nothing either way. The session key is wrapped for every recipient, so the
- * message is only as resistant to a quantum attacker as its weakest one.
+ * all of them are, and as classical otherwise. Which usable subkey is chosen
+ * is up to the engine (GnuPG takes the newest, rPGP the first), so for a
+ * recipient with both kinds this is a guess: it may report a mix the engine
+ * would avoid, and it misses one where the engine picks the post-quantum
+ * subkey of such a recipient while another recipient is classical. Pinning
+ * a subkey (see RecipientsMixPostQuantumAndClassical()) removes the guess. A
+ * recipient with no such subkey says nothing either way. The session key is
+ * wrapped for every recipient, so the message is only as resistant to a
+ * quantum attacker as its weakest one.
  *
  * Kept as a free function over plain bools so the rule is testable without
  * keys.
@@ -73,19 +77,21 @@ auto GF_SHELL_EXPORT
 RecipientsMixPostQuantumAndClassical(const GpgAbstractKeyPtrList& keys) -> bool;
 
 /**
- * @brief The subkeys of @p key (the primary key included) that could sign:
- * not revoked, not expired, able to. Nothing for a key group.
+ * @brief The subkeys of @p key (the primary key included) that could sign
+ * here: not revoked, not expired, not disabled, able to, and with their
+ * secret here (a GnuPG stub or a public-only subkey cannot sign). Nothing for
+ * a key group.
  */
 auto GF_SHELL_EXPORT UsableSigningSubkeys(const GpgAbstractKeyPtr& key)
     -> QList<GpgSubKey>;
 
-/// UsableSigningSubkeys() for encryption.
+/// UsableSigningSubkeys() for encryption, which needs no secret.
 auto GF_SHELL_EXPORT UsableEncryptionSubkeys(const GpgAbstractKeyPtr& key)
     -> QList<GpgSubKey>;
 
 /**
- * @brief Whether any of these keys has more than one usable (not revoked, not
- * expired) signing subkey, the primary key included. The engine would then
+ * @brief Whether any of these keys has more than one usable signing subkey
+ * (UsableSigningSubkeys()), the primary key included. The engine would then
  * pick one by itself, so the user should be asked which to sign with. Key
  * groups are left out.
  *
