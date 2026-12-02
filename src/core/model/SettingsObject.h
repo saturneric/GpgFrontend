@@ -57,6 +57,11 @@ class GF_CORE_EXPORT SettingsObject : public QJsonObject {
    */
   ~SettingsObject();
 
+  // The write happens in the destructor, so a copy would write too and the
+  // last one destroyed would win. Pass the content (a QJsonObject) instead.
+  SettingsObject(const SettingsObject&) = delete;
+  auto operator=(const SettingsObject&) -> SettingsObject& = delete;
+
   /**
    * @brief Replace the held content.
    *

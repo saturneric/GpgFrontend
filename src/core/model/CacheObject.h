@@ -45,6 +45,11 @@ class GF_CORE_EXPORT CacheObject : public QJsonDocument {
    */
   ~CacheObject();
 
+  // Written back in the destructor, so a copy would write too and the last
+  // one destroyed would win.
+  CacheObject(const CacheObject&) = delete;
+  auto operator=(const CacheObject&) -> CacheObject& = delete;
+
  private:
   QString cache_name_;  ///<
 };
