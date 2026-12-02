@@ -80,4 +80,16 @@ auto EvaluateSecretEntry(const SecretEntryInput& input) -> SecretEntryState {
   return {acceptable, SecretEntryProblem::kNone};
 }
 
+auto SecretCharacterCount(const QString& text) -> int {
+  int count = 0;
+  for (qsizetype i = 0; i < text.size(); ++i) {
+    if (text.at(i).isHighSurrogate() && i + 1 < text.size() &&
+        text.at(i + 1).isLowSurrogate()) {
+      ++i;
+    }
+    ++count;
+  }
+  return count;
+}
+
 }  // namespace GpgFrontend::UI

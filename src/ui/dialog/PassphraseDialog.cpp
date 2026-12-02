@@ -30,7 +30,7 @@
 
 #include "core/function/CoreSignalStation.h"
 #include "shell/rules/PassphraseEntryRules.h"
-#include "ui/dialog/PassphraseStrength.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -69,9 +69,7 @@ PassphraseDialog::PassphraseDialog(
         this);
     retry_label->setWordWrap(true);
 
-    auto retry_palette = retry_label->palette();
-    retry_palette.setColor(retry_label->foregroundRole(), Qt::red);
-    retry_label->setPalette(retry_palette);
+    SetLabelTextColor(retry_label, DangerColor(palette()));
 
     QFont retry_font = retry_label->font();
     retry_font.setBold(true);
@@ -289,13 +287,13 @@ PassphraseDialog::PassphraseDialog(
   return false;
 }
 
-void PassphraseDialog::Clear() {
-  if (password_edit_ != nullptr) {
-    password_edit_->clear();
-  }
+PassphraseDialog::~PassphraseDialog() { Clear(); }
 
-  if (confirm_password_edit_ != nullptr) {
-    confirm_password_edit_->clear();
+void PassphraseDialog::Clear() {
+  // setText() drops the undo and redo history as well; clear() is an undoable
+  // edit, which kept the passphrase one undo away for the dialog's lifetime.
+  for (auto* edit : {password_edit_, confirm_password_edit_}) {
+    if (edit != nullptr) edit->setText(QString());
   }
 }
 
@@ -317,8 +315,9 @@ void PassphraseDialog::update_passphrase_strength(const QString& text) {
     return;
   }
 
-  const auto strength = CalculatePassphraseStrength(text);
-  const auto color = PassphraseStrengthColor(strength);
+  // The shell's scoring, which the phone shows too.
+  const auto strength = Shell::CalculatePassphraseStrength(text);
+  const auto color = Shell::PassphraseStrengthColor(strength);
 
   passphrase_strength_bar_->setValue(strength);
   passphrase_strength_bar_->setStyleSheet(
@@ -329,7 +328,8 @@ void PassphraseDialog::update_passphrase_strength(const QString& text) {
 
   passphrase_strength_label_->setStyleSheet(
       u"color: %1; font-weight: 600;"_s.arg(color));
-  passphrase_strength_label_->setText(PassphraseStrengthDescription(strength));
+  passphrase_strength_label_->setText(
+      Shell::PassphraseStrengthDescription(strength));
 }
 
 }  // namespace GpgFrontend::UI

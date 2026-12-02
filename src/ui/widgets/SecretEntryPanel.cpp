@@ -30,7 +30,8 @@
 
 #include "core/function/PassphraseGenerator.h"
 #include "core/utils/MemoryUtils.h"
-#include "ui/dialog/PassphraseStrength.h"
+#include "plat/common/PlatformClipboard.h"
+#include "shell/rules/PassphraseEntryRules.h"
 #include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
@@ -42,6 +43,11 @@ namespace {
 /// anything the Argon2id stretching has to make up for — and short enough to
 /// still be copied by hand off a screen if that is what someone does with it.
 constexpr int kGeneratedLength = 24;
+
+/// How long a generated passphrase stays on the clipboard. Marked for
+/// clipboard managers that honour it (not kept in their history) and cleared
+/// afterwards if the clipboard still holds it; only a hash waits for that.
+constexpr std::chrono::seconds kClipboardExpiry{60};
 
 }  // namespace
 
@@ -329,24 +335,27 @@ void SecretEntryPanel::show_default_hint() {
 
 void SecretEntryPanel::scrub() {
   for (auto* edit : {current_edit_, new_edit_, confirm_edit_}) {
-    if (edit == nullptr) continue;
-
-    // Writing to a field emits textChanged, which would run refresh() once per
-    // field and announce a state nobody asked about. Blocked here rather than
-    // at the two call sites, so that scrubbing is silent by construction and a
-    // future caller cannot reintroduce the destruction-time crash by forgetting
-    // to block.
-    const QSignalBlocker block(edit);
-
-    // Overwrite before clearing; see the note on Clear() in the header for what
-    // this does and does not achieve.
-    auto scratch = edit->text();
-    if (!scratch.isEmpty()) {
-      WipeString(scratch);
-      edit->setText(scratch);
-    }
-    edit->clear();
+    ScrubField(edit);
   }
+}
+
+auto SecretEntryPanel::ScrubField(QLineEdit* edit) -> bool {
+  if (edit == nullptr) return true;
+
+  // Writing to a field emits textChanged, which would run refresh() once per
+  // field and announce a state nobody asked about. Blocked here rather than
+  // at the call sites, so that scrubbing is silent by construction and a
+  // future caller cannot reintroduce the destruction-time crash by forgetting
+  // to block.
+  const QSignalBlocker block(edit);
+
+  // Taken, then the field is emptied: once it has let go, this copy is the
+  // only share of the buffer, and WipeString zeroes it where it lies. Wiped
+  // while the field still held it, the wipe would only detach and zero a
+  // fresh copy, leaving the field's own buffer untouched.
+  auto scratch = edit->text();
+  edit->setText(QString());
+  return WipeString(scratch);
 }
 
 void SecretEntryPanel::Clear() {
@@ -410,14 +419,14 @@ void SecretEntryPanel::generate() {
   // closes — so hiding it behind dots would make the button useless.
   reveal_box_->setChecked(true);
 
-  QGuiApplication::clipboard()->setText(text);
+  CopySensitiveText(text, kClipboardExpiry);
 
   refresh();
   SetErrorText({});
   SetLabelTextColor(message_label_, WarningColor(palette()));
   message_label_->setText(
-      tr("Copied to the clipboard. Keep it somewhere safe: it cannot be "
-         "recovered."));
+      tr("Copied to the clipboard for a minute. Keep it somewhere safe: it "
+         "cannot be recovered."));
 }
 
 void SecretEntryPanel::refresh_strength() {
@@ -437,8 +446,8 @@ void SecretEntryPanel::refresh_strength() {
     return;
   }
 
-  const auto strength = CalculatePassphraseStrength(new_edit_->text());
-  const auto color = PassphraseStrengthColor(strength);
+  const auto strength = Shell::CalculatePassphraseStrength(new_edit_->text());
+  const auto color = Shell::PassphraseStrengthColor(strength);
 
   strength_bar_->setValue(strength);
   strength_bar_->setStyleSheet(
@@ -447,8 +456,13 @@ void SecretEntryPanel::refresh_strength() {
       "QProgressBar::chunk { border-radius: %2px; background-color: %1; }"_s
           .arg(color, radius));
 
-  strength_label_->setStyleSheet(u"color: %1; font-weight: 600;"_s.arg(color));
-  strength_label_->setText(PassphraseStrengthDescription(strength));
+  // Through the palette, not a style sheet: a sheet on the label would be
+  // the only one in the panel, and fights the theme's own.
+  SetLabelTextColor(strength_label_, QColor(color));
+  auto font = strength_label_->font();
+  font.setWeight(QFont::DemiBold);
+  strength_label_->setFont(font);
+  strength_label_->setText(Shell::PassphraseStrengthDescription(strength));
 }
 
 void SecretEntryPanel::refresh() {
@@ -456,14 +470,15 @@ void SecretEntryPanel::refresh() {
   input.ask_current = config_.ask_current;
   input.ask_new = config_.ask_new;
   input.min_length = config_.texts.min_length;
-  input.current_length = current_edit_ != nullptr
-                             ? static_cast<int>(current_edit_->text().size())
-                             : 0;
-  input.secret_length =
-      new_edit_ != nullptr ? static_cast<int>(new_edit_->text().size()) : 0;
-  input.confirm_length = confirm_edit_ != nullptr
-                             ? static_cast<int>(confirm_edit_->text().size())
-                             : 0;
+  // In characters, not UTF-16 units: an emoji or a CJK extension character
+  // is one character typed, and counted as two it met a minimum length on
+  // its own.
+  const auto length_of = [](const QLineEdit* edit) -> int {
+    return edit != nullptr ? SecretCharacterCount(edit->text()) : 0;
+  };
+  input.current_length = length_of(current_edit_);
+  input.secret_length = length_of(new_edit_);
+  input.confirm_length = length_of(confirm_edit_);
   input.confirm_matches = new_edit_ != nullptr && confirm_edit_ != nullptr &&
                           new_edit_->text() == confirm_edit_->text();
 

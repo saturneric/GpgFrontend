@@ -44,6 +44,11 @@ class PassphraseDialog : public QDialog {
                             QWidget* parent = nullptr);
 
   /**
+   * @brief Empties the fields (Clear()) whichever way the dialog went.
+   */
+  ~PassphraseDialog() override;
+
+  /**
    * @brief Get the entered passphrase
    *
    * @return QString
@@ -51,7 +56,10 @@ class PassphraseDialog : public QDialog {
   [[nodiscard]] auto Passphrase() const -> GFBuffer;
 
   /**
-   * @brief Clear the passphrase input fields and context.
+   * @brief Empty the passphrase fields, their undo history included.
+   *
+   * Qt gives no way to wipe the memory a QLineEdit's text used; this only
+   * makes sure the dialog itself holds no copy any more.
    */
   void Clear();
 
