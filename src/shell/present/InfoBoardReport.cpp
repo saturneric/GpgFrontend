@@ -767,6 +767,12 @@ void Aggregate(InfoBoardReport& report, const InfoBoardBatchContext& context,
   report.count_summary =
       counts.Total() > 1 ? CountSummaryText(counts) : QString();
 
+  // Nothing was posted: there is nothing to count ("0 of 0 items").
+  if (counts.Total() == 0) {
+    report.summary = single_description;
+    return;
+  }
+
   QStringList summary;
   const auto claims = OutputClaims(report, context);
 
