@@ -42,8 +42,13 @@ auto GetKeyPtrGnuPGImpl(OpenPGPContext& ctx, const QString& key_id, bool secret)
     -> GpgKeyPtr {
   auto& g_ctx = GpgCtx(ctx);
   gpgme_key_t p_key = nullptr;
-  gpgme_get_key(g_ctx.DefaultContext(), key_id.toUtf8(), &p_key,
-                secret ? 1 : 0);
+  const auto err = gpgme_get_key(g_ctx.DefaultContext(), key_id.toUtf8(),
+                                 &p_key, secret ? 1 : 0);
+  if (gpgme_err_code(err) != GPG_ERR_NO_ERROR &&
+      gpgme_err_code(err) != GPG_ERR_EOF) {
+    LOG_W() << "cannot look up key:" << key_id << "secret:" << secret
+            << "err:" << DescribeGpgErrCode(err).second;
+  }
 
   if (p_key == nullptr) {
     if (secret) {
@@ -82,14 +87,21 @@ auto GetKeyVersionGnuPGImpl(OpenPGPContext& ctx, const QString& fpr) -> int {
   return DetectKeyVersionByRpgp(buffer);
 }
 
-auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
-  // init
+namespace {
+
+/**
+ * @brief List every public key of the channel, handing each to @p on_key.
+ *
+ * A listing fails for ordinary reasons -- an option the homedir's gpg.conf has
+ * that this gpg refuses, a homedir gone missing -- so it is reported, not
+ * asserted on.
+ *
+ * @return true when the listing ran to its end
+ */
+auto ListKeysGnuPG(OpenPGPContext& ctx,
+                   const std::function<void(gpgme_key_t)>& on_key) -> bool {
   auto& g_ctx = GpgCtx(ctx);
   GpgError err = gpgme_op_keylist_start(g_ctx.DefaultContext(), nullptr, 0);
-
-  // A listing fails for ordinary reasons -- an option the homedir's gpg.conf
-  // has that this gpg refuses, a homedir gone missing -- so it is reported,
-  // not asserted on.
   if (CheckGpgError(err) != GPG_ERR_NO_ERROR) {
     LOG_W() << "key listing could not start:" << DescribeGpgErrCode(err).second;
     return false;
@@ -98,7 +110,7 @@ auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
   gpgme_key_t key;
   while ((err = gpgme_op_keylist_next(g_ctx.DefaultContext(), &key)) ==
          GPG_ERR_NO_ERROR) {
-    SecureCreateSharedObject<GpgKey>(AdoptGpgmeKey(key));
+    on_key(key);
   }
 
   const auto list_err = err;
@@ -117,32 +129,31 @@ auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
   return true;
 }
 
+}  // namespace
+
+auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
+  return ListKeysGnuPG(ctx, [](gpgme_key_t key) {
+    SecureCreateSharedObject<GpgKey>(AdoptGpgmeKey(key));
+  });
+}
+
 auto FlushKeyCacheGnuPGImpl(
     OpenPGPContext& ctx, const QSharedPointer<GpgKeyPtrList>& keys_cache,
     const QSharedPointer<QMap<QString, GpgAbstractKeyPtr>>& keys_search_cache)
     -> bool {
-  // init
-  auto& g_ctx = GpgCtx(ctx);
-  GpgError err = gpgme_op_keylist_start(g_ctx.DefaultContext(), nullptr, 0);
-
-  // A listing fails for ordinary reasons -- an option the homedir's gpg.conf
-  // has that this gpg refuses, a homedir gone missing -- so it is reported,
-  // not asserted on.
-  if (CheckGpgError(err) != GPG_ERR_NO_ERROR) {
-    LOG_W() << "key listing could not start:" << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  gpgme_key_t key;
-  while ((err = gpgme_op_keylist_next(g_ctx.DefaultContext(), &key)) ==
-         GPG_ERR_NO_ERROR) {
+  return ListKeysGnuPG(ctx, [&](gpgme_key_t key) {
     auto g_key = SecureCreateSharedObject<GpgKey>(AdoptGpgmeKey(key));
 
     // detect if the key is in a smartcard
     // if so, try to get full information using gpgme_get_key()
     // this maybe a bug in gpgme
     if (g_key->IsHasCardKey()) {
-      g_key = GetKeyPtrGnuPGImpl(ctx, g_key->ID(), true);
+      // The listed key is kept when the fuller one cannot be had: a null here
+      // was dereferenced just below.
+      if (auto full = GetKeyPtrGnuPGImpl(ctx, g_key->Fingerprint(), true);
+          full != nullptr) {
+        g_key = full;
+      }
     }
 
     keys_cache->push_back(g_key);
@@ -162,22 +173,7 @@ auto FlushKeyCacheGnuPGImpl(
       keys_search_cache->insert(s_key.ID(), p_s_key);
       keys_search_cache->insert(s_key.Fingerprint(), p_s_key);
     }
-  }
-
-  const auto list_err = err;
-  err = gpgme_op_keylist_end(g_ctx.DefaultContext());
-
-  if (CheckGpgError2ErrCode(list_err, GPG_ERR_EOF) != GPG_ERR_EOF) {
-    LOG_W() << "key listing stopped early:"
-            << DescribeGpgErrCode(list_err).second;
-    return false;
-  }
-  if (CheckGpgError(err) != GPG_ERR_NO_ERROR) {
-    LOG_W() << "key listing did not end cleanly:"
-            << DescribeGpgErrCode(err).second;
-    return false;
-  }
-  return true;
+  });
 }
 
 }  // namespace GpgFrontend
