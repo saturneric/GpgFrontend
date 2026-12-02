@@ -197,7 +197,9 @@ auto FindAlgoById(const QList<KeyAlgo> &algos, const QString &algo_id)
 
 const KeyAlgo KeyGenerateInfo::kNoneAlgo =
     KeyAlgoSpec{.id = "none",
-                .name = KeyGenerateInfo::tr("None"),
+                // Translated in Name(): no translator is installed yet while
+                // statics are initialized.
+                .name = "None",
                 .type = "None",
                 .length = 0,
                 .opera = kNONE,
@@ -420,12 +422,13 @@ KeyGenerateInfo::KeyGenerateInfo(bool is_subkey)
 
 auto KeyGenerateInfo::SearchPrimaryKeyAlgo(const QString &algo_id)
     -> std::tuple<bool, KeyAlgo> {
-  auto it =
-      std::find_if(kPrimaryKeyAlgos.cbegin(), kPrimaryKeyAlgos.cend(),
-                   [=](const KeyAlgo &algo) { return algo.Id() == algo_id; });
-
-  if (it != kPrimaryKeyAlgos.cend()) {
-    return {true, *it};
+  // The hybrid signing algorithms are primary algorithms too, as
+  // GetSupportedKeyAlgo() offers them.
+  for (const auto *algos : {&kPrimaryKeyAlgos, &kHybridPrimaryKeyAlgo}) {
+    auto it =
+        std::find_if(algos->cbegin(), algos->cend(),
+                     [=](const KeyAlgo &algo) { return algo.Id() == algo_id; });
+    if (it != algos->cend()) return {true, *it};
   }
 
   return {false, KeyAlgo{}};
@@ -769,7 +772,10 @@ KeyAlgo::KeyAlgo(const KeyAlgoSpec &spec)
 
 auto KeyAlgo::Id() const -> QString { return id_; }
 
-auto KeyAlgo::Name() const -> QString { return name_; }
+auto KeyAlgo::Name() const -> QString {
+  if (id_ == QStringLiteral("none")) return KeyGenerateInfo::tr("None");
+  return name_;
+}
 
 auto KeyAlgo::KeyLength() const -> int { return length_; }
 

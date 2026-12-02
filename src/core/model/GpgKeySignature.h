@@ -28,11 +28,8 @@
 
 #pragma once
 
-/**
- * @brief
- *
- */
 #include "core/typedef/GFTypedef.h"
+
 namespace GpgFrontend {
 
 /**
@@ -82,36 +79,14 @@ class GF_CORE_EXPORT GpgKeySignature {
   /// The comment part of GetUID().
   [[nodiscard]] auto GetComment() const -> QString;
 
-  /**
-   * @brief Construct a new Gpg Key Signature object
-   *
-   */
   GpgKeySignature();
 
-  /**
-   * @brief Destroy the Gpg Key Signature object
-   *
-   */
   ~GpgKeySignature();
 
-  /**
-   * @brief Construct a new Gpg Key Signature object
-   *
-   * @param sig
-   */
   explicit GpgKeySignature(GFKeySignature sig);
 
-  /**
-   * @brief Construct a new Gpg Key Signature object
-   *
-   */
   GpgKeySignature(const GpgKeySignature &);
 
-  /**
-   * @brief
-   *
-   * @return GpgKeySignature&
-   */
   auto operator=(const GpgKeySignature &) -> GpgKeySignature &;
 
  private:

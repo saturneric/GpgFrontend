@@ -293,8 +293,8 @@ struct GFSignature {
   QString hash_algo;
   QString sig_type;
 
-  // As an engine with a trust model reports them; derived from `status`
-  // otherwise.
+  // As an engine with a trust model reports them. Unset, GpgSignature derives
+  // them from `status`: validity is kFULL for kVALID and kUNKNOWN otherwise.
   std::optional<GFError> engine_status;
   std::optional<GpgValidity> validity;
   std::optional<std::uint32_t> summary;  ///< GpgSigSummary flags

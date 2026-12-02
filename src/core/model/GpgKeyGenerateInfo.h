@@ -203,7 +203,7 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
    * not an engine in use offers it.
    *
    * @param algo_id
-   * @return std::tuple<bool, KeyAlgo>
+   * @return whether it was found, and the algorithm
    */
   static auto SearchPrimaryKeyAlgo(const QString &algo_id)
       -> std::tuple<bool, KeyAlgo>;

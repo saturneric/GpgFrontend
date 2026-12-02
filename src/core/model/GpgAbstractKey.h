@@ -61,10 +61,6 @@ class GpgAbstractKey {
   [[nodiscard]] virtual auto CreationTime() const -> QDateTime = 0;
   [[nodiscard]] virtual auto ExpirationTime() const -> QDateTime = 0;
 
-  //
-
-  [[nodiscard]] auto IsPrimaryKey() const -> bool { return IsHasCertCap(); }
-
   [[nodiscard]] virtual auto UID() const -> QString {
     // RFC 2822 mail name-addr convention: "Name (Comment) <email>", with the
     // comment and email omitted when empty (see GpgFrontend::AssembleUserId).
@@ -74,6 +70,9 @@ class GpgAbstractKey {
     return uid;
   };
 
+  // Both compare the 16-hex key ID alone, whatever the key type: a GpgKey and
+  // its own primary GpgSubKey are equal. Compare KeyType() too where that
+  // matters.
   auto operator==(const GpgAbstractKey& o) const -> bool {
     return ID() == o.ID();
   }

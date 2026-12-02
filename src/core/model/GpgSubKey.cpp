@@ -31,7 +31,20 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "core/utils/RustUtils.h"
+
 namespace GpgFrontend {
+
+namespace {
+
+/// What a default-constructed (not good) subkey reads as: empty and capable of
+/// nothing, instead of a null dereference.
+auto SubMeta(const QSharedPointer<GFSubKeyMetadata>& skm_ref)
+    -> const GFSubKeyMetadata& {
+  static const GFSubKeyMetadata kEmpty;
+  return skm_ref != nullptr ? *skm_ref : kEmpty;
+}
+
+}  // namespace
 
 GpgSubKey::GpgSubKey() = default;
 
@@ -46,27 +59,32 @@ GpgSubKey::~GpgSubKey() = default;
 
 auto GpgSubKey::operator=(const GpgSubKey&) -> GpgSubKey& = default;
 
-auto GpgSubKey::ID() const -> QString { return skm_ref_->key_id; }
+auto GpgSubKey::ID() const -> QString { return SubMeta(skm_ref_).key_id; }
 
-auto GpgSubKey::Fingerprint() const -> QString { return skm_ref_->fpr; }
+auto GpgSubKey::Fingerprint() const -> QString { return SubMeta(skm_ref_).fpr; }
 
-auto GpgSubKey::Keygrip() const -> QString { return skm_ref_->keygrip; }
+auto GpgSubKey::Keygrip() const -> QString { return SubMeta(skm_ref_).keygrip; }
 
 auto GpgSubKey::PublicKeyAlgo() const -> QString {
-  if (!skm_ref_->algo_name.isEmpty()) return skm_ref_->algo_name;
-  return GfrKeyAlgo2KeyAlgoName(static_cast<Rust::GfrKeyAlgo>(skm_ref_->algo));
+  if (!SubMeta(skm_ref_).algo_name.isEmpty())
+    return SubMeta(skm_ref_).algo_name;
+  return GfrKeyAlgo2KeyAlgoName(
+      static_cast<Rust::GfrKeyAlgo>(SubMeta(skm_ref_).algo));
 }
 
 auto GpgSubKey::Algo() const -> QString {
-  if (!skm_ref_->algo_string.isEmpty()) return skm_ref_->algo_string.toUpper();
-  return GfrKeyAlgo2KeyAlgoName(static_cast<Rust::GfrKeyAlgo>(skm_ref_->algo));
+  if (!SubMeta(skm_ref_).algo_string.isEmpty())
+    return SubMeta(skm_ref_).algo_string.toUpper();
+  return GfrKeyAlgo2KeyAlgoName(
+      static_cast<Rust::GfrKeyAlgo>(SubMeta(skm_ref_).algo));
 }
 
 auto GpgSubKey::AlgoId() const -> QString {
-  if (!skm_ref_->algo_string.isEmpty()) {
-    return AlgoIdFromGnuPGName(skm_ref_->algo_string);
+  if (!SubMeta(skm_ref_).algo_string.isEmpty()) {
+    return AlgoIdFromGnuPGName(SubMeta(skm_ref_).algo_string);
   }
-  return GfrKeyAlgo2KeyAlgoId(static_cast<Rust::GfrKeyAlgo>(skm_ref_->algo));
+  return GfrKeyAlgo2KeyAlgoId(
+      static_cast<Rust::GfrKeyAlgo>(SubMeta(skm_ref_).algo));
 }
 
 auto GpgSubKey::AlgoIdFromGnuPGName(const QString& gnupg_name) -> QString {
@@ -80,50 +98,69 @@ auto GpgSubKey::AlgoIdFromGnuPGName(const QString& gnupg_name) -> QString {
 }
 
 auto GpgSubKey::KeyLength() const -> unsigned int {
-  return skm_ref_->key_length;
+  return SubMeta(skm_ref_).key_length;
 }
 
-auto GpgSubKey::IsHasEncrCap() const -> bool { return skm_ref_->can_encrypt; }
+auto GpgSubKey::IsHasEncrCap() const -> bool {
+  return SubMeta(skm_ref_).can_encrypt;
+}
 
-auto GpgSubKey::IsHasSignCap() const -> bool { return skm_ref_->can_sign; }
+auto GpgSubKey::IsHasSignCap() const -> bool {
+  return SubMeta(skm_ref_).can_sign;
+}
 
-auto GpgSubKey::IsHasCertCap() const -> bool { return skm_ref_->can_certify; }
+auto GpgSubKey::IsHasCertCap() const -> bool {
+  return SubMeta(skm_ref_).can_certify;
+}
 
-auto GpgSubKey::IsHasAuthCap() const -> bool { return skm_ref_->can_auth; }
+auto GpgSubKey::IsHasAuthCap() const -> bool {
+  return SubMeta(skm_ref_).can_auth;
+}
 
-auto GpgSubKey::IsPrivateKey() const -> bool { return skm_ref_->has_secret; }
+auto GpgSubKey::IsPrivateKey() const -> bool {
+  return SubMeta(skm_ref_).has_secret;
+}
 
 auto GpgSubKey::IsExpired() const -> bool {
-  if (skm_ref_->is_expired.has_value()) return *skm_ref_->is_expired;
-  return skm_ref_->expires_at != 0 &&
-         QDateTime::fromSecsSinceEpoch(skm_ref_->expires_at) <
+  if (SubMeta(skm_ref_).is_expired.has_value())
+    return *SubMeta(skm_ref_).is_expired;
+  return SubMeta(skm_ref_).expires_at != 0 &&
+         QDateTime::fromSecsSinceEpoch(SubMeta(skm_ref_).expires_at) <
              CurrentDateTime();
 }
 
-auto GpgSubKey::IsRevoked() const -> bool { return skm_ref_->is_revoked; }
+auto GpgSubKey::IsRevoked() const -> bool {
+  return SubMeta(skm_ref_).is_revoked;
+}
 
-auto GpgSubKey::IsDisabled() const -> bool { return skm_ref_->is_disabled; }
+auto GpgSubKey::IsDisabled() const -> bool {
+  return SubMeta(skm_ref_).is_disabled;
+}
 
-auto GpgSubKey::IsSecretKey() const -> bool { return skm_ref_->has_secret; }
+auto GpgSubKey::IsSecretKey() const -> bool {
+  return SubMeta(skm_ref_).has_secret;
+}
 
-auto GpgSubKey::IsCardKey() const -> bool { return skm_ref_->is_card_key; }
+auto GpgSubKey::IsCardKey() const -> bool {
+  return SubMeta(skm_ref_).is_card_key;
+}
 
 auto GpgSubKey::CreationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(skm_ref_->created_at);
+  return QDateTime::fromSecsSinceEpoch(SubMeta(skm_ref_).created_at);
 }
 
 auto GpgSubKey::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(skm_ref_->expires_at);
+  return QDateTime::fromSecsSinceEpoch(SubMeta(skm_ref_).expires_at);
 }
 
-auto GpgSubKey::IsADSK() const -> bool { return skm_ref_->can_renc; }
+auto GpgSubKey::IsADSK() const -> bool { return SubMeta(skm_ref_).can_renc; }
 
 [[nodiscard]] auto GpgSubKey::IsMarked() const -> bool {
-  return skm_ref_->marked;
+  return SubMeta(skm_ref_).marked;
 }
 
 auto GpgSubKey::SmartCardSerialNumber() const -> QString {
-  return skm_ref_->card_serial;
+  return SubMeta(skm_ref_).card_serial;
 }
 
 auto GpgSubKey::KeyType() const -> GpgAbstractKeyType {

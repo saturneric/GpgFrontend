@@ -35,10 +35,10 @@ struct GF_CORE_EXPORT GpgOpenPGPCard {
   QString reader;
   QString serial_number;
   QString card_type;
-  int card_version;
+  int card_version = 0;
   QString app_type;
-  int app_version;
-  int manufacturer_id;
+  int app_version = 0;
+  int manufacturer_id = 0;
   QString manufacturer;
   QString card_holder;
   QString display_language;
@@ -56,7 +56,7 @@ struct GF_CORE_EXPORT GpgOpenPGPCard {
 
   QMap<int, GpgCardKeyInfo> card_keys_info;
 
-  int kdf_do_enabled;
+  int kdf_do_enabled = 0;
   struct UIFStatus {
     bool sign = false;
     bool encrypt = false;

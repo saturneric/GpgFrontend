@@ -33,6 +33,37 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/// What a default-constructed (not good) key reads as: empty, untrusted and
+/// capable of nothing, instead of a null dereference.
+auto Meta(const QSharedPointer<GFKeyMetadata> &km_ref)
+    -> const GFKeyMetadata & {
+  static const GFKeyMetadata kEmpty = [] {
+    GFKeyMetadata m;
+    m.owner_trust = GpgValidity::kUNKNOWN;
+    m.primary_has_secret = false;
+    return m;
+  }();
+  return km_ref != nullptr ? *km_ref : kEmpty;
+}
+
+/// A subkey that can be used for `cap` now. Usable means its own flags allow
+/// it and the key it belongs to is not revoked, expired or disabled: an engine
+/// need not copy the key's state onto every subkey (rPGP does not).
+template <typename Cap>
+auto HasUsableSubkey(const GpgKey &key, bool need_secret, Cap cap) -> bool {
+  if (key.IsRevoked() || key.IsExpired() || key.IsDisabled()) return false;
+  auto s_keys = key.SubKeys();
+  return std::any_of(
+      s_keys.begin(), s_keys.end(), [&](const GpgSubKey &s_key) -> bool {
+        return (!need_secret || s_key.IsSecretKey()) && cap(s_key) &&
+               !s_key.IsDisabled() && !s_key.IsRevoked() && !s_key.IsExpired();
+      });
+}
+
+}  // namespace
+
 GpgKey::GpgKey() = default;
 
 GpgKey::GpgKey(const GpgKey &) = default;
@@ -47,28 +78,30 @@ auto GpgKey::Native() const -> std::shared_ptr<void> {
   return km_ref_ != nullptr ? km_ref_->native : nullptr;
 }
 
-auto GpgKey::ID() const -> QString { return km_ref_->key_id; }
+auto GpgKey::ID() const -> QString { return Meta(km_ref_).key_id; }
 
 auto GpgKey::Name() const -> QString {
-  return km_ref_->user_ids.empty() ? QString{} : km_ref_->user_ids.front().name;
+  return Meta(km_ref_).user_ids.empty() ? QString{}
+                                        : Meta(km_ref_).user_ids.front().name;
 }
 
 auto GpgKey::Email() const -> QString {
-  return km_ref_->user_ids.empty() ? QString{}
-                                   : km_ref_->user_ids.front().email;
+  return Meta(km_ref_).user_ids.empty() ? QString{}
+                                        : Meta(km_ref_).user_ids.front().email;
 }
 
 auto GpgKey::Comment() const -> QString {
-  return km_ref_->user_ids.empty() ? QString{}
-                                   : km_ref_->user_ids.front().comment;
+  return Meta(km_ref_).user_ids.empty()
+             ? QString{}
+             : Meta(km_ref_).user_ids.front().comment;
 }
 
-auto GpgKey::Fingerprint() const -> QString { return km_ref_->fpr; }
+auto GpgKey::Fingerprint() const -> QString { return Meta(km_ref_).fpr; }
 
-auto GpgKey::Protocol() const -> QString { return km_ref_->protocol; }
+auto GpgKey::Protocol() const -> QString { return Meta(km_ref_).protocol; }
 
 auto GpgKey::OwnerTrust() const -> QString {
-  switch (km_ref_->owner_trust) {
+  switch (Meta(km_ref_).owner_trust) {
     case GpgValidity::kUNKNOWN:
       return tr("Unknown");
     case GpgValidity::kUNDEFINED:
@@ -82,11 +115,11 @@ auto GpgKey::OwnerTrust() const -> QString {
     case GpgValidity::kULTIMATE:
       return tr("Ultimate");
   }
-  return "Invalid";
+  return tr("Invalid");
 }
 
 auto GpgKey::OwnerTrustLevel() const -> int {
-  switch (km_ref_->owner_trust) {
+  switch (Meta(km_ref_).owner_trust) {
     case GpgValidity::kUNKNOWN:
       return 0;
     case GpgValidity::kUNDEFINED:
@@ -104,35 +137,37 @@ auto GpgKey::OwnerTrustLevel() const -> int {
 }
 
 auto GpgKey::PublicKeyAlgo() const -> QString {
-  if (!km_ref_->subkeys.empty() &&
-      !km_ref_->subkeys.front().algo_name.isEmpty()) {
-    return km_ref_->subkeys.front().algo_name;
+  if (!Meta(km_ref_).subkeys.empty() &&
+      !Meta(km_ref_).subkeys.front().algo_name.isEmpty()) {
+    return Meta(km_ref_).subkeys.front().algo_name;
   }
-  return GfrKeyAlgo2KeyAlgoName(static_cast<Rust::GfrKeyAlgo>(km_ref_->algo));
+  return GfrKeyAlgo2KeyAlgoName(
+      static_cast<Rust::GfrKeyAlgo>(Meta(km_ref_).algo));
 }
 
 auto GpgKey::Algo() const -> QString {
-  if (!km_ref_->subkeys.empty() &&
-      !km_ref_->subkeys.front().algo_string.isEmpty()) {
-    return km_ref_->subkeys.front().algo_string.toUpper();
+  if (!Meta(km_ref_).subkeys.empty() &&
+      !Meta(km_ref_).subkeys.front().algo_string.isEmpty()) {
+    return Meta(km_ref_).subkeys.front().algo_string.toUpper();
   }
-  return GfrKeyAlgo2KeyAlgoName(static_cast<Rust::GfrKeyAlgo>(km_ref_->algo));
+  return GfrKeyAlgo2KeyAlgoName(
+      static_cast<Rust::GfrKeyAlgo>(Meta(km_ref_).algo));
 }
 
 auto GpgKey::LastUpdateTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(km_ref_->update_time);
+  return QDateTime::fromSecsSinceEpoch(Meta(km_ref_).update_time);
 }
 
 auto GpgKey::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(km_ref_->expires_at);
+  return QDateTime::fromSecsSinceEpoch(Meta(km_ref_).expires_at);
 }
 
 auto GpgKey::CreationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(km_ref_->created_at);
+  return QDateTime::fromSecsSinceEpoch(Meta(km_ref_).created_at);
 }
 
 auto GpgKey::PrimaryKeyLength() const -> unsigned int {
-  return km_ref_->key_length;
+  return Meta(km_ref_).key_length;
 }
 
 auto GpgKey::IsHasEncrCap() const -> bool { return IsHasActualEncrCap(); }
@@ -150,28 +185,30 @@ auto GpgKey::IsHasCardKey() const -> bool {
       [](const GpgSubKey &subkey) -> bool { return subkey.IsCardKey(); });
 }
 
-auto GpgKey::IsPrivateKey() const -> bool { return km_ref_->has_secret; }
+auto GpgKey::IsPrivateKey() const -> bool { return Meta(km_ref_).has_secret; }
 
 auto GpgKey::IsExpired() const -> bool {
-  if (km_ref_->is_expired.has_value()) return *km_ref_->is_expired;
-  return km_ref_->expires_at != 0 &&
-         QDateTime::fromSecsSinceEpoch(km_ref_->expires_at) < CurrentDateTime();
+  if (Meta(km_ref_).is_expired.has_value()) return *Meta(km_ref_).is_expired;
+  return Meta(km_ref_).expires_at != 0 &&
+         QDateTime::fromSecsSinceEpoch(Meta(km_ref_).expires_at) <
+             CurrentDateTime();
 }
 
-auto GpgKey::IsRevoked() const -> bool { return km_ref_->is_revoked; }
+auto GpgKey::IsRevoked() const -> bool { return Meta(km_ref_).is_revoked; }
 
-auto GpgKey::IsDisabled() const -> bool { return km_ref_->is_disabled; }
+auto GpgKey::IsDisabled() const -> bool { return Meta(km_ref_).is_disabled; }
 
 auto GpgKey::IsHasMasterKey() const -> bool {
   // The primary key's own secret: a key whose primary is offline still has
   // secret subkeys.
-  if (!km_ref_->subkeys.empty()) return km_ref_->subkeys.front().has_secret;
-  return km_ref_->has_secret;
+  if (!Meta(km_ref_).subkeys.empty())
+    return Meta(km_ref_).subkeys.front().has_secret;
+  return Meta(km_ref_).has_secret;
 }
 
 auto GpgKey::SubKeys() const -> QList<GpgSubKey> {
   QList<GpgSubKey> ret;
-  for (const auto &sub : km_ref_->subkeys) {
+  for (const auto &sub : Meta(km_ref_).subkeys) {
     ret.push_back(GpgSubKey(km_ref_, sub));
   }
   return ret;
@@ -179,28 +216,20 @@ auto GpgKey::SubKeys() const -> QList<GpgSubKey> {
 
 auto GpgKey::UIDs() const -> QList<GpgUID> {
   QList<GpgUID> uids;
-  for (const auto &uid : km_ref_->user_ids) {
+  for (const auto &uid : Meta(km_ref_).user_ids) {
     uids.push_back(GpgUID(uid));
   }
   return uids;
 }
 
 auto GpgKey::IsHasActualSignCap() const -> bool {
-  auto s_keys = SubKeys();
-  return std::any_of(
-      s_keys.begin(), s_keys.end(), [](const GpgSubKey &s_key) -> bool {
-        return s_key.IsSecretKey() && s_key.IsHasSignCap() &&
-               !s_key.IsDisabled() && !s_key.IsRevoked() && !s_key.IsExpired();
-      });
+  return HasUsableSubkey(
+      *this, true, [](const GpgSubKey &s_key) { return s_key.IsHasSignCap(); });
 }
 
 auto GpgKey::IsHasActualAuthCap() const -> bool {
-  auto s_keys = SubKeys();
-  return std::any_of(
-      s_keys.begin(), s_keys.end(), [](const GpgSubKey &s_key) -> bool {
-        return s_key.IsSecretKey() && s_key.IsHasAuthCap() &&
-               !s_key.IsDisabled() && !s_key.IsRevoked() && !s_key.IsExpired();
-      });
+  return HasUsableSubkey(
+      *this, true, [](const GpgSubKey &s_key) { return s_key.IsHasAuthCap(); });
 }
 
 auto GpgKey::IsHasActualCertCap() const -> bool {
@@ -208,22 +237,19 @@ auto GpgKey::IsHasActualCertCap() const -> bool {
 }
 
 auto GpgKey::IsHasActualEncrCap() const -> bool {
-  auto s_keys = SubKeys();
-  return std::any_of(s_keys.begin(), s_keys.end(),
-                     [](const GpgSubKey &s_key) -> bool {
-                       return s_key.IsHasEncrCap() && !s_key.IsDisabled() &&
-                              !s_key.IsRevoked() && !s_key.IsExpired();
-                     });
+  return HasUsableSubkey(*this, false, [](const GpgSubKey &s_key) {
+    return s_key.IsHasEncrCap();
+  });
 }
 
 auto GpgKey::PrimaryKey() const -> GpgSubKey {
-  if (km_ref_->subkeys.empty()) return {};
-  return GpgSubKey(km_ref_, km_ref_->subkeys.front());
+  if (Meta(km_ref_).subkeys.empty()) return {};
+  return GpgSubKey(km_ref_, Meta(km_ref_).subkeys.front());
 }
 
 [[nodiscard]] auto GpgKey::KeyVersion() const -> int {
   // 0 when the engine does not say, as GnuPG does not.
-  return km_ref_->key_ver;
+  return Meta(km_ref_).key_ver;
 }
 
 auto GpgKey::KeyType() const -> GpgAbstractKeyType {

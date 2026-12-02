@@ -51,7 +51,12 @@ auto RpgpSignatureError(GFErrorCode code) -> GFError {
 
 auto GpgSignature::GetValidity() const -> GpgValidity {
   if (gf_signature_ref_ == nullptr) return GpgValidity::kUNKNOWN;
-  return gf_signature_ref_->validity.value_or(GpgValidity::kFULL);
+  if (gf_signature_ref_->validity) return *gf_signature_ref_->validity;
+  // Without a trust model a good signature is by a key the engine accepted;
+  // anything else (bad, no key, expired or revoked key) vouches for nobody.
+  return gf_signature_ref_->status == GFSignatureStatus::kVALID
+             ? GpgValidity::kFULL
+             : GpgValidity::kUNKNOWN;
 }
 
 auto GpgSignature::GetStatus() const -> GFError {

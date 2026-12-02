@@ -28,6 +28,10 @@
 
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
+#include "core/model/GpgImportInformation.h"
+#include "core/model/GpgKey.h"
+#include "core/model/GpgKeyGenerateInfo.h"
+#include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSignature.h"
 #include "core/model/GpgVerifyResult.h"
 
@@ -125,6 +129,144 @@ TEST(SignatureModelTest, CopiedDefaultSignatureStaysSafe) {
 
   EXPECT_EQ(copy.GetValidity(), GpgValidity::kUNKNOWN);
   EXPECT_TRUE(copy.GetFingerprint().isEmpty());
+}
+
+// Without a trust model, only a good signature vouches for its key.
+TEST(SignatureModelTest, ValidityFollowsTheStatusWithoutATrustModel) {
+  GFSignature sig;
+  sig.status = GFSignatureStatus::kVALID;
+  EXPECT_EQ(GpgSignature(sig).GetValidity(), GpgValidity::kFULL);
+
+  for (const auto status :
+       {GFSignatureStatus::kBAD_SIGNATURE, GFSignatureStatus::kNO_KEY,
+        GFSignatureStatus::kKEY_REVOKED, GFSignatureStatus::kKEY_EXPIRED,
+        GFSignatureStatus::kUNKNOWN_ERROR}) {
+    sig.status = status;
+    EXPECT_EQ(GpgSignature(sig).GetValidity(), GpgValidity::kUNKNOWN)
+        << static_cast<int>(status);
+  }
+
+  // What an engine with a trust model says is kept.
+  sig.status = GFSignatureStatus::kBAD_SIGNATURE;
+  sig.validity = GpgValidity::kMARGINAL;
+  EXPECT_EQ(GpgSignature(sig).GetValidity(), GpgValidity::kMARGINAL);
+}
+
+namespace {
+
+/// A key that can do everything: a certifying and signing primary and an
+/// encryption subkey, both with their secrets. As rPGP lists it, the key's
+/// own state is not copied onto the subkeys.
+auto CapableKeyMetadata() -> GFKeyMetadata {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, 'A');
+  meta.key_id = QString(16, 'A');
+  meta.has_secret = true;
+
+  GFSubKeyMetadata primary;
+  primary.fpr = meta.fpr;
+  primary.key_id = meta.key_id;
+  primary.has_secret = true;
+  primary.can_certify = true;
+  primary.can_sign = true;
+  primary.can_auth = true;
+
+  GFSubKeyMetadata encr;
+  encr.fpr = QString(40, 'B');
+  encr.key_id = QString(16, 'B');
+  encr.has_secret = true;
+  encr.can_encrypt = true;
+
+  meta.subkeys = {primary, encr};
+  return meta;
+}
+
+}  // namespace
+
+TEST(KeyModelTest, AUsableKeyHasEveryActualCapability) {
+  const GpgKey key(CapableKeyMetadata());
+
+  EXPECT_TRUE(key.IsHasActualCertCap());
+  EXPECT_TRUE(key.IsHasActualSignCap());
+  EXPECT_TRUE(key.IsHasActualAuthCap());
+  EXPECT_TRUE(key.IsHasActualEncrCap());
+}
+
+// A revoked, expired or disabled key cannot be used through any subkey, even
+// when the engine left the subkeys' own flags alone.
+TEST(KeyModelTest, TheKeyStateGatesEverySubkey) {
+  for (int which = 0; which < 3; ++which) {
+    auto meta = CapableKeyMetadata();
+    if (which == 0) meta.is_revoked = true;
+    if (which == 1) meta.is_expired = true;
+    if (which == 2) meta.is_disabled = true;
+    const GpgKey key(meta);
+
+    EXPECT_FALSE(key.IsHasActualCertCap()) << which;
+    EXPECT_FALSE(key.IsHasActualSignCap()) << which;
+    EXPECT_FALSE(key.IsHasActualAuthCap()) << which;
+    EXPECT_FALSE(key.IsHasActualEncrCap()) << which;
+  }
+}
+
+TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
+  const GpgKey key;
+  EXPECT_FALSE(key.IsGood());
+  EXPECT_TRUE(key.ID().isEmpty());
+  EXPECT_TRUE(key.Fingerprint().isEmpty());
+  EXPECT_TRUE(key.Name().isEmpty());
+  EXPECT_FALSE(key.IsPrivateKey());
+  EXPECT_FALSE(key.IsHasMasterKey());
+  EXPECT_FALSE(key.IsHasActualCertCap());
+  EXPECT_FALSE(key.IsHasActualEncrCap());
+  EXPECT_TRUE(key.SubKeys().isEmpty());
+  EXPECT_TRUE(key.UIDs().isEmpty());
+  EXPECT_FALSE(key.PrimaryKey().IsGood());
+  EXPECT_TRUE(key == GpgKey());
+
+  const GpgSubKey sub;
+  EXPECT_FALSE(sub.IsGood());
+  EXPECT_TRUE(sub.ID().isEmpty());
+  EXPECT_FALSE(sub.IsHasEncrCap());
+  EXPECT_FALSE(sub.IsSecretKey());
+  EXPECT_TRUE(sub.Convert2GpgKey() == nullptr);
+  EXPECT_TRUE(key.PrimaryKey().ID().isEmpty());
+}
+
+TEST(KeyModelTest, ADefaultKeyGroupIsNotAGroup) {
+  const GpgKeyGroup group;
+  EXPECT_FALSE(group.IsGood());
+  // Without a repository nothing says its members can be used.
+  EXPECT_TRUE(group.IsDisabled());
+
+  const GpgKeyGroup named("Team Alpha", {}, {}, {});
+  EXPECT_TRUE(named.IsGood());
+  EXPECT_TRUE(named.IsDisabled());
+}
+
+TEST(KeyModelTest, AnImportedKeyStartsUnchangedAndWithoutError) {
+  const GpgImportInformation::GpgImportedKey key{};
+  EXPECT_EQ(key.import_status, 0);
+  EXPECT_TRUE(key.error.Ok());
+
+  GpgImportInformation::GpgImportedKey later;
+  later.fpr = "X";
+  EXPECT_EQ(later.import_status, 0);
+}
+
+// The hybrid signing algorithms are offered as primary algorithms, so they
+// are found as ones.
+TEST(KeyModelTest, HybridPrimaryAlgorithmsAreFound) {
+  auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo("mldsa65");
+  EXPECT_TRUE(found);
+  EXPECT_EQ(algo.Id(), "mldsa65");
+
+  auto [ed_found, ed] = KeyGenerateInfo::SearchPrimaryKeyAlgo("ed25519");
+  EXPECT_TRUE(ed_found);
+  EXPECT_EQ(ed.Id(), "ed25519");
+
+  EXPECT_FALSE(std::get<0>(KeyGenerateInfo::SearchPrimaryKeyAlgo("nope")));
+  EXPECT_EQ(KeyGenerateInfo::kNoneAlgo.Name(), KeyGenerateInfo::tr("None"));
 }
 
 }  // namespace GpgFrontend::Test
