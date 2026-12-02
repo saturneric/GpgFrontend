@@ -50,7 +50,7 @@
 #                          Needs ~15 GiB free in GF_LARGE_FILE_DIR (default: the
 #                          temp dir), gpg and sq; GF_LARGE_FILE_GIB sizes the
 #                          multi-GB case (default 5).
-#       --no-rust          Skip the Rust phase
+#       --no-rust          Skip the Rust phase (without it, a missing cargo fails)
 #   -i, --stress-iter N    Iterations per stress test    (default: 1000)
 #   -f, --filter PATTERN   Run a single GTEST_FILTER and nothing else
 #   -l, --log-level LEVEL  App log level: debug|info|warn|error (default: warn)
@@ -221,7 +221,7 @@ resolve_parallel
 # --- locate repo and binary ------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-cd "$REPO_ROOT"
+cd "$REPO_ROOT" || exit 1
 
 # The module test binaries are not named here: this script knows no module.
 # Each test target registers itself with gf_register_module_test(), and the
@@ -243,9 +243,19 @@ if [[ "$ASAN" != "no" ]]; then
     echo "==> Wiping $BUILD_DIR"
     rm -rf -- "$BUILD_DIR"
   fi
+  # The same Qt as the main tree. Left to itself, a fresh configure finds
+  # whatever Qt6 the system has under /usr, which is not the one this project
+  # builds against (and on Debian only its runtime libraries are present).
+  qt_prefix="${GF_ASAN_QT_PREFIX:-}"
+  if [[ -z "$qt_prefix" ]]; then
+    qt_dir="$(sed -n 's/^Qt6_DIR:PATH=//p' build/CMakeCache.txt 2>/dev/null)"
+    [[ -n "$qt_dir" ]] && qt_prefix="${qt_dir%/lib/cmake/Qt6}"
+  fi
+  [[ -z "$qt_prefix" ]] && qt_prefix="${CMAKE_PREFIX_PATH:-}"
   if [[ ! -f "$BUILD_DIR/CMakeCache.txt" ]]; then
-    echo "==> Configuring sanitizer build in $BUILD_DIR (ASan/UBSan)"
+    echo "==> Configuring sanitizer build in $BUILD_DIR (ASan/UBSan, Qt: ${qt_prefix:-<cmake default>})"
     cmake -S . -B "$BUILD_DIR" -G Ninja \
+      ${qt_prefix:+-DCMAKE_PREFIX_PATH="$qt_prefix"} \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DGPGFRONTEND_LINK_GPGME_INTO_CORE=On \
       -DGPGFRONTEND_BUILD_MODULES=ON \
@@ -257,6 +267,18 @@ if [[ "$ASAN" != "no" ]]; then
       -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" \
       -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=address,undefined" \
       || { echo "error: configure failed" >&2; exit 1; }
+  fi
+
+  # A system Qt under /usr is refused: it is not what the project builds
+  # against, and a sanitizer run against other Qt headers proves little.
+  # GF_ALLOW_SYSTEM_QT=1 accepts it where it is the right Qt.
+  asan_qt="$(sed -n 's/^Qt6_DIR:PATH=//p' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null)"
+  if [[ "$asan_qt" == /usr/* && "${GF_ALLOW_SYSTEM_QT:-0}" != "1" ]]; then
+    echo "error: $BUILD_DIR uses the system Qt ($asan_qt)" >&2
+    echo "       reconfigure with --reconfigure (it takes the Qt of build/," >&2
+    echo "       GF_ASAN_QT_PREFIX or CMAKE_PREFIX_PATH), or set" \
+      "GF_ALLOW_SYSTEM_QT=1" >&2
+    exit 1
   fi
 
   # A sanitized tree is rebuilt unless --no-build says otherwise: it is not the
@@ -371,7 +393,17 @@ if [[ -t 1 ]]; then export GTEST_COLOR="yes"; else export GTEST_COLOR="no"; fi
 # report "no GoogleTest summary found" and RESULT: FAIL. Tolerate the prefix
 # instead of giving up the colour. Shards write to files with GTEST_COLOR=no,
 # so this only matters on the serial interactive path.
-GT_ANSI='(\x1b\[[0-9;]*m)?'
+# $'...' so the pattern holds a real ESC byte: grep -E has no \x escapes, and
+# the literal "\x1b" matched nothing at all.
+GT_ANSI=$'(\x1b\\[[0-9;]*m)?'
+
+# The log with GoogleTest's colour codes removed. They also sit inside the
+# summary ("[  PASSED  ] ESC[m3 tests."), not only before it.
+strip_ansi() { sed $'s/\x1b\\[[0-9;]*m//g' "$1"; }
+
+# A test program killed by a signal (SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV)
+# crashed, whatever it printed before. 128 + the signal number.
+crash_status() { case "$1" in 132|134|135|136|139) return 0 ;; esac; return 1; }
 
 # A sanitizer report is a failure even when every assertion passed.
 sanitizer_reported() {
@@ -413,8 +445,15 @@ run_phase() {
   GF_STRESS_ITER="$iter" \
   GF_RUN_ALGO_COVERAGE="$algo_coverage" \
     "${TEST_CMD[@]}" -l "$LOG_LEVEL" 2>&1 | tee "$log"
+  local status="${PIPESTATUS[0]}"
 
-  # Exit code is unreliable; decide from the GoogleTest summary.
+  # Exit code is unreliable; decide from the GoogleTest summary. A crash is
+  # the exception: a program that died on a signal after printing PASSED
+  # (in teardown, say) still crashed.
+  if crash_status "$status"; then
+    echo "error: phase '${name}' crashed (exit status ${status})" >&2
+    return 1
+  fi
   if sanitizer_reported "$log"; then
     echo "error: sanitizer reported an error in phase '${name}'" >&2
     return 1
@@ -451,6 +490,24 @@ shard_home() { printf '%s/s%s' "$SHARD_HOME_ROOT" "$1"; }
 # the budget and fail. Keep it short and near the root instead.
 shard_tmpdir() { printf '/tmp/gf-test-%s/s%s' "$(id -u)" "$1"; }
 
+# The parent of the shard temp dirs has a predictable name in a shared /tmp,
+# so it must be ours before anything is deleted or created inside it: a real
+# directory (not a symlink another user planted), owned by us, mode 0700.
+claim_shard_tmp_root() {
+  local root; root="$(dirname "$(shard_tmpdir 0)")"
+  if [[ -L "$root" ]]; then
+    echo "error: $root is a symlink; refusing to use it" >&2; return 1
+  fi
+  if [[ ! -e "$root" ]]; then
+    mkdir -m 700 -- "$root" || return 1
+  fi
+  if [[ ! -d "$root" || ! -O "$root" ]]; then
+    echo "error: $root is not a directory owned by you; refusing to use it" >&2
+    return 1
+  fi
+  chmod 700 -- "$root"
+}
+
 # The tests need room for tempPath + "/GpgFrontend-XXXXXX" + a subdir + the
 # 13-byte link inside 87 bytes. 40 leaves comfortable margin; anything longer
 # and we leave TMPDIR alone and accept the usual /tmp litter rather than break
@@ -479,8 +536,9 @@ prepare_shard_home() {
   # The temp dir is always fresh: it is pure scratch, and leaving one run's
   # GNUPGHOMEs behind is exactly what this is meant to stop.
   local tmp; tmp="$(shard_tmpdir "$i")"
+  claim_shard_tmp_root || return 1
   case "$tmp" in
-    /tmp/gf-test-[0-9]*/s[0-9]*) rm -rf -- "$tmp"; mkdir -p "$tmp" || return 1 ;;
+    /tmp/gf-test-[0-9]*/s[0-9]*) rm -rf -- "$tmp"; mkdir -m 700 -- "$tmp" || return 1 ;;
     *) echo "error: refusing to prepare '$tmp'" >&2; return 1 ;;
   esac
 }
@@ -555,7 +613,7 @@ shard_has_summary() {
   grep -qE "^${GT_ANSI}\[  (PASSED|FAILED)  \] [0-9]+ test" "$1"
 }
 
-# shard_verdict <log> -> PASS | HUNG | FAIL | TIMEOUT | NOSUMMARY
+# shard_verdict <log> -> PASS | HUNG | FAIL | CRASH | TIMEOUT | NOSUMMARY
 # (returns 0 only for PASS and HUNG)
 #
 # The GoogleTest summary is the source of truth, exactly as in run_phase -- the
@@ -574,6 +632,7 @@ shard_verdict() {
      grep -qE "^${GT_ANSI}\[  FAILED  \]|[0-9]+ FAILED TEST" "$log"; then
     echo FAIL; return 1
   fi
+  if crash_status "$rc"; then echo CRASH; return 1; fi
   if grep -qE "^${GT_ANSI}\[  PASSED  \]" "$log"; then
     # 143/124/137: we or `timeout` had to end it after the tests were done.
     if (( rc == 143 || rc == 124 || rc == 137 )); then echo HUNG; return 0; fi
@@ -585,7 +644,8 @@ shard_verdict() {
 
 # gtest_count <log> <bracket-label>  e.g. gtest_count unit.log '  PASSED  '
 gtest_count() {
-  grep -oE "\[$2\] [0-9]+ test" "$1" 2>/dev/null \
+  [[ -f "$1" ]] || { echo 0; return; }
+  strip_ansi "$1" | grep -oE "\[$2\] [0-9]+ test" \
     | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}'
 }
 
@@ -597,7 +657,7 @@ dump_shard_failure() {
   echo
   echo "------- shard ${i} (${SHARD_STATUS[$i]}) : ${log} -------"
   case "${SHARD_STATUS[$i]}" in
-    TIMEOUT|NOSUMMARY) tail -n 80 "$log" ;;
+    TIMEOUT|NOSUMMARY|CRASH) tail -n 80 "$log" ;;
     *)
       # Replay each [ RUN ] .. [  FAILED  ] block; drop the passing ones.
       awk '/\[ RUN      \]/ { buf = $0 "\n"; in_run = 1; next }
@@ -800,7 +860,7 @@ run_gtest_phase() {
 
   # "[==========] N tests from M test suites ran." once per program and shard;
   # colour codes stripped first, as GoogleTest puts one after the bracket.
-  ran="$(sed 's/\x1b\[[0-9;]*m//g' "$RESULTS_DIR/${name}.log" |
+  ran="$(strip_ansi "$RESULTS_DIR/${name}.log" |
          grep -oE '^\[==========\] [0-9]+ tests? from' | grep -oE '[0-9]+' |
          awk '{s += $1} END {print s + 0}')"
   if (( ran == 0 )); then
@@ -823,9 +883,11 @@ run_rust_phase() {
   echo "  Runner: cargo test (${RUST_DIR})"
   echo "============================================================"
 
+  # A phase that could not run is not a pass: --no-rust leaves it out.
   if ! command -v cargo >/dev/null 2>&1; then
-    echo "warning: cargo not found; skipping rust phase" | tee "$log" >&2
-    return 0
+    echo "error: cargo not found; the rust phase cannot run (--no-rust to" \
+      "leave it out)" | tee "$log" >&2
+    return 1
   fi
 
   ( cd "$RUST_DIR" && cargo test ) 2>&1 | tee "$log"
@@ -852,8 +914,9 @@ run_rust_slow_phase() {
   echo "============================================================"
 
   if ! command -v cargo >/dev/null 2>&1; then
-    echo "warning: cargo not found; skipping rust-slow phase" | tee "$log" >&2
-    return 0
+    echo "error: cargo not found; the rust-slow phase cannot run (--no-rust" \
+      "to leave it out)" | tee "$log" >&2
+    return 1
   fi
 
   ( cd "$RUST_DIR" && cargo test -- --ignored --skip deferred_ --skip large_file_ --test-threads=2 ) 2>&1 | tee "$log"
@@ -920,6 +983,8 @@ run_modules_phase() {
     fi
     echo "warning: no module tests registered; skipping modules phase" \
       "(configure with -DGPGFRONTEND_MODULES_BUILD_TESTS=ON)" | tee -a "$log" >&2
+    # Reported as SKIPPED in the summary, never as a phase that passed.
+    MODULES_SKIPPED="yes"
     return 0
   fi
 
@@ -998,6 +1063,7 @@ run_mobile_phase() {
 
 # --- run requested phases --------------------------------------------------
 overall_rc=0
+MODULES_SKIPPED="no"
 declare -a phases=()
 
 case "$MODE" in
@@ -1126,6 +1192,10 @@ for p in "${phases[@]}"; do
     passed="$(gtest_count "$log" '  PASSED  ')"
     failed="$(gtest_count "$log" '  FAILED  ')"
     skipped="$(gtest_count "$log" '  SKIPPED ')"
+  fi
+  if [[ "$p" == "modules" && "$MODULES_SKIPPED" == "yes" ]]; then
+    printf '  %-8s SKIPPED: no module tests registered\n' "$p"
+    continue
   fi
   n="${PHASE_SHARDS[$p]:-1}"
   if (( n > 1 )); then label="${log} (${n} shards)"; else label="$log"; fi
