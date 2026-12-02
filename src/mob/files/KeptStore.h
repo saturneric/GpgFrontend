@@ -76,7 +76,8 @@ class KeptStore {
   auto Adopt(const QString& from, const QString& name) -> QString;
 
   /// What the index lists, every file there; files and folders it does not
-  /// list are removed.
+  /// list are removed. An index that cannot be read, or that a newer
+  /// version wrote, removes nothing: every file is listed by its name.
   auto Load() -> QList<KeptRecord>;
 
   /// Write the index: exactly @p records.
@@ -87,6 +88,10 @@ class KeptStore {
 
  private:
   QString root_;
+
+  /// Every file in the store, each under its own name, nothing removed:
+  /// what Load() gives when the index cannot be trusted.
+  [[nodiscard]] auto Recover() const -> QList<KeptRecord>;
 };
 
 }  // namespace GpgFrontend::Mobile

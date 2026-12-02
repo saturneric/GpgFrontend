@@ -1685,14 +1685,29 @@ TEST(KeptStoreTest, TheIndexIsWhatTheStoreHolds) {
   EXPECT_FALSE(QFile::exists(outside));
   EXPECT_EQ(ReadFile(adopted), QByteArray("made"));
 
-  // An index that cannot be read keeps nothing.
+  // An index that cannot be read deletes nothing: every file there is
+  // listed again by its name, kept as it was.
   QFile index(root + "/index.json");
   ASSERT_TRUE(index.open(QIODevice::WriteOnly));
   index.write("{ not json");
   index.close();
-  EXPECT_TRUE(store.Load().isEmpty());
-  EXPECT_FALSE(QFile::exists(kept));
-  EXPECT_FALSE(QFile::exists(adopted));
+  auto recovered = store.Load();
+  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_TRUE(QFile::exists(kept));
+  EXPECT_TRUE(QFile::exists(adopted));
+  QStringList names;
+  for (const auto& record : recovered) names << record.name;
+  names.sort();
+  EXPECT_EQ(names, (QStringList{"a.txt", "made.bin"}));
+
+  // Nor does one a newer version wrote, whatever it lists.
+  ASSERT_TRUE(index.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  index.write(R"({"version": 99, "files": []})");
+  index.close();
+  recovered = store.Load();
+  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_TRUE(QFile::exists(kept));
+  EXPECT_TRUE(QFile::exists(adopted));
 }
 
 TEST_F(FileWorkspaceTest, ASharedFileIsCopiedInAndIsTheApplicationsOwn) {

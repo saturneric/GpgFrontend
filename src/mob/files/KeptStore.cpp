@@ -106,10 +106,13 @@ auto KeptStore::Adopt(const QString& from, const QString& name) -> QString {
     QDir().rmdir(QFileInfo(from).absolutePath());
     return to;
   }
+  // Copied, then the original removed: one that will not go stays where it
+  // is, and the copy goes, so no second copy is left behind unlisted.
   if (QFile::copy(from, to)) {
-    QFile::remove(from);
-    QDir().rmdir(QFileInfo(from).absolutePath());
-    return to;
+    if (QFile::remove(from)) {
+      QDir().rmdir(QFileInfo(from).absolutePath());
+      return to;
+    }
   }
   QFile::remove(to);
   QDir().rmdir(QFileInfo(to).absolutePath());
@@ -121,8 +124,20 @@ auto KeptStore::Load() -> QList<KeptRecord> {
   QSet<QString> listed;
 
   QFile index(root_ + QLatin1Char('/') + QLatin1String(kIndexName));
-  if (index.open(QIODevice::ReadOnly)) {
-    const auto object = QJsonDocument::fromJson(index.readAll()).object();
+  if (index.exists()) {
+    QJsonParseError error{};
+    const auto document = index.open(QIODevice::ReadOnly)
+                              ? QJsonDocument::fromJson(index.readAll(), &error)
+                              : QJsonDocument();
+    const auto object = document.object();
+    // An index that cannot be read, or one a newer version wrote: what it
+    // lists is not known, so nothing is taken for nobody's. Every file is
+    // listed again under its own name instead of being deleted.
+    if (error.error != QJsonParseError::NoError || !document.isObject() ||
+        object.value(QStringLiteral("version")).toInt(kIndexVersion) >
+            kIndexVersion) {
+      return Recover();
+    }
     for (const auto& value : object.value(QStringLiteral("files")).toArray()) {
       auto record = FromJson(value.toObject());
       const auto full = Inside(root_, record.path);
@@ -143,6 +158,24 @@ auto KeptStore::Load() -> QList<KeptRecord> {
        root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
     if (!listed.contains(entry.absoluteFilePath())) {
       QDir(entry.absoluteFilePath()).removeRecursively();
+    }
+  }
+  return records;
+}
+
+auto KeptStore::Recover() const -> QList<KeptRecord> {
+  QList<KeptRecord> records;
+  const QDir root(root_);
+  for (const auto& folder :
+       root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
+    for (const auto& file : QDir(folder.absoluteFilePath())
+                                .entryInfoList(QDir::Files | QDir::Hidden)) {
+      KeptRecord record;
+      record.path = root.relativeFilePath(file.absoluteFilePath());
+      record.name = file.fileName();
+      record.origin = QStringLiteral("made");
+      record.added = file.lastModified().toUTC();
+      records << record;
     }
   }
   return records;
