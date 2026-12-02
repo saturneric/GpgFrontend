@@ -41,6 +41,7 @@
 #include "plat/common/PlatformDisplay.h"
 #include "plat/common/PlatformRestart.h"
 #include "startup/InteractionBridge.h"
+#include "startup/StartupController.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -73,7 +74,12 @@ void AppLifecycle::SetClock(std::function<qint64()> now) {
 }
 
 auto AppLifecycle::ClearTextAfter() -> int {
-  if (!ProfileSession::Loaded()) {
+  // Read only once the start is done: until then the profile is being opened
+  // on the startup worker, which uses the settings alone (and no decrypted
+  // text can be on screen yet).
+  const auto* startup = StartupController::create(nullptr, nullptr);
+  if (!ProfileSession::Loaded() || startup == nullptr ||
+      startup->GetState() != StartupController::State::kREADY) {
     return SettingItems::kClearTextInBackground.Default();
   }
   return SettingItems::kClearTextInBackground.Read(GetSettings());

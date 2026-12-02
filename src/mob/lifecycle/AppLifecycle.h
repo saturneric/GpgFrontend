@@ -98,7 +98,9 @@ class AppLifecycle : public QObject {
   void SetClock(std::function<qint64()> now);
 
   /// How long in the background before decrypted text is cleared, in
-  /// seconds, as Settings says: 0 at once, below 0 never.
+  /// seconds, as Settings says: 0 at once, below 0 never. The default until
+  /// the start is done (StartupController ready): the settings are the
+  /// startup worker's while it opens the profile.
   [[nodiscard]] static auto ClearTextAfter() -> int;
 
  signals:
