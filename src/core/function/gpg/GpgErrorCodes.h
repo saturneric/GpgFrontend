@@ -105,6 +105,9 @@ constexpr auto GnuPGCodeOf(GFErrorCode code) -> std::uint32_t {
 /// value); a code with no counterpart is a general failure.
 constexpr auto GFErrorCodeOfGnuPG(std::uint32_t gnupg_code) -> GFErrorCode {
   if (gnupg_code == 0) return GFErrorCode::kOK;
+  // GPG_ERR_FULLY_CANCELED: what gpg reports for a dismissed pinentry in some
+  // paths (a secret key export among them). Still the user's answer.
+  if (gnupg_code == 198) return GFErrorCode::kCANCELED;
   for (const auto& [ours, theirs] : kGnuPGCodes) {
     if (theirs == gnupg_code) return ours;
   }
