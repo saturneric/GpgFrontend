@@ -39,6 +39,7 @@
 #include "GFSDKHostApi.h"
 #include "GFSDKModuleApi.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/module/ModuleSettingsPolicy.h"
 #include "private/GFHostContext.h"
@@ -860,15 +861,24 @@ auto StorageCacheRemove(GFHostContextRef ctx, int store, const char* key)
  * rather than by the caller: the table also carries the host's `core` values,
  * which startup reads back, and those are not a module's to change. Reading
  * is not restricted -- nothing secret is kept here.
+ *
+ * The namespace is folded into ONE table segment (GRTSegment, '.' -> '/'):
+ * the table splits a path on dots, so the unfolded namespace of module `a.b`
+ * plus key `c.x` used to land in module `a.b.c`'s namespace, and module
+ * `core.env` wrote straight into the host's `core.env.*` values. Folded, every
+ * module's namespace is one segment no other id, and not `core`, can reach.
  */
 auto StateAddress(GFHostContextRef ctx, const char* ns, const char* key,
                   bool write, QString& out_ns, QString& out_key) -> bool {
   if (ns == nullptr || key == nullptr) return false;
-  out_ns = QString::fromUtf8(ns).toLower();
+  out_ns = GpgFrontend::Module::GRTSegment(QString::fromUtf8(ns));
   out_key = QString::fromUtf8(key).toLower();
+  if (out_ns.isEmpty()) return false;
   if (!write) return true;
   const auto own = gf_sdk_internal::ContextModuleId(ctx);
-  if (out_ns == own) return true;
+  if (!own.isEmpty() && out_ns == GpgFrontend::Module::GRTSegment(own)) {
+    return true;
+  }
   LOG_W() << "module" << own << "may not write the register table namespace"
           << out_ns << "; a module writes only its own";
   return false;
