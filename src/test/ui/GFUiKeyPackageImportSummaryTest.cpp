@@ -121,8 +121,16 @@ TEST(KeyPackageImportSummaryTest, TheSizeLimitsAreTheOldPromptsLimits) {
   EXPECT_EQ(KeyPackageImportProblems(KeyPackageImportStep::kFiles, choice),
             expected);
 
-  EXPECT_EQ(UI::kMaxKeyPackageBytes, 32LL * 1024 * 1024);
   EXPECT_EQ(UI::kMaxKeyPackageKeyFileBytes, 1024LL * 1024);
+}
+
+TEST(KeyPackageImportSummaryTest, TheExportKnowsTheImportsSizeLimit) {
+  // The export warns about a package this says is too large: the two sides
+  // share one limit, and it is not the old 32 MiB that a large export of
+  // keys with photos went past.
+  EXPECT_FALSE(UI::KeyPackageTooLargeToImport(UI::kMaxKeyPackageBytes));
+  EXPECT_TRUE(UI::KeyPackageTooLargeToImport(UI::kMaxKeyPackageBytes + 1));
+  EXPECT_GT(UI::kMaxKeyPackageBytes, 32LL * 1024 * 1024);
 }
 
 TEST(KeyPackageImportSummaryTest, OneFileCannotBeBothHalves) {
@@ -249,6 +257,7 @@ TEST(KeyPackageImportSummaryTest, EveryProblemHasWords) {
         KeyPackageImportProblem::kPackageUnreadable,
         KeyPackageImportProblem::kPackageTooLarge,
         KeyPackageImportProblem::kPackageTooNew,
+        KeyPackageImportProblem::kPackageDamaged,
         KeyPackageImportProblem::kNoKeyFile,
         KeyPackageImportProblem::kKeyFileUnreadable,
         KeyPackageImportProblem::kKeyFileTooLarge,
@@ -280,6 +289,42 @@ TEST(KeyPackageImportSummaryTest, APackageFromANewerVersionStopsAtTheFiles) {
             QList{KeyPackageImportProblem::kPackageTooNew});
   EXPECT_EQ(KeyPackageImportProblems(KeyPackageImportStep::kKeys, choice),
             QList{KeyPackageImportProblem::kPackageTooNew});
+}
+
+TEST(KeyPackageImportSummaryTest, ADamagedPackageStopsAtTheFiles) {
+  auto choice = Ready();
+  choice.package_damaged = true;
+  // No PIN can open it, so the wizard does not ask for one.
+  EXPECT_EQ(KeyPackageImportProblems(KeyPackageImportStep::kFiles, choice),
+            QList{KeyPackageImportProblem::kPackageDamaged});
+  EXPECT_FALSE(
+      CanAdvanceKeyPackageImport(KeyPackageImportStep::kUnlock, choice));
+}
+
+TEST(KeyPackageImportSummaryTest, TheOperatorsNewFailuresHaveTheirOwnWords) {
+  const auto generic = DescribeKeyPackageImportError({}).message;
+
+  const auto damaged =
+      DescribeKeyPackageImportError(u"The Key Package Is Damaged"_s);
+  EXPECT_NE(damaged.message, generic);
+  EXPECT_FALSE(damaged.retry_pin);
+
+  // An empty package is not "none of the ticked keys": nothing was ticked.
+  const auto empty = DescribeKeyPackageImportError(
+      QString::fromLatin1(UI::kKeyPackageHoldsNoKeysError));
+  EXPECT_NE(empty.message, generic);
+  EXPECT_NE(empty.message, DescribeKeyPackageImportError(
+                               u"No Selected Key Found in the Key Package"_s)
+                               .message);
+  EXPECT_FALSE(empty.retry_pin);
+}
+
+TEST(KeyPackageImportSummaryTest, APlainPackagesKeyIsLookedForBesideIt) {
+  EXPECT_EQ(UI::KeyPackageImportPlainKeyFileFor("/a/pkg.gfpack"),
+            "/a/pkg.gfkey");
+  EXPECT_EQ(UI::KeyPackageImportPlainKeyFileFor("/a/pkg.GFPACK"),
+            "/a/pkg.gfkey");
+  EXPECT_TRUE(UI::KeyPackageImportPlainKeyFileFor({}).isEmpty());
 }
 
 }  // namespace GpgFrontend::Test

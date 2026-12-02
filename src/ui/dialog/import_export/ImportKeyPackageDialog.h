@@ -52,7 +52,9 @@ class SecretEntryPanel;
  * A key package is two files and a PIN: the package holds the keys, the key
  * file holds the passphrase that opens it, and the PIN opens the key file. The
  * key file is picked up from beside the package, where the export wizard puts
- * it by default, until the user chooses another one.
+ * it by default, until the user chooses another one. A plain version 3
+ * package has no PIN: its key is typed in, or read from the plain key file
+ * the export put beside it.
  *
  * Continue on the PIN step opens the package, so a mistyped PIN is answered
  * on the page it was typed on, with the files still chosen. The keys inside
@@ -142,6 +144,8 @@ class ImportKeyPackageDialog : public GeneralWizard {
 
   bool busy_ = false;
   bool imported_ = false;
+  /// What the import reported, announced once its wait is over.
+  QSharedPointer<GpgImportInformation> imported_info_;
 
   /// @brief Step 1: the package and its key file.
   void build_files_page();
@@ -176,6 +180,10 @@ class ImportKeyPackageDialog : public GeneralWizard {
   /// @brief The key file found beside the package, if there is one.
   [[nodiscard]] auto sibling_key_file() const -> QString;
 
+  /// @brief A plain package's key file found beside it, if there is one
+  /// small enough to be one.
+  [[nodiscard]] auto sibling_plain_key_file() const -> QString;
+
   /// @brief What has been chosen so far, read from disk, for the pure rules.
   [[nodiscard]] auto choice() const -> KeyPackageImportChoice;
 
@@ -183,7 +191,8 @@ class ImportKeyPackageDialog : public GeneralWizard {
   /// dialog.
   void start_import();
 
-  /// @brief Close on success; otherwise say why and stay.
+  /// @brief Record success (the wizard closes once the wait is over);
+  /// otherwise say why and stay.
   void finish_import(const QString& error,
                      const QSharedPointer<GpgImportInformation>& info);
 

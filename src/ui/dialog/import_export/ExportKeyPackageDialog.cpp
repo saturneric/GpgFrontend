@@ -32,8 +32,10 @@
 
 #include "core/function/KeyPackageOperator.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "plat/common/PlatformClipboard.h"
 #include "ui/dialog/MetaListDialog.h"
 #include "ui/dialog/SecretPrompt.h"
+#include "ui/dialog/import_export/KeyPackageImportSummary.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
@@ -65,6 +67,10 @@ void ShowPath(QLineEdit* edit, const QString& path) {
   edit->setToolTip(native);
   edit->setCursorPosition(static_cast<int>(native.size()));
 }
+
+/// How long a copied package key stays on the clipboard (marked for
+/// clipboard managers, cleared afterwards if it is still there).
+constexpr std::chrono::seconds kKeyClipboardExpiry{60};
 
 auto WarningLabel(QWidget* parent) -> QLabel* {
   auto* label = new QLabel(parent);
@@ -115,9 +121,12 @@ ExportKeyPackageDialog::ExportKeyPackageDialog(int channel,
     const auto version = key->KeyType() == GpgAbstractKeyType::kGPG_KEY
                              ? repository.GetKeyVersion(key->Fingerprint())
                              : 0;
+    // A private key counts only when its secret would come along: a card
+    // key or a stub exports to a backup that cannot sign or decrypt.
+    const auto exportable = KeyPackageOperator::HasExportableSecret(*key);
     entries_.append(
-        {key->Name(), key->Email(), key->ID(), key->IsPrivateKey(), version});
-    if (key->IsPrivateKey()) with_private_++;
+        {key->Name(), key->Email(), key->ID(), exportable, version});
+    if (exportable) with_private_++;
   }
 
   name_ = KeyPackageOperator::GetInstance(current_gpg_context_channel_)
@@ -516,7 +525,8 @@ void ExportKeyPackageDialog::refresh_key_table(
     const std::array cells = {row.name, row.email, row.id, row.exported};
     for (int c = 0; c < static_cast<int>(cells.size()); ++c) {
       auto* item = new QStandardItem(cells.at(c));
-      item->setToolTip(cells.at(c));
+      // As plain text: a user ID is whatever its author wrote.
+      item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       // Left out, but still listed: greyed rather than removed.
       if (row.left_out) item->setForeground(dimmed);
       keys_model_->setItem(r, c, item);
@@ -651,15 +661,19 @@ void ExportKeyPackageDialog::start_export() {
                   {}, {});
     return;
   }
-  QFile::setPermissions(files.folder,
-                        QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+  // Refused on a file system without permissions (FAT on a USB stick): the
+  // export goes on, and the user is told the folder is readable by others.
+  readable_by_others_ = !QFile::setPermissions(
+      files.folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 
   // Filtered into a copy: the list the wizard was handed stays whole, so a
   // retry after a failure, or a change of mind on the first step, starts from
   // every key again.
   GpgAbstractKeyPtrList keys;
   for (const auto& key : keys_) {
-    if (key != nullptr && KeyPackageKeepsKey(key->IsPrivateKey(), current)) {
+    if (key != nullptr &&
+        KeyPackageKeepsKey(KeyPackageOperator::HasExportableSecret(*key),
+                           current)) {
       keys.push_back(key);
     }
   }
@@ -678,6 +692,7 @@ void ExportKeyPackageDialog::start_export() {
     QString error;
     GFBuffer plain_key;
     KeyPackageExportFiles files;
+    bool key_not_owner_only = false;
   };
   auto outcome = QSharedPointer<Outcome>::create();
   outcome->files = files;
@@ -720,12 +735,14 @@ void ExportKeyPackageDialog::start_export() {
                 outcome->error = written.error;
                 outcome->plain_key = written.plain_key;
                 outcome->files.gfpipe = written.gfpipe_path;
+                outcome->key_not_owner_only = written.key_not_owner_only;
                 op_hd();
               });
         });
   }
 
   if (self == nullptr) return;
+  if (outcome->key_not_owner_only) readable_by_others_ = true;
   finish_export(outcome->reported && outcome->success, outcome->error,
                 outcome->plain_key, outcome->files);
 }
@@ -781,6 +798,21 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
                "its key file separately. Tell the PIN another way. Delete the "
                "folder once the keys are imported.");
   const auto rows = BuildKeyPackageExportDoneRows(files, plain);
+
+  // What the user must know about the result beyond the usual.
+  QStringList warnings;
+  // Only the key file says so when the package has a PIN: without its key
+  // file and PIN the folder opens nothing.
+  if (readable_by_others_ && (plain || with_gfpipe)) {
+    warnings << tr(
+        "This folder's file system cannot limit who may read it: "
+        "anyone who can read the folder can open the key file.");
+  }
+  if (KeyPackageTooLargeToImport(QFileInfo(files.package).size())) {
+    warnings << tr(
+        "This package is larger than GpgFrontend imports. Export "
+        "fewer keys at a time to move them to another device.");
+  }
   const auto done_text = tr("Done");
   const auto folder_text = tr("Show Folder");
   const auto copy_text = tr("Copy Key");
@@ -794,6 +826,7 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
       MetaListDialog done(title, subtitle, owner);
       done.AddSection({}, rows);
       done.AddNote(note, plain);
+      for (const auto& warning : warnings) done.AddNote(warning, true);
       done.AddButton(done_text, QDialogButtonBox::AcceptRole);
       const auto show_folder =
           done.AddButton(folder_text, QDialogButtonBox::ActionRole);
@@ -805,7 +838,7 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
       if (picked == show_folder) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
       } else if (copy_key >= 0 && picked == copy_key) {
-        QGuiApplication::clipboard()->setText(plain_key.ConvertToQString());
+        CopySensitiveText(plain_key.ConvertToQString(), kKeyClipboardExpiry);
         continue;
       }
       break;

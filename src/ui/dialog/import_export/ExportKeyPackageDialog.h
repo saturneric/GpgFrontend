@@ -161,6 +161,9 @@ class ExportKeyPackageDialog : public GeneralWizard {
 
   bool exporting_ = false;
   bool exported_ = false;
+  /// The new folder or the key file could not be made owner-only (a file
+  /// system without permissions): anyone who can read the folder can open it.
+  bool readable_by_others_ = false;
 
   /// @brief Step 1: the keys, a one-line count, and the two content options.
   void build_keys_page(Preset preset);

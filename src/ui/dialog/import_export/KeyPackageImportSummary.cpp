@@ -28,6 +28,7 @@
 
 #include "ui/dialog/import_export/KeyPackageImportSummary.h"
 
+#include "plat/common/PlatformFs.h"
 #include "ui/dialog/import_export/KeyPackageExportSummary.h"
 
 namespace GpgFrontend::UI {
@@ -35,12 +36,17 @@ namespace GpgFrontend::UI {
 namespace {
 
 auto SamePath(const QString& a, const QString& b) -> bool {
-#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
-  constexpr auto kCase = Qt::CaseInsensitive;
-#else
-  constexpr auto kCase = Qt::CaseSensitive;
-#endif
-  return QDir::cleanPath(a).compare(QDir::cleanPath(b), kCase) == 0;
+  return QDir::cleanPath(a).compare(QDir::cleanPath(b),
+                                    Platform::FileNameCaseSensitivity()) == 0;
+}
+
+/// The package path without its extension, for the files beside it.
+auto PackageBase(const QString& package_path) -> QString {
+  auto base = package_path;
+  if (base.endsWith(kKeyPackageExtension, Qt::CaseInsensitive)) {
+    base.chop(static_cast<int>(qstrlen(kKeyPackageExtension)));
+  }
+  return base;
 }
 
 }  // namespace
@@ -59,12 +65,16 @@ auto KeyPackageImportStepTitle(KeyPackageImportStep step) -> QString {
 
 auto KeyPackageImportKeyFileFor(const QString& package_path) -> QString {
   if (package_path.isEmpty()) return {};
+  return PackageBase(package_path) + kKeyPackageKeyFileExtension;
+}
 
-  auto base = package_path;
-  if (base.endsWith(kKeyPackageExtension, Qt::CaseInsensitive)) {
-    base.chop(static_cast<int>(qstrlen(kKeyPackageExtension)));
-  }
-  return base + kKeyPackageKeyFileExtension;
+auto KeyPackageImportPlainKeyFileFor(const QString& package_path) -> QString {
+  if (package_path.isEmpty()) return {};
+  return PackageBase(package_path) + kKeyPackagePlainKeyExtension;
+}
+
+auto KeyPackageTooLargeToImport(qint64 bytes) -> bool {
+  return bytes > kMaxKeyPackageBytes;
 }
 
 auto KeyPackageImportProblems(KeyPackageImportStep step,
@@ -77,11 +87,15 @@ auto KeyPackageImportProblems(KeyPackageImportStep step,
     problems.append(KeyPackageImportProblem::kNoPackage);
   } else if (!package.is_file || !package.readable) {
     problems.append(KeyPackageImportProblem::kPackageUnreadable);
-  } else if (package.bytes > kMaxKeyPackageBytes) {
+  } else if (KeyPackageTooLargeToImport(package.bytes)) {
     problems.append(KeyPackageImportProblem::kPackageTooLarge);
   } else if (choice.package_too_new) {
     // Nothing else about it can be trusted: not even which key file it needs.
     problems.append(KeyPackageImportProblem::kPackageTooNew);
+    return problems;
+  } else if (choice.package_damaged) {
+    // Its header is unreadable: no PIN or key will open it.
+    problems.append(KeyPackageImportProblem::kPackageDamaged);
     return problems;
   }
 
@@ -134,6 +148,10 @@ auto DescribeKeyPackageImportProblem(KeyPackageImportProblem problem)
       return QObject::tr(
           "This key package was made by a newer version of GpgFrontend. "
           "Update GpgFrontend to import it.");
+    case KeyPackageImportProblem::kPackageDamaged:
+      return QObject::tr(
+          "This key package is damaged: its header cannot be read, so it "
+          "cannot be opened.");
     case KeyPackageImportProblem::kNoKeyFile:
       return QObject::tr("Choose the key file that came with the package.");
     case KeyPackageImportProblem::kKeyFileUnreadable:
@@ -178,6 +196,14 @@ auto DescribeKeyPackageImportError(const QString& error)
     return {QObject::tr("None of the ticked keys could be read from the "
                         "package."),
             false};
+  }
+  if (error == u"The Key Package Is Damaged"_s) {
+    return {QObject::tr("This key package is damaged: its header cannot be "
+                        "read, so it cannot be opened."),
+            false};
+  }
+  if (error == QLatin1String(kKeyPackageHoldsNoKeysError)) {
+    return {QObject::tr("The package opened, but it holds no keys."), false};
   }
   if (error == u"Import Key Data in the Key Package Failed"_s) {
     return {QObject::tr("The package opened, but its keys could not be "

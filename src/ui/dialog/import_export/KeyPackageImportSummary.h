@@ -34,8 +34,10 @@
 namespace GpgFrontend::UI {
 
 /// Largest key package the import reads. A package holds exported keys, which
-/// are small; anything this big is something else.
-inline constexpr qint64 kMaxKeyPackageBytes = 32LL * 1024 * 1024;
+/// are small; anything this big is something else. The export says so when it
+/// writes one larger (KeyPackageTooLargeToImport()), so a package made here is
+/// never refused here without warning.
+inline constexpr qint64 kMaxKeyPackageBytes = 256LL * 1024 * 1024;
 
 /// Largest key file the import reads. It holds one sealed passphrase.
 inline constexpr qint64 kMaxKeyPackageKeyFileBytes = 1024LL * 1024;
@@ -77,6 +79,8 @@ struct KeyPackageImportChoice {
   bool needs_key_file = true;
   /// The package was made by a newer GpgFrontend that this one cannot read.
   bool package_too_new = false;
+  /// The package starts like a version 3 one, but its header cannot be read.
+  bool package_damaged = false;
 };
 
 /**
@@ -110,6 +114,7 @@ enum class KeyPackageImportProblem {
   kPackageUnreadable,
   kPackageTooLarge,
   kPackageTooNew,
+  kPackageDamaged,
   kNoKeyFile,
   kKeyFileUnreadable,
   kKeyFileTooLarge,
@@ -145,6 +150,25 @@ auto GF_UI_EXPORT KeyPackageImportStepTitle(KeyPackageImportStep step)
  */
 auto GF_UI_EXPORT KeyPackageImportKeyFileFor(const QString& package_path)
     -> QString;
+
+/**
+ * @brief Where an export would have put a plain package's key: beside it,
+ * under the same name, with the plain key extension.
+ *
+ * @param package_path the chosen package
+ * @return the sibling plain key path, or empty for an empty package path
+ */
+auto GF_UI_EXPORT KeyPackageImportPlainKeyFileFor(const QString& package_path)
+    -> QString;
+
+/**
+ * @brief Whether a package of @p bytes is more than the import reads.
+ */
+auto GF_UI_EXPORT KeyPackageTooLargeToImport(qint64 bytes) -> bool;
+
+/// The error a package that opened but holds no key reports.
+inline constexpr auto kKeyPackageHoldsNoKeysError =
+    "The Key Package Holds No Keys";
 
 /**
  * @brief What keeps a step from being left forwards, in the order they are

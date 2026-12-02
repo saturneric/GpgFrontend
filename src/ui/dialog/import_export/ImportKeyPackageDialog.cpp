@@ -228,8 +228,11 @@ void ImportKeyPackageDialog::build_unlock_page() {
   plain_row->addWidget(plain_key_label_);
   plain_row->addWidget(plain_key_edit_, 1);
   layout->addLayout(plain_row);
-  connect(plain_key_edit_, &QLineEdit::textChanged, this,
-          &ImportKeyPackageDialog::slot_state_changed);
+  // Like a new PIN: another key is another attempt.
+  connect(plain_key_edit_, &QLineEdit::textChanged, this, [this]() {
+    drop_opened();
+    slot_state_changed();
+  });
 
   unlock_note_ = CreateDetailLabel({}, page);
   unlock_note_->setWordWrap(true);
@@ -378,17 +381,30 @@ auto ImportKeyPackageDialog::sibling_key_file() const -> QString {
   return QFileInfo(sibling).isFile() ? sibling : QString{};
 }
 
+auto ImportKeyPackageDialog::sibling_plain_key_file() const -> QString {
+  const QFileInfo sibling(KeyPackageImportPlainKeyFileFor(package_path_));
+  return sibling.isFile() && sibling.isReadable() &&
+                 sibling.size() <= kMaxKeyPackageKeyFileBytes
+             ? sibling.filePath()
+             : QString{};
+}
+
 auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
   KeyPackageImportChoice choice;
   choice.package = Inspect(package_path_);
   choice.key_file =
       Inspect(key_file_path_.isEmpty() ? sibling_key_file() : key_file_path_);
-  const auto plain =
-      info_.version == 3 && info_.protection == KeyPackageProtection::kPLAIN;
-  choice.needs_key_file =
-      info_.version != 3 || info_.protection == KeyPackageProtection::kPIN_FILE;
+  // A version newer than 3 that this reader still reads keeps its own number.
+  const auto plain = info_.IsVersion3OrLater() &&
+                     info_.protection == KeyPackageProtection::kPLAIN;
+  choice.needs_key_file = !info_.IsVersion3OrLater() ||
+                          info_.protection == KeyPackageProtection::kPIN_FILE;
   choice.package_too_new = info_.too_new;
-  choice.pin_entered = plain ? !plain_key_edit_->text().trimmed().isEmpty()
+  choice.package_damaged = info_.damaged;
+  // A plain package opens with the key typed in, or with the key file the
+  // export wrote beside it.
+  choice.pin_entered = plain ? !plain_key_edit_->text().trimmed().isEmpty() ||
+                                   !sibling_plain_key_file().isEmpty()
                              : entry_->Acceptable();
   choice.keys_selected = static_cast<int>(selected_fprs().size());
   return choice;
@@ -495,7 +511,12 @@ void ImportKeyPackageDialog::slot_state_changed() {
   entry_->setVisible(current.needs_key_file);
   plain_key_label_->setVisible(plain);
   plain_key_edit_->setVisible(plain);
-  if (plain) {
+  if (plain && !sibling_plain_key_file().isEmpty() &&
+      plain_key_edit_->text().trimmed().isEmpty()) {
+    unlock_note_->setText(
+        tr("The key file found beside the package opens it. To use another "
+           "key, enter it here; it starts with gfkp3:."));
+  } else if (plain) {
     unlock_note_->setText(
         tr("Enter the key that was shown when the package was exported. It "
            "starts with gfkp3:."));
@@ -542,7 +563,8 @@ void ImportKeyPackageDialog::fill_key_table() {
     const std::array cells = {row.name, row.email, row.id, row.status};
     for (int c = 0; c < static_cast<int>(cells.size()); ++c) {
       auto* item = new QStandardItem(cells.at(c));
-      item->setToolTip(cells.at(c));
+      // As plain text: a user ID is whatever its author wrote.
+      item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       item->setEditable(false);
       // Nothing new but updates: still offered, in a quieter colour.
       if (row.already_present && c == 3) item->setForeground(muted);
@@ -574,7 +596,27 @@ void ImportKeyPackageDialog::start_open() {
   const auto channel = current_gpg_context_channel_;
   // A version 3 package without a key file opens with its plain key.
   const auto with_secret = !current.needs_key_file;
-  const GFBuffer secret(plain_key_edit_->text().trimmed());
+  // What was typed, or else the plain key file beside the package.
+  GFBuffer secret(plain_key_edit_->text().trimmed());
+  if (with_secret && secret.Empty()) {
+    if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
+      QFile file(path);
+      if (file.open(QIODevice::ReadOnly)) {
+        auto bytes = file.read(kMaxKeyPackageKeyFileBytes);
+        // Trimmed in place, so no second copy of the key is left behind.
+        const auto is_space = [](char c) {
+          return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        };
+        qsizetype begin = 0;
+        qsizetype end = bytes.size();
+        while (begin < end && is_space(bytes.at(begin))) ++begin;
+        while (end > begin && is_space(bytes.at(end - 1))) --end;
+        secret = GFBuffer(bytes.constData() + begin,
+                          static_cast<size_t>(end - begin));
+        bytes.fill('\0');
+      }
+    }
+  }
 
   set_busy(true);
 
@@ -642,7 +684,8 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
 
   const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
   if (keys.isEmpty()) {
-    show_failure(u"No Selected Key Found in the Key Package"_s);
+    // Nothing was ticked yet: the package itself is empty.
+    show_failure(QString::fromLatin1(kKeyPackageHoldsNoKeysError));
     return;
   }
 
@@ -662,7 +705,7 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
 
   key_data_ = key_data;
   opened_ = true;
-  unprotected_label_->setVisible(info_.version == 3 &&
+  unprotected_label_->setVisible(info_.IsVersion3OrLater() &&
                                  info_.secrets_unprotected);
   fill_key_table();
   slot_state_changed();
@@ -710,6 +753,16 @@ void ImportKeyPackageDialog::start_import() {
             .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
             ->PostTask(task);
       });
+
+  // Closed only now, out of the wait's nested event loop: accepting inside
+  // it ran the wizard's deferred deletion there, and QWizard then went on
+  // with a deleted page. Closed before the result is announced, so whatever
+  // reports it opens over the window the wizard came from.
+  if (self.isNull() || !imported_) return;
+  const auto info = imported_info_;
+  imported_info_.reset();
+  accept();
+  emit SignalKeysImported(current_gpg_context_channel_, info);
 }
 
 void ImportKeyPackageDialog::finish_import(
@@ -722,15 +775,10 @@ void ImportKeyPackageDialog::finish_import(
   }
 
   imported_ = true;
+  imported_info_ = info;
   entry_->Clear();
+  plain_key_edit_->clear();
   drop_opened();
-
-  // Closed before the result is announced, so whatever reports it opens over
-  // the window the wizard came from, not over the wizard. accept() only
-  // schedules the deletion, so emitting afterwards is safe.
-  const auto channel = current_gpg_context_channel_;
-  accept();
-  emit SignalKeysImported(channel, info);
 }
 
 void ImportKeyPackageDialog::show_failure(const QString& error) {
@@ -754,6 +802,9 @@ void ImportKeyPackageDialog::set_busy(bool busy) {
 
 void ImportKeyPackageDialog::done(int result) {
   if (busy_) return;
+  // Whichever way it closes, a typed key or PIN does not stay in a widget.
+  entry_->Clear();
+  plain_key_edit_->clear();
   GeneralWizard::done(result);
 }
 
