@@ -31,6 +31,8 @@
 #include <qglobal.h>
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <future>
 #include <memory>
 #include <optional>
@@ -167,13 +169,23 @@ auto RunWithin(std::function<bool()> op, int timeout_ms)
   auto task = std::make_shared<std::packaged_task<bool()>>(std::move(op));
   auto future = task->get_future();
 
-  // Detach: if the operation hangs (e.g. a stuck gpg subprocess) we abandon the
-  // thread rather than block teardown. The test has already failed by then.
+  // Detached, so a hung operation (e.g. a stuck gpg subprocess) is bounded by
+  // the timeout instead of hanging the whole run.
   std::thread([task]() { (*task)(); }).detach();
 
   if (future.wait_for(std::chrono::milliseconds(timeout_ms)) !=
       std::future_status::ready) {
-    return std::nullopt;
+    // The operation is still running, and it holds references into the
+    // caller's frame (ASSERT_OP_WITHIN captures by reference). Returning would
+    // let the test unwind that frame under it and corrupt whatever the next
+    // test puts there, so the run ends here, loudly: the test runner reports
+    // the abort as a crash.
+    std::fprintf(stderr,
+                 "RunWithin: the operation did not finish within %d ms and is "
+                 "still running; aborting the test program\n",
+                 timeout_ms);
+    std::fflush(stderr);
+    std::abort();
   }
   return future.get();
 }

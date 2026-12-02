@@ -107,22 +107,36 @@ auto EnsureEngine(const EngineTestParam& p) -> bool {
   }
 #endif
   if (p.engine == OpenPGPEngine::kRPGP) {
-    const auto fetcher = [](const PassphraseState&) -> GFBuffer {
-      return GFBuffer("123456");
-    };
-    // Normal crypto ops invoke the callback with the real channel. Key
-    // generation, however, goes through gfr_crypto_generate_key(), which has no
-    // channel parameter, so the Rust side passes the *key index* as the channel
-    // to the password callback (0 = primary, 1 = first subkey, ...). Register
-    // the fetcher for those pseudo-channels too so a passphrase-protected key
-    // can be generated head-less. The fetcher ignores the channel anyway.
-    SetChannelPasswordFetcher(p.channel, fetcher);
-    SetChannelPasswordFetcher(0, fetcher);
-    SetChannelPasswordFetcher(1, fetcher);
+    SetChannelPasswordFetcher(
+        p.channel, [](const PassphraseState&) { return GFBuffer("123456"); });
   }
 
   ready.insert(p.channel);
   return true;
+}
+
+/// @brief Key generation goes through gfr_crypto_generate_key(), which has no
+/// channel parameter, so the Rust side passes the *key index* as the channel to
+/// the password callback (0 = primary, 1 = first subkey, ...). Those numbers
+/// are channels other fixtures own (kGpgChannelForUnitTest,
+/// kRpgpChannelForUnitTest), and a test there may have left its own fetcher
+/// behind, so the engine suite installs its passphrase for them before each
+/// test rather than once: it then never depends on which suite ran before.
+/// It is the same passphrase RpgpCoreTest::SetUpTestSuite() installs.
+void InstallKeyIndexPasswordFetchers() {
+  const auto fetcher = [](const PassphraseState&) -> GFBuffer {
+    return GFBuffer("123456");
+  };
+  SetChannelPasswordFetcher(0, fetcher);
+  SetChannelPasswordFetcher(1, fetcher);
+}
+
+/// @brief In CI (CI or GF_REQUIRE_ALL_ENGINES set) every engine must run: an
+/// engine that is missing there is a broken runner, not a reason to skip, or
+/// the suite would silently test rPGP alone.
+auto AllEnginesRequired() -> bool {
+  return qEnvironmentVariableIsSet("GF_REQUIRE_ALL_ENGINES") ||
+         qEnvironmentVariableIsSet("CI");
 }
 
 /// @brief First algo from @p algos whose id appears earliest in @p prefs;
@@ -142,12 +156,17 @@ auto SelectAlgo(const QList<KeyAlgo>& algos, const QStringList& prefs)
 void GpgCoreEngineTest::SetUp() {
   const auto& p = GetParam();
   if (!GetGSS().IsEngineSupported(p.engine)) {
+    if (AllEnginesRequired()) {
+      FAIL() << p.name.toStdString()
+             << " engine is not available, and CI requires every engine.";
+    }
     GTEST_SKIP() << p.name.toStdString() << " engine is not available.";
   }
+  // An engine that is there but cannot be set up is broken, not absent.
   if (!EnsureEngine(p)) {
-    GTEST_SKIP() << "failed to initialize " << p.name.toStdString()
-                 << " engine.";
+    FAIL() << "failed to initialize the " << p.name.toStdString() << " engine.";
   }
+  if (p.engine == OpenPGPEngine::kRPGP) InstallKeyIndexPasswordFetchers();
 }
 
 void GpgCoreEngineTest::TearDown() {}

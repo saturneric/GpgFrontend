@@ -97,18 +97,20 @@ auto WaitFor(std::function<bool()> cond, int timeout_ms = 5000) -> bool;
  * Unlike WaitFor(), which evaluates the predicate synchronously on the calling
  * thread, this runs the operation off-thread so a hung blocking call (e.g. a
  * stuck gpgme_op_interact) is bounded by the timeout instead of hanging the
- * whole test process. Returns false on timeout or when the operation returns
- * false.
+ * whole test process. Returns false when the operation returns false. On a
+ * timeout the operation is still running with whatever it captured, so the
+ * test program aborts (see RunWithin()).
  */
 auto RunWithTimeout(std::function<bool()> op, int timeout_ms) -> bool;
 
 /**
- * @brief Like RunWithTimeout(), but distinguishes a timeout from a completed
- * operation: returns std::nullopt on timeout, otherwise the operation's result.
+ * @brief Run @p op on a worker thread and wait up to timeout_ms for its result.
  *
- * Use this for negative assertions where the operation is expected to return
- * false: RunWithTimeout() collapses timeout and a genuine false into the same
- * value, so a hang would masquerade as the expected false and pass silently.
+ * A timeout aborts the test program rather than returning: the abandoned
+ * operation is still running and may hold references into the caller's frame
+ * (every ASSERT_OP_*_WITHIN captures by reference), which the caller would
+ * otherwise unwind under it. The runner reports the abort as a crash. So a
+ * value is only ever the operation's own result; std::nullopt is not returned.
  */
 auto RunWithin(std::function<bool()> op, int timeout_ms) -> std::optional<bool>;
 

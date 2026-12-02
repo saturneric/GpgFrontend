@@ -32,7 +32,9 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/utils/IOUtils.h"
 
 namespace GpgFrontend::Test {
@@ -96,6 +98,52 @@ void ImportPrivateKeys() {
   AbstractKeyRepository::GetInstance().Fetch();
 }
 
+/// The fingerprints the keyring holds once the fixture keys are imported.
+QSet<QString> g_fixture_fingerprints;
+
+auto KeyringFingerprints() -> QSet<QString> {
+  QSet<QString> fprs;
+  for (const auto& key :
+       GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).Fetch()) {
+    if (key != nullptr) fprs.insert(key->Fingerprint());
+  }
+  return fprs;
+}
+
+/// Puts the keyring back to the fixture's keys: what a test imported or made
+/// and did not delete (it failed or skipped before its own clean-up) is
+/// deleted, and a fixture key a test deleted is imported again. Otherwise the
+/// next test that imports the same key finds it already there, and the
+/// outcome depends on the order, and the shard, the tests run in.
+void ResetKeyringToFixture() {
+  auto& repository = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  repository.FlushKeyCache();
+
+  GpgAbstractKeyPtrList extra;
+  QSet<QString> present;
+  for (const auto& key : repository.Fetch()) {
+    if (key == nullptr) continue;
+    present.insert(key->Fingerprint());
+    if (!g_fixture_fingerprints.contains(key->Fingerprint())) {
+      extra.append(key);
+    }
+  }
+  if (!extra.isEmpty()) {
+    LOG_W() << "unit test left" << extra.size()
+            << "key(s) behind; deleting them";
+    KeyManagementOperation::GetInstance(kGpgChannelForUnitTest)
+        .DeleteKeys(extra);
+  }
+  if (!present.contains(g_fixture_fingerprints)) {
+    LOG_W() << "unit test removed a fixture key; importing them again";
+    ImportPrivateKeys();
+  }
+  if (!extra.isEmpty() || !present.contains(g_fixture_fingerprints)) {
+    repository.FlushKeyCache();
+    AbstractKeyRepository::GetInstance().FlushCache();
+  }
+}
+
 auto ConfigureGpgContext() -> bool {
   auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
 
@@ -146,6 +194,8 @@ void GpgCoreTest::SetUpTestSuite() {
     return;
   }
   ImportPrivateKeys();
+  GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).FlushKeyCache();
+  g_fixture_fingerprints = KeyringFingerprints();
 }
 
 void GpgCoreTest::TearDownTestSuite() {}
@@ -156,5 +206,7 @@ void GpgCoreTest::SetUp() {
   }
 }
 
-void GpgCoreTest::TearDown() {}
+void GpgCoreTest::TearDown() {
+  if (GpgCoreTest::is_gnupg_available) ResetKeyringToFixture();
+}
 }  // namespace GpgFrontend::Test
