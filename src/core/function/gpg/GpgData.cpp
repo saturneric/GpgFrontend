@@ -104,6 +104,7 @@ GpgData::GpgData(const QString& path, bool read) {
     error_ = GPG_ERR_EIO;
     return;
   }
+  fp_writes_ = !read;
 
   auto err = gpgme_data_new_from_stream(&data, fp_);
   Adopt(err, data);
@@ -123,8 +124,8 @@ GpgData::GpgData(QSharedPointer<GFDataExchanger> ex)
 }
 
 GpgData::~GpgData() {
-  if (fp_ != nullptr) {
-    fclose(fp_);
+  if (fp_ != nullptr && fclose(fp_) != 0 && fp_writes_) {
+    LOG_W() << "closing an output file failed; it may be incomplete";
   }
 
   if (fd_ >= 0) {
@@ -158,6 +159,15 @@ auto GpgData::Read2GFBuffer() -> GFBuffer {
 }
 
 auto GpgData::Error() const -> GpgError { return error_; }
+
+auto GpgData::FlushWrites() -> GpgError {
+  if (fp_ == nullptr || !fp_writes_) return GPG_ERR_NO_ERROR;
+  if (fflush(fp_) != 0 || ferror(fp_) != 0) {
+    LOG_W() << "cannot write an output file in full, errno:" << errno;
+    return errno == ENOSPC ? GPG_ERR_ENOSPC : GPG_ERR_EIO;
+  }
+  return GPG_ERR_NO_ERROR;
+}
 
 void GpgData::Adopt(GpgError err, gpgme_data_t data) {
   if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) {
