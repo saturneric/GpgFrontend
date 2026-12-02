@@ -28,13 +28,37 @@
 
 #include "plat/common/PlatformClipboard.h"
 
-// Platforms that can mark clipboard content as sensitive provide their own;
-// everywhere else a sensitive copy is an ordinary one that expires.
+// Android marks clipboard content as sensitive through its own API
+// (AndroidPlatform.cpp). On the desktop there is no such API, only formats the
+// clipboard tools agree on, offered beside the text; a tool that knows none
+// of them sees an ordinary copy, which still expires.
 #if !defined(Q_OS_ANDROID)
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
 
 namespace GpgFrontend {
 
-auto SetSensitiveClipboardText(const QString&) -> bool { return false; }
+auto SetSensitiveClipboardText(const QString& text) -> bool {
+  auto* clipboard = QGuiApplication::clipboard();
+  if (clipboard == nullptr) return false;
+
+  auto* mime = new QMimeData();
+  mime->setText(text);
+  // KDE's Klipper, and the clipboard managers that follow it, keep a copy
+  // marked so out of their history.
+  mime->setData(u"x-kde-passwordManagerHint"_s, QByteArray("secret"));
+#ifdef Q_OS_WINDOWS
+  // Windows' clipboard history and cloud clipboard skip a copy that carries
+  // this format, whatever it holds.
+  mime->setData(
+      u"application/x-qt-windows-mime;value=\"ExcludeClipboardContentFromMonitorProcessing\""_s,
+      QByteArray(1, '\0'));
+#endif
+  clipboard->setMimeData(mime);
+  return true;
+}
 
 }  // namespace GpgFrontend
 

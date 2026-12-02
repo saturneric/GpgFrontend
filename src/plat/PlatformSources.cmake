@@ -43,10 +43,14 @@ set(GF_PLATFORM_CORE_SOURCES
   ${GF_PLATFORM_DIR}/common/PlatformFs.cpp
   ${GF_PLATFORM_DIR}/common/PlatformModule.cpp)
 
+# The sensitive clipboard copy is shared with the mobile application, which
+# links the same two files into its own binary.
 set(GF_PLATFORM_UI_SOURCES
   ${GF_PLATFORM_DIR}/common/DetachedRelaunch.cpp
+  ${GF_PLATFORM_DIR}/common/PlatformClipboard.cpp
   ${GF_PLATFORM_DIR}/common/PlatformHtmlView.cpp
-  ${GF_PLATFORM_DIR}/common/PlatformWebEditor.cpp)
+  ${GF_PLATFORM_DIR}/common/PlatformWebEditor.cpp
+  ${GF_PLATFORM_DIR}/common/StubClipboard.cpp)
 
 # Compiles to nothing on platforms that ship a real backend below.
 set(GF_PLATFORM_APP_SOURCES
