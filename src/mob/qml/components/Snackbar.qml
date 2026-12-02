@@ -44,6 +44,8 @@ Popup {
         spacing: 4
 
         Label {
+            id: said
+
             Layout.fillWidth: true
             Layout.topMargin: 14
             Layout.bottomMargin: 14
@@ -82,6 +84,9 @@ Popup {
         if (text.length > 0) {
             open()
             timeout.restart()
+            // Read out by TalkBack, which does not look at a popup that
+            // took no focus.
+            said.Accessible.announce(text)
         } else {
             timeout.stop()
             close()
