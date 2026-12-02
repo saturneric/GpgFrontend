@@ -45,6 +45,7 @@
 
 auto GFGpgFindKeys(GFSDKContext* ctx, int channel, const char* email,
                    GFGpgKeyBriefListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgFindKeys", -1);
   return g->find_keys(hctx, channel, email, out);
 }
@@ -67,6 +68,7 @@ void GFGpgKeyBriefRelease(GFSDKContext* ctx, GFGpgKeyBriefListRef l) {
 
 auto GFGpgSniffRecipients(GFSDKContext* ctx, int channel, GFBufferView in,
                           GFGpgRecipientListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgSniffRecipients", -1);
   return g->sniff_recipients(hctx, channel, in, out);
 }
@@ -89,6 +91,7 @@ void GFGpgRecipientRelease(GFSDKContext* ctx, GFGpgRecipientListRef l) {
 
 auto GFGpgListAddresses(GFSDKContext* ctx, int channel, int secret_only,
                         GFStringListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgListAddresses", -1);
   return g->list_addresses(hctx, channel, secret_only, out);
 }

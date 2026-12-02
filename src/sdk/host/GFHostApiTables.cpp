@@ -323,6 +323,7 @@ auto GpgCurrentChannel(GFHostContextRef ctx) -> int {
 auto GpgSign(GFHostContextRef ctx, int channel, const char* const* key_ids,
              size_t key_ids_size, GFBufferView in, int sign_mode, int ascii,
              GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.sign", -1);
   return GFGpgSign(channel, key_ids, key_ids_size, in, sign_mode, ascii, out);
 }
@@ -330,18 +331,21 @@ auto GpgSign(GFHostContextRef ctx, int channel, const char* const* key_ids,
 auto GpgEncrypt(GFHostContextRef ctx, int channel, const char* const* key_ids,
                 size_t key_ids_size, GFBufferView in, int ascii,
                 GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.encrypt", -1);
   return GFGpgEncrypt(channel, key_ids, key_ids_size, in, ascii, out);
 }
 
 auto GpgDecrypt(GFHostContextRef ctx, int channel, GFBufferView in,
                 GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.decrypt", -1);
   return GFGpgDecrypt(channel, in, out);
 }
 
 auto GpgVerify(GFHostContextRef ctx, int channel, GFBufferView in,
                GFBufferView signature, GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.verify", -1);
   return GFGpgVerify(channel, in, signature, out);
 }
@@ -397,8 +401,21 @@ auto GpgResultOutstanding(GFHostContextRef ctx) -> size_t {
 auto GpgAnalyseResult(GFHostContextRef ctx, int channel, int operation,
                       uint32_t err, const char* capsule_id, uint32_t want,
                       GFGpgAnalysis* out) -> int {
+  // Written only within the caller's own struct_size: a struct grows by
+  // appending, and one from an older SDK has no room for what came later.
+  // Every part reads NULL on every refusal, the gate's included.
+  const auto caller_size =
+      out == nullptr || out->struct_size < sizeof(size_t)
+          ? size_t{0}
+          : std::min(out->struct_size, sizeof(GFGpgAnalysis));
+  const auto deliver = [out, caller_size](const GFGpgAnalysis& value) {
+    if (caller_size == 0) return;
+    std::memcpy(out, &value, caller_size);
+    out->struct_size = caller_size;
+  };
+  deliver(GFGpgAnalysis{sizeof(GFGpgAnalysis), nullptr, nullptr, nullptr});
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.analyse_result", -1);
-  if (out == nullptr) return -1;
+  if (caller_size == 0) return -1;
 
   const char* report = nullptr;
   const char* cards = nullptr;
@@ -445,10 +462,25 @@ auto GpgAnalyseResult(GFHostContextRef ctx, int channel, int operation,
 
   if (discard != nullptr) GFFreeMemory(const_cast<char*>(discard));
 
-  out->struct_size = sizeof(GFGpgAnalysis);
-  out->report = const_cast<char*>(report);
-  out->cards = const_cast<char*>(cards);
-  out->info_json = const_cast<char*>(info_json);
+  // A part the caller's struct has no room for would be lost, not leaked.
+  const auto fits = [caller_size](size_t offset) {
+    return caller_size >= offset + sizeof(char*);
+  };
+  if (!fits(offsetof(GFGpgAnalysis, cards)) && cards != nullptr) {
+    GFFreeMemory(const_cast<char*>(cards));
+    cards = nullptr;
+  }
+  if (!fits(offsetof(GFGpgAnalysis, info_json)) && info_json != nullptr) {
+    GFFreeMemory(const_cast<char*>(info_json));
+    info_json = nullptr;
+  }
+  if (!fits(offsetof(GFGpgAnalysis, report)) && report != nullptr) {
+    GFFreeMemory(const_cast<char*>(report));
+    report = nullptr;
+  }
+  deliver(GFGpgAnalysis{sizeof(GFGpgAnalysis), const_cast<char*>(report),
+                        const_cast<char*>(cards),
+                        const_cast<char*>(info_json)});
   return status;
 }
 
@@ -463,6 +495,11 @@ auto GpgPublicKey(GFHostContextRef ctx, int channel, const char* key_id,
 auto GpgKeyPrimaryUid(GFHostContextRef ctx, int channel, const char* key_id,
                       GFBufferRef* name, GFBufferRef* email,
                       GFBufferRef* comment) -> int {
+  // NULL on every failure, the gate's included: a caller that releases what
+  // it was given must never be handed its own uninitialised stack.
+  for (auto* out : {name, email, comment}) {
+    if (out != nullptr) *out = nullptr;
+  }
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.key_primary_uid", -1);
 
   char* n = nullptr;
@@ -473,20 +510,32 @@ auto GpgKeyPrimaryUid(GFHostContextRef ctx, int channel, const char* key_id,
       email == nullptr ? nullptr : &e, comment == nullptr ? nullptr : &c);
   if (rc != 0) return rc;
 
-  const auto adopt = [](char* text, GFBufferRef* out) {
+  // A part that could not be handed over fails the call: reporting success
+  // with a NULL part would read as "this UID has no such part".
+  auto ok = true;
+  const auto adopt = [&ok](char* text, GFBufferRef* out) {
     if (out == nullptr) return;
     *out = text == nullptr ? GFBufferNewFromBytes("", 0)
                            : GFBufferNewFromBytes(text, strlen(text));
     GFFreeMemory(text);
+    if (*out == nullptr) ok = false;
   };
   adopt(n, name);
   adopt(e, email);
   adopt(c, comment);
-  return 0;
+  if (ok) return 0;
+  for (auto* out : {name, email, comment}) {
+    if (out != nullptr && *out != nullptr) {
+      GFBufferRelease(*out);
+      *out = nullptr;
+    }
+  }
+  return -1;
 }
 
 auto GpgExportKey(GFHostContextRef ctx, int channel, const char* key_id,
                   int ascii, GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.export_key", -1);
   return GFGpgExportKey(channel, key_id, ascii, out);
 }
@@ -516,6 +565,7 @@ auto GpgImportKeysMatching(GFHostContextRef ctx, int channel, GFBufferView data,
 
 auto GpgFindKeys(GFHostContextRef ctx, int channel, const char* email,
                  GFGpgKeyBriefListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.find_keys", -1);
   return GFGpgFindKeys(channel, email, out);
 }
@@ -538,6 +588,7 @@ void GpgKeyBriefRelease(GFHostContextRef ctx, GFGpgKeyBriefListRef l) {
 
 auto GpgSniffRecipients(GFHostContextRef ctx, int channel, GFBufferView in,
                         GFGpgRecipientListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.sniff_recipients", -1);
   return GFGpgSniffRecipients(channel, in, out);
 }
@@ -561,12 +612,14 @@ void GpgRecipientRelease(GFHostContextRef ctx, GFGpgRecipientListRef l) {
 
 auto GpgListAddresses(GFHostContextRef ctx, int channel, int secret_only,
                       GFStringListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.list_addresses", -1);
   return GFGpgListAddresses(channel, secret_only, out);
 }
 
 auto GpgEncryptSymmetric(GFHostContextRef ctx, int channel, GFBufferView in,
                          int ascii, GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.encrypt_symmetric", -1);
   return GFGpgEncryptSymmetric(channel, in, ascii, out);
 }
@@ -635,9 +688,9 @@ const GFHostListApi kListApi = {sizeof(GFHostListApi), &ListStringCount,
 
 auto PgpInspect(GFHostContextRef ctx, GFBufferView in, GFBufferRef* out)
     -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_PGP, "pgp.inspect", -1);
   if (out == nullptr) return -1;
-  *out = nullptr;
 
   // The reference case for the whole arrangement: the public SDK function is
   // module-side and calls this; this is the only code that may name
@@ -773,9 +826,9 @@ auto EditorTakeCurrentContent(GFHostContextRef ctx) -> GFBufferRef {
 }
 
 auto EditorCurrentDocument(GFHostContextRef ctx, GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_EDITOR, "editor.current_document", -1);
   if (out == nullptr) return -1;
-  *out = nullptr;
   const auto info = GpgFrontend::UI::CurrentDocumentInfo();
   if (!info.has_value()) return -1;
   const auto bytes = QCborValue(*info).toCbor();
@@ -798,9 +851,9 @@ auto StorageSettingsRoot(GFHostContextRef ctx) -> void* {
 
 auto StorageCacheGet(GFHostContextRef ctx, int store, const char* key,
                      GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.cache_get", -1);
   if (out == nullptr || key == nullptr) return -1;
-  *out = nullptr;
 
   // Octets in, octets out: the value never passes through a C string or a
   // QString, so an embedded NUL or invalid UTF-8 survives, and a secret goes
@@ -886,9 +939,9 @@ auto StateAddress(GFHostContextRef ctx, const char* ns, const char* key,
 
 auto StorageStateGetText(GFHostContextRef ctx, const char* ns, const char* key,
                          GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.state_get_text", -1);
   if (out == nullptr) return -1;
-  *out = nullptr;
   QString n;
   QString k;
   if (!StateAddress(ctx, ns, key, false, n, k)) return -1;
@@ -977,6 +1030,7 @@ auto StorageStateGetInt(GFHostContextRef ctx, const char* ns, const char* key,
 
 auto StorageStateListChildren(GFHostContextRef ctx, const char* ns,
                               const char* key, GFStringListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.state_list_children", -1);
   if (out == nullptr) return -1;
   QString n;
@@ -1005,9 +1059,9 @@ auto SettingKey(GFHostContextRef ctx, int scope, const char* key, bool write)
 
 auto StorageSettingGet(GFHostContextRef ctx, int scope, const char* key,
                        GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.setting_get", -1);
   if (out == nullptr) return -1;
-  *out = nullptr;
   const auto full = SettingKey(ctx, scope, key, false);
   if (full.isEmpty()) return -1;
 

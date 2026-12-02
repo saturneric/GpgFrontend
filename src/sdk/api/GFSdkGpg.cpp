@@ -28,6 +28,9 @@
 
 #include "GFSDKGpg.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "GFSDKGpgResult.h"
 #include "GFSdkInternal.h"
 
@@ -50,6 +53,7 @@ auto GFGpgCurrentChannel(GFSDKContext* ctx) -> int {
 auto GFGpgSign(GFSDKContext* ctx, int channel, const char* const* key_ids,
                size_t key_ids_size, GFBufferView in, int sign_mode, int ascii,
                GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgSign", -1);
   return g->sign(hctx, channel, key_ids, key_ids_size, in, sign_mode, ascii,
                  out);
@@ -58,12 +62,14 @@ auto GFGpgSign(GFSDKContext* ctx, int channel, const char* const* key_ids,
 auto GFGpgEncrypt(GFSDKContext* ctx, int channel, const char* const* key_ids,
                   size_t key_ids_size, GFBufferView in, int ascii,
                   GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgEncrypt", -1);
   return g->encrypt(hctx, channel, key_ids, key_ids_size, in, ascii, out);
 }
 
 auto GFGpgEncryptSymmetric(GFSDKContext* ctx, int channel, GFBufferView in,
                            int ascii, GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgEncryptSymmetric", -1);
   if (!GF_SDK_GROUP_HAS(g, encrypt_symmetric)) return -1;
   return g->encrypt_symmetric(hctx, channel, in, ascii, out);
@@ -71,12 +77,14 @@ auto GFGpgEncryptSymmetric(GFSDKContext* ctx, int channel, GFBufferView in,
 
 auto GFGpgDecrypt(GFSDKContext* ctx, int channel, GFBufferView in,
                   GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgDecrypt", -1);
   return g->decrypt(hctx, channel, in, out);
 }
 
 auto GFGpgVerify(GFSDKContext* ctx, int channel, GFBufferView in,
                  GFBufferView signature, GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgVerify", -1);
   return g->verify(hctx, channel, in, signature, out);
 }
@@ -133,6 +141,7 @@ auto GFGpgPublicKey(GFSDKContext* ctx, int channel, const char* key_id,
 
 auto GFGpgExportKey(GFSDKContext* ctx, int channel, const char* key_id,
                     int ascii, GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgExportKey", -1);
   return g->export_key(hctx, channel, key_id, ascii, out);
 }
@@ -154,6 +163,9 @@ auto GFGpgImportKeysMatching(GFSDKContext* ctx, int channel, GFBufferView data,
 auto GFGpgKeyPrimaryUid(GFSDKContext* ctx, int channel, const char* key_id,
                         GFBufferRef* name, GFBufferRef* email,
                         GFBufferRef* comment) -> int {
+  gf_sdk_api::ClearOut(name);
+  gf_sdk_api::ClearOut(email);
+  gf_sdk_api::ClearOut(comment);
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgKeyPrimaryUid", -1);
   return g->key_primary_uid(hctx, channel, key_id, name, email, comment);
 }
@@ -161,6 +173,15 @@ auto GFGpgKeyPrimaryUid(GFSDKContext* ctx, int channel, const char* key_id,
 auto GFGpgAnalyseResult(GFSDKContext* ctx, int channel, int operation,
                         uint32_t err, const char* capsule_id, uint32_t want,
                         GFGpgAnalysis* out) -> int {
+  // The parts the caller's struct has room for read NULL on every refusal.
+  if (out != nullptr && out->struct_size >= sizeof(size_t)) {
+    const auto parts = sizeof(GFGpgAnalysis) - sizeof(size_t);
+    const auto room = std::min(out->struct_size, sizeof(GFGpgAnalysis));
+    if (room > sizeof(size_t)) {
+      std::memset(reinterpret_cast<char*>(out) + sizeof(size_t), 0,
+                  std::min(parts, room - sizeof(size_t)));
+    }
+  }
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgAnalyseResult", -1);
   return g->analyse_result(hctx, channel, operation, err, capsule_id, want,
                            out);

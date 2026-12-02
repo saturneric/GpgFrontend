@@ -72,6 +72,18 @@ namespace gf_sdk_api {
 void GFSdkReportUnavailable(const GFSDKContext* ctx, const char* group,
                             const char* entry_point);
 
+/**
+ * @brief NULL in a pointer out-parameter, before anything can refuse.
+ *
+ * A refusal -- here, for a group the module lacks, or at the host's gate --
+ * used to return with the out-parameter untouched, so a caller that released
+ * whatever it got back released its own uninitialised stack.
+ */
+template <typename T>
+inline void ClearOut(T** out) {
+  if (out != nullptr) *out = nullptr;
+}
+
 }  // namespace gf_sdk_api
 
 /**

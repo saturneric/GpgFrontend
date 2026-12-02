@@ -32,6 +32,7 @@
 
 auto GFArchiveZipWrite(GFSDKContext* ctx, const GFArchiveEntry* entries,
                        size_t count, GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, archive, "GFArchiveZipWrite", -1);
   return g->zip_write(hctx, entries, count, out);
 }
@@ -39,6 +40,7 @@ auto GFArchiveZipWrite(GFSDKContext* ctx, const GFArchiveEntry* entries,
 auto GFArchiveZipRead(GFSDKContext* ctx, GFBufferView in,
                       const GFArchiveLimits* limits, GFArchiveEntryFn fn,
                       void* user, GFBufferRef* reason) -> int {
+  gf_sdk_api::ClearOut(reason);
   GF_SDK_REQUIRE(ctx, archive, "GFArchiveZipRead", -1);
   return g->zip_read(hctx, in, limits, fn, user, reason);
 }
