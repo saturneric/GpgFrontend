@@ -72,4 +72,55 @@ struct GF_SHELL_EXPORT PassphraseEntryProblemText {
 auto GF_SHELL_EXPORT DescribePassphraseEntryProblem(
     PassphraseEntryProblem problem) -> PassphraseEntryProblemText;
 
+/**
+ * @brief What making a key without a passphrase means, for a warning shown
+ * while the choice is made, on the desktop and the phone alike.
+ */
+auto GF_SHELL_EXPORT NoPassphraseKeyWarning() -> QString;
+
+/**
+ * @brief Score how hard a secret would be to guess, from 0 to 100.
+ *
+ * Length and character-class variety score, then repeated characters and
+ * sequential runs are penalised so that "abcd1234" does not read as strong.
+ *
+ * Advisory only: every caller shows the result, none of them gate on it.
+ *
+ * @param text secret to score
+ * @return strength between 0 and 100
+ */
+auto GF_SHELL_EXPORT CalculatePassphraseStrength(const QString& text) -> int;
+
+/**
+ * @brief How strong a score reads, in steps for a meter.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class PassphraseStrengthLevel {
+  kVeryWeak,  ///< below 20
+  kWeak,      ///< below 40
+  kFair,      ///< below 60
+  kGood,      ///< below 80
+  kStrong,
+};
+
+/// The level of a CalculatePassphraseStrength() score.
+auto GF_SHELL_EXPORT PassphraseStrengthLevelOf(int strength)
+    -> PassphraseStrengthLevel;
+
+/**
+ * @brief Human wording for a strength score.
+ *
+ * @param strength score from CalculatePassphraseStrength()
+ * @return translated description, "Very weak" through "Strong"
+ */
+auto GF_SHELL_EXPORT PassphraseStrengthDescription(int strength) -> QString;
+
+/**
+ * @brief Bar colour for a strength score, red through green.
+ *
+ * @param strength score from CalculatePassphraseStrength()
+ * @return the colour as "#rrggbb"
+ */
+auto GF_SHELL_EXPORT PassphraseStrengthColor(int strength) -> QString;
+
 }  // namespace GpgFrontend::Shell

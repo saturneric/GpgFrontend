@@ -30,6 +30,41 @@
 
 namespace GpgFrontend::Shell {
 
+namespace {
+
+// Penalizes repeated characters (e.g. "aaaa") and sequential runs
+// (e.g. "abcd", "4321") of three or more characters, which the
+// per-character-class score would otherwise rate as strong.
+auto CalculatePatternPenalty(const QString& text) -> int {
+  const int length = static_cast<int>(text.size());
+  if (length < 3) return 0;
+
+  auto penalty = 0;
+  auto repeat_run = 1;
+  auto sequence_run = 1;
+
+  for (int i = 1; i < length; ++i) {
+    const auto prev = text[i - 1].unicode();
+    const auto curr = text[i].unicode();
+
+    repeat_run = curr == prev ? repeat_run + 1 : 1;
+    if (repeat_run >= 3) penalty += 6;
+
+    const auto step = curr - prev;
+    if (i >= 2 && step == prev - text[i - 2].unicode() &&
+        (step == 1 || step == -1)) {
+      sequence_run += 1;
+    } else {
+      sequence_run = 1;
+    }
+    if (sequence_run >= 3) penalty += 6;
+  }
+
+  return penalty;
+}
+
+}  // namespace
+
 auto CheckPassphraseEntry(const QString& passphrase,
                           const QString& confirmation, bool confirm)
     -> PassphraseEntryProblem {
@@ -62,6 +97,94 @@ auto DescribePassphraseEntryProblem(PassphraseEntryProblem problem)
               "GpgFrontend::UI::PassphraseDialog",
               "The two passphrases do not match. Please enter them again."),
       };
+  }
+  return {};
+}
+
+auto NoPassphraseKeyWarning() -> QString {
+  // The desktop's key wizard said it first; its context keeps the
+  // translations.
+  return QCoreApplication::translate(
+      "GpgFrontend::UI::KeyGenerateWizard",
+      "Without a passphrase, anyone who obtains the secret key file can sign "
+      "and decrypt as you.");
+}
+
+auto CalculatePassphraseStrength(const QString& text) -> int {
+  if (text.isEmpty()) return 0;
+
+  const int length = static_cast<int>(text.size());
+
+  bool has_lower = false;
+  bool has_upper = false;
+  bool has_digit = false;
+  bool has_symbol = false;
+
+  for (const auto ch : text) {
+    if (ch.isLower()) {
+      has_lower = true;
+    } else if (ch.isUpper()) {
+      has_upper = true;
+    } else if (ch.isDigit()) {
+      has_digit = true;
+    } else {
+      has_symbol = true;
+    }
+  }
+
+  auto score = 0;
+  score += std::min(length * 5, 35);
+  score += has_lower ? 10 : 0;
+  score += has_upper ? 15 : 0;
+  score += has_digit ? 15 : 0;
+  score += has_symbol ? 20 : 0;
+
+  if (length >= 12) score += 5;
+  if (length >= 16) score += 5;
+
+  score -= CalculatePatternPenalty(text);
+
+  return std::clamp(score, 0, 100);
+}
+
+auto PassphraseStrengthLevelOf(int strength) -> PassphraseStrengthLevel {
+  if (strength < 20) return PassphraseStrengthLevel::kVeryWeak;
+  if (strength < 40) return PassphraseStrengthLevel::kWeak;
+  if (strength < 60) return PassphraseStrengthLevel::kFair;
+  if (strength < 80) return PassphraseStrengthLevel::kGood;
+  return PassphraseStrengthLevel::kStrong;
+}
+
+auto PassphraseStrengthDescription(int strength) -> QString {
+  // The desktop said these first, through QObject::tr(); the context keeps
+  // their translations.
+  switch (PassphraseStrengthLevelOf(strength)) {
+    case PassphraseStrengthLevel::kVeryWeak:
+      return QCoreApplication::translate("QObject", "Very weak");
+    case PassphraseStrengthLevel::kWeak:
+      return QCoreApplication::translate("QObject", "Weak");
+    case PassphraseStrengthLevel::kFair:
+      return QCoreApplication::translate("QObject", "Fair");
+    case PassphraseStrengthLevel::kGood:
+      return QCoreApplication::translate("QObject", "Good");
+    case PassphraseStrengthLevel::kStrong:
+      return QCoreApplication::translate("QObject", "Strong");
+  }
+  return {};
+}
+
+auto PassphraseStrengthColor(int strength) -> QString {
+  switch (PassphraseStrengthLevelOf(strength)) {
+    case PassphraseStrengthLevel::kVeryWeak:
+      return u"#e53935"_s;
+    case PassphraseStrengthLevel::kWeak:
+      return u"#fb8c00"_s;
+    case PassphraseStrengthLevel::kFair:
+      return u"#fbc02d"_s;
+    case PassphraseStrengthLevel::kGood:
+      return u"#7cb342"_s;
+    case PassphraseStrengthLevel::kStrong:
+      return u"#43a047"_s;
   }
   return {};
 }

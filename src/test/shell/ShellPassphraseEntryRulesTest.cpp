@@ -62,4 +62,8 @@ TEST(ShellPassphraseEntryRulesTest, EveryProblemIsSaid) {
   }
 }
 
+TEST(ShellPassphraseEntryRulesTest, AKeyWithoutPassphraseIsWarnedOf) {
+  EXPECT_TRUE(Shell::NoPassphraseKeyWarning().contains(u"passphrase"_s));
+}
+
 }  // namespace GpgFrontend::Test
