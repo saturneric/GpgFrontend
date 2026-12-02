@@ -114,6 +114,13 @@ class GF_CORE_EXPORT GpgSignature {
   [[nodiscard]] auto IsKeyExpiredAtSigning() const -> bool;
 
   /**
+   * @brief Whether the signature is dated in the future, beyond any clock
+   * skew, and so was refused: GnuPG's time conflict, or the rPGP engine's
+   * kFROM_THE_FUTURE. Its status then reads as a general error.
+   */
+  [[nodiscard]] auto IsFromTheFuture() const -> bool;
+
+  /**
    * @brief Whether the signer's validity comes from a trust model.
    *
    * GnuPG rates the signing key through its web of trust, so a "valid and

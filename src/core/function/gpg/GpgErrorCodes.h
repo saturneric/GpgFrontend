@@ -50,6 +50,10 @@ namespace GpgFrontend {
 /// The code part of a GnuPG error value; the rest names its source.
 constexpr std::uint32_t kGnuPGCodeMask = 0xFFFF;
 
+/// GPG_ERR_TIME_CONFLICT: GnuPG's word for a signature dated in the future.
+/// It has no code of ours (it reads as kGENERAL); GpgSignature tells it apart.
+constexpr std::uint32_t kGnuPGTimeConflict = 39;
+
 /// Each of our codes beside the GnuPG code number it corresponds to.
 constexpr std::array<std::pair<GFErrorCode, std::uint32_t>, 32> kGnuPGCodes{{
     {GFErrorCode::kCANCELED, 99},  // GPG_ERR_CANCELED

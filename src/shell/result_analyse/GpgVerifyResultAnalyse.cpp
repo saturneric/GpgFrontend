@@ -262,6 +262,19 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           setStatus(-1);
           break;
         case GFErrorCode::kGENERAL:
+          if (sign.IsFromTheFuture()) {
+            // Refused, like a bad signature, but for its date: the fix is a
+            // clock, not the data.
+            stream_ << tr("Signature Dated in the Future") << Qt::endl;
+            stream_ << "  - "
+                    << tr("The signature says it was made later than now, so "
+                          "it is not accepted. Check this computer's clock, "
+                          "or ask the signer to check theirs.")
+                    << Qt::endl;
+            if (!print_signer(stream_, GpgSignature(sign))) setStatus(0);
+            setStatus(-1);
+            break;
+          }
           stream_ << tr("Verification Error") << Qt::endl;
           stream_ << "  - "
                   << tr("An error occurred during signature verification")
@@ -421,6 +434,11 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
         }
         break;
       case GFErrorCode::kGENERAL:
+        if (sign.IsFromTheFuture()) {
+          sig_info.validity = GpgSigValidity::kINVALID;
+          sig_info.warnings << tr("Signature is dated in the future");
+          break;
+        }
         sig_info.validity = GpgSigValidity::kERROR;
         break;
       default:

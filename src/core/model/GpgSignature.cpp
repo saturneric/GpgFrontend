@@ -28,6 +28,8 @@
 
 #include "GpgSignature.h"
 
+#include "core/function/gpg/GpgErrorCodes.h"
+
 namespace GpgFrontend {
 
 GpgSignature::GpgSignature() = default;
@@ -81,6 +83,10 @@ auto GpgSignature::GetStatus() const -> GFError {
         return RpgpSignatureError(GFErrorCode::kKEY_EXPIRED);
       case GFSignatureStatus::kKEY_REVOKED_SINCE:
         return RpgpSignatureError(GFErrorCode::kKEY_REVOKED);
+      // As GnuPG reports its time conflict: no code of its own, see
+      // IsFromTheFuture().
+      case GFSignatureStatus::kFROM_THE_FUTURE:
+        return RpgpSignatureError(GFErrorCode::kGENERAL);
       default:
         return RpgpSignatureError(GFErrorCode::kGENERAL);
     }
@@ -180,6 +186,17 @@ auto GpgSignature::GetFingerprint() const -> QString {
 auto GpgSignature::IsKeyExpiredAtSigning() const -> bool {
   return gf_signature_ref_ != nullptr &&
          gf_signature_ref_->status == GFSignatureStatus::kKEY_EXPIRED;
+}
+
+auto GpgSignature::IsFromTheFuture() const -> bool {
+  if (gf_signature_ref_ == nullptr) return false;
+  if (gf_signature_ref_->status == GFSignatureStatus::kFROM_THE_FUTURE) {
+    return true;
+  }
+  const auto &engine = gf_signature_ref_->engine_status;
+  return engine.has_value() && engine->origin == GFErrorOrigin::kGNUPG &&
+         (static_cast<std::uint32_t>(engine->native) & kGnuPGCodeMask) ==
+             kGnuPGTimeConflict;
 }
 
 auto GpgSignature::HasTrustModel() const -> bool {

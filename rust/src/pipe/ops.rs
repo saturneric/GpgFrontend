@@ -1642,6 +1642,9 @@ fn report(
                     Some("the signature was made after the key expired")
                 }
                 GfrSignatureStatus::KeyNotAuthorized => Some("the key may not make signatures"),
+                GfrSignatureStatus::FromTheFuture => {
+                    Some("the signature was made in the future (time warp or clock problem)")
+                }
                 GfrSignatureStatus::WeakHash => {
                     Some("the signature uses a hash too weak to rely on")
                 }

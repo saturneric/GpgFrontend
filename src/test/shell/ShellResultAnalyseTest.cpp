@@ -197,6 +197,27 @@ TEST(ShellResultAnalyseTest, OnlyAWeakHashIsCalledWeak) {
       << sha1->GetOpInfo().description.toStdString();
 }
 
+// A signature dated ahead of now is refused for its date, by either engine,
+// and said so rather than shown as a general error.
+TEST(ShellResultAnalyseTest, ASignatureFromTheFutureSaysSo) {
+  std::unique_ptr<GpgVerifyResultAnalyse> rpgp(Verify(
+      kUnusedChannel, RpgpSignature(GFSignatureStatus::kFROM_THE_FUTURE)));
+  EXPECT_LT(rpgp->GetStatus(), 0);
+  EXPECT_TRUE(rpgp->GetResultReport().contains("in the Future"))
+      << rpgp->GetResultReport().toStdString();
+  ASSERT_EQ(rpgp->GetOpInfo().signatures.size(), 1);
+  EXPECT_EQ(rpgp->GetOpInfo().signatures.front().validity,
+            GpgSigValidity::kINVALID);
+
+  // GnuPG's GPG_ERR_TIME_CONFLICT, as gpgme hands it over.
+  auto gnupg = RpgpSignature(GFSignatureStatus::kUNKNOWN_ERROR);
+  gnupg.engine_status =
+      GFError{GFErrorCode::kGENERAL, GFErrorOrigin::kGNUPG, (2 << 24) | 39};
+  EXPECT_TRUE(GpgSignature(gnupg).IsFromTheFuture());
+  gnupg.engine_status = GFError{GFErrorCode::kGENERAL, GFErrorOrigin::kGNUPG,
+                                (2 << 24) | 1};
+  EXPECT_FALSE(GpgSignature(gnupg).IsFromTheFuture());
+}
 
 // rPGP has no trust model: its valid signature is valid, not "fully".
 TEST(ShellResultAnalyseTest, AValidSignatureWithoutTrustModelIsNotFully) {

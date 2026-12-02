@@ -1933,38 +1933,68 @@ mod verify_tests {
         }
     }
 
+    /// The creation time of `fixture`'s primary key.
+    fn created_of(fixture: &keys::Fixture) -> u32 {
+        fixture.secret.primary_key.created_at().as_secs()
+    }
+
+    // The revocation and expiry tests below date everything in the past, on a
+    // key created a day ago: a signature dated in the future is refused on
+    // its own (see `a_signature_from_the_future_is_refused`).
+
     #[test]
     fn a_signature_made_after_the_key_expired_is_key_expired() {
-        // V4_SHORT_EXPIRY expires one second after creation; date the
-        // signature well past that, as "now" may still be the creation second.
-        let fixture = &keys::V4_SHORT_EXPIRY;
-        let sig = primary_detached_at(fixture, now_secs() + 10);
+        // V4_DAY_OLD_EXPIRED expired an hour after its creation, a day ago.
+        let fixture = &keys::V4_DAY_OLD_EXPIRED;
+        let sig = primary_detached_at(fixture, created_of(fixture) + 7200);
         let res = verify_detached(AUTHZ_DATA, &sig, Some(&fixture.public_armored));
         assert!(!res.is_verified);
         assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyExpired);
     }
 
     #[test]
+    fn a_signature_made_before_the_key_expired_is_valid_but_flagged() {
+        let fixture = &keys::V4_DAY_OLD_EXPIRED;
+        let sig = primary_detached_at(fixture, created_of(fixture) + 1800);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&fixture.public_armored));
+        assert!(res.is_verified);
+        assert_eq!(
+            res.signatures[0].status,
+            GfrSignatureStatus::KeyExpiredSince
+        );
+    }
+
+    #[test]
     fn a_signature_made_before_a_superseded_revocation_stays_valid() {
         // §5.2.3.31: "if it was merely superseded or retired, old signatures
         // are still valid."
-        let fixture = &keys::V4_SIGN;
-        let now = now_secs();
+        let fixture = &keys::V4_DAY_OLD;
+        let created = created_of(fixture);
         let cert = revoked_cert(
             fixture,
             pgp::packet::RevocationCode::KeySuperseded,
-            now + 100,
+            created + 3600,
         );
-        let res = verify_detached(AUTHZ_DATA, &primary_detached_at(fixture, now), Some(&cert));
+        let sig = primary_detached_at(fixture, created + 1800);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
         assert!(res.is_verified);
+        // Revoked since, which is reported as GnuPG reports REVKEYSIG.
+        assert_eq!(
+            res.signatures[0].status,
+            GfrSignatureStatus::KeyRevokedSince
+        );
     }
 
     #[test]
     fn a_signature_made_after_a_retired_revocation_is_key_revoked() {
-        let fixture = &keys::V4_SIGN;
-        let now = now_secs();
-        let cert = revoked_cert(fixture, pgp::packet::RevocationCode::KeyRetired, now + 100);
-        let sig = primary_detached_at(fixture, now + 200);
+        let fixture = &keys::V4_DAY_OLD;
+        let created = created_of(fixture);
+        let cert = revoked_cert(
+            fixture,
+            pgp::packet::RevocationCode::KeyRetired,
+            created + 3600,
+        );
+        let sig = primary_detached_at(fixture, created + 7200);
         let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
         assert!(!res.is_verified);
         assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyRevoked);
@@ -1974,24 +2004,68 @@ mod verify_tests {
     fn a_compromised_revocation_invalidates_even_older_signatures() {
         // §5.2.3.31: "If a key has been revoked because of a compromise, all
         // signatures created by that key are suspect."
-        let fixture = &keys::V4_SIGN;
-        let now = now_secs();
+        let fixture = &keys::V4_DAY_OLD;
+        let created = created_of(fixture);
         let cert = revoked_cert(
             fixture,
             pgp::packet::RevocationCode::KeyCompromised,
-            now + 100,
+            created + 3600,
         );
-        let res = verify_detached(AUTHZ_DATA, &primary_detached_at(fixture, now), Some(&cert));
+        let sig = primary_detached_at(fixture, created + 1800);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
         assert!(!res.is_verified);
         assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyRevoked);
     }
 
     #[test]
     fn a_revocation_without_a_reason_is_treated_as_hard() {
+        let fixture = &keys::V4_DAY_OLD;
+        let created = created_of(fixture);
+        let cert = revoked_cert(
+            fixture,
+            pgp::packet::RevocationCode::NoReason,
+            created + 3600,
+        );
+        let sig = primary_detached_at(fixture, created + 1800);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
+        assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyRevoked);
+    }
+
+    #[test]
+    fn a_signature_from_the_future_is_refused() {
+        // Dated past the clock-skew allowance: refused, as GnuPG refuses it.
         let fixture = &keys::V4_SIGN;
-        let now = now_secs();
-        let cert = revoked_cert(fixture, pgp::packet::RevocationCode::NoReason, now + 100);
-        let res = verify_detached(AUTHZ_DATA, &primary_detached_at(fixture, now), Some(&cert));
+        let ahead = crate::crypto::CLOCK_SKEW_TOLERANCE_SECS as u32 + 3600;
+        let sig = primary_detached_at(fixture, now_secs() + ahead);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&fixture.public_armored));
+        assert!(!res.is_verified);
+        assert_eq!(res.signatures[0].status, GfrSignatureStatus::FromTheFuture);
+    }
+
+    #[test]
+    fn a_signature_a_little_ahead_of_the_clock_is_valid() {
+        // Within the allowance: a signer's clock may run a little fast.
+        let fixture = &keys::V4_SIGN;
+        let sig = primary_detached_at(fixture, now_secs() + 60);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&fixture.public_armored));
+        assert!(res.is_verified);
+        assert_eq!(res.signatures[0].status, GfrSignatureStatus::Valid);
+    }
+
+    #[test]
+    fn a_future_signature_on_a_revoked_key_is_still_revoked() {
+        // A date in the future must not outlive a revocation: the key's own
+        // verdict comes first.
+        let fixture = &keys::V4_DAY_OLD;
+        let created = created_of(fixture);
+        let cert = revoked_cert(
+            fixture,
+            pgp::packet::RevocationCode::KeyRetired,
+            created + 3600,
+        );
+        let sig = primary_detached_at(fixture, now_secs() + 10 * keys::DAY);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
+        assert!(!res.is_verified);
         assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyRevoked);
     }
 
@@ -2215,7 +2289,135 @@ mod verify_tests {
         // Encodes the target behaviour so this flips green the day
         // third-party revocation lands. Run with:
         //   cargo test -- --ignored deferred_
-        panic!("not implemented: third-party revocations are not honoured");
+        // Its body used to be a bare panic, so it could never pass.
+        use pgp::types::{RevocationKey, RevocationKeyClass};
+        let victim = &keys::V4_DAY_OLD;
+        let revoker = &keys::V4_PRIMARY_ONLY.secret.primary_key;
+        let created = victim.secret.primary_key.created_at().as_secs();
+        let mut sk = victim.secret.clone();
+        let primary = &sk.primary_key;
+
+        // The victim names the revoker in its self-certification.
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+                .unwrap();
+        let mut flags = KeyFlags::default();
+        flags.set_sign(true);
+        flags.set_certify(true);
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
+                created,
+            )))
+            .unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(primary.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::KeyFlags(flags)).unwrap(),
+            Subpacket::regular(SubpacketData::RevocationKey(RevocationKey::new(
+                RevocationKeyClass::Default,
+                revoker.algorithm(),
+                revoker.fingerprint().as_bytes(),
+            )))
+            .unwrap(),
+        ];
+        let uid_sig = cfg
+            .sign_certification(
+                primary,
+                primary.public_key(),
+                &Password::empty(),
+                pgp::types::Tag::UserId,
+                &sk.details.users[0].id,
+            )
+            .unwrap();
+        sk.details.users[0].signatures = vec![uid_sig];
+
+        // The revoker revokes the victim's key for a compromise.
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), revoker, SignatureType::KeyRevocation)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
+                created + 3600,
+            )))
+            .unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(revoker.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::RevocationReason(
+                pgp::packet::RevocationCode::KeyCompromised,
+                "test".into(),
+            ))
+            .unwrap(),
+        ];
+        let revocation = cfg
+            .sign_key(revoker, &Password::empty(), sk.primary_key.public_key())
+            .unwrap();
+        let mut cert = SignedPublicKey::from(sk.clone());
+        cert.details.revocation_signatures.push(revocation);
+        let cert = cert.to_armored_string(crate::utils::armor_opts()).unwrap();
+
+        let fixture = keys::Fixture {
+            secret: sk,
+            secret_armored: String::new(),
+            public_armored: cert.clone(),
+            primary_fpr: victim.primary_fpr.clone(),
+            sign_subkey_fprs: Vec::new(),
+            enc_subkey_fprs: Vec::new(),
+        };
+        let sig = primary_detached_at(&fixture, created + 1800);
+        let res = verify_detached(AUTHZ_DATA, &sig, Some(&cert));
+        assert!(
+            !res.is_verified,
+            "the designated revoker's revocation counts"
+        );
+        assert_eq!(res.signatures[0].status, GfrSignatureStatus::KeyRevoked);
+    }
+
+    /// Reads `data`, then fails: a file on a failing disk.
+    struct FailingReader {
+        data: std::io::Cursor<Vec<u8>>,
+    }
+
+    impl std::io::Read for FailingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.read(buf)?;
+            if n == 0 {
+                return Err(std::io::Error::other("the disk failed"));
+            }
+            Ok(n)
+        }
+    }
+
+    impl std::io::Seek for FailingReader {
+        fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.data.seek(pos)
+        }
+    }
+
+    #[test]
+    fn a_read_failure_during_a_stream_verification_is_an_io_error() {
+        // A signature over data that could not be read was reported as bad,
+        // so a genuine signature read as forged.
+        let fixture = &keys::V4_SIGN;
+        let sig = primary_detached_at(fixture, now_secs());
+        cb::set_pubkey_answer(&fixture.public_armored);
+        let res = crate::crypto::verify_detached_stream_internal(
+            0,
+            FailingReader {
+                data: std::io::Cursor::new(AUTHZ_DATA.to_vec()),
+            },
+            &sig,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        );
+        assert_eq!(res.err(), Some(GfrStatus::ErrorIo));
+
+        // Read whole, the same signature verifies.
+        let res = crate::crypto::verify_detached_stream_internal(
+            0,
+            std::io::Cursor::new(AUTHZ_DATA.to_vec()),
+            &sig,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verifies");
+        assert!(res.is_verified);
     }
 }
 
