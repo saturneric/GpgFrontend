@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
 #include <thread>
 
 #include "core/thread/TaskRunnerGetter.h"
@@ -166,6 +167,18 @@ auto CollectData(struct archive *ar, qint64 max_entry_bytes,
   // and staging it in an ordinary growing QByteArray left a copy of it in every
   // block the append outgrew, which is precisely what diversion exists to
   // prevent.
+  // The hint is the header's word, and a header can declare any size at all.
+  // Unbounded by a limit it was an allocation of whatever the archive asked
+  // for, made before a single byte arrived; past this the buffer grows only as
+  // bytes really do.
+  constexpr qint64 kMaxCollectPreallocation = 64LL * 1024 * 1024;
+  if (max_entry_bytes >= 0) {
+    capacity_hint = std::min(capacity_hint, max_entry_bytes);
+  }
+  if (remaining_total >= 0) {
+    capacity_hint = std::min(capacity_hint, remaining_total);
+  }
+  capacity_hint = std::min(capacity_hint, kMaxCollectPreallocation);
   CollectBufCreate(capacity_hint, out);
 
   const auto give_up = [&out](int code) {
@@ -248,6 +261,125 @@ auto IsRefusedEntryType(mode_t filetype) -> bool {
 /// still to create is appended back unchanged, so the guarantee that matters
 /// is untouched: every component below the destination is still one this
 /// extraction created, and a symlink appearing among them is still refused.
+/// Whether @p component, one name of an entry path, is one Windows cannot
+/// create as itself: a device name (with any extension), a name ending in a
+/// period or a space (silently stripped, so it lands as another name), or one
+/// carrying a character the file system refuses or reads as a stream name.
+auto IsWindowsUnsafeComponent(const QString &component) -> bool {
+  static const QSet<QString> kDeviceNames = {
+      "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
+      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
+      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+  };
+
+  if (component.endsWith('.') || component.endsWith(' ')) return true;
+
+  for (const QChar ch : component) {
+    if (ch.unicode() < 0x20) return true;
+    switch (ch.unicode()) {
+      case '<':
+      case '>':
+      case ':':
+      case '"':
+      case '|':
+      case '?':
+      case '*':
+        return true;
+      default:
+        break;
+    }
+  }
+
+  // Up to the first period: "NUL.tar.gz" is the NUL device as much as "NUL".
+  const auto base = component.left(component.indexOf('.')).trimmed();
+  return kDeviceNames.contains(base.toUpper());
+}
+
+/// The form two entry names share when one file system would store them as
+/// one file: case folded, Unicode-normalised (macOS does not tell NFC from
+/// NFD), and without the trailing periods and spaces Windows drops.
+auto CollisionKey(const QString &relative_path) -> QString {
+  auto parts = relative_path.normalized(QString::NormalizationForm_C)
+                   .toCaseFolded()
+                   .split('/');
+  for (auto &part : parts) {
+    while (part.endsWith('.') || part.endsWith(' ')) part.chop(1);
+  }
+  return parts.join('/');
+}
+
+/// Whether a symbolic link at @p link_path (archive-relative, normalised) that
+/// points at @p target resolves to somewhere inside the extraction root.
+///
+/// Decided on the names alone, conservatively. An absolute target is out. A
+/// ".." may only lead the target, and only as far up as the link's own
+/// directories go: those are real directories this extraction created, since
+/// nothing is written through a link. A ".." after a name is refused outright,
+/// because that name may itself be a link and its parent is then somewhere
+/// else entirely.
+auto SymlinkStaysInside(const QString &link_path, const QString &target)
+    -> bool {
+  auto path = target;
+  path.replace('\\', '/');
+  if (path.isEmpty() || path.startsWith('/')) return false;
+  if (path.length() >= 2 && path[1] == ':' && path[0].isLetter()) return false;
+
+  auto depth = link_path.count('/');
+  auto descended = false;
+  for (const auto &part : path.split('/', Qt::SkipEmptyParts)) {
+    if (part == ".") continue;
+    if (part == "..") {
+      if (descended || depth == 0) return false;
+      --depth;
+      continue;
+    }
+    descended = true;
+  }
+  return true;
+}
+
+/// An entry's name as Unicode. On Windows the narrow accessor gives the name
+/// in the ANSI code page, which read as UTF-8 garbled every name outside
+/// ASCII; the wide one is converted from what the archive says its charset is.
+/// Null when the name cannot be converted.
+auto EntryPathName(struct archive_entry *entry) -> std::optional<QString> {
+#ifdef Q_OS_WINDOWS
+  const auto *wide = archive_entry_pathname_w(entry);
+  if (wide == nullptr) return std::nullopt;
+  return QString::fromWCharArray(wide);
+#else
+  const auto *raw = archive_entry_pathname(entry);
+  if (raw == nullptr) return std::nullopt;
+  return QString::fromUtf8(raw);
+#endif
+}
+
+/// The same for a hard link's target; see EntryPathName().
+auto EntryHardlink(struct archive_entry *entry) -> std::optional<QString> {
+#ifdef Q_OS_WINDOWS
+  const auto *wide = archive_entry_hardlink_w(entry);
+  if (wide == nullptr) return std::nullopt;
+  return QString::fromWCharArray(wide);
+#else
+  const auto *raw = archive_entry_hardlink(entry);
+  if (raw == nullptr) return std::nullopt;
+  return QString::fromUtf8(raw);
+#endif
+}
+
+/// The same for a symbolic link's target; see EntryPathName().
+auto EntrySymlink(struct archive_entry *entry) -> std::optional<QString> {
+#ifdef Q_OS_WINDOWS
+  const auto *wide = archive_entry_symlink_w(entry);
+  if (wide == nullptr) return std::nullopt;
+  return QString::fromWCharArray(wide);
+#else
+  const auto *raw = archive_entry_symlink(entry);
+  if (raw == nullptr) return std::nullopt;
+  return QString::fromUtf8(raw);
+#endif
+}
+
 auto ResolveExtractionRoot(const QString &target_path) -> QString {
   if (auto canonical = QFileInfo(target_path).canonicalFilePath();
       !canonical.isEmpty()) {
@@ -308,6 +440,8 @@ auto ArchiveEntryVerdictToString(ArchiveEntryVerdict v) -> const char * {
       return "path too long";
     case ArchiveEntryVerdict::kREJECT_TOO_DEEP:
       return "path too deep";
+    case ArchiveEntryVerdict::kREJECT_UNSAFE_NAME:
+      return "name this system cannot store as it is";
   }
   return "unknown";
 }
@@ -342,6 +476,9 @@ auto ValidateArchiveEntryPath(const QString &path_name,
   for (const auto &part : parts) {
     if (part == ".") continue;
     if (part == "..") return ArchiveEntryVerdict::kREJECT_DOTDOT;
+    if (policy.reject_windows_unsafe_names && IsWindowsUnsafeComponent(part)) {
+      return ArchiveEntryVerdict::kREJECT_UNSAFE_NAME;
+    }
     kept.append(part);
   }
 
@@ -432,8 +569,18 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
       auto *archive = archive_write_new();
       ApplyArchiveFormat(archive, format, compression);
 
-      archive_write_open(archive, exchanger.get(), nullptr,
-                         ArchiveWriteCallback, ArchiveCloseWriteCallback);
+      // Unchecked, a failed open still took headers and dropped them, and the
+      // pack reported an empty archive as a success. The close callback never
+      // runs then, so the reader is released here.
+      if (archive_write_open(archive, exchanger.get(), nullptr,
+                             ArchiveWriteCallback,
+                             ArchiveCloseWriteCallback) != ARCHIVE_OK) {
+        FLOG_W("archive_write_open() failed: %s",
+               archive_error_string(archive));
+        archive_write_free(archive);
+        exchanger->CloseWrite();
+        return -1;
+      }
 
       auto *disk = archive_read_disk_new();
       archive_read_disk_set_standard_lookup(disk);
@@ -511,12 +658,12 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
                    qPrintable(relative_path_name),
                    archive_error_string(archive));
           }
-          if (r < ARCHIVE_WARN) {
+          if (r < ARCHIVE_WARN ||
+              archive_write_finish_entry(archive) < ARCHIVE_WARN) {
             ret = -1;
             archive_entry_free(entry);
             break;
           }
-          archive_write_finish_entry(archive);
           archive_entry_free(entry);
           continue;
         }
@@ -535,7 +682,11 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
             archive_entry_free(entry);
             break;
           }
-          archive_write_finish_entry(archive);
+          if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
+            ret = -1;
+            archive_entry_free(entry);
+            break;
+          }
           archive_entry_free(entry);
           continue;
         }
@@ -588,12 +739,27 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
           break;
         }
 
-        archive_write_finish_entry(archive);
+        // Where the last block of an entry is padded and handed on.
+        if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
+          FLOG_W("archive_write_finish_entry() failed for %s: %s",
+                 qPrintable(source_path), archive_error_string(archive));
+          ret = -1;
+          archive_entry_free(entry);
+          break;
+        }
         archive_entry_free(entry);
       }
 
       archive_read_free(disk);
-      archive_write_free(archive);
+
+      // The close is where buffered output and the format's trailer are
+      // written, so it can still fail after every entry went through.
+      if (archive_write_close(archive) != ARCHIVE_OK) {
+        FLOG_W("archive_write_close() failed: %s",
+               archive_error_string(archive));
+        ret = -1;
+      }
+      if (archive_write_free(archive) != ARCHIVE_OK) ret = -1;
 
       return ret;
     }
@@ -682,7 +848,8 @@ auto ArchiveFileOperator::NewArchiveFromMembersSync(
       if (r < ARCHIVE_OK) {
         FLOG_W("archive_write_header() failed for %s: %s",
                qPrintable(member.relative_path), archive_error_string(archive));
-        if (r == ARCHIVE_FATAL) {
+        // A warning still wrote the entry; anything worse lost it.
+        if (r < ARCHIVE_WARN) {
           ret = -1;
           break;
         }
@@ -720,11 +887,14 @@ auto ArchiveFileOperator::NewArchiveFromMembersSync(
     if (r < ARCHIVE_OK) {
       FLOG_W("archive_write_header() failed for %s: %s",
              qPrintable(member.relative_path), archive_error_string(archive));
-      if (r == ARCHIVE_FATAL) {
+      // A warning wrote the header, and the body has to follow it: skipping
+      // it left the format to pad the declared size with zeros. Anything
+      // worse lost the member, and an archive without it is not the one asked
+      // for.
+      if (r < ARCHIVE_WARN) {
         ret = -1;
         break;
       }
-      continue;
     }
 
     if (member.FromFile()) {
@@ -779,7 +949,7 @@ auto ArchiveFileOperator::NewArchiveFromMembersSync(
     if (finished < ARCHIVE_OK) {
       FLOG_W("archive_write_finish_entry() failed for %s: %s",
              qPrintable(member.relative_path), archive_error_string(archive));
-      if (finished == ARCHIVE_FATAL) {
+      if (finished < ARCHIVE_WARN) {
         ret = -1;
         break;
       }
@@ -937,8 +1107,16 @@ auto ExtractArchiveSync(
         // of work. The queue's element type is what gives its contents the
         // wiping allocator, so it is the right shape for the thing it exists
         // for and the wrong one for a file that is already on the disk.
+#ifdef Q_OS_WINDOWS
+        // The narrow form takes the ANSI code page, not UTF-8.
+        const auto archive_file_wstr = std::wstring(
+            reinterpret_cast<const wchar_t *>(archive_file.utf16()));
+        r = archive_read_open_filename_w(archive, archive_file_wstr.c_str(),
+                                         kArchiveCopyChunk);
+#else
         r = archive_read_open_filename(
             archive, archive_file.toUtf8().constData(), kArchiveCopyChunk);
+#endif
       } else {
         rdata.ex = ex.get();
         r = archive_read_open(archive, &rdata, nullptr, ArchiveReadCallback,
@@ -1027,6 +1205,7 @@ auto ExtractArchiveSync(
           break;
         }
 
+#ifndef Q_OS_WINDOWS
         const auto *raw_path_name = archive_entry_pathname(entry);
         if (policy.require_utf8_paths) {
           // Decoding never fails on its own -- a bad sequence becomes U+FFFD,
@@ -1045,8 +1224,19 @@ auto ExtractArchiveSync(
             break;
           }
         }
+#endif
 
-        const auto path_name = QString::fromUtf8(raw_path_name);
+        // On Windows a name that does not convert comes back null rather than
+        // substituted, which is the refusal require_utf8_paths asks for and
+        // the only safe answer without it.
+        const auto decoded_path_name = EntryPathName(entry);
+        if (!decoded_path_name) {
+          FLOG_W("refusing archive entry: its name cannot be decoded");
+          note("an entry in it has a name that cannot be read here");
+          ret = -1;
+          break;
+        }
+        const auto &path_name = *decoded_path_name;
 
         QString relative_path;
         const auto verdict =
@@ -1073,7 +1263,7 @@ auto ExtractArchiveSync(
           seen_paths.insert(relative_path);
         }
         if (policy.reject_case_colliding_paths) {
-          const auto folded = relative_path.toCaseFolded();
+          const auto folded = CollisionKey(relative_path);
           if (seen_paths_folded.contains(folded)) {
             FLOG_W(
                 "refusing archive entry '%s': collides with an earlier "
@@ -1105,6 +1295,21 @@ auto ExtractArchiveSync(
           note(QString("entry \"%1\" is a symbolic link").arg(path_name));
           ret = -1;
           break;
+        }
+        if (filetype == AE_IFLNK && !policy.allow_escaping_symlinks) {
+          const auto link_target = EntrySymlink(entry);
+          if (!link_target ||
+              !SymlinkStaysInside(relative_path, *link_target)) {
+            FLOG_W(
+                "refusing archive entry '%s': symbolic link leads out of "
+                "the destination",
+                qPrintable(path_name));
+            note(QString("entry \"%1\" is a symbolic link to \"%2\", which is "
+                         "outside the folder")
+                     .arg(path_name, link_target.value_or(QString())));
+            ret = -1;
+            break;
+          }
         }
         if (is_hardlink && !policy.allow_hardlinks) {
           FLOG_W("refusing archive entry '%s': hard links not allowed",
@@ -1250,8 +1455,7 @@ auto ExtractArchiveSync(
         // way, and must be a regular file this extraction already created.
         QString hardlink_target;
         if (is_hardlink) {
-          const auto raw_link =
-              QString::fromUtf8(archive_entry_hardlink(entry));
+          const auto raw_link = EntryHardlink(entry).value_or(QString());
           const auto link_verdict =
               ValidateArchiveEntryPath(raw_link, policy, hardlink_target);
           if (link_verdict != ArchiveEntryVerdict::kACCEPT ||

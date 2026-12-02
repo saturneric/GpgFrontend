@@ -162,6 +162,57 @@ TEST_F(GpgCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
   EXPECT_GE(g_fixture_prompts.load(), 1);
 }
 
+// A folder someone encrypted may keep its links, but not one leading out of
+// it: decrypted into the user's directory, a link to their keys is a door the
+// sender chose.
+TEST_F(GpgCoreTest, CoreDecryptArchiveRefusesEscapingSymlinkTest) {
+#ifdef Q_OS_WINDOWS
+  GTEST_SKIP() << "symbolic links need a privilege on Windows";
+#endif
+  struct RestoreCb {
+    ~RestoreCb() { SetTestPassphraseCb(CountingFixturePassphraseCb); }
+  } restore_cb;
+
+  const GFBuffer passphrase(QString("batch-pass"));
+  auto& opera = FileCryptoOperation::GetInstance();
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const QString src_dir = work_dir.path() + "/src";
+  ASSERT_TRUE(QDir().mkpath(src_dir));
+  {
+    QFile f(src_dir + "/note.txt");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("inside");
+  }
+  ASSERT_TRUE(QFile::link("/etc/hostname", src_dir + "/escape"));
+
+  const QString archive_path = work_dir.path() + "/src.tar.gpg";
+  std::atomic<bool> enc_done{false};
+  GFError enc_err = GFError::Application(GFErrorCode::kGENERAL);
+  opera.EncryptDirectorySymmetric(src_dir, false, archive_path, passphrase,
+                                  [&](GFError err, const DataObjectPtr&) {
+                                    enc_err = err;
+                                    enc_done = true;
+                                  });
+  WAIT_FOR_TRUE(enc_done.load(), 10000);
+  ASSERT_TRUE(enc_err.Ok());
+
+  SetTestPassphraseCb(BatchPassphraseCb);
+  const QString out_dir = work_dir.path() + "/out";
+  ASSERT_TRUE(QDir().mkpath(out_dir));
+  std::atomic<bool> dec_done{false};
+  GFError dec_err;
+  opera.DecryptArchive(archive_path, out_dir,
+                       [&](GFError err, const DataObjectPtr&) {
+                         dec_err = err;
+                         dec_done = true;
+                       });
+  WAIT_FOR_TRUE(dec_done.load(), 10000);
+  EXPECT_FALSE(dec_err.Ok());
+  EXPECT_FALSE(QFileInfo(out_dir + "/escape").isSymLink());
+}
+
 #ifdef Q_OS_LINUX
 // gpg's output reaches the file through a stdio buffer, and a full disk shows
 // only when that is flushed. A small output fits the buffer entirely, so the

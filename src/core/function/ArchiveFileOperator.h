@@ -37,6 +37,19 @@
 namespace GpgFrontend {
 
 /**
+ * @brief Whether extraction refuses names Windows cannot store as they are.
+ *
+ * Only Windows refuses them, so only there is it the default; the rule itself
+ * is a policy field and can be asserted anywhere.
+ */
+constexpr bool kArchiveRejectsWindowsUnsafeNames =
+#ifdef Q_OS_WINDOWS
+    true;
+#else
+    false;
+#endif
+
+/**
  * @brief Compression filter applied when building an archive.
  *
  * Compression belongs to libarchive rather than to a separate pass: an
@@ -82,6 +95,16 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   /// Symbolic links are extracted rather than refused.
   bool allow_symlinks = true;
 
+  /**
+   * @brief Symbolic links may point anywhere, not only inside the destination.
+   *
+   * Nothing is ever written through a link, so a link out of the tree cannot
+   * be used by the extraction itself. It is still a door left in the
+   * destination for whoever opens it later. Off, a link is kept only when its
+   * target is relative and, decided on the names alone, stays inside.
+   */
+  bool allow_escaping_symlinks = true;
+
   /// Hard links are extracted rather than refused. Even then a link may only
   /// name a regular file extracted earlier from the same archive.
   bool allow_hardlinks = true;
@@ -100,6 +123,10 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
 
   /// Ceiling on how many path components an entry may have.
   int max_depth = 64;
+
+  /// Refuse device names (CON, NUL.txt, ...), names ending in a period or a
+  /// space, and characters Windows refuses or reads as a stream name.
+  bool reject_windows_unsafe_names = kArchiveRejectsWindowsUnsafeNames;
 
   /**
    * @brief Refuse to extract unless the destination is a new empty directory.
@@ -128,7 +155,9 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
    * `BIN/module.so` and `bin/module.so` are two files on Linux and one file on
    * macOS and Windows. An archive that relies on the difference extracts to a
    * different tree depending on who unpacks it, which is the same split view
-   * arrived at by another route.
+   * arrived at by another route. The same holds for a name spelled in two
+   * Unicode normal forms (one file on macOS) and for one with trailing periods
+   * or spaces (dropped by Windows), so those count as collisions too.
    */
   bool reject_case_colliding_paths = false;
 
@@ -189,6 +218,7 @@ enum class ArchiveEntryVerdict {
   kREJECT_EMPTY,          ///< the entry name is empty or resolves to nothing
   kREJECT_PATH_TOO_LONG,  ///< the entry name exceeds max_path_length
   kREJECT_TOO_DEEP,       ///< the entry has more components than max_depth
+  kREJECT_UNSAFE_NAME,    ///< a component Windows cannot store as it is
 };
 
 /**
@@ -410,12 +440,8 @@ class GF_CORE_EXPORT ArchiveFileOperator {
   /**
    * @brief Unpack an archive that is already a file on disk.
    *
-   * Every read entry point takes a stream rather than a path, because the one
-   * format that needed them decrypts into that stream. An archive that is
-   * plainly a file still has to be fed through one, so this is the feeder every
-   * such caller would otherwise write again -- including the detail that sinks
-   * the ones that wrote it: the pipe is closed *before* the thread is joined,
-   * since joining a feeder blocked on a full pipe never returns.
+   * libarchive reads the file itself: there is no stream, feeder thread or
+   * pipe in between, which an archive already on disk has no use for.
    *
    * @param archive_path archive to read
    * @param target_path directory to extract into

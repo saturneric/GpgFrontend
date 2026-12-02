@@ -51,12 +51,20 @@ auto ExtractArchiveHelper(const QString& out_path,
                           std::function<void(GFOperaStatus)> on_done)
     -> QSharedPointer<GFDataExchanger> {
   auto ex = CreateStandardGFDataExchanger();
+
+  // The archive came from whoever encrypted the file. Its links may stay, as
+  // the folder had them, but not one that points out of the folder: committed
+  // into the user's directory, a link to ~/.ssh is a door the sender chose.
+  auto policy = ArchiveExtractPolicy::Permissive();
+  policy.allow_escaping_symlinks = false;
+
   ArchiveFileOperator::ExtractArchiveFromDataExchanger(
       ex, out_path,
       [on_done = std::move(on_done)](GFOperaStatus err, const DataObjectPtr&) {
         FLOG_D("extract archive from data exchanger operation, err: %d", err);
         if (on_done) on_done(err);
-      });
+      },
+      policy);
   return ex;
 }
 
