@@ -33,6 +33,7 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #endif
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::UI {
 
@@ -45,11 +46,15 @@ void ShowSuccess(QWidget* parent) {
                                   "Operation completed successfully."));
 }
 
+/// @p lead, when given, says first in plain words what went wrong; the
+/// code and source below it are for a report.
 void ShowFailure(QWidget* parent, qint64 code, const GpgErrorDesc& desc,
-                 const QString& msg) {
+                 const QString& msg, const QString& lead = {}) {
   QMessageBox::critical(
       parent, QCoreApplication::translate("GpgFrontend::UI", "Failure"),
-      QCoreApplication::translate("GpgFrontend::UI", "Gpg Operation failed.") +
+      (lead.isEmpty() ? QCoreApplication::translate("GpgFrontend::UI",
+                                                    "Gpg Operation failed.")
+                      : lead) +
           "\n\n" +
           QCoreApplication::translate("GpgFrontend::UI", "Error code: %1")
               .arg(code) +
@@ -92,8 +97,12 @@ void RaiseMessageBox(QWidget* parent, const GFError& err) {
 
 void RaiseFailureMessageBox(QWidget* parent, const GFError& err,
                             const QString& msg) {
+  // As the phone says it. Its "failed" words are the engine's description,
+  // shown below anyway.
+  const auto people = Shell::DescribeErrorForPeople(err);
   ShowFailure(parent, GnuPGErrorValueOf(err) & kGnuPGCodeMask,
-              DescribeGFError(err), msg);
+              DescribeGFError(err), msg,
+              people.reason == u"failed"_s ? QString{} : people.text);
 }
 
 }  // namespace GpgFrontend::UI
