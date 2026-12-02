@@ -128,8 +128,9 @@ class FileWorkspace : public QAbstractListModel {
     /// Where it came from: "added" (the picker), "made" (an operation here),
     /// "shared" (another application shared it with GpgFrontend: a copy).
     kOriginRole,
-    /// What its name says it is, as the desktop tells (ClassifyFileName()):
-    /// "message", "signature", or empty. Nothing is read.
+    /// What it holds: "message", "signature", "key", or empty; by its name,
+    /// as the desktop tells, confirmed or refuted by its first bytes
+    /// (ClassifyFileOf()). Nothing is decrypted.
     kContentRole,
     /// How far it is copied in (or a folder packed, or an archive
     /// extracted), 0 to 1, while it is; -1 otherwise.
@@ -410,6 +411,12 @@ class FileWorkspace : public QAbstractListModel {
 
   /// The output made here by signing the file @p id; -1 when none is listed.
   [[nodiscard]] Q_INVOKABLE int signatureOf(int id) const;
+
+  /// The files made here and never saved, in the list's order; only those
+  /// that go with the session (not kept) when @p temporary_only. What
+  /// unsavedCount and temporaryCount count.
+  [[nodiscard]] Q_INVOKABLE QVariantList
+  unsavedIds(bool temporary_only = false) const;
 
   /// How many files made here were never saved: they go with the session.
   [[nodiscard]] auto UnsavedCount() const -> int;

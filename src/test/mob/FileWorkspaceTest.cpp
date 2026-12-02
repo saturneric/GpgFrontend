@@ -1413,9 +1413,14 @@ TEST_F(FileWorkspaceTest, FilesAreFoundByRowNameAndWhatTheyMade) {
     EXPECT_EQ(f->idNamed("contract.txt.sig"), signature);
     // Made here and not saved: goes with the session.
     EXPECT_EQ(f->UnsavedCount(), 1);
+    EXPECT_EQ(f->unsavedIds(), QVariantList{signature});
+    EXPECT_EQ(f->unsavedIds(true), QVariantList{signature});
   });
   ASSERT_FALSE(SaveAndRead(signature, "kept.sig").isEmpty());
-  Do([&](auto* f) { EXPECT_EQ(f->UnsavedCount(), 0); });
+  Do([&](auto* f) {
+    EXPECT_EQ(f->UnsavedCount(), 0);
+    EXPECT_TRUE(f->unsavedIds().isEmpty());
+  });
 }
 
 // Two files of one name, from two folders, are told apart in the list; what
@@ -1557,6 +1562,8 @@ TEST_F(FileWorkspaceTest, KeptFilesAreListedAgainOnTheNextRun) {
   Do([](auto* f) {
     EXPECT_EQ(f->UnsavedCount(), 1);
     EXPECT_EQ(f->TemporaryCount(), 0);
+    EXPECT_EQ(f->unsavedIds().size(), 1);
+    EXPECT_TRUE(f->unsavedIds(true).isEmpty());
   });
 
   // The application ends and starts again.

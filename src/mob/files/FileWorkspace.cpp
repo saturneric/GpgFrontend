@@ -1439,20 +1439,35 @@ auto FileWorkspace::signatureOf(int id) const -> int {
   return -1;
 }
 
+namespace {
+
+/// Made here and never saved; with @p temporary_only, not kept either.
+template <typename Entry>
+auto IsUnsaved(const Entry& entry, bool temporary_only) -> bool {
+  return entry.origin == QStringLiteral("made") && entry.saved_name.isEmpty() &&
+         !(temporary_only && entry.kept);
+}
+
+}  // namespace
+
+auto FileWorkspace::unsavedIds(bool temporary_only) const -> QVariantList {
+  QVariantList ids;
+  for (const auto& entry : entries_) {
+    if (IsUnsaved(*entry, temporary_only)) ids << entry->id;
+  }
+  return ids;
+}
+
 auto FileWorkspace::UnsavedCount() const -> int {
-  return static_cast<int>(
-      std::count_if(entries_.begin(), entries_.end(), [](const auto& entry) {
-        return entry->origin == QStringLiteral("made") &&
-               entry->saved_name.isEmpty();
-      }));
+  return static_cast<int>(std::count_if(
+      entries_.begin(), entries_.end(),
+      [](const auto& entry) { return IsUnsaved(*entry, false); }));
 }
 
 auto FileWorkspace::TemporaryCount() const -> int {
   return static_cast<int>(
-      std::count_if(entries_.begin(), entries_.end(), [](const auto& entry) {
-        return entry->origin == QStringLiteral("made") &&
-               entry->saved_name.isEmpty() && !entry->kept;
-      }));
+      std::count_if(entries_.begin(), entries_.end(),
+                    [](const auto& entry) { return IsUnsaved(*entry, true); }));
 }
 
 void FileWorkspace::hash(int id) {

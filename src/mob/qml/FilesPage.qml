@@ -330,18 +330,11 @@ Page {
         }
     }
 
-    // The files made here and never saved, in the list's order.
-    // Made here and not saved; only those that go with the app when
-    // @p temporaryOnly (not kept between runs).
+    // The files made here and never saved, in the list's order; only those
+    // that go with the app when @p temporaryOnly (not kept between runs).
+    // The workspace's rule, the one its counts follow.
     function unsavedIds(temporaryOnly) {
-        const ids = []
-        for (let row = 0; row < files.count; ++row) {
-            const file = files.entry(files.idAt(row))
-            if (file.origin === "made" && file.savedName.length === 0
-                    && !(temporaryOnly && file.kept))
-                ids.push(file.fileId)
-        }
-        return ids
+        return files.unsavedIds(temporaryOnly === true)
     }
 
     // Save @p ids into a folder the person picks, asked only about the
