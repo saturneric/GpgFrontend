@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QMutex>
+#include <functional>
 
 #include "core/profile/ProfileAccessor.h"
 
@@ -147,6 +148,17 @@ class GF_CORE_EXPORT MemoryAreaProfileAccessor final : public ProfileAccessor {
    * @param mode passed through to the wrapped driver
    */
   void Release(ProfileStorageRelease mode) override;
+
+  /**
+   * @brief Be shown every buffer just before it is erased; an empty function
+   * removes the observer.
+   *
+   * For tests only: what is held here never shares its storage with anything
+   * outside, so the erasure cannot be observed any other way. A copy the
+   * observer keeps shares the storage and reads back erased afterwards.
+   */
+  static void SetForgetObserverForTesting(
+      std::function<void(const GFBuffer &)> observer);
 
  private:
   QSharedPointer<ProfileAccessor> inner_;
