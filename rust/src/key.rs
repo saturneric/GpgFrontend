@@ -88,6 +88,9 @@ pub struct ExtractedSubkey {
     pub can_encrypt: bool,
     pub can_certify: bool,
     pub can_auth: bool,
+    /// An Additional Decryption Subkey (Key Flags 0x0400, GnuPG's ADSK):
+    /// another holder's key the owner asks senders to encrypt to as well.
+    pub can_renc: bool,
 }
 
 /// Full metadata for a primary key, including its subkeys and user IDs.
@@ -484,36 +487,77 @@ fn usable_capabilities(
     )
 }
 
-fn extract_capabilities<'a, I>(signatures: I) -> (bool, bool, bool, bool)
-where
-    I: IntoIterator<Item = &'a Signature>,
-{
-    let mut can_sign = false;
-    let mut can_encrypt = false;
-    let mut can_auth = false;
-    let mut can_certify = false;
-
-    for sig in signatures {
-        let flags = sig.key_flags();
-
-        if flags.sign() {
-            can_sign = true;
-        }
-
-        if flags.encrypt_comms() || flags.encrypt_storage() {
-            can_encrypt = true;
-        }
-
-        if flags.authentication() {
-            can_auth = true;
-        }
-
-        if flags.certify() {
-            can_certify = true;
-        }
+/// `(sign, encrypt, auth, certify)` granted by the self-signature `sig`
+/// that binds a component of algorithm `algo` (`None`: nothing binds it).
+/// A self-signature without a Key Flags subpacket, common on keys older than
+/// the subpacket, leaves usage to the algorithm as the signing verdict
+/// ([`flags_allow_signing`]) and recipient selection do: it signs, and as the
+/// primary certifies, if the algorithm can sign, and encrypts if it can
+/// encrypt.
+fn extract_capabilities(
+    sig: Option<&Signature>,
+    algo: pgp::crypto::public_key::PublicKeyAlgorithm,
+    is_primary: bool,
+) -> (bool, bool, bool, bool) {
+    let Some(sig) = sig else {
+        return (false, false, false, false);
+    };
+    if !has_key_flags(sig) {
+        let sign = algo.can_sign();
+        return (sign, algo.can_encrypt(), false, is_primary && sign);
     }
+    let flags = sig.key_flags();
+    (
+        flags.sign(),
+        flags.encrypt_comms() || flags.encrypt_storage(),
+        flags.authentication(),
+        flags.certify(),
+    )
+}
 
-    (can_sign, can_encrypt, can_auth, can_certify)
+/// Whether `sig` carries a hashed Key Flags subpacket at all.
+fn has_key_flags(sig: &Signature) -> bool {
+    sig.config().is_some_and(|config| {
+        config
+            .hashed_subpackets()
+            .any(|p| matches!(p.data, SubpacketData::KeyFlags(_)))
+    })
+}
+
+/// Whether the subkey binding `binding` carries the embedded Primary Key
+/// Binding signature (0x19) a signing subkey needs (RFC 9580 §5.2.1.8,
+/// §10.1.5), and it verifies: without it anyone could bind another holder's
+/// signing key to their own certificate and claim its signatures.
+fn binding_has_valid_backsig(
+    primary: &PublicKey,
+    subkey: &PublicSubkey,
+    binding: &Signature,
+) -> bool {
+    binding.embedded_signature().is_some_and(|back| {
+        matches!(back.typ(), Some(SignatureType::KeyBinding))
+            && certification_hash_acceptable(back)
+            && back.verify_primary_key_binding(subkey, primary).is_ok()
+    })
+}
+
+/// The listed capabilities of `subkey`, bound by `binding`: as
+/// [`usable_capabilities`] narrows them, and signing only with a valid
+/// back-signature, the same rule [`subkey_signing_verdict`] applies when a
+/// signature is checked. Also whether the binding marks it an Additional
+/// Decryption Subkey (Key Flags 0x0400).
+fn subkey_capabilities(
+    primary: &PublicKey,
+    subkey: &PublicSubkey,
+    binding: Option<&Signature>,
+) -> ((bool, bool, bool, bool), bool) {
+    let (sign, encrypt, auth, certify) = usable_capabilities(
+        extract_capabilities(binding, subkey.algorithm(), false),
+        subkey.public_params(),
+        primary.public_params(),
+    );
+    let sign = sign && binding.is_some_and(|b| binding_has_valid_backsig(primary, subkey, b));
+    let adsk = binding.is_some_and(|b| has_key_flags(b) && b.key_flags().adsk());
+    ((sign, encrypt, auth, certify), adsk)
 }
 
 /// Absolute expiration time (Unix epoch, seconds) set by the governing
@@ -649,13 +693,8 @@ fn flags_allow_signing(
     sig: Option<&Signature>,
     algo: pgp::crypto::public_key::PublicKeyAlgorithm,
 ) -> bool {
-    let has_flags = sig.and_then(|sig| sig.config()).is_some_and(|config| {
-        config
-            .hashed_subpackets()
-            .any(|p| matches!(p.data, SubpacketData::KeyFlags(_)))
-    });
     match sig {
-        Some(sig) if has_flags => sig.key_flags().sign(),
+        Some(sig) if has_key_flags(sig) => sig.key_flags().sign(),
         _ => algo.can_sign(),
     }
 }
@@ -745,12 +784,7 @@ pub(crate) fn subkey_signing_verdict(
     if !flags_allow_signing(Some(binding), subkey.algorithm()) {
         return KeyVerdict::NotAuthorized;
     }
-    let backsig_ok = binding.embedded_signature().is_some_and(|back| {
-        matches!(back.typ(), Some(SignatureType::KeyBinding))
-            && certification_hash_acceptable(back)
-            && back.verify_primary_key_binding(subkey, primary).is_ok()
-    });
-    if !backsig_ok {
+    if !binding_has_valid_backsig(primary, subkey, binding) {
         return KeyVerdict::NotAuthorized;
     }
     let expires = expiry_of(Some(binding), subkey.created_at().as_secs());
@@ -855,14 +889,10 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
         if !subkey_is_bound(&pk.primary_key, sub_pub, &sub.signatures) {
             continue;
         }
-        let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-            extract_capabilities(subkey_binding_signature(
-                &pk.primary_key,
-                sub_pub,
-                &sub.signatures,
-            )),
-            sub_pub.public_params(),
-            pk.primary_key.public_params(),
+        let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
+            &pk.primary_key,
+            sub_pub,
+            subkey_binding_signature(&pk.primary_key, sub_pub, &sub.signatures),
         );
         let key_length = extract_key_length(sub.key.public_params());
         let is_revoked = is_subkey_revoked(&pk.primary_key, sub_pub, &sub.signatures);
@@ -881,6 +911,7 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
             can_encrypt,
             can_auth,
             can_certify,
+            can_renc,
             key_length: key_length.unwrap_or(0),
             is_revoked,
         });
@@ -889,7 +920,11 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
     let user_ids = listed_user_ids(&pk);
 
     let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-        extract_capabilities(primary_sig_in_force(&pk.primary_key, &pk.details, None)),
+        extract_capabilities(
+            primary_sig_in_force(&pk.primary_key, &pk.details, None),
+            pk.primary_key.algorithm(),
+            true,
+        ),
         pk.primary_key.public_params(),
         pk.primary_key.public_params(),
     );
@@ -940,14 +975,10 @@ fn subkey_is_bound(primary: &PublicKey, subkey: &PublicSubkey, signatures: &[Sig
 }
 
 fn public_subkey_metadata(pk: &SignedPublicKey, sub: &SignedPublicSubKey) -> ExtractedSubkey {
-    let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-        extract_capabilities(subkey_binding_signature(
-            &pk.primary_key,
-            &sub.key,
-            &sub.signatures,
-        )),
-        sub.key.public_params(),
-        pk.primary_key.public_params(),
+    let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
+        &pk.primary_key,
+        &sub.key,
+        subkey_binding_signature(&pk.primary_key, &sub.key, &sub.signatures),
     );
     let key_length = extract_key_length(sub.key.public_params()).unwrap_or(0);
     let is_revoked = is_subkey_revoked(&pk.primary_key, &sub.key, &sub.signatures);
@@ -965,6 +996,7 @@ fn public_subkey_metadata(pk: &SignedPublicKey, sub: &SignedPublicSubKey) -> Ext
         can_encrypt,
         can_auth,
         can_certify,
+        can_renc,
         key_length,
         is_revoked,
     }
@@ -984,7 +1016,11 @@ pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
     // use only cryptographically valid self-signatures of the primary key and its
     // primary User ID to determine capabilities / expiry / revocation.
     let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-        extract_capabilities(primary_sig_in_force(&pk.primary_key, &pk.details, None)),
+        extract_capabilities(
+            primary_sig_in_force(&pk.primary_key, &pk.details, None),
+            pk.primary_key.algorithm(),
+            true,
+        ),
         pk.primary_key.public_params(),
         pk.primary_key.public_params(),
     );
@@ -1344,11 +1380,32 @@ fn strip_third_party_signatures(details: &mut SignedKeyDetails, primary: &Public
     for user in &mut details.users {
         user.signatures
             .retain(|sig| names_primary_as_issuer(sig, primary));
+        keep_newest_certification(&mut user.signatures);
     }
     for attr in &mut details.user_attributes {
         attr.signatures
             .retain(|sig| names_primary_as_issuer(sig, primary));
+        keep_newest_certification(&mut attr.signatures);
     }
+}
+
+/// Of the self-certifications in `sigs`, the newest alone, as GnuPG's
+/// `export-minimal` keeps "the most recent self-signature on each user ID";
+/// revocations stay. Superseded ones were exported too, unlike what a
+/// minimal export promises.
+fn keep_newest_certification(sigs: &mut Vec<Signature>) {
+    let newest = sigs
+        .iter()
+        .enumerate()
+        .filter(|(_, sig)| is_uid_certification(sig))
+        .max_by_key(|(_, sig)| created_secs(sig))
+        .map(|(i, _)| i);
+    let mut index = 0;
+    sigs.retain(|sig| {
+        let keep = !is_uid_certification(sig) || Some(index) == newest;
+        index += 1;
+        keep
+    });
 }
 
 /// Merge key blocks into one keyring, as the caller asked for it: secret or
@@ -1356,8 +1413,11 @@ fn strip_third_party_signatures(details: &mut SignedKeyDetails, primary: &Public
 ///
 /// `secret` takes only secret key blocks (a public one is `ErrorInvalidInput`);
 /// otherwise secret blocks are reduced to their public part. `minimal` drops
-/// third-party certifications ([`strip_third_party_signatures`]). The merge is
-/// done at the raw packet level (no re-signing).
+/// third-party certifications and superseded self-certifications
+/// ([`strip_third_party_signatures`]). Signatures marked not exportable are
+/// never exported, as GnuPG leaves them out: a local certification uploaded
+/// to a key server was not the user's to publish. The merge is done at the
+/// raw packet level (no re-signing).
 ///
 /// The bytes may be unprotected secret key packets, so every buffer that holds
 /// them is wiped when it goes, and each is sized up front: a Vec that grows
@@ -1380,6 +1440,7 @@ pub fn export_merged_keys(
                 return Err(GfrStatus::ErrorInvalidInput);
             };
             v4_only &= is_v4_era(sec_key.primary_key.version());
+            strip_non_exportable_signatures(&mut sec_key);
             if minimal {
                 let primary = sec_key.primary_key.public_key().clone();
                 strip_third_party_signatures(&mut sec_key.details, &primary);
@@ -1396,6 +1457,7 @@ pub fn export_merged_keys(
                 return Err(GfrStatus::ErrorInvalidInput);
             };
             v4_only &= is_v4_era(pub_key.primary_key.version());
+            strip_non_exportable_public_signatures(&mut pub_key);
             if minimal {
                 let primary = pub_key.primary_key.clone();
                 strip_third_party_signatures(&mut pub_key.details, &primary);
@@ -1470,17 +1532,35 @@ fn gnu_dummy_secret_params() -> SecretParams {
 /// Drop the signatures marked non-exportable (RFC 9580 §5.2.3.19), as GnuPG
 /// does on every export.
 fn strip_non_exportable_signatures(key: &mut SignedSecretKey) {
+    strip_non_exportable_details(&mut key.details);
+    for sub in &mut key.secret_subkeys {
+        sub.signatures.retain(Signature::exportable_certification);
+    }
+    for sub in &mut key.public_subkeys {
+        sub.signatures.retain(Signature::exportable_certification);
+    }
+}
+
+/// [`strip_non_exportable_signatures`] for a public certificate.
+fn strip_non_exportable_public_signatures(key: &mut SignedPublicKey) {
+    strip_non_exportable_details(&mut key.details);
+    for sub in &mut key.public_subkeys {
+        sub.signatures.retain(Signature::exportable_certification);
+    }
+}
+
+/// The key-level, User ID and User Attribute signatures of `details`, without
+/// those marked not exportable (RFC 9580 §5.2.3.19): local certifications
+/// stay with this keyring.
+fn strip_non_exportable_details(details: &mut SignedKeyDetails) {
     let keep = |sigs: &mut Vec<Signature>| sigs.retain(Signature::exportable_certification);
-    keep(&mut key.details.direct_signatures);
-    keep(&mut key.details.revocation_signatures);
-    for user in &mut key.details.users {
+    keep(&mut details.direct_signatures);
+    keep(&mut details.revocation_signatures);
+    for user in &mut details.users {
         keep(&mut user.signatures);
     }
-    for attr in &mut key.details.user_attributes {
+    for attr in &mut details.user_attributes {
         keep(&mut attr.signatures);
-    }
-    for sub in &mut key.secret_subkeys {
-        keep(&mut sub.signatures);
     }
 }
 
@@ -2439,6 +2519,10 @@ pub fn delete_subkey_internal(
     let fingerprint_str = secret_key.fingerprint().to_string().to_uppercase();
     let subkey_count = |sk: &SignedSecretKey| sk.secret_subkeys.len() + sk.public_subkeys.len();
     let initial_len = subkey_count(&secret_key);
+    // In either case, as every other subkey edit takes it: a lowercase
+    // fingerprint matched nothing and the delete was refused.
+    let target_subkey_fpr = target_subkey_fpr.to_uppercase();
+    let target_subkey_fpr = target_subkey_fpr.as_str();
 
     if secret_key
         .primary_key
@@ -5114,6 +5198,86 @@ mod key_tests {
         let parsed = SignedPublicKey::from_bytes(binary.as_slice()).unwrap();
         assert_eq!(parsed.fingerprint(), minimal.fingerprint());
         assert_eq!(parsed.details.users[0].signatures.len(), own);
+    }
+
+    #[test]
+    fn a_minimal_export_keeps_the_newest_self_signature_and_no_export_keeps_local_ones() {
+        // gpg's export-minimal keeps "the most recent self-signature on each
+        // user ID"; superseded ones went out too. And a certification marked
+        // not exportable left this keyring with any export, a key server
+        // upload included.
+        let target = &keys::V4_SIGN;
+        let signer = &keys::V4_PRIMARY_ONLY;
+        let mut cert = SignedPublicKey::from(target.secret.clone());
+        let created = cert.primary_key.created_at().as_secs();
+        let primary = &target.secret.primary_key;
+
+        // An older self-certification, superseded by the stored one.
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(
+                pgp::types::Timestamp::from_secs(created.saturating_sub(10)),
+            ))
+            .unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(primary.fingerprint())).unwrap(),
+        ];
+        let older = cfg
+            .sign_certification(
+                primary,
+                primary.public_key(),
+                &Password::empty(),
+                Tag::UserId,
+                &cert.details.users[0].id,
+            )
+            .unwrap();
+        cert.details.users[0].signatures.insert(0, older.clone());
+
+        // A local certification by someone else.
+        let signing = &signer.secret.primary_key;
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::CertGeneric)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(
+                pgp::types::Timestamp::from_secs(created + 1),
+            ))
+            .unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(signing.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::ExportableCertification(false)).unwrap(),
+        ];
+        let local = cfg
+            .sign_certification_third_party(
+                signing,
+                &Password::empty(),
+                &cert.primary_key,
+                Tag::UserId,
+                &cert.details.users[0].id,
+            )
+            .unwrap();
+        cert.details.users[0].signatures.push(local.clone());
+        let stored = cert.details.users[0].signatures.len();
+        let block = export_public_key(cert).unwrap().public;
+
+        let whole = export_merged_keys(&[&block], false, true, false).unwrap();
+        let (whole, _) =
+            SignedPublicKey::from_string(std::str::from_utf8(&whole).unwrap()).unwrap();
+        let sigs = &whole.details.users[0].signatures;
+        assert_eq!(
+            sigs.len(),
+            stored - 1,
+            "everything but the local certification"
+        );
+        assert!(!sigs.contains(&local));
+
+        let minimal = export_merged_keys(&[&block], false, true, true).unwrap();
+        let (minimal, _) =
+            SignedPublicKey::from_string(std::str::from_utf8(&minimal).unwrap()).unwrap();
+        let sigs = &minimal.details.users[0].signatures;
+        assert_eq!(sigs.len(), 1, "the newest self-certification alone");
+        assert!(!sigs.contains(&older));
+        assert!(created_secs(&sigs[0]) >= created);
     }
 
     #[test]
@@ -8811,4 +8975,127 @@ mod key_tests {
             Some(GfrStatus::ErrorInvalidData)
         );
     }
+
+    /// `V4_SIGN`'s public certificate with the binding of its signing subkey
+    /// replaced by one carrying `hashed` subpackets (creation time and issuer
+    /// added) and no back-signature. Returns the certificate and the
+    /// subkey's position.
+    fn rebound_signing_subkey(hashed: Vec<Subpacket>) -> (SignedPublicKey, usize) {
+        rebound_subkey(keys::V4_SIGN.sign_subkey_fpr(), hashed)
+    }
+
+    /// `V4_SIGN`'s public certificate with the binding of subkey `fpr`
+    /// replaced as [`rebound_signing_subkey`] describes.
+    fn rebound_subkey(fpr: &str, hashed: Vec<Subpacket>) -> (SignedPublicKey, usize) {
+        let target = &keys::V4_SIGN;
+        let primary = &target.secret.primary_key;
+        let mut cert = SignedPublicKey::from(target.secret.clone());
+        let created = cert.primary_key.created_at().as_secs();
+        let at = cert
+            .public_subkeys
+            .iter()
+            .position(|s| s.key.fingerprint().to_string().to_uppercase() == fpr)
+            .expect("the subkey");
+        let sub_pub = cert.public_subkeys[at].key.clone();
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::SubkeyBinding)
+                .unwrap();
+        cfg.hashed_subpackets = vec![creation(created + 7), issued_by(primary.fingerprint())];
+        cfg.hashed_subpackets.extend(hashed);
+        cfg.unhashed_subpackets.clear();
+        let binding = cfg
+            .sign_subkey_binding(primary, primary.public_key(), &Password::empty(), &sub_pub)
+            .unwrap();
+        cert.public_subkeys[at].signatures = vec![binding];
+        (cert, at)
+    }
+
+    fn listed_subkey(cert: &SignedPublicKey, at: usize) -> ExtractedSubkey {
+        let fpr = cert.public_subkeys[at].key.fingerprint().to_string();
+        build_public_metadata(cert)
+            .subkeys
+            .into_iter()
+            .find(|s| s.fpr == fpr)
+            .expect("the subkey is listed")
+    }
+
+    fn flags_subpacket(flags: pgp::packet::KeyFlags) -> Subpacket {
+        Subpacket::regular(SubpacketData::KeyFlags(flags)).unwrap()
+    }
+
+    #[test]
+    fn a_subkey_is_deleted_by_its_fingerprint_in_either_case() {
+        let key = &keys::V4_SIGN;
+        let lower = key.enc_subkey_fpr().to_lowercase();
+        let out = delete_subkey_internal(&key.secret_armored, &lower).expect("deleted");
+        let sk = parse_secret(&out.secret);
+        assert!(
+            sk.secret_subkeys
+                .iter()
+                .all(|s| fpr_upper(&s.key) != key.enc_subkey_fpr())
+        );
+        assert_eq!(
+            delete_subkey_internal(&key.secret_armored, &key.primary_fpr.to_lowercase()).err(),
+            Some(GfrStatus::ErrorInvalidInput),
+            "never the primary"
+        );
+    }
+
+    #[test]
+    fn a_signing_subkey_without_a_back_signature_is_not_listed_as_signing() {
+        // RFC 9580 §5.2.1.8: a signing subkey's binding needs an embedded
+        // Primary Key Binding signature. Without one anyone could bind another
+        // holder's signing key to their certificate; verification already
+        // refused such a key, and the listing now agrees with it.
+        let mut flags = pgp::packet::KeyFlags::default();
+        flags.set_sign(true);
+        let (cert, at) = rebound_signing_subkey(vec![flags_subpacket(flags)]);
+        assert!(
+            !listed_subkey(&cert, at).can_sign,
+            "no back-signature, no signing"
+        );
+
+        // The genuine binding carries one, and signs.
+        let genuine = meta_of(&keys::V4_SIGN.public_armored);
+        let listed = genuine
+            .subkeys
+            .iter()
+            .find(|s| s.fpr.to_uppercase() == keys::V4_SIGN.sign_subkey_fpr())
+            .expect("listed");
+        assert!(listed.can_sign);
+    }
+
+    #[test]
+    fn a_binding_without_key_flags_leaves_usage_to_the_algorithm() {
+        // A self-signature without a Key Flags subpacket, as keys older than
+        // the subpacket carry: the encryption subkey still encrypts, as the
+        // engine encrypts to it, instead of being listed with no usage.
+        let (cert, at) = rebound_subkey(keys::V4_SIGN.enc_subkey_fpr(), vec![]);
+        let sub = listed_subkey(&cert, at);
+        assert!(sub.can_encrypt, "an encryption algorithm encrypts");
+        assert!(!sub.can_sign && !sub.can_certify && !sub.can_auth);
+
+        // The signing subkey without flags: its algorithm signs, but there is
+        // no back-signature, so it is not listed as signing either.
+        let (cert, at) = rebound_signing_subkey(vec![]);
+        let sub = listed_subkey(&cert, at);
+        assert!(!sub.can_sign);
+        assert!(!sub.can_encrypt, "a signing algorithm does not encrypt");
+    }
+
+    #[test]
+    fn an_adsk_binding_is_listed_as_an_adsk() {
+        // GnuPG marks an Additional Decryption Subkey with Key Flags 0x0400.
+        let mut flags = pgp::packet::KeyFlags::default();
+        flags.set_adsk(true);
+        let (cert, at) =
+            rebound_subkey(keys::V4_SIGN.enc_subkey_fpr(), vec![flags_subpacket(flags)]);
+        let sub = listed_subkey(&cert, at);
+        assert!(sub.can_renc);
+        assert!(!sub.can_encrypt, "flagged for nothing but re-encryption");
+
+        let genuine = meta_of(&keys::V4_SIGN.public_armored);
+        assert!(genuine.subkeys.iter().all(|s| !s.can_renc));
+    }
+
 }

@@ -120,6 +120,7 @@ pub extern "C" fn gfr_crypto_extract_metadata(
                     can_encrypt: sub.can_encrypt,
                     can_auth: sub.can_auth,
                     can_certify: sub.can_certify,
+                    can_renc: sub.can_renc,
                     key_length: sub.key_length,
                 });
             }
@@ -268,8 +269,8 @@ pub extern "C" fn gfr_crypto_extract_public_key(
 /// Sniff the recipient key IDs from an encrypted data buffer without decrypting.
 ///
 /// On success `*out_recipients` points to a heap-allocated array of
-/// `*out_count` `GfrRecipientResultC` structs. Free with
-/// `gfr_crypto_free_decrypt_result` or manually via `gfr_crypto_free_string`.
+/// `*out_count` `GfrRecipientResultC` structs. Free the array and its
+/// strings with `gfr_crypto_free_recipients(*out_recipients, *out_count)`.
 ///
 /// Returns `ErrorInvalidData` if no recipients are found.
 ///

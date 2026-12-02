@@ -332,6 +332,9 @@ pub struct GfrSubkeyMetadataC {
     pub can_encrypt: bool,
     pub can_auth: bool,
     pub can_certify: bool,
+    /// True if the subkey is an Additional Decryption Subkey (Key Flags
+    /// 0x0400, GnuPG's ADSK).
+    pub can_renc: bool,
 }
 
 /// A single OpenPGP user ID with its revocation and primary status.
