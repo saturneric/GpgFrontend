@@ -569,6 +569,11 @@ auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   auto& g_ctx = GpgCtx(ctx);
   auto* gpg_ctx = g_ctx.DefaultContext();
 
+  // gpg certifies neither an expired nor a revoked key, says only "Key not
+  // changed", and gpgme reports that as success: refused here, by name.
+  if (key->IsRevoked()) return GPG_ERR_CERT_REVOKED;
+  if (key->IsExpired()) return GPG_ERR_KEY_EXPIRED;
+
   unsigned int flags = 0;
   unsigned long expires_time = 0;
 
