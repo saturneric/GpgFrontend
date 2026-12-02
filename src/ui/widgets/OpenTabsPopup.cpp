@@ -71,17 +71,26 @@ class OpenTabDelegate : public QStyledItemDelegate {
         pal.color(selected ? QPalette::HighlightedText : QPalette::Text);
     auto muted = selected ? fg : MutedTextColor(pal);
 
+    // Laid out left to right, then mirrored for a right-to-left layout:
+    // QPainter does not do that by itself.
+    const auto dir = opt.direction;
+    const auto visual = [&](const QRect& logical) {
+      return QStyle::visualRect(dir, opt.rect, logical);
+    };
+    const auto leading =
+        dir == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft;
+
     auto r = opt.rect.adjusted(kRowPadding, 0, -kRowPadding, 0);
     if (!icon.isNull()) {
-      icon.paint(p, QRect(r.left(), r.center().y() - (kIconSize / 2), kIconSize,
-                          kIconSize));
+      icon.paint(p, visual(QRect(r.left(), r.center().y() - (kIconSize / 2),
+                                 kIconSize, kIconSize)));
     }
     r.setLeft(r.left() + kIconSize + kRowPadding);
 
     // The end of the row: unsaved dot, or a close cross under the pointer.
-    const QRect end(r.right() - kCloseArea + 1, r.top(), kCloseArea,
-                    r.height());
-    r.setRight(end.left() - kRowPadding);
+    const QRect end = visual(
+        QRect(r.right() - kCloseArea + 1, r.top(), kCloseArea, r.height()));
+    r.setRight(r.right() - kCloseArea + 1 - kRowPadding);
     const auto cursor = list_->viewport()->mapFromGlobal(QCursor::pos());
     const bool hovered = opt.rect.contains(cursor);
     p->save();
@@ -104,7 +113,7 @@ class OpenTabDelegate : public QStyledItemDelegate {
     const QFontMetrics fm(opt.font);
     const auto title = fm.elidedText(text, Qt::ElideRight, r.width());
     p->setPen(fg);
-    p->drawText(r, Qt::AlignVCenter | Qt::AlignLeft, title);
+    p->drawText(visual(r), Qt::AlignVCenter | leading, title);
 
     const int used = fm.horizontalAdvance(title) + (2 * kRowPadding);
     const auto detail = index.data(kDetailRole).toString();
@@ -112,7 +121,7 @@ class OpenTabDelegate : public QStyledItemDelegate {
       QRect dr = r.adjusted(used, 0, 0, 0);
       p->setPen(muted);
       // The end of a path is the part that tells two apart.
-      p->drawText(dr, Qt::AlignVCenter | Qt::AlignLeft,
+      p->drawText(visual(dr), Qt::AlignVCenter | leading,
                   fm.elidedText(detail, Qt::ElideLeft, dr.width()));
     }
   }
@@ -131,11 +140,14 @@ class OpenTabDelegate : public QStyledItemDelegate {
   QListWidget* list_;
 };
 
-/// Whether @p pos (viewport coordinates) is on the close cross of @p row.
-auto OnCloseCross(const QRect& row, const QPoint& pos) -> bool {
+/// Whether @p pos (viewport coordinates) is on the close cross of @p row,
+/// which is at the trailing end in @p dir.
+auto OnCloseCross(const QRect& row, const QPoint& pos, Qt::LayoutDirection dir)
+    -> bool {
   const auto r = row.adjusted(kRowPadding, 0, -kRowPadding, 0);
-  return QRect(r.right() - kCloseArea + 1, r.top(), kCloseArea, r.height())
-      .contains(pos);
+  const QRect logical(r.right() - kCloseArea + 1, r.top(), kCloseArea,
+                      r.height());
+  return QStyle::visualRect(dir, row, logical).contains(pos);
 }
 
 /// What a row shows after the name: a file's folder, a folder's own path.
@@ -426,7 +438,8 @@ auto OpenTabsPopup::handle_list_event(QEvent* event) -> bool {
       if (item == nullptr) return false;
       const bool closes = mouse->button() == Qt::MiddleButton ||
                           (mouse->button() == Qt::LeftButton &&
-                           OnCloseCross(list_->visualItemRect(item), pos));
+                           OnCloseCross(list_->visualItemRect(item), pos,
+                                        list_->layoutDirection()));
       if (!closes) return false;
       // Acts on release; the press is eaten too, so it never counts as a
       // click that activates the row.

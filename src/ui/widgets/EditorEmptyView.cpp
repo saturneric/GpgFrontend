@@ -67,7 +67,10 @@ class StartRow : public QAbstractButton {
     p.setRenderHint(QPainter::Antialiasing);
     const auto pal = palette();
 
-    if (underMouse() || hasFocus()) {
+    // A row whose action cannot run now looks it: no hover, a greyed icon
+    // and a muted label, rather than an inviting row that does nothing.
+    const bool enabled = isEnabled();
+    if (enabled && (underMouse() || hasFocus())) {
       auto bg = pal.color(QPalette::Highlight);
       bg.setAlphaF(isDown() ? 0.22F : 0.12F);
       p.setPen(Qt::NoPen);
@@ -75,23 +78,35 @@ class StartRow : public QAbstractButton {
       p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
     }
 
+    // Icon and label at the leading edge, the shortcut at the trailing one;
+    // QPainter does not mirror for a right-to-left layout by itself.
+    const bool rtl = isRightToLeft();
     auto r = rect().adjusted(kRowPadding, 0, -kRowPadding, 0);
-    icon().paint(&p, QRect(r.left(), r.center().y() - (kRowIcon / 2) + 1,
-                           kRowIcon, kRowIcon));
-    r.setLeft(r.left() + kRowIcon + kRowPadding);
+    const QRect icon_rect(rtl ? r.right() - kRowIcon + 1 : r.left(),
+                          r.center().y() - (kRowIcon / 2) + 1, kRowIcon,
+                          kRowIcon);
+    icon().paint(&p, icon_rect, Qt::AlignCenter,
+                 enabled ? QIcon::Normal : QIcon::Disabled);
+    if (rtl) {
+      r.setRight(r.right() - kRowIcon - kRowPadding);
+    } else {
+      r.setLeft(r.left() + kRowIcon + kRowPadding);
+    }
+    const auto leading = rtl ? Qt::AlignRight : Qt::AlignLeft;
+    const auto trailing = rtl ? Qt::AlignLeft : Qt::AlignRight;
 
     const QFontMetrics fm(font());
     int shortcut_width = 0;
     if (!shortcut_.isEmpty()) {
       shortcut_width = fm.horizontalAdvance(shortcut_);
       p.setPen(MutedTextColor(pal));
-      p.drawText(r, Qt::AlignVCenter | Qt::AlignRight, shortcut_);
+      p.drawText(r, Qt::AlignVCenter | trailing, shortcut_);
     }
 
-    p.setPen(pal.color(QPalette::WindowText));
+    p.setPen(enabled ? pal.color(QPalette::WindowText) : MutedTextColor(pal));
     const auto label = fm.elidedText(text(), Qt::ElideRight,
                                      r.width() - shortcut_width - kRowPadding);
-    p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, label);
+    p.drawText(r, Qt::AlignVCenter | leading, label);
   }
 
   void enterEvent(QEnterEvent* event) override {
