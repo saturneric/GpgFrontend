@@ -30,6 +30,7 @@
 
 #include "GFHostImpl.h"
 #include "private/GFHostContext.h"
+#include "private/GFHostTransfer.h"
 #include "private/GFSDKPrivate.h"
 
 namespace gf_host {
@@ -41,12 +42,13 @@ auto GFPgpInspectData(GFBufferView in, char** out_json) -> int {
   }
 
   // An empty input is not an error here either: it inspects to an empty
-  // document, which is what the dialog shows before anything is loaded.
-  const auto* data = static_cast<const char*>(GFBufferData(in));
-  const auto size = GFBufferSize(in);
+  // document, which is what the dialog shows before anything is loaded. A
+  // stale or foreign handle is, though: it used to inspect as empty too.
+  std::optional<GpgFrontend::GFBuffer> bytes = GpgFrontend::GFBuffer{};
+  if (in != nullptr) bytes = gf_sdk_internal::ReadBuffer(in, "pgp.inspect");
+  if (!bytes.has_value()) return -1;
 
-  auto json = GpgFrontend::InspectOpenPGPData(GpgFrontend::GFBuffer(
-      QByteArray(data == nullptr ? "" : data, static_cast<qsizetype>(size))));
+  auto json = GpgFrontend::InspectOpenPGPData(*bytes);
   if (json.isEmpty()) {
     LOG_E() << "openpgp inspection produced no document";
     return -1;
