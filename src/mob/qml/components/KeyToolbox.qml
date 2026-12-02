@@ -272,6 +272,8 @@ BottomSheet {
             isKey: model.isKey
             usable: model.usable
             members: model.members
+            keyStatus: status
+            keyStatusText: statusText
             exclusive: sheet.signing
             note: reason
             problem: reason.length > 0

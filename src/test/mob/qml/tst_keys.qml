@@ -5,6 +5,8 @@ import QtTest
 import GpgFrontend.Mobile
 
 Item {
+    id: root
+
     width: 400
     height: 800
 
@@ -223,6 +225,28 @@ Item {
             verify(!progress.awaitingKeys)
             progress.close()
             tryVerify(() => !progress.visible)
+        }
+
+        // A key to choose that expires soon says so in the list, as on the
+        // Keys page: the row hands its status to the face.
+        function test_a_choice_row_shows_the_keys_status() {
+            const row = choiceRowComponent.createObject(root, {
+                "name": "Carol", "email": "carol@example.org", "keyId": "CCCC",
+                "secretState": "", "capabilities": "ESC",
+                "keyStatus": "expiring_soon", "keyStatusText": "Expires soon"})
+            verify(row)
+            const chip = findByName(row.contentItem, "keyStatus")
+            verify(chip)
+            tryVerify(() => chip.visible)
+            compare(chip.text, "Expires soon")
+            row.keyStatus = "ok"
+            tryVerify(() => !chip.visible)
+            row.destroy()
+        }
+
+        Component {
+            id: choiceRowComponent
+            KeyChoiceRow {}
         }
 
         // A key database this app cannot open is listed with its type and

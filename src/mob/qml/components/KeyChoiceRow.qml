@@ -24,6 +24,10 @@ ItemDelegate {
     property bool isKey: true
     property bool usable: true
     property var members: []
+    // KeyRoleModel's status and its words, for the face's chip (expiring
+    // soon, expired); a list without them shows none.
+    property string keyStatus: "ok"
+    property string keyStatusText: ""
 
     // Whether it is chosen, as the list holds it.
     property bool chosen: false
@@ -62,6 +66,8 @@ ItemDelegate {
         members: row.members
         secretState: row.secretState
         capabilities: row.capabilities
+        status: row.keyStatus
+        statusText: row.keyStatusText
         note: row.note
         problem: row.problem
 
