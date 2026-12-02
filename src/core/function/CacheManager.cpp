@@ -66,6 +66,14 @@ class ThreadSafeMap {
     return map_->count(key) > 0;
   }
 
+  /// Store @p value unless the key holds one already, and return what the key
+  /// holds afterwards. A value loaded from disk goes in through here: a save
+  /// that landed while it was being read is newer and wins.
+  auto insert_if_absent(const Key& key, const Value& value) -> Value {
+    std::unique_lock lock(mutex_);
+    return map_->try_emplace(key, value).first->second;
+  }
+
   auto begin() -> IteratorType { return map_mirror_->begin(); }
 
   auto end() -> IteratorType { return map_mirror_->end(); }
@@ -132,7 +140,7 @@ class CacheManager::Impl : public QObject {
     bool new_key = false;
     {
       std::lock_guard<std::mutex> lock(key_storage_mutex_);
-      new_key = !key_storage_.contains(key);
+      new_key = !key_set_.contains(key);
     }
 
     // Don't touch disk when nothing actually changed. A save that repeats the
@@ -147,7 +155,10 @@ class CacheManager::Impl : public QObject {
     if (new_key) {
       std::lock_guard<std::mutex> lock(key_storage_mutex_);
       // Checked again: another thread may have registered it meanwhile.
-      if (!key_storage_.contains(key)) key_storage_.push_back(key);
+      if (!key_set_.contains(key)) {
+        key_set_.insert(key);
+        key_storage_.push_back(key);
+      }
     }
 
     {
@@ -159,24 +170,16 @@ class CacheManager::Impl : public QObject {
   }
 
   auto LoadDurableCache(const QString& key) -> QJsonDocument {
-    auto data_object_key = get_data_object_key(key);
-
-    if (!durable_cache_storage_.exists(key)) {
-      durable_cache_storage_.insert(key, load_cache_storage(key, {}));
-    }
-
     auto cache = LoadSecDurableCache(key);
-    if (!cache.Empty()) {
-      try {
-        return QJsonDocument::fromJson(cache.ConvertToQByteArray());
-      } catch (...) {
-        LOG_W() << "failed to get cache object:" << key
-                << " caught json exception.";
-        return {};
-      }
-    }
+    if (cache.Empty()) return {};
 
-    return {};
+    QJsonParseError error{};
+    auto doc = QJsonDocument::fromJson(cache.ConvertToQByteArray(), &error);
+    if (error.error != QJsonParseError::NoError) {
+      LOG_W() << "failed to parse cache object:" << key << error.errorString();
+      return {};
+    }
+    return doc;
   }
 
   auto LoadDurableCache(const QString& key, QJsonDocument default_value)
@@ -187,16 +190,12 @@ class CacheManager::Impl : public QObject {
   }
 
   auto LoadSecDurableCache(const QString& key) -> GFBuffer {
-    auto data_object_key = get_data_object_key(key);
+    if (auto cache = durable_cache_storage_.get(key); cache) return *cache;
 
-    if (!durable_cache_storage_.exists(key)) {
-      durable_cache_storage_.insert(key, load_cache_storage(key, {}));
-    }
-
-    auto cache = durable_cache_storage_.get(key);
-    if (cache) return *cache;
-
-    return {};
+    // Read outside the map's lock, kept only if nothing was saved meanwhile.
+    // A miss is kept too, as an empty value, so it is not read again.
+    return durable_cache_storage_.insert_if_absent(key,
+                                                   load_cache_storage(key, {}));
   }
 
   auto LoadSecDurableCache(const QString& key, const GFBuffer& default_value)
@@ -207,6 +206,9 @@ class CacheManager::Impl : public QObject {
   }
 
   auto ResetDurableCache(const QString& key) -> bool {
+    // Serialised with flushes: one already running could otherwise write the
+    // value back after the object was removed from disk.
+    std::lock_guard<std::mutex> flush_lock(flush_mutex_);
     auto removed = durable_cache_storage_.remove(key);
 
     // dropping the in-memory entry is not enough. load_all_cache_storage()
@@ -217,10 +219,12 @@ class CacheManager::Impl : public QObject {
     // never overwrite its own on-disk copy.
     {
       std::lock_guard<std::mutex> lock(key_storage_mutex_);
-      for (auto it = key_storage_.begin(); it != key_storage_.end(); ++it) {
-        if (it->toString() == key) {
-          key_storage_.erase(it);
-          break;
+      if (key_set_.remove(key)) {
+        for (auto it = key_storage_.begin(); it != key_storage_.end(); ++it) {
+          if (it->toString() == key) {
+            key_storage_.erase(it);
+            break;
+          }
         }
       }
     }
@@ -232,7 +236,7 @@ class CacheManager::Impl : public QObject {
       dirty_keys_.erase(key);  // nothing left to write for this key
       registry_dirty_ = true;  // registry shrank
     }
-    slot_flush_cache_storage();
+    flush_locked();
 
     return removed;
   }
@@ -245,6 +249,9 @@ class CacheManager::Impl : public QObject {
 
   void SaveSecCache(const QString& key, const GFBuffer& value, qint64 ttl) {
     LOG_D() << "save cache, key: " << key << "ttl: " << ttl;
+    // Modules read and write it from their own threads (GFModuleCacheGet and
+    // friends), and QCache is not thread safe.
+    std::lock_guard<std::mutex> lock(runtime_cache_mutex_);
     runtime_cache_storage_.insert(
         key,
         new CacheObject(
@@ -256,6 +263,7 @@ class CacheManager::Impl : public QObject {
   }
 
   auto LoadSecCache(const QString& key) -> GFBuffer {
+    std::lock_guard<std::mutex> lock(runtime_cache_mutex_);
     if (!runtime_cache_storage_.contains(key)) return {};
     LOG_D() << "hit cache, key: " << key;
 
@@ -272,22 +280,34 @@ class CacheManager::Impl : public QObject {
     if (current_timestamp > value->ttl) {
       LOG_D() << "hit cache but expired, key: " << key
               << "expiration timestamp:" << value->ttl;
-      ResetCache(key);
+      runtime_cache_storage_.remove(key);
       return {};
     }
 
     return value->value;
   }
 
-  void ResetCache(const QString& key) { runtime_cache_storage_.remove(key); }
+  void ResetCache(const QString& key) {
+    std::lock_guard<std::mutex> lock(runtime_cache_mutex_);
+    runtime_cache_storage_.remove(key);
+  }
 
  private slots:
 
   /**
-   * @brief
+   * @brief Write every changed entry, and the registry when it changed.
    *
+   * One flush at a time: the timer's runs on the IO runner and a save asking
+   * for one on its own thread would otherwise interleave their writes.
    */
   void slot_flush_cache_storage() {
+    std::lock_guard<std::mutex> flush_lock(flush_mutex_);
+    flush_locked();
+  }
+
+ private:
+  /// slot_flush_cache_storage() for a caller holding flush_mutex_.
+  void flush_locked() {
     std::set<QString> keys_to_flush;
     bool flush_registry = false;
     {
@@ -301,21 +321,38 @@ class CacheManager::Impl : public QObject {
     LOG_D() << "flushing durable cache to disk..." << keys_to_flush.size()
             << "entries";
 
+    std::set<QString> failed;
     for (const auto& key : keys_to_flush) {
       auto value = durable_cache_storage_.get(key);
       if (!value || value->Empty()) continue;
-      opera_.StoreSecDataObj(get_data_object_key(key), *value);
+      if (opera_.StoreSecDataObj(get_data_object_key(key), *value).isEmpty()) {
+        failed.insert(key);
+      }
     }
 
+    bool registry_failed = false;
     if (flush_registry) {
       QJsonArray registry;
       {
         std::lock_guard<std::mutex> lock(key_storage_mutex_);
         registry = key_storage_;
       }
-      opera_.StoreDataObj(drk_key_, QJsonDocument(registry));
+      registry_failed =
+          opera_.StoreDataObj(drk_key_, QJsonDocument(registry)).isEmpty();
+    }
+
+    // What could not be written stays dirty for the next flush; dropping it
+    // lost the change for good.
+    if (!failed.empty() || registry_failed) {
+      LOG_W() << "durable cache flush failed for" << failed.size()
+              << "entries, registry failed:" << registry_failed;
+      std::lock_guard<std::mutex> lock(dirty_mutex_);
+      dirty_keys_.insert(failed.begin(), failed.end());
+      if (registry_failed) registry_dirty_ = true;
     }
   }
+
+ private slots:
 
   /**
    * @brief Hand a periodic flush to the IO runner.
@@ -378,25 +415,27 @@ class CacheManager::Impl : public QObject {
     QJsonArray registered_key_list;
     if (stored_data.has_value() && stored_data->isArray()) {
       registered_key_list = stored_data->array();
-    } else {
+    } else if (!opera_.HasDataObj(drk_key_)) {
+      // Only a registry that is not there yet is created. One that is there
+      // but cannot be read now (another key, a damaged file) is left alone:
+      // writing an empty one over it would forget every entry it lists.
       opera_.StoreDataObj(drk_key_, QJsonDocument(QJsonArray()));
+    } else {
+      LOG_W() << "durable cache registry exists but cannot be read; "
+                 "leaving it as it is";
     }
 
+    QSet<QString> keys;
     for (const auto& key : registered_key_list) {
       const auto key_str = key.toString();
+      keys.insert(key_str);
       durable_cache_storage_.insert(key_str, load_cache_storage(key_str, {}));
     }
 
     std::lock_guard<std::mutex> lock(key_storage_mutex_);
     key_storage_ = registered_key_list;
+    key_set_ = keys;
   }
-
-  /**
-   * @brief
-   *
-   * @param key
-   */
-  void register_cache_key(const QString& key) {}
 
   struct CacheObject {
     GFBuffer value;
@@ -410,12 +449,17 @@ class CacheManager::Impl : public QObject {
       GpgFrontend::DataObjectOperator::GetInstance(channel_);
 
   QCache<QString, CacheObject> runtime_cache_storage_;
+  std::mutex runtime_cache_mutex_;  ///< guards runtime_cache_storage_
   ThreadSafeMap<QString, GFBuffer> durable_cache_storage_;
   QJsonArray key_storage_;
   /// Guards key_storage_: durable entries are saved and reset from the GUI
   /// thread and from task runners alike (key groups and categories of
   /// several key database channels).
   std::mutex key_storage_mutex_;
+  /// The keys in key_storage_, for lookups. Under key_storage_mutex_.
+  QSet<QString> key_set_;
+  /// Held for a whole flush, and by ResetDurableCache() for its removal.
+  std::mutex flush_mutex_;
   QTimer* flush_timer_;
   const QString drk_key_ = "__cache_manage_data_register_key_list";
   std::set<QString>
