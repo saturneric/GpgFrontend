@@ -411,6 +411,12 @@ TEST(StartupTest, QuittingWhileAnOperationWaitsAtAPromptEndsCleanly) {
   EXPECT_TRUE(run.output.contains("shutdown: finished"));
 }
 
+TEST(StartupTest, ShuttingDownTwiceTearsDownOnce) {
+  const auto run = RunScenario("double-shutdown");
+  EXPECT_EQ(run.exit_code, 0) << run.output.toStdString();
+  EXPECT_TRUE(run.output.contains("shutdown: finished twice"));
+}
+
 TEST(StartupTest, AWorkerThatWillNotFinishIsAbandoned) {
   QProcessEnvironment slow;
   slow.insert("GF_STARTUP_TEST_DELAY_MS", "20000");

@@ -120,6 +120,9 @@ class StartupController : public QObject {
    * @brief Stop: cancel every question, wait for the worker, shut the core.
    *
    * @param timeout_ms how long the worker may take to finish
+   * Called again after it succeeded, it does nothing: a profile switch
+   * shuts down before restarting, and main() does once the loop ends.
+   *
    * @return false when the worker did not finish in time: nothing was torn
    * down, and the caller must end the process with AbandonProcess()
    */
@@ -154,6 +157,8 @@ class StartupController : public QObject {
   QString message_;
   bool begun_ = false;
   bool core_started_ = false;
+  /// Shutdown() has finished: nothing is left to tear down.
+  bool shut_down_ = false;
 
   void set_state(State state);
   void on_profile_opened();

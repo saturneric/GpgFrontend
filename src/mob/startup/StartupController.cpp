@@ -212,6 +212,10 @@ void StartupController::start_core() {
 }
 
 auto StartupController::Shutdown(int timeout_ms) -> bool {
+  // Once is enough: a profile switch shuts down before the restart, and the
+  // end of main() shuts down again. A second teardown would bring back the
+  // singletons the first released.
+  if (shut_down_) return true;
   set_state(State::kSHUTTING_DOWN);
   bridge_->CancelAll();
 
@@ -224,6 +228,7 @@ auto StartupController::Shutdown(int timeout_ms) -> bool {
   }
 
   if (core_started_) {
+    core_started_ = false;
     ctx_->rtn = kNonRestartCode;
     ShutdownGlobalBasicEnv(ctx_);
   } else if (ProfileSession::Loaded()) {
@@ -232,6 +237,7 @@ auto StartupController::Shutdown(int timeout_ms) -> bool {
     // profile back, and a package's extracted tree holds its key.
     ProfileSession::Instance().Unload(ProfileUnmountMode::kNORMAL);
   }
+  shut_down_ = true;
   return true;
 }
 
