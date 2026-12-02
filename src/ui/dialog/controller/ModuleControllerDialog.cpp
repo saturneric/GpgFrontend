@@ -73,8 +73,12 @@ ModuleControllerDialog::ModuleControllerDialog(QWidget* parent)
 
   slot_load_module_details({});
 
-#ifdef RELEASE
-  // the developer tabs: debug builds only
+#ifdef QT_NO_DEBUG
+  // The developer tabs -- "Invoke as Host" among them, which skips every
+  // capability check -- are for Debug builds only. Keyed on Qt's own switch,
+  // which is set for every configuration but Debug: RELEASE is set for the
+  // exact "Release" type alone, so RelWithDebInfo and a distribution's
+  // "None" build used to show them.
   for (auto* tab : std::initializer_list<QWidget*>{
            ui_->eventsTab, ui_->moduleStatusTab, ui_->commandsTab}) {
     ui_->tabWidget->setTabVisible(ui_->tabWidget->indexOf(tab), false);
@@ -114,6 +118,15 @@ void ModuleControllerDialog::init_texts() {
 
   ui_->detailPlaceholderLabel->setText(
       tr("Select a module to see its details."));
+
+  // Everything these show comes from a module's own manifest or from a
+  // refusal reason that quotes it -- text a package author chose, beside the
+  // Trust and Enable buttons. Auto-detected rich text would let it style
+  // itself, link, or load an image; it is shown as the plain text it is.
+  for (auto* label :
+       {ui_->detailNameLabel, ui_->authorLabel, ui_->descriptionLabel}) {
+    label->setTextFormat(Qt::PlainText);
+  }
 
   ui_->listeningEventsGroup->setTitle(tr("Listening Events"));
 

@@ -37,6 +37,14 @@ namespace GpgFrontend::UI {
 
 namespace {
 
+/// A tooltip that shows @p text as written. A tooltip is rich text whenever
+/// it looks like it, and these quote a module's own manifest or a refusal
+/// reason naming it: text a package author controls. Converted to rich text
+/// that renders it literally, so markup in it is shown, never obeyed.
+auto PlainTextToolTip(const QString& text) -> QString {
+  return Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
+}
+
 constexpr int kCardPaddingH = 10;
 constexpr int kCardPaddingV = 8;
 constexpr int kDotSize = 8;
@@ -359,7 +367,8 @@ void ModuleListView::load_module_information() {
     item->setData(provenance.packaged, kModulePackagedRole);
     item->setData(QStringList{name, module_id, description, author}.join(' '),
                   kModuleSearchTextRole);
-    item->setToolTip(description.isEmpty() ? module_id : description);
+    item->setToolTip(
+        PlainTextToolTip(description.isEmpty() ? module_id : description));
 
     model_->appendRow(item);
   }
@@ -393,7 +402,7 @@ void ModuleListView::load_module_information() {
     item->setData(refusal.descriptor_path, kModuleRefusedDescriptorRole);
     item->setData(QStringList{display_id, refusal.reason}.join(' '),
                   kModuleSearchTextRole);
-    item->setToolTip(refusal.reason);
+    item->setToolTip(PlainTextToolTip(refusal.reason));
 
     model_->appendRow(item);
     ++refused_count;
