@@ -848,7 +848,7 @@ auto GF_CORE_EXPORT ReadSessionPointer(const QString &anchor) -> QJsonObject;
  * The compatibility gate runs before anything is adopted, never after: a
  * package describing a layout this build cannot read must leave no trace.
  *
- * The caller must already hold the profile lock on the session root — two
+ * The caller must already hold the profile lock on the session root: two
  * windows writing one package back is how this loses data. Anything found at
  * the session root therefore belonged to a process that is gone, and is
  * replaced.
