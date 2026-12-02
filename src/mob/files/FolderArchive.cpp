@@ -44,10 +44,6 @@ namespace GpgFrontend::Mobile {
 
 namespace {
 
-auto Tr(const char* text) -> QString {
-  return QCoreApplication::translate("FolderArchive", text);
-}
-
 /// @p name as one archive path component.
 auto SafeComponent(const QString& name) -> QString {
   QString safe;
@@ -272,9 +268,13 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
           archive, staging_dir, policy, {}, {}, {}, &refused) != 0) {
     clean();
-    result.reason = refused.isEmpty()
-                        ? Tr("It is not an archive that can be read.")
-                        : Tr("The archive was refused: %1").arg(refused);
+    result.reason =
+        refused.isEmpty()
+            ? QCoreApplication::translate(
+                  "FolderArchive", "It is not an archive that can be read.")
+            : QCoreApplication::translate("FolderArchive",
+                                          "The archive was refused: %1")
+                  .arg(refused);
     return result;
   }
   if (stop.load()) {
@@ -300,7 +300,8 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
     const auto info = walk.nextFileInfo();
     if (info.isSymLink()) {
       clean();
-      result.reason = Tr("The archive holds a link, which is not extracted.");
+      result.reason = QCoreApplication::translate(
+          "FolderArchive", "The archive holds a link, which is not extracted.");
       return result;
     }
     items.append({root.relativeFilePath(info.absoluteFilePath()), info.isDir(),
@@ -313,7 +314,8 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   const auto made = CreateFolderChild(destination, name);
   if (made.isEmpty()) {
     clean();
-    result.reason = Tr("No folder could be made there.");
+    result.reason = QCoreApplication::translate(
+        "FolderArchive", "No folder could be made there.");
     return result;
   }
   const auto undo = [&](const QString& reason) {
@@ -336,11 +338,15 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
     const auto parent =
         cut < 0 ? made : folders.value(item.path.left(cut), QUrl());
     const auto leaf = cut < 0 ? item.path : item.path.mid(cut + 1);
-    if (parent.isEmpty()) return undo(Tr("A folder could not be made there."));
+    if (parent.isEmpty()) {
+      return undo(QCoreApplication::translate(
+          "FolderArchive", "A folder could not be made there."));
+    }
     if (item.folder) {
       const auto folder = CreateFolderChild(parent, leaf);
       if (folder.isEmpty()) {
-        return undo(Tr("A folder could not be made there."));
+        return undo(QCoreApplication::translate(
+            "FolderArchive", "A folder could not be made there."));
       }
       folders.insert(item.path, folder);
       continue;
@@ -351,7 +357,8 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
     QFile out(LocalOrContent(document));
     if (document.isEmpty() || !in.open(QIODevice::ReadOnly) ||
         !out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-      return undo(Tr("A file could not be written there."));
+      return undo(QCoreApplication::translate(
+          "FolderArchive", "A file could not be written there."));
     }
     while (!in.atEnd()) {
       if (stop.load()) {
@@ -361,10 +368,12 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
       }
       chunk = in.read(kChunk);
       if (chunk.isEmpty() && in.error() != QFileDevice::NoError) {
-        return undo(Tr("A file could not be written there."));
+        return undo(QCoreApplication::translate(
+            "FolderArchive", "A file could not be written there."));
       }
       if (out.write(chunk) != chunk.size()) {
-        return undo(Tr("A file could not be written there."));
+        return undo(QCoreApplication::translate(
+            "FolderArchive", "A file could not be written there."));
       }
       copied += chunk.size();
       if (progress && copied - reported >= kChunk) {
@@ -372,7 +381,13 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
         progress(copied, total);
       }
     }
-    if (!out.flush()) return undo(Tr("A file could not be written there."));
+    // A document provider may tell of a failed write only as it closes: a
+    // file cut short is not counted as extracted.
+    out.close();
+    if (out.error() != QFileDevice::NoError) {
+      return undo(QCoreApplication::translate(
+          "FolderArchive", "A file could not be written there."));
+    }
     ++result.files;
   }
 
