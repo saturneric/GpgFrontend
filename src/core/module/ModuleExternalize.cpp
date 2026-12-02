@@ -37,6 +37,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <array>
+#include <functional>
 #include <optional>
 
 #include "core/module/ModuleDescriptor.h"
@@ -192,15 +193,33 @@ auto CheckContractCoverage(const QJsonObject& manifest, const char* side,
   }
   // A dotted map key would be addressed as a nested field and compare as
   // absent on both sides -- equal, whatever its value. Refused, so the
-  // contract never judges a field it cannot see.
-  for (const auto& key : manifest.value("metadata").toObject().keys()) {
-    if (key.contains(u'.') || key.contains(u'[')) {
-      reason = QString(
-                   "metadata key \"%1\" cannot be tracked by the "
-                   "externalization contract")
-                   .arg(key);
-      return false;
-    }
+  // contract never judges a field it cannot see: at EVERY level, the top one
+  // included, where such a key used to be dropped without a word.
+  QString untrackable;
+  const std::function<void(const QJsonValue&)> scan =
+      [&](const QJsonValue& value) {
+        if (!untrackable.isEmpty()) return;
+        if (value.isArray()) {
+          for (const auto& element : value.toArray()) scan(element);
+          return;
+        }
+        if (!value.isObject()) return;
+        const auto object = value.toObject();
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+          if (it.key().contains(u'.') || it.key().contains(u'[')) {
+            untrackable = it.key();
+            return;
+          }
+          scan(it.value());
+        }
+      };
+  scan(manifest);
+  if (!untrackable.isEmpty()) {
+    reason = QString(
+                 "manifest key \"%1\" cannot be tracked by the "
+                 "externalization contract")
+                 .arg(untrackable);
+    return false;
   }
   return true;
 }
@@ -396,8 +415,27 @@ auto ExternalizeModule(const ModuleExternalizeSpec& spec)
   const auto inside_input = [&input_root](const QString& path) {
     return path == input_root || path.startsWith(input_root + "/");
   };
+  // Judged through the deepest ancestor that exists, resolved: a symbolic
+  // link on the way would otherwise let mkpath create directories inside the
+  // input before the check below could see where they really are.
+  const auto resolved_target = [](const QString& path) {
+    auto existing = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    QStringList missing;
+    while (!QFileInfo::exists(existing)) {
+      const QFileInfo info(existing);
+      const auto parent = info.absolutePath();
+      if (parent == existing) break;
+      missing.prepend(info.fileName());
+      existing = parent;
+    }
+    const auto canonical = QFileInfo(existing).canonicalFilePath();
+    auto out = canonical.isEmpty() ? existing : canonical;
+    for (const auto& part : missing) out += "/" + part;
+    return QDir::cleanPath(out);
+  };
   if (inside_input(
-          QDir::cleanPath(QFileInfo(spec.output_root).absoluteFilePath()))) {
+          QDir::cleanPath(QFileInfo(spec.output_root).absoluteFilePath())) ||
+      inside_input(resolved_target(spec.output_root))) {
     return Fail("the output directory is inside the input namespace");
   }
   if (!QDir().mkpath(spec.output_root)) {
