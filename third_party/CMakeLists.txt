@@ -204,8 +204,10 @@ endif()
 # Introduce Rust support
 add_subdirectory(corrosion)
 
-# Import targets defined in a package or workspace manifest `Cargo.toml` file
-corrosion_import_crate(MANIFEST_PATH ${CMAKE_SOURCE_DIR}/rust/Cargo.toml)
+# Import targets defined in a package or workspace manifest `Cargo.toml` file.
+# LOCKED: build exactly the dependency versions in rust/Cargo.lock; a manifest
+# that no longer matches the lock file fails instead of resolving new ones.
+corrosion_import_crate(MANIFEST_PATH ${CMAKE_SOURCE_DIR}/rust/Cargo.toml LOCKED)
 
 # The engine ships with the app and reports its version, so a release bumps
 # one number. Cargo tracks the variable, so changing it rebuilds the crate.
