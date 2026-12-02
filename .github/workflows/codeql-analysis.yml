@@ -25,8 +25,12 @@
 
 name: "CodeQL"
 
+# Every push to main as well as every release tag: findings on main arrive
+# while the change is fresh, not at the next release.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
     paths-ignore:
@@ -62,6 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           lfs: "false"
           submodules: recursive
           # The version comes from git describe: full history and tags.
