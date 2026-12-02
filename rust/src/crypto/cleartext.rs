@@ -47,7 +47,6 @@ const MAX_LINE: usize = 16 << 20;
 const MAX_FRAME: usize = 16 << 20;
 
 const BEGIN_SIGNED: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
-const BEGIN_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
 
 /// Why a clear-text message cannot be read.
 fn invalid(what: &str) -> GfrStatus {
@@ -96,10 +95,12 @@ fn signed_form(line: &str) -> &str {
 }
 
 /// Whether `line` ends the signed text: rPGP ends it at the first line that
-/// starts with five dashes, and GF's whitespace normalization trims the
-/// signature block's first line before rPGP sees it.
+/// starts with five dashes. A dash at the start of a line of signed text is
+/// escaped (RFC 9580 §7.1), so an unescaped one ends it; an indented
+/// signature header is signed text, as GF's whitespace normalization reads
+/// it too.
 fn ends_text(line: &str) -> bool {
-    line.starts_with("-----") || line.trim().starts_with(BEGIN_SIGNATURE)
+    line.starts_with("-----")
 }
 
 /// Verify a clear-text signed message read from `input`, writing its signed
@@ -368,6 +369,23 @@ mod cleartext_stream_tests {
     }
 
     #[test]
+    fn an_indented_signature_header_in_the_text_is_text() {
+        // Not dash-escaped, as it does not start with a dash: it is signed
+        // text. Taken for the signature, it cut the text short and the
+        // signature read as bad.
+        let text = b"quoted:\n    -----BEGIN PGP SIGNATURE-----\nend\n";
+        let signed = sign(text, &keys::V4_SIGN);
+        let (res, out) = verify(&signed, &keys::V4_SIGN);
+        let res = res.expect("verifies");
+        assert!(res.is_verified);
+        assert_eq!(res.signatures[0].status, GfrSignatureStatus::Valid);
+        assert!(
+            String::from_utf8_lossy(&out).contains("    -----BEGIN PGP SIGNATURE-----"),
+            "the line is kept as signed"
+        );
+    }
+
+    #[test]
     fn a_changed_text_is_a_bad_signature() {
         let signed = String::from_utf8(sign(b"original\n", &keys::V4_SIGN)).unwrap();
         let changed = signed.replace("original", "changed!");
@@ -380,7 +398,7 @@ mod cleartext_stream_tests {
     #[test]
     fn broken_framing_is_refused_and_writes_nothing() {
         let signed = String::from_utf8(sign(b"framed text\n", &keys::V4_SIGN)).unwrap();
-        let sig_at = signed.find(BEGIN_SIGNATURE).unwrap();
+        let sig_at = signed.find("-----BEGIN PGP SIGNATURE-----").unwrap();
         for (what, message) in [
             ("text before it", format!("leading text\n{signed}")),
             ("data after it", format!("{signed}trailing data\n")),

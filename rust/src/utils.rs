@@ -626,7 +626,11 @@ impl ArmorWhitespace {
         let ending = &line[content.len()..];
         let trimmed = content.trim();
         match self.state {
-            ArmorState::Cleartext if trimmed.starts_with("-----BEGIN PGP SIGNATURE-----") => {
+            // At the start of the line only: an indented one is signed text,
+            // which dash-escaping (RFC 9580 §7.1) leaves alone since it does
+            // not begin with a dash. Taken for the signature, it cut the
+            // text short and a valid signature read as bad.
+            ArmorState::Cleartext if content.starts_with("-----BEGIN PGP SIGNATURE-----") => {
                 self.state = ArmorState::Headers;
                 out.push_str(trimmed);
             }
