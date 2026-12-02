@@ -33,6 +33,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 
 #include "core/GFCoreRust.h"
 #include "core/function/CacheManager.h"
@@ -73,6 +76,23 @@ namespace GpgFrontend {
 namespace {
 
 std::atomic<bool> k_core_shutting_down = false;
+
+/// One key database apply at a time; a second waits. Teardown takes it too,
+/// so the process never ends in the middle of a folder move.
+std::mutex g_key_db_apply_lock;
+
+/// Take g_key_db_apply_lock, unless the core is shutting down: teardown holds
+/// it until the end, and work that starts then is not going to be used.
+///
+/// @return the lock, owned unless shutdown has begun
+auto LockKeyDatabaseApply() -> std::unique_lock<std::mutex> {
+  std::unique_lock<std::mutex> lock(g_key_db_apply_lock, std::defer_lock);
+  while (!lock.try_lock()) {
+    if (k_core_shutting_down.load()) return lock;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return lock;
+}
 
 auto VerifyGpgconfPath(const QFileInfo& gnupg_install_fs_path) -> bool {
   return gnupg_install_fs_path.isAbsolute() && gnupg_install_fs_path.exists() &&
@@ -684,8 +704,8 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     return 0;
   }
 
+  // An empty list is reported below as a bad environment, not asserted on.
   auto key_dbs = GetKeyDatabaseInfoBySettings();
-  assert(!key_dbs.isEmpty());
 
   if (key_dbs.isEmpty()) {
     LOG_E() << "Cannot find any valid key database!"
@@ -704,12 +724,9 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   // comes first, and it is opened on the handle its place in the list gives
   // it. Recorded before anything is built: the agent decides whether to run
   // scdaemon by asking which handle is the default.
-  const auto default_index = ChooseDefaultKeyDatabaseIndex(
+  const auto chosen_index = ChooseDefaultKeyDatabaseIndex(
       key_dbs, GetDefaultKeyDatabaseId(), default_engine, gnupg_supported,
       rpgp_supported);
-  const auto default_handle = kGpgFrontendDefaultChannel + default_index;
-  const auto& default_key_db_info = key_dbs[default_index];
-  SetDefaultChannelHandle(default_handle);
 
   // `basic/default_engine` is a statement about the DEFAULT database -- the one
   // every profile derives rather than stores, and the one that setting exists
@@ -721,11 +738,60 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   // from -- the next database moves up into channel 0 and was opened with
   // GnuPG because the setting said so, whatever backend that database was
   // actually written with. An rPGP keyring handed to GnuPG.
-  const auto default_choice = ChooseChannelZeroEngine(
-      default_key_db_info.name, default_key_db_info.backend_type,
-      default_engine, gnupg_supported, rpgp_supported);
+  const auto engine_of = [&](int index) {
+    return ChooseChannelZeroEngine(key_dbs[index].name,
+                                   key_dbs[index].backend_type, default_engine,
+                                   gnupg_supported, rpgp_supported);
+  };
 
-  if (!default_choice.ok) {
+  // Build the default context on @p index; false when it did not open.
+  const auto open_as_default = [&](int index, OpenPGPEngine engine) -> bool {
+    const auto& key_db = key_dbs[index];
+    const auto handle = kGpgFrontendDefaultChannel + index;
+    SetDefaultChannelHandle(handle);
+
+    OpenPGPContextInitArgs ctx_args;
+    ctx_args.db_id = key_db.id;
+    ctx_args.order = index;
+    ctx_args.db_name = key_db.name;
+    ctx_args.db_path = key_db.path;
+    ctx_args.engine = engine;
+
+    ctx_args.offline_mode = forbid_all_gnupg_connection;
+    ctx_args.auto_import_missing_key = auto_import_missing_key;
+
+    LOG_I() << "gpgme default context at channel" << handle
+            << ", key db name:" << ctx_args.db_name
+            << "key db path:" << ctx_args.db_path;
+
+    progress.Report(CoreInitStage::kKEY_DATABASE, 0.0,
+                    CoreInitStep::kLOADING_KEY_DATABASE, key_db.name);
+
+    if (!RunRegisteredRawForward<BuildOpenPGPContextOpTag>(engine, handle,
+                                                           ctx_args)) {
+      LOG_E() << "default key database did not open:" << key_db.name;
+      return false;
+    }
+    if (!GpgKeyRepository::GetInstance(handle).FlushKeyCache()) {
+      LOG_E() << "default key database could not list its keys:" << key_db.name;
+      return false;
+    }
+    return true;
+  };
+
+  // Left registered as unavailable, as a database that fails after startup
+  // is, so the window can say which one did not open.
+  const auto give_up_on = [&](int index) {
+    const auto& key_db = key_dbs[index];
+    const auto handle = kGpgFrontendDefaultChannel + index;
+    RegisterChannelHandle(handle, key_db.id, false);
+    DescribeChannelHandle(handle, key_db.name, key_db.path, key_db.backend_type,
+                          index);
+    Module::RemoveRTValue("core", QString("gpgme.ctx.list.%1").arg(handle));
+  };
+
+  const auto chosen_choice = engine_of(chosen_index);
+  if (!chosen_choice.ok) {
     LOG_E() << "no usable OpenPGP engine for the default key database!"
             << "GpgFrontend cannot start under this situation!";
     Module::UpsertRTValue(Module::kGRTCoreNamespace, Module::kCoreStateCtx, -1);
@@ -736,43 +802,48 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   }
 
   LOG_I() << "default openpgp engine:"
-          << ConvertOpenPGPEngine2String(default_choice.engine);
+          << ConvertOpenPGPEngine2String(chosen_choice.engine);
 
   progress.Report(CoreInitStage::kENGINE, 0.7,
                   CoreInitStep::kBUILDING_DEFAULT_CONTEXT);
 
-  // build default openpgp context
-  auto succ = [=]() -> auto {
-    OpenPGPContextInitArgs ctx_args;
+  auto default_index = chosen_index;
+  if (!open_as_default(chosen_index, chosen_choice.engine)) {
+    // A default that no longer opens -- a folder gone, a database a newer
+    // release wrote -- must not keep the application from starting at all,
+    // or the settings that could change it are out of reach. Another
+    // database stands in for this run; the stored choice is not changed.
+    give_up_on(chosen_index);
+    default_index = -1;
+    for (const auto index : KeyDatabaseFallbackOrder(key_dbs, chosen_index)) {
+      const auto choice = engine_of(index);
+      if (!choice.ok || key_dbs[index].path.isEmpty() ||
+          key_dbs[index].name.isEmpty()) {
+        continue;
+      }
+      if (open_as_default(index, choice.engine)) {
+        LOG_W() << "the default key database" << key_dbs[chosen_index].name
+                << "did not open; using" << key_dbs[index].name
+                << "for this run";
+        default_index = index;
+        break;
+      }
+      give_up_on(index);
+    }
+  }
 
-    ctx_args.db_id = default_key_db_info.id;
-    ctx_args.order = default_index;
-    ctx_args.db_name = default_key_db_info.name;
-    ctx_args.db_path = default_key_db_info.path;
-    ctx_args.engine = default_choice.engine;
-
-    ctx_args.offline_mode = forbid_all_gnupg_connection;
-    ctx_args.auto_import_missing_key = auto_import_missing_key;
-
-    LOG_I() << "gpgme default context at channel" << default_handle
-            << ", key db name:" << ctx_args.db_name
-            << "key db path:" << ctx_args.db_path;
-
-    return RunRegisteredRawForward<BuildOpenPGPContextOpTag>(
-        ctx_args.engine, default_handle, ctx_args);
-  };
-
-  if (!succ()) {
+  if (default_index < 0) {
     LOG_E() << "Init GpgME Default Context failed!"
             << "GpgFrontend cannot start under this situation!";
     Module::UpsertRTValue(Module::kGRTCoreNamespace, Module::kCoreStateCtx, -1);
     // Only rPGP opens the SQLite database, so only it can fail on one a newer
     // release wrote; say so rather than blame permissions or another program.
-    if (default_choice.engine == OpenPGPEngine::kRPGP &&
-        GFKeyDatabase::IsFromNewerRelease(default_key_db_info.path)) {
+    const auto& chosen = key_dbs[chosen_index];
+    if (chosen_choice.engine == OpenPGPEngine::kRPGP &&
+        GFKeyDatabase::IsFromNewerRelease(chosen.path)) {
       CoreSignalStation::GetInstance()->SignalBadOpenPGPEnv(
           BadOpenPGPEnvReason::kKEY_DATABASE_TOO_NEW,
-          QDir::toNativeSeparators(default_key_db_info.path));
+          QDir::toNativeSeparators(chosen.path));
       return -1;
     }
     CoreSignalStation::GetInstance()->SignalBadOpenPGPEnv(
@@ -780,6 +851,8 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
         QCoreApplication::tr("GpgME Default Context Initiation Failed"));
     return -1;
   }
+
+  const auto& default_key_db_info = key_dbs[default_index];
 
   Module::UpsertRTValue(Module::kGRTCoreNamespace, Module::kCoreStateCtx, 1);
   progress.MarkStageDone(CoreInitStage::kENGINE,
@@ -789,19 +862,6 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   // the default one is simply the first of them. Held in a local because the
   // second task below needs the same denominator.
   const auto key_db_count = static_cast<double>(key_dbs.size());
-  progress.Report(CoreInitStage::kKEY_DATABASE, 0.0,
-                  CoreInitStep::kLOADING_KEY_DATABASE,
-                  default_key_db_info.name);
-
-  if (!GpgKeyRepository::GetInstance(default_handle).FlushKeyCache()) {
-    LOG_E() << "Init GpgME Default Key Database failed!"
-            << "GpgFrontend cannot start under this situation!";
-    Module::UpsertRTValue(Module::kGRTCoreNamespace, Module::kCoreStateCtx, -1);
-    CoreSignalStation::GetInstance()->SignalBadOpenPGPEnv(
-        BadOpenPGPEnvReason::kKEY_CACHE_INIT_FAILED,
-        QCoreApplication::tr("Gpg Default Key Database Initiation Failed"));
-    return -1;
-  };
 
   progress.Report(CoreInitStage::kKEY_DATABASE, 1.0 / key_db_count,
                   CoreInitStep::kLOADING_KEY_DATABASE,
@@ -814,7 +874,9 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   auto* task = new Thread::Task(
       [=](const DataObjectPtr&) -> int {
         for (int i = 0; i < key_dbs.size(); i++) {
-          if (i == default_index) continue;
+          // The default, and a chosen default that did not open and was
+          // passed over: both are settled already.
+          if (i == default_index || i == chosen_index) continue;
           const auto& key_db = key_dbs[i];
 
           // The handle is the database's place in the list, whether or not it
@@ -1010,6 +1072,11 @@ auto ReclaimPool() -> QThreadPool& {
 /// wedged runner is reported here rather than ended by a forced exit.
 constexpr int kTeardownDrainTimeoutMs = 6000;
 
+/// How long teardown waits for a key database apply to finish its folder
+/// moves. A move stops waiting for its folder once shutdown begins, so what
+/// is left is a rename and the stored list being written.
+constexpr int kTeardownApplyWaitMs = 5000;
+
 }  // namespace
 
 void DestroyGpgFrontendCore() {
@@ -1018,6 +1085,30 @@ void DestroyGpgFrontendCore() {
   // DataObjectOperator GC task) that could outlive the singleton storage we
   // are about to destroy.
   k_core_shutting_down.store(true);
+
+  // A key database apply still moving a folder finishes first: ending now
+  // would leave the stored list naming a folder that is not there yet, and a
+  // successor started right after this one would open it mid-move. The apply
+  // stops waiting for work on a folder once shutdown has begun, and it may be
+  // asking this thread to put an entry back, which is why the calls posted
+  // here are run while waiting.
+  std::unique_lock<std::mutex> apply_lock(g_key_db_apply_lock, std::defer_lock);
+  {
+    const QDeadlineTimer apply_deadline(kTeardownApplyWaitMs);
+    auto* app = QCoreApplication::instance();
+    const bool on_app_thread =
+        app != nullptr && QThread::currentThread() == app->thread();
+    while (!apply_lock.try_lock()) {
+      if (apply_deadline.hasExpired()) {
+        LOG_W() << "a key database apply is still running at exit";
+        break;
+      }
+      if (on_app_thread) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+      }
+      QThread::msleep(10);
+    }
+  }
 
   // An operation still running would hold its runner past the stop below:
   // asked to end now, on every channel that exists.
@@ -1055,6 +1146,10 @@ void DestroyGpgFrontendCore() {
   if (!runners_stopped || !reclaimed) {
     LOG_W() << "work is still running at exit; singletons are left to the "
                "operating system instead of being destroyed under it";
+    // Released, not merely skipped: the collection is owned by a static whose
+    // destructor would otherwise free it at exit, under the very threads
+    // this is waiting out.
+    SingletonStorageCollection::Abandon();
     return;
   }
 
@@ -1068,9 +1163,6 @@ void DestroyGpgFrontendCore() {
 // -----------------------------------------------------------------------------
 
 namespace {
-
-/// One apply at a time; a second waits.
-std::mutex g_key_db_apply_lock;
 
 /// How long a folder move waits for the work on it to finish.
 constexpr int kKeyDatabaseMoveWaitMs = 15000;
@@ -1154,7 +1246,8 @@ void PerformKeyDatabaseMove(const KeyDatabaseMove& move,
   QElapsedTimer timer;
   timer.start();
   while (IsKeyDatabaseLocationInUse(move.from)) {
-    if (timer.elapsed() > kKeyDatabaseMoveWaitMs) {
+    // Teardown waits for this apply; it does not wait out the whole bound.
+    if (timer.elapsed() > kKeyDatabaseMoveWaitMs || IsCoreShuttingDown()) {
       LOG_W() << "key database folder still in use, not moving it:"
               << move.from;
       result.errors.append(
@@ -1384,7 +1477,7 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
     -> KeyDatabaseDeleteResult {
   // No Runtime is built while this runs, so nothing can come to name the
   // folder between the checks below and the removal.
-  std::lock_guard<std::mutex> lock(g_key_db_apply_lock);
+  const auto lock = LockKeyDatabaseApply();
 
   KeyDatabaseDeleteResult result;
   const auto refuse = [&](const QString& reason) -> KeyDatabaseDeleteResult {
@@ -1392,6 +1485,11 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
     result.error = reason;
     return result;
   };
+
+  if (!lock.owns_lock()) {
+    return refuse(
+        QCoreApplication::tr("GpgFrontend is closing. Try again later."));
+  }
 
   const QFileInfo target(path);
   if (target.isSymLink() || target.isJunction()) {
@@ -1465,10 +1563,11 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
 
 auto ApplyKeyDatabaseRuntime(const QList<KeyDatabaseMove>& moves)
     -> KeyDatabaseApplyResult {
-  std::lock_guard<std::mutex> lock(g_key_db_apply_lock);
+  const auto lock = LockKeyDatabaseApply();
 
   KeyDatabaseApplyResult result;
   result.from_generation = CurrentRuntimeGeneration();
+  if (!lock.owns_lock()) return result;
 
   // The databases the moves closed in the Runtime in use, for when no new
   // Runtime comes to take them up.
@@ -1477,6 +1576,18 @@ auto ApplyKeyDatabaseRuntime(const QList<KeyDatabaseMove>& moves)
     PerformKeyDatabaseMove(move, result, closed_in_use);
     ForgetPendingKeyDatabaseMove(move.database_id);
   }
+
+  // Teardown is waiting for this apply: the stored list already names where
+  // every folder now is, and the next start builds from it.
+  if (IsCoreShuttingDown()) {
+    LOG_I() << "core is shutting down, not building a new key database "
+               "runtime";
+    return result;
+  }
+
+  // What the moves reported stays; what a discarded candidate reported goes
+  // with it.
+  const auto move_errors = result.errors.size();
 
   // Settings saved again while a candidate was being built make it obsolete.
   // Built again from the newer configuration a bounded number of times rather
@@ -1500,6 +1611,7 @@ auto ApplyKeyDatabaseRuntime(const QList<KeyDatabaseMove>& moves)
                  "building again";
       RetireRuntimeGeneration(candidate.generation);
       result.unavailable.clear();
+      result.errors.resize(move_errors);
       continue;
     }
 
@@ -1525,6 +1637,70 @@ auto ApplyKeyDatabaseRuntime(const QList<KeyDatabaseMove>& moves)
   }
 
   return result;
+}
+
+auto KeyDatabaseFallbackOrder(const QList<KeyDatabaseInfo>& key_dbs,
+                              int failed_index) -> QList<int> {
+  QList<int> order;
+  // The built-in database first: it is the one every profile has.
+  for (int i = 0; i < key_dbs.size(); i++) {
+    if (i != failed_index &&
+        key_dbs[i].id == QLatin1StringView(kDefaultKeyDatabaseId)) {
+      order.append(i);
+    }
+  }
+  for (int i = 0; i < key_dbs.size(); i++) {
+    if (i != failed_index && !order.contains(i)) order.append(i);
+  }
+  return order;
+}
+
+auto CaptureKeyDatabaseConfiguration() -> KeyDatabaseConfiguration {
+  KeyDatabaseConfiguration configuration;
+  auto so = SettingsObject(kKeyDatabaseListObject);
+  if (so.LoadFailed()) return configuration;
+
+  configuration.list = KeyDatabaseListSO(so).ToJson();
+  configuration.default_engine =
+      SettingItems::kDefaultEngine.Read(GetSettings());
+  configuration.valid = true;
+  return configuration;
+}
+
+auto RestoreKeyDatabaseConfiguration(
+    const KeyDatabaseConfiguration& configuration,
+    const QList<KeyDatabaseMove>& moves) -> bool {
+  if (!configuration.valid) return false;
+
+  auto so = SettingsObject(kKeyDatabaseListObject);
+  if (so.LoadFailed()) return false;
+
+  auto restored = KeyDatabaseListSO(configuration.list);
+
+  // A folder moved for the failed apply stays where it went: the entry keeps
+  // the name and path the stored list gave it after the move, which is the
+  // old one again when the move was given up.
+  const auto now = KeyDatabaseListSO(so);
+  for (const auto& move : moves) {
+    for (const auto& current : now.key_databases) {
+      if (current.id != move.database_id) continue;
+      for (auto& item : restored.key_databases) {
+        if (item.id != move.database_id) continue;
+        item.name = current.name;
+        item.path = current.path;
+      }
+    }
+  }
+
+  LOG_W() << "putting the key database configuration back as it was";
+  so.Store(restored.ToJson());
+
+  auto settings = GetSettings();
+  if (SettingItems::kDefaultEngine.Read(settings) !=
+      configuration.default_engine) {
+    SettingItems::kDefaultEngine.Write(settings, configuration.default_engine);
+  }
+  return true;
 }
 
 }  // namespace GpgFrontend

@@ -79,6 +79,21 @@ class GF_CORE_EXPORT SingletonStorageCollection {
   static void Destroy();
 
   /**
+   * @brief Leave the global instance to the operating system.
+   *
+   * For a shutdown that could not stop every thread: the collection stays
+   * usable for them, and the static that owns it no longer frees it at exit,
+   * under them. A later Destroy() still frees it. Idempotent.
+   */
+  static void Abandon();
+
+  /**
+   * @brief Whether Abandon() has left the global instance to the operating
+   * system, and no Destroy() has taken it back since.
+   */
+  static auto IsAbandoned() -> bool;
+
+  /**
    * @brief Return (or lazily create) the SingletonStorage for the given type.
    *
    * Thread-safe; a new empty SingletonStorage is created on first access for

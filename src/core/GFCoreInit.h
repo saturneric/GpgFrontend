@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 
 namespace GpgFrontend {
@@ -107,5 +108,51 @@ auto GF_CORE_EXPORT InitGpgME() -> bool;
  * @return false otherwise.
  */
 auto GF_CORE_EXPORT InitBasicPath() -> bool;
+
+/**
+ * @brief Which databases stand in, in turn, when the default one does not
+ * open at startup.
+ *
+ * The built-in database first, then the others in list order. Pure, so the
+ * rule can be asserted without opening anything.
+ *
+ * @param key_dbs the databases, in list order
+ * @param failed_index the default that did not open; left out
+ * @return indexes into @p key_dbs
+ */
+auto GF_CORE_EXPORT KeyDatabaseFallbackOrder(
+    const QList<KeyDatabaseInfo>& key_dbs, int failed_index) -> QList<int>;
+
+/**
+ * @brief The stored key database configuration, as a Runtime is built from
+ * it: the list and the engine the built-in database is opened with.
+ */
+struct KeyDatabaseConfiguration {
+  bool valid{false};  ///< read; false when the list could not be
+  QJsonObject list;
+  QString default_engine;
+};
+
+/**
+ * @brief Read the stored key database configuration, to put it back later.
+ */
+auto GF_CORE_EXPORT CaptureKeyDatabaseConfiguration()
+    -> KeyDatabaseConfiguration;
+
+/**
+ * @brief Store @p configuration again, after an apply of a newer one failed.
+ *
+ * The Runtime in use was built from @p configuration, so the next start opens
+ * what is open now rather than what would not open. A folder @p moves moved
+ * keeps the name and path the stored list has for it now. On the GUI thread,
+ * where the list is otherwise written.
+ *
+ * @param configuration what CaptureKeyDatabaseConfiguration() returned
+ * @param moves the moves of the failed apply
+ * @return whether anything was written
+ */
+auto GF_CORE_EXPORT
+RestoreKeyDatabaseConfiguration(const KeyDatabaseConfiguration& configuration,
+                                const QList<KeyDatabaseMove>& moves) -> bool;
 
 }  // namespace GpgFrontend

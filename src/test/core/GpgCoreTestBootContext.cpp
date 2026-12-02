@@ -32,6 +32,8 @@
 #include "GFCoreTest.h"
 #include "boot/BootContext.h"
 #include "core/GFCoreInit.h"
+#include "core/GFCoreLog.h"
+#include "core/function/basic/SingletonStorageCollection.h"
 
 namespace GpgFrontend::Test {
 
@@ -59,6 +61,20 @@ TEST(BootContextTest, CoreInitArgsAreOffUnlessSet) {
 
   EXPECT_FALSE(args->unit_test_mode);
   EXPECT_FALSE(args->gather_external_gnupg_info);
+}
+
+// Teardown that could not stop every thread leaves the singletons to the
+// operating system. They have to stay usable for those threads, and the
+// static that owns them must no longer free them at exit, under them.
+TEST(BootShutdownTest, AnAbandonedSingletonCollectionStaysInUse) {
+  auto* before = SingletonStorageCollection::GetInstance();
+  SingletonStorageCollection::Abandon();
+  SingletonStorageCollection::Abandon();
+
+  EXPECT_TRUE(SingletonStorageCollection::IsAbandoned());
+  EXPECT_EQ(SingletonStorageCollection::GetInstance(), before);
+  EXPECT_NE(before->GetSingletonStorage(typeid(BootContext)), nullptr);
+  // Left abandoned: the run's own teardown takes it back with Destroy().
 }
 
 }  // namespace GpgFrontend::Test
