@@ -109,6 +109,36 @@ auto ParseExpectCount(const QString& text, int& out, QTextStream& err) -> bool {
   return true;
 }
 
+/// The value of a numeric flag. Like --expect-count, a malformed one is a
+/// refusal: toInt() would turn it into 0, and a descriptor would be signed
+/// with an SDK ABI or a security epoch nobody asked for.
+auto ParseIntFlag(const QString& flag, const QString& text, int minimum,
+                  int& out, QTextStream& err) -> bool {
+  auto ok = false;
+  const auto parsed = text.toInt(&ok);
+  if (!ok || parsed < minimum) {
+    err << "gf_module_packager: " << flag << " needs an integer of at least "
+        << minimum << ", got \"" << text << "\"\n";
+    return false;
+  }
+  out = parsed;
+  return true;
+}
+
+/// The value after args[i], advancing i. A flag at the end of the line, or
+/// one followed directly by another flag, has none: that is reported and
+/// @p missing set, rather than the next flag being taken as the value (which
+/// let `--assert-no-native-outside --print-entries` drop the release gate).
+auto TakeValue(const QStringList& args, int& i, bool& missing, QTextStream& err)
+    -> QString {
+  if (i + 1 >= args.size() || args.at(i + 1).startsWith(QLatin1String("--"))) {
+    err << "gf_module_packager: " << args.at(i) << " needs a value\n";
+    missing = true;
+    return {};
+  }
+  return args.at(++i);
+}
+
 }  // namespace
 
 /// `verify-module-set`: the release gate, run over a finished tree.
@@ -124,12 +154,13 @@ auto VerifyModuleSetCommand(const QStringList& args, QTextStream& err) -> int {
   QString outside_root;
   auto print_entries = false;
   auto require_binding = false;
+  auto missing_value = false;
 
   for (auto i = 0; i < args.size(); ++i) {
     const auto& flag = args.at(i);
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return TakeValue(args, i, missing_value, err);
     };
 
     if (flag == "--namespace-root") {
@@ -165,6 +196,7 @@ auto VerifyModuleSetCommand(const QStringList& args, QTextStream& err) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   if (root.isEmpty()) {
     err << "usage: gf_module_packager verify-module-set --namespace-root DIR\n"
@@ -264,12 +296,13 @@ auto ResealCommand(const QStringList& args, QTextStream& err) -> int {
   QString root;
   QString seed_path;
   auto expected = -1;
+  auto missing_value = false;
 
   for (auto i = 0; i < args.size(); ++i) {
     const auto& flag = args.at(i);
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return TakeValue(args, i, missing_value, err);
     };
 
     if (flag == "--namespace-root") {
@@ -283,6 +316,7 @@ auto ResealCommand(const QStringList& args, QTextStream& err) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   if (root.isEmpty() || seed_path.isEmpty()) {
     err << "usage: gf_module_packager reseal --namespace-root DIR\n"
@@ -459,12 +493,13 @@ auto main(int argc, char** argv) -> int {
   if (args.size() > 1 && args.at(1) == "host-info") {
     return HostInfoCommand(args.mid(2), err);
   }
+  auto missing_value = false;
   for (auto i = 1; i < args.size(); ++i) {
     const auto& flag = args.at(i);
 
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return TakeValue(args, i, missing_value, err);
     };
 
     if (flag == "--output") {
@@ -474,11 +509,11 @@ auto main(int argc, char** argv) -> int {
     } else if (flag == "--version") {
       spec.version = value();
     } else if (flag == "--sdk-abi") {
-      spec.sdk_abi = value().toInt();
+      if (!ParseIntFlag(flag, value(), 1, spec.sdk_abi, err)) return 2;
     } else if (flag == "--min-host-version") {
       spec.min_host_version = value();
     } else if (flag == "--security-epoch") {
-      spec.security_epoch = value().toInt();
+      if (!ParseIntFlag(flag, value(), 0, spec.security_epoch, err)) return 2;
     } else if (flag == "--os") {
       spec.platform_os = value();
     } else if (flag == "--arch") {
@@ -578,6 +613,7 @@ auto main(int argc, char** argv) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   // Defaults that are only defaults because leaving them empty would produce a
   // manifest the parser refuses for a missing field, which is a confusing way

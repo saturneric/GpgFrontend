@@ -60,6 +60,13 @@ if(TARGET gfpipe)
     GF_TEST_GFPIPE="$<TARGET_FILE:gfpipe>")
 endif()
 
+# The module packager's command line (GpgCoreTestModulePackagerCli.cpp).
+if(TARGET gf_module_packager)
+  add_dependencies(gf_core_tests gf_module_packager)
+  target_compile_definitions(gf_core_tests PRIVATE
+    GF_TEST_MODULE_PACKAGER="$<TARGET_FILE:gf_module_packager>")
+endif()
+
 # The phone application's own tests.
 if(GF_BUILD_MOBILE)
   add_subdirectory(mob)
