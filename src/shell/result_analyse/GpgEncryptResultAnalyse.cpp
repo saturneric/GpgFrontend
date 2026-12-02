@@ -119,6 +119,9 @@ void AttachEncryptRecipients(GpgOpResultInfo& info, GpgEncryptResult result,
     return;
   }
 
+  // Nothing was encrypted to anyone.
+  if (info.status < 0) return;
+
   // Resolve an encryption (sub)key ID back to a recipient UID and the matching
   // (sub)key fingerprint among the selected recipient keys.
   auto resolve = [&](const QString& key_id, QString& uid, QString& fpr) {
@@ -158,8 +161,20 @@ void AttachEncryptRecipients(GpgOpResultInfo& info, GpgEncryptResult result,
   // The GnuPG engine does not report which subkey was used, so we cannot show
   // the real encryption-subkey algorithm. Fall back to the primary key and mark
   // the algorithm so the UI does not present it as the subkey actually used.
+  // A key the engine rejected received nothing: it is not a recipient.
+  const auto invalid = result.InvalidRecipients();
+  const auto rejected = [&invalid](const GpgAbstractKeyPtr& key) {
+    return std::any_of(invalid.cbegin(), invalid.cend(), [&key](const auto& r) {
+      const auto& id = std::get<0>(r);
+      if (id.isEmpty()) return false;
+      // An engine names it by fingerprint or by key ID.
+      return key->Fingerprint().compare(id, Qt::CaseInsensitive) == 0 ||
+             key->Fingerprint().endsWith(id, Qt::CaseInsensitive) ||
+             key->ID().compare(id, Qt::CaseInsensitive) == 0;
+    });
+  };
   for (const auto& key : keys) {
-    if (key == nullptr) continue;
+    if (key == nullptr || rejected(key)) continue;
     GpgRecipientInfo ri;
     ri.uid = key->UID();
     ri.fingerprint = key->Fingerprint();

@@ -83,7 +83,9 @@ class GF_SHELL_EXPORT GpgEncryptResultAnalyse : public GpgResultAnalyse {
  *
  * The rPGP engine reports the subkeys it actually encrypted to, and those are
  * shown as reported. GnuPG does not, so the selected recipient keys are shown
- * instead, with the primary key's algorithm marked as such.
+ * instead, with the primary key's algorithm marked as such, leaving out any
+ * the engine refused (its invalid recipients). A failed encryption names
+ * nobody.
  *
  * @param info the encryption's result info, to receive the recipients
  * @param result the encryption's result
