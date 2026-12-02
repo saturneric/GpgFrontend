@@ -44,7 +44,8 @@ auto GF_CORE_EXPORT BeautifyFingerprint(QString fingerprint) -> QString;
  * @brief Compare two software version strings.
  *
  * Strips a leading 'v' prefix if present, then compares dot-separated
- * numeric components.
+ * numeric components: each one by the number it starts with ("1-beta" reads
+ * 1), and a missing one as 0 ("2.3" equals "2.3.0").
  *
  * @param a first version string
  * @param b second version string
@@ -59,17 +60,22 @@ auto GF_CORE_EXPORT GFCompareSoftwareVersion(const QString& a, const QString& b)
  * The caller is responsible for freeing the returned pointer with SMAFree.
  *
  * @param s string to duplicate
- * @return null-terminated C string copy
+ * @return null-terminated C string copy; nullptr for an empty string (callers
+ * across the SDK read nullptr as "no value") or when allocation fails
  */
 auto GF_CORE_EXPORT GFStrDup(const QString& s) -> char*;
 
 /**
- * @brief Duplicate a GFBuffer as a heap-allocated byte array via SMAMalloc.
+ * @brief Duplicate a GFBuffer as a null-terminated copy in secure memory
+ * (SMASecMalloc).
  *
- * The caller is responsible for freeing the returned pointer with SMAFree.
+ * The caller is responsible for freeing the returned pointer with SMASecFree.
+ * No length travels with it: a reader taking it as a C string stops at the
+ * first NUL, so binary content is cut short there.
  *
  * @param s buffer to duplicate
- * @return heap-allocated copy of the buffer contents
+ * @return heap-allocated copy of the buffer contents plus a terminating NUL;
+ * nullptr for an empty buffer or when allocation fails
  */
 auto GF_CORE_EXPORT GFBufferDup(const GFBuffer& s) -> char*;
 
@@ -83,7 +89,7 @@ auto GF_CORE_EXPORT GFUnStrDup(const char* s) -> QString;
 
 /**
  * @brief Return whether the application is running inside a Flatpak sandbox.
- * @return true if the FLATPAK_ID environment variable is set
+ * @return true if the "container" environment variable is "flatpak"
  */
 auto GF_CORE_EXPORT IsFlatpakENV() -> bool;
 
@@ -115,7 +121,8 @@ auto GF_CORE_EXPORT IsRunningInAppSandbox() -> bool;
  * @brief Return whether the application is running inside any sandbox
  * environment.
  *
- * Covers Flatpak, AppImage, macOS sandbox, and similar.
+ * Flatpak, or the platform's app sandbox (the macOS App Store one). An
+ * AppImage is not a sandbox and does not count.
  *
  * @return true if any sandbox is detected
  */
@@ -188,11 +195,13 @@ constexpr auto kFixedClockRTKey = "env.state.screenshot_clock";
 auto GF_CORE_EXPORT CurrentDateTime() -> QDateTime;
 
 /**
- * @brief Ensure that the Sodium library is initialised.
+ * @brief Ensure that the Sodium library is initialised; the one place the
+ * core calls sodium_init() for its own use.
  *
- * @return true if Sodium is initialised successfully or was already
- * initialised, false if
- * @return false if Sodium initialization fails
+ * Thread-safe; the first call decides, later calls only report it.
+ *
+ * @return true if Sodium is initialised (now or before), false if
+ * initialisation failed
  */
 auto GF_CORE_EXPORT EnsureSodiumInit() -> bool;
 

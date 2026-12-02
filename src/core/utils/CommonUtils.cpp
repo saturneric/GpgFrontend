@@ -49,30 +49,35 @@ auto BeautifyFingerprint(QString fingerprint) -> QString {
   return out.readAll();
 }
 
+namespace {
+
+/// The number a version part starts with: "1-beta" is 1, "12+g3f" is 12, a
+/// part with no leading digit is 0.
+auto LeadingNumber(const QString& part) -> int {
+  qsizetype digits = 0;
+  while (digits < part.size() && part[digits].isDigit()) ++digits;
+  return part.left(digits).toInt();
+}
+
+}  // namespace
+
 auto GFCompareSoftwareVersion(const QString& a, const QString& b) -> int {
   auto remove_prefix = [](const QString& version) {
     return version.startsWith('v') ? version.mid(1) : version;
   };
 
-  auto real_version_a = remove_prefix(a);
-  auto real_version_b = remove_prefix(b);
+  const QStringList split_a = remove_prefix(a).split('.');
+  const QStringList split_b = remove_prefix(b).split('.');
 
-  QStringList split_a = real_version_a.split('.');
-  QStringList split_b = real_version_b.split('.');
-
-  const auto min_depth = std::min(split_a.size(), split_b.size());
-
-  for (int i = 0; i < min_depth; ++i) {
-    int const num_a = split_a[i].toInt();
-    int const num_b = split_b[i].toInt();
+  // A missing part is 0, so "2.3" and "2.3.0" are the same version.
+  const auto depth = std::max(split_a.size(), split_b.size());
+  for (qsizetype i = 0; i < depth; ++i) {
+    const int num_a = i < split_a.size() ? LeadingNumber(split_a[i]) : 0;
+    const int num_b = i < split_b.size() ? LeadingNumber(split_b[i]) : 0;
 
     if (num_a != num_b) {
       return (num_a > num_b) ? 1 : -1;
     }
-  }
-
-  if (split_a.size() != split_b.size()) {
-    return (split_a.size() > split_b.size()) ? 1 : -1;
   }
 
   return 0;
@@ -88,6 +93,7 @@ auto GFStrDup(const QString& s) -> char* {
 
   auto u_s = s.toUtf8();
   auto* c_s = static_cast<char*>(SMAMalloc((u_s.size() + 1) * sizeof(char)));
+  if (c_s == nullptr) return nullptr;
 
   memcpy(c_s, u_s.constData(), u_s.size());
   c_s[u_s.size()] = '\0';
@@ -99,6 +105,7 @@ auto GFBufferDup(const GFBuffer& s) -> char* {
 
   const auto& u_s = s;
   auto* c_s = static_cast<char*>(SMASecMalloc((u_s.Size() + 1) * sizeof(char)));
+  if (c_s == nullptr) return nullptr;
 
   memcpy(c_s, u_s.Data(), u_s.Size());
   c_s[u_s.Size()] = '\0';
@@ -130,50 +137,22 @@ auto RelaunchProgram(const QString& argv0) -> QString {
                                               : argv0;
 }
 
-namespace {
-
-#ifdef Q_OS_LINUX
-/**
- * @brief The directory the .AppImage file itself sits in.
- *
- * Empty when this is not an AppImage run, and also when $APPIMAGE does not
- * resolve to an existing file -- the callers then fall back to the ordinary
- * application directory rather than to a path that only looks right.
- */
-auto AppImageDirPath() -> QString {
-  if (!IsAppImageENV()) return {};
-
-  const auto dir = QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalPath();
-
-  // canonicalPath() answers "." -- not an empty string -- when $APPIMAGE names
-  // a file that is not there. Taken at face value that is a relative data
-  // root, so the profile would follow the process's working directory.
-  return QDir::isAbsolutePath(dir) ? dir : QString{};
-}
-#endif
-
-}  // namespace
-
 auto ResolveApplicationDirPath() -> QString {
-#ifdef Q_OS_LINUX
   // The application directory of an AppImage points inside its read-only
   // mount, which vanishes when the process exits.
-  auto image_dir = AppImageDirPath();
+  auto image_dir = Platform::AppImageDirPath();
   if (!image_dir.isEmpty()) return image_dir;
-#endif
   return QCoreApplication::applicationDirPath();
 }
 
 auto ResolvePortableDataPath() -> QString {
-#ifdef Q_OS_LINUX
   // An AppImage is a single file, not an executable inside a bin/ of a
   // deployment tree, so there is no bin/ level to climb out of: the directory
   // holding it already is the deployment root. Climbing anyway would put the
   // profile -- the user's keys -- one directory above the AppImage, outside
   // the folder they copied onto the stick.
-  auto image_dir = AppImageDirPath();
+  auto image_dir = Platform::AppImageDirPath();
   if (!image_dir.isEmpty()) return image_dir;
-#endif
 
   const auto app_path = ResolveApplicationDirPath();
   const auto canonical = QDir(app_path + "/../").canonicalPath();
