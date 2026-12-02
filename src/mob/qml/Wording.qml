@@ -356,9 +356,10 @@ QtObject {
     // the desktop lists it: "Certify, Sign".
     function usage(u) {
         if (!u) return ""
+        // GnuPG's letter order, as capabilityWords() and the desktop say it.
         return [u.certify === true ? qsTr("Certify") : "",
-                u.sign === true ? qsTr("Sign") : "",
                 u.encrypt === true ? qsTr("Encrypt") : "",
+                u.sign === true ? qsTr("Sign") : "",
                 u.authenticate === true ? qsTr("Authenticate") : ""]
                .filter(t => t.length > 0).join(", ")
     }
