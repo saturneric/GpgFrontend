@@ -44,10 +44,10 @@
 #if defined(Q_OS_WINDOWS) && defined(GF_HAS_WEBVIEW2_SDK)
 
 #include <QPointer>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
-
 #include <map>
 #include <memory>
 #include <string>
@@ -136,7 +136,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     if (SUCCEEDED(hr)) {
       hr = env->CreateCoreWebView2ControllerWithOptions(
           hwnd, options.Get(),
-          new Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+          Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
               [self](HRESULT result, ICoreWebView2Controller* controller) {
                 if (const auto host = self.lock()) {
                   host->OnController(result, controller);
@@ -269,7 +269,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     webview_->AddWebResourceRequestedFilter(
         L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     webview_->add_WebResourceRequested(
-        new Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+        Handler<ICoreWebView2WebResourceRequestedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2WebResourceRequestedEventArgs* args) {
               if (const auto host = self.lock()) host->OnResource(args);
@@ -278,7 +278,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
         &token);
 
     webview_->add_NavigationStarting(
-        new Callback<ICoreWebView2NavigationStartingEventHandler>(
+        Handler<ICoreWebView2NavigationStartingEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationStartingEventArgs* args) {
               if (const auto host = self.lock()) {
@@ -288,7 +288,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
             }),
         &token);
     webview_->add_FrameNavigationStarting(
-        new Callback<ICoreWebView2NavigationStartingEventHandler>(
+        Handler<ICoreWebView2NavigationStartingEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationStartingEventArgs* args) {
               if (const auto host = self.lock()) {
@@ -298,7 +298,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
             }),
         &token);
     webview_->add_NavigationCompleted(
-        new Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        Handler<ICoreWebView2NavigationCompletedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationCompletedEventArgs* args) {
               if (const auto host = self.lock()) host->OnCompleted(args);
@@ -308,7 +308,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     // A popup is only ever a way for a click to reach the Host; no window
     // is made.
     webview_->add_NewWindowRequested(
-        new Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+        Handler<ICoreWebView2NewWindowRequestedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NewWindowRequestedEventArgs* args) {
               args->put_Handled(TRUE);
@@ -323,25 +323,22 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
             }),
         &token);
     webview_->add_PermissionRequested(
-        new Callback<ICoreWebView2PermissionRequestedEventHandler>(
-            [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) {
+        Handler<ICoreWebView2PermissionRequestedEventHandler>(
+            [](ICoreWebView2*,
+               ICoreWebView2PermissionRequestedEventArgs* args) {
               return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
             }),
         &token);
     webview_->add_ProcessFailed(
-        new Callback<ICoreWebView2ProcessFailedEventHandler>(
-            [self](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*) {
-              if (const auto host = self.lock()) {
-                LOG_W() << "HTML view" << host->view_
-                        << "lost a WebView2 process";
-                host->ReportLoadedIfAwaited(false);
-              }
+        Handler<ICoreWebView2ProcessFailedEventHandler>(
+            [self](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) {
+              if (const auto host = self.lock()) host->OnProcessFailed(args);
               return S_OK;
             }),
         &token);
     if (webview4_) {
       webview4_->add_DownloadStarting(
-          new Callback<ICoreWebView2DownloadStartingEventHandler>(
+          Handler<ICoreWebView2DownloadStartingEventHandler>(
               [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) {
                 args->put_Cancel(TRUE);
                 return args->put_Handled(TRUE);
@@ -356,7 +353,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
                                    reinterpret_cast<void**>(webview18.Put()));
     if (webview18) {
       webview18->add_LaunchingExternalUriScheme(
-          new Callback<ICoreWebView2LaunchingExternalUriSchemeEventHandler>(
+          Handler<ICoreWebView2LaunchingExternalUriSchemeEventHandler>(
               [self](ICoreWebView2*,
                      ICoreWebView2LaunchingExternalUriSchemeEventArgs* args) {
                 args->put_Cancel(TRUE);
@@ -422,6 +419,22 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     BOOL ok = FALSE;
     args->get_IsSuccess(&ok);
     ReportLoadedIfAwaited(ok == TRUE);
+  }
+
+  // A lost page process failed the load it was on. A lost browser process
+  // took every view with it, and the environment they share is dead: the
+  // renderer starts over.
+  void OnProcessFailed(ICoreWebView2ProcessFailedEventArgs* args) {
+    COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+    args->get_ProcessFailedKind(&kind);
+    if (detached_) return;
+    LOG_W() << "HTML view" << view_ << "lost a WebView2 process, kind"
+            << static_cast<int>(kind);
+    ReportLoadedIfAwaited(false);
+    if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED &&
+        browser_gone_) {
+      browser_gone_();
+    }
   }
 
   void ReportLoadedIfAwaited(bool ok) {
@@ -548,6 +561,11 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     environment_.Keep(environment);
   }
 
+  /// Told when the browser process behind every view has exited.
+  void OnBrowserGone(std::function<void()> gone) {
+    browser_gone_ = std::move(gone);
+  }
+
  private:
   quint64 view_;
   QPointer<QWindow> window_;
@@ -568,6 +586,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
   bool detached_ = false;
   /// Part requests in flight, by the service's request id.
   std::map<quint64, PendingPart> parts_;
+  std::function<void()> browser_gone_;
 };
 
 class WinHtmlViewRenderer : public HtmlViewRenderer {
@@ -580,6 +599,7 @@ class WinHtmlViewRenderer : public HtmlViewRenderer {
     auto* window = new QWindow();
     const auto host = std::make_shared<ViewHost>(view, window);
     auto* widget = host->MakeWidget();
+    host->OnBrowserGone([this] { BrowserGone(); });
     views_[view] = host;
     if (environment10_) {
       host->KeepEnvironment(environment_.Get());
@@ -657,12 +677,30 @@ class WinHtmlViewRenderer : public HtmlViewRenderer {
     }
   }
 
+  /// Every view heard it; the first is enough. Their views are destroyed
+  /// with LOST, the dead environment is let go, and the renderer is back at
+  /// once for the next view, which starts a fresh one. Keeping the dead
+  /// environment would hand every later view a controller that never comes.
+  void BrowserGone() {
+    if (browser_gone_) return;
+    browser_gone_ = true;
+    QTimer::singleShot(0, &HtmlViewService::Instance(), [this] {
+      HtmlViewService::Instance().UnregisterProvider(
+          kOwner, QString::fromLatin1(kPlatformHtmlViewRendererName));
+      environment10_.Drop();
+      environment_.Drop();
+      browser_gone_ = false;
+      RegisterPlatformHtmlViewRenderer();
+    });
+  }
+
   std::map<quint64, std::shared_ptr<ViewHost>> views_;
   std::vector<std::weak_ptr<ViewHost>> waiting_;
   Ptr<ICoreWebView2Environment> environment_;
   Ptr<ICoreWebView2Environment10> environment10_;
   bool creating_ = false;
   bool environment_failed_ = false;
+  bool browser_gone_ = false;
 };
 
 auto RendererPtr() -> std::shared_ptr<WinHtmlViewRenderer> {

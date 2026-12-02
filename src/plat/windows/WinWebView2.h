@@ -147,8 +147,8 @@ GF_WV2_HANDLER(ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler,
                 {0xbc, 0x6f, 0x8e, 0x78, 0x95, 0xfc, 0xea, 0x17}})
 #undef GF_WV2_HANDLER
 
-/// One completed or event handler, as a lambda. The engine owns it after
-/// add_*/Release, and drops it when the view closes.
+/// One completed or event handler, as a lambda. Made with one reference,
+/// which its maker gives back: see Handler below.
 template <typename I>
 class Callback final : public I {
  public:
@@ -184,6 +184,31 @@ class Callback final : public I {
   ~Callback() = default;
   ULONG refs_ = 1;
   Fn fn_;
+};
+
+/**
+ * @brief A Callback made for one add_* or Create* call, passed straight in:
+ *        `webview->add_X(Handler<I>([](...) { ... }), &token)`.
+ *
+ * The engine takes a reference of its own for as long as it keeps the
+ * handler. The one the handler is made with is given back at the end of the
+ * statement, so a handler the engine has dropped is freed instead of
+ * leaking with everything its lambda captured.
+ */
+template <typename I>
+class Handler {
+ public:
+  explicit Handler(typename Callback<I>::Fn fn)
+      : p_(new Callback<I>(std::move(fn))) {}
+  Handler(const Handler&) = delete;
+  auto operator=(const Handler&) -> Handler& = delete;
+  ~Handler() { p_->Release(); }
+
+  // NOLINTNEXTLINE(google-explicit-constructor)
+  operator I*() const { return p_; }
+
+ private:
+  Callback<I>* p_;
 };
 
 /// A reference the scopes here cannot leak.
@@ -235,8 +260,8 @@ inline void Wipe(QByteArray& bytes) {
   bytes.clear();
 }
 
-/// WebView2Loader.dll, beside the binaries first, then on the search path;
-/// null without one.
+/// WebView2Loader.dll, beside the binaries or in System32 only, never from
+/// the working directory or PATH; null without one.
 auto LoadWebView2Loader() -> HMODULE;
 
 /**

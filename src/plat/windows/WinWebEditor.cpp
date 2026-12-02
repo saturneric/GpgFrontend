@@ -244,7 +244,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     if (SUCCEEDED(hr)) {
       hr = env->CreateCoreWebView2ControllerWithOptions(
           hwnd, options.Get(),
-          new Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+          Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
               [self](HRESULT result, ICoreWebView2Controller* controller) {
                 if (const auto host = self.lock()) {
                   host->OnController(result, controller);
@@ -363,7 +363,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     const auto self = weak_from_this();
     const auto hr = webview_->AddScriptToExecuteOnDocumentCreated(
         kBridgeScript,
-        new Callback<
+        Handler<
             ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
             [self](HRESULT added, LPCWSTR) {
               const auto host = self.lock();
@@ -410,7 +410,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     webview_->AddWebResourceRequestedFilter(
         L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     webview_->add_WebResourceRequested(
-        new Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+        Handler<ICoreWebView2WebResourceRequestedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2WebResourceRequestedEventArgs* args) {
               if (const auto host = self.lock()) host->OnResource(args);
@@ -419,7 +419,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
         &token);
 
     webview_->add_WebMessageReceived(
-        new Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+        Handler<ICoreWebView2WebMessageReceivedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2WebMessageReceivedEventArgs* args) {
               if (const auto host = self.lock()) host->OnMessage(args);
@@ -428,7 +428,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
         &token);
 
     webview_->add_NavigationStarting(
-        new Callback<ICoreWebView2NavigationStartingEventHandler>(
+        Handler<ICoreWebView2NavigationStartingEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationStartingEventArgs* args) {
               if (const auto host = self.lock()) {
@@ -438,7 +438,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
             }),
         &token);
     webview_->add_FrameNavigationStarting(
-        new Callback<ICoreWebView2NavigationStartingEventHandler>(
+        Handler<ICoreWebView2NavigationStartingEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationStartingEventArgs* args) {
               if (const auto host = self.lock()) {
@@ -448,7 +448,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
             }),
         &token);
     webview_->add_NavigationCompleted(
-        new Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        Handler<ICoreWebView2NavigationCompletedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NavigationCompletedEventArgs* args) {
               if (const auto host = self.lock()) host->OnCompleted(args);
@@ -458,7 +458,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     // A popup is only ever a way for a click to reach the Host; no window
     // is made.
     webview_->add_NewWindowRequested(
-        new Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+        Handler<ICoreWebView2NewWindowRequestedEventHandler>(
             [self](ICoreWebView2*,
                    ICoreWebView2NewWindowRequestedEventArgs* args) {
               args->put_Handled(TRUE);
@@ -473,13 +473,14 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
             }),
         &token);
     webview_->add_PermissionRequested(
-        new Callback<ICoreWebView2PermissionRequestedEventHandler>(
-            [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) {
+        Handler<ICoreWebView2PermissionRequestedEventHandler>(
+            [](ICoreWebView2*,
+               ICoreWebView2PermissionRequestedEventArgs* args) {
               return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
             }),
         &token);
     webview_->add_ProcessFailed(
-        new Callback<ICoreWebView2ProcessFailedEventHandler>(
+        Handler<ICoreWebView2ProcessFailedEventHandler>(
             [self](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* args) {
               if (const auto host = self.lock()) host->OnProcessFailed(args);
               return S_OK;
@@ -491,7 +492,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
                                    reinterpret_cast<void**>(webview4.Put()));
     if (webview4) {
       webview4->add_DownloadStarting(
-          new Callback<ICoreWebView2DownloadStartingEventHandler>(
+          Handler<ICoreWebView2DownloadStartingEventHandler>(
               [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) {
                 args->put_Cancel(TRUE);
                 return args->put_Handled(TRUE);
@@ -506,7 +507,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
                                    reinterpret_cast<void**>(webview18.Put()));
     if (webview18) {
       webview18->add_LaunchingExternalUriScheme(
-          new Callback<ICoreWebView2LaunchingExternalUriSchemeEventHandler>(
+          Handler<ICoreWebView2LaunchingExternalUriSchemeEventHandler>(
               [self](ICoreWebView2*,
                      ICoreWebView2LaunchingExternalUriSchemeEventArgs* args) {
                 args->put_Cancel(TRUE);
