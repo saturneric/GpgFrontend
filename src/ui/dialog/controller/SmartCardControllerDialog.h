@@ -83,6 +83,7 @@ class SmartCardControllerDialog : public GeneralDialog {
   bool has_card_ = false;
   GpgOpenPGPCard card_info_;
   QString cached_status_hash_;
+  bool polling_ = false;  ///< inside slot_listen_smart_card_changes()
   QTimer* timer_ = nullptr;
   bool scd_version_supported_ = false;
 

@@ -252,13 +252,9 @@ void SmartCardControllerDialog::init_connections() {
   connect(ui_->generateKeysButton, &QPushButton::clicked, this, [=](bool) {
     auto serial_number = ui_->currentCardComboBox->currentText();
     auto* d = new GenerateCardKeyDialog(channel_, serial_number, this);
+    // A failure is reported by the generation dialog itself.
     connect(d, &GenerateCardKeyDialog::finished, this, [=](int ret) {
-      if (ret == 1) {
-        fetch_smart_card_info(serial_number);
-      } else if (ret == -1) {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("Generate card key failed."));
-      }
+      if (ret == QDialog::Accepted) fetch_smart_card_info(serial_number);
     });
   });
 
@@ -370,6 +366,8 @@ void SmartCardControllerDialog::render_status() {
     if (retry < 0) {
       SetChip(chips.at(i), tr("%1 n/a").arg(names.at(i)),
               AccentColor(palette(), false));
+      // Not the counts of a card shown before.
+      chips.at(i)->setToolTip({});
       continue;
     }
     SetChip(chips.at(i), tr("%1 %2 left").arg(names.at(i)).arg(retry),
@@ -526,6 +524,17 @@ void SmartCardControllerDialog::slot_listen_smart_card_changes() {
   // its database is gone; asking it then would rebuild what was reclaimed.
   if (IsRetiredChannelHandle(channel_)) return;
 
+  // Not while another dialog is up over this one (a PIN prompt, an
+  // operation's wait, whose nested event loop runs this timer too), nor
+  // inside an earlier poll: the card is busy with that, and a poll then
+  // switched cards under it and raised its errors twice.
+  if (polling_) return;
+  if (auto* modal = QApplication::activeModalWidget();
+      modal != nullptr && modal != this) {
+    return;
+  }
+  const QScopedValueRollback<bool> polling(polling_, true);
+
   auto serial_numbers =
       GpgSmartCardManager::GetInstance(channel_).GetSerialNumbers();
 
@@ -534,20 +543,28 @@ void SmartCardControllerDialog::slot_listen_smart_card_changes() {
                         .toHex();
   // check and skip
   if (cached_status_hash_ == hash) return;
+  // Kept for "no card" too: otherwise a card put back in hashed as it did
+  // before it was taken out, and was never shown again.
+  cached_status_hash_ = hash;
 
-  ui_->currentCardComboBox->clear();
+  {
+    // Filled quietly; the card is selected once, below. Each insert and the
+    // index change selected it again, asking the card (and failing) twice.
+    const QSignalBlocker blocker(ui_->currentCardComboBox);
+    ui_->currentCardComboBox->clear();
+    int index = 0;
+    for (const auto& serial_number : serial_numbers) {
+      ui_->currentCardComboBox->insertItem(index++, serial_number);
+    }
+    if (!serial_numbers.isEmpty()) ui_->currentCardComboBox->setCurrentIndex(0);
+  }
+
   if (serial_numbers.isEmpty()) {
     LOG_D() << "no inserted and supported smart card found.";
     reset_status();
     return;
   }
 
-  int index = 0;
-  for (const auto& serial_number : serial_numbers) {
-    ui_->currentCardComboBox->insertItem(index++, serial_number);
-  }
-  cached_status_hash_ = hash;
-  ui_->currentCardComboBox->setCurrentIndex(0);
   select_smart_card_by_serial_number(ui_->currentCardComboBox->currentText());
 }
 
@@ -577,15 +594,17 @@ void SmartCardControllerDialog::slot_fetch_smart_card_keys() {
   }
 
   QTimer::singleShot(kFetchSettleMs, this, [=]() {
-    GpgCommandExecutor::GetInstance(channel_).GpgExecuteSync(
-        {{},
-         {"--card-status"},
-         [=](int exit_code, const QString&, const QString&) {
-           ui_->fetchButton->setDisabled(false);
-           LOG_D() << "gpg --card--status exit code: " << exit_code;
-           if (exit_code != 0) return;
-           emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
-         }});
+    // The wait runs an event loop, and the dialog may be closed during it.
+    QPointer<SmartCardControllerDialog> self(this);
+    const auto [exit_code, out, err] =
+        GpgCommandExecutor::GetInstance(channel_).GpgExecuteSync(
+            {{}, {"--card-status"}});
+    if (self.isNull()) return;
+
+    ui_->fetchButton->setDisabled(false);
+    LOG_D() << "gpg --card--status exit code: " << exit_code;
+    if (exit_code != 0) return;
+    emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
   });
 }
 
@@ -621,6 +640,11 @@ void SmartCardControllerDialog::slot_move_key_to_card() {
   }
 }
 
+namespace {
+
+/// The longest cardholder name the OpenPGP card holds, in bytes.
+constexpr int kMaxIsoNameBytes = 39;
+
 auto AskIsoDisplayName(QWidget* parent, bool* ok) -> QString {
   QString surname = QInputDialog::getText(
       parent, SmartCardControllerDialog::tr("Cardholder's Surname"),
@@ -638,7 +662,8 @@ auto AskIsoDisplayName(QWidget* parent, bool* ok) -> QString {
   QString iso_name = surname.trimmed() + "<<" + given_name.trimmed();
   iso_name.replace(" ", "<");
 
-  if (iso_name.length() > 39) {
+  // The card counts bytes: a name with accents is longer than its letters.
+  if (iso_name.toUtf8().size() > kMaxIsoNameBytes) {
     QMessageBox::warning(parent, SmartCardControllerDialog::tr("Too Long"),
                          SmartCardControllerDialog::tr(
                              "Combined name too long (max 39 characters)."));
@@ -649,13 +674,17 @@ auto AskIsoDisplayName(QWidget* parent, bool* ok) -> QString {
   return iso_name;
 }
 
+}  // namespace
+
 void SmartCardControllerDialog::modify_key_attribute(const QString& attr) {
   QString value;
   bool ok = false;
 
   if (attr == "DISP-SEX") {
     QStringList options;
-    options << "1 - " + tr("Male") << "2 - " + tr("Female");
+    // ISO/IEC 5218, all four codes the card takes.
+    options << "1 - " + tr("Male") << "2 - " + tr("Female")
+            << "0 - " + tr("Not known") << "9 - " + tr("Not applicable");
 
     const QString selected = QInputDialog::getItem(
         this, tr("Modify Card Attribute"),
