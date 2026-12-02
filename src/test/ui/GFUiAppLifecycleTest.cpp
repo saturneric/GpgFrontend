@@ -40,6 +40,38 @@
 
 namespace GpgFrontend::Test {
 
+// "System Default" asks the system for its proxy. Mapped to an application
+// proxy of type DefaultProxy it meant no proxy at all: every connection went
+// direct while the settings said otherwise.
+TEST(ApplicationProxyTest, SystemDefaultUsesTheSystemConfiguration) {
+  EXPECT_FALSE(
+      UI::ApplicationProxyFromSettings(true, "System Default", {}, 0, {}, {})
+          .has_value());
+}
+
+TEST(ApplicationProxyTest, AnExplicitProxyIsUsedAsGiven) {
+  const auto proxy = UI::ApplicationProxyFromSettings(
+      true, "Socks5", "proxy.example", 1080, "user", "secret");
+  ASSERT_TRUE(proxy.has_value());
+  EXPECT_EQ(proxy->type(), QNetworkProxy::Socks5Proxy);
+  EXPECT_EQ(proxy->hostName(), "proxy.example");
+  EXPECT_EQ(proxy->port(), 1080);
+  EXPECT_EQ(proxy->user(), "user");
+  EXPECT_EQ(proxy->password(), "secret");
+
+  const auto http =
+      UI::ApplicationProxyFromSettings(true, "HTTP", "h", 8080, {}, {});
+  ASSERT_TRUE(http.has_value());
+  EXPECT_EQ(http->type(), QNetworkProxy::HttpProxy);
+}
+
+TEST(ApplicationProxyTest, NoProxyWhenItIsTurnedOff) {
+  const auto proxy =
+      UI::ApplicationProxyFromSettings(false, "System Default", {}, 0, {}, {});
+  ASSERT_TRUE(proxy.has_value());
+  EXPECT_EQ(proxy->type(), QNetworkProxy::NoProxy);
+}
+
 // The environment guard used to say "restart" as soon as Retry was clicked,
 // even when the restart was then refused (a temporary profile), and the
 // launcher went round anyway, ending the temporary profile. It now says so

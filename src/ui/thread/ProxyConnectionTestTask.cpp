@@ -74,12 +74,11 @@ void GpgFrontend::UI::ProxyConnectionTestTask::slot_process_network_reply(
 
   auto buffer = reply->readAll();
 
-  if (reply->error() == QNetworkReply::NoError && !buffer.isEmpty()) {
-    result_ = "Reachable";
-  } else {
-    result_ = "Not Reachable";
-  }
+  const bool reachable =
+      reply->error() == QNetworkReply::NoError && !buffer.isEmpty();
+  result_ = reachable ? "Reachable" : "Not Reachable";
 
+  emit SignalProxyConnectionTestDone(reachable);
   emit SignalProxyConnectionTestResult(result_);
   emit SignalTaskShouldEnd(0);
 }

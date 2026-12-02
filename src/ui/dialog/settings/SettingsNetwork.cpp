@@ -31,6 +31,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/module/ModuleManager.h"
+#include "ui/GpgFrontendUIInit.h"
 #include "ui/UIModuleManager.h"
 #include "ui/thread/ProxyConnectionTestTask.h"
 #include "ui_NetworkSettings.h"
@@ -40,20 +41,16 @@ GpgFrontend::UI::NetworkTab::NetworkTab(QWidget *parent)
       ui_(GpgFrontend::SecureCreateSharedObject<Ui_NetworkSettings>()) {
   ui_->setupUi(this);
 
+  // Ticking or unticking only changes the form: the proxy is applied with
+  // the rest of the settings (or by the connection check), so Cancel and
+  // revert never leave the session on an unsaved choice.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-  connect(ui_->enableProxyCheckBox, &QCheckBox::checkStateChanged, this,
-          [=](Qt::CheckState state) {
-            switch_ui_enabled(state == Qt::Checked);
-            // when selecting no proxy option, apply it immediately
-            if (state != Qt::Checked) apply_proxy_settings();
-          });
+  connect(
+      ui_->enableProxyCheckBox, &QCheckBox::checkStateChanged, this,
+      [=](Qt::CheckState state) { switch_ui_enabled(state == Qt::Checked); });
 #else
   connect(ui_->enableProxyCheckBox, &QCheckBox::stateChanged, this,
-          [=](int state) {
-            switch_ui_enabled(state == Qt::Checked);
-            // when selecting no proxy option, apply it immediately
-            if (state != Qt::Checked) apply_proxy_settings();
-          });
+          [=](int state) { switch_ui_enabled(state == Qt::Checked); });
 #endif
 
   connect(
@@ -99,16 +96,31 @@ void GpgFrontend::UI::NetworkTab::SetSettings() {
   auto proxy_type = SettingItems::kProxyType.Read(settings);
   ui_->proxyTypeComboBox->setCurrentText(proxy_type);
 
-  switch_ui_proxy_type(ui_->proxyTypeComboBox->currentText());
-
-  ui_->enableProxyCheckBox->setCheckState(Qt::Unchecked);
-
   auto proxy_enable = SettingItems::kProxyEnable.Read(settings);
   ui_->enableProxyCheckBox->setCheckState(proxy_enable ? Qt::Checked
                                                        : Qt::Unchecked);
 
-  switch_ui_proxy_type(ui_->proxyTypeComboBox->currentText());
   switch_ui_enabled(ui_->enableProxyCheckBox->isChecked());
+
+  // A connection check may have put the unsaved form on the session: a
+  // revert puts the stored choice back too.
+  restore_stored_proxy();
+}
+
+GpgFrontend::UI::NetworkTab::~NetworkTab() { restore_stored_proxy(); }
+
+void GpgFrontend::UI::NetworkTab::restore_stored_proxy() {
+  if (!session_proxy_unsaved_) return;
+  session_proxy_unsaved_ = false;
+
+  auto settings = GetSettings();
+  apply_proxy(ApplicationProxyFromSettings(
+      SettingItems::kProxyEnable.Read(settings),
+      SettingItems::kProxyType.Read(settings),
+      SettingItems::kProxyHost.Read(settings),
+      SettingItems::kProxyPort.Read(settings),
+      SettingItems::kProxyUsername.Read(settings),
+      SettingItems::kProxyPassword.Read(settings)));
 }
 
 void GpgFrontend::UI::NetworkTab::ApplySettings() {
@@ -124,10 +136,12 @@ void GpgFrontend::UI::NetworkTab::ApplySettings() {
                                    ui_->enableProxyCheckBox->isChecked());
 
   apply_proxy_settings();
+  session_proxy_unsaved_ = false;
 }
 
 void GpgFrontend::UI::NetworkTab::slot_test_proxy_connection_result() {
   apply_proxy_settings();
+  session_proxy_unsaved_ = true;
 
   bool ok;
   auto url = QInputDialog::getText(this, tr("Test Server Url Accessibility"),
@@ -138,9 +152,9 @@ void GpgFrontend::UI::NetworkTab::slot_test_proxy_connection_result() {
     auto *task = new ProxyConnectionTestTask(url, 10000);
     connect(task,
             &GpgFrontend::UI::ProxyConnectionTestTask::
-                SignalProxyConnectionTestResult,
-            this, [=](const QString &result) {
-              if (result == "Reachable") {
+                SignalProxyConnectionTestDone,
+            this, [=](bool reachable) {
+              if (reachable) {
                 QMessageBox::information(
                     this, tr("Success"),
                     tr("Successfully connect to the target "
@@ -187,21 +201,21 @@ void GpgFrontend::UI::NetworkTab::slot_test_proxy_connection_result() {
 }
 
 void GpgFrontend::UI::NetworkTab::apply_proxy_settings() {
-  // apply settings
-  QNetworkProxy proxy;
-  if (ui_->enableProxyCheckBox->isChecked() &&
-      proxy_type_ != QNetworkProxy::DefaultProxy) {
-    proxy.setType(proxy_type_);
-    proxy.setHostName(ui_->proxyServerAddressEdit->text());
-    proxy.setPort(ui_->portSpin->value());
-    if (!ui_->usernameEdit->text().isEmpty()) {
-      proxy.setUser(ui_->usernameEdit->text());
-      proxy.setPassword(ui_->passwordEdit->text());
-    }
-  } else {
-    proxy.setType(proxy_type_);
-  }
-  QNetworkProxy::setApplicationProxy(proxy);
+  // The form is read as it stands every time: a type remembered from an
+  // earlier untick made a re-ticked proxy apply as "no proxy".
+  apply_proxy(ApplicationProxyFromSettings(
+      ui_->enableProxyCheckBox->isChecked(),
+      ui_->proxyTypeComboBox->currentText(),
+      ui_->proxyServerAddressEdit->text(), ui_->portSpin->value(),
+      ui_->usernameEdit->text(), ui_->passwordEdit->text()));
+}
+
+void GpgFrontend::UI::NetworkTab::apply_proxy(
+    const std::optional<QNetworkProxy> &proxy) {
+  // As at startup: "System Default" is the system configuration, not an
+  // application proxy of type DefaultProxy (which means none at all).
+  QNetworkProxyFactory::setUseSystemConfiguration(!proxy.has_value());
+  if (proxy) QNetworkProxy::setApplicationProxy(*proxy);
 }
 
 void GpgFrontend::UI::NetworkTab::switch_ui_enabled(bool enabled) {
@@ -211,7 +225,8 @@ void GpgFrontend::UI::NetworkTab::switch_ui_enabled(bool enabled) {
   ui_->usernameEdit->setDisabled(!enabled);
   ui_->passwordEdit->setDisabled(!enabled);
   ui_->checkProxyConnectionButton->setDisabled(!enabled);
-  if (!enabled) proxy_type_ = QNetworkProxy::NoProxy;
+  // The type's own rule (no host for "System Default") still holds.
+  if (enabled) switch_ui_proxy_type(ui_->proxyTypeComboBox->currentText());
 }
 
 void GpgFrontend::UI::NetworkTab::switch_ui_proxy_type(
@@ -221,18 +236,15 @@ void GpgFrontend::UI::NetworkTab::switch_ui_proxy_type(
     ui_->portSpin->setDisabled(false);
     ui_->usernameEdit->setDisabled(false);
     ui_->passwordEdit->setDisabled(false);
-    proxy_type_ = QNetworkProxy::HttpProxy;
   } else if (type_text == "Socks5") {
     ui_->proxyServerAddressEdit->setDisabled(false);
     ui_->portSpin->setDisabled(false);
     ui_->usernameEdit->setDisabled(false);
     ui_->passwordEdit->setDisabled(false);
-    proxy_type_ = QNetworkProxy::Socks5Proxy;
   } else {
     ui_->proxyServerAddressEdit->setDisabled(true);
     ui_->portSpin->setDisabled(true);
     ui_->usernameEdit->setDisabled(true);
     ui_->passwordEdit->setDisabled(true);
-    proxy_type_ = QNetworkProxy::DefaultProxy;
   }
 }

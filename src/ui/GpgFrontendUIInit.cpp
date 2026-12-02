@@ -425,54 +425,44 @@ void InitGpgFrontendUI(QApplication* app) {
   UISignalStation::GetInstance();
 
   // application proxy configure
-  auto proxy_enable = SettingItems::kProxyEnable.Read(settings);
+  const auto proxy =
+      ApplicationProxyFromSettings(SettingItems::kProxyEnable.Read(settings),
+                                   SettingItems::kProxyType.Read(settings),
+                                   SettingItems::kProxyHost.Read(settings),
+                                   SettingItems::kProxyPort.Read(settings),
+                                   SettingItems::kProxyUsername.Read(settings),
+                                   SettingItems::kProxyPassword.Read(settings));
 
-  // if enable proxy for application
-  if (proxy_enable) {
-    try {
-      QString proxy_type = SettingItems::kProxyType.Read(settings);
-      QString proxy_host = SettingItems::kProxyHost.Read(settings);
-      int proxy_port = SettingItems::kProxyPort.Read(settings);
-      QString const proxy_username =
-          SettingItems::kProxyUsername.Read(settings);
-      QString const proxy_password =
-          SettingItems::kProxyPassword.Read(settings);
+  // An application proxy of type DefaultProxy is not the system's proxy: it
+  // means "no application proxy", and every connection went direct while the
+  // settings said otherwise.
+  QNetworkProxyFactory::setUseSystemConfiguration(!proxy.has_value());
+  if (proxy) QNetworkProxy::setApplicationProxy(*proxy);
+}
 
-      QNetworkProxy::ProxyType proxy_type_qt = QNetworkProxy::NoProxy;
-      if (proxy_type == "HTTP") {
-        proxy_type_qt = QNetworkProxy::HttpProxy;
-      } else if (proxy_type == "Socks5") {
-        proxy_type_qt = QNetworkProxy::Socks5Proxy;
-      } else {
-        proxy_type_qt = QNetworkProxy::DefaultProxy;
-      }
+auto ApplicationProxyFromSettings(bool enabled, const QString& type,
+                                  const QString& host, int port,
+                                  const QString& username,
+                                  const QString& password)
+    -> std::optional<QNetworkProxy> {
+  if (!enabled) return QNetworkProxy(QNetworkProxy::NoProxy);
 
-      // create proxy object and apply settings
-      QNetworkProxy proxy;
-      if (proxy_type_qt != QNetworkProxy::DefaultProxy) {
-        proxy.setType(proxy_type_qt);
-        proxy.setHostName(proxy_host);
-        proxy.setPort(proxy_port);
-        if (!proxy_username.isEmpty()) {
-          proxy.setUser(proxy_username);
-        }
-        if (!proxy_password.isEmpty()) {
-          proxy.setPassword(proxy_password);
-        }
-      } else {
-        proxy.setType(proxy_type_qt);
-      }
-      QNetworkProxy::setApplicationProxy(proxy);
-
-    } catch (...) {
-      FLOG_W("setting operation error: proxy setings");
-      // no proxy by default
-      QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
-    }
+  QNetworkProxy::ProxyType proxy_type = QNetworkProxy::NoProxy;
+  if (type == "HTTP") {
+    proxy_type = QNetworkProxy::HttpProxy;
+  } else if (type == "Socks5") {
+    proxy_type = QNetworkProxy::Socks5Proxy;
   } else {
-    // no proxy by default
-    QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
+    return std::nullopt;
   }
+
+  QNetworkProxy proxy;
+  proxy.setType(proxy_type);
+  proxy.setHostName(host);
+  proxy.setPort(static_cast<quint16>(port));
+  if (!username.isEmpty()) proxy.setUser(username);
+  if (!password.isEmpty()) proxy.setPassword(password);
+  return proxy;
 }
 
 void SetStartupCancelHandler(std::function<void()> handler) {
