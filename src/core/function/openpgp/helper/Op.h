@@ -34,7 +34,9 @@
 
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/openpgp/helper/OpSupport.h"
+#include "core/model/DataObject.h"
 #include "core/typedef/GFError.h"
+#include "core/typedef/GpgTypedef.h"
 
 /**
  * @brief One GnuPG row of an engine dispatch table, or nothing.
@@ -167,6 +169,29 @@ auto NotSupportedResult() -> Ret {
  * @return return value of the selected implementation, or NotSupportedResult()
  * on mismatch
  */
+/**
+ * @brief Answer every operation callback among @p args with kNOT_SUPPORTED.
+ *
+ * An operation that reports through a callback instead of its return value
+ * would otherwise never answer when it is refused, and its caller would wait
+ * forever.
+ *
+ * @param args the arguments the operation was called with
+ */
+template <typename... Args>
+void AnswerCallbacksNotSupported(const Args&... args) {
+  const auto answer = [](const auto& arg) {
+    if constexpr (std::is_same_v<std::decay_t<decltype(arg)>,
+                                 GFOperationCallback>) {
+      if (arg) {
+        arg(GFError::Application(GFErrorCode::kNOT_SUPPORTED),
+            TransferParams());
+      }
+    }
+  };
+  (answer(args), ...);
+}
+
 template <typename Table, typename... Args>
 auto DispatchByEngine(OpenPGPContext& ctx, const Table& table, Args&&... args)
     -> decltype(std::declval<typename Table::value_type::second_type>()(
@@ -185,6 +210,7 @@ auto DispatchByEngine(OpenPGPContext& ctx, const Table& table, Args&&... args)
   LOG_E() << "no implementation found for engine: " << static_cast<int>(engine);
   assert(false && "no implementation found for the current engine");
 
+  AnswerCallbacksNotSupported(args...);
   return NotSupportedResult<Ret>();
 }
 
@@ -219,6 +245,7 @@ auto DispatchByEngine(OpenPGPEngine engine, const Table& table, Args&&... args)
   LOG_E() << "no implementation found for engine: " << static_cast<int>(engine);
   assert(false && "no implementation found for the current engine");
 
+  AnswerCallbacksNotSupported(args...);
   return NotSupportedResult<Ret>();
 }
 
@@ -256,6 +283,7 @@ struct DispatchOpTraitsBase<Derived, OpTag, R (*)(OpenPGPContext&, Args...)>
       LOG_E() << "operation not supported on this engine:"
               << static_cast<int>(ctx.Engine());
       assert(false && "operation not supported on the current engine");
+      AnswerCallbacksNotSupported(args...);
       return NotSupportedResult<R>();
     }
 
