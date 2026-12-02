@@ -37,9 +37,11 @@ GpgDecryptResult::GpgDecryptResult() = default;
 
 GpgDecryptResult::~GpgDecryptResult() = default;
 
-auto GpgDecryptResult::IsGood() -> bool { return gf_result_ref_ != nullptr; }
+auto GpgDecryptResult::IsGood() const -> bool {
+  return gf_result_ref_ != nullptr;
+}
 
-auto GpgDecryptResult::Recipients() -> QList<GpgRecipient> {
+auto GpgDecryptResult::Recipients() const -> QList<GpgRecipient> {
   QList<GpgRecipient> result;
   if (gf_result_ref_ == nullptr) return result;
   for (const auto& rec : gf_result_ref_->recipients) {
@@ -48,35 +50,35 @@ auto GpgDecryptResult::Recipients() -> QList<GpgRecipient> {
   return result;
 }
 
-auto GpgDecryptResult::UnsupportedAlgorithm() -> QString {
+auto GpgDecryptResult::UnsupportedAlgorithm() const -> QString {
   if (gf_result_ref_ == nullptr) return {};
   return gf_result_ref_->unsupported_algorithm;
 }
 
-auto GpgDecryptResult::Filename() -> QString {
+auto GpgDecryptResult::Filename() const -> QString {
   if (gf_result_ref_ == nullptr) return {};
   return gf_result_ref_->filename;
 }
 
-auto GpgDecryptResult::MIME() -> bool {
+auto GpgDecryptResult::MIME() const -> bool {
   return gf_result_ref_ != nullptr && gf_result_ref_->is_mime;
 }
 
-auto GpgDecryptResult::MessageIntegrityProtected() -> bool {
+auto GpgDecryptResult::MessageIntegrityProtected() const -> bool {
   return gf_result_ref_ != nullptr && gf_result_ref_->integrity_protected;
 }
 
-auto GpgDecryptResult::CipherWarning() -> QString {
+auto GpgDecryptResult::CipherWarning() const -> QString {
   if (gf_result_ref_ != nullptr) return gf_result_ref_->cipher_warning;
   return {};
 }
 
-auto GpgDecryptResult::SymmetricEncryptionAlgorithm() -> QString {
+auto GpgDecryptResult::SymmetricEncryptionAlgorithm() const -> QString {
   if (gf_result_ref_ == nullptr) return {};
   return gf_result_ref_->symkey_algo;
 }
 
-auto GpgDecryptResult::ErrorDetail() -> QString {
+auto GpgDecryptResult::ErrorDetail() const -> QString {
   if (gf_result_ref_ != nullptr) {
     return gf_result_ref_->error_detail;
   }

@@ -35,17 +35,18 @@ namespace GpgFrontend {
 
 class GF_CORE_EXPORT GpgSignResult {
  public:
-  auto IsGood() -> bool;
+  [[nodiscard]] auto IsGood() const -> bool;
 
-  auto HashAlgo() -> QString;
+  [[nodiscard]] auto HashAlgo() const -> QString;
 
-  auto Signatures() -> QList<GpgSignature>;
+  [[nodiscard]] auto Signatures() const -> QList<GpgSignature>;
 
-  auto InvalidSigners() -> QList<std::pair<QString, GFError>>;
+  [[nodiscard]] auto InvalidSigners() const
+      -> QList<std::pair<QString, GFError>>;
 
   /// Engine-specific, human-readable failure detail (rPGP only). Empty for the
   /// GnuPG engine, where `gpgme_strerror` already provides the description.
-  auto ErrorDetail() -> QString;
+  [[nodiscard]] auto ErrorDetail() const -> QString;
 
   explicit GpgSignResult(const GFSignResult&);
 

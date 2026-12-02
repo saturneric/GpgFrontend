@@ -36,9 +36,11 @@ GpgEncryptResult::GpgEncryptResult() = default;
 
 GpgEncryptResult::~GpgEncryptResult() = default;
 
-auto GpgEncryptResult::IsGood() -> bool { return gf_result_ref_ != nullptr; }
+auto GpgEncryptResult::IsGood() const -> bool {
+  return gf_result_ref_ != nullptr;
+}
 
-auto GpgEncryptResult::InvalidRecipients()
+auto GpgEncryptResult::InvalidRecipients() const
     -> QList<std::tuple<QString, GFError>> {
   QList<std::tuple<QString, GFError>> result;
   if (gf_result_ref_ == nullptr) return result;
@@ -48,7 +50,7 @@ auto GpgEncryptResult::InvalidRecipients()
   return result;
 }
 
-auto GpgEncryptResult::Recipients() -> QList<GpgRecipient> {
+auto GpgEncryptResult::Recipients() const -> QList<GpgRecipient> {
   QList<GpgRecipient> result;
 
   if (gf_result_ref_ != nullptr) {
@@ -60,7 +62,7 @@ auto GpgEncryptResult::Recipients() -> QList<GpgRecipient> {
   return result;
 }
 
-auto GpgEncryptResult::ErrorDetail() -> QString {
+auto GpgEncryptResult::ErrorDetail() const -> QString {
   if (gf_result_ref_ != nullptr) {
     return gf_result_ref_->error_detail;
   }

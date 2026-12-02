@@ -35,9 +35,10 @@ GpgSignResult::GpgSignResult() = default;
 
 GpgSignResult::~GpgSignResult() = default;
 
-auto GpgSignResult::IsGood() -> bool { return gf_result_ref_ != nullptr; }
+auto GpgSignResult::IsGood() const -> bool { return gf_result_ref_ != nullptr; }
 
-auto GpgSignResult::InvalidSigners() -> QList<std::pair<QString, GFError>> {
+auto GpgSignResult::InvalidSigners() const
+    -> QList<std::pair<QString, GFError>> {
   QList<std::pair<QString, GFError>> result;
   if (gf_result_ref_ == nullptr) return result;
   for (const auto& invalid : gf_result_ref_->invalid_signers) {
@@ -46,21 +47,21 @@ auto GpgSignResult::InvalidSigners() -> QList<std::pair<QString, GFError>> {
   return result;
 }
 
-auto GpgSignResult::HashAlgo() -> QString {
+auto GpgSignResult::HashAlgo() const -> QString {
   if (gf_result_ref_ == nullptr || gf_result_ref_->signatures.empty()) {
     return {};
   }
   return gf_result_ref_->signatures.front().hash_algo;
 }
 
-auto GpgSignResult::ErrorDetail() -> QString {
+auto GpgSignResult::ErrorDetail() const -> QString {
   if (gf_result_ref_ != nullptr) {
     return gf_result_ref_->error_detail;
   }
   return {};
 }
 
-auto GpgSignResult::Signatures() -> QList<GpgSignature> {
+auto GpgSignResult::Signatures() const -> QList<GpgSignature> {
   QList<GpgSignature> signatures;
   if (gf_result_ref_ == nullptr) return signatures;
   for (const auto& sig : gf_result_ref_->signatures) {

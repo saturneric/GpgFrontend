@@ -30,9 +30,9 @@
 
 namespace GpgFrontend {
 
-auto GpgGenerateKeyResult::IsGood() -> bool { return good_; }
+auto GpgGenerateKeyResult::IsGood() const -> bool { return good_; }
 
-auto GpgGenerateKeyResult::GetFingerprint() -> QString const {
+auto GpgGenerateKeyResult::GetFingerprint() const -> QString {
   return fingerprint_;
 }
 

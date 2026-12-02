@@ -35,30 +35,30 @@ namespace GpgFrontend {
 
 class GF_CORE_EXPORT GpgDecryptResult {
  public:
-  auto IsGood() -> bool;
+  [[nodiscard]] auto IsGood() const -> bool;
 
-  auto Recipients() -> QList<GpgRecipient>;
+  [[nodiscard]] auto Recipients() const -> QList<GpgRecipient>;
 
-  auto UnsupportedAlgorithm() -> QString;
+  [[nodiscard]] auto UnsupportedAlgorithm() const -> QString;
 
-  auto Filename() -> QString;
+  [[nodiscard]] auto Filename() const -> QString;
 
-  auto MIME() -> bool;
+  [[nodiscard]] auto MIME() const -> bool;
 
-  auto MessageIntegrityProtected() -> bool;
+  [[nodiscard]] auto MessageIntegrityProtected() const -> bool;
 
-  auto SymmetricEncryptionAlgorithm() -> QString;
+  [[nodiscard]] auto SymmetricEncryptionAlgorithm() const -> QString;
 
   /**
    * @brief Why the payload's cipher deserves a warning: deprecated (RFC 9580
    * §9.3) or not among the decrypting key's preferences (§12.2). Empty when
    * there is none, and always for gpgme results.
    */
-  auto CipherWarning() -> QString;
+  [[nodiscard]] auto CipherWarning() const -> QString;
 
   /// Engine-specific, human-readable failure detail (rPGP only). Empty for the
   /// GnuPG engine, where `gpgme_strerror` already provides the description.
-  auto ErrorDetail() -> QString;
+  [[nodiscard]] auto ErrorDetail() const -> QString;
 
   explicit GpgDecryptResult(const GFDecryptResult&);
 

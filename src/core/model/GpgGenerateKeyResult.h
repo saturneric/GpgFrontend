@@ -34,9 +34,9 @@ namespace GpgFrontend {
 
 class GF_CORE_EXPORT GpgGenerateKeyResult {
  public:
-  auto IsGood() -> bool;
+  [[nodiscard]] auto IsGood() const -> bool;
 
-  auto GetFingerprint() -> QString const;
+  [[nodiscard]] auto GetFingerprint() const -> QString;
 
   explicit GpgGenerateKeyResult(const QString &fingerprint);
 

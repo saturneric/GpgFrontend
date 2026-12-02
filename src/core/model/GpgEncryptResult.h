@@ -35,18 +35,19 @@ namespace GpgFrontend {
 
 class GF_CORE_EXPORT GpgEncryptResult {
  public:
-  auto IsGood() -> bool;
+  [[nodiscard]] auto IsGood() const -> bool;
 
-  auto InvalidRecipients() -> QList<std::tuple<QString, GFError>>;
+  [[nodiscard]] auto InvalidRecipients() const
+      -> QList<std::tuple<QString, GFError>>;
 
   /// Subkeys the session key was actually encrypted to, as reported by the
   /// engine (rPGP). Empty for the GnuPG engine, which does not expose the
   /// recipient subkey used.
-  auto Recipients() -> QList<GpgRecipient>;
+  [[nodiscard]] auto Recipients() const -> QList<GpgRecipient>;
 
   /// Engine-specific, human-readable failure detail (rPGP only). Empty for the
   /// GnuPG engine, where `gpgme_strerror` already provides the description.
-  auto ErrorDetail() -> QString;
+  [[nodiscard]] auto ErrorDetail() const -> QString;
 
   explicit GpgEncryptResult(const GFEncryptResult&);
 
