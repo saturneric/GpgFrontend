@@ -404,14 +404,20 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
     return {RpgpError(GFErrorCode::kNO_DATA), {}};
   }
 
-  std::vector<QByteArray> null_terminated_blocks;
+  // NUL-terminated copies in secure memory: a secret block copied into a
+  // QByteArray was freed without being wiped.
+  std::vector<GFBuffer> null_terminated_blocks;
   std::vector<char*> key_block_ptrs;
   null_terminated_blocks.reserve(key_blocks.size());
   key_block_ptrs.reserve(key_blocks.size());
 
   for (const auto& block : key_blocks) {
-    null_terminated_blocks.push_back(block.ConvertToQByteArray());
-    key_block_ptrs.push_back(null_terminated_blocks.back().data());
+    GFBuffer terminated(block);
+    terminated.Append("\0", 1);
+    null_terminated_blocks.push_back(std::move(terminated));
+  }
+  for (auto& block : null_terminated_blocks) {
+    key_block_ptrs.push_back(block.Data());
   }
 
   // As asked: armored or as plain packets, whole or minimal. Both used to be
@@ -422,13 +428,12 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
       key_block_ptrs.data(), key_block_ptrs.size(), secret, ascii, shortest,
       &out_data, &out_len);
   if (err != Rust::GfrStatus::Success) {
-    LOG_E() << "gfr_export_merged_keys_as error, code: "
-            << static_cast<int>(err);
-    return {RpgpError(GFErrorCode::kGENERAL), {}};
+    // As the engine said it, not as a general error.
+    TakeEngineErrorDetail(err, "gfr_export_merged_keys_as");
+    return {FromRpgpStatus(err), {}};
   }
 
-  GFBuffer exported(QByteArray(reinterpret_cast<const char*>(out_data),
-                               static_cast<qsizetype>(out_len)));
+  GFBuffer exported(reinterpret_cast<const char*>(out_data), out_len);
   Rust::gfr_crypto_free_buffer(out_data, out_len);
   return {GFError{}, exported};
 }
@@ -461,10 +466,11 @@ auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
   fpr_ptrs.reserve(fprs.size());
   for (const auto& fpr : fprs) fpr_ptrs.push_back(fpr.constData());
 
-  const auto secret_block = blocks->secret_key.ConvertToQByteArray();
+  GFBuffer secret_block(blocks->secret_key);
+  secret_block.Append("\0", 1);
   uint8_t* out_data = nullptr;
   size_t out_len = 0;
-  auto err = Rust::gfr_export_secret_subkeys(secret_block.constData(),
+  auto err = Rust::gfr_export_secret_subkeys(secret_block.Data(),
                                              fpr_ptrs.data(), fpr_ptrs.size(),
                                              ascii, &out_data, &out_len);
   if (err != Rust::GfrStatus::Success) {
@@ -472,8 +478,7 @@ auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
     return {FromRpgpStatus(err), {}};
   }
 
-  GFBuffer exported(QByteArray(reinterpret_cast<const char*>(out_data),
-                               static_cast<qsizetype>(out_len)));
+  GFBuffer exported(reinterpret_cast<const char*>(out_data), out_len);
   Rust::gfr_crypto_free_buffer(out_data, out_len);
   return {GFError{}, exported};
 }
