@@ -34,21 +34,14 @@
 #include <cstring>
 #include <string_view>
 
+#include "core/utils/CommonUtils.h"
+
 namespace {
 
 constexpr std::string_view kZBase32Alphabet =
     "ybndrfg8ejkmcpqxot1uwisza345h769";
 
 static_assert(kZBase32Alphabet.size() == 32);
-
-auto EnsureSodiumInit() -> bool {
-  static const int kRc = sodium_init();
-  if (kRc < 0) {
-    LOG_E() << "sodium_init failed";
-    return false;
-  }
-  return true;
-}
 
 auto ZBase32Encode(const GpgFrontend::GFBuffer& data) -> GpgFrontend::GFBuffer {
   GpgFrontend::GFBuffer result;
@@ -91,7 +84,7 @@ SecureRandomGenerator::SecureRandomGenerator(int channel)
     : SingletonFunctionObject<SecureRandomGenerator>(channel) {}
 
 auto SecureRandomGenerator::Generate(size_t size) -> GFBufferOrNone {
-  if (!EnsureSodiumInit()) return {};
+  if (!GpgFrontend::EnsureSodiumInit()) return {};
 
   GFBuffer buffer(size);
 

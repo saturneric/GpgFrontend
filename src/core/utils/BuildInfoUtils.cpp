@@ -41,6 +41,7 @@
 #include <sodium.h>
 
 #include "GpgFrontendBuildInfo.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
 
@@ -126,9 +127,7 @@ auto GetAppProfileMinReaderSchema() -> int {
 }
 
 auto GetSodiumVersion() -> QString {
-  if (sodium_init() < 0) {
-    return {};
-  }
+  if (!EnsureSodiumInit()) return {};
 
   return QString::fromLatin1(sodium_version_string());
 }

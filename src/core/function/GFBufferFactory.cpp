@@ -34,20 +34,8 @@
 
 #include "core/function/AESCryptoHelper.h"
 #include "core/function/SecureRandomGenerator.h"
+#include "core/utils/CommonUtils.h"
 #include "core/utils/IOUtils.h"
-
-namespace {
-
-auto EnsureSodiumInit() -> bool {
-  static const int kRc = sodium_init();
-  if (kRc < 0) {
-    LOG_E() << "sodium_init failed";
-    return false;
-  }
-  return true;
-}
-
-}  // namespace
 
 namespace GpgFrontend {
 
