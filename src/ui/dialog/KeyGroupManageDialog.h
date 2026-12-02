@@ -96,6 +96,27 @@ class KeyGroupManageDialog : public GeneralDialog {
   QToolButton* remove_button_ = nullptr;
 
   bool invalid_prompt_shown_ = false;
+  /// How many dialogs or menus this one has open in nested event loops.
+  int nested_depth_ = 0;
+  /// The group went while one of them was open; close once they are done.
+  bool close_when_unnested_ = false;
+
+  /**
+   * @brief Close now, or once no nested dialog of this one is open.
+   *
+   * close() deletes this dialog (WA_DeleteOnClose) from whichever event loop
+   * runs it; inside a nested exec() that was the dialog's own, and the code
+   * after exec() then ran on a deleted object.
+   */
+  void close_when_safe();
+
+  /**
+   * @brief After a nested dialog: close if that was asked for meanwhile, or
+   * stop when the key database is gone.
+   *
+   * @return true when the caller must return at once
+   */
+  auto leave_nested() -> bool;
 
   // Re-resolve the managed group; nullptr means it is gone.
   [[nodiscard]] auto group() const -> QSharedPointer<GpgKeyGroup>;
