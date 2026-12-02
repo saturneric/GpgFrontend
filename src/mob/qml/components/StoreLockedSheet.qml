@@ -53,6 +53,9 @@ Alert {
                               + "storage, which is not responding right now. Tap Retry, or "
                               + "quit and try again later."))
                       + "\n\n" + qsTr("Nothing has been lost.")
+                      // What the storage itself said, when it said anything.
+                      + ((sheet.request.detail || "").length > 0
+                         ? "\n\n" + sheet.request.detail : "")
             }
         }
 

@@ -78,7 +78,7 @@ class InteractionBridge : public QObject {
     kAPP_KEY_PIN,           ///< {creating, failures} -> {action, pin}
     kCONFIRM_KEY_RESET,     ///< {reason} -> bool
     kCONFIRM_FORCE_UNLOCK,  ///< {pid, host, application} -> bool
-    kSTORE_LOCKED           ///< {device_locked, attempts} -> bool (retry)
+    kSTORE_LOCKED           ///< {device_locked, attempts, detail} -> retry
   };
   Q_ENUM(Kind)
 

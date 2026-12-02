@@ -76,6 +76,8 @@ class GF_UI_EXPORT GuiProfileLoaderDelegate final
   auto AskAppKeyPin(const AppKeyPinRequest &request)
       -> AppKeyPinAnswer override;
 
+  auto OfferPinForSealedKey() -> bool override;
+
   auto ConfirmForceUnlock(const ProfileLockResult &held) -> bool override;
 
   auto ConfirmKeyReset(ProfileKeyResetReason reason) -> bool override;

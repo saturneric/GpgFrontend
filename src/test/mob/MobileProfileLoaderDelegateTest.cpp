@@ -149,11 +149,44 @@ TEST(MobileProfileLoaderDelegateTest, AForgottenPinIsResetOnlyWhenConfirmed) {
     EXPECT_EQ(bridge.Current().value("reason").toString(), "pin_forgotten");
     bridge.answer(bridge.Current().value("id").toInt(), confirm);
 
-    // Declined: one more wrong attempt, the PIN is asked again.
-    EXPECT_EQ(answered.get().action, confirm
-                                         ? AppKeyPinAnswer::Action::kResetKey
-                                         : AppKeyPinAnswer::Action::kUsePin);
+    // Declined: the PIN is asked again. Never as an empty PIN, which the
+    // loader once took as a key file needing no secret at all.
+    const auto answer = answered.get();
+    EXPECT_EQ(answer.action, confirm ? AppKeyPinAnswer::Action::kResetKey
+                                     : AppKeyPinAnswer::Action::kRetry);
+    EXPECT_TRUE(answer.pin.Empty());
   }
+}
+
+/**
+ * The PIN leaves the reply rather than being copied out of it, so the one
+ * copy left on this side is the one that is wiped.
+ */
+TEST(MobileProfileLoaderDelegateTest, ThePinIsTakenOutOfTheReply) {
+  QVariantMap reply{{"action", "pin"}, {"pin", QString("13572468")}};
+
+  const auto pin = MobileProfileLoaderDelegate::TakePin(reply);
+
+  EXPECT_EQ(pin.ConvertToQByteArray(), QByteArray("13572468"));
+  EXPECT_FALSE(reply.contains("pin"));
+  EXPECT_EQ(reply.value("action").toString(), "pin");
+}
+
+/**
+ * What the store said is passed on, so the sheet can show more than "locked".
+ */
+TEST(MobileProfileLoaderDelegateTest, ALockedStoreSaysWhy) {
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  auto answered = std::async(std::launch::async, [&]() {
+    return delegate.AskRetryLockedStore(
+        {.device_locked = false, .attempts = 0, .detail = "keystore busy"});
+  });
+  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  EXPECT_EQ(bridge.Current().value("detail").toString(), "keystore busy");
+  bridge.answer(bridge.Current().value("id").toInt(), false);
+  EXPECT_FALSE(answered.get());
 }
 
 /**

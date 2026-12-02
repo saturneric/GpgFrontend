@@ -144,9 +144,9 @@ auto GuiProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
 
   if (code == AppKeyPinDialog::kResetRequested) {
     if (!ConfirmDestructiveReset(ProfileKeyResetReason::kPIN_FORGOTTEN)) {
-      // Backing out of the reset is not backing out of the unlock: report a
-      // failed attempt so the loader asks again.
-      return {AppKeyPinAnswer::Action::kUsePin, {}};
+      // Backing out of the reset is not backing out of the unlock: the loader
+      // asks again. Not as an empty PIN, which is no PIN at all.
+      return {AppKeyPinAnswer::Action::kRetry};
     }
     return {AppKeyPinAnswer::Action::kResetKey};
   }
@@ -156,6 +156,21 @@ auto GuiProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
   if (code != QDialog::Accepted) return {};
 
   return {AppKeyPinAnswer::Action::kUsePin, dialog.Pin()};
+}
+
+auto GuiProfileLoaderDelegate::OfferPinForSealedKey() -> bool {
+  QMessageBox box(QMessageBox::Warning, QObject::tr("Secure Key Unavailable"),
+                  QObject::tr("The system keychain could not open the "
+                              "application key."));
+  box.setInformativeText(
+      QObject::tr("If this profile was protected with a PIN instead, the key "
+                  "may still open with it. This happens when a change of "
+                  "protection was interrupted."));
+  auto* pin = box.addButton(QObject::tr("Enter PIN"), QMessageBox::AcceptRole);
+  box.addButton(QObject::tr("Continue"), QMessageBox::RejectRole);
+  box.setDefaultButton(pin);
+  box.exec();
+  return box.clickedButton() == pin;
 }
 
 auto BuildProfileLockConflictTexts(const ProfileLockResult& held)
@@ -240,7 +255,7 @@ auto GuiProfileLoaderDelegate::ConfirmKeyReset(ProfileKeyResetReason reason)
 
   if (reason == ProfileKeyResetReason::kKEY_FILE_MISSING) {
     const auto key_path = ProfileSession::Instance().Accessor().PathOf(
-        ProfileArea::kSecure, "app.key");
+        ProfileArea::kSecure, kProfileRootKeyName);
 
     QMessageBox box(QMessageBox::Critical, QObject::tr("Secure Key Missing"),
                     QObject::tr("The application key file is missing, but this "

@@ -170,6 +170,9 @@ struct GF_CORE_EXPORT AppKeyPinAnswer {
     kQuit,      ///< the user backed out; startup stops
     kUsePin,    ///< try this PIN
     kResetKey,  ///< discard the key, already confirmed with the user
+    /// Ask again without counting a wrong PIN: the user backed out of a reset
+    /// and is back at the unlock prompt. Never carries a PIN.
+    kRetry,
   };
 
   Action action = Action::kQuit;
@@ -254,6 +257,23 @@ class GF_CORE_EXPORT ProfileLoaderDelegate {
    */
   virtual auto AskRetryLockedStore(const AppKeyStoreLockedRequest &request)
       -> bool;
+
+  /**
+   * @brief Ask whether the key the keychain could not open might be sealed
+   * with a PIN instead.
+   *
+   * Asked before a reset is offered for a sealed key the keychain does not
+   * open. A change of protection interrupted between rewriting the key file
+   * and storing the setting leaves a PIN-sealed file behind a setting that
+   * still says keychain, and nothing in the file tells the two apart. True
+   * leads to the PIN prompt (AskAppKeyPin()), which can also quit or reset.
+   *
+   * Not pure: a delegate that cannot ask goes straight on to the reset
+   * question, as before.
+   *
+   * @return true to ask for a PIN
+   */
+  virtual auto OfferPinForSealedKey() -> bool;
 
   /**
    * @brief Report the failure that is about to stop startup.
@@ -432,6 +452,37 @@ class GF_CORE_EXPORT ProfileLoader {
    */
   static auto ActionForWrapStatus(AppKeyWrapStatus status) -> AppKeyWrapAction;
 
+  /**
+   * @brief How the PIN prompt for an existing, sealed key file ended.
+   */
+  enum class PinUnlockOutcome : std::uint8_t {
+    kOPENED,  ///< a PIN opened the key file
+    kQUIT,    ///< the user backed out
+    kRESET,   ///< the user asked for, and confirmed, a reset
+  };
+
+  /**
+   * @brief Ask for the PIN until one opens @p sealed, the user quits, or the
+   * user resets.
+   *
+   * An empty PIN is never tried: it counts as a wrong attempt, since with no
+   * secret at all there is nothing to decrypt with. kRetry asks again without
+   * counting a failure.
+   *
+   * Static and taking the delegate and the stored key explicitly, so the loop
+   * can be driven by a scripted delegate without opening a profile.
+   *
+   * @param delegate who to ask
+   * @param request the question; failures is counted up in place
+   * @param sealed the key file as stored
+   * @param[out] pin the PIN that opened it, for kOPENED
+   * @return how the prompt ended
+   */
+  static auto AskPinUntilUnsealed(ProfileLoaderDelegate &delegate,
+                                  AppKeyPinRequest &request,
+                                  const GFBuffer &sealed, GFBuffer &pin)
+      -> PinUnlockOutcome;
+
  private:
   /// Acquire the lock, asking the delegate whether to force it open.
   auto acquire_lock() -> bool;
@@ -457,6 +508,22 @@ class GF_CORE_EXPORT ProfileLoader {
 
   /// Discard the key material and drop the protection back to the default.
   auto reset_key_storage() -> bool;
+
+  /// Store @p protection as the setting and the property, for a key file
+  /// found to be sealed differently from what the setting said.
+  void record_protection(AppKeyProtection protection);
+
+  /// True unless the key file is in the clear and opens none of the stored
+  /// objects; then the failure has been reported.
+  auto plaintext_key_is_ours(const QString &key_path) -> bool;
+
+  /// The keychain's secret for this profile, when it opens @p sealed.
+  auto keychain_secret_for(const GFBuffer &sealed) -> std::optional<GFBuffer>;
+
+  /// Offer the PIN prompt for a sealed key the keychain did not open. Empty
+  /// when it was not offered; otherwise whether startup goes on.
+  auto try_pin_instead(const QString &key_path, GFBuffer &pin)
+      -> std::optional<bool>;
 
   /// Record that the key file is unprotected this run, in the property that
   /// says what is in effect, and put the stored setting back to the

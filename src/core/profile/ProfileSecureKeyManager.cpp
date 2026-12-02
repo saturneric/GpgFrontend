@@ -156,6 +156,15 @@ auto ProfileSecureKeyManager::ResolveWrapSecret(const QString& key_path,
                                                 bool intent_enabled,
                                                 const QString& account)
     -> AppKeyWrapResult {
+  // An account that could not be derived names no entry at all, and every
+  // store would file one under the empty name -- shared by every profile that
+  // failed the same way. Treated as no store: a sealed key waits for a retry
+  // rather than being offered a reset, and a request to seal one falls back.
+  if (account.isEmpty()) {
+    LOG_W() << "no credential account for this profile; the store is not used";
+    store = nullptr;
+  }
+
   const auto backend = store != nullptr ? store->Name() : QString("none");
 
   // The file describes its own state: an encrypted container carries a magic
@@ -360,9 +369,19 @@ auto ProfileSecureKeyManager::ChangeProtection(
     return {AppKeyProtectionStatus::kSEAL_FAILED, key_path};
   }
 
+  // A key that is itself a sealed container is not a key: sealing it again
+  // would replace the only copy of the real one with something nothing opens.
+  if (AESCryptoHelper::IsEncryptedBuffer(plain_key)) {
+    LOG_E() << "refusing to re-protect an app secure key that is still sealed";
+    return {AppKeyProtectionStatus::kSEAL_FAILED, key_path};
+  }
+
   if (to == AppKeyProtection::kPIN && new_pin.Empty()) {
     return {AppKeyProtectionStatus::kBAD_PIN};
   }
+
+  // See ResolveWrapSecret(): an empty account is no account.
+  if (account.isEmpty()) store = nullptr;
 
   if (to == AppKeyProtection::kKEYCHAIN &&
       (store == nullptr || !store->IsAvailable())) {
@@ -542,6 +561,15 @@ auto ProfileSecureKeyManager::UnsealKey(const GFBuffer& pin,
     -> GFBufferOrNone {
   if (!wrap.Empty()) return GFBufferFactory::DecryptLite(wrap, stored);
   if (!pin.Empty()) return GFBufferFactory::Decrypt(pin, stored);
+
+  // No secret at all opens only a key that was stored in the clear. A sealed
+  // file handed back as it stands would become the root key itself: the
+  // ciphertext, readable by anyone holding the file, would then seal every new
+  // object, and a later change of protection would seal it over the real key.
+  if (AESCryptoHelper::IsEncryptedBuffer(stored)) {
+    LOG_W() << "refusing to open a sealed app secure key without its secret";
+    return {};
+  }
   return stored;
 }
 
@@ -556,6 +584,36 @@ auto ProfileSecureKeyManager::WouldOrphanSealedData(
   return std::any_of(names.cbegin(), names.cend(), [](const QString& name) {
     return kObjectName.match(name).hasMatch();
   });
+}
+
+auto ProfileSecureKeyManager::KeyOpensStoredObjects(
+    const ProfileAccessor& accessor, const GFBuffer& key) -> bool {
+  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
+  constexpr qsizetype kKeyIdLen = 32;
+
+  QStringList objects;
+  for (const auto& name : accessor.List(ProfileArea::kDataObjects, "*")) {
+    if (kObjectName.match(name).hasMatch()) objects << name;
+  }
+  if (objects.isEmpty()) return true;
+
+  QList<GFBuffer> ids{CalculateKeyId({}, key)};
+  const auto root_key_file = QString::fromLatin1(kRootKeyName);
+  for (const auto& key_file : accessor.List(ProfileArea::kSecure, "*.key")) {
+    if (key_file == root_key_file) continue;
+    const auto stored = accessor.Read(ProfileArea::kSecure, key_file);
+    if (!stored) continue;
+    if (auto rotated = GFBufferFactory::DecryptLite(key, *stored)) {
+      ids.append(CalculateKeyId({}, *rotated));
+    }
+  }
+
+  return std::any_of(
+      objects.cbegin(), objects.cend(), [&](const QString& name) {
+        const auto data = accessor.Read(ProfileArea::kDataObjects, name);
+        return data && data->Size() > static_cast<size_t>(kKeyIdLen) &&
+               ids.contains(data->Left(kKeyIdLen));
+      });
 }
 
 namespace {

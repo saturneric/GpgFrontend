@@ -49,35 +49,44 @@ auto ResetReasonName(ProfileKeyResetReason reason) -> QString {
 
 }  // namespace
 
+auto MobileProfileLoaderDelegate::TakePin(QVariantMap& reply) -> GFBuffer {
+  // Taken out of the reply, and the variant that held it let go, before the
+  // string is converted and wiped. Read in place it shares its characters with
+  // the reply, and the wipe would detach and clear a private copy while the
+  // PIN stayed behind in the map (the interface's own copy is wiped by the
+  // sheet).
+  auto held = reply.take(QStringLiteral("pin"));
+  auto pin = held.toString();
+  held.clear();
+
+  GFBuffer buffer(pin);
+  WipeString(pin);
+  return buffer;
+}
+
 MobileProfileLoaderDelegate::MobileProfileLoaderDelegate(
     InteractionBridge* bridge)
     : bridge_(bridge) {}
 
 auto MobileProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
     -> AppKeyPinAnswer {
-  const auto reply = bridge_
-                         ->Ask(InteractionBridge::Kind::kAPP_KEY_PIN,
-                               {{QStringLiteral("creating"), request.creating},
-                                {QStringLiteral("failures"), request.failures}})
-                         .toMap();
+  auto reply = bridge_
+                   ->Ask(InteractionBridge::Kind::kAPP_KEY_PIN,
+                         {{QStringLiteral("creating"), request.creating},
+                          {QStringLiteral("failures"), request.failures}})
+                   .toMap();
 
   AppKeyPinAnswer answer;  // kQuit unless the person chose otherwise
   const auto action = reply.value(QStringLiteral("action")).toString();
   if (action == QStringLiteral("pin")) {
     answer.action = AppKeyPinAnswer::Action::kUsePin;
-    auto pin = reply.value(QStringLiteral("pin")).toString();
-    answer.pin = GFBuffer(pin);
-    // This copy, at least, is not left behind (the interface's is wiped
-    // by the sheet).
-    WipeString(pin);
+    answer.pin = TakePin(reply);
   } else if (action == QStringLiteral("reset")) {
     // Confirmed here, as on the desktop: the loader takes a reset as decided.
-    // Declined, it is one more wrong attempt, and the PIN is asked again.
-    if (ConfirmKeyReset(ProfileKeyResetReason::kPIN_FORGOTTEN)) {
-      answer.action = AppKeyPinAnswer::Action::kResetKey;
-    } else {
-      answer.action = AppKeyPinAnswer::Action::kUsePin;
-    }
+    // Declined, the PIN is asked again, without counting a wrong attempt.
+    answer.action = ConfirmKeyReset(ProfileKeyResetReason::kPIN_FORGOTTEN)
+                        ? AppKeyPinAnswer::Action::kResetKey
+                        : AppKeyPinAnswer::Action::kRetry;
   }
   return answer;
 }
@@ -90,7 +99,8 @@ auto MobileProfileLoaderDelegate::AskRetryLockedStore(
   return bridge_
       ->Ask(InteractionBridge::Kind::kSTORE_LOCKED,
             {{QStringLiteral("device_locked"), request.device_locked},
-             {QStringLiteral("attempts"), request.attempts}})
+             {QStringLiteral("attempts"), request.attempts},
+             {QStringLiteral("detail"), request.detail}})
       .toBool();
 }
 

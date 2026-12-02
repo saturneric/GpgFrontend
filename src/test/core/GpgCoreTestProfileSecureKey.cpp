@@ -2074,6 +2074,185 @@ TEST(ProfileKeyOrphanGuardTest, ForeignFilesAreNotSealedObjects) {
   EXPECT_FALSE(ProfileSecureKeyManager::WouldOrphanSealedData(accessor));
 }
 
+// --- a sealed key is never taken as it stands
+// ---------------------------------
+
+namespace {
+
+/// Answers the PIN prompt from a script; everything else is a refusal.
+class ScriptedPinDelegate final : public ProfileLoaderDelegate {
+ public:
+  explicit ScriptedPinDelegate(QList<AppKeyPinAnswer> answers)
+      : answers_(std::move(answers)) {}
+
+  auto AskPackagePassphrase(const QString&, bool)
+      -> std::optional<GFBuffer> override {
+    return std::nullopt;
+  }
+
+  auto AskAppKeyPin(const AppKeyPinRequest& request)
+      -> AppKeyPinAnswer override {
+    failures_seen.append(request.failures);
+    // Running off the end of the script quits, so a loop that never ends fails
+    // the test rather than hanging it.
+    if (answers_.isEmpty()) return {};
+    return answers_.takeFirst();
+  }
+
+  auto ConfirmForceUnlock(const ProfileLockResult&) -> bool override {
+    return false;
+  }
+
+  auto ConfirmKeyReset(ProfileKeyResetReason) -> bool override { return false; }
+
+  void Report(const ProfileLoadError&) override {}
+
+  void Note(ProfileLoadNotice, const QString&) override {}
+
+  QList<int> failures_seen;
+
+ private:
+  QList<AppKeyPinAnswer> answers_;
+};
+
+auto UsePin(const QByteArray& pin) -> AppKeyPinAnswer {
+  return {AppKeyPinAnswer::Action::kUsePin, GFBuffer(pin)};
+}
+
+}  // namespace
+
+/**
+ * With no secret at all, a sealed key file is not a key. It used to be handed
+ * back as it stood, so a declined reset (which answered with an empty PIN)
+ * opened the profile with the ciphertext as its root key.
+ */
+TEST(AppKeySealedPassThroughTest, NoSecretNeverOpensASealedKey) {
+  const auto key = SampleKey();
+  const GFBuffer wrap(QByteArray(32, '\x11'));
+
+  auto sealed = ProfileSecureKeyManager::SealKey({}, wrap, key);
+  ASSERT_TRUE(sealed.has_value());
+  ASSERT_TRUE(AESCryptoHelper::IsEncryptedBuffer(*sealed));
+
+  EXPECT_FALSE(ProfileSecureKeyManager::UnsealKey({}, {}, *sealed));
+
+  // A key stored in the clear still opens with nothing.
+  auto plain = ProfileSecureKeyManager::UnsealKey({}, {}, key);
+  ASSERT_TRUE(plain.has_value());
+  EXPECT_EQ(*plain, key);
+}
+
+/**
+ * The same refusal one level up: loading a sealed key file with no secret
+ * fails to decrypt rather than registering the ciphertext as the root key.
+ */
+TEST(AppKeySealedPassThroughTest, LoadingASealedKeyWithoutItsSecretFails) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  auto sealed = ProfileSecureKeyManager::SealKey(
+      {}, GFBuffer(QByteArray(32, '\x22')), SampleKey());
+  ASSERT_TRUE(sealed.has_value());
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, u"app.key"_s, *sealed));
+
+  ProfileSecureKeyManager keys(accessor);
+  EXPECT_EQ(keys.Load({}, {}, false).status,
+            ProfileKeyLoadStatus::kDECRYPT_FAILED);
+}
+
+/**
+ * A change of protection handed a key that is still sealed must refuse, and
+ * leave the file alone: sealing the ciphertext over app.key is how a declined
+ * reset followed by "Change PIN" lost the real key for good.
+ */
+TEST(AppKeySealedPassThroughTest, ASealedKeyIsNeverResealed) {
+  const auto key = SampleKey();
+  const GFBuffer pin("first-pin");
+  auto sealed = ProfileSecureKeyManager::SealKey(pin, {}, key);
+  ASSERT_TRUE(sealed.has_value());
+
+  ScopedKeyFile file(*sealed);
+  FakeSecretStore store;
+
+  const auto result = ProfileSecureKeyManager::ChangeProtection(
+      AppKeySinkForFile(file.Path()), &store, *sealed, AppKeyProtection::kPIN,
+      AppKeyProtection::kPIN, GFBuffer("second-pin"));
+
+  EXPECT_EQ(result.status, AppKeyProtectionStatus::kSEAL_FAILED);
+  EXPECT_EQ(file.Read(), *sealed);
+
+  auto still = ProfileSecureKeyManager::UnsealKey(pin, {}, file.Read());
+  ASSERT_TRUE(still.has_value());
+  EXPECT_EQ(*still, key);
+}
+
+/**
+ * Backing out of a reset asks again, and neither that nor an empty PIN ever
+ * opens the key: only the right PIN does. A declined reset is not counted as a
+ * wrong PIN, so the reset option the count revealed stays where it was.
+ */
+TEST(AppKeySealedPassThroughTest, OnlyTheRightPinUnlocks) {
+  const GFBuffer pin("the-right-pin");
+  auto sealed = ProfileSecureKeyManager::SealKey(pin, {}, SampleKey());
+  ASSERT_TRUE(sealed.has_value());
+
+  ScriptedPinDelegate delegate({
+      {AppKeyPinAnswer::Action::kRetry, {}},
+      UsePin({}),
+      UsePin("the-wrong-pin"),
+      {AppKeyPinAnswer::Action::kRetry, {}},
+      UsePin("the-right-pin"),
+  });
+
+  AppKeyPinRequest request;
+  GFBuffer opened_with;
+  EXPECT_EQ(ProfileLoader::AskPinUntilUnsealed(delegate, request, *sealed,
+                                               opened_with),
+            ProfileLoader::PinUnlockOutcome::kOPENED);
+  EXPECT_EQ(opened_with, pin);
+  EXPECT_EQ(request.failures, 2);
+  EXPECT_EQ(delegate.failures_seen, (QList<int>{0, 0, 1, 2, 2}));
+}
+
+/**
+ * A run of declined resets and empty answers never gets in: the prompt keeps
+ * coming back until the user quits.
+ */
+TEST(AppKeySealedPassThroughTest, DeclinedResetsAndEmptyPinsNeverUnlock) {
+  auto sealed =
+      ProfileSecureKeyManager::SealKey(GFBuffer("a-pin"), {}, SampleKey());
+  ASSERT_TRUE(sealed.has_value());
+
+  ScriptedPinDelegate delegate({
+      {AppKeyPinAnswer::Action::kRetry, {}},
+      UsePin({}),
+      {AppKeyPinAnswer::Action::kRetry, {}},
+      UsePin({}),
+  });
+
+  AppKeyPinRequest request;
+  GFBuffer opened_with;
+  EXPECT_EQ(ProfileLoader::AskPinUntilUnsealed(delegate, request, *sealed,
+                                               opened_with),
+            ProfileLoader::PinUnlockOutcome::kQUIT);
+  EXPECT_TRUE(opened_with.Empty());
+}
+
+TEST(AppKeySealedPassThroughTest, AConfirmedResetEndsThePrompt) {
+  auto sealed =
+      ProfileSecureKeyManager::SealKey(GFBuffer("a-pin"), {}, SampleKey());
+  ASSERT_TRUE(sealed.has_value());
+
+  ScriptedPinDelegate delegate({{AppKeyPinAnswer::Action::kResetKey, {}}});
+  AppKeyPinRequest request;
+  GFBuffer opened_with;
+  EXPECT_EQ(ProfileLoader::AskPinUntilUnsealed(delegate, request, *sealed,
+                                               opened_with),
+            ProfileLoader::PinUnlockOutcome::kRESET);
+}
 
 // --- every rotated key stays readable
 // -----------------------------------------
@@ -2194,6 +2373,93 @@ TEST(AppSecureKeyIdCompatTest, NoPinMeansNothingToRefile) {
   ProfileSecureKeyManager keys(accessor);
   ASSERT_TRUE(keys.Load({}, {}, false).Ok());
   EXPECT_EQ(keys.RefileLegacyObjects(), 0);
+}
+
+// --- a key in the clear is ours only if it opens something
+// --------------------
+
+/**
+ * A key file found in the clear where a PIN or the keychain was asked for is
+ * adopted only when the stored objects were sealed with it, directly or
+ * through a rotated key it opens. Anything else was put there by somebody
+ * else, and sealing it would make it ours.
+ */
+TEST(AppKeyPlaintextAdoptionTest, OnlyTheProfilesOwnKeyIsAdopted) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  FsProfileAccessor accessor(dir.path(), {});
+  ASSERT_TRUE(accessor.Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor.Ensure(ProfileArea::kDataObjects));
+
+  const auto ours = SampleKey();
+  const GFBuffer theirs(QByteArray(256, '\x33'));
+
+  // Nothing stored yet: nothing to go by, and a fresh profile must open.
+  EXPECT_TRUE(ProfileSecureKeyManager::KeyOpensStoredObjects(accessor, theirs));
+
+  GFBuffer object;
+  object.Combine({ProfileSecureKeyManager::CalculateKeyId({}, ours),
+                  GFBuffer(QByteArray("sealed"))});
+  ASSERT_TRUE(
+      accessor.Write(ProfileArea::kDataObjects, QString(64, 'a'), object));
+
+  EXPECT_TRUE(ProfileSecureKeyManager::KeyOpensStoredObjects(accessor, ours));
+  EXPECT_FALSE(
+      ProfileSecureKeyManager::KeyOpensStoredObjects(accessor, theirs));
+}
+
+TEST(AppKeyPlaintextAdoptionTest, ARotatedKeyCountsAsTheProfilesOwn) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  FsProfileAccessor accessor(dir.path(), {});
+  ASSERT_TRUE(accessor.Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor.Ensure(ProfileArea::kDataObjects));
+
+  const auto ours = SampleKey();
+  const auto rotated = ProfileSecureKeyManager::DeriveRotatedKey(ours, 7);
+  auto sealed_rotated = GFBufferFactory::EncryptLite(ours, rotated);
+  ASSERT_TRUE(sealed_rotated.has_value());
+  ASSERT_TRUE(accessor.Write(ProfileArea::kSecure, u"0011223344556677.key"_s,
+                             *sealed_rotated));
+
+  GFBuffer object;
+  object.Combine({ProfileSecureKeyManager::CalculateKeyId({}, rotated),
+                  GFBuffer(QByteArray("sealed"))});
+  ASSERT_TRUE(
+      accessor.Write(ProfileArea::kDataObjects, QString(64, 'b'), object));
+
+  EXPECT_TRUE(ProfileSecureKeyManager::KeyOpensStoredObjects(accessor, ours));
+  EXPECT_FALSE(ProfileSecureKeyManager::KeyOpensStoredObjects(
+      accessor, GFBuffer(QByteArray(256, '\x44'))));
+}
+
+// --- an account that could not be derived is no account ----------------------
+
+/**
+ * Every store would file an entry under the empty name, shared by every
+ * profile whose account failed to derive. A sealed key waits for a retry; a
+ * request to seal one is refused and the file left alone.
+ */
+TEST(AppKeyEmptyAccountTest, AnEmptyAccountNeverReachesTheStore) {
+  const auto key = SampleKey();
+  FakeSecretStore store;
+
+  ScopedKeyFile plain(key);
+  const auto change = ProfileSecureKeyManager::ChangeProtection(
+      AppKeySinkForFile(plain.Path()), &store, key, AppKeyProtection::kNONE,
+      AppKeyProtection::kKEYCHAIN, {}, QString{});
+  EXPECT_EQ(change.status, AppKeyProtectionStatus::kSTORE_UNAVAILABLE);
+  EXPECT_EQ(plain.Read(), key);
+  EXPECT_TRUE(store.entries.isEmpty());
+
+  auto sealed = ProfileSecureKeyManager::SealKey(
+      {}, GFBuffer(QByteArray(32, '\x55')), key);
+  ASSERT_TRUE(sealed.has_value());
+  ScopedKeyFile wrapped(*sealed);
+  const auto resolved = ProfileSecureKeyManager::ResolveWrapSecret(
+      wrapped.Path(), &store, true, QString{});
+  EXPECT_EQ(resolved.status, AppKeyWrapStatus::kSTORE_LOCKED);
+  EXPECT_EQ(store.read_calls, 0);
 }
 
 }  // namespace GpgFrontend::Test

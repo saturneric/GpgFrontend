@@ -432,6 +432,24 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
       const ProfileAccessor& accessor) -> bool;
 
   /**
+   * @brief Whether @p key is the one this profile's stored objects were
+   * sealed with.
+   *
+   * A key file found in the clear where a PIN or the keychain was asked for
+   * is either an interrupted change of protection or one somebody else put
+   * there. Only the first opens anything: an object is filed under the ID of
+   * the key that sealed it, either @p key itself or one of the rotated keys
+   * it opens.
+   *
+   * @param accessor the profile's storage
+   * @param key the key in question, in the clear
+   * @return true when some stored object is filed under it, or there are no
+   * stored objects to go by
+   */
+  [[nodiscard]] static auto KeyOpensStoredObjects(
+      const ProfileAccessor& accessor, const GFBuffer& key) -> bool;
+
+  /**
    * @brief Derive the identity of a key.
    *
    * HMAC-SHA256 over @p key using @p pin as the HMAC key, falling back to a
@@ -592,6 +610,9 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
 
   /**
    * @brief Recover the key from its stored form. Inverse of SealKey().
+   *
+   * With neither secret set only a key stored in the clear is returned: a
+   * sealed container is refused rather than handed back as if it were the key.
    *
    * @param pin identity PIN, set only when a PIN protects the file
    * @param wrap credential store secret, set only when OS protection is on

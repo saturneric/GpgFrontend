@@ -559,6 +559,15 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
   }
 
   if (protection != AppKeyProtection::kPIN) {
+    // A key in the clear where the keychain was asked for is about to be
+    // sealed with it as it stands. Not before it is shown to be this
+    // profile's own: one that opens none of the stored objects was put there
+    // by somebody else, and sealing it would make it ours.
+    if (protection == AppKeyProtection::kKEYCHAIN &&
+        !plaintext_key_is_ours(key_path)) {
+      return false;
+    }
+
     AppKeyStoreLockedRequest locked;
     while (true) {
       const auto result = ProfileSecureKeyManager::ResolveWrapSecret(
@@ -598,6 +607,14 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
           return false;
 
         case AppKeyWrapAction::kOFFER_RESET:
+          // The file may be sealed with a PIN after all: a change of
+          // protection interrupted between rewriting the key file and storing
+          // the setting leaves exactly this, and nothing in the file says
+          // which secret sealed it. Asked before the reset, never after.
+          if (const auto pin_outcome = try_pin_instead(key_path, pin)) {
+            return *pin_outcome;
+          }
+
           // Never reset on the user's behalf: resetting is unrecoverable,
           // whereas quitting costs nothing and lets them unlock the keychain
           // and retry.
@@ -623,12 +640,15 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
   AppKeyPinRequest request;
   request.key_path = key_path;
 
-  if (!QFileInfo::exists(key_path)) {
+  // Asked of the storage, not of a path: a driver holding the secure area in
+  // memory has no path, and the empty one it answers never exists.
+  if (!session_->Accessor().Exists(ProfileArea::kSecure, kProfileRootKeyName)) {
     // A fresh profile that opted into a PIN before a key existed: collect it
     // once and use it to seal the key about to be generated.
     request.creating = true;
     while (true) {
       const auto answer = delegate_->AskAppKeyPin(request);
+      if (answer.action == AppKeyPinAnswer::Action::kRetry) continue;
       if (answer.action != AppKeyPinAnswer::Action::kUsePin) {
         delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
         return false;
@@ -655,41 +675,165 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
 
   if (!AESCryptoHelper::IsEncryptedBuffer(*on_disk)) {
     // The setting and the file disagree — a crashed transition or a hand-edited
-    // ini. The key is intact, so proceed unprotected rather than refusing.
+    // ini. The key is intact, so proceed unprotected rather than refusing --
+    // once it is shown to be this profile's own. A key that opens none of the
+    // stored objects was put there by somebody else.
+    if (!plaintext_key_is_ours(key_path)) return false;
+
     turn_protection_off();
     delegate_->Note(ProfileLoadNotice::kPIN_SET_BUT_KEY_PLAINTEXT, key_path);
     return true;
   }
 
+  // Sealed, but perhaps by the keychain: a change from a PIN to the keychain
+  // interrupted before the setting was stored leaves the file sealed with the
+  // keychain's secret and the setting still saying PIN, and no PIN would ever
+  // open it. Cheap to find out, and it asks the user nothing.
+  if (auto secret = keychain_secret_for(*on_disk)) {
+    wrap = *secret;
+    record_protection(AppKeyProtection::kKEYCHAIN);
+    return true;
+  }
+
+  switch (AskPinUntilUnsealed(*delegate_, request, *on_disk, pin)) {
+    case PinUnlockOutcome::kOPENED:
+      return true;
+
+    case PinUnlockOutcome::kQUIT:
+      delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
+      return false;
+
+    case PinUnlockOutcome::kRESET:
+      // Already confirmed with the user by the delegate; a reset key file
+      // proceeds with no PIN onto freshly generated material.
+      if (!reset_key_storage()) {
+        delegate_->Report({ProfileLoadFailure::kKEY_IO_FAILED, key_path});
+        return false;
+      }
+      return true;
+  }
+  return false;
+}
+
+auto ProfileLoader::AskPinUntilUnsealed(ProfileLoaderDelegate& delegate,
+                                        AppKeyPinRequest& request,
+                                        const GFBuffer& sealed, GFBuffer& pin)
+    -> PinUnlockOutcome {
   // A locked keyring has a lockout; a PIN does not, so there is nothing to be
   // gained by capping attempts — only the user's own patience limits them.
   while (true) {
-    const auto answer = delegate_->AskAppKeyPin(request);
+    const auto answer = delegate.AskAppKeyPin(request);
 
     switch (answer.action) {
       case AppKeyPinAnswer::Action::kQuit:
-        delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
-        return false;
+        return PinUnlockOutcome::kQUIT;
 
       case AppKeyPinAnswer::Action::kResetKey:
-        // Already confirmed with the user by the delegate; a reset key file
-        // proceeds with no PIN onto freshly generated material.
-        if (!reset_key_storage()) {
-          delegate_->Report({ProfileLoadFailure::kKEY_IO_FAILED, key_path});
-          return false;
-        }
-        return true;
+        return PinUnlockOutcome::kRESET;
+
+      case AppKeyPinAnswer::Action::kRetry:
+        // Backed out of a reset: the same question again, and no PIN was
+        // typed, so nothing to count.
+        continue;
 
       case AppKeyPinAnswer::Action::kUsePin:
-        if (ProfileSecureKeyManager::UnsealKey(answer.pin, {}, *on_disk)) {
+        // An empty PIN is never tried: with no secret at all there is nothing
+        // to unseal with, and the key file must never be taken as it stands.
+        // Only empty, not short: kMinSecretLength applies to a PIN being
+        // chosen, and a profile from before it may still have a shorter one.
+        if (!answer.pin.Empty() &&
+            ProfileSecureKeyManager::UnsealKey(answer.pin, {}, sealed)) {
           pin = answer.pin;
-          return true;
+          return PinUnlockOutcome::kOPENED;
         }
         ++request.failures;
         continue;
     }
   }
 }
+
+void ProfileLoader::record_protection(AppKeyProtection protection) {
+  auto settings = session_->Settings();
+  SettingItems::kAppKeyProtection.Write(settings,
+                                        AppKeyProtectionToString(protection));
+  settings.sync();
+  SetAppKeyProtectionInApp(protection);
+  LOG_W() << "the stored key protection disagreed with the key file; it now "
+             "says"
+          << AppKeyProtectionToString(protection);
+}
+
+auto ProfileLoader::plaintext_key_is_ours(const QString& key_path) -> bool {
+  const auto stored =
+      session_->Accessor().Read(ProfileArea::kSecure, kProfileRootKeyName);
+  if (!stored || AESCryptoHelper::IsEncryptedBuffer(*stored)) return true;
+
+  if (ProfileSecureKeyManager::KeyOpensStoredObjects(session_->Accessor(),
+                                                     *stored)) {
+    return true;
+  }
+
+  LOG_E() << "the key file is in the clear and opens none of this profile's "
+             "stored objects; refusing to adopt it:"
+          << key_path;
+  delegate_->Report({ProfileLoadFailure::kKEY_LOCKED_OUT, key_path,
+                     "the key file is not the one this profile's data was "
+                     "sealed with"});
+  return false;
+}
+
+auto ProfileLoader::keychain_secret_for(const GFBuffer& sealed)
+    -> std::optional<GFBuffer> {
+  if (!profile_->AllowsSystemKeychain()) return std::nullopt;
+
+  auto* store = GetSystemSecretStore();
+  if (store == nullptr) return std::nullopt;
+
+  const auto account = CurrentWrapAccount();
+  if (account.isEmpty()) return std::nullopt;
+
+  auto read = store->ReadDetailed(account);
+  if (read.status != SecretReadStatus::kOK || !read.secret) {
+    return std::nullopt;
+  }
+  if (!ProfileSecureKeyManager::UnsealKey({}, *read.secret, sealed)) {
+    return std::nullopt;
+  }
+  return read.secret;
+}
+
+auto ProfileLoader::try_pin_instead(const QString& key_path, GFBuffer& pin)
+    -> std::optional<bool> {
+  const auto stored =
+      session_->Accessor().Read(ProfileArea::kSecure, kProfileRootKeyName);
+  if (!stored || !AESCryptoHelper::IsEncryptedBuffer(*stored)) {
+    return std::nullopt;
+  }
+  if (!delegate_->OfferPinForSealedKey()) return std::nullopt;
+
+  AppKeyPinRequest request;
+  request.key_path = key_path;
+
+  switch (AskPinUntilUnsealed(*delegate_, request, *stored, pin)) {
+    case PinUnlockOutcome::kOPENED:
+      record_protection(AppKeyProtection::kPIN);
+      return true;
+
+    case PinUnlockOutcome::kQUIT:
+      delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
+      return false;
+
+    case PinUnlockOutcome::kRESET:
+      if (!reset_key_storage()) {
+        delegate_->Report({ProfileLoadFailure::kKEY_IO_FAILED, key_path});
+        return false;
+      }
+      return true;
+  }
+  return false;
+}
+
+auto ProfileLoaderDelegate::OfferPinForSealedKey() -> bool { return false; }
 
 auto ProfileLoader::Open(int schema_version, bool rotation_requested) -> bool {
   Q_ASSERT(!session_.isNull());
@@ -715,7 +859,8 @@ auto ProfileLoader::Open(int schema_version, bool rotation_requested) -> bool {
       !delegate_->ConfirmKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING)) {
     delegate_->Report(
         {ProfileLoadFailure::kKEY_LOCKED_OUT,
-         session_->Accessor().PathOf(ProfileArea::kSecure, "app.key")});
+         session_->Accessor().PathOf(ProfileArea::kSecure,
+                                     kProfileRootKeyName)});
     return false;
   }
 

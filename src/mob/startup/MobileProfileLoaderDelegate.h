@@ -39,8 +39,7 @@ class InteractionBridge;
  *
  * Called on the startup worker. Each question goes to the interface through
  * the InteractionBridge and blocks only the worker until it is answered; a
- * question the bridge cancels gets the safe answer, as from the headless
- * delegate this builds on.
+ * question the bridge cancels gets the safe answer: quit, never reset.
  *
  * Forcing the profile lock is never decided here. The lock is probed again
  * first -- if its holder has gone since, nothing needs forcing -- and only a
@@ -65,6 +64,17 @@ class MobileProfileLoaderDelegate : public ProfileLoaderDelegate {
 
   /// The last failure reported, if any.
   [[nodiscard]] auto LastError() const -> std::optional<ProfileLoadError>;
+
+  /**
+   * @brief Move the typed PIN out of the sheet's reply.
+   *
+   * The PIN is removed from @p reply, so the copy converted from it is the
+   * only one left on this side and is wiped where it lies.
+   *
+   * @param reply the sheet's answer; loses its "pin" entry
+   * @return the PIN
+   */
+  static auto TakePin(QVariantMap& reply) -> GFBuffer;
 
  private:
   InteractionBridge* bridge_;
