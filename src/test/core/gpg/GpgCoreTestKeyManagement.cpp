@@ -413,6 +413,32 @@ TEST_F(GpgCoreTest, CoreAutomatonWatchdogTimeoutA) {
   if (key != nullptr) KeyManagementOperation::GetInstance().DeleteKey(key);
 }
 
+// gpgme takes an expiry as seconds from now. A date already past came out
+// negative and wrapped to one decades away, and the key was "renewed".
+TEST_F(GpgCoreTest, CoreSetExpireRefusesPastDateTest) {
+  auto info = KeyImportExportOperation::GetInstance().ImportKey(
+      GFBuffer(QString::fromLatin1(test_private_key_data)));
+  ASSERT_EQ(info->imported, 1);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                 .GetKeyPtr("822D7E13F5B85D7D");
+  ASSERT_TRUE(key != nullptr);
+  const auto before = key->ExpirationTime();
+
+  const auto err = KeyManagementOperation::GetInstance().SetExpire(
+      key, {}, QDateTime::currentDateTime().addDays(-1));
+  EXPECT_FALSE(err.Ok());
+
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+            .GetKeyPtr("822D7E13F5B85D7D");
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_EQ(key->ExpirationTime(), before);
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+}
+
 // A synchronous run still hands the result to the caller's callback, which
 // used to be replaced by the one collecting the return value.
 TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
