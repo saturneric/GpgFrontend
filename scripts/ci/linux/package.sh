@@ -42,6 +42,37 @@ TOOLS="$RUNNER_TEMP/appimage-tools"
 ARCH="$(uname -m)"
 mkdir -p "$OUT_DIR" "$TOOLS"
 
+# The packaging tools are downloaded, run, and (the runtime) shipped inside the
+# AppImage, so each is pinned to one file by its SHA-256 (the digests GitHub
+# publishes for the release asset). A changed upstream file fails the build
+# instead of being used; review it, then update the pin here.
+#
+# linuxdeployqt has no versioned build newer than its "continuous" release, so
+# that asset is pinned by digest (built from 5af5737e, 2025-10-21).
+declare -A LINUXDEPLOYQT_SHA256=(
+  [x86_64]=974a87457ed26241b793bed7841978fcdf84158d13220e53833a06515f173b0b
+  [aarch64]=986d52d855a8c0ea8c51564807e8fb6af3466426d29224093c040b56ba244df3)
+APPIMAGETOOL_VERSION=1.9.1
+declare -A APPIMAGETOOL_SHA256=(
+  [x86_64]=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  [aarch64]=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158)
+APPIMAGE_RUNTIME_VERSION=20251108
+declare -A APPIMAGE_RUNTIME_SHA256=(
+  [x86_64]=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+  [aarch64]=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444)
+EXCLUDELIST_COMMIT=15a64c20dc23a0154622ba25829364323903b6b5
+EXCLUDELIST_SHA256=50db0f894f34b169c47a5cbc0c17dbab61e9edebca5bc8269a1e6ac1bf4bdad9
+
+# fetch_pinned <url> <sha256> <dest>
+fetch_pinned() {
+  local url="$1" sum="$2" dest="$3"
+  [[ -n "$sum" ]] || { echo "no pinned SHA-256 for $url" >&2; exit 1; }
+  wget -nv -O "$dest" "$url"
+  echo "$sum  $dest" | sha256sum -c --quiet - \
+    || { echo "SHA-256 mismatch for $url; refusing to use it" >&2
+         rm -f "$dest"; exit 1; }
+}
+
 # ---------------------------------------------------------------------------
 echo "::group::Assemble the AppDir"
 # It used to be produced by redirecting every output directory at configure
@@ -84,8 +115,9 @@ case "$ARCH" in
   *) echo "unsupported architecture $ARCH" >&2; exit 1 ;;
 esac
 LINUXDEPLOYQT="$TOOLS/linuxdeployqt.AppImage"
-wget -nv -O "$LINUXDEPLOYQT" \
-  "https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-$ARCH.AppImage"
+fetch_pinned \
+  "https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-$ARCH.AppImage" \
+  "${LINUXDEPLOYQT_SHA256[$ARCH]:-}" "$LINUXDEPLOYQT"
 chmod u+x "$LINUXDEPLOYQT"
 
 # The AppImage bundles libglib/libgobject/libgio and its AppRun puts them ahead
@@ -188,8 +220,9 @@ done < <(find "$MODULE_ROOT" -type f -name '*.so' | sort)
 # itself honours). The smoke test cannot see this: the runner has all of them
 # installed, so a missing one resolves against the host there and nowhere
 # else.
-wget -nv -O "$TOOLS/excludelist" \
-  https://raw.githubusercontent.com/AppImage/pkg2appimage/master/excludelist
+fetch_pinned \
+  "https://raw.githubusercontent.com/AppImage/pkg2appimage/$EXCLUDELIST_COMMIT/excludelist" \
+  "$EXCLUDELIST_SHA256" "$TOOLS/excludelist"
 sed 's/#.*//' "$TOOLS/excludelist" | awk 'NF { print $1 }' \
   | sort -u > "$TOOLS/excluded.txt"
 test -s "$TOOLS/excluded.txt" \
@@ -254,9 +287,16 @@ echo "::endgroup::"
 # ---------------------------------------------------------------------------
 echo "::group::Build the AppImage"
 APPIMAGETOOL="$TOOLS/appimagetool.AppImage"
-wget -nv -O "$APPIMAGETOOL" \
-  "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
+fetch_pinned \
+  "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage" \
+  "${APPIMAGETOOL_SHA256[$ARCH]:-}" "$APPIMAGETOOL"
 chmod u+x "$APPIMAGETOOL"
+# The runtime every AppImage starts through, handed over rather than left
+# for appimagetool to download unchecked.
+APPIMAGE_RUNTIME="$TOOLS/runtime-$ARCH"
+fetch_pinned \
+  "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-$ARCH" \
+  "${APPIMAGE_RUNTIME_SHA256[$ARCH]:-}" "$APPIMAGE_RUNTIME"
 
 # appimagetool only looks for the legacy <desktop-id>.appdata.xml name, so the
 # installed metainfo is renamed rather than copied: the image carries one
@@ -281,6 +321,7 @@ fi
 # Gpg_Frontend-<arch>.AppImage and collided once the release job merged every
 # runner's artifacts into one directory.
 OUTPUT="$OUT_DIR/GpgFrontend-${ARTIFACT_VERSION}-linux-${ARCH}${FLAVOR_SUFFIX}.AppImage"
-ARCH="$ARCH" "$APPIMAGETOOL" "${APPSTREAM_ARGS[@]}" "$APP_DIR" "$OUTPUT"
+ARCH="$ARCH" "$APPIMAGETOOL" --runtime-file "$APPIMAGE_RUNTIME" \
+  "${APPSTREAM_ARGS[@]}" "$APP_DIR" "$OUTPUT"
 ls -l "$OUT_DIR"
 echo "::endgroup::"
