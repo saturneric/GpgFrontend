@@ -207,20 +207,6 @@ auto GF_UI_EXPORT CreateDetailLabel(const QString& text,
                                     QWidget* parent = nullptr) -> QLabel*;
 
 /**
- * @brief The badge, heading, explanation and rule that open a serious dialog.
- *
- * Handing over a whole profile, unlocking one, and choosing what to do with a
- * file somebody sent are the same class of act, and sharing the furniture is
- * what makes them read as one family rather than three dialogs that happen to
- * be in the same application.
- *
- * @param icon a `:/icons/…` path for the 40px badge
- * @param title the heading, usually also the window title
- * @param subtitle one wrapped line saying what this is for; may be empty
- * @param parent parent widget
- * @return a layout to insert at the top of the dialog, rule included
- */
-/**
  * @brief Hide something behind a disclosure the reader can open.
  *
  * For everything that is true, occasionally needed, and not what the page is

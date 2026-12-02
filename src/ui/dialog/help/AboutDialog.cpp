@@ -197,7 +197,9 @@ AboutDialog::AboutDialog(const QString& default_tab_name, QWidget* parent)
   setLayout(main_layout);
 }
 
-void AboutDialog::showEvent(QShowEvent* ev) { QDialog::showEvent(ev); }
+// GeneralDialog's: it restores the saved geometry and keeps the title bar on
+// screen, which skipping to QDialog's lost.
+void AboutDialog::showEvent(QShowEvent* ev) { GeneralDialog::showEvent(ev); }
 
 InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
   auto* content = new QWidget(this);

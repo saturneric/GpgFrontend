@@ -37,6 +37,7 @@
 #include "core/utils/GpgUtils.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyTreeView.h"
 
 namespace GpgFrontend::UI {
@@ -139,11 +140,9 @@ MoveKeyToCardPicker::MoveKeyToCardPicker(QWidget* parent)
          "stored on a card are selectable."));
   desc_label->setWordWrap(true);
 
-  auto tips_palette = desc_label->palette();
-  tips_palette.setColor(
-      QPalette::WindowText,
-      palette().color(QPalette::Disabled, QPalette::WindowText));
-  desc_label->setPalette(tips_palette);
+  // Muted, not the disabled text colour, which all but disappears in a dark
+  // palette.
+  SetLabelTextColor(desc_label, MutedTextColor(palette()));
 
   // let the user choose which key database to move a key from; only GnuPG
   // databases are listed because smart cards are unsupported by rpgp
