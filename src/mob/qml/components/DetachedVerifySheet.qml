@@ -34,11 +34,19 @@ BottomSheet {
         return workspace.pairFor(id)
     }
 
-    // There to be read now: not gone, not waiting or being worked on.
+    // There to be read now: a file (not a folder), not gone, not waiting
+    // or being worked on.
     function usable(id) {
         const e = workspace.entry(id)
-        return e.available === true && e.phase !== "queued"
-               && e.phase !== "running" && !(e.progress >= 0)
+        return e.available === true && e.isFolder !== true
+               && e.phase !== "queued" && e.phase !== "running"
+               && !(e.progress >= 0)
+    }
+
+    // Both fields hold a file that can be verified now, each a different one.
+    function ready() {
+        return signatureId >= 0 && originalId >= 0 && signatureId !== originalId
+               && usable(signatureId) && usable(originalId)
     }
 
     // Start from the file @p id: verified at once when its other half is
@@ -133,7 +141,10 @@ BottomSheet {
             text: field.how === "linked" ? qsTr("Known: the signature was made here of this file.")
                 : field.how === "suggested" ? qsTr("Suggested by its name. Check it is the right one.")
                 : field.fileId >= 0 && field.fileId === field.otherId
-                  ? qsTr("The same file cannot be both.") : ""
+                  ? qsTr("The same file cannot be both.")
+                : field.fileId >= 0 && !sheet.usable(field.fileId)
+                  ? qsTr("This cannot be verified now: a folder, a file that is gone, "
+                         + "or one still being worked on.") : ""
         }
     }
 
@@ -221,11 +232,11 @@ BottomSheet {
         ActionButton {
             objectName: "verifyRun"
             text: qsTr("Verify")
-            enabled: sheet.signatureId >= 0 && sheet.originalId >= 0
-                     && sheet.signatureId !== sheet.originalId
+            enabled: sheet.ready()
             onClicked: {
-                // A second tap while it slides away: already done.
-                if (sheet.acted) return
+                // A second tap while it slides away: already done. Checked
+                // again: a file may have gone since the button was enabled.
+                if (sheet.acted || !sheet.ready()) return
                 sheet.acted = true
                 sheet.close()
                 sheet.verifyRequested(sheet.signatureId, sheet.originalId)

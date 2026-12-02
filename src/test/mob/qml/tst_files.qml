@@ -310,6 +310,30 @@ Item {
             ws.clear()
         }
 
+        // A folder in either field is nothing to verify: Verify stays off and
+        // the field says why.
+        function test_a_folder_is_never_verified_against_a_signature() {
+            const ws = files.workspace
+            ws.clear()
+            ws.addFiles([Qt.resolvedUrl("data/notes.txt"),
+                         Qt.resolvedUrl("data/other/notes.txt"),
+                         Qt.resolvedUrl("data/notes.txt.sig")])
+            ws.addFolder(Qt.resolvedUrl("data/other"))
+            const sig = ws.idNamed("notes.txt.sig")
+            tryVerify(() => ws.idNamed("other") >= 0 && verifier.usable(sig), 5000)
+            const folder = ws.idNamed("other")
+            verify(!verifier.usable(folder))
+            verifier.begin(sig)
+            tryVerify(() => verifier.opened)
+            verifier.originalId = folder
+            verify(!verifier.ready())
+            verifier.originalId = ws.idNamed("notes.txt")
+            verify(verifier.ready())
+            verifier.close()
+            tryVerify(() => !verifier.visible)
+            ws.clear()
+        }
+
         // Signed in the clear, an .asc is verified alone even beside a file
         // named like the data a detached signature would be over.
         function test_a_message_beside_a_namesake_is_verified_alone() {
