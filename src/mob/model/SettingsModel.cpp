@@ -483,6 +483,8 @@ void SettingsModel::clearSharedFiles() {
   emit SignalSharedFilesChanged();
 }
 
+void SettingsModel::refreshSharedFiles() { emit SignalSharedFilesChanged(); }
+
 auto SettingsModel::SharedFileCount() const -> int {
   const auto* store = SharedFileStore();
   return store != nullptr ? static_cast<int>(store->Entries().size()) : 0;

@@ -63,7 +63,7 @@ Page {
     }
 
     // The count changes behind the model's back as files are shared.
-    onVisibleChanged: if (visible) settings.SignalSharedFilesChanged()
+    onVisibleChanged: if (visible) settings.refreshSharedFiles()
 
     function sharedFilesText() {
         const count = settings.sharedFileCount

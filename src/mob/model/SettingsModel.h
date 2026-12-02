@@ -135,6 +135,10 @@ class SettingsModel : public QAbstractListModel {
   /// Revoke and delete every file shared with another application.
   Q_INVOKABLE void clearSharedFiles();
 
+  /// Read the shared files' count and size again: they change as files
+  /// are shared, which the store does not tell.
+  Q_INVOKABLE void refreshSharedFiles();
+
   [[nodiscard]] auto SharedFileCount() const -> int;
 
   /// How many bytes the files shared with other applications take.
