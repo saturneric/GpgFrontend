@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/KeyGenProfileRules.h"
 
 namespace GpgFrontend::Test {
@@ -98,6 +99,41 @@ TEST(ShellKeyGenProfileRulesTest, EveryRefusalIsSaidAndAllowingIsNot) {
         KeyGenProfileRefusal::kUnavailable}) {
     EXPECT_FALSE(DescribeKeyGenProfileRefusal(refusal).isEmpty());
   }
+}
+
+// A stored profile without its primary key's type read as another than the
+// built-in it is, and restoring the built-ins added it again as "(2)".
+TEST(ShellKeyGenProfileRulesTest, AStoredProfileWithoutItsTypeIsTheBuiltIn) {
+  const auto defaults = MakeDefaultKeyGenProfiles();
+  auto json = KeyGenProfileToJson(defaults.front());
+  auto primary = json.value("primary").toObject();
+  primary.remove("type");
+  json.insert("primary", primary);
+
+  const auto back = KeyGenProfileFromJson(json);
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(back->key_algo_type.toLower(),
+            defaults.front().key_algo_type.toLower());
+
+  auto current = defaults;
+  current[0] = *back;
+  EXPECT_EQ(RestoreDefaultKeyGenProfiles(current).size(), current.size());
+}
+
+TEST(ShellKeyGenProfileRulesTest, CustomIsReservedInEveryContext) {
+  EXPECT_EQ(CheckKeyGenProfileName(u"custom"_s, {}),
+            KeyGenProfileNameProblem::kReserved);
+}
+
+// The phone's Quick key quietly used another profile when the one named in
+// Settings was gone.
+TEST(ShellKeyGenProfileRulesTest, AMissingDefaultProfileIsNoticed) {
+  ResolvedKeyGenProfile offered;
+  offered.profile.name = u"Everyday"_s;
+  EXPECT_FALSE(IsDefaultKeyGenProfileMissing({offered}, {}));
+  EXPECT_FALSE(IsDefaultKeyGenProfileMissing({offered}, u" everyday "_s));
+  EXPECT_TRUE(IsDefaultKeyGenProfileMissing({offered}, u"Gone"_s));
+  EXPECT_TRUE(IsDefaultKeyGenProfileMissing({}, u"Gone"_s));
 }
 
 }  // namespace GpgFrontend::Test

@@ -57,6 +57,10 @@ struct GF_SHELL_EXPORT KeyGenProfile {
   QString s_key_validity = u"2y"_s;
   QString s_key_sub_algo;  ///< the second half of a hybrid subkey, if any
   QString s_key_sub_algo_type;
+  /// The key format version asked for (6 for v6), 0 for the engine's
+  /// default. A version the algorithms need anyway (post-quantum: 6) is
+  /// implied and not written down.
+  int key_version = 0;
   bool hidden = false;  ///< kept, but never offered
 
   auto operator==(const KeyGenProfile& o) const -> bool;
@@ -280,6 +284,22 @@ auto GF_SHELL_EXPORT PickDefaultKeyGenProfile(
     -> int;
 
 /**
+ * @brief Whether a default profile is named but not offered (deleted, hidden
+ * or not made by this engine), so PickDefaultKeyGenProfile() would fall back
+ * to another.
+ *
+ * A one-click key is only safe to make when it is the key the user asked
+ * for: when this holds, ask rather than quietly make another.
+ *
+ * @param offered the profiles offered here
+ * @param default_name the name the settings give; empty names none
+ * @return bool
+ */
+auto GF_SHELL_EXPORT IsDefaultKeyGenProfileMissing(
+    const QList<ResolvedKeyGenProfile>& offered, const QString& default_name)
+    -> bool;
+
+/**
  * @brief Set up a key, and its subkey, the way a profile says.
  *
  * @param resolved the profile, resolved for the engine at hand
@@ -426,6 +446,15 @@ auto GF_SHELL_EXPORT ParseSubkeyPurpose(const QString& name)
 void GF_SHELL_EXPORT ApplySubkeyPurpose(KeyGenerateInfo& info,
                                         SubkeyPurpose purpose,
                                         const KeyAlgo& algo);
+
+/**
+ * @brief ApplySubkeyPurpose(), and for a hybrid (ML-KEM) @p algo the first
+ * second half @p channel's engine pairs it with: alone, its id names no
+ * algorithm.
+ */
+void GF_SHELL_EXPORT ApplySubkeyPurpose(KeyGenerateInfo& info,
+                                        SubkeyPurpose purpose,
+                                        const KeyAlgo& algo, int channel);
 
 /**
  * @brief Give @p key the format its algorithms need: v6 for a post-quantum

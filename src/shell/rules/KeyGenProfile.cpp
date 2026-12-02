@@ -28,6 +28,8 @@
 
 #include "shell/rules/KeyGenProfile.h"
 
+#include <algorithm>
+
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/model/CacheObject.h"
 #include "core/model/SettingsObject.h"
@@ -45,6 +47,14 @@ auto TypeOrLookup(const QString& id, const QString& type) -> QString {
   auto [found, algo] =
       KeyGenerateInfo::SearchSubKeyAlgo(id, UsableDefaultChannelHandle());
   return found ? algo.Type() : QString{};
+}
+
+/// TypeOrLookup() for a primary key's algorithm, which a subkey lookup may
+/// not know (a hybrid signing algorithm).
+auto PrimaryTypeOrLookup(const QString& id, const QString& type) -> QString {
+  if (!type.isEmpty()) return type;
+  auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(id);
+  return found ? algo.Type() : TypeOrLookup(id, type);
 }
 
 auto MakeProfile(const char* name, const char* description, const QString& algo,
@@ -95,12 +105,12 @@ auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
   return std::tie(name, description, key_algo, key_algo_type, key_validity,
                   key_sub_algo, key_sub_algo_type, has_s_key, s_key_algo,
                   s_key_algo_type, s_key_validity, s_key_sub_algo,
-                  s_key_sub_algo_type, hidden) ==
+                  s_key_sub_algo_type, key_version, hidden) ==
          std::tie(o.name, o.description, o.key_algo, o.key_algo_type,
                   o.key_validity, o.key_sub_algo, o.key_sub_algo_type,
                   o.has_s_key, o.s_key_algo, o.s_key_algo_type,
                   o.s_key_validity, o.s_key_sub_algo, o.s_key_sub_algo_type,
-                  o.hidden);
+                  o.key_version, o.hidden);
 }
 
 auto KeyGenProfileFromJson(const QJsonObject& obj)
@@ -118,9 +128,18 @@ auto KeyGenProfileFromJson(const QJsonObject& obj)
   if (p.name.isEmpty() || p.key_algo.isEmpty()) return std::nullopt;
 
   p.description = obj.value("description").toString().trimmed();
-  p.key_algo_type = primary.value("type").toString().trimmed();
+  // A stored profile may leave the type out; without it the profile reads as
+  // another than the built-in it is, and restoring the built-ins added it a
+  // second time as "Name (2)".
+  p.key_algo_type = PrimaryTypeOrLookup(
+      p.key_algo, primary.value("type").toString().trimmed());
   p.key_validity = primary.value("validity").toString(u"2y"_s);
   p.hidden = obj.value("hidden").toBool(false);
+  // Only the versions a key can be made in; anything else is the default.
+  if (const auto version = obj.value("key_version").toInt(0);
+      version == 4 || version == 6) {
+    p.key_version = version;
+  }
 
   p.key_sub_algo = primary.value("sub_algo").toString().trimmed().toLower();
   if (!p.key_sub_algo.isEmpty()) {
@@ -164,6 +183,7 @@ auto KeyGenProfileToJson(const KeyGenProfile& p) -> QJsonObject {
       {"primary", primary},
   };
   if (!p.description.isEmpty()) obj["description"] = p.description;
+  if (p.key_version != 0) obj["key_version"] = p.key_version;
 
   if (p.has_s_key) {
     QJsonObject subkey{
@@ -373,8 +393,13 @@ auto CheckKeyGenProfileName(const QString& name,
   if (trimmed.size() > kKeyGenProfileNameMaxLen) {
     return KeyGenProfileNameProblem::kTooLong;
   }
+  // The word the wizard's start list and the summary show, in their own
+  // contexts: a translation in one may differ from the other's.
   if (trimmed.compare(u"Custom"_s, Qt::CaseInsensitive) == 0 ||
-      trimmed.compare(QObject::tr("Custom"), Qt::CaseInsensitive) == 0) {
+      trimmed.compare(QObject::tr("Custom"), Qt::CaseInsensitive) == 0 ||
+      trimmed.compare(QCoreApplication::translate(
+                          "GpgFrontend::UI::KeyGenerateWizard", "Custom"),
+                      Qt::CaseInsensitive) == 0) {
     return KeyGenProfileNameProblem::kReserved;
   }
   for (qsizetype i = 0; i < profiles.size(); ++i) {
@@ -554,15 +579,30 @@ auto PickDefaultKeyGenProfile(const QList<ResolvedKeyGenProfile>& offered,
   return 0;
 }
 
+auto IsDefaultKeyGenProfileMissing(const QList<ResolvedKeyGenProfile>& offered,
+                                   const QString& default_name) -> bool {
+  const auto name = default_name.trimmed();
+  if (name.isEmpty()) return false;
+  return std::none_of(offered.cbegin(), offered.cend(), [&name](const auto& o) {
+    return o.profile.name.compare(name, Qt::CaseInsensitive) == 0;
+  });
+}
+
 void ApplyKeyGenProfile(const ResolvedKeyGenProfile& resolved,
                         const QDateTime& now, KeyGenerateInfo& key,
                         QSharedPointer<KeyGenerateInfo>& subkey) {
   key.SetAlgo(resolved.primary);
   key.SetSubAlgo(resolved.primary_sub);
   ApplyValidity(key, resolved.profile.key_validity, now);
+  // The format the profile asks for, or the one its algorithms need.
+  const auto apply_version = [&]() {
+    key.SetKeyVersion(std::max(resolved.profile.key_version,
+                               RequiredKeyVersion(key, subkey)));
+  };
 
   if (!resolved.profile.has_s_key) {
     subkey = nullptr;
+    apply_version();
     return;
   }
 
@@ -573,6 +613,7 @@ void ApplyKeyGenProfile(const ResolvedKeyGenProfile& resolved,
   subkey->SetAlgo(resolved.subkey);
   subkey->SetSubAlgo(resolved.subkey_sub);
   ApplyValidity(*subkey, resolved.profile.s_key_validity, now);
+  apply_version();
 }
 
 auto KeyGenProfileFromInfo(const KeyGenerateInfo& key,
@@ -604,6 +645,11 @@ auto KeyGenProfileFromInfo(const KeyGenerateInfo& key,
     }
   } else {
     p.s_key_validity = p.key_validity;
+  }
+  // Written down only when chosen: a version the algorithms need anyway is
+  // implied by them.
+  if (key.GetKeyVersion() > RequiredKeyVersion(key, subkey)) {
+    p.key_version = key.GetKeyVersion();
   }
   return p;
 }
@@ -755,6 +801,14 @@ void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
   info.SetAllowEncr(purpose == SubkeyPurpose::kEncrypt);
   info.SetAllowSign(purpose == SubkeyPurpose::kSign);
   info.SetAllowAuth(purpose == SubkeyPurpose::kAuthenticate);
+}
+
+void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
+                        const KeyAlgo& algo, int channel) {
+  ApplySubkeyPurpose(info, purpose, algo);
+  if (const auto halves = algo.SubAlgos(channel); !halves.isEmpty()) {
+    info.SetSubAlgo(halves.front());
+  }
 }
 
 void ApplyDefaultKeyVersion(KeyGenerateInfo& key,
