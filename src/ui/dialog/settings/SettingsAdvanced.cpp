@@ -72,24 +72,6 @@ auto WrappingToolTip(const QString& text) -> QString {
       text.toHtmlEscaped().replace(QLatin1Char('\n'), "<br/>"_L1));
 }
 
-/**
- * @brief Whether dropping to @p chosen_level warrants a data-loss warning.
- *
- * Only a move out of the rotation tier is destructive: objects written while
- * weekly key rotation was on are stamped with a rotated key that the lower
- * levels never load, so they orphan and are eventually garbage-collected.
- * Moving between two non-rotation levels, staying put, or raising the level is
- * always safe.
- *
- * @param applied_level secure level the running process actually loaded
- * @param chosen_level level the user just picked
- * @return true when the pick leaves the rotation tier and should be confirmed
- */
-auto ShouldWarnRotationDowngrade(int applied_level, int chosen_level) -> bool {
-  return applied_level >= kRotationSecureLevel &&
-         chosen_level < kRotationSecureLevel;
-}
-
 }  // namespace
 
 AdvancedTab::AdvancedTab(QWidget* parent) : QWidget(parent) {
@@ -197,9 +179,9 @@ AdvancedTab::AdvancedTab(QWidget* parent) : QWidget(parent) {
   restart_note->setWordWrap(true);
 
   env_notice_label_ = new QLabel(
-      tr("Some settings on this page are fixed by the ENV.ini file next to the "
-         "application and cannot be changed here. Edit that file to change "
-         "them."),
+      tr("Some settings on this page are fixed by this profile's deployment "
+         "overrides, kept in its profile.json, and cannot be changed here. "
+         "Edit that file to change them."),
       this);
   env_notice_label_->setWordWrap(true);
   env_notice_label_->setVisible(false);
@@ -268,37 +250,9 @@ AdvancedTab::AdvancedTab(QWidget* parent) : QWidget(parent) {
             if (none != -1) protection_combo_->setCurrentIndex(none);
           });
 
-  // Confirm before leaving the rotation tier: below it the weekly rotated keys
-  // are never loaded, so everything saved while rotation was on orphans and is
-  // eventually garbage-collected. This mirrors the keychain probe above -- it
-  // reacts to an explicit user pick (activated), never to SetSettings()
-  // populating the combo, and reverts on decline.
-  connect(secure_level_combo_, &QComboBox::activated, this,
-          [this](int index) {
-            const auto chosen = secure_level_combo_->itemData(index).toInt();
-            const auto applied = qApp->property("GFSecureLevel").toInt();
-            if (!ShouldWarnRotationDowngrade(applied, chosen)) return;
-
-            const auto answer = QMessageBox::warning(
-                this, tr("Turn Off Weekly Key Rotation?"),
-                tr("At the %1 level the application saves your data with a "
-                   "key that changes every week. Choosing a lower level "
-                   "stops loading those keys, so anything saved while this "
-                   "level was on can no longer be read and is deleted after "
-                   "a short grace period.")
-                        .arg(SecureLevelDisplayName(kRotationSecureLevel)) +
-                    "\n\n" + tr("Lower the level anyway?"),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-
-            if (answer == QMessageBox::Yes) return;
-
-            const auto revert = secure_level_combo_->findData(applied);
-            if (revert != -1) {
-              QSignalBlocker block(secure_level_combo_);
-              secure_level_combo_->setCurrentIndex(revert);
-            }
-            refresh_protection_advice();
-          });
+  // Leaving the rotation tier needs no warning: the keys earlier weeks wrote
+  // with are loaded for reading whatever the level, so nothing saved while
+  // rotation was on is lost by turning it off.
 
   connect(change_pin_button_, &QPushButton::clicked, this,
           [this]() { change_pin(); });
@@ -312,15 +266,15 @@ auto AdvancedTab::lock_if_pinned(QWidget* widget, const QString& user_key)
   if (!env_locked_keys_.contains(user_key)) return false;
 
   widget->setEnabled(false);
-  widget->setToolTip(
-      WrappingToolTip(tr("Fixed by ENV.ini and cannot be changed here.")));
+  widget->setToolTip(WrappingToolTip(
+      tr("Fixed by this profile's profile.json and cannot be changed here.")));
   env_notice_label_->setVisible(true);
   return true;
 }
 
 void AdvancedTab::SetSettings() {
   // Read the resolved values off qApp rather than the settings store: those are
-  // what the running process actually used, ENV.ini overrides included.
+  // what the running process actually used, deployment overrides included.
   const auto secure_level = qApp->property("GFSecureLevel").toInt();
   const auto log_level = qApp->property("GFLogLevel").toInt();
   const auto ring_capacity = qApp->property("GFLogRingBufferCapacity").toInt();
@@ -329,6 +283,13 @@ void AdvancedTab::SetSettings() {
     const auto index = combo->findData(value);
     if (index != -1) combo->setCurrentIndex(index);
   };
+
+  // Loading what is already in effect is not a change: unblocked, a revert
+  // announced a restart for values that had just been put back.
+  const QSignalBlocker block_level(secure_level_combo_);
+  const QSignalBlocker block_protection(protection_combo_);
+  const QSignalBlocker block_log(log_level_combo_);
+  const QSignalBlocker block_ring(ring_capacity_spin_);
 
   const auto protection = qApp->property("GFAppKeyProtection").toString();
   const auto protection_index = protection_combo_->findData(protection);
@@ -341,6 +302,14 @@ void AdvancedTab::SetSettings() {
   ring_capacity_spin_->setValue(qBound(kMinRingCapacity,
                                        ring_capacity > 0 ? ring_capacity : 1024,
                                        kMaxRingCapacity));
+
+  // What the controls showed, so ApplySettings() stores only what the user
+  // moved. The resolved values include a `--log-level` given for this run and
+  // defaults nobody chose; written back on an unrelated OK they would turn a
+  // one-off flag into the profile's setting and freeze today's defaults.
+  shown_secure_level_ = secure_level_combo_->currentData().toInt();
+  shown_log_level_ = log_level_combo_->currentData().toInt();
+  shown_ring_capacity_ = ring_capacity_spin_->value();
 
   change_pin_button_->setEnabled(AppKeyProtectionFromString(protection) ==
                                  AppKeyProtection::kPIN);
@@ -412,17 +381,11 @@ void AdvancedTab::configure_protection_items() {
   }
 
   if (!profile.AllowsSystemKeychain()) {
-    set_item(
-        AppKeyProtection::kKEYCHAIN, false,
-        profile.Kind() == ProfileKind::kPACKAGED
-            ? tr("Not available for a profile file: the file is meant "
-                 "to be opened on another computer, possibly running another "
-                 "operating system, where a secret stored in this computer's "
-                 "credential store cannot be read. Use a PIN, or no "
-                 "protection.")
-            : tr("Not available in portable mode: a portable installation "
-                 "must not depend on secrets stored on one particular "
-                 "computer."));
+    // A packaged profile returned above, so this is the portable case.
+    set_item(AppKeyProtection::kKEYCHAIN, false,
+             tr("Not available in portable mode: a portable installation "
+                "must not depend on secrets stored on one particular "
+                "computer."));
   } else if (GetSystemSecretStore() == nullptr) {
     // A null check only, never IsAvailable(): probing writes to the store and
     // can raise an unlock prompt, which merely opening this dialog must not do.
@@ -456,26 +419,41 @@ void AdvancedTab::refresh_protection_advice() {
 void AdvancedTab::ApplySettings() {
   auto settings = GetSettings();
 
-  // Never write back a value ENV.ini owns: storing it would make the user
-  // setting disagree with what actually takes effect, and the disagreement
-  // would only surface later, if the ENV.ini key were ever removed.
+  // Never write back a value the deployment overrides own: storing it would
+  // make the user setting disagree with what actually takes effect, and the
+  // disagreement would only surface later, if the override were ever removed.
   const auto store = [this, &settings](const QString& user_key,
                                        const QVariant& value) {
     if (env_locked_keys_.contains(user_key)) return;
     settings.setValue(user_key, value);
   };
 
-  store(SettingItems::kSecureLevel.key,
-        secure_level_combo_->currentData().toInt());
-  store(SettingItems::kLogLevel.key, log_level_combo_->currentData().toInt());
-  store(SettingItems::kLogRingBufferCapacity.key, ring_capacity_spin_->value());
+  // Only what the user moved; see SetSettings().
+  const auto store_changed = [&store](const QString& user_key, int value,
+                                      int& shown) {
+    if (value == shown) return;
+    store(user_key, value);
+    shown = value;
+  };
+
+  store_changed(SettingItems::kSecureLevel.key,
+                secure_level_combo_->currentData().toInt(),
+                shown_secure_level_);
+  store_changed(SettingItems::kLogLevel.key,
+                log_level_combo_->currentData().toInt(), shown_log_level_);
+  store_changed(SettingItems::kLogRingBufferCapacity.key,
+                ring_capacity_spin_->value(), shown_ring_capacity_);
 
   // Record the protection only once the key file actually carries it, so the
-  // stored setting can never disagree with the file on disk.
+  // stored setting can never disagree with the file on disk -- and on disk at
+  // once, not whenever the store gets round to it: the key file has already
+  // changed, and a crash before the setting follows leaves the next start
+  // asking for the wrong secret.
   if (apply_app_key_protection()) {
     store(SettingItems::kAppKeyProtection.key,
           protection_combo_->currentData().toString());
   }
+  settings.sync();
 }
 
 auto AdvancedTab::apply_app_key_protection() -> bool {
