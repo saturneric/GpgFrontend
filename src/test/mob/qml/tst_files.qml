@@ -586,6 +586,21 @@ Item {
             verify(!files.allowed("encrypt", [gone]))
         }
 
+        // A file made here and not saved is temporary, unless it is kept
+        // between runs: then it is said to be kept, and not as a warning.
+        function test_a_kept_output_is_not_called_temporary() {
+            const made = {"available": true, "phase": "done", "origin": "made",
+                          "savedName": "", "kept": false, "size": 1000,
+                          "operation": "encrypt", "result": {}, "progress": -1,
+                          "isFolder": false}
+            verify(files.detailOf(made).indexOf("Temporary") >= 0)
+            compare(files.detailColorOf(made), Theme.warning)
+            const kept = Object.assign({}, made, {"kept": true})
+            verify(files.detailOf(kept).indexOf("Temporary") < 0, files.detailOf(kept))
+            verify(files.detailOf(kept).indexOf("Kept") >= 0, files.detailOf(kept))
+            verify(files.detailColorOf(kept) !== Theme.warning)
+        }
+
         function test_a_share_that_went_nowhere_points_to_save() {
             files.shared("unsupported")
             verify(files.notice.text.indexOf("Save") >= 0)
