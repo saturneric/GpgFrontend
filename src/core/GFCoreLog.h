@@ -45,7 +45,8 @@ auto GF_CORE_EXPORT BuildQtLoggingFilterRules(int level) -> QString;
 ///
 /// `kTRACE` is -1 rather than 0, and the rest keep the values they have always
 /// had, because an unset `advanced/log_level` setting reads back as 0 and the
-/// resolution path depends on that meaning `kDEBUG` (see GpgFrontendContext).
+/// resolution path depends on that meaning `kDEBUG` (see
+/// BootContext::LoadEnvProperties()).
 /// Renumbering to make room below would silently change what every existing
 /// profile resolves to. A signed type is the price, and it is a small one.
 enum class GFLogLevel : int8_t {
