@@ -43,6 +43,8 @@ struct KeyPackageKey {
   QString key_id;
   QString name;   ///< the primary user ID's name
   QString email;  ///< the primary user ID's email
+  /// A secret that signs or decrypts is in the package: a key whose secret
+  /// parts are all stubs (a card key, `sec#` alone) does not count.
   bool has_secret = false;
 };
 
@@ -61,7 +63,10 @@ enum class KeyPackageProtection : std::uint8_t {
  * @brief What a key package's plaintext header says, read without opening it.
  */
 struct KeyPackageInfo {
-  int version = 0;  ///< 2 or 3; 0 when the file is not a key package
+  /// 2, or 3 and later; 0 when the file is not a key package. A newer
+  /// version this reader can still read (its min_reader allows it) keeps its
+  /// own number: test IsVersion3OrLater(), not `version == 3`.
+  int version = 0;
   KeyPackageProtection protection = KeyPackageProtection::kPIN_FILE;
   /// Some secret key in it has no passphrase of its own (version 3 only).
   bool secrets_unprotected = false;
@@ -71,6 +76,13 @@ struct KeyPackageInfo {
   /// Made by a newer GpgFrontend than this one can read; nothing else in the
   /// info is filled in.
   bool too_new = false;
+  /// Starts like a version 3 package, but its header cannot be read; nothing
+  /// else in the info is filled in. Opening it fails, whatever the PIN.
+  bool damaged = false;
+
+  /// Read by the version 3 reader: a plain key or PIN with its key file, the
+  /// header filled in (unless too_new or damaged).
+  [[nodiscard]] auto IsVersion3OrLater() const -> bool { return version >= 3; }
 };
 
 /**
@@ -103,6 +115,9 @@ struct KeyPackageV3Written {
   GFBuffer plain_key;
   QString package_id;
   QString gfpipe_path;  ///< the copied gfpipe, when one was asked for
+  /// The plain key file was written, but its file system would not make it
+  /// owner-only (FAT, say): anyone who can read that folder can open it.
+  bool key_not_owner_only = false;
 };
 
 /// The version of the keys gfpipe cannot use: LibrePGP's version 5.
@@ -126,6 +141,15 @@ class GF_CORE_EXPORT KeyPackageOperator
    */
   explicit KeyPackageOperator(
       int channel = SingletonFunctionObject::GetDefaultChannel());
+
+  /**
+   * @brief Whether exporting @p key's secret would carry a secret that signs
+   * or decrypts: one of its parts holds its secret here, not on a card and
+   * not as a stub. What a backup of private keys should count.
+   *
+   * @param key any key; false for a group or a subkey alone
+   */
+  static auto HasExportableSecret(const GpgAbstractKey &key) -> bool;
 
   /**
    * @brief Generate a unique key package file name.
@@ -243,7 +267,8 @@ class GF_CORE_EXPORT KeyPackageOperator
    * @brief Read what a key package's header says, without opening it.
    *
    * @param key_package_path the package file
-   * @return the header, with version 0 when the file is not a key package
+   * @return the header, with version 0 when the file is not a key package;
+   * see KeyPackageInfo::too_new and KeyPackageInfo::damaged
    */
   static auto InspectKeyPackage(const QString &key_package_path)
       -> KeyPackageInfo;

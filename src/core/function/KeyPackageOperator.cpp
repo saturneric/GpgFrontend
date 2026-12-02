@@ -28,14 +28,17 @@
 
 #include "KeyPackageOperator.h"
 
+#include "core/function/AESCryptoHelper.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/KeyPackageOperator.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/model/GpgImportInformation.h"
+#include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 #ifdef HAS_RUST_SUPPORT
 #include "core/GFCoreRust.h"
@@ -46,6 +49,19 @@
 namespace GpgFrontend {
 
 namespace {
+
+/// How every version 3 (and later) package starts; rust/src/keypack MAGIC.
+constexpr std::string_view kKeyPackageV3Magic = "GFKPK3\n";
+
+/// Whether the file starts like a version 3 package, whatever follows.
+auto StartsLikeV3(const QString& path) -> bool {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) return false;
+  const auto head = file.read(static_cast<qint64>(kKeyPackageV3Magic.size()));
+  return head == QByteArray::fromRawData(
+                     kKeyPackageV3Magic.data(),
+                     static_cast<qsizetype>(kKeyPackageV3Magic.size()));
+}
 
 #ifdef HAS_RUST_SUPPORT
 
@@ -97,7 +113,8 @@ auto ReadKeyPackage(void* user_data, uint64_t offset, uint8_t* buf,
 }
 
 /// The header of a version 3 package, read from its first bytes only;
-/// nullopt when the file is something else.
+/// nullopt when the file is something else. A file that starts like one but
+/// whose header cannot be read is a damaged package, not a version 2 one.
 auto ReadV3Header(const QString& path) -> std::optional<KeyPackageInfo> {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return {};
@@ -111,7 +128,13 @@ auto ReadV3Header(const QString& path) -> std::optional<KeyPackageInfo> {
     info.too_new = true;
     return info;
   }
-  if (status != Rust::GfrStatus::Success) return {};
+  if (status != Rust::GfrStatus::Success) {
+    if (!StartsLikeV3(path)) return {};
+    KeyPackageInfo info;
+    info.version = 3;
+    info.damaged = true;
+    return info;
+  }
   return InfoFromHeader(header);
 }
 
@@ -269,7 +292,7 @@ void KeyPackageOperator::GenerateKeyPackage(const QString& key_package_path,
               return;
             }
 
-            // AES encrypt
+            // XChaCha20-Poly1305 under an Argon2id key (GFSEC2).
             auto encrypted = GFBufferFactory::Encrypt(*p, gf_buffer);
             if (!encrypted) {
               cb(-1, TransferParams(QString{"Encrypt Key Data Failed"}));
@@ -326,8 +349,15 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
   }
 
 #ifdef HAS_RUST_SUPPORT
-  if (ReadV3Header(key_package_path)) {
+  if (const auto info = ReadV3Header(key_package_path)) {
+    // Not handed to the version 2 reader, which would only say the PIN is
+    // wrong however often it is typed.
+    if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
     return OpenV3(key_package_path, pin, encrypted_passphrase, {});
+  }
+#else
+  if (StartsLikeV3(key_package_path)) {
+    return {u"Key package version 3 needs the rPGP engine"_s, {}};
   }
 #endif
 
@@ -354,15 +384,22 @@ auto KeyPackageOperator::ListKeyPackageKeys(const GFBuffer& key_data)
     auto it = std::find_if(keys.begin(), keys.end(), [&](const auto& key) {
       return key.fpr.compare(meta.fpr, Qt::CaseInsensitive) == 0;
     });
+    // A secret block of stubs only (a card key, `sec#` with no secret
+    // subkey) carries no secret that signs or decrypts.
+    const bool has_secret =
+        meta.has_secret &&
+        (meta.primary_has_secret ||
+         std::any_of(meta.subkeys.begin(), meta.subkeys.end(),
+                     [](const auto& sub) { return sub.has_secret; }));
     if (it != keys.end()) {
-      it->has_secret = it->has_secret || meta.has_secret;
+      it->has_secret = it->has_secret || has_secret;
       continue;
     }
 
     KeyPackageKey key;
     key.fpr = meta.fpr.toUpper();
     key.key_id = meta.key_id.toUpper();
-    key.has_secret = meta.has_secret;
+    key.has_secret = has_secret;
 
     // The primary user ID names the key; the first stands in without one.
     const auto primary =
@@ -481,13 +518,23 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   if (written.plain_key != nullptr) {
     out.plain_key = GFBuffer(written.plain_key, std::strlen(written.plain_key));
-    // The key opens the package: readable by its owner only.
-    if (!request.key_path.isEmpty() &&
-        (!WriteFileGFBuffer(request.key_path, out.plain_key) ||
-         !QFile::setPermissions(request.key_path,
-                                QFile::ReadOwner | QFile::WriteOwner))) {
-      out.error = u"Write the Key of Key Package Failed"_s;
-      return out;
+    if (!request.key_path.isEmpty()) {
+      if (!WriteFileGFBuffer(request.key_path, out.plain_key)) {
+        out.error = u"Write the Key of Key Package Failed"_s;
+        return out;
+      }
+      // The key opens the package: readable by its owner only. A file
+      // system without permissions (FAT on a USB stick) refuses this; the
+      // key is written all the same, and the caller tells the user. On
+      // Windows the bits do not restrict reading at all
+      // (Platform::OwnerOnlyPermissionsAreEnforced()): the ACL of the folder
+      // the user picked decides, as it does for every file there.
+      if (!QFile::setPermissions(request.key_path,
+                                 QFile::ReadOwner | QFile::WriteOwner)) {
+        LOG_W() << "cannot make the key package's key owner-only:"
+                << request.key_path;
+        out.key_not_owner_only = true;
+      }
     }
   }
 
@@ -517,9 +564,20 @@ auto KeyPackageOperator::InspectKeyPackage(const QString& key_package_path)
   if (auto info = ReadV3Header(key_package_path)) return *info;
 #endif
 
+#ifndef HAS_RUST_SUPPORT
+  if (StartsLikeV3(key_package_path)) {
+    // Not readable here, which is what "too new" tells the user.
+    KeyPackageInfo info;
+    info.version = 3;
+    info.too_new = true;
+    return info;
+  }
+#endif
+
   QFile file(key_package_path);
   if (!file.open(QIODevice::ReadOnly)) return {};
-  if (file.read(6) == "GFSEC2") {
+  // Version 2 is one GFSEC2 container; its header is well under 1 KiB.
+  if (AESCryptoHelper::IsEncryptedBuffer(GFBuffer(file.read(1024)))) {
     KeyPackageInfo info;
     info.version = 2;
     return info;
@@ -528,16 +586,8 @@ auto KeyPackageOperator::InspectKeyPackage(const QString& key_package_path)
 }
 
 auto KeyPackageOperator::BundledGfPipe() -> QString {
-  const QDir app_dir(GetGSS().GetAppDir());
-#if defined(Q_OS_MACOS)
-  // Contents/MacOS/GpgFrontend -> Contents/Helpers/gfpipe
-  const auto path = app_dir.filePath(u"../Helpers/gfpipe"_s);
-#elif defined(Q_OS_WINDOWS)
-  const auto path = app_dir.filePath(u"gfpipe.exe"_s);
-#else
-  // bin/, $APPDIR/usr/bin and /app/bin: beside the application.
-  const auto path = app_dir.filePath(u"gfpipe"_s);
-#endif
+  const auto path =
+      Platform::BundledHelperPath(GetGSS().GetAppDir(), u"gfpipe"_s);
   const QFileInfo info(path);
   return info.isFile() && info.isExecutable() ? info.canonicalFilePath()
                                               : QString{};
@@ -554,6 +604,16 @@ auto KeyPackageOperator::OpenKeyPackageWithSecret(
   if (secret.Empty()) return {u"The Key Package Needs Its Key"_s, {}};
   return OpenV3(key_package_path, {}, {}, secret);
 #endif
+}
+
+auto KeyPackageOperator::HasExportableSecret(const GpgAbstractKey& key)
+    -> bool {
+  const auto* gpg_key = dynamic_cast<const GpgKey*>(&key);
+  if (gpg_key == nullptr || !gpg_key->IsPrivateKey()) return false;
+  const auto subkeys = gpg_key->SubKeys();
+  return std::any_of(subkeys.begin(), subkeys.end(), [](const GpgSubKey& sub) {
+    return sub.IsSecretKey() && !sub.IsCardKey();
+  });
 }
 
 auto KeyPackageOperator::GenerateKeyPackageName() -> QString {

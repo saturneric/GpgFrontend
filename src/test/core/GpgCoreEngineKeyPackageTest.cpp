@@ -280,6 +280,93 @@ TEST_P(GpgCoreEngineTest, KeyPackageInspectionTellsTheVersionsApart) {
   DeleteKey(key);
 }
 
+// A version 3 package whose header no longer reads is reported as damaged,
+// not handed to the version 2 reader, which would call every PIN wrong.
+TEST_P(GpgCoreEngineTest, KeyPackageV3WithADamagedHeaderSaysSo) {
+  auto key = GenerateFullKey("key_package_v3_damaged");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath("pkg.key");
+  request.keys = {key};
+  request.protection = KeyPackageProtection::kPIN_FILE;
+  request.pin = GFBuffer(QString("1234-pin"));
+
+  auto& opera = KeyPackageOperator::GetInstance(Channel());
+  const auto written = opera.GenerateKeyPackageV3Sync(request);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  // Keep the magic, garble what follows.
+  auto [read_ok, bytes] = ReadFileGFBuffer(request.package_path);
+  ASSERT_TRUE(read_ok);
+  auto damaged = bytes.ConvertToQByteArray();
+  ASSERT_GT(damaged.size(), 64);
+  for (qsizetype i = 7; i < 64; ++i) damaged[i] = static_cast<char>(0xA5);
+  ASSERT_TRUE(WriteFileGFBuffer(request.package_path, GFBuffer(damaged)));
+
+  const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
+  EXPECT_EQ(info.version, 3);
+  EXPECT_TRUE(info.damaged);
+  EXPECT_TRUE(info.IsVersion3OrLater());
+
+  auto [err, data] =
+      opera.OpenKeyPackage(request.package_path, request.key_path, request.pin);
+  EXPECT_EQ(err, "The Key Package Is Damaged");
+  EXPECT_TRUE(data.Empty());
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, AGeneratedPrivateKeyHasAnExportableSecret) {
+  auto key = GenerateFullKey("key_package_exportable_secret");
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_TRUE(KeyPackageOperator::HasExportableSecret(*key));
+  DeleteKey(key);
+}
+
+// A private key whose secret is only on a card (or only stubs) gives a
+// backup that cannot sign or decrypt: it is not counted as one.
+TEST(KeyPackageRulesTest, OnlyARealSecretIsExportable) {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, 'C');
+  meta.key_id = QString(16, 'C');
+  meta.has_secret = true;
+  GFSubKeyMetadata primary;
+  primary.fpr = meta.fpr;
+  primary.has_secret = true;
+  primary.is_card_key = true;
+  meta.subkeys = {primary};
+  EXPECT_FALSE(KeyPackageOperator::HasExportableSecret(GpgKey(meta)));
+
+  meta.subkeys.front().has_secret = false;  // `sec#`
+  EXPECT_FALSE(KeyPackageOperator::HasExportableSecret(GpgKey(meta)));
+
+  GFSubKeyMetadata encr;
+  encr.has_secret = true;
+  meta.subkeys.append(encr);
+  EXPECT_TRUE(KeyPackageOperator::HasExportableSecret(GpgKey(meta)));
+
+  meta.has_secret = false;
+  EXPECT_FALSE(KeyPackageOperator::HasExportableSecret(GpgKey(meta)));
+  EXPECT_FALSE(KeyPackageOperator::HasExportableSecret(GpgKey()));
+}
+
+// A newer version this reader can still read keeps its own number; it is
+// still read by the version 3 reader.
+TEST(KeyPackageRulesTest, LaterVersionsAreReadAsVersion3) {
+  KeyPackageInfo info;
+  EXPECT_FALSE(info.IsVersion3OrLater());
+  info.version = 2;
+  EXPECT_FALSE(info.IsVersion3OrLater());
+  info.version = 3;
+  EXPECT_TRUE(info.IsVersion3OrLater());
+  info.version = 4;
+  EXPECT_TRUE(info.IsVersion3OrLater());
+}
+
 #ifdef GF_TEST_GFPIPE
 
 namespace {
