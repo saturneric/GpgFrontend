@@ -37,8 +37,10 @@
 #include "core/model/GpgSubKey.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
+#include "shell/rules/KeyExportRules.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/GpgErrorMessageBox.h"
+#include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
 
@@ -140,15 +142,35 @@ auto OfferSecretKeyBackup(QWidget* parent, int channel, const GpgKeyPtr& key)
   if (box.clickedButton() != backup_btn)
     return true;  // continue without backup
 
-  auto [err, buffer] = KeyImportExportOperation::GetInstance(channel).ExportKey(
-      key, true, true, false);
+  // On the GPG runner, behind a waiting dialog: the export may ask for the
+  // passphrase and used to freeze the window meanwhile.
+  using Exported =
+      decltype(KeyImportExportOperation::GetInstance(channel).ExportKey(
+          key, true, true, false));
+  auto exported = std::make_shared<Exported>();
+  const QPointer<QWidget> guard(parent);
+  GpgOperaHelper::RunOffGuiThread(
+      parent,
+      QCoreApplication::translate("GpgFrontend::UI",
+                                  "Export Secret Key Backup"),
+      channel, [=]() -> GFError {
+        *exported = KeyImportExportOperation::GetInstance(channel).ExportKey(
+            key, true, true, false);
+        return std::get<0>(*exported);
+      });
+  if (guard == nullptr) return false;
+
+  auto [err, buffer] = *exported;
   if (!err.Ok()) {
     RaiseMessageBox(parent, err);
     return false;
   }
 
-  auto file_string = key->Name() + "_" + key->Email() + "_secret_backup.asc";
-  file_string.replace(' ', '_');
+  // Named as an export of the full secret key is: a '/' or ':' in a user ID
+  // no longer ends up in the path.
+  const auto file_string = Shell::ExportKeyFileName(
+      key->Name(), key->Email(), key->ID(),
+      Shell::KeyExportOptionsFor(Shell::KeyExportKind::kFullSecret).type);
 
   const auto file_name = QFileDialog::getSaveFileName(
       parent,
@@ -156,7 +178,8 @@ auto OfferSecretKeyBackup(QWidget* parent, int channel, const GpgKeyPtr& key)
                                   "Export Secret Key Backup"),
       file_string,
       QCoreApplication::translate("GpgFrontend::UI", "Key Files") +
-          " (*.asc *.txt);;All Files (*)");
+          " (*.asc *.txt);;" +
+          QCoreApplication::translate("GpgFrontend::UI", "All Files") + " (*)");
   if (file_name.isEmpty()) return false;  // backup declined -> abort the move
 
   if (!WriteFileGFBuffer(file_name, buffer)) {
@@ -223,18 +246,31 @@ auto MoveKeyToCardInteractive(QWidget* parent, int channel,
   const auto serial = ResolveCardSerial(parent, channel, preselected_serial);
   if (serial.isEmpty()) return false;
 
-  // 5. perform the move
-  auto [err, status] = GpgSmartCardManager::GetInstance(channel).MoveKeyToCard(
-      key, subkey_index, serial, *slot);
+  // 5. perform the move, on the GPG runner: it drives gpg-agent and the card,
+  // and the window used to freeze while it ran.
+  auto moved = std::make_shared<std::tuple<GpgError, QString>>(GPG_ERR_GENERAL,
+                                                               QString{});
+  const QPointer<QWidget> guard(parent);
+  GpgOperaHelper::RunOffGuiThread(parent, title, channel, [=]() -> GFError {
+    *moved = GpgSmartCardManager::GetInstance(channel).MoveKeyToCard(
+        key, subkey_index, serial, *slot);
+    if (std::get<0>(*moved) == GPG_ERR_NO_ERROR) {
+      // 6. reconcile the on-disk stub (mirrors the fetch flow in the card
+      // controller).
+      GpgCommandExecutor::GetInstance(channel).GpgExecuteSync(
+          {{}, {"--card-status"}, [](int, const QString&, const QString&) {}});
+    }
+    return {};
+  });
+  if (guard == nullptr) return false;
+
+  const auto [err, status] = *moved;
   if (err != GPG_ERR_NO_ERROR) {
     RaiseFailureMessageBox(parent, err, status);
     return false;
   }
 
-  // 6. reconcile the on-disk stub, then reload the key database so the UI shows
-  // the key as card-resident (mirrors the fetch flow in the card controller).
-  GpgCommandExecutor::GetInstance(channel).GpgExecuteSync(
-      {{}, {"--card-status"}, [](int, const QString&, const QString&) {}});
+  // Reload the key database so the UI shows the key as card-resident.
   emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 
   QMessageBox::information(
