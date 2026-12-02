@@ -92,6 +92,8 @@ auto KeyListController::create(QQmlEngine*, QJSEngine*) -> KeyListController* {
   return g_instance;
 }
 
+auto KeyListController::Instance() -> KeyListController* { return g_instance; }
+
 auto KeyListController::Keys() const -> KeyRoleModel* { return keys_; }
 
 auto KeyListController::Refreshing() const -> bool { return refreshing_; }

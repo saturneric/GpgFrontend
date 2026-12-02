@@ -66,8 +66,7 @@ KeyGroupsController::KeyGroupsController(QObject* parent) : QObject(parent) {
   });
   // Every change of the key list, a group's or a key's, is one here: a
   // member may have gone, or come.
-  if (auto* keys = KeyListController::create(nullptr, nullptr);
-      keys != nullptr) {
+  if (auto* keys = KeyListController::Instance(); keys != nullptr) {
     connect(keys, &KeyListController::SignalRefreshed, this, [this]() {
       ++revision_;
       emit SignalChanged();

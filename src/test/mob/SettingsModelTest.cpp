@@ -80,7 +80,7 @@ TEST(SettingsModelTest, TheLanguageIsChosenAndAppliedAtOnce) {
     int rows_again = 0;
     QObject::connect(&model, &QAbstractItemModel::dataChanged,
                      [&rows_again]() { ++rows_again; });
-    GpgFrontend::Mobile::KeyDatabasesController databases;
+    GpgFrontend::Mobile::KeyDatabasesController databases(nullptr);
     int databases_again = 0;
     QObject::connect(
         &databases, &GpgFrontend::Mobile::KeyDatabasesController::SignalChanged,

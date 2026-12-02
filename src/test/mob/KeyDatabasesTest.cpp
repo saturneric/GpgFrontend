@@ -77,7 +77,7 @@ class KeyDatabasesTest : public ::testing::Test {
   void SetUp() override {
     original_ = CurrentDatabaseId();
     RunOnMainThread([this]() {
-      dbs_ = new KeyDatabasesController();
+      dbs_ = new KeyDatabasesController(nullptr);
       const auto record = [this](bool ok, const QString& error) {
         last_ = {ok, error};
         ++reported_;

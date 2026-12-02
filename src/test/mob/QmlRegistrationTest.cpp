@@ -40,6 +40,7 @@
 #include "files/FileWorkspace.h"
 #include "lifecycle/AppLifecycle.h"
 #include "model/KeyCategoriesController.h"
+#include "model/KeyDatabasesController.h"
 #include "model/KeyListController.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "startup/InteractionBridge.h"
@@ -126,12 +127,16 @@ TEST(QmlRegistrationTest, EveryTypeOfTheModuleResolves) {
               AppLifecycle::create(nullptr, nullptr));
     EXPECT_EQ(object->property("keysObject").value<QObject*>(),
               KeyListController::create(nullptr, nullptr));
+    EXPECT_EQ(KeyListController::Instance(),
+              KeyListController::create(nullptr, nullptr));
     EXPECT_EQ(object->property("passphrasesObject").value<QObject*>(),
               PassphraseBroker::create(nullptr, nullptr));
     EXPECT_EQ(object->property("files").value<QObject*>(),
               FileWorkspace::create(nullptr, nullptr));
     EXPECT_EQ(object->property("operationsObject").value<QObject*>(),
               OperationQueue::create(nullptr, nullptr));
+    EXPECT_EQ(object->property("keyDatabases").value<QObject*>(),
+              KeyDatabasesController::create(nullptr, nullptr));
   });
 }
 

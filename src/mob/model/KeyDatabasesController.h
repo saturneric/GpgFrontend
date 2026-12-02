@@ -67,7 +67,9 @@ class KeyDatabasesController : public QObject {
   Q_PROPERTY(bool busy READ Busy NOTIFY SignalBusyChanged)
 
  public:
-  explicit KeyDatabasesController(QObject* parent = nullptr);
+  // Deliberately no default constructor: given one, QML constructs a
+  // singleton of its own and never calls create().
+  explicit KeyDatabasesController(QObject* parent);
 
   /// The application's one, made when QML first asks; it lives as long as
   /// the application object.

@@ -189,7 +189,7 @@ class MobileScaleTest : public ::testing::Test {
     KeyDatabasesController* dbs = nullptr;
     bool done = false;
     RunOnMainThread([&]() {
-      dbs = new KeyDatabasesController();
+      dbs = new KeyDatabasesController(nullptr);
       QObject::connect(dbs, &KeyDatabasesController::SignalCreated,
                        [&done](bool, const QString&) { done = true; });
       dbs->create(name);

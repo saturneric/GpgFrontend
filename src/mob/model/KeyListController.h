@@ -94,6 +94,8 @@ class KeyListController : public QObject {
 
   static void SetInstance(KeyListController* instance);
   static auto create(QQmlEngine*, QJSEngine*) -> KeyListController*;
+  /// The application's one (SetInstance()); null before and after it.
+  static auto Instance() -> KeyListController*;
 
   [[nodiscard]] auto Keys() const -> KeyRoleModel*;
   [[nodiscard]] auto Refreshing() const -> bool;
