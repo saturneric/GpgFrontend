@@ -60,9 +60,9 @@ GF_CORE_EXPORT auto MapRandomBytesToAlphanum(const char *src, size_t src_size,
  * @brief Singleton that generates passphrases and random byte sequences.
  *
  * Wraps SecureRandomGenerator to produce alphanumeric passphrases (Generate)
- * or raw random bytes (GenerateBytes / GenerateBytesByOpenSSL). The
- * alphanumeric generator falls back to Qt's non-cryptographic random source if
- * the secure generator is unavailable.
+ * or raw random bytes (GenerateBytes / GenerateBytesByOpenSSL). None of them
+ * falls back to a weaker random source: when the secure generator fails they
+ * return nothing.
  */
 class GF_CORE_EXPORT PassphraseGenerator
     : public SingletonFunctionObject<PassphraseGenerator> {
@@ -79,9 +79,7 @@ class GF_CORE_EXPORT PassphraseGenerator
    * @brief Generate a random alphanumeric passphrase of @p len characters.
    *
    * Characters are drawn uniformly from [0-9A-Za-z] (62-character alphabet)
-   * via MapRandomBytesToAlphanum(). Falls back to Qt's QRandomGenerator if
-   * SecureRandomGenerator is unavailable or returns short; the fallback is not
-   * cryptographically secure.
+   * via MapRandomBytesToAlphanum(), from SecureRandomGenerator only.
    *
    * @param len number of characters to generate
    * @return passphrase buffer of @p len bytes, or empty on failure
@@ -91,8 +89,8 @@ class GF_CORE_EXPORT PassphraseGenerator
   /**
    * @brief Generate @p len raw random bytes using SecureRandomGenerator.
    *
-   * Unlike Generate(), this returns unencoded binary data with no fallback;
-   * returns empty if the secure generator fails.
+   * Unlike Generate(), this returns unencoded binary data; returns empty if
+   * the secure generator fails.
    *
    * @param len number of bytes to generate
    * @return buffer of @p len random bytes, or empty on failure
