@@ -55,8 +55,8 @@ void GF_UI_EXPORT ImportKeys(QWidget* parent, int channel,
  * @brief Import key material from a file the user picks.
  *
  * Rejects anything that is not a readable regular file, and anything larger
- * than a megabyte: a keyring that big is a sign the user picked the wrong file,
- * and importing it would block on a parse that cannot succeed.
+ * than kMaxKeyFileBytes (16 MiB): a keyring that big is a sign the user picked
+ * the wrong file, and importing it would block on a parse that cannot succeed.
  *
  * @param parent dialog parent
  * @param channel key database / engine channel to import into

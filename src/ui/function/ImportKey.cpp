@@ -42,11 +42,30 @@ namespace GpgFrontend::UI {
 
 void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
                 bool rev_cert) {
-  auto info =
-      rev_cert
-          ? KeyImportExportOperation::GetInstance(channel).ImportRevCert(
-                in_buffer)
-          : KeyImportExportOperation::GetInstance(channel).ImportKey(in_buffer);
+  using Info =
+      decltype(KeyImportExportOperation::GetInstance(channel).ImportKey(
+          in_buffer));
+  auto imported = std::make_shared<Info>();
+  const auto import = [=]() -> GFError {
+    *imported =
+        rev_cert ? KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+                       in_buffer)
+                 : KeyImportExportOperation::GetInstance(channel).ImportKey(
+                       in_buffer);
+    return {};
+  };
+  // From a window, on the GPG runner behind a waiting dialog: a large keyring
+  // froze the window while the engine parsed it. A module's request (no
+  // parent, possibly off the GUI thread, under its engine lease) stays as it
+  // was.
+  if (parent != nullptr && QThread::currentThread() == qApp->thread()) {
+    GpgOperaHelper::RunOffGuiThread(
+        parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
+        channel, import);
+  } else {
+    import();
+  }
+  const auto info = *imported;
 
   // Deferred until the database has actually reloaded, and disconnected as soon
   // as it fires so a later refresh does not open the same dialog again. The
@@ -100,7 +119,7 @@ void ImportKeyFromFile(QWidget* parent, int channel) {
   auto [succ, buffer] = ReadFileGFBuffer(file_name);
   if (!succ) {
     QMessageBox::critical(
-        nullptr,
+        parent,
         QCoreApplication::translate("GpgFrontend::UI", "File Open Failed"),
         QCoreApplication::translate("GpgFrontend::UI",
                                     "Failed to open file: ") +
