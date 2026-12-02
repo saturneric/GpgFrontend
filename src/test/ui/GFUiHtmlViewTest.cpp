@@ -674,6 +674,27 @@ TEST_F(HtmlViewTest, AViewAnswersOnlyToItsConsumerAndItsRenderer) {
   EXPECT_EQ(HtmlViewService::Instance().ViewCount(), 1);
 }
 
+// Load takes its buffers before the gate, so a refusal does not leak them.
+// Unattributed, that take checked no owner: a module could present another
+// module's handle and the Host took it from its owner.
+TEST_F(HtmlViewTest, ALoadNeverTakesAnotherModulesBuffer) {
+  register_fake();
+  const auto view = make_view();
+  ASSERT_NE(view, 0U);
+
+  OnGui([&] {
+    auto* theirs = GFBufferNewFromBytes(other_consumer_(), "theirs", 6);
+    ASSERT_NE(theirs, nullptr);
+    const auto before = GFBufferOutstandingCount(other_consumer_());
+    EXPECT_NE(GFHtmlViewLoad(consumer_(), view, theirs, nullptr, 0, nullptr),
+              GF_HTML_VIEW_OK);
+    EXPECT_EQ(GFBufferOutstandingCount(other_consumer_()), before)
+        << "the owner's handle was taken by another module's call";
+    EXPECT_EQ(GFBufferSize(other_consumer_(), theirs), 6U);
+    GFBufferRelease(other_consumer_(), theirs);
+  });
+}
+
 // --- the document and its session
 
 TEST_F(HtmlViewTest, TheRendererGetsTheHostsDocumentAndASessionName) {

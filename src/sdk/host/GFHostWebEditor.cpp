@@ -155,7 +155,8 @@ auto Post(GFHostContextRef ctx, uint64_t editor, const char* json, size_t len)
 auto PutResource(GFHostContextRef ctx, uint64_t editor, const char* path,
                  const char* mime, GFBufferRef data) -> int {
   // The Host's from here, whatever happens next.
-  auto taken = gf_sdk_internal::TakeIfGiven(data, "web_editor.put_resource");
+  auto taken =
+      gf_sdk_internal::TakeIfGivenFrom(ctx, data, "web_editor.put_resource");
   GATE(ctx, kEditorCaps, "web_editor.put_resource", GF_HTML_VIEW_E_DENIED);
   if (!taken.has_value() || path == nullptr || mime == nullptr) {
     return GF_HTML_VIEW_E_INVALID;
