@@ -63,6 +63,35 @@ auto GF_SHELL_EXPORT KeyExportOptionsFor(KeyExportKind kind)
     -> KeyExportOptions;
 
 /**
+ * @brief Which filesystem's rules a suggested file name follows.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class FileNameStyle {
+  kPosix,    ///< anything but a slash goes: "Name<email>(id)"
+  kWindows,  ///< no <>:"/\|?*: "Name[email](id)"
+  kAndroid,  ///< no brackets or parentheses either: "Name_email_id"
+};
+
+/// The style of the platform this was built for.
+auto GF_SHELL_EXPORT NativeFileNameStyle() -> FileNameStyle;
+
+/**
+ * @brief One field of a suggested file name (a user ID's name or email, a
+ * key id), stripped of what @p style's filesystem will not take in a name;
+ * spaces become underscores.
+ *
+ * A user ID may legitimately hold a slash or a colon, and put straight into
+ * a template it made a name the save dialog refused.
+ *
+ * @param field the text
+ * @param style the filesystem's rules
+ * @return QString, trimmed; empty when nothing usable is left
+ */
+auto GF_SHELL_EXPORT SanitiseFileNameField(
+    const QString& field, FileNameStyle style = NativeFileNameStyle())
+    -> QString;
+
+/**
  * @brief Build the default filename offered when saving an exported key, on
  * the desktop and the phone alike.
  *
@@ -79,5 +108,25 @@ auto GF_SHELL_EXPORT KeyExportOptionsFor(KeyExportKind kind)
 auto GF_SHELL_EXPORT ExportKeyFileName(const QString& name,
                                        const QString& email, const QString& id,
                                        const QString& type) -> QString;
+
+/// ExportKeyFileName() in @p style rather than the platform's own.
+auto GF_SHELL_EXPORT ExportKeyFileName(const QString& name,
+                                       const QString& email, const QString& id,
+                                       const QString& type, FileNameStyle style)
+    -> QString;
+
+/**
+ * @brief The default filename for a key's revocation certificate: the key's
+ * name as an export names it, without a type, ending in ".rev".
+ *
+ * @param name key owner's name
+ * @param email key owner's email address
+ * @param id key id
+ * @param style the filesystem's rules
+ * @return QString
+ */
+auto GF_SHELL_EXPORT RevocationCertFileName(
+    const QString& name, const QString& email, const QString& id,
+    FileNameStyle style = NativeFileNameStyle()) -> QString;
 
 }  // namespace GpgFrontend::Shell

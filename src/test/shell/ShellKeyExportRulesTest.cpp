@@ -57,4 +57,35 @@ TEST(ShellKeyExportRulesTest, APublicKeyCarriesNoSecretAndIsText) {
   EXPECT_EQ(pub.type, u"pub"_s);
 }
 
+TEST(ShellKeyExportRulesTest, EachFilesystemGetsANameItTakes) {
+  using Shell::FileNameStyle;
+  EXPECT_EQ(Shell::ExportKeyFileName(u"Ann Lee"_s, u"a@b.c"_s, u"ID"_s,
+                                     u"pub"_s, FileNameStyle::kPosix),
+            u"Ann_Lee<a@b.c>(ID)_pub.asc"_s);
+  EXPECT_EQ(Shell::ExportKeyFileName(u"Ann"_s, u"a@b.c"_s, u"ID"_s, u"pub"_s,
+                                     FileNameStyle::kWindows),
+            u"Ann[a@b.c](ID)_pub.asc"_s);
+  // Android cannot reopen a document whose name holds brackets or
+  // parentheses, wherever they came from.
+  EXPECT_EQ(Shell::ExportKeyFileName(u"Ann (work) [x]"_s, u"a@b.c"_s, u"ID"_s,
+                                     u"pub"_s, FileNameStyle::kAndroid),
+            u"Ann_work_x_a@b.c_ID_pub.asc"_s);
+  EXPECT_EQ(Shell::SanitiseFileNameField(u"(a)"_s, FileNameStyle::kPosix),
+            u"(a)"_s);
+}
+
+// The desktop named a revocation certificate from the raw user ID, so a
+// slash in the name made it a path.
+TEST(ShellKeyExportRulesTest, ARevocationCertificateIsNamedLikeAnExport) {
+  using Shell::FileNameStyle;
+  EXPECT_EQ(Shell::RevocationCertFileName(u"A/B"_s, u"a@b.c"_s, u"ID"_s,
+                                          FileNameStyle::kPosix),
+            u"AB<a@b.c>(ID).rev"_s);
+  EXPECT_EQ(Shell::RevocationCertFileName(u"Ann"_s, u"a@b.c"_s, u"ID"_s,
+                                          FileNameStyle::kAndroid),
+            u"Ann_a@b.c_ID.rev"_s);
+  EXPECT_TRUE(
+      Shell::RevocationCertFileName(u"Ann"_s, {}, u"ID"_s).endsWith(u".rev"_s));
+}
+
 }  // namespace GpgFrontend::Test

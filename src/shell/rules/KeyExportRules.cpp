@@ -32,29 +32,67 @@ namespace GpgFrontend::Shell {
 
 namespace {
 
-/**
- * @brief Strip what no filesystem will accept in a name.
- *
- * A user ID may legitimately contain a slash or a colon, and substituting one
- * straight into the template produced a default filename the save dialog would
- * reject — on every platform, not just Windows.
- */
-auto SanitiseFileNameField(const QString& field) -> QString {
+/// "Name<email>(id)" in @p style, without its extension.
+auto KeyFileStem(const QString& name, const QString& email, const QString& id,
+                 FileNameStyle style) -> QString {
+  // The angle brackets are part of the conventional "Name <email>" shape, so
+  // they go in from the template rather than surviving inside a field; Windows
+  // will not take them at all, hence the square brackets there. On Android a
+  // document named with brackets or parentheses is created by the picker but
+  // cannot be opened again through its content URI (Qt's content file engine
+  // takes it for a missing file and fails to create it), so the export came
+  // out empty: plain underscores there.
+  QString stem;
+  switch (style) {
+    case FileNameStyle::kAndroid:
+      stem = u"%1_%2_%3"_s;
+      break;
+    case FileNameStyle::kWindows:
+      stem = u"%1[%2](%3)"_s;
+      break;
+    case FileNameStyle::kPosix:
+      stem = u"%1<%2>(%3)"_s;
+      break;
+  }
+  return stem.arg(SanitiseFileNameField(name, style),
+                  SanitiseFileNameField(email, style),
+                  SanitiseFileNameField(id, style));
+}
+
+}  // namespace
+
+auto NativeFileNameStyle() -> FileNameStyle {
+#if defined(Q_OS_ANDROID)
+  return FileNameStyle::kAndroid;
+#elif defined(Q_OS_WINDOWS)
+  return FileNameStyle::kWindows;
+#else
+  return FileNameStyle::kPosix;
+#endif
+}
+
+auto SanitiseFileNameField(const QString& field, FileNameStyle style)
+    -> QString {
   QString out;
   out.reserve(field.size());
 
   for (const auto c : field) {
+    // What no filesystem takes, or none of the three templates can keep in
+    // a field without breaking its shape. Android's names keep no brackets
+    // or parentheses at all (see KeyFileStem()).
     if (c == '/' || c == '\\' || c == ':' || c == '"' || c == '|' || c == '?' ||
         c == '*' || c == '<' || c == '>' ||
         c.category() == QChar::Other_Control) {
+      continue;
+    }
+    if (style == FileNameStyle::kAndroid &&
+        (c == '(' || c == ')' || c == '[' || c == ']')) {
       continue;
     }
     out.append(c == ' ' ? QChar('_') : c);
   }
   return out.trimmed();
 }
-
-}  // namespace
 
 auto KeyExportOptionsFor(KeyExportKind kind) -> KeyExportOptions {
   switch (kind) {
@@ -70,24 +108,19 @@ auto KeyExportOptionsFor(KeyExportKind kind) -> KeyExportOptions {
 
 auto ExportKeyFileName(const QString& name, const QString& email,
                        const QString& id, const QString& type) -> QString {
-  // The angle brackets are part of the conventional "Name <email>" shape, so
-  // they go in from the template rather than surviving inside a field; Windows
-  // will not take them at all, hence the square brackets there. On Android a
-  // document named with brackets or parentheses is created by the picker but
-  // cannot be opened again through its content URI (Qt's content file engine
-  // takes it for a missing file and fails to create it), so the export came
-  // out empty: plain underscores there.
-#if defined(Q_OS_ANDROID)
-  auto file_name = QString("%1_%2_%3_%4.asc");
-#elif defined(Q_OS_WINDOWS)
-  auto file_name = QString("%1[%2](%3)_%4.asc");
-#else
-  auto file_name = QString("%1<%2>(%3)_%4.asc");
-#endif
+  return ExportKeyFileName(name, email, id, type, NativeFileNameStyle());
+}
 
-  return file_name.arg(SanitiseFileNameField(name),
-                       SanitiseFileNameField(email), SanitiseFileNameField(id),
-                       SanitiseFileNameField(type));
+auto ExportKeyFileName(const QString& name, const QString& email,
+                       const QString& id, const QString& type,
+                       FileNameStyle style) -> QString {
+  return KeyFileStem(name, email, id, style) + u"_"_s +
+         SanitiseFileNameField(type, style) + u".asc"_s;
+}
+
+auto RevocationCertFileName(const QString& name, const QString& email,
+                            const QString& id, FileNameStyle style) -> QString {
+  return KeyFileStem(name, email, id, style) + u".rev"_s;
 }
 
 }  // namespace GpgFrontend::Shell
