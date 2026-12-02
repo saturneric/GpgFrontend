@@ -641,7 +641,7 @@ auto ProfileSecureKeyManager::init_root_key(const GFBuffer& pin,
   // deriving it from the protection would orphan every object each time that
   // protection changed. A profile written while the PIN still fed the identity
   // keeps its old ID registered too, so its objects stay readable.
-  const auto root_key_id = RegisterKeyIds(keys_, pin, root_key);
+  const auto root_key_id = register_key(pin, root_key);
   Q_ASSERT(!root_key_id.Empty());
 
   active_key_id_ = root_key_id;
@@ -707,31 +707,17 @@ auto ProfileSecureKeyManager::fetch_time_related_key(const GFBuffer& app_key)
   return key;
 }
 
-auto ProfileSecureKeyManager::Load(const GFBuffer& pin, const GFBuffer& wrap,
-                                   bool rotating) -> ProfileKeyLoadResult {
-  auto result = init_root_key(pin, wrap);
-  if (!result.Ok()) return result;
-
-  // The classical case: one key encrypts everything and opens everything.
-  if (!rotating) {
-    mode_ = ProfileKeyMode::kSINGLE;
-    return result;
+auto ProfileSecureKeyManager::register_key(const GFBuffer& pin,
+                                           const GFBuffer& key) -> GFBuffer {
+  const auto stable_id = RegisterKeyIds(keys_, pin, key);
+  if (!pin.Empty()) {
+    legacy_aliases_.insert(CalculateKeyId(pin, key), stable_id);
   }
+  return stable_id;
+}
 
-  // Rotation hangs off the profile's own key, so it is available only once the
-  // root key above has been loaded.
-  const auto app_key = RootKey();
-
-  auto t_key = fetch_time_related_key(app_key);
-  if (t_key.Empty()) {
-    return {ProfileKeyLoadStatus::kGENERATE_FAILED, KeyLocationForMessage()};
-  }
-  RegisterKeyIds(keys_, pin, t_key);
-
-  // Everything earlier periods wrote is still ours to read, so every rotated
-  // key that opens is listed beside the active one. A key belonging to neither
-  // form simply fails to decrypt and is skipped, which is how rotated keys from
-  // earlier weeks have always survived.
+void ProfileSecureKeyManager::register_rotated_keys(const GFBuffer& app_key,
+                                                    const GFBuffer& pin) {
   // The name itself, not a name derived from a path. A driver that holds this
   // area in memory has no path to take a filename from, and the empty string
   // that produced would stop this guard matching anything -- feeding the root
@@ -740,14 +726,16 @@ auto ProfileSecureKeyManager::Load(const GFBuffer& pin, const GFBuffer& wrap,
   const auto root_key_file = QString::fromLatin1(kRootKeyName);
 
   for (const auto& key_file : accessor_->List(ProfileArea::kSecure, "*.key")) {
-    // The root key is not a rotated key and was already registered above; it is
-    // also the one file here that may be sealed by the credential store.
+    // The root key is not a rotated key and was already registered; it is also
+    // the one file here that may be sealed by the credential store.
     if (key_file == root_key_file) continue;
 
+    // One file that will not read costs the objects sealed with that key
+    // alone. Refusing the whole profile over it would cost every object.
     auto stored = accessor_->Read(ProfileArea::kSecure, key_file);
     if (!stored) {
-      LOG_E() << "read app secure key failed:" << key_file;
-      return {ProfileKeyLoadStatus::kREAD_FAILED, KeyLocationForMessage()};
+      LOG_W() << "read rotated key failed, skipping it:" << key_file;
+      continue;
     }
 
     // Trial-decrypt: first the way rotated keys are written now, then the way a
@@ -756,12 +744,76 @@ auto ProfileSecureKeyManager::Load(const GFBuffer& pin, const GFBuffer& wrap,
     if (!r_key && !pin.Empty()) r_key = GFBufferFactory::Decrypt(pin, *stored);
     if (!r_key) continue;
 
-    RegisterKeyIds(keys_, pin, *r_key);
+    register_key(pin, *r_key);
+  }
+}
+
+auto ProfileSecureKeyManager::Load(const GFBuffer& pin, const GFBuffer& wrap,
+                                   bool rotating) -> ProfileKeyLoadResult {
+  auto result = init_root_key(pin, wrap);
+  if (!result.Ok()) return result;
+
+  // Rotation hangs off the profile's own key, so it is available only once the
+  // root key above has been loaded.
+  const auto app_key = RootKey();
+
+  if (rotating) {
+    auto t_key = fetch_time_related_key(app_key);
+    if (t_key.Empty()) {
+      return {ProfileKeyLoadStatus::kGENERATE_FAILED, KeyLocationForMessage()};
+    }
+    register_key(pin, t_key);
   }
 
+  // Everything earlier periods wrote is still ours to read, so every rotated
+  // key that opens is listed beside the active one -- whether or not this
+  // session rotates. A session that does not (a lowered security level, or a
+  // profile opened from a package, which never may) still has to read what a
+  // rotating one wrote: an object whose key is not listed reads as having lost
+  // its key, and the collector deletes those. A key belonging to neither form
+  // simply fails to decrypt and is skipped.
+  register_rotated_keys(app_key, pin);
+
   Q_ASSERT(!active_key_id_.Empty());
-  mode_ = ProfileKeyMode::kROTATING;
+  mode_ = rotating ? ProfileKeyMode::kROTATING : ProfileKeyMode::kSINGLE;
   return result;
+}
+
+auto ProfileSecureKeyManager::RefileLegacyObjects() -> int {
+  if (legacy_aliases_.isEmpty()) return 0;
+
+  // Only names DataObjectOperator itself writes. The key id is a plain 32-byte
+  // prefix that nothing else is bound to, so moving an object from the alias
+  // to the stable id is a rewrite of that prefix alone.
+  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
+  constexpr qsizetype kKeyIdLen = 32;
+
+  int refiled = 0;
+  for (const auto& name : accessor_->List(ProfileArea::kDataObjects, "*")) {
+    if (!kObjectName.match(name).hasMatch()) continue;
+
+    auto data = accessor_->Read(ProfileArea::kDataObjects, name);
+    if (!data || data->Size() <= static_cast<size_t>(kKeyIdLen)) continue;
+
+    const auto stable = legacy_aliases_.value(data->Left(kKeyIdLen));
+    if (stable.Empty()) continue;
+
+    GFBuffer moved;
+    moved.Combine(
+        {stable, data->Right(static_cast<ssize_t>(data->Size()) - kKeyIdLen)});
+    if (!accessor_->Write(ProfileArea::kDataObjects, name, moved)) {
+      // Still readable through the alias for as long as the PIN is the same.
+      LOG_W() << "re-filing a data object under its stable key id failed:"
+              << name;
+      continue;
+    }
+    ++refiled;
+  }
+
+  if (refiled > 0) {
+    LOG_I() << "data objects re-filed from a PIN-derived key id:" << refiled;
+  }
+  return refiled;
 }
 
 }  // namespace GpgFrontend

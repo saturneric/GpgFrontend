@@ -305,6 +305,25 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
       -> ProfileKeyLoadResult;
 
   /**
+   * @brief Move every data object filed under a PIN-derived ID to the stable
+   * ID of the same key.
+   *
+   * A profile written before the PIN became a pure wrap secret filed its
+   * objects under CalculateKeyId(pin, key). That alias is registered only for
+   * the PIN typed at this start, so once the PIN changes, or protection moves
+   * off the PIN, those objects lose their key and the collector deletes them.
+   * Re-filing them now, while the PIN that made the alias is known, leaves
+   * nothing that depends on it.
+   *
+   * Only the 32-byte ID prefix is rewritten; nothing else in an object is bound
+   * to it. Idempotent, and a no-op when Load() had no PIN. Must run before
+   * DataObjectOperator starts, since nothing else may be writing objects.
+   *
+   * @return how many objects were re-filed
+   */
+  auto RefileLegacyObjects() -> int;
+
+  /**
    * @brief Replace the random source new root keys are drawn from; an empty
    * function restores the real one.
    *
@@ -392,7 +411,8 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * session, so a test can drive it against a temporary directory without
    * disturbing the running process's own key.
    *
-   * @param key_dir directory holding the key files, i.e. KeyDir()
+   * @param key_dir directory holding the key files, i.e. the secure area's
+   * PathOf(ProfileArea::kSecure)
    * @return false if app.key existed but could not be removed; true otherwise
    */
   [[nodiscard]] static auto ResetKeyStorage(const QString& key_dir) -> bool;
@@ -618,8 +638,30 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    */
   auto fetch_time_related_key(const GFBuffer& app_key) -> GFBuffer;
 
+  /**
+   * @brief RegisterKeyIds() into this key set, remembering a legacy alias.
+   *
+   * @param pin legacy identity PIN; may be empty
+   * @param key key material
+   * @return the stable ID
+   */
+  auto register_key(const GFBuffer& pin, const GFBuffer& key) -> GFBuffer;
+
+  /**
+   * @brief List every rotated key file that opens, for reading.
+   *
+   * Runs whether or not the session rotates. A file that will not read or
+   * will not open is skipped rather than failing the whole load.
+   *
+   * @param app_key the profile's key
+   * @param pin legacy PIN, for rotated keys sealed before the re-basing
+   */
+  void register_rotated_keys(const GFBuffer& app_key, const GFBuffer& pin);
+
   QSharedPointer<ProfileAccessor> accessor_;  ///< where the key files live
   QMap<GFBuffer, GFBuffer> keys_;             ///< key ID to key material
+  /// PIN-derived legacy ID to the stable ID of the same key.
+  QMap<GFBuffer, GFBuffer> legacy_aliases_;
   GFBuffer active_key_id_;                    ///< ID used for new objects
   GFBuffer root_key_id_;                      ///< ID of the profile's own key
   ProfileKeyMode mode_ = ProfileKeyMode::kSINGLE;
