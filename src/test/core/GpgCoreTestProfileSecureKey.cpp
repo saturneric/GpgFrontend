@@ -1727,11 +1727,19 @@ TEST(AppKeyResetTest, ReportsFailureWhenAppKeyCannotBeRemoved) {
 // --- live backend -----------------------------------------------------------
 
 /**
- * Exercises whichever backend this platform installed. Skips where none is
- * available, which includes headless CI: the platform sources are part of the
- * application target, not the test library.
+ * Exercises whichever backend this platform installed, and only when asked:
+ * GF_SECRET_STORE_LIVE_TEST=1 scripts/run_tests.sh -f 'AppSecureKeyWrapTest.*'
+ *
+ * Opt-in because the boot installs the real backend, and its availability
+ * probe writes an entry. A keyring daemon that answers that write with an
+ * unlock or create prompt nobody can see blocks the call with no timeout, and
+ * with it the whole test run.
  */
 TEST(AppSecureKeyWrapTest, InstalledBackendRoundTrip) {
+  if (!qEnvironmentVariableIsSet("GF_SECRET_STORE_LIVE_TEST")) {
+    GTEST_SKIP() << "set GF_SECRET_STORE_LIVE_TEST=1 to use the real store";
+  }
+
   auto* store = GetSystemSecretStore();
   if (store == nullptr || !store->IsAvailable()) {
     GTEST_SKIP() << "no system credential store on this host";
