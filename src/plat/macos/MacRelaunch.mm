@@ -75,17 +75,36 @@ GF_UI_EXPORT bool RelaunchApplication(const QString& program,
 
     config.arguments = ns_args;
 
+    // The launch completes on a queue of NSWorkspace's own, not this thread,
+    // so it can be waited for here. The caller quits when this says yes, and
+    // a yes given before the answer came would quit into nothing when the
+    // launch fails.
+    __block bool failed = false;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
     [[NSWorkspace sharedWorkspace]
         openApplicationAtURL:bundle_url
                configuration:config
            completionHandler:^(NSRunningApplication* app, NSError* error) {
+             Q_UNUSED(app)
              if (error != nil) {
                qWarning() << "failed to relaunch application:"
                           << QString::fromNSString([error localizedDescription]);
+               failed = true;
              }
+             dispatch_semaphore_signal(done);
            }];
 
-    return true;
+    // Not heard back in time: the launch is still under way and may yet
+    // succeed, so it counts as handed off rather than as a failure that
+    // would keep this instance and then show a second one.
+    const auto waited = dispatch_semaphore_wait(
+        done, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC));
+    dispatch_release(done);
+    if (waited != 0) {
+      qWarning() << "the relaunch was not confirmed in time";
+      return true;
+    }
+    return !failed;
   }
 }
 

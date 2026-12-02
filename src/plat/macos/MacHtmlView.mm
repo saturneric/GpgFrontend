@@ -445,9 +445,13 @@ class API_AVAILABLE(macos(12.0)) MacHtmlViewRenderer : public HtmlViewRenderer {
     auto* widget = new QWidget();
     auto* layout = new QVBoxLayout(widget);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(QWidget::createWindowContainer(
-        QWindow::fromWinId(reinterpret_cast<WId>((__bridge void*)web_view)),
-        widget));
+    // The offscreen platform the tests run under has no foreign windows, and
+    // createWindowContainer() takes no null; the view then loads unseen, as
+    // the web editor does.
+    if (auto* window = QWindow::fromWinId(
+            reinterpret_cast<WId>((__bridge void*)web_view))) {
+      layout->addWidget(QWidget::createWindowContainer(window, widget));
+    }
 
     views_[view] = {handler, web_view};
     return widget;
