@@ -42,11 +42,6 @@ namespace GpgFrontend {
 GFBufferFactory::GFBufferFactory(int channel)
     : SingletonFunctionObject<GFBufferFactory>(channel) {}
 
-auto GFBufferFactory::Compress(const GFBuffer& buffer) -> GFBufferOrNone {
-  Q_UNUSED(buffer);
-  return {};
-}
-
 auto GFBufferFactory::Encrypt(const GFBuffer& passphase, const GFBuffer& buffer)
     -> GFBufferOrNone {
   if (buffer.Empty()) return {};

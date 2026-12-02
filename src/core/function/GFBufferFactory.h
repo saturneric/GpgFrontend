@@ -42,8 +42,7 @@ namespace GpgFrontend {
  *
  * Covers file I/O, Base64 encoding, SHA-256 and HMAC-SHA256 hashing,
  * authenticated encryption (Argon2id and BLAKE2b key derivation variants),
- * and several random passphrase generators. Compression is declared but not
- * yet implemented.
+ * and several random passphrase generators.
  */
 class GF_CORE_EXPORT GFBufferFactory
     : public SingletonFunctionObject<GFBufferFactory> {
@@ -134,9 +133,8 @@ class GF_CORE_EXPORT GFBufferFactory
    * return unambiguously means FAILURE -- a successful hash is always 64
    * lower-case hex characters, never the empty string.
    *
-   * (The `::` qualifications below are not decoration: this class has member
-   * functions NAMED QString and QByteArray, which shadow the Qt types inside
-   * class scope. Unqualified, these declarations mean something else.)
+   * (The `::` qualifications below are kept from when this class had member
+   * functions named QString and QByteArray, which shadowed the Qt types.)
    *
    * @param bytes data to hash; may be empty
    * @return 64 lower-case hex characters, or empty on failure
@@ -165,37 +163,17 @@ class GF_CORE_EXPORT GFBufferFactory
   /**
    * @brief Compute HMAC-SHA256 of @p data authenticated with @p key.
    *
-   * If @p key is not exactly 32 bytes it is first hashed with SHA-256 to
-   * produce a normalised key.
+   * Standard RFC 2104 HMAC: a key longer than the 64-byte block is hashed
+   * first, a shorter one is zero-padded, so any length works and a key is not
+   * the same as its SHA-256.
    *
-   * @param key authentication key (any length; normalised to 32 bytes
-   * internally)
+   * @param key authentication key (any length)
    * @param data data to authenticate
    * @return 32-byte HMAC digest, or empty if either input is empty or the
    * operation fails
    */
   static auto ToHMACSha256(const GFBuffer& key, const GFBuffer& data)
       -> GFBufferOrNone;
-
-  /**
-   * @brief Compress a buffer.
-   *
-   * Not yet implemented; always returns empty.
-   *
-   * @param buffer data to compress
-   * @return empty (unimplemented)
-   */
-  auto Compress(const GFBuffer& buffer) -> GFBufferOrNone;
-
-  /**
-   * @brief Decompress a buffer.
-   *
-   * Not yet implemented; always returns empty.
-   *
-   * @param buffer data to decompress
-   * @return empty (unimplemented)
-   */
-  auto Decompress(const GFBuffer& buffer) -> GFBufferOrNone;
 
   /**
    * @brief Encrypt a buffer using XChaCha20-Poly1305 with Argon2id key
@@ -279,22 +257,6 @@ class GF_CORE_EXPORT GFBufferFactory
    * @return z-base-32 random buffer (31 characters), or empty on failure
    */
   auto RandomGpgZBasePassphase(int len) -> GFBufferOrNone;
-
-  /**
-   * @brief Convert a GFBuffer to a QString.
-   *
-   * @param buffer source buffer
-   * @return QString constructed from the buffer contents
-   */
-  auto QString(const GFBuffer& buffer) -> ::QString;
-
-  /**
-   * @brief Convert a GFBuffer to a QByteArray.
-   *
-   * @param buffer source buffer
-   * @return QByteArray containing a copy of the buffer contents
-   */
-  auto QByteArray(const GFBuffer& buffer) -> ::QByteArray;
 
  private:
   PassphraseGenerator& ph_gen_ = PassphraseGenerator::GetInstance(
