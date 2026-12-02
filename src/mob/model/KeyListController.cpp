@@ -67,6 +67,7 @@ KeyListController::KeyListController(QObject* parent)
           [this]() { finish(running_generation_, true); });
 }
 
+#ifdef GF_BUILD_TESTS
 void KeyListController::SetRefresherForTesting(Refresher refresher) {
   RefresherSlot() =
       refresher ? std::move(refresher) : Refresher(RefreshKeyDatabases);
@@ -80,6 +81,7 @@ void KeyListController::SetDatabaseIdForTesting(DatabaseId database_id) {
   DatabaseIdSlot() =
       database_id ? std::move(database_id) : DatabaseId(DefaultDatabaseId);
 }
+#endif
 
 KeyListController::~KeyListController() = default;
 

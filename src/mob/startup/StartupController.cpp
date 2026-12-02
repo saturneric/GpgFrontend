@@ -71,12 +71,15 @@ struct StartupJob {
       : ctx(std::move(context)), delegate(bridge) {}
 
   void Run() {
-    // Test seam: a job that is slow to finish, for the shutdown timeout.
+#ifdef GF_BUILD_TESTS
+    // Test seam: a job that is slow to finish, for the shutdown timeout. Read
+    // only in a build with the tests, so no environment can slow a release.
     if (const auto delay =
             qEnvironmentVariableIntValue("GF_STARTUP_TEST_DELAY_MS");
         delay > 0) {
       std::this_thread::sleep_for(std::chrono::milliseconds(delay));
     }
+#endif
 
     // The profile chosen last time (chosen) was applied by BeginOpening(),
     // on the interface thread: it sets the environment.

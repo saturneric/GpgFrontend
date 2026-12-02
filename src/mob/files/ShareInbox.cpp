@@ -57,9 +57,11 @@ auto ShareInbox::create(QQmlEngine*, QJSEngine*) -> ShareInbox* {
   return new ShareInbox();
 }
 
+#ifdef GF_BUILD_TESTS
 void ShareInbox::SetSourceForTesting(Source source) {
   SourceSlot() = source ? std::move(source) : Source(TakeSharedItems);
 }
+#endif
 
 auto ShareInbox::take() -> QVariantMap {
   const auto items = SourceSlot()();

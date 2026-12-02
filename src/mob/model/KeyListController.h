@@ -137,15 +137,21 @@ class KeyListController : public QObject {
   /// says else. @p done is to be called once, on the interface thread.
   using Refresher =
       std::function<void(QObject* receiver, std::function<void()> done)>;
+#ifdef GF_BUILD_TESTS
   static void SetRefresherForTesting(Refresher refresher);
+#endif
 
+#ifdef GF_BUILD_TESTS
   /// refresh()'s wait, for tests.
   void SetRefreshTimeoutForTesting(int ms);
+#endif
 
   /// Which key database is in use: the default channel's, unless a test
   /// says else.
   using DatabaseId = std::function<QString()>;
+#ifdef GF_BUILD_TESTS
   static void SetDatabaseIdForTesting(DatabaseId database_id);
+#endif
 
  signals:
   void SignalRefreshingChanged();

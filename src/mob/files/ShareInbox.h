@@ -65,8 +65,10 @@ class ShareInbox : public QObject {
 
   static auto create(QQmlEngine*, QJSEngine*) -> ShareInbox*;
 
+#ifdef GF_BUILD_TESTS
   /// Where shares come from: TakeSharedItems(), unless a test says else.
   static void SetSourceForTesting(Source source);
+#endif
 
   /**
    * @brief Take what was shared since the last call.
