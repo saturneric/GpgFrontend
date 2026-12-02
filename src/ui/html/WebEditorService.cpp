@@ -82,11 +82,14 @@ WebEditorService::WebEditorService() : link_handler_(&AskThenOpen) {
 }
 
 auto WebEditorService::AssetRoot(const QString& consumer) const -> QString {
+#ifdef GF_BUILD_TESTS
   const auto it = test_asset_roots_.constFind(consumer);
   if (it != test_asset_roots_.constEnd()) return *it;
+#endif
   return u":/gf_module/%1/web/"_s.arg(consumer);
 }
 
+#ifdef GF_BUILD_TESTS
 void WebEditorService::SetAssetRootForTest(const QString& consumer,
                                            const QString& dir) {
   if (dir.isEmpty()) {
@@ -95,6 +98,7 @@ void WebEditorService::SetAssetRootForTest(const QString& consumer,
     test_asset_roots_.insert(consumer, dir);
   }
 }
+#endif
 
 /* --- engines ------------------------------------------------------------- */
 

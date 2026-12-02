@@ -144,9 +144,11 @@ class GF_UI_EXPORT WebEditorService : public QObject {
   /* --- for tests --- */
 
   [[nodiscard]] auto ProviderOwners() const -> QStringList;
+#ifdef GF_BUILD_TESTS
   /// Tests only: read @p consumer's assets from @p dir (ending in '/');
   /// empty restores the embedded root.
   void SetAssetRootForTest(const QString& consumer, const QString& dir);
+#endif
 
  private:
   struct Editor;
@@ -168,7 +170,9 @@ class GF_UI_EXPORT WebEditorService : public QObject {
 
   QList<std::shared_ptr<Provider>> providers_;
   QHash<quint64, std::shared_ptr<Editor>> editors_;
+#ifdef GF_BUILD_TESTS
   QHash<QString, QString> test_asset_roots_;
+#endif
   LinkHandler link_handler_;
 };
 
