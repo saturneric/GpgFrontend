@@ -122,10 +122,18 @@ auto ImportKeyGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_in(in_buffer);
   auto err = CheckGpgError(gpgme_op_import(g_ctx.BinaryContext(), data_in));
-  if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) return {};
+
+  // gpg fails the whole import when one key in it fails, after importing the
+  // rest. Dropping the result then reported "no keys found" for keys that had
+  // been imported; only an import that considered nothing has nothing to say.
+  auto* result = gpgme_op_import_result(g_ctx.BinaryContext());
+  if (gpgme_err_code(err) != GPG_ERR_NO_ERROR &&
+      (result == nullptr || result->considered == 0)) {
+    return {};
+  }
 
   return SecureCreateSharedObject<GpgImportInformation>(
-      ImportInformationOf(gpgme_op_import_result(g_ctx.BinaryContext())));
+      ImportInformationOf(result));
 }
 
 auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,

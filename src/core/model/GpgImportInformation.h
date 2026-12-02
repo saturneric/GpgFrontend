@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include "core/typedef/GFError.h"
+
 namespace GpgFrontend {
 
 /**
@@ -45,7 +47,10 @@ class GF_CORE_EXPORT GpgImportInformation {
     QString fpr;  ///<
     /// GnuPG's import status bits: 1 new key, 2 new user ID, 4 new
     /// signature, 8 new subkey, 16 secret key; 0 means unchanged.
-    int import_status;
+    int import_status = 0;
+    /// Why this key was not imported; success when it was (or the engine
+    /// does not report per-key errors).
+    GFError error;
   };
 
   using GpgImportedKeyList = std::list<GpgImportedKey>;  ///<

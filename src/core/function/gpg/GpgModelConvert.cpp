@@ -301,6 +301,11 @@ auto ImportInformationOf(gpgme_import_result_t result) -> GpgImportInformation {
     GpgImportInformation::GpgImportedKey key;
     key.import_status = static_cast<int>(status->status);
     key.fpr = QString::fromUtf8(status->fpr);
+    if (gpgme_err_code(status->result) != GPG_ERR_NO_ERROR) {
+      key.error = FromGpgError(status->result);
+      LOG_W() << "key could not be imported:" << key.fpr
+              << DescribeGpgErrCode(status->result).second;
+    }
     info.imported_keys.push_back(key);
   }
   return info;
