@@ -10,10 +10,10 @@
          give up that protection. If modules stop loading, the cause is a
          module signed with the wrong Team ID, and that is what to fix. -->
 
-    <key>com.apple.security.cs.allow-jit</key>
-    <true/>
-    
-    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
+    <!-- No com.apple.security.cs.allow-jit or allow-unsigned-executable-memory
+         either: nothing in the process generates code at run time (Lua is
+         interpreted, there is no QML or JavaScript engine in the desktop
+         application, and a web engine renders in its own helper process).
+         Each would only weaken the hardened runtime. -->
 </dict>
 </plist>
