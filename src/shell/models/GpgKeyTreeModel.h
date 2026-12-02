@@ -51,7 +51,7 @@ class GF_SHELL_EXPORT GpgKeyTreeItem {
   GpgKeyTreeItem() = default;
 
   /**
-   * @brief Construct a new Gpg Key Tree Item object
+   * @brief Construct a tree item for @p key.
    *
    * @param key the key (or subkey) the row stands for
    * @param data the row's column values
@@ -171,8 +171,8 @@ class GF_SHELL_EXPORT GpgKeyTreeItem {
   QList<QSharedPointer<GpgKeyTreeItem>> children_;
   QVariantList data_;
   bool checked_ = false;
-  bool checkable_;
-  bool enable_;
+  bool checkable_ = false;
+  bool enable_ = false;
   QSharedPointer<GpgAbstractKey> key_;
   GpgKeyTreeItem *parent_ = nullptr;
 };

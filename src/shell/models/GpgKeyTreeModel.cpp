@@ -32,6 +32,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend {
 
@@ -174,6 +175,9 @@ auto GpgKeyTreeModel::setData(const QModelIndex &index, const QVariant &value,
   auto *item = static_cast<GpgKeyTreeItem *>(index.internalPointer());
 
   if (index.column() == 0 && role == Qt::CheckStateRole) {
+    // flags() offers no check box for these; a delegate or a proxy must not
+    // tick them anyway.
+    if (!item->Checkable() || !item->Enable()) return false;
     item->SetChecked(value == Qt::Checked);
     emit SignalKeyCheckedChanged(item->Key(), value == Qt::Checked);
     emit dataChanged(index, index);
@@ -228,8 +232,9 @@ auto GpgKeyTreeModel::GetAllCheckedKeys() -> GpgAbstractKeyPtrList {
   auto ret = GpgAbstractKeyPtrList{};
   for (const auto &item : cached_items_) {
     if (!item->Checkable() || !item->Checked()) continue;
-    ret.push_back(
-        QSharedPointer<GpgAbstractKey>(item->Key(), [](GpgAbstractKey *) {}));
+    // The item's own shared pointer: a borrowed one would dangle once the
+    // model is rebuilt.
+    ret.push_back(item->SharedKey());
   }
   return ret;
 }
@@ -279,10 +284,11 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
   if (g_key->IsHasCardKey()) type += "^";
   columns << type;
 
-  columns << g_key->UIDs().front().GetUID();
+  // A key may come with no user ID at all (rPGP imports such keys).
+  columns << g_key->UID();
   columns << g_key->ID();
 
-  columns << GetUsagesByAbstractKey(key.get());
+  columns << Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key.get()));
   columns << g_key->Algo();
   columns << QLocale().toString(g_key->CreationTime(), "yyyy-MM-dd");
 
@@ -301,9 +307,9 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
     QVariantList columns;
     columns << "/";
     columns << (s_key.IsHasCertCap() ? "primary" : "sub");
-    columns << g_key->UIDs().front().GetUID();
+    columns << g_key->UID();
     columns << s_key.ID();
-    columns << GetUsagesByAbstractKey(&s_key);
+    columns << Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key));
     columns << s_key.Algo();
     columns << QLocale().toString(s_key.CreationTime(), "yyyy-MM-dd");
 
@@ -341,7 +347,7 @@ auto GpgKeyTreeModel::create_key_group_tree_items(const GpgAbstractKeyPtr &key,
   columns << "group";
   columns << identity;
   columns << key_group->ID();
-  columns << GetUsagesByAbstractKey(key.get());
+  columns << Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key.get()));
   // A key group has no algorithm of its own; anything put here would be a
   // claim the column header does not support.
   columns << QString{};

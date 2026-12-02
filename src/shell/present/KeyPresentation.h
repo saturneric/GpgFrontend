@@ -1,0 +1,208 @@
+/**
+ * Copyright (C) 2021-2024 Saturneric <eric@bktus.com>
+ *
+ * This file is part of GpgFrontend.
+ *
+ * GpgFrontend is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * GpgFrontend is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * The initial version of the source code is inherited from
+ * the gpg4usb project, which is under GPL-3.0-or-later.
+ *
+ * All the source code of GpgFrontend was modified and released by
+ * Saturneric <eric@bktus.com> starting on May 12, 2021.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ */
+
+#pragma once
+
+#include "GFShellExport.h"
+#include "core/model/GpgAbstractKey.h"
+#include "core/typedef/GFError.h"
+#include "core/typedef/GpgTypedef.h"
+
+// How a key is shown and talked about, the same on the desktop and the phone:
+// its dates, what it can do, its fingerprint, what may be changed on it, what
+// deleting it means, and an error in plain words.
+
+namespace GpgFrontend::Shell {
+
+/**
+ * @brief An expiry date, or a null QDateTime for one that never comes.
+ *
+ * The engines give the epoch (0) for "never expires"; shown as a date it
+ * reads "1970-01-01".
+ *
+ * @param expires a key's or subkey's ExpirationTime()
+ * @return @p expires, or a null QDateTime
+ */
+auto GF_SHELL_EXPORT ExpiryOrNull(const QDateTime& expires) -> QDateTime;
+
+/// ExpiryOrNull() of @p key's ExpirationTime(); null for nullptr.
+auto GF_SHELL_EXPORT ExpiryOrNull(const GpgAbstractKey* key) -> QDateTime;
+
+/**
+ * @brief What a key, subkey or key group can do.
+ */
+struct GF_SHELL_EXPORT KeyCapabilities {
+  bool certify = false;
+  bool encrypt = false;
+  bool sign = false;
+  bool authenticate = false;
+  /// An ADSK: a subkey others may encrypt to for its owner's re-encryption.
+  bool restricted_encrypt = false;
+
+  [[nodiscard]] auto None() const -> bool {
+    return !certify && !encrypt && !sign && !authenticate &&
+           !restricted_encrypt;
+  }
+};
+
+/**
+ * @brief What @p key can do, whoever holds its secrets.
+ *
+ * For a key: what its usable parts (the primary key first, then the subkeys;
+ * not revoked, expired or disabled) can do together, and nothing while the
+ * key itself is revoked, expired or disabled, as GnuPG lists a key's overall
+ * capabilities only for a usable key. A key's own capability getters ask
+ * whether this device can do it (sign and certify need the secret here), so
+ * someone else's key would read as encrypt-only. For a subkey: its own flags.
+ * For a key group: it encrypts, to its members.
+ *
+ * @param key a key, subkey or key group; nullptr gives none
+ * @return KeyCapabilities
+ */
+auto GF_SHELL_EXPORT KeyCapabilitiesOf(const GpgAbstractKey* key)
+    -> KeyCapabilities;
+
+/**
+ * @brief GnuPG's letters for @p caps: C, E, S, A in that order, then R for
+ * an ADSK. "CESA", "ES", "".
+ */
+auto GF_SHELL_EXPORT CapabilityLetters(const KeyCapabilities& caps) -> QString;
+
+/**
+ * @brief @p caps in words, in the letters' order: "Certify", "Encrypt",
+ * "Sign", "Authenticate", "Re-encrypt". Join them with ", " to show.
+ */
+auto GF_SHELL_EXPORT CapabilityWords(const KeyCapabilities& caps)
+    -> QStringList;
+
+/**
+ * @brief A fingerprint in the groups GnuPG prints it in: fours for a v4 key
+ * (40 hex digits), fives for a longer one (v5 and v6, 64). Whitespace in
+ * @p fingerprint is ignored; anything else of another length is grouped in
+ * fours.
+ *
+ * @param fingerprint the fingerprint
+ * @return the groups, in order
+ */
+auto GF_SHELL_EXPORT FingerprintGroups(const QString& fingerprint)
+    -> QStringList;
+
+/// FingerprintGroups() joined by single spaces.
+auto GF_SHELL_EXPORT FormatFingerprint(const QString& fingerprint) -> QString;
+
+/**
+ * @brief Whether a key can be changed here: its expiry, its subkeys, its user
+ * IDs, its passphrase, or a revocation made for it.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class OwnKeyChange {
+  kAllowed,
+  kNotAKey,         ///< nothing, or a key group or a subkey
+  kNotOwn,          ///< no secret key here
+  kPrimaryOffline,  ///< secret subkeys only: the primary's secret is not here
+  kRevoked,         ///< revoked keys are changed no more
+};
+
+/**
+ * @brief Whether @p key may be changed here, and if not, why. Whether the
+ * engine supports a given change is the caller's to add.
+ *
+ * Exporting a secret key needs only its secret here; this is for changes.
+ *
+ * @param key the key
+ * @return OwnKeyChange
+ */
+auto GF_SHELL_EXPORT CheckOwnKeyChange(const GpgAbstractKey* key)
+    -> OwnKeyChange;
+
+/// Why a change is refused, in one sentence; empty for kAllowed.
+auto GF_SHELL_EXPORT DescribeOwnKeyChange(OwnKeyChange change) -> QString;
+
+/**
+ * @brief What deleting one entry means.
+ */
+struct GF_SHELL_EXPORT KeyDeletionFacts {
+  QString label;        ///< "Name <email>", as the user knows the key
+  bool secret = false;  ///< its secret key is here and goes with it
+  bool group = false;   ///< a key group: its keys stay
+};
+
+/**
+ * @brief The facts of each of @p keys; every entry, whatever its state, so
+ * the confirmation lists all that will go.
+ */
+auto GF_SHELL_EXPORT KeyDeletionFactsOf(const GpgAbstractKeyPtrList& keys)
+    -> QList<KeyDeletionFacts>;
+
+/**
+ * @brief A deletion confirmation in words, plain text throughout.
+ */
+struct GF_SHELL_EXPORT KeyDeletionText {
+  QString title;        ///< "Delete Keys"
+  QString question;     ///< "Delete this key?", "Delete these 3 keys?"
+  QStringList keys;     ///< one label per entry
+  QString consequence;  ///< what is lost, and that it cannot be undone
+  /// A secret key goes too: say it loudly, and offer a backup first.
+  bool removes_secret = false;
+};
+
+/**
+ * @brief What deleting @p entries means, with a warning when a secret key
+ * goes too: messages encrypted to it can no longer be read.
+ *
+ * @param entries the entries to delete
+ * @return KeyDeletionText; empty for no entries
+ */
+auto GF_SHELL_EXPORT DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
+    -> KeyDeletionText;
+
+/**
+ * @brief An error told to people: a kind the caller can act on, and words.
+ *
+ * reason is one of "cancelled" (nothing to say), "bad_passphrase" and
+ * "no_passphrase" (ask again), "invalid" (what was entered cannot be used),
+ * "failed" (anything else, in the engine's own words).
+ */
+struct GF_SHELL_EXPORT FriendlyErrorText {
+  QString reason;
+  QString text;
+};
+
+/**
+ * @brief @p err in plain words. Only what the engine reported is said: an
+ * error it did not attribute to the passphrase is never told as one. An Ok
+ * error is told as a general failure: a caller asks only after something did
+ * not work.
+ *
+ * @param err the error
+ * @return FriendlyErrorText
+ */
+auto GF_SHELL_EXPORT DescribeErrorForPeople(const GFError& err)
+    -> FriendlyErrorText;
+
+}  // namespace GpgFrontend::Shell

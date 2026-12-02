@@ -150,10 +150,11 @@ class KeyDatabaseSettingsModel {
    * @brief Whether "Use as Default" is offered for @p id.
    *
    * Only for a database that is in the list -- the built-in one only while it
-   * is turned on -- and is not already the default.
+   * is turned on -- that can be opened (an external one whose folder cannot
+   * be resolved would be skipped at once), and is not already the default.
    */
   [[nodiscard]] auto CanUseAsDefault(const QString& id) const -> bool {
-    return !id.isEmpty() && Contains(id) && id != EffectiveDefaultId();
+    return !id.isEmpty() && is_usable(id) && id != EffectiveDefaultId();
   }
 
   /**

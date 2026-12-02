@@ -35,6 +35,7 @@
 #include "core/model/GpgKeyGroup.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
 
 namespace GpgFrontend {
@@ -61,13 +62,15 @@ auto GpgKeyTableModel::index(int row, int column,
                      static_cast<const void *>(&cached_items_[row]));
 }
 
-auto GpgKeyTableModel::rowCount(const QModelIndex & /*parent*/) const -> int {
+auto GpgKeyTableModel::rowCount(const QModelIndex &parent) const -> int {
+  // A table: no row has rows under it.
+  if (parent.isValid()) return 0;
   return static_cast<int>(cached_items_.size());
 }
 
-auto GpgKeyTableModel::columnCount(const QModelIndex & /*parent*/) const
-    -> int {
-  return 13;
+auto GpgKeyTableModel::columnCount(const QModelIndex &parent) const -> int {
+  if (parent.isValid()) return 0;
+  return static_cast<int>(column_headers_.size());
 }
 
 auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
@@ -95,7 +98,7 @@ auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
       return key->Email();
     }
     case 4: {
-      return GetUsagesByAbstractKey(gpg_key);
+      return Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(gpg_key));
     }
     case 5: {
       return gpg_key->OwnerTrust();
@@ -146,7 +149,7 @@ auto GpgKeyTableModel::table_data_by_gpg_key_group(
       return key->Email();
     }
     case 4: {
-      return GetUsagesByAbstractKey(key.get());
+      return Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key.get()));
     }
     case 5: {
       const auto gpg_keys = ConvertKey2GpgKeyList(gpg_context_channel_, {key});
@@ -247,7 +250,8 @@ auto GpgKeyTableModel::table_tooltip_by_gpg_key(const QModelIndex & /*index*/,
 
   tooltip_lines << tr("ID") + ": " + key->ID();
   tooltip_lines << tr("Algo") + ": " + key->Algo();
-  tooltip_lines << tr("Usage") + ": " + GetUsagesByAbstractKey(key);
+  tooltip_lines << tr("Usage") + ": " +
+                       Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key));
   tooltip_lines << tr("Trust") + ": " + key->OwnerTrust();
   tooltip_lines << tr("Comment") + ": " +
                        (key->Comment().isEmpty() ? "<" + tr("No Comment") + ">"
@@ -261,7 +265,8 @@ auto GpgKeyTableModel::table_tooltip_by_gpg_key(const QModelIndex & /*index*/,
     int count = 0;
     for (const auto &s_key : s_keys) {
       if (count++ >= 8) break;
-      const auto usages = GetUsagesByAbstractKey(&s_key);
+      const auto usages =
+          Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key));
       tooltip_lines << "  - " + tr("ID: %1 | Algo: %2 | Usage: %3")
                                     .arg(s_key.ID())
                                     .arg(s_key.Algo())
@@ -362,7 +367,7 @@ auto GpgKeyTableModel::headerData(int section, Qt::Orientation orientation,
                                   int role) const -> QVariant {
   if (role == Qt::DisplayRole) {
     if (orientation == Qt::Horizontal) {
-      return column_headers_[section];
+      return column_headers_.value(section);
     }
   }
   return {};
