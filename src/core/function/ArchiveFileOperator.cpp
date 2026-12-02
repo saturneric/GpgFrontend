@@ -1393,7 +1393,22 @@ void ArchiveFileOperator::ExtractArchiveFromDataExchanger(
     const OperationCallback &cb, const ArchiveExtractPolicy &policy) {
   auto *task = new Thread::Task{
       [=](const DataObjectPtr &) -> GFOperaStatus {
-        return ExtractArchiveFromDataExchangerSync(ex, target_path, policy);
+        const auto err =
+            ExtractArchiveFromDataExchangerSync(ex, target_path, policy);
+        if (err != 0) {
+          // Nobody reads the rest. Left open, the writer filled the pipe and
+          // then waited on it for good, holding its own runner.
+          ex->CloseWrite();
+          return err;
+        }
+
+        // The archive may end before the stream does. Draining keeps the
+        // writer from blocking on bytes nobody wanted, and lets it finish
+        // whatever it checks at the end of its own output.
+        std::vector<std::byte> rest(64 * 1024);
+        while (ex->Read(rest.data(), rest.size()) > 0) {
+        }
+        return err;
       },
       "extract_archive_from_data_exchanger", TransferParams(), cb};
 

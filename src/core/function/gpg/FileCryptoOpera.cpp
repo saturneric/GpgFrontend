@@ -374,7 +374,14 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
         }  // data_out destroyed -> CloseWrite, lets extractor reach EOF
         return FromGpgError(JoinArchiveTask(err, extract_future));
       },
-      cb, name, {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      // A task that never ran never wrote to the pipe or closed it, and the
+      // extractor waits on it for good, holding the IO runner. Closing it
+      // here ends that wait; after a task that ran it is already closed.
+      [ex, cb](const GFError& err, const DataObjectPtr& data_object) {
+        ex->CloseWrite();
+        if (cb) cb(err, data_object);
+      },
+      name, {{OpenPGPEngine::kGNUPG, "2.2.0"}});
   return GPG_ERR_NO_ERROR;  // The actual result will be delivered via callback
 }
 }  // namespace

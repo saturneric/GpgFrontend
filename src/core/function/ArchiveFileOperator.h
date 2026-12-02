@@ -360,6 +360,12 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * an archive that claims to be small and is not dies before it fills the
    * disk.
    *
+   * The writer of the stream is never left waiting: when extraction fails the
+   * stream is closed, so the writer's next write fails instead of blocking on
+   * a full pipe, and when it succeeds whatever follows the archive (a tar's
+   * padding, or anything a hostile sender appended) is read and dropped until
+   * the writer closes the stream.
+   *
    * @param fd stream to read the archive from
    * @param target_path directory to extract into
    * @param cb completion callback
