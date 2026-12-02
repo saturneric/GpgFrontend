@@ -32,9 +32,11 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/model/GpgImportInformation.h"
 #include "core/model/GpgKey.h"
+#include "core/utils/GpgUtils.h"
 #include "shell/present/KeyImportStatus.h"
 #include "ui/function/AppearanceFont.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 KeyImportDetailDialog::KeyImportDetailDialog(
@@ -55,7 +57,8 @@ KeyImportDetailDialog::KeyImportDetailDialog(
     QMessageBox::information(parent, tr("Key Import Details"),
                              tr("No keys found to import"));
 
-    this->close();
+    // Not close(): that saved the geometry of a window never shown.
+    this->deleteLater();
     return;
   }
 
@@ -137,28 +140,28 @@ void KeyImportDetailDialog::create_header_box() {
   QString title;
   QString summary;
 
+  // Plain variables in the count position: lupdate drops every string of a
+  // file whose plural count is an expression.
+  const int considered = m_result_->considered;
   if (m_result_->not_imported != 0) {
     icon_path = ":/icons/warning.png";
     title = tr("Import Completed with Issues");
-    summary = tr("%1 of %2 key(s) could not be imported.")
-                  .arg(m_result_->not_imported)
-                  .arg(m_result_->considered);
+    summary = tr("%1 of %n key(s) could not be imported.", nullptr, considered)
+                  .arg(m_result_->not_imported);
   } else if (m_result_->check_limit_reached != 0) {
     icon_path = ":/icons/warning.png";
     title = tr("Import Completed with Issues");
-    summary = tr("%1 of %2 key(s) carried more signatures than are checked; "
-                 "those past the limit were not imported.")
-                  .arg(m_result_->check_limit_reached)
-                  .arg(m_result_->considered);
+    summary = tr("%1 of %n key(s) carried more signatures than are checked; "
+                 "those past the limit were not imported.",
+                 nullptr, considered)
+                  .arg(m_result_->check_limit_reached);
   } else if (imported_total != 0 || updated_total != 0) {
     icon_path = ":/icons/check.png";
     title = tr("Import Successful");
-    summary =
-        tr("Successfully processed %1 key(s).").arg(m_result_->considered);
+    summary = tr("Successfully processed %n key(s).", nullptr, considered);
   } else {
     title = tr("Nothing to Import");
-    summary =
-        tr("All %1 key(s) are already up to date.").arg(m_result_->considered);
+    summary = tr("All %n key(s) are already up to date.", nullptr, considered);
   }
 
   int sharing = 0;
@@ -211,25 +214,26 @@ void KeyImportDetailDialog::create_general_info_box() {
   struct StatEntry {
     QString label;
     int value;
-    QString color;
+    QColor color;
   };
 
-  static const auto kGreen = u"#43a047"_s;
-  static const auto kBlue = u"#1e88e5"_s;
-  static const auto kGray = u"#757575"_s;
-  static const auto kRed = u"#e53935"_s;
+  // From the palette, so the figures stay legible in a dark theme.
+  const auto good = AccentColor(palette(), true);
+  const auto info = palette().color(QPalette::Link);
+  const auto plain = MutedTextColor(palette());
+  const auto bad = DangerColor(palette());
 
   const QList<StatEntry> entries = {
-      {tr("Considered"), m_result_->considered, kGray},
-      {tr("Imported"), m_result_->imported, kGreen},
-      {tr("Unchanged"), m_result_->unchanged, kGray},
-      {tr("Not Imported"), m_result_->not_imported, kRed},
-      {tr("Private Keys Read"), m_result_->secret_read, kBlue},
-      {tr("Private Keys Imported"), m_result_->secret_imported, kGreen},
-      {tr("Private Keys Unchanged"), m_result_->secret_unchanged, kGray},
-      {tr("New Revocations"), m_result_->new_revocations, kRed},
+      {tr("Considered"), m_result_->considered, plain},
+      {tr("Imported"), m_result_->imported, good},
+      {tr("Unchanged"), m_result_->unchanged, plain},
+      {tr("Not Imported"), m_result_->not_imported, bad},
+      {tr("Private Keys Read"), m_result_->secret_read, info},
+      {tr("Private Keys Imported"), m_result_->secret_imported, good},
+      {tr("Private Keys Unchanged"), m_result_->secret_unchanged, plain},
+      {tr("New Revocations"), m_result_->new_revocations, bad},
       {tr("Signature Check Limit Reached"), m_result_->check_limit_reached,
-       kRed},
+       bad},
   };
 
   static const int kColumns = 4;
@@ -248,10 +252,10 @@ void KeyImportDetailDialog::create_general_info_box() {
     value_font.setPointSize(value_font.pointSize() + 4);
     value_font.setBold(true);
     value_label->setFont(value_font);
-    value_label->setStyleSheet(u"color: %1;"_s.arg(entry.color));
+    SetLabelTextColor(value_label, entry.color);
 
     auto* caption_label = new QLabel(entry.label, cell);
-    caption_label->setStyleSheet(u"color: #888888;"_s);
+    SetLabelTextColor(caption_label, MutedTextColor(palette()));
 
     cell_layout->addWidget(value_label);
     cell_layout->addWidget(caption_label);
@@ -287,24 +291,39 @@ void KeyImportDetailDialog::create_keys_table() {
   for (const auto& imp_key : m_result_->imported_keys) {
     auto key = AbstractKeyRepository::GetInstance(current_gpg_context_channel_)
                    .GetKey(imp_key.fpr);
-    if (key == nullptr) continue;
+    // A key that failed is listed too, even when nothing of it is here: the
+    // table is where the user looks for which one and why.
+    const auto failed = !imp_key.error.Ok();
+    if (key == nullptr && !failed) continue;
 
     keys_table_->setRowCount(row + 1);
 
-    keys_table_->setItem(row, 0, new QTableWidgetItem(key->Name()));
-    keys_table_->setItem(row, 1, new QTableWidgetItem(key->Email()));
+    keys_table_->setItem(
+        row, 0, new QTableWidgetItem(key != nullptr ? key->Name() : QString{}));
+    keys_table_->setItem(
+        row, 1,
+        new QTableWidgetItem(key != nullptr ? key->Email() : QString{}));
 
     auto* status_item =
         new QTableWidgetItem(get_status_string(imp_key.import_status));
     status_item->setForeground(get_status_color(imp_key.import_status));
 
+    if (failed) {
+      const auto reason = DescribeGFError(imp_key.error).second;
+      status_item->setText(tr("Not Imported"));
+      status_item->setForeground(DangerColor(palette()));
+      status_item->setToolTip(Qt::convertFromPlainText(reason));
+    }
+
     const auto others =
         OtherKeyPairsSharingAKey(current_gpg_context_channel_, imp_key.fpr);
-    if (!others.isEmpty()) {
+    if (!failed && !others.isEmpty()) {
       status_item->setText(status_item->text() + ", " + tr("Shares a Key"));
-      status_item->setForeground(QColor(0xef, 0x6c, 0x00));
-      status_item->setToolTip(tr("A key of this key pair is also part of:") +
-                              "\n" + others.join("\n"));
+      status_item->setForeground(WarningColor(palette()));
+      // As plain text: the user IDs are whatever their authors wrote.
+      status_item->setToolTip(Qt::convertFromPlainText(
+          tr("A key of this key pair is also part of:") + "\n" +
+          others.join("\n")));
     }
     keys_table_->setItem(row, 2, status_item);
 
@@ -329,16 +348,16 @@ auto KeyImportDetailDialog::get_status_string(int key_status) -> QString {
   return Shell::DescribeKeyImportStatus(key_status);
 }
 
-auto KeyImportDetailDialog::get_status_color(int key_status) -> QColor {
+auto KeyImportDetailDialog::get_status_color(int key_status) const -> QColor {
   switch (Shell::KeyImportChangeOf(key_status)) {
     case Shell::KeyImportChange::kUnchanged:
-      return {0x9e, 0x9e, 0x9e};  // gray
+      return MutedTextColor(palette());
     case Shell::KeyImportChange::kNewKey:
-      return {0x43, 0xa0, 0x47};  // green
+      return AccentColor(palette(), true);
     case Shell::KeyImportChange::kUpdated:
-      return {0x1e, 0x88, 0xe5};  // blue
+      return palette().color(QPalette::Link);
   }
-  return {0x9e, 0x9e, 0x9e};
+  return MutedTextColor(palette());
 }
 
 void KeyImportDetailDialog::create_button_box() {

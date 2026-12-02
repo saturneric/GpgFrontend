@@ -38,8 +38,8 @@ class GpgImportInformation;
 namespace GpgFrontend::UI {
 
 /**
- * @brief
- *
+ * @brief What a key import did: the counts, and one row per key, those that
+ * failed included. Shows itself; with nothing considered it only says so.
  */
 class KeyImportDetailDialog : public GeneralDialog {
   Q_OBJECT
@@ -103,7 +103,7 @@ class KeyImportDetailDialog : public GeneralDialog {
    * @param keyStatus
    * @return QColor
    */
-  static auto get_status_color(int) -> QColor;
+  [[nodiscard]] auto get_status_color(int) const -> QColor;
 
   QFrame* header_box_{};             ///<
   QTableWidget* keys_table_{};       ///<
