@@ -91,12 +91,15 @@ GFBuffer::~GFBuffer() = default;
 
 GFBuffer::GFBuffer(const QByteArray& buffer)
     : impl_(SecureCreateUniqueObject<Impl>(buffer.size())) {
-  std::memcpy(impl_->sec_ptr_, buffer.constData(), impl_->sec_size_);
+  if (impl_->sec_size_ > 0) {
+    std::memcpy(impl_->sec_ptr_, buffer.constData(), impl_->sec_size_);
+  }
 }
 
 GFBuffer::GFBuffer(const QString& str) {
   auto b = str.toUtf8();
   impl_ = SecureCreateUniqueObject<Impl>(b.size());
+  if (impl_->sec_size_ == 0) return;
   std::memcpy(impl_->sec_ptr_, b.constData(), impl_->sec_size_);
   // The text is often a secret, and this copy of it is ours alone: callers
   // need not convert and wipe by hand.
@@ -134,7 +137,13 @@ auto GFBuffer::cloned_impl() const -> std::shared_ptr<Impl> {
 }
 
 void GFBuffer::detach() {
-  if (!impl_ || impl_.use_count() <= 1) return;
+  // A moved-from buffer has no storage at all; it gets empty storage of its
+  // own before anything writes to it.
+  if (!impl_) {
+    impl_ = SecureCreateUniqueObject<Impl>();
+    return;
+  }
+  if (impl_.use_count() <= 1) return;
   impl_ = cloned_impl();
 }
 
@@ -145,14 +154,19 @@ auto GFBuffer::Data() -> char* {
 }
 
 auto GFBuffer::Data() const -> const char* {
-  return static_cast<const char*>(impl_->sec_ptr_);
+  return impl_ ? static_cast<const char*>(impl_->sec_ptr_) : nullptr;
 }
 
 void GFBuffer::Resize(ssize_t size) {
+  if (size < 0) {
+    LOG_W() << "ignoring a negative GFBuffer size:" << size;
+    return;
+  }
+
   detach();
 
   if (size == 0) {
-    SMASecFree(impl_->sec_ptr_);
+    if (impl_->sec_ptr_ != nullptr) SMASecFree(impl_->sec_ptr_);
 
     impl_->sec_ptr_ = nullptr;
     impl_->sec_size_ = 0;
@@ -198,7 +212,7 @@ void GFBuffer::Append(const char* buffer, ssize_t size) {
 }
 
 auto GFBuffer::Left(ssize_t len) const -> GFBuffer {
-  if (len <= 0) return {};
+  if (len <= 0 || Empty()) return {};
 
   len = std::min(len, static_cast<ssize_t>(impl_->sec_size_));
   auto ret = GFBuffer(len);
@@ -207,7 +221,7 @@ auto GFBuffer::Left(ssize_t len) const -> GFBuffer {
 }
 
 auto GFBuffer::Mid(ssize_t pos, ssize_t len) const -> GFBuffer {
-  if (pos < 0 || len <= 0 || pos >= static_cast<ssize_t>(impl_->sec_size_)) {
+  if (pos < 0 || len <= 0 || pos >= static_cast<ssize_t>(Size())) {
     return {};
   }
 
@@ -220,7 +234,7 @@ auto GFBuffer::Mid(ssize_t pos, ssize_t len) const -> GFBuffer {
 }
 
 auto GFBuffer::Right(ssize_t len) const -> GFBuffer {
-  if (len <= 0) return {};
+  if (len <= 0 || Empty()) return {};
 
   len = std::min(len, static_cast<ssize_t>(impl_->sec_size_));
   auto ret = GFBuffer(len);
@@ -238,8 +252,7 @@ void GFBuffer::Zeroize() {
 }
 
 auto GFBuffer::ConvertToQString() const -> QString {
-  Q_ASSERT(impl_);
-  if (impl_->sec_ptr_ == nullptr) return {};
+  if (!impl_ || impl_->sec_ptr_ == nullptr) return {};
   return QString::fromUtf8(static_cast<const char*>(impl_->sec_ptr_),
                            static_cast<qsizetype>(impl_->sec_size_));
 }
@@ -256,8 +269,10 @@ auto GFBuffer::operator!=(const char* str) const -> bool {
 
 auto GFBuffer::operator<(const GFBuffer& other) const -> bool {
   const auto min_len = std::min(Size(), other.Size());
-  int cmp = std::memcmp(Data(), other.Data(), min_len);
-  if (cmp != 0) return cmp < 0;
+  if (min_len > 0) {
+    const int cmp = std::memcmp(Data(), other.Data(), min_len);
+    if (cmp != 0) return cmp < 0;
+  }
   return Size() < other.Size();
 }
 

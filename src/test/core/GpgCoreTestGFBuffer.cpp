@@ -375,6 +375,80 @@ TEST(GFBufferTest, MoveAfterZeroize) {
   EXPECT_TRUE(b.Size() == 5);
 }
 
+// A moved-from buffer has no storage. Every accessor must still treat it as
+// an empty buffer, and every mutator must give it storage of its own, rather
+// than dereference the missing storage.
+TEST(GFBufferTest, EveryAccessorWorksOnAMovedFromBuffer) {
+  const auto moved_from = []() {
+    GFBuffer a("hello");
+    GFBuffer b(std::move(a));
+    EXPECT_EQ(b, "hello");
+    return a;  // NOLINT(bugprone-use-after-move)
+  };
+
+  {
+    const auto a = moved_from();
+    EXPECT_TRUE(a.Empty());
+    EXPECT_EQ(a.Size(), 0U);
+    EXPECT_EQ(a.Data(), nullptr);
+    EXPECT_TRUE(a.ConvertToQByteArray().isEmpty());
+    EXPECT_TRUE(a.ConvertToQString().isEmpty());
+    EXPECT_TRUE(a.Left(3).Empty());
+    EXPECT_TRUE(a.Mid(0, 3).Empty());
+    EXPECT_TRUE(a.Right(3).Empty());
+    EXPECT_EQ(a, GFBuffer());
+    EXPECT_EQ(a, "");
+    EXPECT_NE(a, "x");
+    EXPECT_FALSE(a < GFBuffer());
+    EXPECT_TRUE(a < GFBuffer("x"));
+    EXPECT_FALSE(GFBuffer("x") < a);
+    const GFBuffer copy(a);
+    EXPECT_TRUE(copy.Empty());
+  }
+  {
+    auto a = moved_from();
+    a.Zeroize();
+    EXPECT_TRUE(a.Empty());
+    (void)a.Data();
+    EXPECT_TRUE(a.Empty());
+  }
+  {
+    auto a = moved_from();
+    a.Resize(3);
+    EXPECT_EQ(a.Size(), 3U);
+    a.Resize(0);
+    EXPECT_TRUE(a.Empty());
+  }
+  {
+    auto a = moved_from();
+    a.Append("xy", 2);
+    EXPECT_EQ(a, "xy");
+  }
+  {
+    auto a = moved_from();
+    a.Append(GFBuffer("xy"));
+    a.Combine({GFBuffer("z")});
+    EXPECT_EQ(a, "xyz");
+  }
+  {
+    auto a = moved_from();
+    a = GFBuffer("again");
+    EXPECT_EQ(a, "again");
+  }
+}
+
+// Empty sources never reach memcpy/memcmp with a null pointer, and a negative
+// size leaves the buffer as it was.
+TEST(GFBufferTest, EmptySourcesAndANegativeResizeAreHarmless) {
+  EXPECT_TRUE(GFBuffer(QByteArray()).Empty());
+  EXPECT_TRUE(GFBuffer(QString()).Empty());
+  EXPECT_FALSE(GFBuffer() < GFBuffer());
+
+  GFBuffer a("keep");
+  a.Resize(-1);
+  EXPECT_EQ(a, "keep");
+}
+
 TEST(GFBufferTest, CombineMultipleBuffers) {
   GFBuffer a;
   GFBuffer b;
