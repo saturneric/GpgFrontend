@@ -66,6 +66,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend {
 
@@ -109,17 +110,25 @@ auto GetDefaultKeyDatabasePath() -> QString {
   if (!target_gpgconf_path.isEmpty()) {
     QFileInfo info(target_gpgconf_path);
     if (info.exists() && info.isFile()) {
-      auto* p = new QProcess();
-      p->setProgram(info.absoluteFilePath());
-      p->setArguments({"--list-dirs", "homedir"});
-      p->start();
+      QProcess p;
+      p.setProgram(info.absoluteFilePath());
+      p.setArguments({"--list-dirs", "homedir"});
+      p.start();
 
-      p->waitForFinished();
-      default_db_path = p->readAll().trimmed();
-      p->deleteLater();
+      // A gpgconf that does not answer, fails, or prints nothing gives no
+      // home; the fallback below is used rather than an empty path.
+      const auto finished = p.waitForFinished(30000);
+      const auto answer =
+          QString::fromUtf8(p.readAllStandardOutput()).trimmed();
+      if (finished && p.exitStatus() == QProcess::NormalExit &&
+          p.exitCode() == 0 && !answer.isEmpty()) {
+        default_db_path = answer;
+        LOG_D() << "default key db path from gpgconf: " << default_db_path;
+        goto out;
+      }
 
-      LOG_D() << "default key db path from gpgconf: " << default_db_path;
-      goto out;
+      LOG_W() << "gpgconf did not name a home directory, exit code:"
+              << p.exitCode() << "finished:" << finished;
     }
   }
 
@@ -150,9 +159,12 @@ auto RefreshGpgMEBackendEngine(const QString& gpgconf_path,
     auto err = CheckGpgError(gpgme_set_engine_info(
         GPGME_PROTOCOL_OpenPGP, gnupg_path.toUtf8(), home_path.toUtf8()));
     if (err != GPG_ERR_NO_ERROR) {
-      LOG_W() << "cannot set gnupg path and home path of gpgme, fallback using "
-                 "default gpgconf path, target gnupg path:"
+      // GnuPG would run from a binary or home nobody chose: the caller falls
+      // back to rPGP instead.
+      LOG_W() << "cannot set gnupg path and home path of gpgme, target gnupg "
+                 "path:"
               << gnupg_path << "target home path: " << home_path;
+      return false;
     }
   }
 
@@ -185,10 +197,9 @@ auto GetComponentPathsByGpgConf(const QString& gpgconf_install_fs_path)
     auto exists = info_split_list[3].trimmed();
     auto runnable = info_split_list[4].trimmed();
 
-#ifdef Q_OS_WINDOWS
-    // replace some special substrings on windows platform
-    component_path.replace("%3a", ":");
-#endif
+    // Escaped on every platform: the drive colon of a Windows path, and any
+    // ':', '%' or ',' in a name anywhere.
+    component_path = DecodeGpgConfField(component_path);
 
     if (exists != "1" || runnable != "1") continue;
 
@@ -219,12 +230,9 @@ auto DecideGpgConfPath(const QString& default_gpgconf_path) -> QString {
   // user defined
   if (use_custom_gnupg_install_path && !custom_gnupg_install_path.isEmpty()) {
     // check gpgconf path
-    gpgconf_install_fs_path = custom_gnupg_install_path;
-#ifdef Q_OS_WINDOWS
-    gpgconf_install_fs_path += "/gpgconf.exe";
-#else
-    gpgconf_install_fs_path += "/gpgconf";
-#endif
+    gpgconf_install_fs_path =
+        QDir(custom_gnupg_install_path)
+            .filePath(Platform::ExecutableFileName(QStringLiteral("gpgconf")));
 
     if (!VerifyGpgconfPath(QFileInfo(gpgconf_install_fs_path))) {
       LOG_W() << "the gpgconf path by settings is illegal, path: "
@@ -242,18 +250,8 @@ auto DecideGpgConfPath(const QString& default_gpgconf_path) -> QString {
 
   // custom not found or not defined then fallback to default candidate path
   if (gpgconf_install_fs_path.isEmpty()) {
-    // platform detection
-#ifdef Q_OS_MACOS
-    gpgconf_install_fs_path = SearchGpgconfPath(
-        {"/usr/local/bin/gpgconf", "/opt/homebrew/bin/gpgconf"});
-#elif defined(Q_OS_WINDOWS)
     gpgconf_install_fs_path =
-        SearchGpgconfPath({"C:/Program Files (x86)/gnupg/bin/gpgconf.exe"});
-#else
-    // unix or linux or another platforms
-    gpgconf_install_fs_path =
-        SearchGpgconfPath({"/usr/local/bin/gpgconf", "/usr/bin/gpgconf"});
-#endif
+        SearchGpgconfPath(Platform::GpgconfFallbackPaths());
   }
 
   if (!gpgconf_install_fs_path.isEmpty()) {
@@ -341,7 +339,10 @@ auto InitBasicPath() -> bool {
 
   auto default_home_path = GetDefaultKeyDatabasePath();
   LOG_I() << "default home path: " << default_home_path;
-  assert(!default_home_path.isEmpty());
+  if (default_home_path.isEmpty()) {
+    LOG_E() << "no default home path could be decided";
+    return false;
+  }
 
   if (!QDir(default_home_path).exists()) QDir(default_home_path).mkpath(".");
 
@@ -412,6 +413,7 @@ auto InitGpgME() -> bool {
   auto* engine_info = gpgme_ctx_get_engine_info(p_ctx);
   if (engine_info == nullptr) {
     LOG_E() << "gpgme_ctx_get_engine_info() failed, abort...";
+    gpgme_release(p_ctx);
     return false;
   }
 
@@ -420,7 +422,10 @@ auto InitGpgME() -> bool {
   bool has_openpgp = false;
 
   while (engine_info != nullptr) {
-    if (strcmp(engine_info->version, "1.0.0") == 0) {
+    // gpgme says "1.0.0" for an engine it could not ask; no version at all is
+    // treated the same way.
+    if (engine_info->version == nullptr ||
+        strcmp(engine_info->version, "1.0.0") == 0) {
       engine_info = engine_info->next;
       continue;
     }
