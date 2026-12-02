@@ -132,10 +132,6 @@ void KeyImportDetailDialog::create_header_box() {
   header_layout->setContentsMargins(14, 12, 14, 12);
   header_layout->setSpacing(14);
 
-  const auto imported_total = m_result_->imported + m_result_->secret_imported;
-  const auto updated_total = m_result_->new_user_ids + m_result_->new_sub_keys +
-                             m_result_->new_signatures;
-
   QString icon_path = ":/icons/info.png";
   QString title;
   QString summary;
@@ -143,25 +139,32 @@ void KeyImportDetailDialog::create_header_box() {
   // Plain variables in the count position: lupdate drops every string of a
   // file whose plural count is an expression.
   const int considered = m_result_->considered;
-  if (m_result_->not_imported != 0) {
-    icon_path = ":/icons/warning.png";
-    title = tr("Import Completed with Issues");
-    summary = tr("%1 of %n key(s) could not be imported.", nullptr, considered)
-                  .arg(m_result_->not_imported);
-  } else if (m_result_->check_limit_reached != 0) {
-    icon_path = ":/icons/warning.png";
-    title = tr("Import Completed with Issues");
-    summary = tr("%1 of %n key(s) carried more signatures than are checked; "
-                 "those past the limit were not imported.",
-                 nullptr, considered)
-                  .arg(m_result_->check_limit_reached);
-  } else if (imported_total != 0 || updated_total != 0) {
-    icon_path = ":/icons/check.png";
-    title = tr("Import Successful");
-    summary = tr("Successfully processed %n key(s).", nullptr, considered);
-  } else {
-    title = tr("Nothing to Import");
-    summary = tr("All %n key(s) are already up to date.", nullptr, considered);
+  switch (Shell::KeyImportOutcomeOf(*m_result_)) {
+    case Shell::KeyImportOutcome::kSomeNotImported:
+      icon_path = ":/icons/warning.png";
+      title = tr("Import Completed with Issues");
+      summary =
+          tr("%1 of %n key(s) could not be imported.", nullptr, considered)
+              .arg(m_result_->not_imported);
+      break;
+    case Shell::KeyImportOutcome::kCheckLimitReached:
+      icon_path = ":/icons/warning.png";
+      title = tr("Import Completed with Issues");
+      summary = tr("%1 of %n key(s) carried more signatures than are checked; "
+                   "those past the limit were not imported.",
+                   nullptr, considered)
+                    .arg(m_result_->check_limit_reached);
+      break;
+    case Shell::KeyImportOutcome::kChanged:
+      icon_path = ":/icons/check.png";
+      title = tr("Import Successful");
+      summary = tr("Successfully processed %n key(s).", nullptr, considered);
+      break;
+    case Shell::KeyImportOutcome::kNothingNew:
+      title = tr("Nothing to Import");
+      summary =
+          tr("All %n key(s) are already up to date.", nullptr, considered);
+      break;
   }
 
   int sharing = 0;

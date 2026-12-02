@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include "core/model/GpgImportInformation.h"
 #include "shell/present/KeyImportStatus.h"
 
 namespace GpgFrontend::Test {
@@ -35,6 +36,8 @@ namespace GpgFrontend::Test {
 using Shell::DescribeKeyImportStatus;
 using Shell::KeyImportChange;
 using Shell::KeyImportChangeOf;
+using Shell::KeyImportOutcome;
+using Shell::KeyImportOutcomeOf;
 
 TEST(ShellKeyImportStatusTest, EveryChangeToAKeyIsSaid) {
   // A user ID and a signature together: both, not only the larger bit.
@@ -55,6 +58,33 @@ TEST(ShellKeyImportStatusTest, NothingNewIsUnchanged) {
   EXPECT_EQ(DescribeKeyImportStatus(0), u"Public, Unchanged"_s);
   EXPECT_EQ(DescribeKeyImportStatus(16), u"Private, Unchanged"_s);
   EXPECT_EQ(KeyImportChangeOf(16), KeyImportChange::kUnchanged);
+}
+
+TEST(ShellKeyImportStatusTest, ARevocationAloneIsAChange) {
+  // Importing only a revocation certificate for a key already there: the key
+  // is counted unchanged, yet it is now revoked.
+  GpgImportInformation info;
+  info.considered = 1;
+  info.unchanged = 1;
+  info.new_revocations = 1;
+  EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kChanged);
+
+  info.new_revocations = 0;
+  EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kNothingNew);
+}
+
+TEST(ShellKeyImportStatusTest, AnImportSaysItsWorstFirst) {
+  GpgImportInformation info;
+  info.considered = 3;
+  info.imported = 1;
+  info.new_signatures = 2;
+  EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kChanged);
+
+  info.check_limit_reached = 1;
+  EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kCheckLimitReached);
+
+  info.not_imported = 1;
+  EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kSomeNotImported);
 }
 
 }  // namespace GpgFrontend::Test

@@ -30,6 +30,10 @@
 
 #include "GFShellExport.h"
 
+namespace GpgFrontend {
+class GpgImportInformation;
+}
+
 namespace GpgFrontend::Shell {
 
 /**
@@ -61,5 +65,28 @@ auto GF_SHELL_EXPORT DescribeKeyImportStatus(int import_status) -> QString;
  * @return the change
  */
 auto GF_SHELL_EXPORT KeyImportChangeOf(int import_status) -> KeyImportChange;
+
+/**
+ * @brief What a whole import came to, for the headline of its report.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class KeyImportOutcome {
+  kSomeNotImported,    ///< at least one key could not be imported
+  kCheckLimitReached,  ///< a key carried more signatures than are checked
+  kChanged,            ///< a key, or something on a key, was new
+  kNothingNew,         ///< every key was there already, as it is
+};
+
+/**
+ * @brief What a whole import came to.
+ *
+ * A new revocation changes a key as much as a new user ID does, so an import
+ * of only a revocation certificate is a change, not "nothing new".
+ *
+ * @param info the counts of the import
+ * @return the outcome, the first of the enum's order that applies
+ */
+auto GF_SHELL_EXPORT KeyImportOutcomeOf(const GpgImportInformation& info)
+    -> KeyImportOutcome;
 
 }  // namespace GpgFrontend::Shell

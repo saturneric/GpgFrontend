@@ -28,6 +28,8 @@
 
 #include "shell/present/KeyImportStatus.h"
 
+#include "core/model/GpgImportInformation.h"
+
 namespace GpgFrontend::Shell {
 
 namespace {
@@ -80,6 +82,18 @@ auto KeyImportChangeOf(int import_status) -> KeyImportChange {
     return KeyImportChange::kUpdated;
   }
   return KeyImportChange::kUnchanged;
+}
+
+auto KeyImportOutcomeOf(const GpgImportInformation& info) -> KeyImportOutcome {
+  if (info.not_imported != 0) return KeyImportOutcome::kSomeNotImported;
+  if (info.check_limit_reached != 0) {
+    return KeyImportOutcome::kCheckLimitReached;
+  }
+  const auto imported = info.imported + info.secret_imported;
+  const auto updated = info.new_user_ids + info.new_sub_keys +
+                       info.new_signatures + info.new_revocations;
+  if (imported != 0 || updated != 0) return KeyImportOutcome::kChanged;
+  return KeyImportOutcome::kNothingNew;
 }
 
 }  // namespace GpgFrontend::Shell
