@@ -184,15 +184,27 @@ auto FindModuleEventSpec(const QString& event_id) -> const ModuleEventSpec* {
     if (event_id == QLatin1StringView(spec.id)) return &spec;
   }
 
+  // Compiled once per pattern: this runs on every subscription and, for the
+  // generated families, on ids built per tab type. Built whole, on first use,
+  // by the function-local static's own thread-safe initialisation: it is read
+  // from the module runner and the GUI thread at once, and a cache filled
+  // lazily under no lock was a data race on the QHash.
+  static const QHash<QString, QRegularExpression> kPatterns = [] {
+    QHash<QString, QRegularExpression> patterns;
+    for (const auto& spec : Catalog()) {
+      if ((spec.flags & GF_EVENT_PATTERN) == 0) continue;
+      const auto key = QString::fromLatin1(spec.id);
+      patterns.insert(key, PatternToRegex(key));
+    }
+    return patterns;
+  }();
+
   for (const auto& spec : Catalog()) {
     if ((spec.flags & GF_EVENT_PATTERN) == 0) continue;
-    // Compiled once per pattern: this runs on every subscription and, for the
-    // generated families, on ids built per tab type.
-    static QHash<QString, QRegularExpression> cache;
-    const auto key = QString::fromLatin1(spec.id);
-    auto it = cache.find(key);
-    if (it == cache.end()) it = cache.insert(key, PatternToRegex(key));
-    if (it->match(event_id).hasMatch()) return &spec;
+    const auto it = kPatterns.constFind(QString::fromLatin1(spec.id));
+    if (it != kPatterns.constEnd() && it->match(event_id).hasMatch()) {
+      return &spec;
+    }
   }
 
   return nullptr;
