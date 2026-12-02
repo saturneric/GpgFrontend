@@ -342,6 +342,11 @@ TEST(MemberTransferTest, MembersReachStagingUnderTheTreePrefix) {
   QFile stored_key(staging + "/profile/secure/app.key");
   ASSERT_TRUE(stored_key.open(QIODevice::ReadOnly));
   EXPECT_EQ(stored_key.readAll(), QByteArray("the key"));
+
+  // A synthesised member is key material, so nobody else may read it.
+  constexpr auto kOthers = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                           QFileDevice::ReadOther | QFileDevice::WriteOther;
+  EXPECT_EQ(stored_key.permissions() & kOthers, QFileDevice::Permissions{});
 }
 
 TEST(MemberTransferTest, AMissingProfileIsReportedRatherThanSilentlyEmpty) {

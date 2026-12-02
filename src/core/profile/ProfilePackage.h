@@ -699,6 +699,11 @@ using ProfileTreeMover = std::function<bool(const QString &, const QString &)>;
  * otherwise — the source machine may well have recorded "keychain", which here
  * would only strand it.
  *
+ * Nothing the writer pinned is taken over either: the marker's deployment
+ * overrides are dropped, and so is every setting that does not travel (see
+ * SettingTravelsInPackage()). The file is somebody else's, and those name
+ * programs and places on their computer.
+ *
  * @param staging_dir extracted tree, as produced by ReadProfilePackage()
  * @param profile_root where the profile should end up
  * @param id profile id to record
@@ -778,14 +783,17 @@ auto GF_CORE_EXPORT ProfileSessionRoot(const QString &profiles_root,
 /**
  * @brief Remove session roots left behind by processes that are gone.
  *
- * A session holds an ordinary profile lock on its own root, so the lock is the
+ * A session holds an ordinary profile lock on its anchor, so the lock is the
  * liveness test and a crashed session is collected on the next start with no
- * bookkeeping of its own.
+ * bookkeeping of its own. The lock is held across the removal, so a window
+ * opening the same package meanwhile waits rather than losing its session.
  *
- * Only roots that carry a `profile.json` are considered, which is exactly the
- * set of adopted sessions. Staging and extraction scratch is dot-prefixed too
- * but never holds a lock, and deleting one would break an export that is
- * running in another window right now.
+ * Only anchors that carry a session pointer, and session roots from older
+ * builds that carry a `profile.json`, are considered. The storage a pointer
+ * names is released first, and an anchor whose storage could not be released
+ * is kept for the next sweep. Staging and extraction scratch is dot-prefixed
+ * too but is neither, and deleting one would break an export that is running
+ * in another window right now.
  *
  * @param profiles_root where profiles live
  * @param keep_root a root to leave alone, typically this process's own
@@ -809,27 +817,6 @@ struct GF_CORE_EXPORT ProfileSessionOpenResult {
   }
 };
 
-/**
- * @brief Extract a package into a session root and make it usable as a profile.
- *
- * The compatibility gate runs before anything is adopted, never after: a
- * package describing a layout this build cannot read must leave no trace.
- *
- * The caller must already hold the profile lock on the session root — two
- * windows writing one package back is how this loses data. Anything found at
- * the session root therefore belonged to a process that is gone, and is
- * replaced.
- *
- * Synchronous, and must not be called on the I/O task runner.
- *
- * @param package_path package to open
- * @param storage the session's storage driver, already provisioned. Both the
- * destination and the staging come from it, so extraction never crosses a
- * filesystem and the tree never touches anywhere the driver did not choose.
- * @param passphrase passphrase, ignored for an unprotected package
- * @param this_schema_version the layout version this build speaks
- * @return the outcome, with the session root and manifest on success
- */
 /**
  * @brief Record where a session's storage went, next to its lock.
  *
@@ -855,6 +842,27 @@ auto GF_CORE_EXPORT WriteSessionPointer(const QString &anchor,
  */
 auto GF_CORE_EXPORT ReadSessionPointer(const QString &anchor) -> QJsonObject;
 
+/**
+ * @brief Extract a package into a session root and make it usable as a profile.
+ *
+ * The compatibility gate runs before anything is adopted, never after: a
+ * package describing a layout this build cannot read must leave no trace.
+ *
+ * The caller must already hold the profile lock on the session root — two
+ * windows writing one package back is how this loses data. Anything found at
+ * the session root therefore belonged to a process that is gone, and is
+ * replaced.
+ *
+ * Synchronous, and must not be called on the I/O task runner.
+ *
+ * @param package_path package to open
+ * @param storage the session's storage driver, already provisioned. Both the
+ * destination and the staging come from it, so extraction never crosses a
+ * filesystem and the tree never touches anywhere the driver did not choose.
+ * @param passphrase passphrase, ignored for an unprotected package
+ * @param this_schema_version the layout version this build speaks
+ * @return the outcome, with the session root and manifest on success
+ */
 auto GF_CORE_EXPORT OpenPackageSession(const QString &package_path,
                                        ProfileAccessor &storage,
                                        const GFBuffer &passphrase,

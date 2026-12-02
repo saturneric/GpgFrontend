@@ -125,6 +125,16 @@ auto ProfileLock::Probe(const QString& profile_root) -> ProfileLockResult {
   return result;
 }
 
+auto ProfileLock::Hold(const QString& profile_root)
+    -> std::unique_ptr<QLockFile> {
+  if (!QDir(profile_root).exists()) return {};
+
+  auto lock = std::make_unique<QLockFile>(PathFor(profile_root));
+  lock->setStaleLockTime(kStaleLockTimeoutMs);
+  if (!lock->tryLock(0)) return {};
+  return lock;
+}
+
 void ProfileLock::Release() {
   auto& holder = Holder();
   std::unique_lock<std::mutex> const guard(holder.mutex);

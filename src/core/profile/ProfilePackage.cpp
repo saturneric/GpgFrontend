@@ -218,8 +218,13 @@ auto WriteProfilePackage(const ArchiveMemberProvider &next,
 
   qint64 payload_bytes = 0;
   {
+    // Created private and new. Under the default umask the package would be
+    // readable by every account on the machine, and an unprotected one carries
+    // the profile's key in the clear; NewOnly refuses a name somebody else got
+    // to first, a link included.
     QFile temporary(temporary_path);
-    if (!temporary.open(QIODevice::WriteOnly)) {
+    if (!temporary.open(QIODevice::WriteOnly | QIODevice::NewOnly,
+                        QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
       result.error = "the package file could not be created";
       return result;
     }
@@ -276,7 +281,10 @@ auto WriteProfilePackage(const ArchiveMemberProvider &next,
 
     // Durable before it is believed: reading back what only the page cache
     // knows would verify nothing about the file that survives a power cut.
-    Platform::FlushToDisk(static_cast<int>(temporary.handle()));
+    if (!Platform::FlushToDisk(static_cast<int>(temporary.handle()))) {
+      temporary.close();
+      return abandon("the package could not be written to the disk");
+    }
     temporary.close();
   }
 
@@ -794,9 +802,15 @@ auto MeasureProfileAreas(const ProfileAccessor &storage,
   // working directories, which nothing but a filesystem can host, so the tree
   // is the only place to measure them.
   const auto root = storage.PathOf(ProfileArea::kRoot);
-  areas["key_databases"] = root.isEmpty() ? 0
-                                          : DirectorySize(root + "/db") +
-                                                DirectorySize(root + "/dbs");
+  // Every key-database directory the package carries, rPGP's included: it
+  // travels, so leaving it out made the total promise a smaller file.
+  qint64 databases = 0;
+  if (!root.isEmpty()) {
+    for (const auto &dir : ManagedKeyDatabaseDirs()) {
+      databases += DirectorySize(root + "/" + dir);
+    }
+  }
+  areas["key_databases"] = databases;
   // What the package leaves out is not part of what is handed over.
   if (!root.isEmpty()) {
     for (const auto &dir : excluded_dirs) {
@@ -1581,6 +1595,13 @@ auto AdoptExtractedProfile(const QString &staging_dir,
   marker.created = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
   marker.created_by_version = GetProjectVersion();
 
+  // Whoever wrote the package chose what its marker pins, and those pins
+  // outrank every setting the user can see: a pinentry program to run, a
+  // security level, a protection. They belong to the installation that set
+  // them up, not to a file that arrived from somewhere else, so none of them
+  // is taken over.
+  marker.deployment.clear();
+
   if (!WriteProfileMarker(ProfileMarkerPathFor(profile_root), marker)) {
     return "the profile could not be recorded";
   }
@@ -1592,6 +1613,15 @@ auto AdoptExtractedProfile(const QString &staging_dir,
   // Android the device keystore, which seals the plaintext key on first open.
   const auto settings_path = profile_root + "/config/config.ini";
   QSettings settings(settings_path, QSettings::IniFormat);
+
+  // What a package of ours carries is already filtered on the way out (see
+  // SnapshotSettings()), but the file is not ours to trust: anything naming a
+  // place on the writer's computer -- a GnuPG to put in front of the user's
+  // keys, a workspace folder -- is dropped on the way in, too.
+  for (const auto &key : settings.allKeys()) {
+    if (!SettingTravelsInPackage(key)) settings.remove(key);
+  }
+
   SettingItems::kAppKeyProtection.Write(
       settings, AppKeyProtectionToString(Platform::DefaultAppKeyProtection()));
   settings.sync();
@@ -1667,7 +1697,11 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
 
     if (!is_anchor && !is_legacy_session) continue;
 
-    if (!ProfileLock::Probe(path).Ok()) continue;
+    // Held, not probed, until the session is gone: a probe lets go at once,
+    // and a window opening this very package in that gap would have its live
+    // session deleted underneath it.
+    const auto held = ProfileLock::Hold(path);
+    if (held == nullptr) continue;
 
     // The storage first, because the anchor is the only thing that knows where
     // it went. Losing the pointer before following it would strand a tree full
@@ -1872,9 +1906,11 @@ auto GatherOpenProfileExport(const QString &display_name)
   request.manifest.schema_version = marker.schema_version > 0
                                         ? marker.schema_version
                                         : GetAppProfileSchemaVersion();
+  // The oldest reader that can open it, not this build's own layout: claiming
+  // more would turn older builds away from a package they read perfectly well.
   request.manifest.min_reader_version = marker.min_reader_version > 0
                                             ? marker.min_reader_version
-                                            : GetAppProfileSchemaVersion();
+                                            : GetAppProfileMinReaderSchema();
   request.manifest.app_profile = GetAppProfileName();
   request.manifest.display_name = display_name;
   request.manifest.profile_id = profile.Id();
@@ -1916,9 +1952,22 @@ auto AdoptProfilePackage(const QString &staging_dir,
     adopted.error = QObject::tr("The profile could not be created.");
     return adopted;
   }
-  adopted.error = AdoptExtractedProfile(staging_dir, profiles_root + "/" + id,
-                                        id, display_name, manifest);
-  if (adopted.error.isEmpty()) adopted.id = id;
+  const auto root = profiles_root + "/" + id;
+  adopted.error =
+      AdoptExtractedProfile(staging_dir, root, id, display_name, manifest);
+  if (adopted.error.isEmpty()) {
+    adopted.id = id;
+    return adopted;
+  }
+
+  // Half an import is not left where the profile list looks: entries are moved
+  // in name order, so a failure after profile.json went across would list a
+  // profile whose keyring or key never arrived. The folder was minted for this
+  // import alone, so nothing else is in it.
+  if (QFileInfo::exists(root) &&
+      !RemoveTreeWithoutFollowingLinks(root).isEmpty()) {
+    LOG_W() << "a failed import could not be cleaned up:" << root;
+  }
   return adopted;
 }
 

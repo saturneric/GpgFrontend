@@ -28,6 +28,9 @@
 
 #pragma once
 
+#include <QLockFile>
+#include <memory>
+
 namespace GpgFrontend {
 
 /**
@@ -97,6 +100,21 @@ class GF_CORE_EXPORT ProfileLock {
    * @return Ok() when the root is free; otherwise the holder's details
    */
   static auto Probe(const QString &profile_root) -> ProfileLockResult;
+
+  /**
+   * @brief Take a root's lock for as long as the returned object lives,
+   * without making it this process's own profile.
+   *
+   * For removing a root nobody is using. Probe() answers and lets go, and
+   * another process can open the root in the gap between that answer and the
+   * removal; holding the lock across the removal closes it. Stale locks
+   * resolve as they do for Probe().
+   *
+   * @param profile_root root to hold
+   * @return the held lock, or null when the root is in use or its lock cannot
+   * be taken
+   */
+  static auto Hold(const QString &profile_root) -> std::unique_ptr<QLockFile>;
 
   /**
    * @brief Give up the lock.
