@@ -851,6 +851,25 @@ endif()
 
 message(STATUS "Module namespace root: ${GPGFRONTEND_MODULE_NAMESPACE_ROOT}")
 
+# Before the rpath below and before any subdirectory: both read
+# CMAKE_INSTALL_LIBDIR, and modules/ is configured ahead of src/. Including it
+# later left the install rpath and the module install destination resolving
+# against an empty variable.
+include(GNUInstallDirs)
+
+# Whether the install rpath also carries the directories the build linked
+# from (/opt/Qt/..., a Homebrew prefix). That lets a local `cmake --install` of
+# a development tree start against a Qt outside the system paths, but it bakes
+# the build machine's paths into what is installed, so a release leaves it out.
+if(GPGFRONTEND_BUILD_MODE STREQUAL "release")
+  set(_gf_rpath_link_path_default OFF)
+else()
+  set(_gf_rpath_link_path_default ON)
+endif()
+option(GPGFRONTEND_INSTALL_RPATH_USE_LINK_PATH
+  "Add the link directories (e.g. a Qt outside the system paths) to the install rpath"
+  ${_gf_rpath_link_path_default})
+
 # rpath
 if(BUILD_STRIP_RPATH)
   set(CMAKE_SKIP_INSTALL_RPATH TRUE)
@@ -876,14 +895,10 @@ else()
     # libdir stays for a multilib install where that is not the same place.
     set(CMAKE_INSTALL_RPATH
       "$ORIGIN/../lib;$ORIGIN/../${CMAKE_INSTALL_LIBDIR};${CMAKE_INSTALL_PREFIX}/lib")
-    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH
+      ${GPGFRONTEND_INSTALL_RPATH_USE_LINK_PATH})
   endif()
 endif()
-
-# Before any subdirectory, because modules/ is configured ahead of src/ and its
-# install rules need CMAKE_INSTALL_LIBDIR. Including it only in src/ meant the
-# module install destination resolved against an empty variable.
-include(GNUInstallDirs)
 
 add_subdirectory(third_party)
 
