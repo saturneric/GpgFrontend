@@ -139,6 +139,23 @@ auto RunScenario(const QString& name, AppServices& services) -> int {
     return QCoreApplication::exec();
   }
 
+  if (name == "double-shutdown") {
+    // A profile switch shuts down before the restart, and the end of main()
+    // shuts down again: the second does nothing.
+    QObject::connect(&startup, &StartupController::SignalReady, [&]() {
+      const bool first = services.Shutdown(5000);
+      const bool second = services.Shutdown(5000);
+      Say(first && second ? "shutdown: finished twice" : "shutdown: failed");
+      QCoreApplication::exit(first && second ? 0 : 1);
+    });
+    startup.BeginOpening();
+    QTimer::singleShot(45000, []() {
+      Say("scenario timed out");
+      QCoreApplication::exit(3);
+    });
+    return QCoreApplication::exec();
+  }
+
   const auto lock = HoldProfileLock();
   bool asked = false;
 
@@ -151,6 +168,9 @@ auto RunScenario(const QString& name, AppServices& services) -> int {
                      });
     QObject::connect(&startup, &StartupController::SignalStateChanged, [&]() {
       const auto state = startup.GetState();
+      if (state == StartupController::State::kFAILED) {
+        Say("message: " + startup.Message().section('\n', 0, 0));
+      }
       if (state == StartupController::State::kFAILED ||
           state == StartupController::State::kREADY) {
         QCoreApplication::exit(

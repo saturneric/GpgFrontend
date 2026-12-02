@@ -27,6 +27,7 @@
  */
 
 #include <QFile>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTimeZone>
 #include <algorithm>
@@ -567,6 +568,10 @@ TEST(SettingsModelTest, ClearingSharedFilesEmptiesTheStoreAndItsSize) {
     for (const auto& entry : store->Entries()) held += entry.size;
     EXPECT_GE(held, 6);
     EXPECT_EQ(model.SharedFileSize(), held);
+    // The page asks for them again as it is shown: said to whoever binds.
+    QSignalSpy told(&model, &SettingsModel::SignalSharedFilesChanged);
+    model.refreshSharedFiles();
+    EXPECT_EQ(told.count(), 1);
     model.clearSharedFiles();
     EXPECT_EQ(model.SharedFileCount(), 0);
     EXPECT_EQ(model.SharedFileSize(), 0);
