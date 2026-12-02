@@ -155,6 +155,8 @@ Page {
             id: settingsStack
 
             initialItem: SettingsPage {
+                id: settingsPage
+
                 onAboutRequested: settingsStack.push(about)
                 onBuildInfoRequested: settingsStack.push(buildInfo)
                 onEngineInfoRequested: settingsStack.push(engineInfo)
@@ -218,12 +220,15 @@ Page {
             onBack: StackView.view.pop()
             StackView.onActivated: if (gone) Qt.callLater(() => detailPage.StackView.view.pop())
             onDeleted: {
+                const view = StackView.view
                 // Only this page: one opened over it while it worked stays.
-                if (StackView.view.currentItem === detailPage) StackView.view.pop()
+                if (view.currentItem === detailPage) view.pop()
                 else gone = true
                 // Said where the person now is: the page that would have said
-                // it is gone.
-                keysPage.notice.show(qsTr("Key deleted."))
+                // it is gone. In the stack it was opened from: Keys, or
+                // Settings through the categories.
+                const here = view === settingsStack ? settingsPage : keysPage
+                here.notice.show(qsTr("Key deleted."))
             }
         }
     }
