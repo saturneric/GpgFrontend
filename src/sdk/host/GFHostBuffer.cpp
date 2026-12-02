@@ -128,7 +128,16 @@ auto GFBufferViewToCore(GFBufferView buf) -> GpgFrontend::GFBuffer {
 void GFBufferZeroize(GFBufferRef buf) {
   const auto* impl = ResolveLive(buf, "GFBufferZeroize");
   if (impl == nullptr) return;
-  const_cast<GFBufferImpl*>(impl)->buf.Zeroize();
+
+  // The handle's storage may be shared -- with the host's own result, or with
+  // another module's handle to the same blob -- and GFBuffer::Zeroize() wipes
+  // the storage itself, so zeroizing in place wiped bytes the caller does not
+  // own. Instead the handle takes private zeros of the same size and drops
+  // its share; storage nobody else holds is wiped as it is freed.
+  auto& held = const_cast<GFBufferImpl*>(impl)->buf;
+  GpgFrontend::GFBuffer zeros(held.Size());
+  zeros.Zeroize();
+  held = std::move(zeros);
 }
 
 void GFBufferRelease(GFBufferRef buf) {

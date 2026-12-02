@@ -193,6 +193,62 @@ TEST(SdkCommandTest, APayloadChangesOwnerAcrossModules) {
   EXPECT_EQ(GFCommandUnregister(provider(), kEcho), GF_CMD_OK);
 }
 
+namespace {
+
+struct ZeroizingState {
+  GFSDKContext* ctx = nullptr;
+  std::atomic<bool> zeroed{false};
+};
+
+/// Wipe the blob it was handed, then answer.
+void ZeroizeHandler(void* user, uint64_t call_id, GFBufferView,
+                    GFBufferRef args_cbor, GFBufferRef* blobs, size_t n) {
+  auto* st = static_cast<ZeroizingState*>(user);
+  GFBufferRelease(st->ctx, args_cbor);
+  if (n == 1) {
+    GFBufferZeroize(st->ctx, blobs[0]);
+    st->zeroed = Bytes(st->ctx, blobs[0]) == QByteArray(6, '\0');
+    GFBufferRelease(st->ctx, blobs[0]);
+  }
+  GFCommandComplete(st->ctx, call_id, GF_CMD_OK, nullptr, nullptr, 0, nullptr);
+}
+
+}  // namespace
+
+// A host blob reaches a module as a handle onto the host's own storage. The
+// module wiping its handle used to wipe that storage -- the host's result, or
+// the input the next decoder was about to read.
+TEST(SdkCommandTest, AModuleZeroizesOnlyItsOwnShare) {
+  SdkTestContext provider(kProvider);
+  ASSERT_TRUE(provider.live());
+
+  ZeroizingState pst;
+  pst.ctx = provider();
+  auto* descriptor = Buffer(provider(), Descriptor(0));
+  GFCommandSpec spec{};
+  spec.struct_size = sizeof(spec);
+  spec.id = kEcho;
+  spec.descriptor_cbor = descriptor;
+  spec.handler = &ZeroizeHandler;
+  spec.user = &pst;
+  ASSERT_EQ(GFCommandRegister(provider(), &spec), GF_CMD_OK);
+  GFBufferRelease(provider(), descriptor);
+
+  const GFBuffer host_bytes(QByteArray("s3cret"));
+  std::vector<gf::cmd::Blob> blobs;
+  blobs.push_back(UI::MakeHostBlob(host_bytes));
+  QSemaphore done;
+  UI::CommandRegistry::Instance().Invoke(
+      kEcho, {}, std::move(blobs), UI::CommandCaller{{}, 0, u"host"_s}, {},
+      [&done](gf::cmd::RawResult) { done.release(); });
+  ASSERT_TRUE(done.tryAcquire(1, 10000));
+
+  EXPECT_TRUE(pst.zeroed.load()) << "the module's own view is wiped";
+  EXPECT_EQ(host_bytes.ConvertToQByteArray(), QByteArray("s3cret"))
+      << "and the host's bytes are not";
+  EXPECT_EQ(GFCommandUnregister(provider(), kEcho), GF_CMD_OK);
+}
+
 // Refused calls still take ownership: the caller cannot tell a refusal from
 // a success by whether its buffers came back, so they never do.
 TEST(SdkCommandTest, ARefusedCallStillTakesItsBuffers) {
