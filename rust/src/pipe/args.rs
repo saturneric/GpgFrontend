@@ -92,6 +92,10 @@ pub struct Recipient {
     pub name: String,
     /// `--hidden-recipient`: the message does not say who it is for.
     pub hidden: bool,
+    /// `--encrypt-to` (or `--hidden-encrypt-to`): added to the recipients,
+    /// but not one of those named, which `--default-recipient` stands in
+    /// for, and dropped by `--no-encrypt-to`.
+    pub encrypt_to: bool,
 }
 
 /// A parsed command line.
@@ -282,8 +286,8 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--with-subkey-fingerprints", Kind::NoOp),
     ("--with-keygrip", Kind::NoOp),
     ("--fixed-list-mode", Kind::NoOp),
-    ("--no-encrypt-to", Kind::NoOp),
-    ("--no-default-recipient", Kind::NoOp),
+    ("--no-encrypt-to", Kind::Flag),
+    ("--no-default-recipient", Kind::Flag),
     ("--always-trust", Kind::NoOp),
     ("--no-auto-key-locate", Kind::NoOp),
     ("--no-auto-key-retrieve", Kind::NoOp),
@@ -470,6 +474,11 @@ struct Flags {
     version: bool,
     help: bool,
     passphrase: bool,
+    /// `--fingerprint`: a listing of public keys, or with `-K` of secret ones.
+    fingerprint: bool,
+    /// `--no-encrypt-to`: every `--encrypt-to` key is left out, wherever
+    /// on the line it comes, as gpg does.
+    no_encrypt_to: bool,
 }
 
 fn descriptor(name: &str, v: &OsStr) -> Result<i32, ParseError> {
@@ -591,7 +600,7 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--verify" => flags.verify = true,
                 "--list-keys" | "--list-public-keys" => flags.list = true,
                 "--fingerprint" => {
-                    flags.list = true;
+                    flags.fingerprint = true;
                     args.fingerprint = true;
                 }
                 "--list-secret-keys" => flags.list_secret = true,
@@ -604,6 +613,13 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--no" => args.yes = false,
                 "--with-colons" => args.with_colons = true,
                 "--default-recipient-self" => args.default_recipient_self = true,
+                // Resets those given before it, as gpg reads its options in
+                // order.
+                "--no-default-recipient" => {
+                    args.default_recipient = None;
+                    args.default_recipient_self = false;
+                }
+                "--no-encrypt-to" => flags.no_encrypt_to = true,
                 "--throw-keyids" => args.throw_keyids = true,
                 "--no-throw-keyids" => args.throw_keyids = false,
                 "--list-only" => args.list_only = true,
@@ -612,14 +628,13 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--no-verbose" => args.verbose = false,
                 "--local-user" => args.local_users.push(text(value()?)),
                 "--default-key" => args.default_key = Some(text(value()?)),
-                "--recipient" | "--encrypt-to" => args.recipients.push(Recipient {
-                    name: text(value()?),
-                    hidden: false,
-                }),
-                "--hidden-recipient" | "--hidden-encrypt-to" => args.recipients.push(Recipient {
-                    name: text(value()?),
-                    hidden: true,
-                }),
+                "--recipient" | "--encrypt-to" | "--hidden-recipient" | "--hidden-encrypt-to" => {
+                    args.recipients.push(Recipient {
+                        name: text(value()?),
+                        hidden: name.starts_with("--hidden"),
+                        encrypt_to: name.ends_with("encrypt-to"),
+                    })
+                }
                 "--default-recipient" => args.default_recipient = Some(text(value()?)),
                 "--output" => args.output = Some(value()?),
                 "--keypack" => args.keypack = Some(value()?),
@@ -688,10 +703,12 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 'r' => args.recipients.push(Recipient {
                     name: text(value()?),
                     hidden: false,
+                    encrypt_to: false,
                 }),
                 'R' => args.recipients.push(Recipient {
                     name: text(value()?),
                     hidden: true,
+                    encrypt_to: false,
                 }),
                 'o' => args.output = Some(value()?),
                 _ => return Err(ParseError::Unsupported(format!("-{c}"))),
@@ -712,6 +729,7 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
         }
         let others = Flags {
             passphrase: false,
+            no_encrypt_to: false,
             ..flags
         };
         if others != Flags::default() {
@@ -721,6 +739,9 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
         return Ok(args);
     }
 
+    if flags.no_encrypt_to {
+        args.recipients.retain(|r| !r.encrypt_to);
+    }
     args.command = Some(resolve(&flags, !args.inputs.is_empty())?);
     Ok(args)
 }
@@ -733,11 +754,14 @@ fn resolve(f: &Flags, has_files: bool) -> Result<Command, ParseError> {
         return Ok(Command::Version);
     }
     let signing = f.sign || f.detach || f.clear;
+    // `--fingerprint` lists the keys `-K` names, or else the public ones:
+    // with `-K` it is one command, not two.
+    let list = f.list || (f.fingerprint && !f.list_secret);
     let chosen = [
         f.verify,
         f.decrypt,
         f.encrypt || f.symmetric || signing,
-        f.list,
+        list,
         f.list_secret,
         f.export,
     ]
@@ -753,7 +777,7 @@ fn resolve(f: &Flags, has_files: bool) -> Result<Command, ParseError> {
     if f.decrypt {
         return Ok(Command::Decrypt);
     }
-    if f.list || f.list_secret {
+    if list || f.list_secret {
         return Ok(Command::ListKeys {
             secret: f.list_secret,
         });
@@ -983,6 +1007,70 @@ mod tests {
             Some(ParseError::ConflictingCommands)
         );
         assert!(matches!(p(&["-e", "-b"]), Err(ParseError::Conflict(_))));
+    }
+
+    #[test]
+    fn fingerprint_lists_what_k_upper_names() {
+        // `gpg -K --fingerprint` lists the secret keys; it was refused as
+        // two commands.
+        for argv in [&["-K", "--fingerprint"][..], &["--fingerprint", "-K"][..]] {
+            let a = p(argv).unwrap();
+            assert_eq!(
+                a.command,
+                Some(Command::ListKeys { secret: true }),
+                "{argv:?}"
+            );
+            assert!(a.fingerprint);
+        }
+        let a = p(&["-k", "--fingerprint"]).unwrap();
+        assert_eq!(a.command, Some(Command::ListKeys { secret: false }));
+        assert_eq!(
+            p(&["--fingerprint", "-e"]).err(),
+            Some(ParseError::ConflictingCommands)
+        );
+    }
+
+    #[test]
+    fn no_encrypt_to_drops_every_encrypt_to_key() {
+        // gpg leaves out every --encrypt-to key, wherever the option comes;
+        // it used to be ignored.
+        let a = p(&[
+            "-e",
+            "--encrypt-to",
+            "a",
+            "-r",
+            "b",
+            "--no-encrypt-to",
+            "--hidden-encrypt-to",
+            "c",
+        ])
+        .unwrap();
+        assert_eq!(names(&a.recipients), ["b"]);
+
+        let a = p(&["-e", "--encrypt-to", "a", "-r", "b"]).unwrap();
+        assert_eq!(
+            a.recipients
+                .iter()
+                .map(|r| r.encrypt_to)
+                .collect::<Vec<_>>(),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn no_default_recipient_resets_those_before_it() {
+        let a = p(&[
+            "-e",
+            "--default-recipient",
+            "d",
+            "--default-recipient-self",
+            "--no-default-recipient",
+        ])
+        .unwrap();
+        assert_eq!(a.default_recipient, None);
+        assert!(!a.default_recipient_self);
+        let a = p(&["-e", "--no-default-recipient", "--default-recipient", "d"]).unwrap();
+        assert_eq!(a.default_recipient.as_deref(), Some("d"));
     }
 
     #[test]

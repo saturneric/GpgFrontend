@@ -1079,6 +1079,88 @@ fn secrets_tools_encrypt_and_decrypt_through_pipes() {
 }
 
 #[test]
+fn a_hidden_recipient_message_to_an_expired_subkey_still_decrypts() {
+    // gpg decrypts with an expired key; for a hidden recipient the package's
+    // keys were offered only while usable, so an expired subkey opened
+    // nothing.
+    use crate::testutil::keys::V4_DAY_OLD;
+    let created = u64::from(V4_DAY_OLD.secret.primary_key.created_at().as_secs());
+    let expired = crate::key::update_key_expiration_internal(
+        0,
+        &V4_DAY_OLD.secret_armored,
+        Some(V4_DAY_OLD.enc_subkey_fpr()),
+        created + 3600,
+        None,
+    )
+    .expect("an expired subkey");
+
+    let before = Fixture::with(&[bin(&V4_DAY_OLD.secret_armored)], "default");
+    let sealed = before.run(&["-e", "-R", &V4_DAY_OLD.primary_fpr], b"sealed earlier");
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+
+    let after = Fixture::with(&[bin(&expired.secret)], "default");
+    let out = after.run(&["-d"], &sealed.stdout.bytes());
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(out.stdout.bytes(), b"sealed earlier");
+}
+
+#[test]
+fn encrypt_to_keys_alone_name_no_recipient() {
+    // As gpg: --encrypt-to adds a key to the recipients named, but names
+    // nobody by itself. A default recipient stands in when only they were
+    // given, and --no-encrypt-to leaves them out.
+    let f = Fixture::new();
+    let other = V6_SIGN.primary_fpr.as_str();
+    let mine = V4_SIGN.primary_fpr.as_str();
+
+    let out = f.run(&["--status-fd=1", "-e", "--encrypt-to", mine], b"x");
+    assert_eq!(out.code, 2, "{}", out.stderr.text());
+    assert!(out.stderr.text().contains("gfpipe: no valid addressees"));
+
+    let out = f.run(
+        &["-e", "--encrypt-to", other, "--default-recipient", mine],
+        b"to both",
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(
+        crate::crypto::sniff_recipients(&out.stdout.bytes()).len(),
+        2
+    );
+
+    let out = f.run(&["-e", "--encrypt-to", other, "-r", mine], b"to both");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(
+        crate::crypto::sniff_recipients(&out.stdout.bytes()).len(),
+        2
+    );
+
+    let out = f.run(
+        &["-e", "--encrypt-to", other, "-r", mine, "--no-encrypt-to"],
+        b"to me",
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(
+        crate::crypto::sniff_recipients(&out.stdout.bytes()).len(),
+        1
+    );
+    let opened = f.run(&["-d"], &out.stdout.bytes());
+    assert_eq!(opened.stdout.bytes(), b"to me");
+}
+
+#[test]
+fn the_default_recipient_stands_in_only_when_nobody_is_named() {
+    // gpg: --default-recipient-self "if option --recipient is not used".
+    let f = Fixture::new();
+    let other = V6_SIGN.primary_fpr.as_str();
+    let out = f.run(&["-e", "-r", other, "--default-recipient-self"], b"x");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert_eq!(
+        crate::crypto::sniff_recipients(&out.stdout.bytes()).len(),
+        1
+    );
+}
+
+#[test]
 fn encrypting_to_oneself_needs_no_recipient() {
     let f = Fixture::new();
     let out = f.run(&["-e", "--default-recipient-self"], b"note to self");

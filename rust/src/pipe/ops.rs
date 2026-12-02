@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::{KeyDetails, StringToKey};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::args::{Args, Command, Passphrase, PassphraseAction, Recipient, SignKind};
 use super::say::{self, code};
@@ -1061,13 +1061,16 @@ fn pick(
     })
 }
 
-/// The package's only secret key, for a command that names none.
+/// The package's only secret key, for a command that names none. A key whose
+/// every secret is absent (stubs only: its secrets are on a card, or were
+/// never exported) holds nothing to use and is not counted.
 fn only_secret_key(pack: &OpenPackage) -> Result<Option<KeyEntry>, PipeError> {
+    let components = pack.components().map_err(|_| damaged())?;
     let secret: Vec<_> = pack
         .primaries()
         .map_err(|_| damaged())?
         .into_iter()
-        .filter(|c| c.has_secret)
+        .filter(|p| p.has_secret && components.iter().any(|c| c.same_key(p) && c.secret_here()))
         .collect();
     match secret.as_slice() {
         [only] => Ok(Some(pack.entry(only).map_err(|_| damaged())?)),
@@ -1338,8 +1341,10 @@ extern "C" fn fetch_public(id: *const c_char, user_data: *mut c_void) -> *mut c_
 }
 
 /// Hands the engine the secret key the key ID `id` belongs to. For a hidden
-/// recipient (a key ID of zeros), the package's first secret key that may
-/// decrypt: the only one the engine tries.
+/// recipient (a key ID of zeros), every secret key that may decrypt, expired
+/// or revoked ones too: as gpg, a key no longer used to encrypt to still
+/// opens what was encrypted to it, and leaving them out made a hidden
+/// recipient's message to an expired subkey undecryptable.
 extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_char {
     let wildcard = !id.is_null()
         && unsafe { CStr::from_ptr(id) }
@@ -1351,11 +1356,7 @@ extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_
         let pack = unsafe { &*(user_data as *const OpenPackage) };
         let mut primaries: Vec<Component> = Vec::new();
         for c in pack.components().unwrap_or_default() {
-            if c.secret_here()
-                && c.can(CAP_ENCRYPT)
-                && usable(&c)
-                && !primaries.iter().any(|p| p.same_key(&c))
-            {
+            if c.secret_here() && c.can(CAP_ENCRYPT) && !primaries.iter().any(|p| p.same_key(&c)) {
                 primaries.push(c);
             }
         }
@@ -1375,8 +1376,9 @@ extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_
             return std::ptr::null_mut();
         }
         let mut armored = Zeroizing::new(Vec::new());
+        let packets = RawPackets(std::mem::take(&mut *keys));
         if pgp::armor::write(
-            &RawPackets(keys.to_vec()),
+            &packets,
             pgp::armor::BlockType::PrivateKey,
             &mut *armored,
             None,
@@ -1895,16 +1897,22 @@ fn verify_detached(
 
 // --------------------------------------------------------------- encryption
 
-/// The recipients: those named, else `--default-recipient`, plus the default
-/// key (or the package's only secret key) with `--default-recipient-self`.
+/// The recipients: those named, else `--default-recipient` and with
+/// `--default-recipient-self` the default key (or the package's only secret
+/// key), plus every `--encrypt-to` key. As with gpg, `--encrypt-to` keys
+/// alone name nobody: without a named or default recipient there are none,
+/// and a default recipient stands in when only they were given.
 fn recipient_queries(args: &Args, pack: &OpenPackage) -> Result<Vec<Recipient>, PipeError> {
     let mut queries = args.recipients.clone();
-    if queries.is_empty() {
-        queries.extend(args.default_recipient.clone().map(|name| Recipient {
-            name,
-            hidden: false,
-        }));
+    if args.recipients.iter().any(|r| !r.encrypt_to) {
+        return Ok(queries);
     }
+    let mut defaults = Vec::new();
+    defaults.extend(args.default_recipient.clone().map(|name| Recipient {
+        name,
+        hidden: false,
+        encrypt_to: false,
+    }));
     if args.default_recipient_self {
         let name = match &args.default_key {
             Some(key) => key.clone(),
@@ -1917,11 +1925,16 @@ fn recipient_queries(args: &Args, pack: &OpenPackage) -> Result<Vec<Recipient>, 
                 .ok_or_else(|| PipeError::error("the key package holds no secret key"))?
                 .fpr_hex(),
         };
-        queries.push(Recipient {
+        defaults.push(Recipient {
             name,
             hidden: false,
+            encrypt_to: false,
         });
     }
+    if defaults.is_empty() {
+        return Ok(Vec::new());
+    }
+    queries.extend(defaults);
     Ok(queries)
 }
 
@@ -2961,6 +2974,13 @@ fn list(
 
 /// Bytes rPGP's armor writer takes as they are.
 struct RawPackets(Vec<u8>);
+
+/// They may be secret keys: wiped, as the copies they came from are.
+impl Drop for RawPackets {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 impl pgp::ser::Serialize for RawPackets {
     fn to_writer<W: Write>(&self, writer: &mut W) -> pgp::errors::Result<()> {
