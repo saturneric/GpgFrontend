@@ -516,6 +516,21 @@ TEST_F(ModuleExternalizeTest, TheOutputCannotBeInsideTheInput) {
       << "the refusal created a directory inside the input";
 }
 
+// The check used to judge the path as written, before mkpath: a symbolic link
+// on the way let directories be created inside the input before the
+// canonical check refused.
+TEST_F(ModuleExternalizeTest, TheOutputCannotReachTheInputThroughALink) {
+  const auto link = output_root_ + "/into-input";
+  ASSERT_TRUE(QDir().mkpath(output_root_));
+  ASSERT_TRUE(QFile::link(Namespace(), link));
+  const auto result = Externalize(link + "/out");
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.reason.contains("inside the input"))
+      << result.reason.toStdString();
+  EXPECT_FALSE(QFileInfo::exists(Namespace() + "/out"))
+      << "the refusal created a directory inside the input";
+}
+
 // ------------------------------------------------------------- end to end
 
 TEST_F(ModuleExternalizeTest, TheHostAdmitsItOnlyAfterBothDecisions) {
