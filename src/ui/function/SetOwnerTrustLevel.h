@@ -32,6 +32,16 @@
 
 namespace GpgFrontend::UI {
 
+/**
+ * @brief Which row of the owner-trust list (Undefined to Ultimate) to start
+ * on for a key or key group: its level, or Undefined when the members of a
+ * group disagree or it has none.
+ *
+ * @param levels the owner-trust level of the key, or of each member
+ * @return the row, 0 (Undefined) to 4 (Ultimate)
+ */
+auto GF_UI_EXPORT OwnerTrustPreselection(const QList<int>& levels) -> int;
+
 class SetOwnerTrustLevel : public QWidget {
   Q_OBJECT
  public:
