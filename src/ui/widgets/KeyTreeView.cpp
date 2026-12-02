@@ -33,6 +33,7 @@
 #include "ui/UISignalStation.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ShowKeyDetails.h"
+#include "ui/function/UIStyle.h"
 #include "ui/model/GpgKeyTreeProxyModel.h"
 #include "ui/widgets/KeyTableEmptyState.h"
 
@@ -156,7 +157,7 @@ void KeyTreeView::paintEvent(QPaintEvent* event) {
                         : DescribeKeyTableEmptyState(reason, search_keywords_);
 
   QPainter painter(viewport());
-  painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+  painter.setPen(MutedTextColor(palette()));
   painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
                    Qt::AlignCenter | Qt::TextWordWrap, text);
 }
@@ -238,6 +239,9 @@ void KeyTreeView::drop_model() {
       build_mode_);
   proxy_model_.setSourceModel(model_.get());
   proxy_model_.invalidate();
+
+  // The checks went with the old model; whoever acts on them is told.
+  emit SignalKeysChecked(GetAllCheckedKeys());
 }
 
 void KeyTreeView::reset_model() {
@@ -270,6 +274,10 @@ void KeyTreeView::reset_model() {
   // whole point of these pickers is choosing a specific subkey.
   expandAll();
   slot_adjust_column_widths();
+
+  // A new model starts with nothing checked. Without this a picker still
+  // held the old selection, and its Confirm stayed enabled with none.
+  emit SignalKeysChecked(GetAllCheckedKeys());
 }
 
 void KeyTreeView::SetKeyFilter(const GpgKeyTreeProxyModel::KeyFilter& filter) {

@@ -41,14 +41,15 @@ class KeyTreeView : public QTreeView {
   Q_OBJECT
  public:
   /**
-   * @brief Construct a new Key Table object
+   * @brief Construct an empty key tree, with no row checkable; SetChannel()
+   * and SetKeyProvider() give it keys.
    *
    * @param parent parent widget
    */
   explicit KeyTreeView(QWidget* parent = nullptr);
 
   /**
-   * @brief Construct a new Key Table object
+   * @brief Construct a key tree over the keys of one key database.
    *
    * @param channel the key database whose keys are shown
    * @param checkable_detector which rows get a check box
