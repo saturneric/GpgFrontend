@@ -28,8 +28,6 @@
 
 #include "core/thread/TaskRunner.h"
 
-#include <algorithm>
-
 #include "core/thread/Task.h"
 
 namespace GpgFrontend::Thread {
@@ -95,7 +93,9 @@ void TaskRunner::Start() { p_->start(); }
 
 auto TaskRunner::Stop(int timeout_ms) -> bool {
   p_->quit();
-  if (!p_->wait(std::max(timeout_ms, 0))) {
+  const auto deadline = timeout_ms < 0 ? QDeadlineTimer(QDeadlineTimer::Forever)
+                                       : QDeadlineTimer(timeout_ms);
+  if (!p_->wait(deadline)) {
     LOG_W() << "TaskRunner stop timeout";
     return false;
   }

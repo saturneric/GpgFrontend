@@ -57,7 +57,14 @@ class GF_CORE_EXPORT TaskRunner : public QObject {
   /**
    * @brief Stop the worker thread and wait for it to exit.
    *
-   * @param timeout_ms how long to wait
+   * Meant for shutdown only. The task running now finishes (any event loop it
+   * runs inside is told to exit too); tasks still queued are dropped: they
+   * never run, their callbacks are never called, and whatever they hold (an
+   * EngineLease, say) is never released. A stopped runner is not restarted,
+   * and TaskRunnerGetter goes on handing it out, so tasks posted to it later
+   * are dropped the same way.
+   *
+   * @param timeout_ms how long to wait; negative waits for as long as it takes
    * @return whether the thread has exited; false when a task still runs
    */
   auto Stop(int timeout_ms = 3000) -> bool;
@@ -91,21 +98,23 @@ class GF_CORE_EXPORT TaskRunner : public QObject {
    *
    * @param name human-readable task name
    * @param runnable function to execute on the runner thread
-   * @param callback function invoked on the caller's thread after completion
+   * @param callback function invoked after completion on the application's
+   * thread (or the caller's, see DeliverCallbacksToThisThread)
    * @param data data object passed to runnable and callback
    */
   void PostTask(const QString& name, const Task::TaskRunnable& runnable,
                 const Task::TaskCallback& callback, DataObjectPtr data);
 
   /**
-   * @brief Construct a Task, register it in the pending-task map, and return a
-   * handle.
+   * @brief Construct a Task on the runner thread and return a handle to it.
    *
-   * The task is not started until TaskHandler::Start() is called.
+   * The task is not started until TaskHandler::Start() is called, and is
+   * freed only once it ran or was cancelled through the handle.
    *
    * @param name human-readable task name
    * @param runnable function to execute on the runner thread
-   * @param callback function invoked on the caller's thread after completion
+   * @param callback function invoked after completion on the application's
+   * thread (or the caller's, see DeliverCallbacksToThisThread)
    * @param data data object passed to runnable and callback
    * @return TaskHandler wrapping the created task
    */
