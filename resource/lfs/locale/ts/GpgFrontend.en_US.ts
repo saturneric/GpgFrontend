@@ -1533,9 +1533,9 @@
     <message numerus="yes">
         <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="149"/>
         <source>Decrypted, but %n recipient key(s) could not be found in your keyring.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Decrypted, but %n recipient key could not be found in your keyring.</numerusform>
+            <numerusform>Decrypted, but %n recipient keys could not be found in your keyring.</numerusform>
         </translation>
     </message>
     <message>
@@ -1926,9 +1926,9 @@
     <message numerus="yes">
         <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="168"/>
         <source>Signing completed, but %n signer(s) could not be used. Please review the details.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Signing completed, but %n signer could not be used. Please review the details.</numerusform>
+            <numerusform>Signing completed, but %n signers could not be used. Please review the details.</numerusform>
         </translation>
     </message>
     <message>
@@ -5329,9 +5329,9 @@ GpgFrontend will now try to import key(s).</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="473"/>
         <source>%n item(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n item</numerusform>
+            <numerusform>%n items</numerusform>
         </translation>
     </message>
     <message>
@@ -6938,9 +6938,9 @@ Open it in your browser?</source>
     <message numerus="yes">
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="504"/>
         <source>%n key(s) could not be used.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n key could not be used.</numerusform>
+            <numerusform>%n keys could not be used.</numerusform>
         </translation>
     </message>
     <message>
@@ -7473,9 +7473,9 @@ Results will appear here as a summary document.</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="263"/>
         <source>… %n more card(s) for this item (%1)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>… %n more card for this item (%1)</numerusform>
+            <numerusform>… %n more cards for this item (%1)</numerusform>
         </translation>
     </message>
     <message>
@@ -7486,9 +7486,9 @@ Results will appear here as a summary document.</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="279"/>
         <source>… %n more item(s): %1</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>… %n more item: %1</numerusform>
+            <numerusform>… %n more items: %1</numerusform>
         </translation>
     </message>
     <message>
@@ -7809,9 +7809,9 @@ Results will appear here as a summary document.</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/KeyCategoryEditDialog.cpp" line="309"/>
         <source>%n selected key(s) will be added to this category.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n selected key will be added to this category.</numerusform>
+            <numerusform>%n selected keys will be added to this category.</numerusform>
         </translation>
     </message>
     <message>
@@ -8148,9 +8148,9 @@ Results will appear here as a summary document.</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="684"/>
         <source>%1: %n operation(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1: %n operation</numerusform>
+            <numerusform>%1: %n operations</numerusform>
         </translation>
     </message>
     <message>
@@ -9881,17 +9881,17 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="989"/>
         <source>%n key(s) checked</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n key checked</numerusform>
+            <numerusform>%n keys checked</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="997"/>
         <source>%n of them are not shown by the current category or search filter.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n of them is not shown by the current category or search filter.</numerusform>
+            <numerusform>%n of them are not shown by the current category or search filter.</numerusform>
         </translation>
     </message>
     <message>
@@ -9937,9 +9937,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1754"/>
         <source>%n key(s) match &quot;%1&quot;</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n key matches &quot;%1&quot;</numerusform>
+            <numerusform>%n keys match &quot;%1&quot;</numerusform>
         </translation>
     </message>
     <message>
@@ -10457,9 +10457,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1006"/>
         <source>None of the %n selected key(s) has a private key, so their expiry cannot be changed. Expiry is set on keys you own.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>The %n selected key has no private key, so its expiry cannot be changed. Expiry is set on keys you own.</numerusform>
+            <numerusform>None of the %n selected keys has a private key, so their expiry cannot be changed. Expiry is set on keys you own.</numerusform>
         </translation>
     </message>
     <message>
@@ -11245,9 +11245,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="497"/>
         <source>%n Keys Selected</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n Key Selected</numerusform>
+            <numerusform>%n Keys Selected</numerusform>
         </translation>
     </message>
     <message>
@@ -11283,9 +11283,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="801"/>
         <source>Export %n private subkeys without the primary key?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Export %n private subkey without the primary key?</numerusform>
+            <numerusform>Export %n private subkeys without the primary key?</numerusform>
         </translation>
     </message>
     <message>
@@ -11301,9 +11301,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="846"/>
         <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>&lt;h3&gt;You are about to delete %n subkey:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</numerusform>
+            <numerusform>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</numerusform>
         </translation>
     </message>
     <message>
@@ -11334,9 +11334,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="891"/>
         <source>%n subkeys have been deleted.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n subkey has been deleted.</numerusform>
+            <numerusform>%n subkeys have been deleted.</numerusform>
         </translation>
     </message>
     <message>
@@ -11362,9 +11362,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="969"/>
         <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking this %n subkey will make it permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke it?</numerusform>
+            <numerusform>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</numerusform>
         </translation>
     </message>
     <message>
@@ -11395,9 +11395,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="1015"/>
         <source>%n subkeys have been revoked.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n subkey has been revoked.</numerusform>
+            <numerusform>%n subkeys have been revoked.</numerusform>
         </translation>
     </message>
     <message>
@@ -11694,9 +11694,9 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
         <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>The %n selected subkey can no longer sign or encrypt after this moment. You can extend it again later.</numerusform>
+            <numerusform>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</numerusform>
         </translation>
     </message>
     <message>
@@ -12228,9 +12228,9 @@ Do you want to continue?</source>
     <message numerus="yes">
         <location filename="../../../../src/shell/rules/RecipientConfirm.cpp" line="97"/>
         <source>Encrypt to %n recipients?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Encrypt to %n recipient?</numerusform>
+            <numerusform>Encrypt to %n recipients?</numerusform>
         </translation>
     </message>
     <message>
@@ -13560,17 +13560,17 @@ Would you like to fetch these keys from the key server?</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/controller/ModuleControllerDialog.cpp" line="138"/>
         <source>%n module(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n module</numerusform>
+            <numerusform>%n modules</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/controller/ModuleControllerDialog.cpp" line="140"/>
         <source>%n active</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n active</numerusform>
+            <numerusform>%n active</numerusform>
         </translation>
     </message>
     <message>
@@ -13649,9 +13649,9 @@ Would you like to fetch these keys from the key server?</source>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/controller/ModuleDeveloperPanel.cpp" line="261"/>
         <source>Fired %1 to %n listener(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Fired %1 to %n listener</numerusform>
+            <numerusform>Fired %1 to %n listeners</numerusform>
         </translation>
     </message>
 </context>
@@ -14453,9 +14453,9 @@ Would you like to fetch these keys from the key server?</source>
     <message numerus="yes">
         <location filename="../../../../src/shell/rules/RecipientConfirm.cpp" line="61"/>
         <source>Key group, %n key(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Key group, %n key</numerusform>
+            <numerusform>Key group, %n keys</numerusform>
         </translation>
     </message>
 </context>
@@ -15734,9 +15734,9 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/StatusIndicatorInfo.cpp" line="205"/>
         <source>%n item(s) need attention</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n item needs attention</numerusform>
+            <numerusform>%n items need attention</numerusform>
         </translation>
     </message>
     <message>

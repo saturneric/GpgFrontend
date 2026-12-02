@@ -593,7 +593,7 @@
     <message>
         <location filename="../../../../src/mob/qml/components/DetachedVerifySheet.qml" line="146"/>
         <source>This cannot be verified now: a folder, a file that is gone, or one still being worked on.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vérification impossible pour l&apos;instant : un dossier, un fichier qui n&apos;existe plus, ou un fichier encore en cours de traitement.</translation>
     </message>
     <message>
         <location filename="../../../../src/mob/qml/components/DetachedVerifySheet.qml" line="148"/>
@@ -2563,22 +2563,22 @@
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="253"/>
         <source>Unsupported Algorithm</source>
-        <translation type="unfinished"></translation>
+        <translation>Algorithme non pris en charge</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="255"/>
         <source>The signature uses an algorithm that cannot be checked here, so it is not accepted</source>
-        <translation type="unfinished"></translation>
+        <translation>La signature utilise un algorithme qui ne peut pas être vérifié ici ; elle n&apos;est donc pas acceptée</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="268"/>
         <source>Signature Dated in the Future</source>
-        <translation type="unfinished"></translation>
+        <translation>Signature datée dans le futur</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="270"/>
         <source>The signature says it was made later than now, so it is not accepted. Check this computer&apos;s clock, or ask the signer to check theirs.</source>
-        <translation type="unfinished"></translation>
+        <translation>La signature indique avoir été créée après l&apos;instant présent ; elle n&apos;est donc pas acceptée. Vérifiez l&apos;horloge de cet ordinateur ou demandez au signataire de vérifier la sienne.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="238"/>
@@ -2628,12 +2628,12 @@
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="432"/>
         <source>Signature uses an algorithm that cannot be checked here</source>
-        <translation type="unfinished"></translation>
+        <translation>La signature utilise un algorithme qui ne peut pas être vérifié ici</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="439"/>
         <source>Signature is dated in the future</source>
-        <translation type="unfinished"></translation>
+        <translation>La signature est datée dans le futur</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="418"/>
@@ -2658,7 +2658,7 @@
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="500"/>
         <source>The signature was valid when it was made, but the signing key has expired since.</source>
-        <translation type="unfinished"></translation>
+        <translation>La signature était valide au moment où elle a été créée, mais la clé de signature a expiré depuis.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="435"/>
@@ -2693,7 +2693,7 @@
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="533"/>
         <source>Verification failed. The signature uses an algorithm that cannot be checked here.</source>
-        <translation type="unfinished"></translation>
+        <translation>La vérification a échoué. La signature utilise un algorithme qui ne peut pas être vérifié ici.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="464"/>
@@ -3868,12 +3868,12 @@
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="78"/>
         <source>The key of %1 is DSA or RSA under 2048 bits, which this engine refuses to use (RFC 9580).</source>
-        <translation type="unfinished"></translation>
+        <translation>La clé de %1 est DSA ou RSA de moins de 2048 bits, que ce moteur refuse d&apos;utiliser (RFC 9580).</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
         <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation type="unfinished"></translation>
+        <translation>La sous-clé de chiffrement de %1 est ElGamal ou Brainpool, avec laquelle ce moteur ne peut pas chiffrer.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>
@@ -3883,7 +3883,7 @@
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="116"/>
         <source>The key group %1 holds a key that is missing or cannot be encrypted to.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le groupe de clés %1 contient une clé manquante ou avec laquelle il est impossible de chiffrer.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="78"/>
@@ -3939,12 +3939,12 @@
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="178"/>
         <source>The secret of this key&apos;s primary key is not here, so the key cannot be changed here.</source>
-        <translation type="unfinished"></translation>
+        <translation>La partie secrète de la clé primaire de cette clé n&apos;est pas présente ici, la clé ne peut donc pas être modifiée ici.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="183"/>
         <source>This key has been revoked and is changed no more.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cette clé a été révoquée et ne peut plus être modifiée.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="224"/>
@@ -3954,38 +3954,38 @@
     <message numerus="yes">
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="226"/>
         <source>Delete these %n keys?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Supprimer %n clé ?</numerusform>
+            <numerusform>Supprimer ces %n clés ?</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="233"/>
         <source>This is your own key: its secret key is deleted with it. Without it you can no longer read messages encrypted to it or sign with it. Back it up first if you may need it again. This cannot be undone.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il s&apos;agit de votre propre clé : sa clé secrète est supprimée en même temps. Sans elle, vous ne pourrez plus lire les messages chiffrés vers elle ni signer avec elle. Sauvegardez-la d&apos;abord si vous risquez d&apos;en avoir encore besoin. Cette action est irréversible.</translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="239"/>
         <source>%n of them are your own keys: their secret keys are deleted with them. Without them you can no longer read messages encrypted to them or sign with them. Back them up first if you may need them again. This cannot be undone.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n d&apos;entre elles est votre propre clé : sa clé secrète est supprimée en même temps. Sans elle, vous ne pourrez plus lire les messages chiffrés vers elle ni signer avec elle. Sauvegardez-la d&apos;abord si vous risquez d&apos;en avoir encore besoin. Cette action est irréversible.</numerusform>
+            <numerusform>%n d&apos;entre elles sont vos propres clés : leurs clés secrètes sont supprimées en même temps. Sans elles, vous ne pourrez plus lire les messages chiffrés vers elles ni signer avec elles. Sauvegardez-les d&apos;abord si vous risquez d&apos;en avoir encore besoin. Cette action est irréversible.</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="249"/>
         <source>Only the key groups are deleted; the keys in them stay.</source>
-        <translation type="unfinished"></translation>
+        <translation>Seuls les groupes de clés sont supprimés ; les clés qu&apos;ils contiennent sont conservées.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="253"/>
         <source>You will no longer be able to encrypt to this key or check its signatures until you import it again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vous ne pourrez plus chiffrer vers cette clé ni vérifier ses signatures tant que vous ne l&apos;aurez pas importée à nouveau.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="258"/>
         <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vous ne pourrez plus chiffrer vers ces clés ni vérifier leurs signatures tant que vous ne les aurez pas importées à nouveau.</translation>
     </message>
 </context>
 <context>
@@ -4375,12 +4375,12 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="91"/>
         <source>Subkeys to add as ADSKs:</source>
-        <translation type="unfinished"></translation>
+        <translation>Sous-clés à ajouter comme ADSK :</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="153"/>
         <source>Caught unknown error while adding the subkeys as ADSKs.</source>
-        <translation type="unfinished"></translation>
+        <translation>Erreur inconnue lors de l&apos;ajout des sous-clés comme ADSK.</translation>
     </message>
     <message>
         <source>Select ADSK(s)</source>
@@ -4815,12 +4815,12 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="182"/>
         <source>Some settings on this page are fixed by this profile&apos;s deployment overrides, kept in its profile.json, and cannot be changed here. Edit that file to change them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Certains paramètres de cette page sont fixés par les surcharges de déploiement de ce profil, conservées dans son fichier profile.json, et ne peuvent pas être modifiés ici. Modifiez ce fichier pour les changer.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="270"/>
         <source>Fixed by this profile&apos;s profile.json and cannot be changed here.</source>
-        <translation type="unfinished"></translation>
+        <translation>Fixé par le fichier profile.json de ce profil et ne peut pas être modifié ici.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="587"/>
@@ -5414,7 +5414,7 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="123"/>
         <source>Nothing was exported, so no file was saved. The key may have no part that could be exported this way.</source>
-        <translation type="unfinished"></translation>
+        <translation>Rien n&apos;a été exporté, donc aucun fichier n&apos;a été enregistré. La clé ne possède peut-être aucune partie pouvant être exportée de cette manière.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="127"/>
@@ -5555,37 +5555,37 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="215"/>
         <source>Private keys keep their passphrase. Without it, nobody can use them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Les clés privées conservent leur phrase secrète. Sans elle, personne ne peut les utiliser.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="277"/>
         <source>What do you want to do with these keys?</source>
-        <translation type="unfinished"></translation>
+        <translation>Que voulez-vous faire avec ces clés ?</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="308"/>
         <source>Use them with git, scripts or CI</source>
-        <translation type="unfinished"></translation>
+        <translation>Les utiliser avec git, des scripts ou la CI</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="323"/>
         <source>This installation does not include gfpipe, the command line tool that reads the folder. Get it from a full GpgFrontend installation.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cette installation n&apos;inclut pas gfpipe, l&apos;outil en ligne de commande qui lit le dossier. Obtenez-le à partir d&apos;une installation complète de GpgFrontend.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="326"/>
         <source>gfpipe is saved in the folder too: a small command line tool that works like gpg. git and scripts run it from there.</source>
-        <translation type="unfinished"></translation>
+        <translation>gfpipe est également enregistré dans le dossier : un petit outil en ligne de commande qui fonctionne comme gpg. git et les scripts l&apos;exécutent depuis cet emplacement.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="340"/>
         <source>Anyone who can read the folder can then decrypt your messages and sign as you. If you keep it, gfpipe asks for it and can save it in that computer&apos;s key store. The keys in GpgFrontend keep their passphrase.</source>
-        <translation type="unfinished"></translation>
+        <translation>Toute personne pouvant lire le dossier peut alors déchiffrer vos messages et signer en votre nom. Si vous la conservez, gfpipe vous la demande et peut l&apos;enregistrer dans le magasin de clés de cet ordinateur. Les clés dans GpgFrontend conservent leur phrase secrète.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="363"/>
         <source>Choose a PIN for the key file. You need it to import the keys, and it cannot be recovered.</source>
-        <translation type="unfinished"></translation>
+        <translation>Choisissez un code PIN pour le fichier de clé. Il est nécessaire pour importer les clés et il ne peut pas être récupéré.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="400"/>
@@ -5645,12 +5645,12 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="807"/>
         <source>This folder&apos;s file system cannot limit who may read it: anyone who can read the folder can open the key file.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le système de fichiers de ce dossier ne permet pas de limiter qui peut le lire : toute personne pouvant lire le dossier peut ouvrir le fichier de clé.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="812"/>
         <source>This package is larger than GpgFrontend imports. Export fewer keys at a time to move them to another device.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ce paquet est plus volumineux que ce que GpgFrontend peut importer. Exportez moins de clés à la fois pour les transférer vers un autre appareil.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="784"/>
@@ -5981,7 +5981,7 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message>
         <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="85"/>
         <source>The output could not be moved into place, and the file it was to replace could not be put back. That file is kept in the same folder under a hidden name: its own name with a dot before it, and &quot;.gpgfrontend.backup.&quot; and a random suffix after it.</source>
-        <translation type="unfinished"></translation>
+        <translation>La sortie n&apos;a pas pu être mise en place, et le fichier qu&apos;elle devait remplacer n&apos;a pas pu être remis en place. Ce fichier est conservé dans le même dossier sous un nom caché : son propre nom précédé d&apos;un point, suivi de &quot;.gpgfrontend.backup.&quot; et d&apos;un suffixe aléatoire.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="58"/>
@@ -6103,9 +6103,9 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="221"/>
         <source>%n item(s) selected.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n élément sélectionné.</numerusform>
+            <numerusform>%n éléments sélectionnés.</numerusform>
         </translation>
     </message>
     <message>
@@ -6419,25 +6419,25 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="416"/>
         <source>Move %n selected item(s) to Trash?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Déplacer %n élément sélectionné vers la corbeille ?</numerusform>
+            <numerusform>Déplacer les %n éléments sélectionnés vers la corbeille ?</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="442"/>
         <source>%n item(s) could not be moved to Trash.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n élément n&apos;a pas pu être déplacé vers la corbeille.</numerusform>
+            <numerusform>%n éléments n&apos;ont pas pu être déplacés vers la corbeille.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="447"/>
         <source>Moved %n item(s) to Trash.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n élément déplacé vers la corbeille.</numerusform>
+            <numerusform>%n éléments déplacés vers la corbeille.</numerusform>
         </translation>
     </message>
     <message>
@@ -6805,17 +6805,17 @@ La cible est peut-être sur un autre volume, ou vous n&apos;avez pas les autoris
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1202"/>
         <source>Moved %n item(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n élément déplacé.</numerusform>
+            <numerusform>%n éléments déplacés.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1203"/>
         <source>Copied %n item(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n élément copié.</numerusform>
+            <numerusform>%n éléments copiés.</numerusform>
         </translation>
     </message>
     <message>
@@ -6905,7 +6905,7 @@ La cible est peut-être sur un autre volume, ou vous n&apos;avez pas les autoris
     <message>
         <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="51"/>
         <source>Find:</source>
-        <translation type="unfinished"></translation>
+        <translation>Rechercher :</translation>
     </message>
 </context>
 <context>
@@ -7447,12 +7447,12 @@ Toute opération GnuPG encore en cours sera interrompue.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="289"/>
         <source>Nothing To Do</source>
-        <translation type="unfinished"></translation>
+        <translation>Rien à faire</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="290"/>
         <source>No open key database uses GnuPG, so there was nothing to do.</source>
-        <translation type="unfinished"></translation>
+        <translation>Aucune base de données de clés ouverte n&apos;utilise GnuPG, il n&apos;y avait donc rien à faire.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="284"/>
@@ -7704,7 +7704,7 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="517"/>
         <source>The key file found beside the package opens it. To use another key, enter it here; it starts with gfkp3:.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le fichier de clé trouvé à côté du paquet l&apos;ouvre. Pour utiliser une autre clé, saisissez-la ici ; elle commence par gfkp3:.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="583"/>
@@ -8487,12 +8487,12 @@ Les résultats apparaîtront ici sous forme de document récapitulatif.</transla
     <message>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="142"/>
         <source>Replace File</source>
-        <translation type="unfinished"></translation>
+        <translation>Remplacer le fichier</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="143"/>
         <source>&quot;%1&quot; already exists. Replace it?</source>
-        <translation type="unfinished"></translation>
+        <translation>« %1 » existe déjà. Voulez-vous le remplacer ?</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="146"/>
@@ -9074,7 +9074,7 @@ Les résultats apparaîtront ici sous forme de document récapitulatif.</transla
     <message>
         <location filename="../../../../src/ui/dialog/KeyCategoryEditDialog.cpp" line="453"/>
         <source>This category could not be renamed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cette catégorie n&apos;a pas pu être renommée.</translation>
     </message>
 </context>
 <context>
@@ -11314,33 +11314,33 @@ Le groupe est supprimé. Les clés qu&apos;il contient ne sont pas affectées et
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="149"/>
         <source>%1 of %n key(s) could not be imported.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 clé sur %n n&apos;a pas pu être importée.</numerusform>
+            <numerusform>%1 clés sur %n n&apos;ont pas pu être importées.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="154"/>
         <source>%1 of %n key(s) carried more signatures than are checked; those past the limit were not imported.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%1 clé sur %n portait plus de signatures que le nombre vérifié ; celles au-delà de la limite n&apos;ont pas été importées.</numerusform>
+            <numerusform>%1 clés sur %n portaient plus de signatures que le nombre vérifié ; celles au-delà de la limite n&apos;ont pas été importées.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="161"/>
         <source>Successfully processed %n key(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n clé traitée avec succès.</numerusform>
+            <numerusform>%n clés traitées avec succès.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="164"/>
         <source>All %n key(s) are already up to date.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n clé est déjà à jour.</numerusform>
+            <numerusform>Toutes les %n clés sont déjà à jour.</numerusform>
         </translation>
     </message>
     <message>
@@ -12155,17 +12155,17 @@ GpgFrontend va maintenant tenter d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1027"/>
         <source>New expiry date to apply to %n private key(s):</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Nouvelle date d’expiration à appliquer à %n clé privée :</numerusform>
+            <numerusform>Nouvelle date d’expiration à appliquer à %n clés privées :</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1078"/>
         <source>Failed to update expiry on %n key(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Échec de la mise à jour de l’expiration sur %n clé.</numerusform>
+            <numerusform>Échec de la mise à jour de l’expiration sur %n clés.</numerusform>
         </translation>
     </message>
     <message>
@@ -12186,17 +12186,17 @@ GpgFrontend va maintenant tenter d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1418"/>
         <source>Category (%n keys)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Catégorie (%n clé)</numerusform>
+            <numerusform>Catégorie (%n clés)</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1522"/>
         <source>%n key(s) expire within %1 days. See the &quot;Expiring Soon&quot; tab.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n clé expire dans %1 jours. Consultez l’onglet « Bientôt expirées ».</numerusform>
+            <numerusform>%n clés expirent dans %1 jours. Consultez l’onglet « Bientôt expirées ».</numerusform>
         </translation>
     </message>
     <message>
@@ -12355,9 +12355,9 @@ GpgFrontend va maintenant tenter d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="964"/>
         <source>Trust level to apply to %n checked key(s):</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Niveau de confiance à appliquer à %n clé cochée :</numerusform>
+            <numerusform>Niveau de confiance à appliquer à %n clés cochées :</numerusform>
         </translation>
     </message>
     <message>
@@ -12368,9 +12368,9 @@ GpgFrontend va maintenant tenter d&apos;importer la ou les clés.</translation>
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="994"/>
         <source>Failed to set owner trust on %n key(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Échec de la définition de la confiance accordée au propriétaire sur %n clé.</numerusform>
+            <numerusform>Échec de la définition de la confiance accordée au propriétaire sur %n clés.</numerusform>
         </translation>
     </message>
     <message>
@@ -13125,7 +13125,7 @@ Empreinte : %2</translation>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="256"/>
         <source>You are about to import a %1!</source>
-        <translation type="unfinished"></translation>
+        <translation>Vous êtes sur le point d&apos;importer un %1 !</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="241"/>
@@ -13815,7 +13815,7 @@ Empreinte : %2</translation>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="616"/>
         <source>Cannot revoke the Primary UID.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossible de révoquer l&apos;UID principal.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="615"/>
@@ -14483,9 +14483,9 @@ Après l&apos;installation, veuillez redémarrer GpgFrontend. Le fichier de conf
     <message numerus="yes">
         <location filename="../../../../src/ui/main_window/MainWindow.cpp" line="583"/>
         <source>Detected %n invalid key database(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n base de données de clés invalide détectée.</numerusform>
+            <numerusform>%n bases de données de clés invalides détectées.</numerusform>
         </translation>
     </message>
     <message>
@@ -14699,7 +14699,7 @@ Voulez-vous continuer ?</translation>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="602"/>
         <source>These checked keys cannot sign and are left out:</source>
-        <translation type="unfinished"></translation>
+        <translation>Ces clés cochées ne peuvent pas signer et sont exclues :</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="807"/>
@@ -15071,13 +15071,13 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="166"/>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="176"/>
         <source>%1 (Local Time)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 (heure locale)</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="167"/>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="177"/>
         <source>%1 (UTC)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 (UTC)</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="387"/>
@@ -15468,7 +15468,7 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="350"/>
         <source>From the module %1.</source>
-        <translation type="unfinished"></translation>
+        <translation>Depuis le module %1.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="364"/>
@@ -17075,7 +17075,7 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
     <message>
         <location filename="../../../../src/ui/widgets/PlainTextEditorPage.cpp" line="722"/>
         <source>The module that opened this document is not running. Its last copy is kept in this tab and comes back when the module is enabled again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le module qui a ouvert ce document n&apos;est pas en cours d&apos;exécution. Sa dernière copie est conservée dans cet onglet et réapparaîtra lorsque le module sera réactivé.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/PlainTextEditorPage.cpp" line="1026"/>
@@ -17834,7 +17834,7 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
     <message>
         <location filename="../../../../src/ui/widgets/SecretEntryPanel.cpp" line="428"/>
         <source>Copied to the clipboard for a minute. Keep it somewhere safe: it cannot be recovered.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copié dans le presse-papiers pour une minute. Conservez-la en lieu sûr : elle ne pourra pas être récupérée.</translation>
     </message>
     <message>
         <source>Copied to the clipboard. Keep it somewhere safe: it cannot be recovered.</source>
@@ -18765,12 +18765,12 @@ Choisissez Annuler pour ignorer toutes les modifications apportées dans cette b
     <message>
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="687"/>
         <source>Not known</source>
-        <translation type="unfinished"></translation>
+        <translation>Inconnu</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="687"/>
         <source>Not applicable</source>
-        <translation type="unfinished"></translation>
+        <translation>Non applicable</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="662"/>
@@ -19662,7 +19662,7 @@ Choisissez Annuler pour ignorer toutes les modifications apportées dans cette b
     <message>
         <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="196"/>
         <source>The module that opened this document is not running. Enable it again to save the document; until then it is kept in this tab.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le module qui a ouvert ce document n&apos;est pas en cours d&apos;exécution. Réactivez-le pour enregistrer le document ; d&apos;ici là, il est conservé dans cet onglet.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="86"/>
@@ -19693,7 +19693,8 @@ Choisissez Annuler pour ignorer toutes les modifications apportées dans cette b
         <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="96"/>
         <source>Cannot save &quot;%1&quot;.
 %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossible d&apos;enregistrer &quot;%1&quot;.
+%2</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="547"/>
@@ -19724,7 +19725,7 @@ Choisissez Annuler pour ignorer toutes les modifications apportées dans cette b
     <message>
         <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="313"/>
         <source>The file &quot;%1&quot; is not UTF-8 text. The text editor only edits UTF-8, and saving this file would change its bytes, so it will not be opened.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le fichier « %1 » n&apos;est pas un texte UTF-8. L&apos;éditeur de texte ne gère que l&apos;UTF-8 et l&apos;enregistrement de ce fichier en modifierait les octets ; il ne sera donc pas ouvert.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1364"/>
@@ -20002,9 +20003,9 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message numerus="yes">
         <location filename="../../../../src/mob/qml/components/ImportSheet.qml" line="51"/>
         <source>Added the secret part of %n key(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Partie secrète de %n clé ajoutée.</numerusform>
+            <numerusform>Partie secrète de %n clés ajoutée.</numerusform>
         </translation>
     </message>
     <message>
@@ -22422,7 +22423,7 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1491"/>
         <source>GpgFrontend is closing. Try again later.</source>
-        <translation type="unfinished"></translation>
+        <translation>GpgFrontend est en cours de fermeture. Réessayez plus tard.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1393"/>
@@ -22572,7 +22573,7 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <location filename="../../../../src/GpgFrontend.cpp" line="193"/>
         <source>Initialization Failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Échec de l&apos;initialisation</translation>
     </message>
     <message>
         <source>Program Self-Test Failed</source>
@@ -22777,12 +22778,12 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="163"/>
         <source>The system keychain could not open the application key.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le trousseau système n&apos;a pas pu ouvrir la clé de l&apos;application.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="166"/>
         <source>If this profile was protected with a PIN instead, the key may still open with it. This happens when a change of protection was interrupted.</source>
-        <translation type="unfinished"></translation>
+        <translation>Si ce profil était plutôt protégé par un code PIN, la clé peut encore s&apos;ouvrir avec celui-ci. Cela se produit lorsqu&apos;un changement de protection a été interrompu.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="169"/>
@@ -23299,7 +23300,7 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="152"/>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="201"/>
         <source>This key package is damaged: its header cannot be read, so it cannot be opened.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ce paquet de clés est endommagé : son en-tête ne peut pas être lu, il ne peut donc pas être ouvert.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="138"/>
@@ -23359,7 +23360,7 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="206"/>
         <source>The package opened, but it holds no keys.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le paquet a été ouvert, mais il ne contient aucune clé.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageImportSummary.cpp" line="183"/>
@@ -23699,7 +23700,7 @@ Le lien a été copié dans votre presse-papiers :
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="52"/>
         <source>Purpose</source>
-        <translation type="unfinished"></translation>
+        <translation>Rôle</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="136"/>
@@ -23772,12 +23773,12 @@ Le lien a été copié dans votre presse-papiers :
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="388"/>
         <source>Opens the package. Keep it private.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ouvre le paquet. Gardez-le confidentiel.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="389"/>
         <source>Needed with the PIN to import.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nécessaire avec le code PIN pour importer.</translation>
     </message>
     <message>
         <source>Needed with the PIN to import the package.</source>
@@ -24452,12 +24453,12 @@ Le lien a été copié dans votre presse-papiers :
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="137"/>
         <source>A profile name can be at most %1 characters long.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le nom du profil peut comporter au maximum %1 caractères.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="143"/>
         <source>There is already a profile called &quot;%1&quot;. Choose another name.</source>
-        <translation type="unfinished"></translation>
+        <translation>Un profil nommé « %1 » existe déjà. Choisissez un autre nom.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="132"/>
@@ -25067,7 +25068,7 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
     <message>
         <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="199"/>
         <source>Your key database settings were put back to match the key databases in use.</source>
-        <translation type="unfinished"></translation>
+        <translation>Les paramètres de vos bases de données de clés ont été rétablis pour correspondre aux bases de données de clés utilisées.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="190"/>
@@ -26270,7 +26271,7 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
     <message>
         <location filename="../../../../src/mob/qml/TextPage.qml" line="260"/>
         <source>Some of it is not text and cannot be shown as it is. Decrypt it as a file to keep it exactly.</source>
-        <translation type="unfinished"></translation>
+        <translation>Une partie du contenu n&apos;est pas du texte et ne peut pas être affichée telle quelle. Déchiffrez-le en tant que fichier pour le conserver à l&apos;identique.</translation>
     </message>
     <message>
         <location filename="../../../../src/mob/qml/TextPage.qml" line="269"/>
@@ -26809,7 +26810,7 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="182"/>
         <source>Holds an unusable key</source>
-        <translation type="unfinished"></translation>
+        <translation>Contient une clé inutilisable</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="233"/>
@@ -27380,7 +27381,7 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="126"/>
         <source>Re-encrypt</source>
-        <translation type="unfinished"></translation>
+        <translation>Rechiffrer</translation>
     </message>
 </context>
 </TS>
