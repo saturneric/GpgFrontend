@@ -53,7 +53,12 @@ namespace GpgFrontend::UI::Lua {
  *  - Memory: a hard cap enforced by the allocator; a script over it gets a
  *    Lua out-of-memory error, never the process.
  *  - Time: an instruction budget per entry, enforced by a count hook. A loop
- *    that never ends ends with an error.
+ *    that never ends ends with an error. The hook only sees Lua instructions,
+ *    so library work done in C is bounded separately: pattern matching and
+ *    string.rep charge their worst case to the budget before they run;
+ *    table.move, and table.insert/remove/sort on a table with a metatable,
+ *    run their loops in Lua. Anything else a library function loops over is
+ *    bounded by the memory cap or the Lua stack.
  *
  * Owned by one thread; every entry must come from it.
  */
@@ -88,6 +93,12 @@ class GF_UI_EXPORT LuaState {
   /// way past the limit.
   [[nodiscard]] auto BudgetExhausted() const -> bool { return budget_ <= 0; }
   void ArmCallBudget() { ArmBudget(limits_.call_budget); }
+
+  /**
+   * @brief Charge @p instructions of work done in C to the current entry.
+   * @return false, charging nothing, when it does not fit in what is left
+   */
+  auto TryCharge(double instructions) -> bool;
 
   /**
    * @brief Load @p source as text and run it, under the load budget.
