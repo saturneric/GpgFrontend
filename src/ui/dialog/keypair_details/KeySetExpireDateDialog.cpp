@@ -32,9 +32,11 @@
 
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -42,6 +44,10 @@ namespace {
 
 /// gpg reports a key that never expires as expiration time zero.
 constexpr auto kNeverExpireSecs = 0;
+
+/// The combo box entry for a hand-picked date; the others are the presets
+/// key generation offers (KeyGenValidityPresets()).
+constexpr auto kCustomValidity = "custom";
 
 /// A new expiration date this close to now is almost certainly a mistake, and
 /// gpg would round it away anyway.
@@ -179,9 +185,14 @@ void KeySetExpireDateDialog::init() {
   current_label_ = new QLabel();
   current_label_->setWordWrap(true);
 
+  // The same choices as key generation, so a key is extended by the periods
+  // it was made with.
   validity_period_combo_box_ = new QComboBox();
-  for (const auto& period : k_validity_periods_) {
-    validity_period_combo_box_->addItem(period.display, period.key);
+  validity_period_combo_box_->addItem(tr("Custom Date"),
+                                      QString::fromLatin1(kCustomValidity));
+  for (const auto& preset : KeyGenValidityPresets()) {
+    validity_period_combo_box_->addItem(KeyGenValidityDisplayName(preset),
+                                        preset);
   }
 
   expire_date_time_edit_ = new QDateTimeEdit();
@@ -262,9 +273,22 @@ void KeySetExpireDateDialog::init() {
                   .arg(FormatDateTime(current_expire), remaining));
   }
 
-  const auto index = validity_period_combo_box_->findData(
-      currently_non_expired ? QString("never") : QString("custom"));
-  validity_period_combo_box_->setCurrentIndex(index);
+  int index = validity_period_combo_box_->findData(
+      QString::fromLatin1(kCustomValidity));
+  if (currently_non_expired) {
+    for (int i = 0; i < validity_period_combo_box_->count(); ++i) {
+      if (IsNeverExpiringValidity(
+              validity_period_combo_box_->itemData(i).toString())) {
+        index = i;
+        break;
+      }
+    }
+  }
+  {
+    // Setting up, not a choice: a preset must not move the date.
+    QSignalBlocker const blocker(validity_period_combo_box_);
+    validity_period_combo_box_->setCurrentIndex(index);
+  }
 
   refresh_widgets_state();
 
@@ -290,10 +314,8 @@ void KeySetExpireDateDialog::refresh_widgets_state() {
       non_expired_ || chosen_date_time_ > QDateTime::currentDateTime().addSecs(
                                               kMinimumValiditySecs);
 
-  auto palette = summary_label_->palette();
-  palette.setColor(summary_label_->foregroundRole(),
-                   valid ? Qt::darkGreen : Qt::red);
-  summary_label_->setPalette(palette);
+  SetLabelTextColor(summary_label_, valid ? AccentColor(palette(), true)
+                                          : DangerColor(palette()));
 
   if (non_expired_) {
     summary_label_->setText(tr("Will never expire."));
@@ -309,13 +331,15 @@ void KeySetExpireDateDialog::refresh_widgets_state() {
 }
 
 void KeySetExpireDateDialog::slot_validity_period_changed(int index) {
-  if (index < 0 || index >= k_validity_periods_.size()) return;
-  const auto& period = k_validity_periods_.at(index);
+  if (index < 0) return;
+  const auto key = validity_period_combo_box_->itemData(index).toString();
 
-  non_expired_ = period.key == "never";
+  non_expired_ = IsNeverExpiringValidity(key);
   // "custom" and "never" leave the picked date untouched on purpose: switching
   // to "Never Expires" and back must give the user their date back.
-  if (period.calc_time != nullptr) chosen_date_time_ = period.calc_time();
+  if (!non_expired_ && key != QLatin1String(kCustomValidity)) {
+    chosen_date_time_ = ParseKeyGenValidity(key, QDateTime::currentDateTime());
+  }
 
   refresh_widgets_state();
 }
@@ -325,7 +349,8 @@ void KeySetExpireDateDialog::slot_expire_date_time_edited(
   chosen_date_time_ = date_time;
 
   // A hand-picked date is by definition no longer one of the presets.
-  const auto custom_index = validity_period_combo_box_->findData("custom");
+  const auto custom_index = validity_period_combo_box_->findData(
+      QString::fromLatin1(kCustomValidity));
   if (validity_period_combo_box_->currentIndex() != custom_index) {
     QSignalBlocker const blocker(validity_period_combo_box_);
     validity_period_combo_box_->setCurrentIndex(custom_index);
@@ -345,6 +370,9 @@ void KeySetExpireDateDialog::slot_confirm() {
   // The primary key alone is an empty subkey id.
   const auto targets =
       m_subkeys_.isEmpty() ? QStringList{QString()} : m_subkeys_;
+  // The wait runs a nested event loop, and the window under this one closes
+  // on a revocation: this dialog may be gone when it returns.
+  const QPointer<KeySetExpireDateDialog> self = this;
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Updating Expiry"), channel, [=]() {
         // One at a time, stopping at the first that fails: what was set
@@ -356,6 +384,14 @@ void KeySetExpireDateDialog::slot_confirm() {
         }
         return GFError{};
       });
+
+  if (self.isNull()) {
+    // Nobody to tell; the key list still has to show what was set.
+    if (err.Ok() || targets.size() > 1) {
+      emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
+    }
+    return;
+  }
 
   if (err.Ok()) {
     auto* msg_box = new QMessageBox(qobject_cast<QWidget*>(this->parent()));

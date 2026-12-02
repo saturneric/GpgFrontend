@@ -67,16 +67,6 @@ class KeySetExpireDateDialog : public GeneralDialog {
 
  private:
   /**
-   * @brief A selectable validity period. "custom" and "never" carry no offset.
-   *
-   */
-  struct ValidityPeriod {
-    QString key;                           ///< stable, untranslated id
-    QString display;                       ///< translated combo box entry
-    std::function<QDateTime()> calc_time;  ///< null for "custom" and "never"
-  };
-
-  /**
    * @brief Build the widgets and wire them up.
    *
    */
@@ -117,23 +107,6 @@ class KeySetExpireDateDialog : public GeneralDialog {
   int current_gpg_context_channel_;  ///<
   const GpgKeyPtr m_key_;            ///<
   const QStringList m_subkeys_;      ///< empty for the primary key
-
-  const QList<ValidityPeriod> k_validity_periods_ = {
-      {"custom", tr("Custom Date"), nullptr},
-      {"3m", tr("3 Months"),
-       [] { return QDateTime::currentDateTime().addMonths(3); }},
-      {"6m", tr("6 Months"),
-       [] { return QDateTime::currentDateTime().addMonths(6); }},
-      {"1y", tr("1 Year"),
-       [] { return QDateTime::currentDateTime().addYears(1); }},
-      {"2y", tr("2 Years"),
-       [] { return QDateTime::currentDateTime().addYears(2); }},
-      {"5y", tr("5 Years"),
-       [] { return QDateTime::currentDateTime().addYears(5); }},
-      {"10y", tr("10 Years"),
-       [] { return QDateTime::currentDateTime().addYears(10); }},
-      {"never", tr("Never Expires"), nullptr},
-  };
 
  private slots:
   /**
