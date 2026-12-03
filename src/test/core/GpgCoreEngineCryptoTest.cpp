@@ -374,6 +374,46 @@ TEST_P(GpgCoreEngineTest, VerifyRefusesTextOutsideTheSignedBlock) {
   DeleteKey(key);
 }
 
+// An inline or cleartext signature's verification hands back what it covers,
+// read out of the message; a detached one's hands back nothing.
+TEST_P(GpgCoreEngineTest, VerifyReturnsTheSignedContent) {
+  auto key = GenerateFullKey("verify_content");
+  ASSERT_TRUE(key != nullptr);
+
+  const auto text = GFBuffer(QString("what was signed\nin two lines"));
+  for (const auto mode : {GpgSignMode::kCLEAR, GpgSignMode::kNORMAL}) {
+    auto [err, data_object] =
+        MessageCryptoOperation::GetInstance(Channel()).SignSync({key}, text,
+                                                                mode, true);
+    ASSERT_TRUE(err.Ok());
+    const auto signed_text = ExtractParams<GFBuffer>(data_object, 1);
+
+    auto [v_err, v_obj] =
+        MessageCryptoOperation::GetInstance(Channel()).VerifySync(signed_text,
+                                                                  GFBuffer());
+    ASSERT_TRUE(v_err.Ok());
+    ASSERT_TRUE((v_obj->Check<GpgVerifyResult, GFBuffer>()));
+    EXPECT_EQ(ExtractParams<GFBuffer>(v_obj, 1)
+                  .ConvertToQByteArray()
+                  .trimmed()
+                  .replace("\r\n", "\n"),
+              text.ConvertToQByteArray())
+        << "sign mode " << static_cast<int>(mode);
+  }
+
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).SignSync(
+          {key}, text, GpgSignMode::kDETACH, true);
+  ASSERT_TRUE(err.Ok());
+  auto [v_err, v_obj] =
+      MessageCryptoOperation::GetInstance(Channel()).VerifySync(
+          text, ExtractParams<GFBuffer>(data_object, 1));
+  ASSERT_TRUE(v_err.Ok());
+  EXPECT_TRUE(ExtractParams<GFBuffer>(v_obj, 1).Empty());
+
+  DeleteKey(key);
+}
+
 // The same for a combined signed file: its verification used to report the
 // signature alone while the file carried text outside it.
 namespace {

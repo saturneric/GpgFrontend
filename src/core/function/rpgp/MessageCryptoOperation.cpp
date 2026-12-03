@@ -248,6 +248,13 @@ auto VerifyRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
       FetchPublicKeyCallback, key_db.data(), mode, &verify_result);
 
   auto [gf_err, result] = HandleVerifyResult(in_buffer, status, verify_result);
+  // What an inline or cleartext signature covers, as the engine read it out
+  // of the message: for the caller to show, not the input around it.
+  GFBuffer content;
+  if (verify_result.data != nullptr && verify_result.data_len > 0) {
+    content = GFBuffer(reinterpret_cast<const char*>(verify_result.data),
+                       verify_result.data_len);
+  }
   Rust::gfr_crypto_free_verify_result(&verify_result);
 
   LOG_D() << "Verification result: "
@@ -256,7 +263,7 @@ auto VerifyRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
 
   data_object->Swap({
       GpgVerifyResult{result},
-      GFBuffer{},
+      content,
   });
   return gf_err;
 }

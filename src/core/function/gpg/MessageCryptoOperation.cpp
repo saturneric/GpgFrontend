@@ -215,9 +215,11 @@ auto VerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
         gpgme_op_verify(g_ctx.DefaultContext(), data_in, nullptr, data_out));
   }
 
+  // What an inline or cleartext signature covers, as gpg read it out of the
+  // message; nothing for a detached one.
   data_object->Swap({
       VerifyResultOf(gpgme_op_verify_result(g_ctx.DefaultContext())),
-      GFBuffer(),
+      sig_buffer.Empty() ? data_out.Read2GFBuffer() : GFBuffer(),
   });
 
   return err;
