@@ -47,6 +47,63 @@ namespace {
 
 QPointer<PassphraseBroker> g_instance;
 
+/// What the operation @p operation asks the passphrase for, in a line;
+/// empty when nothing runs (a key being made, say).
+auto PurposeOf(int operation) -> QString {
+  auto* queue = OperationQueue::Instance();
+  const auto* record = queue != nullptr && operation != 0
+                           ? queue->Log()->Find(operation)
+                           : nullptr;
+  if (record == nullptr) return {};
+  const auto& params = record->params;
+  const auto file =
+      record->surface == OperationSurface::kFILES && !record->targets.isEmpty()
+          ? record->targets.front().name
+          : QString();
+  if (params.op == QLatin1String("decrypt")) {
+    return file.isEmpty() ? PassphraseBroker::tr("To decrypt the text")
+                          : PassphraseBroker::tr("To decrypt %1").arg(file);
+  }
+  if (params.op == QLatin1String("sign")) {
+    return file.isEmpty() ? PassphraseBroker::tr("To sign the text")
+                          : PassphraseBroker::tr("To sign %1").arg(file);
+  }
+  if (params.op == QLatin1String("encrypt") && !params.signer.isEmpty()) {
+    return file.isEmpty()
+               ? PassphraseBroker::tr("To encrypt and sign the text")
+               : PassphraseBroker::tr("To encrypt and sign %1").arg(file);
+  }
+  return {};
+}
+
+/// What a new passphrase is chosen for, in a line. The engine says it only
+/// in its own words (@p info, e.g. "Generate Primary Key"), never shown.
+auto PurposeOfNew(const GpgPassphraseContext& context, int operation)
+    -> QString {
+  if (context.GetKey() != nullptr) {
+    return PassphraseBroker::tr("To set a new passphrase for this key");
+  }
+  auto* queue = OperationQueue::Instance();
+  const auto* record = queue != nullptr && operation != 0
+                           ? queue->Log()->Find(operation)
+                           : nullptr;
+  if (record != nullptr && record->params.op == QLatin1String("encrypt")) {
+    const auto file = record->surface == OperationSurface::kFILES &&
+                              !record->targets.isEmpty()
+                          ? record->targets.front().name
+                          : QString();
+    return file.isEmpty()
+               ? PassphraseBroker::tr("To encrypt the text with a passphrase")
+               : PassphraseBroker::tr("To encrypt %1 with a passphrase")
+                     .arg(file);
+  }
+  // Nothing else asks for a new passphrase without a key: making one.
+  return context.GetPassphraseInfo().contains(QLatin1String("subkey"),
+                                              Qt::CaseInsensitive)
+             ? PassphraseBroker::tr("To protect the new subkey")
+             : PassphraseBroker::tr("To protect the new key");
+}
+
 }  // namespace
 
 PassphraseBroker::PassphraseBroker(QObject* parent)
@@ -280,11 +337,12 @@ void PassphraseBroker::present_front() {
 void PassphraseBroker::ask_typed(
     const QSharedPointer<GpgPassphraseContext>& context, const QString& error) {
   const auto& platform = Unlock();
-  // A passphrase chosen is typed twice and checked: the sheet does that.
-  if (context->ShouldConfirm() || !platform.has_native_prompt()) {
+  if (!platform.has_native_prompt()) {
     showing_ = Showing::kSHEET;
     return;
   }
+  // A passphrase being chosen is typed twice, and checked by the dialog.
+  const bool choosing = context->ShouldConfirm();
 
   auto* queue = OperationQueue::Instance();
   const auto operation = queue != nullptr ? queue->CurrentId() : 0;
@@ -292,12 +350,24 @@ void PassphraseBroker::ask_typed(
   const auto key = context->GetKey();
 
   SecretPromptSpec spec;
-  spec.title = tr("Enter the passphrase");
-  spec.message = key != nullptr
-                     ? key->UID() + QStringLiteral(" (") + key->ID() +
-                           QStringLiteral(")\n") +
-                           tr("The passphrase unlocks this secret key.")
-                     : tr("The passphrase this message was encrypted with.");
+  spec.title =
+      choosing ? tr("Choose a passphrase") : tr("Enter the passphrase");
+  spec.purpose =
+      choosing ? PurposeOfNew(*context, operation) : PurposeOf(operation);
+  // A key is shown by itself, as the key lists show it.
+  if (key != nullptr) {
+    spec.key_name = key->Name();
+    spec.key_email = key->Email();
+    spec.key_id = key->ID();
+  } else if (!choosing) {
+    spec.message = tr("The passphrase this message was encrypted with.");
+  }
+  if (choosing) {
+    spec.repeat = tr("Repeat the passphrase");
+    spec.mismatch = Shell::DescribePassphraseEntryProblem(
+                        Shell::PassphraseEntryProblem::kMismatch)
+                        .text;
+  }
   spec.error = !error.isEmpty()         ? error
                : context->IsPreWasBad() ? tr("That passphrase was wrong. Try "
                                              "again.")
@@ -306,8 +376,10 @@ void PassphraseBroker::ask_typed(
   spec.show = tr("Show passphrase");
   spec.ok = tr("OK");
   spec.cancel = tr("Cancel");
-  // Saved only for a key, after an operation it unlocked has succeeded.
-  if (!entry.isEmpty() && operation != 0 && platform.biometric_available()) {
+  // Saved only for a key, after an operation it unlocked has succeeded;
+  // never one being chosen, which nothing has opened yet.
+  if (!choosing && !entry.isEmpty() && operation != 0 &&
+      platform.biometric_available()) {
     spec.remember = tr("Unlock with biometrics next time");
   }
 

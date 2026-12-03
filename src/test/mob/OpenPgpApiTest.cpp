@@ -474,14 +474,22 @@ TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
     platform.show_prompt = [](const SecretPromptSpec& spec,
                               SecretPromptCallback done) {
       EXPECT_FALSE(spec.title.isEmpty());
+      EXPECT_FALSE(spec.key_name.isEmpty());
+      EXPECT_FALSE(spec.key_id.isEmpty());
+      // Who asks, and for what.
+      EXPECT_TRUE(spec.purpose.contains(QStringLiteral("K-9 Mail")));
       done({GFBuffer(QString(kAlicePassphrase)), false});
     };
     GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
 
     bool unlocked = false;
     OpenPgpApiUnlock::Ask(
-        UsableDefaultChannelHandle(), alice_, handler_->Passphrases(),
-        [this]() { return now_; }, [&unlocked](bool ok) { unlocked = ok; });
+        UsableDefaultChannelHandle(), alice_,
+        OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
+                                  QStringLiteral("org.openintents.openpgp."
+                                                 "action.DECRYPT_VERIFY")),
+        handler_->Passphrases(), [this]() { return now_; },
+        [&unlocked](bool ok) { unlocked = ok; });
     EXPECT_TRUE(unlocked);
     GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
   });
@@ -489,6 +497,25 @@ TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
 }
 
 // ----------------------------------------------------------------- helpers
+
+TEST(OpenPgpApiUnlockTest, ThePromptSaysWhoAsksAndWhatFor) {
+  const auto purpose = [](const char* caller, const char* verb) {
+    return OpenPgpApiUnlock::Purpose(
+        QString::fromLatin1(caller),
+        QStringLiteral("org.openintents.openpgp.action.") +
+            QString::fromLatin1(verb));
+  };
+  const auto decrypt = purpose("K-9 Mail", "DECRYPT_VERIFY");
+  const auto sign = purpose("K-9 Mail", "DETACHED_SIGN");
+  EXPECT_TRUE(decrypt.contains(QStringLiteral("K-9 Mail")));
+  EXPECT_TRUE(decrypt.contains(QStringLiteral("decrypt")));
+  EXPECT_TRUE(sign.contains(QStringLiteral("sign")));
+  EXPECT_EQ(purpose("K-9 Mail", "SIGN_AND_ENCRYPT"), sign);
+  EXPECT_EQ(purpose("K-9 Mail", "CLEARTEXT_SIGN"), sign);
+  // An action not known here, and no name: still said, never empty.
+  EXPECT_FALSE(purpose("", "GET_KEY").isEmpty());
+  EXPECT_NE(purpose("", "GET_KEY"), purpose("K-9 Mail", "GET_KEY"));
+}
 
 TEST(OpenPgpApiKeysTest, AddressesAndKeyIds) {
   EXPECT_EQ(AddressOf("Alice <Alice@Example.org>"), "alice@example.org");

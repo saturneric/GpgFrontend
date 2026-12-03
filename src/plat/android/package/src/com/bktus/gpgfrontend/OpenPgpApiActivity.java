@@ -54,8 +54,12 @@ public final class OpenPgpApiActivity extends Activity {
     private boolean leftToStart;
     private boolean done;
 
-    /** Ask the native side to unlock the key @p fpr for the caller's next call. */
-    private static native void nativeUnlock(String fpr, int request);
+    /**
+     * Ask the native side to unlock the key @p fpr for the next call of
+     * @p caller (its name), whose action is @p action.
+     */
+    private static native void nativeUnlock(String fpr, String caller, String action,
+                                            int request);
 
     /** The person allowed the application @p pkg (signed with @p cert). */
     private static native void nativeAllow(String pkg, String cert, String label);
@@ -232,7 +236,11 @@ public final class OpenPgpApiActivity extends Activity {
         waitingUnlock = ++lastUnlock;
         // The native side asks over this activity (host()) and answers with
         // unlocked().
-        nativeUnlock(fpr, waitingUnlock);
+        final String caller = started.getStringExtra(EXTRA_CALLER_LABEL);
+        final Intent data = dataOf(started);
+        final String action = data != null ? data.getAction() : null;
+        nativeUnlock(fpr, caller != null ? caller : "", action != null ? action : "",
+                waitingUnlock);
     }
 
     private AlertDialog.Builder builder() {

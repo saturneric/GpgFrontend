@@ -198,10 +198,13 @@ struct OpenPgpApiHooks {
   std::function<void(const QString& caller, const QString& cert,
                      const QString& label)>
       allow;
-  /// Ask the person for the passphrase of the key @p fpr, for the caller's
-  /// next call; @p done(true) once it is held. On the interface thread;
-  /// prompts show over the API's own activity.
-  std::function<void(const QString& fpr, std::function<void(bool)> done)>
+  /// Ask the person for the passphrase of the key @p fpr, for the next call
+  /// of @p caller (its name, as the system shows it) with the action
+  /// @p action (the call's, as OpenPgpApiCall::action); @p done(true) once
+  /// it is held. On the interface thread; prompts show over the API's own
+  /// activity.
+  std::function<void(const QString& fpr, const QString& caller,
+                     const QString& action, std::function<void(bool)> done)>
       unlock;
 };
 

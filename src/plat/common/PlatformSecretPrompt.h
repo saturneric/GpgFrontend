@@ -49,6 +49,7 @@ namespace GpgFrontend {
 /// What the dialog says. Empty strings are left out.
 struct SecretPromptSpec {
   QString title;
+  QString purpose;  ///< what the passphrase is asked for, under the title
   QString message;
   QString error;  ///< why it is asked again, in the error colour
   QString label;  ///< the field's hint
@@ -56,6 +57,15 @@ struct SecretPromptSpec {
   QString ok;
   QString cancel;
   QString remember;  ///< a check box offered beside the field; empty: none
+  /// A new passphrase, typed twice: the second field's hint; empty: one
+  /// field. The answer is given only once both are the same, not empty.
+  QString repeat;
+  QString mismatch;  ///< said while the two differ
+  /// The key the passphrase unlocks, shown apart from the message; all
+  /// empty: no key.
+  QString key_name;
+  QString key_email;
+  QString key_id;
 };
 
 /// The answer: the secret, or none when the person cancelled.

@@ -30,7 +30,9 @@
 #include <map>
 
 #include "MobileCryptoTest.h"
+#include "core/function/CoreSignalStation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/model/GpgPassphraseContext.h"
 #include "crypto/BiometricUnlock.h"
 #include "crypto/TextCryptoController.h"
 #include "lifecycle/AppLifecycle.h"
@@ -219,7 +221,12 @@ TEST_F(PassphraseUnlockTest, ThePlatformsDialogAsksAndTheSheetStaysShut) {
   EXPECT_TRUE(CurrentRequest().value("native").toBool());
   const auto spec =
       Read<SecretPromptSpec>([](FakeUnlock& f) { return f.prompts.back(); });
-  EXPECT_FALSE(spec.message.isEmpty());
+  // What it is for, and the key, shown apart: the message has nothing left
+  // to say.
+  EXPECT_FALSE(spec.purpose.isEmpty());
+  EXPECT_FALSE(spec.key_name.isEmpty());
+  EXPECT_FALSE(spec.key_id.isEmpty());
+  EXPECT_TRUE(spec.message.isEmpty());
   EXPECT_TRUE(spec.error.isEmpty());
   EXPECT_FALSE(spec.remember.isEmpty());
 
@@ -227,6 +234,34 @@ TEST_F(PassphraseUnlockTest, ThePlatformsDialogAsksAndTheSheetStaysShut) {
   EXPECT_EQ(Finish().value("output").toString(), QString(kMessage));
   EXPECT_TRUE(
       Read<QStringList>([](FakeUnlock& f) { return f.sealed; }).isEmpty());
+}
+
+TEST_F(PassphraseUnlockTest, ANewKeysPassphraseIsChosenInThePlatformsDialog) {
+  // As the engine asks when it makes a key: a new passphrase, typed twice.
+  const auto context = QSharedPointer<GpgPassphraseContext>::create();
+  context->SetPassphraseInfo(QStringLiteral("Generate Primary Key"));
+  context->SetAskForNew(true);
+  context->SetShouldConfirm(true);
+  RunOnMainThread([&context]() {
+    emit GpgFrontend::CoreSignalStation::GetInstance()
+        -> SignalNeedUserInputPassphrase(context);
+  });
+  ASSERT_TRUE(WaitForFake([](auto& f) { return bool(f.prompt); }));
+  EXPECT_TRUE(CurrentRequest().value("native").toBool());
+  const auto spec =
+      Read<SecretPromptSpec>([](FakeUnlock& f) { return f.prompts.back(); });
+  EXPECT_FALSE(spec.repeat.isEmpty());
+  EXPECT_FALSE(spec.mismatch.isEmpty());
+  EXPECT_TRUE(spec.purpose.contains(QStringLiteral("new key")));
+  // No key yet, and nothing to save: it has opened nothing.
+  EXPECT_TRUE(spec.key_name.isEmpty());
+  EXPECT_TRUE(spec.key_id.isEmpty());
+  EXPECT_TRUE(spec.remember.isEmpty());
+
+  AnswerDialog(kPassphrase, false);
+  EXPECT_TRUE(WaitFor(
+      [&context]() { return !context->GetPassphrase().Empty(); }, 5000));
+  EXPECT_EQ(context->GetPassphrase().ConvertToQString(), QString(kPassphrase));
 }
 
 TEST_F(PassphraseUnlockTest, WithoutBiometricsNothingIsOfferedToSave) {

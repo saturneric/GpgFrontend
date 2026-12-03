@@ -46,11 +46,15 @@ class OpenPgpApiUnlock {
   Q_DECLARE_TR_FUNCTIONS(GpgFrontend::Mobile::OpenPgpApiUnlock)
 
  public:
+  /// What @p caller (an application's name) asks a key for with a call of
+  /// the action @p action (OpenPgpApiCall::action), in a line.
+  static auto Purpose(const QString& caller, const QString& action) -> QString;
+
   /// Ask for the passphrase of the key @p fpr (as the engine named it) on
-  /// @p channel; @p done(true) once it is held in @p held. On the interface
-  /// thread.
-  static void Ask(int channel, const QString& fpr, ApiPassphrases& held,
-                  const std::function<qint64()>& now,
+  /// @p channel, saying @p purpose; @p done(true) once it is held in
+  /// @p held. On the interface thread.
+  static void Ask(int channel, const QString& fpr, const QString& purpose,
+                  ApiPassphrases& held, const std::function<qint64()>& now,
                   const std::function<void(bool)>& done);
 };
 

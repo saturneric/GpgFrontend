@@ -346,16 +346,19 @@ void Unlocked(int request, bool ok) {
                                      ok ? JNI_TRUE : JNI_FALSE);
 }
 
-void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jint request) {
-  OnAppThread(
-      [fpr = FromJava(env, fpr), request = static_cast<int>(request)]() {
-        const auto hooks = Hooks();
-        if (hooks == nullptr || !hooks->unlock) {
-          Unlocked(request, false);
-          return;
-        }
-        hooks->unlock(fpr, [request](bool ok) { Unlocked(request, ok); });
-      });
+void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jstring caller,
+                          jstring action, jint request) {
+  OnAppThread([fpr = FromJava(env, fpr), caller = FromJava(env, caller),
+               action = FromJava(env, action),
+               request = static_cast<int>(request)]() {
+    const auto hooks = Hooks();
+    if (hooks == nullptr || !hooks->unlock) {
+      Unlocked(request, false);
+      return;
+    }
+    hooks->unlock(fpr, caller, action,
+                  [request](bool ok) { Unlocked(request, ok); });
+  });
 }
 
 void JNICALL NativeAllow(JNIEnv* env, jclass, jstring caller, jstring cert,
@@ -378,7 +381,8 @@ void RegisterNatives() {
     env.registerNativeMethods(kService, service.data(),
                               static_cast<int>(service.size()));
     std::array<JNINativeMethod, 2> activity{{
-        {"nativeUnlock", "(Ljava/lang/String;I)V",
+        {"nativeUnlock",
+         "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V",
          reinterpret_cast<void*>(NativeUnlock)},
         {"nativeAllow",
          "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",

@@ -203,8 +203,10 @@ void ShowSecretPrompt(const SecretPromptSpec& spec, SecretPromptCallback done) {
   QJniObject::callStaticMethod<void>(
       kPrompt, "show", "(Landroid/app/Activity;I[Ljava/lang/String;)V",
       Activity().object(), static_cast<jint>(request),
-      StringArray({spec.title, spec.message, spec.error, spec.label, spec.show,
-                   spec.ok, spec.cancel, spec.remember})
+      StringArray({spec.title, spec.purpose, spec.message, spec.error,
+                   spec.label, spec.show, spec.ok, spec.cancel, spec.remember,
+                   spec.key_name, spec.key_email, spec.key_id, spec.repeat,
+                   spec.mismatch})
           .object<jobjectArray>());
 }
 

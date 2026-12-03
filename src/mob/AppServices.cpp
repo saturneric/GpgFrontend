@@ -208,9 +208,11 @@ void AppServices::serve_api() {
             OtherAppsController::NotifyChanged();
           },
       .unlock =
-          [this](const QString& fpr, std::function<void(bool)> done) {
+          [this](const QString& fpr, const QString& caller,
+                 const QString& action, std::function<void(bool)> done) {
             OpenPgpApiUnlock::Ask(
-                UsableDefaultChannelHandle(), fpr, api.Passphrases(),
+                UsableDefaultChannelHandle(), fpr,
+                OpenPgpApiUnlock::Purpose(caller, action), api.Passphrases(),
                 []() { return QDateTime::currentMSecsSinceEpoch(); },
                 std::move(done));
           },

@@ -35,8 +35,9 @@ namespace GpgFrontend::Mobile {
 
 namespace {
 
-void AskTyped(const QString& fpr, const QString& name, bool wrong,
-              ApiPassphrases& held, const std::function<qint64()>& now,
+void AskTyped(const QString& fpr, const GpgAbstractKeyPtr& key,
+              const QString& purpose, bool wrong, ApiPassphrases& held,
+              const std::function<qint64()>& now,
               const std::function<void(bool)>& done) {
   const auto& platform = Unlock();
   if (!platform.has_native_prompt || !platform.has_native_prompt()) {
@@ -45,7 +46,10 @@ void AskTyped(const QString& fpr, const QString& name, bool wrong,
   }
   SecretPromptSpec spec;
   spec.title = OpenPgpApiUnlock::tr("Unlock the key");
-  spec.message = name;
+  spec.purpose = purpose;
+  spec.key_name = key != nullptr ? key->Name() : QString();
+  spec.key_email = key != nullptr ? key->Email() : QString();
+  spec.key_id = key != nullptr ? key->ID() : fpr;
   spec.error =
       wrong ? OpenPgpApiUnlock::tr("The passphrase was wrong. Try again.")
             : QString();
@@ -66,8 +70,23 @@ void AskTyped(const QString& fpr, const QString& name, bool wrong,
 
 }  // namespace
 
+auto OpenPgpApiUnlock::Purpose(const QString& caller, const QString& action)
+    -> QString {
+  const auto name = caller.isEmpty() ? tr("An application") : caller;
+  // The actions that need a secret key: decrypting, and the signing ones
+  // (SIGN_AND_ENCRYPT, DETACHED_SIGN, CLEARTEXT_SIGN).
+  const auto verb = action.section(QLatin1Char('.'), -1);
+  if (verb == QLatin1String("DECRYPT_VERIFY")) {
+    return tr("%1 asks to decrypt a message").arg(name);
+  }
+  if (verb.contains(QLatin1String("SIGN"))) {
+    return tr("%1 asks to sign a message").arg(name);
+  }
+  return tr("%1 asks to use this key").arg(name);
+}
+
 void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
-                           ApiPassphrases& held,
+                           const QString& purpose, ApiPassphrases& held,
                            const std::function<qint64()>& now,
                            const std::function<void(bool)>& done) {
   if (fpr.isEmpty()) {
@@ -88,28 +107,29 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
       platform.biometric_available() && platform.has_secret(entry)) {
     const BiometricTexts texts{tr("Unlock the key"), name,
                                tr("Use passphrase")};
-    platform.open(entry, texts,
-                  [fpr, name, &held, now, done](BiometricResult opened) {
-                    switch (opened.status) {
-                      case BiometricStatus::kOK:
-                        held.Hold(fpr, opened.secret, now());
-                        done(true);
-                        return;
-                      case BiometricStatus::kUSE_FALLBACK:
-                      case BiometricStatus::kINVALIDATED:
-                      case BiometricStatus::kABSENT:
-                      case BiometricStatus::kUNAVAILABLE:
-                        AskTyped(fpr, name, false, held, now, done);
-                        return;
-                      case BiometricStatus::kCANCELLED:
-                      default:
-                        done(false);
-                        return;
-                    }
-                  });
+    platform.open(
+        entry, texts,
+        [fpr, key, purpose, &held, now, done](BiometricResult opened) {
+          switch (opened.status) {
+            case BiometricStatus::kOK:
+              held.Hold(fpr, opened.secret, now());
+              done(true);
+              return;
+            case BiometricStatus::kUSE_FALLBACK:
+            case BiometricStatus::kINVALIDATED:
+            case BiometricStatus::kABSENT:
+            case BiometricStatus::kUNAVAILABLE:
+              AskTyped(fpr, key, purpose, false, held, now, done);
+              return;
+            case BiometricStatus::kCANCELLED:
+            default:
+              done(false);
+              return;
+          }
+        });
     return;
   }
-  AskTyped(fpr, name, wrong, held, now, done);
+  AskTyped(fpr, key, purpose, wrong, held, now, done);
 }
 
 }  // namespace GpgFrontend::Mobile
