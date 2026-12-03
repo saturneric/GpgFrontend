@@ -60,6 +60,7 @@ qt_add_library(gf_mob_lib STATIC
   crypto/KeySelection.cpp
   crypto/OperationLog.cpp
   crypto/OperationQueue.cpp
+  crypto/BiometricUnlock.cpp
   crypto/PassphraseBroker.cpp
   crypto/ResultPresenter.cpp
   crypto/TextCryptoController.cpp

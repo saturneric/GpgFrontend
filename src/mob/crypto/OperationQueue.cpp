@@ -128,6 +128,14 @@ void OperationQueue::Complete(int id, OperationPhase phase,
       record != nullptr && record->Active()) {
     log_.SetFinished(id, phase, reason, report, outputs);
   }
+  // How it ended decides what becomes of a passphrase it was answered with.
+  if (passphrases_ != nullptr) {
+    const auto* record = log_.Find(id);
+    passphrases_->OperationEnded(id, record != nullptr ? record->phase : phase,
+                                 (record != nullptr ? record->report : report)
+                                     .value(QStringLiteral("reason"))
+                                     .toString());
+  }
   emit SignalCurrentChanged();
   emit SignalFinished(id);
   start_next();

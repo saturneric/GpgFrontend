@@ -38,20 +38,21 @@
 #include <thread>
 
 #include "MobileCryptoTest.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/utils/GpgUtils.h"
-#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/utils/IOUtils.h"
-#include "crypto/WorkSelection.h"
 #include "core/utils/RustUtils.h"
+#include "crypto/BiometricUnlock.h"
 #include "crypto/KeySelection.h"
+#include "crypto/WorkSelection.h"
 #include "files/OutputActions.h"
 #include "model/KeyActionsController.h"
 #include "model/KeyCategoriesController.h"
+#include "model/KeyDescription.h"
 #include "model/KeyFilterModel.h"
 #include "model/KeyGenProfilesController.h"
 #include "model/KeyGroupsController.h"
-#include "model/KeyDescription.h"
 #include "model/KeyImportController.h"
 #include "model/KeyListController.h"
 #include "shell/rules/KeyExportRules.h"
@@ -63,6 +64,9 @@ using GpgFrontend::Mobile::KeyCategoriesController;
 using GpgFrontend::Mobile::KeyGenProfilesController;
 using GpgFrontend::Mobile::KeyImportController;
 using GpgFrontend::Mobile::OutputActions;
+using GpgFrontend::Mobile::PassphraseEntryName;
+using GpgFrontend::Mobile::SetUnlockPlatformForTest;
+using GpgFrontend::Mobile::UnlockPlatform;
 
 namespace {
 
@@ -225,6 +229,30 @@ TEST_F(KeyActionsTest, AnUnknownProfileIsRefused) {
   });
   EXPECT_FALSE(done.succeeded);
   EXPECT_FALSE(done.detail.value("error").toString().isEmpty());
+}
+
+// A passphrase saved for biometric unlock goes with its key.
+TEST_F(KeyActionsTest, DeletingAKeyForgetsItsSavedPassphrases) {
+  const auto made = Act([](auto* a) {
+    a->generate("Una Phone", "una@mobile.example.invalid", 0, false);
+  });
+  ASSERT_TRUE(made.succeeded);
+  const auto fpr = made.detail.value("fingerprint").toString();
+
+  QStringList forgotten;
+  RunOnMainThread([&forgotten]() {
+    auto platform = UnlockPlatform::System();
+    platform.forget_secret = [&forgotten](const QString& entry) {
+      forgotten << entry;
+    };
+    SetUnlockPlatformForTest(platform);
+  });
+  const auto deleted = Act([&fpr](auto* a) { a->remove(fpr); });
+  RunOnMainThread([]() { SetUnlockPlatformForTest(std::nullopt); });
+
+  ASSERT_TRUE(deleted.succeeded);
+  EXPECT_TRUE(deleted.detail.isEmpty());
+  EXPECT_TRUE(forgotten.contains(PassphraseEntryName(fpr)));
 }
 
 TEST_F(KeyActionsTest, ExportDeleteAndImportFromAFile) {

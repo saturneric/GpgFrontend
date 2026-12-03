@@ -37,6 +37,11 @@
 #include <QVariantMap>
 #include <deque>
 #include <memory>
+#include <optional>
+#include <vector>
+
+#include "core/model/GFBuffer.h"
+#include "crypto/OperationLog.h"
 
 class QQmlEngine;
 class QJSEngine;
@@ -60,6 +65,14 @@ namespace GpgFrontend::Mobile {
  *
  * While a request is shown the window is kept out of screenshots and the
  * recent-apps preview (SecureWindowScope).
+ *
+ * Where the platform has a dialog of its own for a secret (Android), a plain
+ * request is asked there rather than on the sheet: its field takes the
+ * system's paste and password managers' autofill. A key whose passphrase the
+ * person saved for biometric unlock is opened with a biometric check first;
+ * "Unlock with biometrics next time" saves one, once the operation it
+ * answered has succeeded with it. A saved passphrase whose operation fails as
+ * a wrong passphrase is forgotten.
  */
 class PassphraseBroker : public QObject {
   Q_OBJECT
@@ -68,7 +81,8 @@ class PassphraseBroker : public QObject {
 
   /// {key, keyId, info, retry, askForNew, confirm, timeout (seconds, 0:
   /// none), operationId and operation (the OperationQueue's running one;
-  /// 0 and empty when none runs)}; empty when nothing is asked.
+  /// 0 and empty when none runs), native (asked by the platform's dialog or
+  /// a biometric check, not the sheet)}; empty when nothing is asked.
   Q_PROPERTY(QVariantMap current READ Current NOTIFY SignalCurrentChanged)
 
  public:
@@ -114,10 +128,17 @@ class PassphraseBroker : public QObject {
   /// Decline every pending request and every later one (quitting).
   void Close();
 
+  /// The operation @p id ended in @p phase; @p reason is its report's
+  /// (ResultPresenter's "reason"). Saves a passphrase it was to save, or
+  /// forgets a saved one that turned out wrong.
+  void OperationEnded(int id, OperationPhase phase, const QString& reason);
+
  signals:
   void SignalCurrentChanged();
   /// Whatever shows the passphrase being typed should clear it.
   void SignalWipeInput();
+  /// Something to tell the person in passing (a snackbar).
+  void SignalNotice(const QString& text);
 
  private:
   std::deque<QSharedPointer<GpgPassphraseContext>> pending_;
@@ -130,10 +151,43 @@ class PassphraseBroker : public QObject {
   QSharedPointer<GpgPassphraseContext> counting_for_;
   bool closed_ = false;
 
+  /// How the request at the front is asked.
+  enum class Showing : std::uint8_t { kNONE, kSHEET, kNATIVE, kBIOMETRIC };
+  Showing showing_ = Showing::kNONE;
+  /// The request the front's asking was set up for.
+  QSharedPointer<GpgPassphraseContext> shown_for_;
+
+  /// A passphrase taken from the vault, and the operation it answered.
+  struct VaultAnswer {
+    int operation = 0;
+    QString entry;
+  };
+  std::vector<VaultAnswer> vault_answers_;
+
+  /// A passphrase to save once the operation it answered has succeeded.
+  struct PendingSave {
+    int operation = 0;
+    QString entry;
+    QString key;  ///< whose, for the biometric check's words
+    GFBuffer secret;
+  };
+  std::vector<PendingSave> pending_saves_;
+
   void on_need(const QSharedPointer<GpgPassphraseContext>& context);
   void on_close(const QSharedPointer<GpgPassphraseContext>& context);
-  void answer_front(const QString* passphrase);
+  void answer_front(const std::optional<GFBuffer>& passphrase);
   void update_secure_window();
+
+  /// Ask the request now at the front, if it is not asked yet.
+  void present_front();
+  /// Ask @p context by typing: the platform's dialog or the sheet.
+  void ask_typed(const QSharedPointer<GpgPassphraseContext>& context,
+                 const QString& error);
+  /// Take away a dialog or a check still showing.
+  void withdraw();
+  /// The vault entry for @p context's key; empty when it may have none.
+  [[nodiscard]] static auto entry_for(
+      const QSharedPointer<GpgPassphraseContext>& context) -> QString;
 };
 
 }  // namespace GpgFrontend::Mobile

@@ -13,7 +13,9 @@ BottomSheet {
     id: sheet
 
     readonly property var request: PassphraseBroker.current
+    // Not when the platform's own dialog, or a biometric check, asks it.
     readonly property bool asking: request.info !== undefined
+                                   && request.native !== true
     // A passphrase being set, typed twice. Not askForNew: rPGP also sets that
     // for symmetric decryption, to keep it out of the passphrase cache.
     readonly property bool choosing: request.confirm === true

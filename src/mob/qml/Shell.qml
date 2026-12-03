@@ -116,6 +116,21 @@ ApplicationWindow {
 
     PassphraseSheet {}
 
+    // What the passphrase broker tells in passing: biometric unlock turned
+    // on, or off for a saved passphrase that no longer works.
+    Snackbar {
+        id: passphraseNotice
+        objectName: "passphraseNotice"
+        bottomOffset: 72
+    }
+
+    function passphraseNoticeShow(text) {
+        passphraseNotice.show(text)
+    }
+    // (Signals named Signal... have no on-handler: connected here.)
+    Component.onCompleted: PassphraseBroker.SignalNotice.connect(passphraseNoticeShow)
+    Component.onDestruction: PassphraseBroker.SignalNotice.disconnect(passphraseNoticeShow)
+
     ConfirmSheet {}
 
     StoreLockedSheet {}

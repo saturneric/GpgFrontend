@@ -54,6 +54,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
+#include "crypto/BiometricUnlock.h"
 #include "crypto/PassphraseBroker.h"
 #include "files/FileOperations.h"
 #include "files/StagingArea.h"
@@ -94,6 +95,22 @@ auto FindKey(int channel, const QString& fingerprint) -> GpgAbstractKeyPtr {
 auto FindGpgKey(int channel, const QString& fingerprint) -> GpgKeyPtr {
   return qSharedPointerDynamicCast<GpgKey>(FindKey(channel, fingerprint));
 }
+
+/// What a passphrase saved for biometric unlock may be filed under for @p
+/// key: the fingerprint of each of its keys, the primary first.
+auto SavedPassphraseFingerprints(const GpgKeyPtr& key) -> QStringList {
+  QStringList fingerprints;
+  if (key == nullptr) return fingerprints;
+  fingerprints << key->Fingerprint();
+  for (const auto& subkey : key->SubKeys()) {
+    fingerprints << subkey.Fingerprint();
+  }
+  fingerprints.removeDuplicates();
+  return fingerprints;
+}
+
+/// The result's entry naming the saved passphrases a change made useless.
+constexpr auto kForget = "forget_saved_passphrases";
 
 /// Where @p subkey (a fingerprint) is among @p key's subkeys, the primary
 /// being 0, as the engines number them; -1 when it is not there.
@@ -398,6 +415,8 @@ void KeyActionsController::remove(const QString& fingerprint) {
     const auto channel = UsableDefaultChannelHandle();
     const auto key = FindKey(channel, fingerprint);
     if (key == nullptr) return Failure(GFError::Application(GFErrorCode::kNO_PUBLIC_KEY));
+    const auto saved =
+        SavedPassphraseFingerprints(FindGpgKey(channel, fingerprint));
     const auto deleted =
         KeyManagementOperation::GetInstance(channel).DeleteKey(key);
     auto& repository = GpgKeyRepository::GetInstance(channel);
@@ -405,7 +424,7 @@ void KeyActionsController::remove(const QString& fingerprint) {
     if (!deleted || FindKey(channel, fingerprint) != nullptr) {
       return Failure(GFError::Application(GFErrorCode::kGENERAL));
     }
-    return {};
+    return {{QString::fromLatin1(kForget), saved}};
   });
 }
 
@@ -677,7 +696,8 @@ void KeyActionsController::changePassphrase(const QString& fingerprint) {
         KeyManagementOperation::GetInstance(channel).ModifyPasswordSync(key);
     if (!err.Ok()) return Failure(err);
     Reread(channel);
-    return {};
+    // The old passphrase, saved, would only fail now.
+    return {{QString::fromLatin1(kForget), SavedPassphraseFingerprints(key)}};
   });
 }
 
@@ -744,6 +764,10 @@ void KeyActionsController::run(const QString& action,
         // database. Here, not on the page: one left meanwhile still made it.
         const auto ok = !detail->contains(QStringLiteral("error"));
         if (ok && ChangesKeys(action)) KeyListController::Reload();
+        for (const auto& fingerprint :
+             detail->take(QString::fromLatin1(kForget)).toStringList()) {
+          Unlock().forget_secret(PassphraseEntryName(fingerprint));
+        }
         if (self == nullptr) return;
         self->busy_ = false;
         emit self->SignalBusyChanged();
