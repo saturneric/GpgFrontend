@@ -56,7 +56,34 @@ auto Digest(const QString& text) -> QByteArray {
   return QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
 }
 
+/// Nothing left to clear.
+void Forget() {
+  auto& state = State();
+  state.digest.clear();
+  if (state.timer != nullptr) state.timer->stop();
+}
+
+#ifdef GF_BUILD_TESTS
+auto ProbeOverride() -> std::function<SensitiveCopyState()>& {
+  static std::function<SensitiveCopyState()> probe;
+  return probe;
+}
+#endif
+
+auto Probe() -> SensitiveCopyState {
+#ifdef GF_BUILD_TESTS
+  if (ProbeOverride()) return ProbeOverride()();
+#endif
+  return ProbeSensitiveClipboardText();
+}
+
 }  // namespace
+
+#ifdef GF_BUILD_TESTS
+void SetSensitiveCopyProbeForTest(std::function<SensitiveCopyState()> probe) {
+  ProbeOverride() = std::move(probe);
+}
+#endif
 
 void CopyText(const QString& text) {
   QGuiApplication::clipboard()->setText(text);
@@ -94,6 +121,26 @@ void ExpireSensitiveCopy(bool now_or_never) {
   }
 
   auto* clipboard = QGuiApplication::clipboard();
+  switch (Probe()) {
+    case SensitiveCopyState::kSTILL_THERE:
+      clipboard->clear();
+      Forget();
+      return;
+    case SensitiveCopyState::kREPLACED:
+      Forget();
+      return;
+    case SensitiveCopyState::kNOT_NOW:
+      // Checked again in a moment, or on the return to the foreground --
+      // except at quit, when there is no later and only the content can say.
+      if (!now_or_never) {
+        if (state.timer != nullptr) state.timer->start(std::chrono::seconds(5));
+        return;
+      }
+      break;
+    case SensitiveCopyState::kUNKNOWN:
+      break;
+  }
+
   const auto text = clipboard->text();
 
   // Android 10 and later read an app without the focus an empty clipboard:
@@ -107,9 +154,7 @@ void ExpireSensitiveCopy(bool now_or_never) {
   }
 
   if (Digest(text) == state.digest) clipboard->clear();
-
-  state.digest.clear();
-  if (state.timer != nullptr) state.timer->stop();
+  Forget();
 }
 
 }  // namespace GpgFrontend

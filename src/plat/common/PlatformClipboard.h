@@ -29,6 +29,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
+#include <functional>
 
 /**
  * @file PlatformClipboard.h
@@ -67,5 +69,31 @@ void ExpireSensitiveCopy(bool now_or_never = false);
 /// The platform's way to put sensitive text on the clipboard, or false to
 /// fall back to an ordinary copy.
 auto SetSensitiveClipboardText(const QString& text) -> bool;
+
+/**
+ * @brief What the platform can tell of the last sensitive copy without
+ * reading what the clipboard holds.
+ *
+ * A platform that lets the user deny an application the clipboard (GrapheneOS)
+ * reports every read of another application's copy, and only the content
+ * counts as a read: the clip's description stays visible. Told from that,
+ * a copy made since in another application is never read.
+ */
+enum class SensitiveCopyState : std::uint8_t {
+  kUNKNOWN,      ///< the platform cannot tell: compare the content
+  kNOT_NOW,      ///< it cannot tell yet (in the background): ask again later
+  kSTILL_THERE,  ///< the clipboard still holds the sensitive copy
+  kREPLACED,     ///< something else was copied since
+};
+
+/// The platform's answer for the last sensitive copy it made
+/// (SetSensitiveClipboardText); kUNKNOWN where it has no way to tell.
+auto ProbeSensitiveClipboardText() -> SensitiveCopyState;
+
+#ifdef GF_BUILD_TESTS
+/// Answer ProbeSensitiveClipboardText() with @p probe instead; an empty
+/// function restores the platform's own answer.
+void SetSensitiveCopyProbeForTest(std::function<SensitiveCopyState()> probe);
+#endif
 
 }  // namespace GpgFrontend

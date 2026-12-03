@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
@@ -258,11 +259,18 @@ public final class PlatformBridge {
     private static final String EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE";
 
     /**
+     * When the clipboard took the last sensitive copy, by its own clock
+     * (ClipDescription#getTimestamp); 0 when there is none to look for.
+     */
+    private static long sensitiveStamp = 0;
+
+    /**
      * Copy text the system should treat as sensitive: Android 13 and later
      * hide it from the copy preview, and keyboards that know the flag keep it
      * out of their clipboard history.
      */
     public static boolean setSensitiveClip(Context context, String text) {
+        sensitiveStamp = 0;
         try {
             ClipboardManager clipboard =
                     (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -271,10 +279,35 @@ public final class PlatformBridge {
             extras.putBoolean(EXTRA_IS_SENSITIVE, true);
             clip.getDescription().setExtras(extras);
             clipboard.setPrimaryClip(clip);
+            // Our own copy, read back at once: only its description.
+            ClipDescription copied = clipboard.getPrimaryClipDescription();
+            if (copied != null) sensitiveStamp = copied.getTimestamp();
             return true;
         } catch (RuntimeException e) {
             // Too large for the clipboard's transaction, say: not copied.
             return false;
+        }
+    }
+
+    /**
+     * Whether the clipboard still holds the last sensitive copy, told from
+     * the clip's description alone: whatever another application copied since
+     * is never read, and GrapheneOS, which reports such reads, still shows
+     * the description to an application it denies the clipboard.
+     *
+     * @return 0: cannot tell (no copy recorded), 1: cannot tell yet (no
+     * description, as in the background), 2: still there, 3: replaced
+     */
+    public static int probeSensitiveClip(Context context) {
+        if (sensitiveStamp == 0) return 0;
+        try {
+            ClipboardManager clipboard =
+                    (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipDescription now = clipboard.getPrimaryClipDescription();
+            if (now == null) return 1;
+            return now.getTimestamp() == sensitiveStamp ? 2 : 3;
+        } catch (RuntimeException e) {
+            return 0;
         }
     }
 

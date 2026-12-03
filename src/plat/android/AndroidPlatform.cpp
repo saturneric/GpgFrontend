@@ -40,6 +40,7 @@
 // com.bktus.gpgfrontend.PlatformBridge (src/plat/android/package).
 #if defined(Q_OS_ANDROID)
 
+#include <QGuiApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <array>
@@ -218,6 +219,26 @@ auto SetSensitiveClipboardText(const QString& text) -> bool {
              "(Landroid/content/Context;Ljava/lang/String;)Z",
              Activity().object(),
              QJniObject::fromString(text).object<jstring>()) != JNI_FALSE;
+}
+
+auto ProbeSensitiveClipboardText() -> SensitiveCopyState {
+  // PlatformBridge.probeSensitiveClip's answers.
+  switch (QJniObject::callStaticMethod<jint>(kBridge, "probeSensitiveClip",
+                                             "(Landroid/content/Context;)I",
+                                             Activity().object())) {
+    case 1:
+      // No description in the foreground: the clipboard is empty, so
+      // whatever cleared it took the copy with it.
+      return QGuiApplication::applicationState() == Qt::ApplicationActive
+                 ? SensitiveCopyState::kREPLACED
+                 : SensitiveCopyState::kNOT_NOW;
+    case 2:
+      return SensitiveCopyState::kSTILL_THERE;
+    case 3:
+      return SensitiveCopyState::kREPLACED;
+    default:
+      return SensitiveCopyState::kUNKNOWN;
+  }
 }
 
 auto SystemFontScale() -> qreal {

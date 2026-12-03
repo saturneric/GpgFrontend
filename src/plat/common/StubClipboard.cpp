@@ -60,6 +60,12 @@ auto SetSensitiveClipboardText(const QString& text) -> bool {
   return true;
 }
 
+// Nothing here keeps another application's copy from us: the content is
+// compared.
+auto ProbeSensitiveClipboardText() -> SensitiveCopyState {
+  return SensitiveCopyState::kUNKNOWN;
+}
+
 }  // namespace GpgFrontend
 
 #endif

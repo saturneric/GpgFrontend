@@ -401,6 +401,72 @@ TEST(SensitiveClipboardTest, NotBeforeItsTimeUnlessQuitting) {
   EXPECT_TRUE(ClipboardText().isEmpty());
 }
 
+namespace {
+
+/// The platform's description of the clipboard, said by the test.
+class ProbeStandIn {
+ public:
+  explicit ProbeStandIn(SensitiveCopyState state) : state_(state) {
+    SetSensitiveCopyProbeForTest([this]() { return state_; });
+  }
+  ~ProbeStandIn() { SetSensitiveCopyProbeForTest({}); }
+  ProbeStandIn(const ProbeStandIn&) = delete;
+  auto operator=(const ProbeStandIn&) -> ProbeStandIn& = delete;
+
+  void Say(SensitiveCopyState state) { state_ = state; }
+
+ private:
+  SensitiveCopyState state_;
+};
+
+}  // namespace
+
+// What the description says is taken as said: the content is not compared,
+// so another application's copy is never read for it.
+TEST(SensitiveClipboardTest, ADescriptionThatSaysReplacedIsBelieved) {
+  RunOnMainThread([]() {
+    ProbeStandIn probe(SensitiveCopyState::kREPLACED);
+    CopySensitiveText("decrypted", std::chrono::seconds(60));
+    ExpireSensitiveCopy(true);
+  });
+  EXPECT_EQ(ClipboardText(), "decrypted");
+  // Forgotten, not merely put off.
+  RunOnMainThread([]() { ExpireSensitiveCopy(true); });
+  EXPECT_EQ(ClipboardText(), "decrypted");
+}
+
+TEST(SensitiveClipboardTest, ADescriptionThatSaysStillThereClears) {
+  RunOnMainThread([]() {
+    ProbeStandIn probe(SensitiveCopyState::kSTILL_THERE);
+    CopySensitiveText("decrypted", std::chrono::seconds(60));
+    ExpireSensitiveCopy(true);
+  });
+  EXPECT_TRUE(ClipboardText().isEmpty());
+}
+
+TEST(SensitiveClipboardTest, NotNowIsAskedAgainLater) {
+  RunOnMainThread([]() {
+    ProbeStandIn probe(SensitiveCopyState::kNOT_NOW);
+    CopySensitiveText("decrypted", std::chrono::seconds(0));
+    ExpireSensitiveCopy();
+    EXPECT_EQ(QGuiApplication::clipboard()->text(), "decrypted");
+
+    probe.Say(SensitiveCopyState::kSTILL_THERE);
+    ExpireSensitiveCopy();
+  });
+  EXPECT_TRUE(ClipboardText().isEmpty());
+}
+
+// Quitting leaves no later: the content says.
+TEST(SensitiveClipboardTest, NotNowAtQuitComparesTheContent) {
+  RunOnMainThread([]() {
+    ProbeStandIn probe(SensitiveCopyState::kNOT_NOW);
+    CopySensitiveText("decrypted", std::chrono::seconds(60));
+    ExpireSensitiveCopy(true);
+  });
+  EXPECT_TRUE(ClipboardText().isEmpty());
+}
+
 TEST(SensitiveClipboardTest, ACopyThatIsNotSensitiveStays) {
   RunOnMainThread([]() {
     OutputActions actions;
