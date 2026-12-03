@@ -280,10 +280,13 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
                     "Turn it on in GpgFrontend's settings."));
   }
 
+  const bool lookup = call.action == QLatin1String(kOpenPgpApiAddressLookup);
   const auto status = config_.check_app
                           ? config_.check_app(call.caller, call.caller_cert)
                           : ApiAppStatus::kUNKNOWN;
   if (status != ApiAppStatus::kALLOWED) {
+    // A lookup cannot ask anything: it is just refused.
+    if (lookup) return Error(OpenPgpApiError::kGENERIC, QString());
     const auto name =
         call.caller_label.isEmpty() ? call.caller : call.caller_label;
     return Ask(OpenPgpApiInteraction::kALLOW,
@@ -324,6 +327,8 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
     reply = get_key(ctx);
   } else if (IsAction(action, "QUERY_AUTOCRYPT_STATUS")) {
     reply = autocrypt_status(ctx);
+  } else if (lookup) {
+    reply = address_lookup(ctx);
   } else if (IsAction(action, "ENCRYPT") ||
              IsAction(action, "SIGN_AND_ENCRYPT")) {
     reply = encrypt(ctx, IsAction(action, "SIGN_AND_ENCRYPT"));
@@ -554,6 +559,62 @@ auto OpenPgpApiHandler::autocrypt_status(Context& ctx) -> OpenPgpApiReply {
     confirmed = confirmed && key->IsPrivateKey();
   }
   reply.keys_confirmed = confirmed;
+  return reply;
+}
+
+namespace {
+
+/// An address's status in a lookup: 0 no key, 1 another's, 2 one's own.
+auto AddressStatus(const GpgKeyPtrList& keys) -> int {
+  if (keys.isEmpty()) return 0;
+  return std::any_of(keys.begin(), keys.end(),
+                     [](const GpgKeyPtr& key) { return key->IsPrivateKey(); })
+             ? 2
+             : 1;
+}
+
+}  // namespace
+
+auto OpenPgpApiHandler::address_lookup(Context& ctx) -> OpenPgpApiReply {
+  auto reply = Success();
+  const auto& asked = ctx.call.user_ids;
+
+  // One pattern with '%', as SQL's LIKE spells it: the addresses of the
+  // keys that may be encrypted to, whose user ID has the rest in it.
+  if (asked.size() == 1 && asked.first().contains(u'%')) {
+    auto needle = asked.first();
+    needle.remove(u'%');
+    QSet<QString> seen;
+    for (const auto& key : ctx.keys) {
+      if (!CanEncryptTo(*key)) continue;
+      for (const auto& user_id : UserIdsOf(*key)) {
+        const auto address = AddressOf(user_id);
+        if (address.isEmpty() || seen.contains(address) ||
+            !user_id.contains(needle, Qt::CaseInsensitive)) {
+          continue;
+        }
+        seen.insert(address);
+        reply.addresses.append(
+            {address, user_id,
+             AddressStatus(KeysOfAddress(ctx.keys, address, CanEncryptTo))});
+      }
+    }
+    return reply;
+  }
+
+  for (const auto& address : asked) {
+    const auto keys = KeysOfAddress(ctx.keys, address, CanEncryptTo);
+    QString user_id;
+    if (!keys.isEmpty()) {
+      const auto ids = UserIdsOf(*keys.first());
+      const auto named =
+          std::find_if(ids.begin(), ids.end(), [&address](const QString& id) {
+            return AddressOf(id) == AddressOf(address);
+          });
+      user_id = named != ids.end() ? *named : ids.value(0);
+    }
+    reply.addresses.append({address, user_id, AddressStatus(keys)});
+  }
   return reply;
 }
 

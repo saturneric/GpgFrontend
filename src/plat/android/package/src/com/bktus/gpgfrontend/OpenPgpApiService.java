@@ -120,7 +120,7 @@ public final class OpenPgpApiService extends Service {
     private final Map<Long, ParcelFileDescriptor> outputs = new HashMap<>();
 
     /** Serve @p call: read its fields, write the reply into it. */
-    private static native void nativeExecute(OpenPgpApiCall call);
+    static native void nativeExecute(OpenPgpApiCall call);
 
     /** Whether the native side serves calls; set by it. */
     static void setServing(boolean on) {
@@ -279,14 +279,18 @@ public final class OpenPgpApiService extends Service {
     }
 
     /** The calling application, by the uid the binder call came from. */
-    private static final class Caller {
+    static final class Caller {
         String pkg;
         String label;
         String cert;
     }
 
     private Caller identifyCaller() {
-        final PackageManager pm = getPackageManager();
+        return identifyCaller(getPackageManager());
+    }
+
+    /** The application of the binder call being served; null if unknown. */
+    static Caller identifyCaller(PackageManager pm) {
         final String[] packages = pm.getPackagesForUid(Binder.getCallingUid());
         if (packages == null || packages.length == 0) return null;
         final Caller caller = new Caller();

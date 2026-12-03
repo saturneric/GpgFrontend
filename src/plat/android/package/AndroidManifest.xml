@@ -150,6 +150,15 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
+        <!-- Whether there is a key for an address, as a mail application's
+             recipient field asks it, by the authority OpenKeychain gave it.
+             Answers only applications the person allowed. -->
+        <provider
+            android:name="com.bktus.gpgfrontend.OpenPgpApiProvider"
+            android:authorities="${applicationId}.provider.exported"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
         <!-- Files shared from GpgFrontend: <cache>/share only, read access
              granted per file and revoked when it is cleaned up. -->
         <provider

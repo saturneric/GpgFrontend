@@ -311,6 +311,19 @@ void WriteReply(CallFields& fields, const OpenPgpApiReply& reply) {
     fields.SetInt("autocryptStatus", *reply.autocrypt_status);
     fields.SetBool("keysConfirmed", reply.keys_confirmed);
   }
+  if (!reply.addresses.isEmpty()) {
+    QStringList addresses;
+    QStringList user_ids;
+    QList<qint64> statuses;
+    for (const auto& row : reply.addresses) {
+      addresses.append(row.address);
+      user_ids.append(row.user_id);
+      statuses.append(row.status);
+    }
+    fields.SetStrings("rowAddresses", addresses);
+    fields.SetStrings("rowUserIds", user_ids);
+    fields.SetLongs("rowStatus", statuses);
+  }
 }
 
 void JNICALL NativeExecute(JNIEnv* env, jclass, jobject object) {

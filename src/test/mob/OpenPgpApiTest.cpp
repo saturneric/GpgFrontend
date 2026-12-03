@@ -414,6 +414,39 @@ TEST_F(OpenPgpApiTest, AutocryptStatusAndKeyIdsFromTheKeyring) {
   EXPECT_EQ(found.key_ids, QList<qint64>{ApiKeyId(*KeyOf(bob_))});
 }
 
+TEST_F(OpenPgpApiTest, AddressLookupForTheRecipientField) {
+  auto call = Call("CHECK_PERMISSION");
+  call.action = QLatin1String(kOpenPgpApiAddressLookup);
+  call.user_ids = {Address("ApiBob"), QStringLiteral("nobody@nowhere.invalid")};
+  auto reply = Run(call);
+  ASSERT_EQ(reply.code, OpenPgpApiResultCode::kSUCCESS);
+  ASSERT_EQ(reply.addresses.size(), 2);
+  EXPECT_EQ(reply.addresses[0].address, Address("ApiBob"));
+  EXPECT_EQ(reply.addresses[0].user_id.toStdString(),
+            QString("ApiBob <" + Address("ApiBob") + ">").toStdString());
+  EXPECT_EQ(reply.addresses[0].status, 2);  // a key of one's own
+  EXPECT_TRUE(reply.addresses[1].user_id.isEmpty());
+  EXPECT_EQ(reply.addresses[1].status, 0);
+
+  // A pattern, as typed into the field: each address once, two keys or not.
+  call.user_ids = {QStringLiteral("%apitw%")};
+  reply = Run(call);
+  ASSERT_EQ(reply.code, OpenPgpApiResultCode::kSUCCESS);
+  ASSERT_EQ(reply.addresses.size(), 1);
+  EXPECT_EQ(reply.addresses[0].address, Address("ApiTwin"));
+  EXPECT_EQ(reply.addresses[0].status, 2);
+
+  // Never asks anything: an application not allowed is refused, and so is
+  // every one while the API is off.
+  call.caller = QStringLiteral("com.example.other");
+  reply = Run(call);
+  EXPECT_EQ(reply.code, OpenPgpApiResultCode::kERROR);
+  EXPECT_TRUE(reply.addresses.isEmpty());
+  call.caller = kCaller;
+  enabled_ = false;
+  EXPECT_EQ(Run(call).code, OpenPgpApiResultCode::kERROR);
+}
+
 TEST_F(OpenPgpApiTest, GetKeyWritesThePublicKey) {
   auto call = Call("GET_KEY");
   call.key_id = ApiKeyId(*KeyOf(alice_));

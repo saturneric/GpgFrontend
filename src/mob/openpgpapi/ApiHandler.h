@@ -117,6 +117,7 @@ class OpenPgpApiHandler {
   auto sign(Context& ctx, bool detached) -> OpenPgpApiReply;
   auto decrypt_verify(Context& ctx, bool metadata_only) -> OpenPgpApiReply;
   auto autocrypt_status(Context& ctx) -> OpenPgpApiReply;
+  auto address_lookup(Context& ctx) -> OpenPgpApiReply;
 };
 
 }  // namespace GpgFrontend::Mobile

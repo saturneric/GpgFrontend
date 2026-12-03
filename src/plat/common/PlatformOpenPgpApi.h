@@ -46,6 +46,13 @@
 
 namespace GpgFrontend {
 
+/// The action of a lookup of addresses in the keyring: what a mail
+/// application's recipient field asks through the content provider of
+/// OpenKeychain's ("<package>.provider.exported/autocrypt_status"). Never
+/// shows anything: a caller not allowed gets an error.
+inline constexpr const char* kOpenPgpApiAddressLookup =
+    "com.bktus.gpgfrontend.action.ADDRESS_LOOKUP";
+
 /// The API's result codes.
 enum class OpenPgpApiResultCode : std::uint8_t {
   kERROR = 0,
@@ -145,6 +152,13 @@ struct OpenPgpApiMetadata {
   qint64 original_size = 0;
 };
 
+/// An address an address lookup found, or was asked about.
+struct OpenPgpApiAddress {
+  QString address;  ///< as asked; the user ID's address when searched
+  QString user_id;  ///< the user ID with it; empty when there is no key
+  int status = 0;   ///< 0: no key, 1: another's key, 2: one's own
+};
+
 /// The reply to a call.
 struct OpenPgpApiReply {
   OpenPgpApiResultCode code = OpenPgpApiResultCode::kERROR;
@@ -170,7 +184,8 @@ struct OpenPgpApiReply {
   std::optional<OpenPgpApiDecryption> decryption;
   std::optional<OpenPgpApiMetadata> metadata;
   std::optional<int> autocrypt_status;
-  bool keys_confirmed = false;  ///< with autocrypt_status
+  bool keys_confirmed = false;         ///< with autocrypt_status
+  QList<OpenPgpApiAddress> addresses;  ///< an address lookup's
 };
 
 /// What serves the calls.

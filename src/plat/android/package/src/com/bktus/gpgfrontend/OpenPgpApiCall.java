@@ -68,6 +68,10 @@ final class OpenPgpApiCall {
     long metaSize;
     int autocryptStatus = -1;  // -1: none
     boolean keysConfirmed;
+    // An address lookup's rows (OpenPgpApiProvider); null: none.
+    String[] rowAddresses;
+    String[] rowUserIds;
+    long[] rowStatus;
 
     /** Wipe what the call carried that must not linger in the Java heap. */
     void wipe() {
