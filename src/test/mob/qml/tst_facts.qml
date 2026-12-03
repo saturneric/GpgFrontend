@@ -68,5 +68,18 @@ Item {
             verify(find(rowOf("Profile ID"), "infoValue").font.family === Theme.mono)
         }
 
+        // The page scrolls as every page does (PageScroller): never past
+        // its ends.
+        function test_the_page_stops_at_its_ends() {
+            let scroller = null
+            for (let i = 0; i < facts.contentChildren.length && !scroller; ++i) {
+                const child = facts.contentChildren[i]
+                if (child instanceof ScrollView) scroller = child
+            }
+            verify(scroller)
+            compare(scroller.contentItem.boundsBehavior, Flickable.StopAtBounds)
+            compare(scroller.contentItem.maximumFlickVelocity, Theme.flickVelocity)
+        }
+
     }
 }

@@ -127,6 +127,8 @@ BottomSheet {
         bottomMargin: Theme.gapSmall
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         reuseItems: true
         model: filtered
         ScrollIndicator.vertical: ScrollIndicator {}

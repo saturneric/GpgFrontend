@@ -33,6 +33,8 @@ BottomSheet {
         Layout.preferredHeight: contentHeight + bottomMargin
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         bottomMargin: Theme.gapSmall
         model: sheet.opened ? WorkSelection.recipientKeys : []
         ScrollIndicator.vertical: ScrollIndicator {}

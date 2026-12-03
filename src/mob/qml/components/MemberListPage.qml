@@ -84,6 +84,9 @@ Page {
         objectName: page.listName
         anchors.fill: parent
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         // The last row scrolls clear of the add button.
         bottomMargin: Theme.fabBand
         ScrollIndicator.vertical: ScrollIndicator {}

@@ -556,6 +556,15 @@ Item {
             verify(!busy.active)
         }
 
+        // Unlike the other lists it can be pulled past its top (how it is
+        // refreshed), and flings as fast as they do.
+        function test_the_key_list_is_pulled_to_refresh_and_flings_fast() {
+            const list = findByName(keys, "keyList")
+            compare(list.boundsBehavior, Flickable.DragAndOvershootBounds)
+            compare(list.maximumFlickVelocity, Theme.flickVelocity)
+            compare(list.flickDeceleration, Theme.flickDeceleration)
+        }
+
         function test_a_search_with_no_match_says_what_was_searched() {
             keys.loading = false
             var search = findByName(keys, "keySearch")

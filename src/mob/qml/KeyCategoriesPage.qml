@@ -44,6 +44,9 @@ Page {
         objectName: "categoryList"
         anchors.fill: parent
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         model: store.categories
 
         delegate: ListRow {

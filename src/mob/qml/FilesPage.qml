@@ -965,6 +965,9 @@ Page {
                 objectName: "fileList"
                 anchors.fill: parent
                 clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                maximumFlickVelocity: Theme.flickVelocity
+                flickDeceleration: Theme.flickDeceleration
                 model: shown
                 currentIndex: -1
                 // The last row scrolls clear of the buttons at the foot.

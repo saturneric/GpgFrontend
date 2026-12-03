@@ -188,6 +188,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/KeyCategoriesSheet.qml
     qml/components/KeyPickerSheet.qml
     qml/components/MemberListPage.qml
+    qml/components/PageScroller.qml
     qml/components/KeyNewCategory.qml
     qml/components/HistorySheet.qml
     qml/components/SubkeyChoiceSheet.qml

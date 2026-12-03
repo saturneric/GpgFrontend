@@ -679,6 +679,8 @@ BottomSheet {
             contentHeight: report.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            maximumFlickVelocity: Theme.flickVelocity
+            flickDeceleration: Theme.flickDeceleration
             ScrollIndicator.vertical: ScrollIndicator {}
 
             TextEdit {

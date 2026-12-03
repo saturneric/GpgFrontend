@@ -67,6 +67,14 @@ Item {
 
         // Adding offers files one by one, or a folder's; what a folder
         // added is said once, with what it left out.
+        // The list stops at its ends and flings as fast as every list.
+        function test_the_list_stops_at_its_ends() {
+            const list = findByName(files, "fileList")
+            compare(list.boundsBehavior, Flickable.StopAtBounds)
+            compare(list.maximumFlickVelocity, Theme.flickVelocity)
+            compare(list.flickDeceleration, Theme.flickDeceleration)
+        }
+
         function test_add_offers_files_or_a_folder() {
             findByName(files, "addFilesButton").clicked()
             const sheet = files.addChoice

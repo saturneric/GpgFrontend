@@ -188,6 +188,11 @@ Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            // Unlike the other lists, pulled past its ends: past its top is
+            // how it is refreshed (pulled).
+            boundsBehavior: Flickable.DragAndOvershootBounds
+            maximumFlickVelocity: Theme.flickVelocity
+            flickDeceleration: Theme.flickDeceleration
             // The last row scrolls clear of the add button.
             bottomMargin: Theme.fabBand
             model: KeyFilterModel {

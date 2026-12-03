@@ -509,6 +509,8 @@ Page {
                 anchors.bottomMargin: page.keyboardCover
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                maximumFlickVelocity: Theme.flickVelocity
+                flickDeceleration: Theme.flickDeceleration
                 interactive: contentHeight > height + 1
                 ScrollIndicator.vertical: ScrollIndicator {}
 

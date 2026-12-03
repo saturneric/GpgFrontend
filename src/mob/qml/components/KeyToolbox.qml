@@ -242,6 +242,8 @@ BottomSheet {
         model: filtered
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         reuseItems: true
         // The last row comes clear of the sheet's foot.
         bottomMargin: Theme.gapSmall
@@ -360,6 +362,8 @@ BottomSheet {
         contentHeight: info.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         ScrollIndicator.vertical: ScrollIndicator {}
 
         ColumnLayout {

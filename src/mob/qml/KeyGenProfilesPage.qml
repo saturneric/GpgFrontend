@@ -60,6 +60,9 @@ Page {
         objectName: "profileList"
         anchors.fill: parent
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        maximumFlickVelocity: Theme.flickVelocity
+        flickDeceleration: Theme.flickDeceleration
         model: store.profiles
 
         header: Label {

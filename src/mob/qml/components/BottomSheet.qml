@@ -436,6 +436,8 @@ Popup {
             contentHeight: sheet.listMode ? height : body.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            maximumFlickVelocity: Theme.flickVelocity
+            flickDeceleration: Theme.flickDeceleration
             interactive: !sheet.listMode && contentHeight + topMargin > height + 1
             ScrollIndicator.vertical: ScrollIndicator {
                 visible: !sheet.listMode

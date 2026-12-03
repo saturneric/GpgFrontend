@@ -27,6 +27,14 @@ QtObject {
     readonly property int rowHeight: 56
     readonly property int rowHeightTwoLine: 72
 
+    // How a fling moves, set on every list and page that scrolls. Qt's own
+    // (2500, 1500) is the same on every platform: it cuts a fast swipe down
+    // to a third of the finger's speed the moment the finger lifts. These
+    // start a fling as fast as Android's own lists allow and slow it so a
+    // hard one goes about as far as theirs.
+    readonly property real flickVelocity: 8000
+    readonly property real flickDeceleration: 3000
+
     // The type scale: body, secondary lines, small labels, titles, times
     // the system's font scale. Qt on Android gives every application the same
     // default font whatever the system's font size, so the scale is read from

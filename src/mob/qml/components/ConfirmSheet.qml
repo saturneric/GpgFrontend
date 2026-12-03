@@ -36,6 +36,8 @@ Alert {
             contentHeight: body.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            maximumFlickVelocity: Theme.flickVelocity
+            flickDeceleration: Theme.flickDeceleration
             interactive: contentHeight > height
             ScrollIndicator.vertical: ScrollIndicator {}
 
