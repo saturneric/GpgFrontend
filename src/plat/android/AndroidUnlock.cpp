@@ -52,7 +52,15 @@ namespace {
 constexpr auto kPrompt = "com/bktus/gpgfrontend/SecretPromptDialog";
 constexpr auto kVault = "com/bktus/gpgfrontend/BiometricVault";
 
+/// Where prompts show: over OpenPgpApiActivity while it asks for another
+/// application's call, which is then in front; else GpgFrontend's own.
 auto Activity() -> QJniObject {
+  auto host = QJniObject::callStaticObjectMethod(
+      "com/bktus/gpgfrontend/OpenPgpApiActivity", "host",
+      "()Landroid/app/Activity;");
+  QJniEnvironment env;
+  if (env.checkAndClearExceptions()) host = QJniObject();
+  if (host.isValid()) return host;
   return QJniObject(QNativeInterface::QAndroidApplication::context());
 }
 
