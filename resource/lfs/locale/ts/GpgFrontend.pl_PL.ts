@@ -3261,6 +3261,225 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::OpenPgpApiHandler</name>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="263"/>
+        <source>GpgFrontend does not let other apps use your keys. Turn it on in GpgFrontend&apos;s settings.</source>
+        <translation>GpgFrontend nie pozwala innym aplikacjom używać Twoich kluczy. Można to włączyć w ustawieniach GpgFrontend.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="274"/>
+        <source>Allow %1 to use your keys?</source>
+        <translation>Czy zezwolić aplikacji %1 na używanie Twoich kluczy?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="276"/>
+        <source>%1 was allowed before, but it is now signed by someone else. It could be another app under the same name. Allow it only if you installed this version yourself.</source>
+        <translation>Aplikacja %1 była wcześniej dozwolona, ale teraz jest podpisana przez kogoś innego. Może to być inna aplikacja o tej samej nazwie. Należy zezwolić tylko wtedy, gdy ta wersja została zainstalowana przez Ciebie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="281"/>
+        <source>%1 will be able to encrypt, decrypt and sign with your keys. You are asked for a key&apos;s passphrase before it is used.</source>
+        <translation>Aplikacja %1 będzie mogła szyfrować, odszyfrowywać i podpisywać za pomocą Twoich kluczy. Przed użyciem klucza pojawi się prośba o jego hasło.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="285"/>
+        <source>Allow</source>
+        <translation>Zezwól</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="285"/>
+        <source>Don&apos;t allow</source>
+        <translation>Nie zezwalaj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="322"/>
+        <source>GpgFrontend does not offer this: %1</source>
+        <translation>GpgFrontend nie oferuje tego: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="331"/>
+        <source>The passphrase given was wrong.</source>
+        <translation>Podane hasło jest nieprawidłowe.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="336"/>
+        <source>Unlock the key</source>
+        <translation>Odblokuj klucz</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="338"/>
+        <source>Unlock</source>
+        <translation>Odblokuj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="338"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="491"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="555"/>
+        <source>Cancel</source>
+        <translation>Anuluj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="344"/>
+        <source>This needs a passphrase GpgFrontend cannot ask for here. Open the message in GpgFrontend.</source>
+        <translation>To wymaga hasła, o które GpgFrontend nie może tutaj zapytać. Otwórz wiadomość w GpgFrontend.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="363"/>
+        <source>The key chosen cannot sign: it is not yours, or it expired or was revoked.</source>
+        <translation>Wybrany klucz nie może podpisywać: nie należy do Ciebie, wygasł lub został unieważniony.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="376"/>
+        <source>You have no key to sign with. Make one in GpgFrontend first.</source>
+        <translation>Brak klucza do podpisywania. Najpierw utwórz go w GpgFrontend.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <source>Choose your key</source>
+        <translation>Wybierz swój klucz</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <source>Use this key</source>
+        <translation>Użyj tego klucza</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="490"/>
+        <source>Choose the keys to use</source>
+        <translation>Wybierz klucze do użycia</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="491"/>
+        <source>Use</source>
+        <translation>Użyj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="510"/>
+        <source>There is no such key.</source>
+        <translation>Nie ma takiego klucza.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="521"/>
+        <source>The key was not exported: %1</source>
+        <translation>Klucz nie został wyeksportowany: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="529"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="549"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="566"/>
+        <source>No recipients given.</source>
+        <translation>Nie podano odbiorców.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="554"/>
+        <source>Choose the keys to encrypt to</source>
+        <translation>Wybierz klucze do szyfrowania</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="555"/>
+        <source>Encrypt</source>
+        <translation>Szyfrowanie</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="558"/>
+        <source>No usable key for: %1</source>
+        <translation>Brak użytecznego klucza dla: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="575"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="607"/>
+        <source>No signing key given.</source>
+        <translation>Nie podano klucza podpisującego.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="579"/>
+        <source>Nothing to encrypt.</source>
+        <translation>Nie ma nic do zaszyfrowania.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="593"/>
+        <source>Not encrypted: %1</source>
+        <translation>Nie zaszyfrowano: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="610"/>
+        <source>Nothing to sign.</source>
+        <translation>Nie ma nic do podpisania.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="623"/>
+        <source>Not signed: %1</source>
+        <translation>Nie podpisano: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="726"/>
+        <source>Nothing to decrypt.</source>
+        <translation>Nie ma nic do odszyfrowania.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="737"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="742"/>
+        <source>Not verified: %1</source>
+        <translation>Nie zweryfikowano: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="790"/>
+        <source>None of your keys can decrypt this message.</source>
+        <translation>Żaden z Twoich kluczy nie może odszyfrować tej wiadomości.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="794"/>
+        <source>The passphrase was wrong.</source>
+        <translation>Hasło było nieprawidłowe.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="797"/>
+        <source>Not decrypted: %1</source>
+        <translation>Nie odszyfrowano: %1</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::Mobile::OpenPgpApiUnlock</name>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="47"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="89"/>
+        <source>Unlock the key</source>
+        <translation>Odblokuj klucz</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="50"/>
+        <source>The passphrase was wrong. Try again.</source>
+        <translation>Hasło było nieprawidłowe. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="52"/>
+        <source>Passphrase</source>
+        <translation>Hasło</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="53"/>
+        <source>Show passphrase</source>
+        <translation>Pokaż hasło</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="54"/>
+        <source>Unlock</source>
+        <translation>Odblokuj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="55"/>
+        <source>Cancel</source>
+        <translation>Anuluj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="90"/>
+        <source>Use passphrase</source>
+        <translation>Użyj hasła</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::PassphraseBroker</name>
     <message>
         <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
@@ -3631,6 +3850,16 @@
         <translation>Oferuj odszyfrowanie i sprawdzanie podpisów w jednej operacji.</translation>
     </message>
     <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="242"/>
+        <source>Other apps</source>
+        <translation>Inne aplikacje</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="243"/>
+        <source>Let apps you allow, such as mail apps, use your keys.</source>
+        <translation>Umożliwia dozwolonym aplikacjom, takim jak aplikacje pocztowe, używanie kluczy.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/core/function/SettingCatalog.h" line="250"/>
         <source>Encrypt with a passphrase</source>
         <translation>Szyfruj hasłem</translation>
@@ -3639,6 +3868,11 @@
         <location filename="../../../../src/core/function/SettingCatalog.h" line="252"/>
         <source>Offer encrypting to a passphrase instead of to keys.</source>
         <translation>Oferuj szyfrowanie hasłem zamiast kluczami.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="255"/>
+        <source>Allowed apps</source>
+        <translation>Dozwolone aplikacje</translation>
     </message>
     <message>
         <location filename="../../../../src/core/function/SettingCatalog.h" line="263"/>
@@ -21022,6 +21256,64 @@ Otworzyć go w przeglądarce?</translation>
     </message>
 </context>
 <context>
+    <name>OtherAppsPage</name>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="22"/>
+        <source>Other apps</source>
+        <translation>Inne aplikacje</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="46"/>
+        <source>Let other apps use your keys</source>
+        <translation>Pozwól innym aplikacjom używać Twoich kluczy</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="47"/>
+        <source>Mail apps such as Thunderbird or FairEmail can then encrypt, decrypt and sign with them. Each app asks you first.</source>
+        <translation>Aplikacje pocztowe, takie jak Thunderbird czy FairEmail, mogą wtedy szyfrować, odszyfrowywać i podpisywać za ich pomocą. Każda aplikacja najpierw pyta Cię o zgodę.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="60"/>
+        <source>Allowed apps</source>
+        <translation>Dozwolone aplikacje</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="77"/>
+        <source>%1, allowed %2</source>
+        <translation>%1, zezwolono %2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="86"/>
+        <source>Remove %1</source>
+        <translation>Usuń %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="100"/>
+        <source>None yet. In a mail app, choose GpgFrontend as its OpenPGP app; it asks you here the first time.</source>
+        <translation>Jeszcze żadna. W aplikacji pocztowej wybierz GpgFrontend jako jej aplikację OpenPGP; za pierwszym razem zapyta Cię tutaj.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="112"/>
+        <source>Remove “%1”?</source>
+        <translation>Usunąć „%1”?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="113"/>
+        <source>It can no longer use your keys. If it asks again, you are asked again.</source>
+        <translation>Nie może już używać Twoich kluczy. Jeśli zapyta ponownie, znów pojawi się pytanie o zgodę.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="115"/>
+        <source>Remove</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="119"/>
+        <source>“%1” can no longer use your keys.</source>
+        <translation>„%1” nie może już używać Twoich kluczy.</translation>
+    </message>
+</context>
+<context>
     <name>OverflowButton</name>
     <message>
         <location filename="../../../../src/mob/qml/components/OverflowButton.qml" line="15"/>
@@ -24613,6 +24905,30 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
 </context>
 <context>
     <name>SettingsPage</name>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="226"/>
+        <source>Other apps</source>
+        <translation>Inne aplikacje</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="227"/>
+        <source>Mail apps that may use your keys.</source>
+        <translation>Aplikacje pocztowe, które mogą używać Twoich kluczy.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="228"/>
+        <source>Off</source>
+        <translation>Wyłączone</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="229"/>
+        <source>%n app(s)</source>
+        <translation>
+            <numerusform>%n aplikacja</numerusform>
+            <numerusform>%n aplikacje</numerusform>
+            <numerusform>%n aplikacji</numerusform>
+        </translation>
+    </message>
     <message>
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="310"/>
         <source>Status</source>

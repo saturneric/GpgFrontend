@@ -3231,6 +3231,225 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::OpenPgpApiHandler</name>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="263"/>
+        <source>GpgFrontend does not let other apps use your keys. Turn it on in GpgFrontend&apos;s settings.</source>
+        <translation>GpgFrontend, diğer uygulamaların anahtarlarınızı kullanmasına izin vermez. Bunu GpgFrontend&apos;in ayarlarından açın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="274"/>
+        <source>Allow %1 to use your keys?</source>
+        <translation>%1 uygulamasının anahtarlarınızı kullanmasına izin verilsin mi?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="276"/>
+        <source>%1 was allowed before, but it is now signed by someone else. It could be another app under the same name. Allow it only if you installed this version yourself.</source>
+        <translation>%1 daha önce izinliydi, ancak artık başka biri tarafından imzalanmış. Aynı ada sahip başka bir uygulama olabilir. Yalnızca bu sürümü kendiniz yüklediyseniz izin verin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="281"/>
+        <source>%1 will be able to encrypt, decrypt and sign with your keys. You are asked for a key&apos;s passphrase before it is used.</source>
+        <translation>%1, anahtarlarınızla şifreleme, şifre çözme ve imzalama yapabilecek. Bir anahtar kullanılmadan önce parolası sorulur.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="285"/>
+        <source>Allow</source>
+        <translation>İzin ver</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="285"/>
+        <source>Don&apos;t allow</source>
+        <translation>İzin verme</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="322"/>
+        <source>GpgFrontend does not offer this: %1</source>
+        <translation>GpgFrontend bunu sunmuyor: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="331"/>
+        <source>The passphrase given was wrong.</source>
+        <translation>Verilen parola yanlıştı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="336"/>
+        <source>Unlock the key</source>
+        <translation>Anahtarın kilidini aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="338"/>
+        <source>Unlock</source>
+        <translation>Kilidi aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="338"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="491"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="555"/>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="344"/>
+        <source>This needs a passphrase GpgFrontend cannot ask for here. Open the message in GpgFrontend.</source>
+        <translation>Bu, GpgFrontend&apos;in burada soramayacağı bir parola gerektiriyor. İletiyi GpgFrontend&apos;de açın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="363"/>
+        <source>The key chosen cannot sign: it is not yours, or it expired or was revoked.</source>
+        <translation>Seçilen anahtar imzalayamıyor: size ait değil ya da süresi dolmuş veya iptal edilmiş.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="376"/>
+        <source>You have no key to sign with. Make one in GpgFrontend first.</source>
+        <translation>İmzalamak için anahtarınız yok. Önce GpgFrontend&apos;de bir anahtar oluşturun.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <source>Choose your key</source>
+        <translation>Anahtarınızı seçin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="399"/>
+        <source>Use this key</source>
+        <translation>Bu anahtarı kullan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="490"/>
+        <source>Choose the keys to use</source>
+        <translation>Kullanılacak anahtarları seçin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="491"/>
+        <source>Use</source>
+        <translation>Kullan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="510"/>
+        <source>There is no such key.</source>
+        <translation>Böyle bir anahtar yok.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="521"/>
+        <source>The key was not exported: %1</source>
+        <translation>Anahtar dışa aktarılmadı: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="529"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="549"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="566"/>
+        <source>No recipients given.</source>
+        <translation>Alıcı belirtilmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="554"/>
+        <source>Choose the keys to encrypt to</source>
+        <translation>Şifreleme için anahtarları seçin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="555"/>
+        <source>Encrypt</source>
+        <translation>Şifrele</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="558"/>
+        <source>No usable key for: %1</source>
+        <translation>%1 için kullanılabilir anahtar yok</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="575"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="607"/>
+        <source>No signing key given.</source>
+        <translation>İmzalama anahtarı verilmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="579"/>
+        <source>Nothing to encrypt.</source>
+        <translation>Şifrelenecek bir şey yok.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="593"/>
+        <source>Not encrypted: %1</source>
+        <translation>Şifrelenmedi: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="610"/>
+        <source>Nothing to sign.</source>
+        <translation>İmzalanacak bir şey yok.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="623"/>
+        <source>Not signed: %1</source>
+        <translation>İmzalanmadı: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="726"/>
+        <source>Nothing to decrypt.</source>
+        <translation>Şifresi çözülecek bir şey yok.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="737"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="742"/>
+        <source>Not verified: %1</source>
+        <translation>Doğrulanmadı: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="790"/>
+        <source>None of your keys can decrypt this message.</source>
+        <translation>Anahtarlarınızın hiçbiri bu iletinin şifresini çözemiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="794"/>
+        <source>The passphrase was wrong.</source>
+        <translation>Parola yanlıştı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiHandler.cpp" line="797"/>
+        <source>Not decrypted: %1</source>
+        <translation>Şifresi çözülmedi: %1</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::Mobile::OpenPgpApiUnlock</name>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="47"/>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="89"/>
+        <source>Unlock the key</source>
+        <translation>Anahtarın kilidini aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="50"/>
+        <source>The passphrase was wrong. Try again.</source>
+        <translation>Parola yanlıştı. Tekrar deneyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="52"/>
+        <source>Passphrase</source>
+        <translation>Parola</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="53"/>
+        <source>Show passphrase</source>
+        <translation>Parolayı göster</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="54"/>
+        <source>Unlock</source>
+        <translation>Kilidi aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="55"/>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="90"/>
+        <source>Use passphrase</source>
+        <translation>Parolayı kullan</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::PassphraseBroker</name>
     <message>
         <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
@@ -3601,6 +3820,16 @@
         <translation>Tek işlemde şifre çözme ve imza denetimini sun.</translation>
     </message>
     <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="242"/>
+        <source>Other apps</source>
+        <translation>Diğer uygulamalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="243"/>
+        <source>Let apps you allow, such as mail apps, use your keys.</source>
+        <translation>İzin verdiğiniz posta uygulamaları gibi uygulamaların anahtarlarınızı kullanmasına izin verin.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/core/function/SettingCatalog.h" line="250"/>
         <source>Encrypt with a passphrase</source>
         <translation>Geçiş parolasıyla şifrele</translation>
@@ -3609,6 +3838,11 @@
         <location filename="../../../../src/core/function/SettingCatalog.h" line="252"/>
         <source>Offer encrypting to a passphrase instead of to keys.</source>
         <translation>Anahtarlar yerine geçiş parolasına şifrelemeyi sun.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="255"/>
+        <source>Allowed apps</source>
+        <translation>İzin verilen uygulamalar</translation>
     </message>
     <message>
         <location filename="../../../../src/core/function/SettingCatalog.h" line="263"/>
@@ -20383,6 +20617,64 @@ Tarayıcınızda açılsın mı?</translation>
     </message>
 </context>
 <context>
+    <name>OtherAppsPage</name>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="22"/>
+        <source>Other apps</source>
+        <translation>Diğer uygulamalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="46"/>
+        <source>Let other apps use your keys</source>
+        <translation>Diğer uygulamaların anahtarlarınızı kullanmasına izin verin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="47"/>
+        <source>Mail apps such as Thunderbird or FairEmail can then encrypt, decrypt and sign with them. Each app asks you first.</source>
+        <translation>Thunderbird veya FairEmail gibi e-posta uygulamaları bunlarla şifreleme, şifre çözme ve imzalama yapabilir. Her uygulama önce size sorar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="60"/>
+        <source>Allowed apps</source>
+        <translation>İzin verilen uygulamalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="77"/>
+        <source>%1, allowed %2</source>
+        <translation>%1, izin verildi %2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="86"/>
+        <source>Remove %1</source>
+        <translation>%1 öğesini kaldır</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="100"/>
+        <source>None yet. In a mail app, choose GpgFrontend as its OpenPGP app; it asks you here the first time.</source>
+        <translation>Henüz yok. Bir e-posta uygulamasında OpenPGP uygulaması olarak GpgFrontend&apos;i seçin; ilk seferinde burada size sorar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="112"/>
+        <source>Remove “%1”?</source>
+        <translation>“%1” kaldırılsın mı?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="113"/>
+        <source>It can no longer use your keys. If it asks again, you are asked again.</source>
+        <translation>Artık anahtarlarınızı kullanamaz. Yeniden sorarsa, size tekrar sorulur.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="115"/>
+        <source>Remove</source>
+        <translation>Kaldır</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/OtherAppsPage.qml" line="119"/>
+        <source>“%1” can no longer use your keys.</source>
+        <translation>“%1” artık anahtarlarınızı kullanamaz.</translation>
+    </message>
+</context>
+<context>
     <name>OverflowButton</name>
     <message>
         <location filename="../../../../src/mob/qml/components/OverflowButton.qml" line="15"/>
@@ -23920,6 +24212,28 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
 </context>
 <context>
     <name>SettingsPage</name>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="226"/>
+        <source>Other apps</source>
+        <translation>Diğer uygulamalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="227"/>
+        <source>Mail apps that may use your keys.</source>
+        <translation>Anahtarlarınızı kullanabilecek e-posta uygulamaları.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="228"/>
+        <source>Off</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="229"/>
+        <source>%n app(s)</source>
+        <translation>
+            <numerusform>%n uygulama</numerusform>
+        </translation>
+    </message>
     <message>
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="310"/>
         <source>Status</source>
