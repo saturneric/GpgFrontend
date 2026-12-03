@@ -24,7 +24,10 @@ Alert {
     visible: asking
     title: creating ? qsTr("Choose a PIN") : qsTr("Enter your PIN")
 
-    onAboutToShow: clear()
+    onAboutToShow: {
+        clear()
+        remember.checked = false
+    }
     // Ready to type into, keyboard up.
     onOpened: pin.forceActiveFocus()
 
@@ -71,6 +74,16 @@ Alert {
             onAccepted: if (unlock.enabled) unlock.clicked()
         }
 
+        // Offered where biometrics can seal it: saved once the profile has
+        // opened with this PIN, so a wrong one is never kept.
+        CheckBox {
+            id: remember
+            objectName: "pinRemember"
+            Layout.fillWidth: true
+            visible: sheet.request.biometric === true
+            text: qsTr("Unlock with biometrics next time")
+        }
+
         // Why Set PIN cannot be pressed yet: too short, as the desktop
         // counts it, then, once the repeat is typed, not the same.
         ProblemLabel {
@@ -105,7 +118,9 @@ Alert {
                                  && pin.text === repeat.text))
                 onClicked: {
                     InteractionBridge.answer(sheet.request.id,
-                                             {"action": "pin", "pin": pin.text})
+                                             {"action": "pin", "pin": pin.text,
+                                              "remember": remember.visible
+                                                          && remember.checked})
                     sheet.clear()
                 }
             }

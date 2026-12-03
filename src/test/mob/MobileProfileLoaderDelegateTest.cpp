@@ -30,9 +30,11 @@
 #include <QLockFile>
 #include <QTemporaryDir>
 #include <future>
+#include <map>
 
 #include "MobileTest.h"
 #include "core/profile/ProfileLock.h"
+#include "crypto/BiometricUnlock.h"
 #include "startup/InteractionBridge.h"
 #include "startup/MobileProfileLoaderDelegate.h"
 
@@ -40,6 +42,9 @@ namespace GpgFrontend::Test::Mobile {
 
 using GpgFrontend::Mobile::InteractionBridge;
 using GpgFrontend::Mobile::MobileProfileLoaderDelegate;
+using GpgFrontend::Mobile::PinEntryName;
+using GpgFrontend::Mobile::SetUnlockPlatformForTest;
+using GpgFrontend::Mobile::UnlockPlatform;
 
 namespace {
 
@@ -52,7 +57,151 @@ auto HeldBy(const QString& root) -> ProfileLockResult {
   return held;
 }
 
+constexpr auto kKeyPath = "/profiles/phone/secure/app.key";
+
+/// Biometrics as the test says: what the vault holds, what a check answers,
+/// what was sealed and forgotten. Interface thread only.
+struct PinVault {
+  std::map<QString, QString> saved;
+  BiometricStatus check = BiometricStatus::kOK;
+  QStringList forgotten;
+  int checks = 0;
+
+  auto Platform() -> UnlockPlatform {
+    auto platform = UnlockPlatform::System();
+    platform.biometric_available = []() { return true; };
+    platform.has_secret = [this](const QString& entry) {
+      return saved.count(entry) > 0;
+    };
+    platform.forget_secret = [this](const QString& entry) {
+      saved.erase(entry);
+      forgotten << entry;
+    };
+    platform.seal = [this](const QString& entry, const GFBuffer& secret,
+                           const BiometricTexts&, BiometricCallback done) {
+      saved[entry] = secret.ConvertToQString();
+      if (done) done({BiometricStatus::kOK, {}});
+    };
+    platform.open = [this](const QString& entry, const BiometricTexts&,
+                           BiometricCallback done) {
+      ++checks;
+      done({check, check == BiometricStatus::kOK ? GFBuffer(saved[entry])
+                                                 : GFBuffer()});
+    };
+    return platform;
+  }
+};
+
+/// A PinVault in use for as long as it lives.
+class VaultInUse {
+ public:
+  VaultInUse() {
+    RunOnMainThread([this]() { SetUnlockPlatformForTest(vault_.Platform()); });
+  }
+  ~VaultInUse() {
+    RunOnMainThread([]() { SetUnlockPlatformForTest(std::nullopt); });
+  }
+  VaultInUse(const VaultInUse&) = delete;
+  auto operator=(const VaultInUse&) -> VaultInUse& = delete;
+
+  /// Read or change the vault on its thread.
+  template <typename T>
+  auto With(const std::function<T(PinVault&)>& what) -> T {
+    T value{};
+    RunOnMainThread([this, &what, &value]() { value = what(vault_); });
+    return value;
+  }
+
+ private:
+  PinVault vault_;
+};
+
 }  // namespace
+
+// A PIN saved for biometric unlock opens the profile with no question.
+TEST(MobileProfileLoaderDelegateTest, ASavedPinOpensWithBiometrics) {
+  VaultInUse vault;
+  vault.With<bool>([](PinVault& v) {
+    v.saved[PinEntryName(kKeyPath)] = "24682468";
+    return true;
+  });
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  const auto answer = std::async(std::launch::async, [&]() {
+                        return delegate.AskAppKeyPin({.key_path = kKeyPath});
+                      }).get();
+  EXPECT_EQ(answer.action, AppKeyPinAnswer::Action::kUsePin);
+  EXPECT_EQ(answer.pin.ConvertToQByteArray(), QByteArray("24682468"));
+  EXPECT_TRUE(bridge.Current().isEmpty());
+
+  // It was wrong (changed elsewhere): forgotten, and the PIN is typed.
+  auto retried = std::async(std::launch::async, [&]() {
+    return delegate.AskAppKeyPin({.failures = 1, .key_path = kKeyPath});
+  });
+  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  EXPECT_TRUE(vault.With<QStringList>([](PinVault& v) { return v.forgotten; })
+                  .contains(PinEntryName(kKeyPath)));
+  EXPECT_EQ(vault.With<int>([](PinVault& v) { return v.checks; }), 1);
+  bridge.answer(bridge.Current().value("id").toInt(),
+                QVariantMap{{"action", "pin"}, {"pin", "13571357"}});
+  EXPECT_EQ(retried.get().pin.ConvertToQByteArray(), QByteArray("13571357"));
+}
+
+// Turned down, the check gives way to the PIN sheet.
+TEST(MobileProfileLoaderDelegateTest, ATurnedDownCheckAsksForThePin) {
+  VaultInUse vault;
+  vault.With<bool>([](PinVault& v) {
+    v.saved[PinEntryName(kKeyPath)] = "24682468";
+    v.check = BiometricStatus::kUSE_FALLBACK;
+    return true;
+  });
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  auto answered = std::async(std::launch::async, [&]() {
+    return delegate.AskAppKeyPin({.key_path = kKeyPath});
+  });
+  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  EXPECT_TRUE(bridge.Current().value("biometric").toBool());
+  bridge.decline(bridge.Current().value("id").toInt());
+  EXPECT_EQ(answered.get().action, AppKeyPinAnswer::Action::kQuit);
+}
+
+// Saved only once the profile has opened with it: a wrong PIN never is.
+TEST(MobileProfileLoaderDelegateTest, ARememberedPinIsSavedOnceItOpened) {
+  VaultInUse vault;
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+  const auto entry = PinEntryName(kKeyPath);
+
+  const auto ask = [&](int failures, const QString& pin) {
+    auto answered = std::async(std::launch::async, [&]() {
+      return delegate.AskAppKeyPin(
+          {.failures = failures, .key_path = kKeyPath});
+    });
+    EXPECT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+    EXPECT_TRUE(bridge.Current().value("biometric").toBool());
+    bridge.answer(
+        bridge.Current().value("id").toInt(),
+        QVariantMap{{"action", "pin"}, {"pin", pin}, {"remember", true}});
+    return answered.get();
+  };
+
+  ask(0, "wrong one");
+  ask(1, "24682468");
+  EXPECT_FALSE(vault.With<bool>(
+      [&entry](PinVault& v) { return v.saved.count(entry) > 0; }));
+
+  delegate.ProfileOpened();
+  ASSERT_TRUE(WaitFor([&vault, &entry]() {
+    return vault.With<bool>(
+        [&entry](PinVault& v) { return v.saved.count(entry) > 0; });
+  }));
+  EXPECT_EQ(
+      vault.With<QString>([&entry](PinVault& v) { return v.saved[entry]; }),
+      QString("24682468"));
+}
 
 TEST(MobileProfileLoaderDelegateTest, ForcingIsAlwaysAsked) {
   // A "yes" is a force; a holder that has gone is the loader's to find, by

@@ -66,6 +66,13 @@ class MobileProfileLoaderDelegate : public ProfileLoaderDelegate {
   [[nodiscard]] auto LastError() const -> std::optional<ProfileLoadError>;
 
   /**
+   * @brief The profile opened: a PIN the person asked to unlock with
+   * biometrics next time is saved now that it has proved right. On the
+   * worker; the saving is done on the interface thread.
+   */
+  void ProfileOpened();
+
+  /**
    * @brief Move the typed PIN out of the sheet's reply.
    *
    * The PIN is removed from @p reply, so the copy converted from it is the
@@ -79,6 +86,16 @@ class MobileProfileLoaderDelegate : public ProfileLoaderDelegate {
  private:
   InteractionBridge* bridge_;
   std::optional<ProfileLoadError> last_error_;
+
+  /// The last PIN given came from the biometric vault.
+  bool pin_from_vault_ = false;
+  /// The vault entry for the last PIN typed, and the PIN, to save once the
+  /// profile has opened with it.
+  struct PendingPin {
+    QString entry;
+    GFBuffer pin;
+  };
+  std::optional<PendingPin> pending_pin_;
 };
 
 }  // namespace GpgFrontend::Mobile

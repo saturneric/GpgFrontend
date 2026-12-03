@@ -79,6 +79,33 @@ Item {
             compare(field.text, "")
         }
 
+        // Saving it for biometric unlock is offered only where biometrics
+        // can, and asked for only when ticked.
+        function test_biometric_unlock_is_offered_where_it_can_be() {
+            openPin(0)
+            const remember = findByName(pinSheet.contentItem, "pinRemember")
+            verify(remember, "the biometric check box")
+            verify(!remember.visible)
+            typeText("2468")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => TestSupport.answer() !== undefined, 3000)
+            compare(TestSupport.answer().remember, false)
+            tryVerify(() => !pinSheet.visible)
+
+            TestSupport.askPin(false, 0, true)
+            tryVerify(() => pinSheet.opened, 3000, "the PIN prompt came up")
+            verify(remember.visible)
+            verify(!remember.checked)
+            mouseClick(remember)
+            verify(remember.checked)
+            findByName(pinSheet.contentItem, "pinField").text = "2468"
+            mouseClick(findByName(pinSheet.contentItem, "pinUnlock"))
+            tryVerify(() => TestSupport.answer() !== undefined, 3000)
+            compare(TestSupport.answer().remember, true)
+            compare(TestSupport.answer().pin, "2468")
+            tryVerify(() => !pinSheet.visible)
+        }
+
         // A tap beside it, Escape or Back do not answer it.
         function test_the_pin_prompt_stays_until_answered() {
             openPin(0)

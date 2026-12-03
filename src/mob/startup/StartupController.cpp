@@ -95,6 +95,7 @@ struct StartupJob {
       error = ctx->fatal_error.isEmpty() ? describe_failure() : ctx->fatal_error;
       return;
     }
+    delegate.ProfileOpened();
     ok = true;
   }
 

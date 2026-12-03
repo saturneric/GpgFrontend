@@ -28,7 +28,10 @@
 
 #include "startup/MobileProfileLoaderDelegate.h"
 
+#include <QCoreApplication>
+
 #include "core/utils/MemoryUtils.h"
+#include "crypto/BiometricUnlock.h"
 #include "startup/InteractionBridge.h"
 
 namespace GpgFrontend::Mobile {
@@ -70,10 +73,63 @@ MobileProfileLoaderDelegate::MobileProfileLoaderDelegate(
 
 auto MobileProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
     -> AppKeyPinAnswer {
+  const auto abandoned = [this]() { return bridge_->Cancelled(); };
+  const auto entry =
+      request.key_path.isEmpty() ? QString() : PinEntryName(request.key_path);
+  // Asked again: the PIN given last was not the one.
+  pending_pin_.reset();
+
+  // A PIN from the vault that was wrong: changed since, on another device,
+  // say. Typed now, and saved again only if the person asks.
+  if (pin_from_vault_ && request.failures > 0 && !entry.isEmpty()) {
+    CallOnInterfaceThread<bool>(
+        [entry]() {
+          Unlock().forget_secret(entry);
+          return true;
+        },
+        abandoned);
+  }
+  pin_from_vault_ = false;
+
+  // What biometrics can do for this PIN: {usable at all, PIN saved}.
+  const auto vault =
+      entry.isEmpty()
+          ? std::nullopt
+          : CallOnInterfaceThread<std::pair<bool, bool>>(
+                [entry]() {
+                  const auto& platform = Unlock();
+                  const bool usable = platform.biometric_available();
+                  return std::pair{usable,
+                                   usable && platform.has_secret(entry)};
+                },
+                abandoned);
+  const bool biometric = vault.has_value() && vault->first;
+
+  if (vault.has_value() && vault->second && !request.creating &&
+      request.failures == 0) {
+    auto opened = OpenBiometricSecretBlocking(
+        entry,
+        {QCoreApplication::translate("MobileProfileLoaderDelegate",
+                                     "Unlock your profile"),
+         {},
+         QCoreApplication::translate("MobileProfileLoaderDelegate", "Use PIN")},
+        abandoned);
+    if (bridge_->Cancelled()) return {};
+    if (opened.status == BiometricStatus::kOK) {
+      pin_from_vault_ = true;
+      AppKeyPinAnswer answer;
+      answer.action = AppKeyPinAnswer::Action::kUsePin;
+      answer.pin = std::move(opened.secret);
+      return answer;
+    }
+    // Turned down, or biometrics changed: the PIN is typed.
+  }
+
   auto reply = bridge_
                    ->Ask(InteractionBridge::Kind::kAPP_KEY_PIN,
                          {{QStringLiteral("creating"), request.creating},
-                          {QStringLiteral("failures"), request.failures}})
+                          {QStringLiteral("failures"), request.failures},
+                          {QStringLiteral("biometric"), biometric}})
                    .toMap();
 
   AppKeyPinAnswer answer;  // kQuit unless the person chose otherwise
@@ -81,6 +137,9 @@ auto MobileProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
   if (action == QStringLiteral("pin")) {
     answer.action = AppKeyPinAnswer::Action::kUsePin;
     answer.pin = TakePin(reply);
+    if (biometric && reply.value(QStringLiteral("remember")).toBool()) {
+      pending_pin_ = PendingPin{entry, answer.pin};
+    }
   } else if (action == QStringLiteral("reset")) {
     // Confirmed here, as on the desktop: the loader takes a reset as decided.
     // Declined, the PIN is asked again, without counting a wrong attempt.
@@ -89,6 +148,29 @@ auto MobileProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
                         : AppKeyPinAnswer::Action::kRetry;
   }
   return answer;
+}
+
+void MobileProfileLoaderDelegate::ProfileOpened() {
+  if (!pending_pin_.has_value()) return;
+  auto save = std::move(*pending_pin_);
+  pending_pin_.reset();
+  auto* app = QCoreApplication::instance();
+  if (app == nullptr) return;
+  QMetaObject::invokeMethod(
+      app,
+      [save = std::move(save)]() {
+        Unlock().seal(
+            save.entry, save.pin,
+            {QCoreApplication::translate("MobileProfileLoaderDelegate",
+                                         "Turn on biometric unlock"),
+             QCoreApplication::translate(
+                 "MobileProfileLoaderDelegate",
+                 "Open your profile with biometrics instead of the PIN"),
+             QCoreApplication::translate("MobileProfileLoaderDelegate",
+                                         "Not now")},
+            {});
+      },
+      Qt::QueuedConnection);
 }
 
 auto MobileProfileLoaderDelegate::AskRetryLockedStore(

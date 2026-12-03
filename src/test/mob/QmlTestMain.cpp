@@ -79,11 +79,13 @@ class TestSupport : public QObject {
   }
 
   /// Ask for the profile's PIN as the profile loader does: from a thread of
-  /// its own, waiting there for the answer (answer()).
-  Q_INVOKABLE void askPin(bool creating, int failures) {
+  /// its own, waiting there for the answer (answer()); @p biometric where
+  /// biometrics could save it.
+  Q_INVOKABLE void askPin(bool creating, int failures, bool biometric = false) {
     Ask(GpgFrontend::Mobile::InteractionBridge::Kind::kAPP_KEY_PIN,
         {{QStringLiteral("creating"), creating},
-         {QStringLiteral("failures"), failures}});
+         {QStringLiteral("failures"), failures},
+         {QStringLiteral("biometric"), biometric}});
   }
 
   /// Ask the profile loader's confirmation: forcing open a profile another
