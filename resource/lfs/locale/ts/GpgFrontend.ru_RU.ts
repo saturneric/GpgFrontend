@@ -3482,6 +3482,26 @@
         <source>Use passphrase</source>
         <translation>Ввести парольную фразу</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="75"/>
+        <source>An application</source>
+        <translation>Приложение</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="80"/>
+        <source>%1 asks to decrypt a message</source>
+        <translation>%1 запрашивает расшифровку сообщения</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="83"/>
+        <source>%1 asks to sign a message</source>
+        <translation>%1 запрашивает подпись сообщения</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
+        <source>%1 asks to use this key</source>
+        <translation>%1 запрашивает использование этого ключа</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::PassphraseBroker</name>
@@ -3564,6 +3584,71 @@
         <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="362"/>
         <source>Biometric unlock is on for this key.</source>
         <translation>Биометрическая разблокировка этого ключа включена.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="64"/>
+        <source>To decrypt the text</source>
+        <translation>Чтобы расшифровать текст</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="65"/>
+        <source>To decrypt %1</source>
+        <translation>Чтобы расшифровать %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="68"/>
+        <source>To sign the text</source>
+        <translation>Чтобы подписать текст</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="69"/>
+        <source>To sign %1</source>
+        <translation>Чтобы подписать %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="73"/>
+        <source>To encrypt and sign the text</source>
+        <translation>Чтобы зашифровать и подписать текст</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="74"/>
+        <source>To encrypt and sign %1</source>
+        <translation>Чтобы зашифровать и подписать %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="84"/>
+        <source>To set a new passphrase for this key</source>
+        <translation>Чтобы задать новую парольную фразу для этого ключа</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="96"/>
+        <source>To encrypt the text with a passphrase</source>
+        <translation>Чтобы зашифровать текст парольной фразой</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="97"/>
+        <source>To encrypt %1 with a passphrase</source>
+        <translation>Чтобы зашифровать %1 парольной фразой</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="103"/>
+        <source>To protect the new subkey</source>
+        <translation>Чтобы защитить новый подключ</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="104"/>
+        <source>To protect the new key</source>
+        <translation>Чтобы защитить новый ключ</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="354"/>
+        <source>Choose a passphrase</source>
+        <translation>Выберите парольную фразу</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="366"/>
+        <source>Repeat the passphrase</source>
+        <translation>Повторите парольную фразу</translation>
     </message>
 </context>
 <context>
