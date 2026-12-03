@@ -47,6 +47,9 @@ std::unordered_map<int, PasswordFetcher> g_channel_fetchers;
 /// Set by ScopedSymmetricPassphrase for the calling thread.
 thread_local const GFBuffer* t_symmetric_passphrase = nullptr;
 
+/// Set by ScopedPassphraseSource for the calling thread.
+thread_local const PassphraseSource* t_passphrase_source = nullptr;
+
 /**
  * @brief Copy a password into secure memory for the engine.
  *
@@ -76,6 +79,15 @@ ScopedSymmetricPassphrase::ScopedSymmetricPassphrase(const GFBuffer& passphrase)
 
 ScopedSymmetricPassphrase::~ScopedSymmetricPassphrase() {
   t_symmetric_passphrase = previous_;
+}
+
+ScopedPassphraseSource::ScopedPassphraseSource(PassphraseSource source)
+    : source_(std::move(source)), previous_(t_passphrase_source) {
+  t_passphrase_source = &source_;
+}
+
+ScopedPassphraseSource::~ScopedPassphraseSource() {
+  t_passphrase_source = previous_;
 }
 
 void SetChannelPasswordFetcher(int channel, PasswordFetcher fetcher) {
@@ -219,6 +231,20 @@ auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
   if (t_symmetric_passphrase != nullptr && !t_symmetric_passphrase->Empty() &&
       pp_state.fpr.isEmpty() && pp_state.ask_for_new) {
     return HandOutPassword(*t_symmetric_passphrase, out_pwd, out_status);
+  }
+
+  // Nobody to prompt on this thread: the source answers, or the request
+  // fails as declined.
+  if (t_passphrase_source != nullptr) {
+    auto given = (*t_passphrase_source)(pp_state);
+    if (given.has_value() && !given->Empty()) {
+      return HandOutPassword(*given, out_pwd, out_status);
+    }
+    *out_pwd = nullptr;
+    if (out_status != nullptr) {
+      *out_status = Rust::GfrPasswordFetchStatus::Cancelled;
+    }
+    return 0;
   }
 
   // A programmatic fetcher (e.g. a cached or test-supplied passphrase) takes

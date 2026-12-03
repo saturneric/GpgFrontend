@@ -60,8 +60,8 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
 
 /**
  * @brief Get a passphrase for the engine: a symmetric passphrase given up
- * front, then the channel's PasswordFetcher, then the user through
- * PassphraseService.
+ * front, then the thread's ScopedPassphraseSource (which never prompts), then
+ * the channel's PasswordFetcher, then the user through PassphraseService.
  *
  * @param channel the key database channel asking
  * @param state what the passphrase is for (key, retry, new passphrase)

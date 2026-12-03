@@ -29,6 +29,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include "core/function/openpgp/PassphraseService.h"
 #include "core/model/GFBuffer.h"
@@ -98,6 +99,35 @@ class GF_CORE_EXPORT ScopedSymmetricPassphrase {
 
  private:
   const GFBuffer* previous_;
+};
+
+/// What a ScopedPassphraseSource answers a request with: the passphrase, or
+/// nothing, and the request then fails without asking anyone.
+using PassphraseSource =
+    std::function<std::optional<GFBuffer>(const PassphraseState&)>;
+
+/**
+ * @brief Answers every passphrase request the RPGP engine makes on the calling
+ * thread from @p source, for as long as it lives, and never prompts.
+ *
+ * For an operation run on behalf of another application, where nobody is in
+ * front of GpgFrontend to answer a prompt: what the source cannot answer fails
+ * at once as cancelled, and the source has seen which key it was for.
+ * Consulted after ScopedSymmetricPassphrase and before the channel's
+ * PasswordFetcher. Scopes nest; the innermost answers.
+ */
+class GF_CORE_EXPORT ScopedPassphraseSource {
+ public:
+  explicit ScopedPassphraseSource(PassphraseSource source);
+  ~ScopedPassphraseSource();
+
+  ScopedPassphraseSource(const ScopedPassphraseSource&) = delete;
+  auto operator=(const ScopedPassphraseSource&)
+      -> ScopedPassphraseSource& = delete;
+
+ private:
+  PassphraseSource source_;
+  const PassphraseSource* previous_;
 };
 
 }  // namespace GpgFrontend

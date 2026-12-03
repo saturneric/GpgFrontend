@@ -314,6 +314,53 @@ auto EncryptThenDecryptRoundTrip() -> GFError {
 
 }  // namespace
 
+// A thread's ScopedPassphraseSource answers in place of the channel's fetcher
+// and never prompts: declined, the decryption fails and the source has seen
+// which key it was for; given the passphrase, it succeeds.
+TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
+  auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                 .GetPubkeyPtr(kFixtureKeyFpr);
+  ASSERT_TRUE(key != nullptr);
+
+  const auto plain = GFBuffer(QString("for another application"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSync({key}, plain, true);
+  ASSERT_TRUE(err.Ok());
+  const auto cipher = ExtractParams<GFBuffer>(data_object, 1);
+
+  // The channel's fetcher would answer "123456"; the scope must win over it.
+  QStringList asked;
+  {
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource none(
+        [&asked](const PassphraseState& state) -> std::optional<GFBuffer> {
+          asked.append(state.fpr);
+          return std::nullopt;
+        });
+    auto [err_0, _] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    EXPECT_FALSE(err_0.Ok());
+  }
+  ASSERT_FALSE(asked.isEmpty());
+  EXPECT_FALSE(asked.front().isEmpty());
+
+  {
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource given(
+        [](const PassphraseState&) -> std::optional<GFBuffer> {
+          return GFBuffer(QString(kDefaultPassphrase));
+        });
+    auto [err_1, data_object_1] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    ASSERT_TRUE(err_1.Ok());
+    EXPECT_EQ(ExtractParams<GFBuffer>(data_object_1, 1), plain);
+  }
+  ClearRpgpPasswordCache();
+}
+
 // A whole-key change must re-protect the subkeys too, matching what
 // `gpg --passwd` does. Decrypting afterwards with only the new passphrase
 // available is the assertion: it unlocks the encryption subkey.
