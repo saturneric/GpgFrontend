@@ -1,6 +1,6 @@
 # GpgFrontend Privacy Policy
 
-Effective date: 2026-11-20
+Effective date: 2026-12-03
 
 ## 1. About This Policy
 
@@ -65,6 +65,16 @@ do not describe your computer, and it does not contain the GpgFrontend
 version. The second is an Accept-Language header with the language and
 region set in your operating system (for example "de-DE"), as web browsers
 send it.
+
+On Windows and macOS, your operating system takes part in checking the
+certificate of a server that GpgFrontend connects to over an encrypted
+connection (TLS), using its own trust and revocation information. While doing
+so, the operating system may itself contact the authority that issued the
+certificate or, on Windows, Microsoft, for example to download a missing
+certificate or a current list of trusted authorities. GpgFrontend adds no
+data to such a request. The recipient receives your IP address and can learn
+which certificate is being checked. These requests follow your system's
+network settings, not the proxy set in GpgFrontend (Section 4.5).
 
 ### 4.1 Update Check
 
@@ -271,9 +281,11 @@ including the standard contractual clauses, is available at
 ## 7. Third-Party Services
 
 When you use key servers, mail servers, DNS resolvers, a proxy, or GnuPG's
-own network functions, your device communicates directly with those services.
-The maintainer does not receive this data. Those services are independent
-controllers, and their own privacy policies apply.
+own network functions, and when your operating system contacts a certificate
+authority or Microsoft to check a server's certificate (Section 4), your
+device communicates directly with those services. The maintainer does not
+receive this data. Those services are independent controllers, and their own
+privacy policies apply.
 
 The same is true of the app store, download site, or Linux distribution you
 obtain GpgFrontend from: it processes data about your download under its own
