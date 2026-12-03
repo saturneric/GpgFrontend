@@ -3235,6 +3235,89 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::PassphraseBroker</name>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
+        <source>Unlock the key</source>
+        <translation>解鎖金鑰</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="243"/>
+        <source>Use passphrase</source>
+        <translation>使用通關片語</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="263"/>
+        <source>Your biometrics changed, so biometric unlock was turned off for this key. Enter the passphrase.</source>
+        <translation>您的生物辨識資料已變更，此金鑰的生物辨識解鎖已關閉。請輸入通關片語。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="293"/>
+        <source>Enter the passphrase</source>
+        <translation>輸入通關片語</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="297"/>
+        <source>The passphrase unlocks this secret key.</source>
+        <translation>通關片語可解鎖此私鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="298"/>
+        <source>The passphrase this message was encrypted with.</source>
+        <translation>此訊息加密時所用的通關片語。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="300"/>
+        <source>That passphrase was wrong. Try again.</source>
+        <translation>通關片語錯誤，請再試一次。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="303"/>
+        <source>Passphrase</source>
+        <translation>通關片語</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="304"/>
+        <source>Show passphrase</source>
+        <translation>顯示通關片語</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="305"/>
+        <source>OK</source>
+        <translation>確定</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="306"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="309"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>下次使用生物辨識解鎖</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="344"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>儲存的通關片語已失效，此金鑰的生物辨識解鎖已關閉。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Turn on biometric unlock</source>
+        <translation>開啟生物辨識解鎖</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Not now</source>
+        <translation>暫不</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="362"/>
+        <source>Biometric unlock is on for this key.</source>
+        <translation>此金鑰已開啟生物辨識解鎖。</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::ProfilesController</name>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="193"/>
@@ -21679,6 +21762,34 @@ Open it in your browser?</source>
     </message>
 </context>
 <context>
+    <name>MobileProfileLoaderDelegate</name>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="113"/>
+        <source>Unlock your profile</source>
+        <translation>解鎖您的設定檔</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="116"/>
+        <source>Use PIN</source>
+        <translation>使用 PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="166"/>
+        <source>Turn on biometric unlock</source>
+        <translation>開啟生物辨識解鎖</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="169"/>
+        <source>Open your profile with biometrics instead of the PIN</source>
+        <translation>使用生物辨識代替 PIN 開啟設定檔</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="171"/>
+        <source>Not now</source>
+        <translation>暫不</translation>
+    </message>
+</context>
+<context>
     <name>NavBar</name>
     <message>
         <location filename="../../../../src/mob/qml/components/NavBar.qml" line="77"/>
@@ -21797,9 +21908,9 @@ Open it in your browser?</source>
         <translation>確定</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="114"/>
-        <source>Leaving GpgFrontend now cancels this. Copy the passphrase first, or type it.</source>
-        <translation>現在離開 GpgFrontend 會取消此操作。請先複製密碼短語，或直接輸入。</translation>
+        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="116"/>
+        <source>You can switch apps to copy the passphrase. This waits, and what you typed is cleared.</source>
+        <translation>您可以切換 App 去複製通關片語。此提示會等待，已輸入的內容會被清除。</translation>
     </message>
 </context>
 <context>
@@ -21870,6 +21981,11 @@ Open it in your browser?</source>
         <translation>
             <numerusform>請至少使用 %n 個字元。</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/PinSheet.qml" line="84"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>下次使用生物辨識解鎖</translation>
     </message>
 </context>
 <context>
@@ -25731,6 +25847,28 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>文字編輯器</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="203"/>
+        <source>Forget biometric unlock</source>
+        <translation>清除生物辨識解鎖</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="205"/>
+        <source>%n passphrase(s) or PIN(s) saved for biometric unlock. Once forgotten, they are typed again.</source>
+        <translation>
+            <numerusform>已為生物辨識解鎖儲存 %n 個通關片語或 PIN。清除後需重新輸入。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="208"/>
+        <source>Nothing is saved. To save one, tick &quot;Unlock with biometrics next time&quot; when you type it.</source>
+        <translation>尚未儲存任何內容。如需儲存，請在輸入時勾選「下次使用生物辨識解鎖」。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="213"/>
+        <source>Biometric unlock is off for everything.</source>
+        <translation>已全部關閉生物辨識解鎖。</translation>
     </message>
 </context>
 <context>

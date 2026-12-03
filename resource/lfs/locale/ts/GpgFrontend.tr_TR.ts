@@ -3231,6 +3231,89 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::PassphraseBroker</name>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
+        <source>Unlock the key</source>
+        <translation>Anahtarın kilidini aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="243"/>
+        <source>Use passphrase</source>
+        <translation>Parolayı kullan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="263"/>
+        <source>Your biometrics changed, so biometric unlock was turned off for this key. Enter the passphrase.</source>
+        <translation>Biyometrik verileriniz değişti, bu yüzden bu anahtar için biyometrik kilit açma kapatıldı. Parolayı girin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="293"/>
+        <source>Enter the passphrase</source>
+        <translation>Parolayı girin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="297"/>
+        <source>The passphrase unlocks this secret key.</source>
+        <translation>Parola bu gizli anahtarın kilidini açar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="298"/>
+        <source>The passphrase this message was encrypted with.</source>
+        <translation>Bu mesajın şifrelendiği parola.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="300"/>
+        <source>That passphrase was wrong. Try again.</source>
+        <translation>Bu parola yanlıştı. Tekrar deneyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="303"/>
+        <source>Passphrase</source>
+        <translation>Parola</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="304"/>
+        <source>Show passphrase</source>
+        <translation>Parolayı göster</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="305"/>
+        <source>OK</source>
+        <translation>Tamam</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="306"/>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="309"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Bir dahaki sefere biyometriyle kilidi aç</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="344"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>Kayıtlı parola artık çalışmıyor, bu yüzden bu anahtar için biyometrik kilit açma kapatıldı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Biyometrik kilit açmayı etkinleştir</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Not now</source>
+        <translation>Şimdi değil</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="362"/>
+        <source>Biometric unlock is on for this key.</source>
+        <translation>Bu anahtar için biyometrik kilit açma açık.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::ProfilesController</name>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="193"/>
@@ -20220,6 +20303,34 @@ Tarayıcınızda açılsın mı?</translation>
     </message>
 </context>
 <context>
+    <name>MobileProfileLoaderDelegate</name>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="113"/>
+        <source>Unlock your profile</source>
+        <translation>Profilinizin kilidini açın</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="116"/>
+        <source>Use PIN</source>
+        <translation>PIN kullan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="166"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Biyometrik kilit açmayı etkinleştir</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="169"/>
+        <source>Open your profile with biometrics instead of the PIN</source>
+        <translation>Profilinizi PIN yerine biyometriyle açın</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="171"/>
+        <source>Not now</source>
+        <translation>Şimdi değil</translation>
+    </message>
+</context>
+<context>
     <name>NavBar</name>
     <message>
         <location filename="../../../../src/mob/qml/components/NavBar.qml" line="77"/>
@@ -20338,9 +20449,9 @@ Tarayıcınızda açılsın mı?</translation>
         <translation>Tamam</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="114"/>
-        <source>Leaving GpgFrontend now cancels this. Copy the passphrase first, or type it.</source>
-        <translation>GpgFrontend’den şimdi çıkmak bunu iptal eder. Parolayı önce kopyalayın ya da yazın.</translation>
+        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="116"/>
+        <source>You can switch apps to copy the passphrase. This waits, and what you typed is cleared.</source>
+        <translation>Parolayı kopyalamak için başka bir uygulamaya geçebilirsiniz. Bu istek bekler ve yazdıklarınız silinir.</translation>
     </message>
 </context>
 <context>
@@ -20411,6 +20522,11 @@ Tarayıcınızda açılsın mı?</translation>
         <translation>
             <numerusform>En az %n karakter kullanın.</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/PinSheet.qml" line="84"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Bir dahaki sefere biyometriyle kilidi aç</translation>
     </message>
 </context>
 <context>
@@ -24021,6 +24137,28 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>Metin düzenleyici</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="203"/>
+        <source>Forget biometric unlock</source>
+        <translation>Biyometrik kilit açmayı unut</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="205"/>
+        <source>%n passphrase(s) or PIN(s) saved for biometric unlock. Once forgotten, they are typed again.</source>
+        <translation>
+            <numerusform>Biyometrik kilit açma için kayıtlı parola veya PIN: %n. Unutulduktan sonra yeniden yazılır.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="208"/>
+        <source>Nothing is saved. To save one, tick &quot;Unlock with biometrics next time&quot; when you type it.</source>
+        <translation>Kayıtlı bir şey yok. Kaydetmek için yazarken “Bir dahaki sefere biyometriyle kilidi aç” seçeneğini işaretleyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="213"/>
+        <source>Biometric unlock is off for everything.</source>
+        <translation>Biyometrik kilit açma her şey için kapatıldı.</translation>
     </message>
 </context>
 <context>
