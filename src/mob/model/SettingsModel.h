@@ -89,6 +89,12 @@ class SettingsModel : public QAbstractListModel {
   /// setting. Set, it applies at once: every page is translated again.
   Q_PROPERTY(QString language READ Language WRITE SetLanguage NOTIFY
                  SignalLanguageChanged)
+  /// Whether biometrics can unlock saved passphrases and PINs here.
+  Q_PROPERTY(bool biometricAvailable READ BiometricAvailable NOTIFY
+                 SignalBiometricsChanged)
+  /// How many passphrases and PINs are saved for biometric unlock.
+  Q_PROPERTY(
+      int biometricSaved READ BiometricSaved NOTIFY SignalBiometricsChanged)
 
  public:
   using Item = std::variant<const BoolSetting*, const IntSetting*,
@@ -132,6 +138,16 @@ class SettingsModel : public QAbstractListModel {
   /// Forget every cached passphrase now.
   Q_INVOKABLE void forgetPassphrases();
 
+  /// Forget every passphrase and PIN saved for biometric unlock.
+  Q_INVOKABLE void forgetBiometricSecrets();
+
+  /// Read biometricAvailable and biometricSaved again: enrolment changes in
+  /// the system's settings, and saving happens elsewhere.
+  Q_INVOKABLE void refreshBiometrics();
+
+  [[nodiscard]] static auto BiometricAvailable() -> bool;
+  [[nodiscard]] static auto BiometricSaved() -> int;
+
   /// Revoke and delete every file shared with another application.
   Q_INVOKABLE void clearSharedFiles();
 
@@ -160,6 +176,7 @@ class SettingsModel : public QAbstractListModel {
   void SignalLanguageChanged();
   void SignalEditorChanged();
   void SignalPrivacyChanged();
+  void SignalBiometricsChanged();
 
  private:
   QList<Offer> items_;

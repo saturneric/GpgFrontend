@@ -36,6 +36,7 @@
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/RustUtils.h"
+#include "crypto/BiometricUnlock.h"
 #include "files/FileOperations.h"
 #include "files/ShareRetentionStore.h"
 #include "model/ChangeRelay.h"
@@ -477,6 +478,19 @@ bool SettingsModel::setValue(int row, const QVariant& value) {
 }
 
 void SettingsModel::forgetPassphrases() { ClearRpgpPasswordCache(); }
+
+void SettingsModel::forgetBiometricSecrets() {
+  Unlock().forget_all();
+  emit SignalBiometricsChanged();
+}
+
+void SettingsModel::refreshBiometrics() { emit SignalBiometricsChanged(); }
+
+auto SettingsModel::BiometricAvailable() -> bool {
+  return Unlock().biometric_available();
+}
+
+auto SettingsModel::BiometricSaved() -> int { return Unlock().count_secrets(); }
 
 void SettingsModel::clearSharedFiles() {
   if (auto* store = SharedFileStore(); store != nullptr) store->Clear();

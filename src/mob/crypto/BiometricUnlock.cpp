@@ -49,10 +49,10 @@ auto Override() -> std::optional<UnlockPlatform>& {
 
 auto UnlockPlatform::System() -> UnlockPlatform {
   return {
-      HasNativeSecretPrompt, ShowSecretPrompt,    ClearSecretPrompt,
-      DismissSecretPrompt,   BiometricAvailable,  HasBiometricSecret,
-      ForgetBiometricSecret, SealBiometricSecret, OpenBiometricSecret,
-      CancelBiometricCheck,
+      HasNativeSecretPrompt, ShowSecretPrompt,      ClearSecretPrompt,
+      DismissSecretPrompt,   BiometricAvailable,    HasBiometricSecret,
+      ForgetBiometricSecret, SealBiometricSecret,   OpenBiometricSecret,
+      CancelBiometricCheck,  CountBiometricSecrets, ForgetAllBiometricSecrets,
   };
 }
 

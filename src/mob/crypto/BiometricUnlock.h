@@ -62,6 +62,8 @@ struct UnlockPlatform {
   std::function<void(const QString&, const BiometricTexts&, BiometricCallback)>
       open;
   std::function<void()> cancel_check;
+  std::function<int()> count_secrets;
+  std::function<void()> forget_all;
 
   /// The platform's own.
   static auto System() -> UnlockPlatform;

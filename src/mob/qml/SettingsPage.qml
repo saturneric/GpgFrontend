@@ -63,7 +63,11 @@ Page {
     }
 
     // The count changes behind the model's back as files are shared.
-    onVisibleChanged: if (visible) settings.refreshSharedFiles()
+    onVisibleChanged: {
+        if (!visible) return
+        settings.refreshSharedFiles()
+        settings.refreshBiometrics()
+    }
 
     function sharedFilesText() {
         const count = settings.sharedFileCount
@@ -186,6 +190,27 @@ Page {
                 onClicked: {
                     settings.forgetPassphrases()
                     done.show(qsTr("Cached passphrases are cleared."))
+                }
+            }
+
+            // Turned on where a passphrase or the PIN is asked; only turned
+            // off here. Shown while anything is saved, even with biometrics
+            // gone from the device since.
+            ListRow {
+                objectName: "biometricUnlock"
+                Layout.fillWidth: true
+                visible: settings.biometricAvailable || settings.biometricSaved > 0
+                text: qsTr("Forget biometric unlock")
+                detail: settings.biometricSaved > 0
+                        ? qsTr("%n passphrase(s) or PIN(s) saved for biometric "
+                               + "unlock. Once forgotten, they are typed again.", "",
+                               settings.biometricSaved)
+                        : qsTr("Nothing is saved. To save one, tick \"Unlock with "
+                               + "biometrics next time\" when you type it.")
+                enabled: settings.biometricSaved > 0
+                onClicked: {
+                    settings.forgetBiometricSecrets()
+                    done.show(qsTr("Biometric unlock is off for everything."))
                 }
             }
 
