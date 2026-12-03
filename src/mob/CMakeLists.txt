@@ -55,6 +55,7 @@ qt_add_library(gf_mob_lib STATIC
   model/ReportSeal.cpp
   model/SettingsModel.cpp
   model/EditorLayout.cpp
+  model/OtherAppsController.cpp
   model/ChangeRelay.h
   crypto/ContentKind.cpp
   crypto/KeySelection.cpp
@@ -120,6 +121,7 @@ qt_add_qml_module(gf_mob_lib
     qml/TextPage.qml
     qml/FilesPage.qml
     qml/SettingsPage.qml
+    qml/OtherAppsPage.qml
     qml/KeysPage.qml
     qml/KeyDetailPage.qml
     qml/AboutPage.qml

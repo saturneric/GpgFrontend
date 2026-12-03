@@ -38,6 +38,7 @@
 #include "core/profile/ProfileSession.h"
 #include "files/FileOperations.h"
 #include "model/KeyCategoriesController.h"
+#include "model/OtherAppsController.h"
 #include "model/ProfilesController.h"
 #include "openpgpapi/ApiApps.h"
 #include "openpgpapi/ApiUnlock.h"
@@ -204,6 +205,7 @@ void AppServices::serve_api() {
             auto settings = GetSettings();
             AllowApiApp(settings, caller, cert, label,
                         QDateTime::currentDateTimeUtc());
+            OtherAppsController::NotifyChanged();
           },
       .unlock =
           [this](const QString& fpr, std::function<void(bool)> done) {

@@ -82,6 +82,7 @@ TEST(QmlRegistrationTest, EveryTypeOfTheModuleResolves) {
         property var keyActions: KeyActionsController {}
         property var profiles: KeyGenProfilesController {}
         property var categories: KeyCategoriesController {}
+        property var otherApps: OtherAppsController {}
         property var keyDatabases: KeyDatabasesController
         property var phoneProfiles: ProfilesController {}
         property var files: FileWorkspace
@@ -110,8 +111,9 @@ TEST(QmlRegistrationTest, EveryTypeOfTheModuleResolves) {
     EXPECT_NE(object->property("filter").value<QObject*>(), nullptr);
     EXPECT_NE(object->property("keys").value<QObject*>(), nullptr);
     for (const auto* name : {"crypto", "importer", "actions", "keyActions",
-                             "profiles", "categories", "keyDatabases",
-                             "phoneProfiles", "files", "settings", "log"}) {
+                             "profiles", "categories", "otherApps",
+                             "keyDatabases", "phoneProfiles", "files",
+                             "settings", "log"}) {
       EXPECT_NE(object->property(name).value<QObject*>(), nullptr) << name;
     }
     EXPECT_EQ(object->property("suspended").toBool(), false);
@@ -159,6 +161,7 @@ TEST(QmlRegistrationTest, EveryPageLoads) {
                                "ImportSheet",
                                "FilesPage",
                                "SettingsPage",
+                               "OtherAppsPage",
                                "GenerateSheet",
                                "AboutPage",
                                "FileDetailsSheet",

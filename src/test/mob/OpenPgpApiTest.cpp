@@ -26,6 +26,7 @@
  *
  */
 
+#include <QSignalSpy>
 #include <QTemporaryDir>
 
 #include "MobileCryptoTest.h"
@@ -36,6 +37,7 @@
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "crypto/BiometricUnlock.h"
+#include "model/OtherAppsController.h"
 #include "openpgpapi/ApiApps.h"
 #include "openpgpapi/ApiHandler.h"
 #include "openpgpapi/ApiKeys.h"
@@ -494,6 +496,45 @@ TEST(OpenPgpApiAppsTest, AllowedByPackageAndCertificate) {
   ForgetApiApp(settings, kCaller);
   EXPECT_TRUE(ReadApiApps(settings).isEmpty());
   EXPECT_EQ(CheckApiApp(settings, kCaller, "CD34"), ApiAppStatus::kUNKNOWN);
+}
+
+TEST(OpenPgpApiAppsTest, TheSettingsPageShowsAndTakesThemBack) {
+  RunOnMainThread([]() {
+    using GpgFrontend::Mobile::AllowApiApp;
+    using GpgFrontend::Mobile::OtherAppsController;
+    OtherAppsController page;
+    OtherAppsController other;
+    QSignalSpy heard(&other, &OtherAppsController::SignalChanged);
+
+    {
+      auto settings = GetSettings();
+      AllowApiApp(settings, "com.example.listed", "EF56", "Listed",
+                  QDateTime::currentDateTimeUtc());
+    }
+    OtherAppsController::NotifyChanged();
+    EXPECT_GE(heard.count(), 1);
+    const auto apps = page.Apps();
+    const auto it = std::find_if(apps.begin(), apps.end(), [](const auto& a) {
+      return a.toMap().value("package") == "com.example.listed";
+    });
+    ASSERT_NE(it, apps.end());
+    EXPECT_EQ(it->toMap().value("label"), "Listed");
+    EXPECT_FALSE(it->toMap().value("allowed").toString().isEmpty());
+
+    page.remove("com.example.listed");
+    for (const auto& app : other.Apps()) {
+      EXPECT_NE(app.toMap().value("package"), "com.example.listed");
+    }
+
+    ASSERT_TRUE(page.Enabled());
+    heard.clear();
+    page.SetEnabled(false);
+    EXPECT_FALSE(SettingItems::kOpenPgpApi.Read(GetSettings()));
+    EXPECT_FALSE(other.Enabled());
+    EXPECT_EQ(heard.count(), 1);
+    page.SetEnabled(true);
+    EXPECT_TRUE(other.Enabled());
+  });
 }
 
 }  // namespace GpgFrontend::Test::Mobile

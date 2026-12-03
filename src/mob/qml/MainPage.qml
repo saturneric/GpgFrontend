@@ -165,6 +165,7 @@ Page {
                 onProfilesRequested: settingsStack.push(profilesPage)
                 onProfileManagerRequested: settingsStack.push(profileManager)
                 onStatusRequested: settingsStack.push(profileStatusPage)
+                onOtherAppsRequested: settingsStack.push(otherAppsPage)
                 onKeyDatabaseSwitched: main.keyDatabaseSwitched()
             }
         }
@@ -291,6 +292,13 @@ Page {
     Component {
         id: profileManager
         ProfilesPage {
+            onBack: settingsStack.pop()
+        }
+    }
+
+    Component {
+        id: otherAppsPage
+        OtherAppsPage {
             onBack: settingsStack.pop()
         }
     }

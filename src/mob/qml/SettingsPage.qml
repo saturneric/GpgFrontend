@@ -34,6 +34,8 @@ Page {
     signal profileManagerRequested()
     // The profile's status, as the desktop's About > Status tab tells it.
     signal statusRequested()
+    // Other apps that use the keys, such as mail apps.
+    signal otherAppsRequested()
     // Another key database is in use: what is open of the last one goes.
     signal keyDatabaseSwitched()
 
@@ -52,6 +54,10 @@ Page {
 
     ProfilesController {
         id: phoneProfiles
+    }
+
+    OtherAppsController {
+        id: otherApps
     }
 
     // The language in use, by its name.
@@ -211,6 +217,21 @@ Page {
                 onClicked: {
                     settings.forgetBiometricSecrets()
                     done.show(qsTr("Biometric unlock is off for everything."))
+                }
+            }
+
+            ListRow {
+                objectName: "otherApps"
+                Layout.fillWidth: true
+                text: qsTr("Other apps")
+                detail: qsTr("Mail apps that may use your keys.")
+                valueText: !otherApps.enabled ? qsTr("Off")
+                           : qsTr("%n app(s)", "", otherApps.apps.length)
+                onClicked: page.otherAppsRequested()
+
+                Icon {
+                    symbol: "chevron_right"
+                    color: Material.secondaryTextColor
                 }
             }
 
