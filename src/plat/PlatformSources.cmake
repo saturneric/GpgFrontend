@@ -60,7 +60,7 @@ set(GF_PLATFORM_APP_SOURCES
 # The mobile application's platform interfaces: sharing, sensitive clipboard
 # copies, keeping a window out of screenshots, keeping other processes out of
 # its memory, the system font scale, what other applications share with it,
-# the system's own passphrase dialog.
+# the system's own passphrase dialog and biometric unlock.
 # The stubs compile to nothing where a backend below exists.
 set(GF_PLATFORM_MOBILE_SOURCES
   ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp

@@ -28,10 +28,12 @@
 
 #include <QCoreApplication>
 
+#include "plat/common/PlatformBiometric.h"
 #include "plat/common/PlatformSecretPrompt.h"
 
-// The Android backend of PlatformSecretPrompt.h, through
-// com.bktus.gpgfrontend.SecretPromptDialog (src/plat/android/package).
+// The Android backends of PlatformSecretPrompt.h and PlatformBiometric.h,
+// through com.bktus.gpgfrontend.SecretPromptDialog and BiometricVault
+// (src/plat/android/package).
 #if defined(Q_OS_ANDROID)
 
 #include <QJniEnvironment>
@@ -48,6 +50,7 @@ namespace GpgFrontend {
 namespace {
 
 constexpr auto kPrompt = "com/bktus/gpgfrontend/SecretPromptDialog";
+constexpr auto kVault = "com/bktus/gpgfrontend/BiometricVault";
 
 auto Activity() -> QJniObject {
   return QJniObject(QNativeInterface::QAndroidApplication::context());
@@ -90,6 +93,11 @@ auto Prompts() -> Pending<SecretPromptCallback>& {
   return pending;
 }
 
+auto Checks() -> Pending<BiometricCallback>& {
+  static Pending<BiometricCallback> pending;
+  return pending;
+}
+
 /// What @p bytes holds, copied out and zeroed in the Java heap.
 auto TakeBytes(JNIEnv* env, jbyteArray bytes) -> std::optional<GFBuffer> {
   if (bytes == nullptr) return std::nullopt;
@@ -120,6 +128,24 @@ void JNICALL OnSecretPromptAnswered(JNIEnv* env, jclass, jint request,
   });
 }
 
+void JNICALL OnBiometricResult(JNIEnv* env, jclass, jint request, jint status,
+                               jbyteArray secret) {
+  BiometricResult result;
+  // BiometricVault's statuses are BiometricStatus's, in its order.
+  result.status =
+      status >= 0 && status <= static_cast<jint>(BiometricStatus::kUNAVAILABLE)
+          ? static_cast<BiometricStatus>(status)
+          : BiometricStatus::kUNAVAILABLE;
+  if (auto bytes = TakeBytes(env, secret); bytes.has_value()) {
+    result.secret = std::move(*bytes);
+  }
+  auto done = Checks().Take(static_cast<int>(request));
+  if (!done) return;
+  OnAppThread([done = std::move(done), result = std::move(result)]() mutable {
+    done(std::move(result));
+  });
+}
+
 void RegisterNatives() {
   static std::once_flag once;
   std::call_once(once, []() {
@@ -130,6 +156,12 @@ void RegisterNatives() {
     }};
     env.registerNativeMethods(kPrompt, prompt.data(),
                               static_cast<int>(prompt.size()));
+    std::array<JNINativeMethod, 1> vault{{
+        {"onBiometricResult", "(II[B)V",
+         reinterpret_cast<void*>(OnBiometricResult)},
+    }};
+    env.registerNativeMethods(kVault, vault.data(),
+                              static_cast<int>(vault.size()));
   });
 }
 
@@ -145,6 +177,10 @@ auto StringArray(const QStringList& texts) -> QJniObject {
                                text.object<jstring>());
   }
   return QJniObject::fromLocalRef(array);
+}
+
+auto Texts(const BiometricTexts& texts) -> QJniObject {
+  return StringArray({texts.title, texts.subtitle, texts.fallback});
 }
 
 }  // namespace
@@ -173,6 +209,84 @@ void DismissSecretPrompt() {
   Prompts().Drop();
   QJniObject::callStaticMethod<void>(
       kPrompt, "dismiss", "(Landroid/app/Activity;)V", Activity().object());
+}
+
+auto BiometricAvailable() -> bool {
+  return QJniObject::callStaticMethod<jboolean>(
+             kVault, "available", "(Landroid/content/Context;)Z",
+             Activity().object()) != JNI_FALSE;
+}
+
+auto HasBiometricSecret(const QString& name) -> bool {
+  return QJniObject::callStaticMethod<jboolean>(
+             kVault, "has", "(Landroid/content/Context;Ljava/lang/String;)Z",
+             Activity().object(),
+             QJniObject::fromString(name).object<jstring>()) != JNI_FALSE;
+}
+
+auto CountBiometricSecrets() -> int {
+  return QJniObject::callStaticMethod<jint>(
+      kVault, "count", "(Landroid/content/Context;)I", Activity().object());
+}
+
+void ForgetBiometricSecret(const QString& name) {
+  QJniObject::callStaticMethod<void>(
+      kVault, "forget", "(Landroid/content/Context;Ljava/lang/String;)V",
+      Activity().object(), QJniObject::fromString(name).object<jstring>());
+}
+
+void ForgetAllBiometricSecrets() {
+  QJniObject::callStaticMethod<void>(
+      kVault, "forgetAll", "(Landroid/content/Context;)V", Activity().object());
+}
+
+void SealBiometricSecret(const QString& name, const GFBuffer& secret,
+                         const BiometricTexts& texts, BiometricCallback done) {
+  RegisterNatives();
+  const auto request = Checks().Add(std::move(done));
+
+  QJniEnvironment env;
+  auto* array = env->NewByteArray(static_cast<jsize>(secret.Size()));
+  if (array == nullptr) {
+    env.checkAndClearExceptions();
+    if (auto failed = Checks().Take(request); failed) {
+      failed({BiometricStatus::kUNAVAILABLE, {}});
+    }
+    return;
+  }
+  env->SetByteArrayRegion(array, 0, static_cast<jsize>(secret.Size()),
+                          reinterpret_cast<const jbyte*>(secret.Data()));
+  QJniObject::callStaticMethod<void>(
+      kVault, "seal",
+      "(Landroid/app/Activity;ILjava/lang/String;[B[Ljava/lang/String;)V",
+      Activity().object(), static_cast<jint>(request),
+      QJniObject::fromString(name).object<jstring>(), array,
+      Texts(texts).object<jobjectArray>());
+  // BiometricVault took a copy; this one is zeroed before it is let go.
+  if (auto* bytes = env->GetPrimitiveArrayCritical(array, nullptr);
+      bytes != nullptr) {
+    SecureWipeMemory(bytes, secret.Size());
+    env->ReleasePrimitiveArrayCritical(array, bytes, 0);
+  }
+  env->DeleteLocalRef(array);
+}
+
+void OpenBiometricSecret(const QString& name, const BiometricTexts& texts,
+                         BiometricCallback done) {
+  RegisterNatives();
+  const auto request = Checks().Add(std::move(done));
+  QJniObject::callStaticMethod<void>(
+      kVault, "open",
+      "(Landroid/app/Activity;ILjava/lang/String;[Ljava/lang/String;)V",
+      Activity().object(), static_cast<jint>(request),
+      QJniObject::fromString(name).object<jstring>(),
+      Texts(texts).object<jobjectArray>());
+}
+
+void CancelBiometricCheck() {
+  Checks().Drop();
+  QJniObject::callStaticMethod<void>(
+      kVault, "cancel", "(Landroid/app/Activity;)V", Activity().object());
 }
 
 }  // namespace GpgFrontend

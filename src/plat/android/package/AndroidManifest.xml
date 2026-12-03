@@ -34,6 +34,9 @@
         android:name="${applicationId}.permission.SHARE_TARGET_CHOSEN"
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.SHARE_TARGET_CHOSEN" />
+    <!-- Biometric unlock of saved passphrases and the profile PIN
+         (BiometricVault), when the person turns it on. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- %%INSERT_FEATURES -->
     <supports-screens
         android:anyDensity="true"

@@ -26,11 +26,12 @@
  *
  */
 
+#include "plat/common/PlatformBiometric.h"
 #include "plat/common/PlatformSecretPrompt.h"
 
-// Android has its own (android/AndroidUnlock.cpp). Elsewhere, which is a
-// developer's desktop running the phone application, there is none: the
-// application's own sheets ask.
+// Android has both (android/AndroidUnlock.cpp). Elsewhere, which is a
+// developer's desktop running the phone application, there is neither: the
+// application's own sheets ask, and nothing is opened with biometrics.
 #if !defined(Q_OS_ANDROID)
 
 namespace GpgFrontend {
@@ -44,6 +45,28 @@ void ShowSecretPrompt(const SecretPromptSpec&, SecretPromptCallback done) {
 void ClearSecretPrompt() {}
 
 void DismissSecretPrompt() {}
+
+auto BiometricAvailable() -> bool { return false; }
+
+auto HasBiometricSecret(const QString&) -> bool { return false; }
+
+auto CountBiometricSecrets() -> int { return 0; }
+
+void ForgetBiometricSecret(const QString&) {}
+
+void ForgetAllBiometricSecrets() {}
+
+void SealBiometricSecret(const QString&, const GFBuffer&, const BiometricTexts&,
+                         BiometricCallback done) {
+  if (done) done({BiometricStatus::kUNAVAILABLE, {}});
+}
+
+void OpenBiometricSecret(const QString&, const BiometricTexts&,
+                         BiometricCallback done) {
+  if (done) done({BiometricStatus::kUNAVAILABLE, {}});
+}
+
+void CancelBiometricCheck() {}
 
 }  // namespace GpgFrontend
 
