@@ -81,7 +81,7 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
       startup(std::move(ctx), &bridge),
       passphrases(nullptr),
       lifecycle(&bridge, &passphrases),
-      operations(&passphrases, &lifecycle),
+      operations(&passphrases),
       keys(nullptr),
       selection(keys.Keys()),
       staging(CleanStagingRoot()),

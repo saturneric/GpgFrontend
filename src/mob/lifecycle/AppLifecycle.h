@@ -106,9 +106,6 @@ class AppLifecycle : public QObject {
  signals:
   void SignalSuspendedChanged();
   void SignalFontScaleChanged();
-  /// Going to the background: the prompts on screen are about to be
-  /// declined, cached passphrases about to be dropped.
-  void SignalSuspending();
   /// Went to the background; cached passphrases are already gone.
   void SignalSuspended();
   /// Back in the foreground.

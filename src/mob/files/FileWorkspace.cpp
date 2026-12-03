@@ -1966,9 +1966,7 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
   // Recorded before it is announced, so a page that reads the record on the
   // signal finds it ended.
   if (queue_ != nullptr) {
-    queue_->Log()->SetFinished(job.op_id, phase,
-                               queue_->EndReason(job.op_id, phase), result,
-                               output_ids);
+    queue_->Log()->SetFinished(job.op_id, phase, {}, result, output_ids);
   }
   emit SignalFinished(job.id, succeeded);
 

@@ -376,8 +376,7 @@ void TextCryptoController::finish(const GpgOperaOutcome& outcome,
     if (!output_.isEmpty()) {
       queue->Log()->SetOutputVersion(id, TextVersion(output_));
     }
-    queue->Log()->SetFinished(id, phase, queue->EndReason(id, phase), result_,
-                              {});
+    queue->Log()->SetFinished(id, phase, {}, result_, {});
   }
   emit SignalOutputChanged();
   emit SignalBusyChanged();

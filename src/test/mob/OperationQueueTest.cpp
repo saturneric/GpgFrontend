@@ -30,11 +30,9 @@
 
 #include "MobileTest.h"
 #include "crypto/OperationQueue.h"
-#include "lifecycle/AppLifecycle.h"
 
 namespace GpgFrontend::Test::Mobile {
 
-using GpgFrontend::Mobile::AppLifecycle;
 using GpgFrontend::Mobile::OperationLog;
 using GpgFrontend::Mobile::OperationParams;
 using GpgFrontend::Mobile::OperationPhase;
@@ -65,7 +63,7 @@ auto Ids(const OperationLog& log) -> QList<int> {
 /// A queue with no prompts and no lifecycle, and runners that only note
 /// that they were started: the test ends each operation itself.
 struct Fixture {
-  OperationQueue queue{nullptr, nullptr};
+  OperationQueue queue{nullptr};
   QObject text_page;
   QObject files_page;
   QList<int> started;
@@ -432,55 +430,23 @@ TEST(OperationQueueTest, NothingWithoutAnOwnerOrARunner) {
   });
 }
 
-TEST(OperationQueueTest, ACancelAfterTheBackgroundSaysSo) {
+// Recorded by the page first, then completed: once, with the page's reason.
+TEST(OperationQueueTest, AnEndRecordedByThePageIsKept) {
   RunOnMainThread([]() {
-    auto* lifecycle = AppLifecycle::create(nullptr, nullptr);
-    ASSERT_NE(lifecycle, nullptr);
-    OperationQueue queue(nullptr, lifecycle);
+    OperationQueue queue(nullptr);
     QObject page;
-    const auto submit = [&]() {
-      OperationQueue::Request request;
-      request.owner = &page;
-      request.params.op = "decrypt";
-      request.run = [](int) {};
-      return queue.Submit(std::move(request));
-    };
+    OperationQueue::Request request;
+    request.owner = &page;
+    request.params.op = "decrypt";
+    request.run = [](int) {};
+    const auto id = queue.Submit(std::move(request));
 
-    // Waiting at its prompt when the application left: declined by it.
-    const auto a = submit();
-    queue.Log()->SetPhase(a, OperationPhase::kWAITING_PASSPHRASE);
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
-    EXPECT_EQ(queue.EndReason(a, OperationPhase::kCANCELLED), "background");
-    queue.Complete(a, OperationPhase::kCANCELLED, {{"cancelled", true}});
-    EXPECT_EQ(queue.Log()->Find(a)->reason, "background");
-
-    // Only for the one that was running then.
-    const auto b = submit();
-    queue.Complete(b, OperationPhase::kCANCELLED, {{"cancelled", true}});
-    EXPECT_TRUE(queue.Log()->Find(b)->reason.isEmpty());
-
-    // Running, not yet asking, while the application was away: a prompt
-    // it asks later, and cancelled then, is not the background's doing.
-    const auto c = submit();
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
-    queue.Log()->SetPhase(c, OperationPhase::kWAITING_PASSPHRASE);
-    queue.Complete(c, OperationPhase::kCANCELLED, {{"cancelled", true}});
-    EXPECT_TRUE(queue.Log()->Find(c)->reason.isEmpty());
-
-    // Recorded by the page first, then completed: once, with its reason.
-    const auto d = submit();
-    queue.Log()->SetPhase(d, OperationPhase::kWAITING_PASSPHRASE);
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
-    lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
-    queue.Log()->SetFinished(d, OperationPhase::kCANCELLED,
-                             queue.EndReason(d, OperationPhase::kCANCELLED),
+    queue.Log()->SetFinished(id, OperationPhase::kCANCELLED, "closed",
                              {{"cancelled", true}}, {});
     QSignalSpy changed(queue.Log(), &OperationLog::dataChanged);
-    queue.Complete(d, OperationPhase::kCANCELLED, {{"cancelled", true}});
+    queue.Complete(id, OperationPhase::kCANCELLED, {{"cancelled", true}});
     EXPECT_EQ(changed.count(), 0);
-    EXPECT_EQ(queue.Log()->Find(d)->reason, "background");
+    EXPECT_EQ(queue.Log()->Find(id)->reason, "closed");
   });
 }
 

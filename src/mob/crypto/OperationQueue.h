@@ -44,7 +44,6 @@ class QJSEngine;
 
 namespace GpgFrontend::Mobile {
 
-class AppLifecycle;
 class PassphraseBroker;
 
 /**
@@ -86,9 +85,9 @@ class OperationQueue : public QObject {
     Runner run;
   };
 
-  /// @p passphrases and @p lifecycle may be null.
+  /// @p passphrases may be null.
   explicit OperationQueue(PassphraseBroker* passphrases,
-                          AppLifecycle* lifecycle, QObject* parent = nullptr);
+                          QObject* parent = nullptr);
   ~OperationQueue() override;
 
   static void SetInstance(OperationQueue* instance);
@@ -111,14 +110,6 @@ class OperationQueue : public QObject {
   /// cancelled); the next starts.
   void Complete(int id, OperationPhase phase, const QVariantMap& report,
                 const QList<int>& outputs = {}, const QString& reason = {});
-
-  /**
-   * @brief Why the running operation @p id ended in @p phase when no engine
-   * says: "background" for one whose prompt was declined by leaving the
-   * application; empty otherwise. For a page that records the end before
-   * Complete() (OperationLog::SetFinished()), so the record says it at once.
-   */
-  [[nodiscard]] auto EndReason(int id, OperationPhase phase) const -> QString;
 
   /// Take the waiting operation @p id out of the queue, as cancelled;
   /// false when it is not waiting (running, ended or unknown).
@@ -155,8 +146,6 @@ class OperationQueue : public QObject {
   bool starting_ = false;
   bool closed_ = false;
   bool was_busy_ = false;
-  /// The running operation was in the background at some point.
-  bool suspended_while_running_ = false;
 
   void start_next();
   void cancel_item(const Item& item, const QString& reason);

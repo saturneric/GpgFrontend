@@ -91,9 +91,8 @@ struct OperationRecord {
   OperationParams params;
   QList<OperationTarget> targets;
   OperationPhase phase = OperationPhase::kQUEUED;
-  /// Why it ended as it did when no engine said so: "background" (a prompt
-  /// declined by going to the background), "stopped" (the queue was
-  /// stopped), "removed" (its file was), "closed" (its page or the
+  /// Why it ended as it did when no engine said so: "stopped" (the queue
+  /// was stopped), "removed" (its file was), "closed" (its page or the
   /// application was).
   QString reason;
   QVariantMap report;

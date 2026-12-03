@@ -123,7 +123,9 @@ auto PassphraseBroker::Declined() -> int { return g_declined.load(); }
 
 void PassphraseBroker::SetSuspended(bool suspended) {
   suspended_ = suspended;
-  if (suspended) CancelAll();
+  // A prompt waits through a trip away -- to a password manager, for the
+  // passphrase -- until its own timeout: only what was typed goes.
+  if (suspended && !pending_.empty()) emit SignalWipeInput();
 }
 
 auto PassphraseBroker::entryProblem(const QString& passphrase,
@@ -150,10 +152,10 @@ void PassphraseBroker::on_need(
     const QSharedPointer<GpgPassphraseContext>& context) {
   if (context == nullptr) return;
   pending_.push_back(context);
-  // Asked while the application is away: declined, as one on screen was
-  // when it left. Nobody is there to answer, and it would come up later
-  // for an operation whose moment has passed.
-  if (closed_ || suspended_) {
+  // Asked while the application is away: waiting for the return, as one on
+  // screen when it left does, until its timeout. After Close() nobody will
+  // answer.
+  if (closed_) {
     answer_front(nullptr);
     return;
   }

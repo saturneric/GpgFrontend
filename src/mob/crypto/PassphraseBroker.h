@@ -95,8 +95,10 @@ class PassphraseBroker : public QObject {
   /// says "no" to tell a person's refusal from a failure.
   [[nodiscard]] static auto Declined() -> int;
 
-  /// The application went to the background (@p suspended) or came back:
-  /// while away, every prompt on screen and every new one is declined.
+  /// The application went to the background (@p suspended) or came back.
+  /// Prompts are not declined for it: the person may have left to fetch the
+  /// passphrase. What was typed is wiped; a prompt nobody answers ends at its
+  /// timeout, wherever the application is.
   void SetSuspended(bool suspended);
 
   /// Why @p passphrase (typed again as @p confirmation when a new one is
@@ -106,7 +108,7 @@ class PassphraseBroker : public QObject {
                                                  const QString& confirmation,
                                                  bool confirm) const;
 
-  /// Decline every pending request (going to the background).
+  /// Decline every pending request.
   void CancelAll();
 
   /// Decline every pending request and every later one (quitting).

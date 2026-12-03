@@ -415,7 +415,7 @@ TEST_F(TextCryptoTest, AKeptResultIsThatOperationsOnly) {
   });
 }
 
-TEST_F(TextCryptoTest, GoingToTheBackgroundCancelsAPromptAndForgets) {
+TEST_F(TextCryptoTest, GoingToTheBackgroundKeepsAPromptAndForgetsTheCache) {
   Start([](auto* c) { c->encrypt(kMessage, {alice_}); });
   const auto encrypted = Finish();
   ASSERT_EQ(encrypted.result.value("status").toInt(), 1);
@@ -444,29 +444,44 @@ TEST_F(TextCryptoTest, GoingToTheBackgroundCancelsAPromptAndForgets) {
   Answer(kAlicePassphrase);
   ASSERT_EQ(Finish().output, QString(kMessage));
 
-  // A prompt on screen when the application leaves is cancelled.
+  // A prompt on screen when the application leaves waits for its return:
+  // the person may have gone to fetch the passphrase. Only what was typed
+  // is wiped.
   ClearRpgpPasswordCache();
   Start([&](auto* c) { c->decrypt(encrypted.output); });
   ASSERT_FALSE(WaitForRequest().isEmpty());
-  RunOnMainThread([lifecycle]() {
+  int wiped = 0;
+  RunOnMainThread([&]() {
+    const auto counting =
+        QObject::connect(Broker(), &PassphraseBroker::SignalWipeInput, Broker(),
+                         [&wiped]() { ++wiped; });
     lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
+    QObject::disconnect(counting);
   });
-  const auto cancelled = Finish();
-  EXPECT_TRUE(cancelled.result.value("cancelled").toBool());
-  EXPECT_TRUE(CurrentRequest().isEmpty());
-
-  // One that asks while the application is still away is declined too,
-  // not shown on the return for a moment that has passed.
-  ClearRpgpPasswordCache();
-  Start([&](auto* c) { c->decrypt(encrypted.output); });
-  const auto away = Finish();
-  EXPECT_TRUE(away.result.value("cancelled").toBool());
-  EXPECT_TRUE(CurrentRequest().isEmpty());
+  EXPECT_EQ(wiped, 1);
+  EXPECT_FALSE(CurrentRequest().isEmpty());
   RunOnMainThread([lifecycle]() {
     lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
   });
+  EXPECT_FALSE(CurrentRequest().isEmpty());
+  Answer(kAlicePassphrase);
+  ASSERT_EQ(Finish().output, QString(kMessage));
 
-  // Back: asked as before.
+  // One that asks while the application is still away waits the same.
+  ClearRpgpPasswordCache();
+  RunOnMainThread([lifecycle]() {
+    lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
+  });
+  Start([&](auto* c) { c->decrypt(encrypted.output); });
+  ASSERT_FALSE(WaitForRequest().isEmpty());
+  RunOnMainThread([lifecycle]() {
+    lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
+  });
+  Answer(kAlicePassphrase);
+  ASSERT_EQ(Finish().output, QString(kMessage));
+
+  // Back, with nothing cached: asked as before.
+  ClearRpgpPasswordCache();
   Start([&](auto* c) { c->decrypt(encrypted.output); });
   ASSERT_FALSE(WaitForRequest().isEmpty());
   Answer(kAlicePassphrase);

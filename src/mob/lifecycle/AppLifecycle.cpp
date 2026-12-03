@@ -110,8 +110,6 @@ void AppLifecycle::OnApplicationStateChanged(Qt::ApplicationState state) {
     if (suspended_) return;
     suspended_ = true;
 
-    // Before anything is declined: what was waiting for it.
-    emit SignalSuspending();
     // Done before returning: Android may end a stopped process without
     // calling back again.
     if (passphrases_ != nullptr) passphrases_->SetSuspended(true);

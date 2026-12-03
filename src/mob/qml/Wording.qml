@@ -211,7 +211,6 @@ QtObject {
     // Why it ended without an engine saying so.
     function reason(word) {
         switch (word) {
-        case "background": return qsTr("Stopped when the app went to the background.")
         case "stopped": return qsTr("Stopped before it started.")
         case "removed": return qsTr("Its file was removed from the list.")
         case "closed": return qsTr("Stopped when the app closed it.")

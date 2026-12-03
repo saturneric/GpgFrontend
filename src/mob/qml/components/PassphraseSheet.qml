@@ -103,16 +103,16 @@ BottomSheet {
                          + "with.")
     }
 
-    // Leaving the app declines it (nothing secret is left waiting): said
-    // here, so a trip to a password manager is not a surprise.
+    // Leaving the app keeps it, empty: said here, so a trip to a password
+    // manager is not a worry.
     Label {
         objectName: "passphraseLeaving"
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         color: Material.secondaryTextColor
         font.pixelSize: Theme.labelSize
-        text: qsTr("Leaving GpgFrontend now cancels this. Copy the passphrase "
-                   + "first, or type it.")
+        text: qsTr("You can switch apps to copy the passphrase. This waits, "
+                   + "and what you typed is cleared.")
     }
 
     SecretField {
