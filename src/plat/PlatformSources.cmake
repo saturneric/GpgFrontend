@@ -53,9 +53,10 @@ set(GF_PLATFORM_UI_SOURCES
   ${GF_PLATFORM_DIR}/common/PlatformWebEditor.cpp
   ${GF_PLATFORM_DIR}/common/StubClipboard.cpp)
 
-# Compiles to nothing on platforms that ship a real backend below.
+# Each compiles to nothing on platforms that ship a real backend below.
 set(GF_PLATFORM_APP_SOURCES
-  ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp)
+  ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp
+  ${GF_PLATFORM_DIR}/common/StubTlsTrust.cpp)
 
 # The mobile application's platform interfaces: sharing, sensitive clipboard
 # copies, keeping a window out of screenshots, keeping other processes out of
@@ -88,7 +89,8 @@ if(MINGW OR WIN32)
     ${GF_PLATFORM_DIR}/windows/WinHtmlView.cpp
     ${GF_PLATFORM_DIR}/windows/WinWebEditor.cpp)
   list(APPEND GF_PLATFORM_APP_SOURCES
-    ${GF_PLATFORM_DIR}/windows/WinSecretStore.cpp)
+    ${GF_PLATFORM_DIR}/windows/WinSecretStore.cpp
+    ${GF_PLATFORM_DIR}/windows/WinTlsTrust.cpp)
 elseif(APPLE)
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
@@ -102,7 +104,8 @@ elseif(APPLE)
     ${GF_PLATFORM_DIR}/macos/MacHtmlView.mm
     ${GF_PLATFORM_DIR}/macos/MacWebEditor.mm)
   list(APPEND GF_PLATFORM_APP_SOURCES
-    ${GF_PLATFORM_DIR}/macos/MacSecretStore.cpp)
+    ${GF_PLATFORM_DIR}/macos/MacSecretStore.cpp
+    ${GF_PLATFORM_DIR}/macos/MacTlsTrust.cpp)
 elseif(ANDROID)
   # The Linux filesystem helpers hold on Android's kernel; fscrypt and
   # libsecret do not apply. The credential store is the Android Keystore,
@@ -124,7 +127,9 @@ else()
     ${GF_PLATFORM_DIR}/unix/UnixTermination.cpp)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
-    ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp)
+    ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp
+    ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
+  # The certificate verifier goes through Qt's TLS backend (UnixTlsTrust.cpp).
 endif()
 
 # Only the Objective-C++ sources need the PCH skipped. The HTML view and the
