@@ -239,6 +239,18 @@ Item {
                 verify(findByName(text, name) !== null, name)
         }
 
+        // Bound to canPaste, it read the clipboard when the page loaded.
+        function test_paste_is_offered_with_nothing_read_first() {
+            const menu = findByName(text, "textMore").menu
+            let paste = null
+            for (let i = 0; i < menu.count; ++i) {
+                if (menu.itemAt(i).objectName === "pasteButton")
+                    paste = menu.itemAt(i)
+            }
+            verify(paste !== null)
+            verify(paste.enabled)
+        }
+
         function test_a_result_replaces_the_text_as_one_undo_step() {
             type("-----BEGIN PGP MESSAGE-----")
             text.request("decrypt")

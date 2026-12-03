@@ -444,7 +444,9 @@ Page {
             MenuItem {
                 objectName: "pasteButton"
                 text: qsTr("Paste")
-                enabled: editor.canPaste
+                // Always offered: canPaste would read the clipboard on
+                // Android, when the page loads and at every copy anywhere,
+                // which GrapheneOS reports as an access. Read on a tap only.
                 onTriggered: editor.paste()
             }
             MenuItem {
