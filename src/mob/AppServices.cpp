@@ -31,12 +31,18 @@
 #include <QStandardPaths>
 
 #include "core/function/CoreSignalStation.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #include "core/profile/ProfileSession.h"
 #include "files/FileOperations.h"
 #include "model/KeyCategoriesController.h"
 #include "model/ProfilesController.h"
+#include "openpgpapi/ApiApps.h"
+#include "openpgpapi/ApiUnlock.h"
 #include "plat/common/PlatformClipboard.h"
+#include "plat/common/PlatformOpenPgpApi.h"
 #include "plat/common/PlatformRestart.h"
 #include "plat/common/PlatformShare.h"
 
@@ -87,7 +93,8 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
       staging(CleanStagingRoot()),
       retention(SharedFilesRoot(), RetentionIndexFile(), {},
                 [](const QString& path) { RevokeSharedFile(path); }),
-      files(&operations, &lifecycle) {
+      files(&operations, &lifecycle),
+      api(api_config()) {
   InteractionBridge::SetInstance(&bridge);
   StartupController::SetInstance(&startup);
   PassphraseBroker::SetInstance(&passphrases);
@@ -157,6 +164,55 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
   QObject::connect(&lifecycle, &AppLifecycle::SignalResumed, [this]() {
     retention.Cleanup(QDateTime::currentDateTimeUtc());
   });
+  // Mail applications are served once the profile is open.
+  QObject::connect(&startup, &StartupController::SignalReady, &startup,
+                   [this]() { serve_api(); });
+  QObject::connect(&lifecycle, &AppLifecycle::SignalSuspended,
+                   [this]() { in_front_ = false; });
+  QObject::connect(&lifecycle, &AppLifecycle::SignalResumed,
+                   [this]() { in_front_ = true; });
+}
+
+auto AppServices::api_config() -> OpenPgpApiHandler::Config {
+  return {
+      .channel = []() { return UsableDefaultChannelHandle(); },
+      .enabled =
+          []() {
+            return ProfileSession::Loaded() &&
+                   SettingItems::kOpenPgpApi.Read(GetSettings());
+          },
+      .check_app =
+          [](const QString& package, const QString& cert) {
+            return CheckApiApp(GetSettings(), package, cert);
+          },
+      .now_ms = []() { return QDateTime::currentMSecsSinceEpoch(); },
+      // Away from the screen, the phone keeps no passphrase in the engine
+      // (AppLifecycle): what an application's call unlocked goes with it.
+      .after_operation =
+          [this]() {
+            if (!in_front_) ClearRpgpPasswordCache();
+          },
+  };
+}
+
+void AppServices::serve_api() {
+  ServeOpenPgpApi(OpenPgpApiHooks{
+      .execute =
+          [this](const OpenPgpApiCall& call) { return api.Execute(call); },
+      .allow =
+          [](const QString& caller, const QString& cert, const QString& label) {
+            auto settings = GetSettings();
+            AllowApiApp(settings, caller, cert, label,
+                        QDateTime::currentDateTimeUtc());
+          },
+      .unlock =
+          [this](const QString& fpr, std::function<void(bool)> done) {
+            OpenPgpApiUnlock::Ask(
+                UsableDefaultChannelHandle(), fpr, api.Passphrases(),
+                []() { return QDateTime::currentMSecsSinceEpoch(); },
+                std::move(done));
+          },
+  });
 }
 
 AppServices::~AppServices() {
@@ -173,6 +229,9 @@ AppServices::~AppServices() {
 }
 
 auto AppServices::Shutdown(int timeout_ms) -> bool {
+  // No call is served from now on; one that comes opens GpgFrontend again.
+  ServeOpenPgpApi(std::nullopt);
+  api.Passphrases().Clear();
   operations.Close();
   passphrases.Close();
   // Decrypted text copied a moment ago does not outlive the application.

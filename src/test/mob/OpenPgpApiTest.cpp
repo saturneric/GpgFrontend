@@ -35,9 +35,11 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "crypto/BiometricUnlock.h"
 #include "openpgpapi/ApiApps.h"
 #include "openpgpapi/ApiHandler.h"
 #include "openpgpapi/ApiKeys.h"
+#include "openpgpapi/ApiUnlock.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -47,6 +49,7 @@ using GpgFrontend::Mobile::ApiKeyId;
 using GpgFrontend::Mobile::ApiPassphrases;
 using GpgFrontend::Mobile::KeyIdOfFingerprint;
 using GpgFrontend::Mobile::OpenPgpApiHandler;
+using GpgFrontend::Mobile::OpenPgpApiUnlock;
 
 namespace {
 
@@ -424,6 +427,33 @@ TEST_F(OpenPgpApiTest, GetKeyWritesThePublicKey) {
   call.key_id = 0x1234;
   EXPECT_EQ(Run(call).code, OpenPgpApiResultCode::kERROR);
 }
+
+TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
+  // The platform's dialog, played here; answered at once.
+  QString held_fpr;
+  RunOnMainThread([&held_fpr, this]() {
+    GpgFrontend::Mobile::UnlockPlatform platform;
+    platform.has_native_prompt = []() { return true; };
+    platform.biometric_available = []() { return false; };
+    platform.has_secret = [](const QString&) { return false; };
+    platform.show_prompt = [](const SecretPromptSpec& spec,
+                              SecretPromptCallback done) {
+      EXPECT_FALSE(spec.title.isEmpty());
+      done({GFBuffer(QString(kAlicePassphrase)), false});
+    };
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
+
+    bool unlocked = false;
+    OpenPgpApiUnlock::Ask(
+        UsableDefaultChannelHandle(), alice_, handler_->Passphrases(),
+        [this]() { return now_; }, [&unlocked](bool ok) { unlocked = ok; });
+    EXPECT_TRUE(unlocked);
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
+  });
+  EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
+}
+
+// ----------------------------------------------------------------- helpers
 
 TEST(OpenPgpApiKeysTest, AddressesAndKeyIds) {
   EXPECT_EQ(AddressOf("Alice <Alice@Example.org>"), "alice@example.org");

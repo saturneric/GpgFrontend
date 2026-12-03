@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "crypto/OperationQueue.h"
 #include "crypto/PassphraseBroker.h"
 #include "crypto/WorkSelection.h"
@@ -36,6 +38,7 @@
 #include "files/StagingArea.h"
 #include "lifecycle/AppLifecycle.h"
 #include "model/KeyListController.h"
+#include "openpgpapi/ApiHandler.h"
 #include "startup/InteractionBridge.h"
 #include "startup/StartupController.h"
 
@@ -80,6 +83,9 @@ class AppServices {
   ShareRetentionStore retention;
   /// After the stores and the queue it uses, so it goes before them.
   FileWorkspace files;
+  /// Other applications' calls of the OpenPGP API (mail applications),
+  /// served once the profile is open, until Shutdown().
+  OpenPgpApiHandler api;
 
   /// <cache>/staging, where every run's staging area lives.
   static auto StagingRoot() -> QString;
@@ -88,6 +94,13 @@ class AppServices {
   /// Where the open profile keeps the Files page's files between runs: in
   /// its workspace area.
   static auto KeptFilesRoot() -> QString;
+
+ private:
+  /// Whether the application is on screen; read by the API's binder threads.
+  std::atomic<bool> in_front_{true};
+
+  [[nodiscard]] auto api_config() -> OpenPgpApiHandler::Config;
+  void serve_api();
 };
 
 }  // namespace GpgFrontend::Mobile
