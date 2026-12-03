@@ -128,11 +128,11 @@ else()
     ${GF_PLATFORM_DIR}/linux/LinuxFscryptStorage.cpp)
   list(APPEND GF_PLATFORM_UI_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixTermination.cpp)
+  # The certificate verifier goes through Qt's TLS backend (UnixTlsTrust.cpp).
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp
     ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
-  # The certificate verifier goes through Qt's TLS backend (UnixTlsTrust.cpp).
 endif()
 
 # Only the Objective-C++ sources need the PCH skipped. The HTML view and the
