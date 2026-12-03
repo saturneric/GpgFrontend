@@ -59,7 +59,8 @@ set(GF_PLATFORM_APP_SOURCES
 
 # The mobile application's platform interfaces: sharing, sensitive clipboard
 # copies, keeping a window out of screenshots, keeping other processes out of
-# its memory, the system font scale, what other applications share with it.
+# its memory, the system font scale, what other applications share with it,
+# the system's own passphrase dialog.
 # The stubs compile to nothing where a backend below exists.
 set(GF_PLATFORM_MOBILE_SOURCES
   ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
@@ -72,7 +73,8 @@ set(GF_PLATFORM_MOBILE_SOURCES
   ${GF_PLATFORM_DIR}/common/StubDisplay.cpp
   ${GF_PLATFORM_DIR}/common/StubInbox.cpp
   ${GF_PLATFORM_DIR}/common/StubFolder.cpp
-  ${GF_PLATFORM_DIR}/common/StubRestart.cpp)
+  ${GF_PLATFORM_DIR}/common/StubRestart.cpp
+  ${GF_PLATFORM_DIR}/common/StubUnlock.cpp)
 
 if(MINGW OR WIN32)
   list(APPEND GF_PLATFORM_CORE_SOURCES
@@ -111,7 +113,8 @@ elseif(ANDROID)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/android/AndroidSecretStore.cpp)
   list(APPEND GF_PLATFORM_MOBILE_SOURCES
-    ${GF_PLATFORM_DIR}/android/AndroidPlatform.cpp)
+    ${GF_PLATFORM_DIR}/android/AndroidPlatform.cpp
+    ${GF_PLATFORM_DIR}/android/AndroidUnlock.cpp)
 else()
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
