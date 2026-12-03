@@ -3250,6 +3250,89 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::PassphraseBroker</name>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
+        <source>Unlock the key</source>
+        <translation>Déverrouiller la clé</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="243"/>
+        <source>Use passphrase</source>
+        <translation>Utiliser la phrase secrète</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="263"/>
+        <source>Your biometrics changed, so biometric unlock was turned off for this key. Enter the passphrase.</source>
+        <translation>Vos données biométriques ont changé : le déverrouillage biométrique a été désactivé pour cette clé. Saisissez la phrase secrète.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="293"/>
+        <source>Enter the passphrase</source>
+        <translation>Saisissez la phrase secrète</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="297"/>
+        <source>The passphrase unlocks this secret key.</source>
+        <translation>La phrase secrète déverrouille cette clé secrète.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="298"/>
+        <source>The passphrase this message was encrypted with.</source>
+        <translation>La phrase secrète avec laquelle ce message a été chiffré.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="300"/>
+        <source>That passphrase was wrong. Try again.</source>
+        <translation>Cette phrase secrète est incorrecte. Réessayez.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="303"/>
+        <source>Passphrase</source>
+        <translation>Phrase secrète</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="304"/>
+        <source>Show passphrase</source>
+        <translation>Afficher la phrase secrète</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="305"/>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="306"/>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="309"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Déverrouiller par biométrie la prochaine fois</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="344"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>La phrase secrète enregistrée ne fonctionne plus : le déverrouillage biométrique a été désactivé pour cette clé.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Activer le déverrouillage biométrique</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="362"/>
+        <source>Biometric unlock is on for this key.</source>
+        <translation>Le déverrouillage biométrique est activé pour cette clé.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::ProfilesController</name>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="193"/>
@@ -21747,6 +21830,34 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     </message>
 </context>
 <context>
+    <name>MobileProfileLoaderDelegate</name>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="113"/>
+        <source>Unlock your profile</source>
+        <translation>Déverrouiller votre profil</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="116"/>
+        <source>Use PIN</source>
+        <translation>Utiliser le code PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="166"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Activer le déverrouillage biométrique</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="169"/>
+        <source>Open your profile with biometrics instead of the PIN</source>
+        <translation>Ouvrir votre profil par biométrie au lieu du code PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="171"/>
+        <source>Not now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+</context>
+<context>
     <name>NavBar</name>
     <message>
         <location filename="../../../../src/mob/qml/components/NavBar.qml" line="77"/>
@@ -21865,9 +21976,9 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="114"/>
-        <source>Leaving GpgFrontend now cancels this. Copy the passphrase first, or type it.</source>
-        <translation>Quitter GpgFrontend maintenant annule ceci. Copiez d’abord la phrase secrète, ou tapez-la.</translation>
+        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="116"/>
+        <source>You can switch apps to copy the passphrase. This waits, and what you typed is cleared.</source>
+        <translation>Vous pouvez changer d&apos;application pour copier la phrase secrète. Cette demande attend, et ce que vous avez saisi est effacé.</translation>
     </message>
 </context>
 <context>
@@ -21939,6 +22050,11 @@ L&apos;ouvrir dans votre navigateur ?</translation>
             <numerusform>Utilisez au moins %n caractère.</numerusform>
             <numerusform>Utilisez au moins %n caractères.</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/PinSheet.qml" line="84"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Déverrouiller par biométrie la prochaine fois</translation>
     </message>
 </context>
 <context>
@@ -25805,6 +25921,29 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>Éditeur de texte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="203"/>
+        <source>Forget biometric unlock</source>
+        <translation>Oublier le déverrouillage biométrique</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="205"/>
+        <source>%n passphrase(s) or PIN(s) saved for biometric unlock. Once forgotten, they are typed again.</source>
+        <translation>
+            <numerusform>%n phrase secrète ou code PIN enregistré pour le déverrouillage biométrique. Une fois oublié, il faudra le saisir à nouveau.</numerusform>
+            <numerusform>%n phrases secrètes ou codes PIN enregistrés pour le déverrouillage biométrique. Une fois oubliés, il faudra les saisir à nouveau.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="208"/>
+        <source>Nothing is saved. To save one, tick &quot;Unlock with biometrics next time&quot; when you type it.</source>
+        <translation>Rien n&apos;est enregistré. Pour en enregistrer une, cochez « Déverrouiller par biométrie la prochaine fois » en la saisissant.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="213"/>
+        <source>Biometric unlock is off for everything.</source>
+        <translation>Le déverrouillage biométrique est désactivé pour tout.</translation>
     </message>
 </context>
 <context>

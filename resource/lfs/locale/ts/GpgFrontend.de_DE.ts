@@ -3250,6 +3250,89 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::PassphraseBroker</name>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="240"/>
+        <source>Unlock the key</source>
+        <translation>Schlüssel entsperren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="243"/>
+        <source>Use passphrase</source>
+        <translation>Passphrase verwenden</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="263"/>
+        <source>Your biometrics changed, so biometric unlock was turned off for this key. Enter the passphrase.</source>
+        <translation>Ihre biometrischen Daten haben sich geändert, daher wurde das biometrische Entsperren für diesen Schlüssel ausgeschaltet. Geben Sie die Passphrase ein.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="293"/>
+        <source>Enter the passphrase</source>
+        <translation>Passphrase eingeben</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="297"/>
+        <source>The passphrase unlocks this secret key.</source>
+        <translation>Die Passphrase entsperrt diesen geheimen Schlüssel.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="298"/>
+        <source>The passphrase this message was encrypted with.</source>
+        <translation>Die Passphrase, mit der diese Nachricht verschlüsselt wurde.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="300"/>
+        <source>That passphrase was wrong. Try again.</source>
+        <translation>Diese Passphrase war falsch. Bitte erneut versuchen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="303"/>
+        <source>Passphrase</source>
+        <translation>Passphrase</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="304"/>
+        <source>Show passphrase</source>
+        <translation>Passphrase anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="305"/>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="306"/>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="309"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Nächstes Mal biometrisch entsperren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="344"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>Die gespeicherte Passphrase funktioniert nicht mehr, daher wurde das biometrische Entsperren für diesen Schlüssel ausgeschaltet.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Biometrisches Entsperren einschalten</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="357"/>
+        <source>Not now</source>
+        <translation>Nicht jetzt</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/crypto/PassphraseBroker.cpp" line="362"/>
+        <source>Biometric unlock is on for this key.</source>
+        <translation>Biometrisches Entsperren ist für diesen Schlüssel eingeschaltet.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::ProfilesController</name>
     <message>
         <location filename="../../../../src/mob/model/ProfilesController.cpp" line="193"/>
@@ -21746,6 +21829,34 @@ Im Browser öffnen?</translation>
     </message>
 </context>
 <context>
+    <name>MobileProfileLoaderDelegate</name>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="113"/>
+        <source>Unlock your profile</source>
+        <translation>Profil entsperren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="116"/>
+        <source>Use PIN</source>
+        <translation>PIN verwenden</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="166"/>
+        <source>Turn on biometric unlock</source>
+        <translation>Biometrisches Entsperren einschalten</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="169"/>
+        <source>Open your profile with biometrics instead of the PIN</source>
+        <translation>Profil biometrisch statt mit der PIN öffnen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/startup/MobileProfileLoaderDelegate.cpp" line="171"/>
+        <source>Not now</source>
+        <translation>Nicht jetzt</translation>
+    </message>
+</context>
+<context>
     <name>NavBar</name>
     <message>
         <location filename="../../../../src/mob/qml/components/NavBar.qml" line="77"/>
@@ -21864,9 +21975,9 @@ Im Browser öffnen?</translation>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="114"/>
-        <source>Leaving GpgFrontend now cancels this. Copy the passphrase first, or type it.</source>
-        <translation>Wenn Sie GpgFrontend jetzt verlassen, wird dies abgebrochen. Kopieren Sie die Passphrase vorher oder tippen Sie sie ein.</translation>
+        <location filename="../../../../src/mob/qml/components/PassphraseSheet.qml" line="116"/>
+        <source>You can switch apps to copy the passphrase. This waits, and what you typed is cleared.</source>
+        <translation>Sie können die App wechseln, um die Passphrase zu kopieren. Diese Abfrage wartet, und Ihre Eingabe wird gelöscht.</translation>
     </message>
 </context>
 <context>
@@ -21938,6 +22049,11 @@ Im Browser öffnen?</translation>
             <numerusform>Verwenden Sie mindestens %n Zeichen.</numerusform>
             <numerusform>Verwenden Sie mindestens %n Zeichen.</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/PinSheet.qml" line="84"/>
+        <source>Unlock with biometrics next time</source>
+        <translation>Nächstes Mal biometrisch entsperren</translation>
     </message>
 </context>
 <context>
@@ -25804,6 +25920,29 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <location filename="../../../../src/mob/qml/SettingsPage.qml" line="212"/>
         <source>Text editor</source>
         <translation>Texteditor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="203"/>
+        <source>Forget biometric unlock</source>
+        <translation>Biometrisches Entsperren vergessen</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="205"/>
+        <source>%n passphrase(s) or PIN(s) saved for biometric unlock. Once forgotten, they are typed again.</source>
+        <translation>
+            <numerusform>%n Passphrase oder PIN ist für biometrisches Entsperren gespeichert. Nach dem Vergessen wird sie wieder eingegeben.</numerusform>
+            <numerusform>%n Passphrasen oder PINs sind für biometrisches Entsperren gespeichert. Nach dem Vergessen werden sie wieder eingegeben.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="208"/>
+        <source>Nothing is saved. To save one, tick &quot;Unlock with biometrics next time&quot; when you type it.</source>
+        <translation>Es ist nichts gespeichert. Aktivieren Sie beim Eingeben „Nächstes Mal biometrisch entsperren“, um etwas zu speichern.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/SettingsPage.qml" line="213"/>
+        <source>Biometric unlock is off for everything.</source>
+        <translation>Biometrisches Entsperren ist für alles ausgeschaltet.</translation>
     </message>
 </context>
 <context>
