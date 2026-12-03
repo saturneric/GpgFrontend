@@ -77,6 +77,8 @@ qt_add_library(gf_mob_lib STATIC
   files/ShareInbox.cpp
   files/DocumentPicker.cpp
   files/OutputActions.cpp
+  openpgpapi/ApiApps.cpp
+  openpgpapi/ApiKeys.cpp
   # The secret store's backends are gf_boot's, which installs them.
   ${GF_PLATFORM_MOBILE_SOURCES})
 

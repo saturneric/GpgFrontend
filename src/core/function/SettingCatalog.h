@@ -233,6 +233,28 @@ inline constexpr BoolSetting kShowEncryptSign{
                            "Offer encrypting and signing in one operation.")},
     false};
 
+/// Other applications -- mail applications -- may ask the phone for OpenPGP
+/// operations (its OpenPGP API), each once the person has allowed it. Stays on
+/// the device: the applications it names are this one's.
+inline constexpr BoolSetting kOpenPgpApi{
+    {.key = "mobile/openpgp_api",
+     .group = kSECURITY,
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Other apps"),
+     .description = QT_TRANSLATE_NOOP(
+         "GpgFrontend::SettingItem",
+         "Let apps you allow, such as mail apps, use your keys."),
+     .locality = kMachine},
+    true};
+
+/// The applications allowed to use the phone's OpenPGP API: a JSON array of
+/// {package, cert, label, allowed}, cert the SHA-256 of the signing
+/// certificate it was allowed with.
+inline constexpr StateSetting kOpenPgpApiApps{
+    .key = "mobile/openpgp_api_apps",
+    .group = kSECURITY,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Allowed apps"),
+    .locality = kMachine};
+
 /// The phone's operation menus offer Decrypt & Verify too.
 inline constexpr BoolSetting kShowDecryptVerify{
     {.key = "mobile/show_decrypt_verify",
@@ -609,7 +631,7 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 64> kAll = {
+inline constexpr std::array<const SettingMeta *, 66> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
@@ -630,6 +652,8 @@ inline constexpr std::array<const SettingMeta *, 64> kAll = {
     &kPreferredSigner,
     &kShowEncryptSign,
     &kShowDecryptVerify,
+    &kOpenPgpApi,
+    &kOpenPgpApiApps,
     &kShowSymmetricEncrypt,
     &kDefaultEncryptOperation,
     &kDefaultDecryptOperation,

@@ -44,6 +44,7 @@ add_executable(gf_mob_tests
   ResultPresenterTest.cpp
   MobileProfileLoaderDelegateTest.cpp
   MobileScaleTest.cpp
+  OpenPgpApiTest.cpp
   OperationQueueTest.cpp
   PassphraseUnlockTest.cpp
   PlatformTest.cpp
