@@ -676,6 +676,16 @@ typedef struct GFHostArchiveApi {
                   void* user, GFBufferRef* reason);
 } GFHostArchiveApi;
 
+/**
+ * @brief Server certificate verification by the system. Always granted.
+ * See GFSDKTls.h.
+ */
+typedef struct GFHostTlsApi {
+  size_t struct_size;
+  int (*verify_server_chain)(GFHostContextRef ctx, const GFBufferView* chain,
+                             size_t count, const char* host, int* out_verdict);
+} GFHostTlsApi;
+
 /* --- the table ----------------------------------------------------------- */
 
 /**
@@ -733,6 +743,9 @@ typedef struct GFHostApi {
 
   /* NULL unless "web.editor.provider" was granted */
   const GFHostWebEditorProviderApi* web_editor_provider;
+
+  /* always present */
+  const GFHostTlsApi* tls;
 } GFHostApi;
 
 #ifdef __cplusplus

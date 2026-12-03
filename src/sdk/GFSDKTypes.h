@@ -875,6 +875,18 @@ typedef struct GFWebEditorProviderSpec {
   void* user;
 } GFWebEditorProviderSpec;
 
+/* --- server certificates (see GFSDKTls.h) -------------------------------- */
+
+/** What the system's certificate verifier said about a server's chain. */
+/** No verifier on this Host: treat as not trusted. */
+#define GF_TLS_VERDICT_UNAVAILABLE 0
+#define GF_TLS_VERDICT_TRUSTED 1
+#define GF_TLS_VERDICT_NOT_TRUSTED 2 /**< no trusted path, or no decision */
+#define GF_TLS_VERDICT_EXPIRED 3
+#define GF_TLS_VERDICT_NOT_YET_VALID 4
+#define GF_TLS_VERDICT_NAME_MISMATCH 5
+#define GF_TLS_VERDICT_DISTRUSTED 6 /**< revoked or explicitly distrusted */
+
 #ifdef __cplusplus
 }
 #endif

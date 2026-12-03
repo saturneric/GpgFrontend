@@ -94,4 +94,7 @@ extern const GFHostWebEditorProviderApi kWebEditorProviderApi;
 /// The archive group, defined in GFHostArchive.cpp.
 extern const GFHostArchiveApi kArchiveApi;
 
+/// The tls group, defined in GFHostTls.cpp.
+extern const GFHostTlsApi kTlsApi;
+
 }  // namespace gf_sdk_internal
