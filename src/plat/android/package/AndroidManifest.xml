@@ -103,6 +103,13 @@
                 android:name="android.app.splash_screen_sticky"
                 android:value="true" />
 
+          <!-- Qt's event loops keep running while the activity is away: a
+               mail application's call (OpenPgpApiService) is served then,
+               and its prompts answered. Nothing is drawn meanwhile. -->
+          <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
+
           <meta-data
                 android:name="android.app.lib_name"
                 android:value="-- %%INSERT_APP_LIB_NAME%% --" />
@@ -117,6 +124,28 @@
         <activity
             android:name="com.bktus.gpgfrontend.RestartActivity"
             android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <!-- GpgFrontend as the OpenPGP provider of mail applications: the
+             OpenPGP API of OpenKeychain, which Thunderbird for Android, K-9
+             Mail and FairEmail find by this action. Exported without a
+             permission, as the API is: each calling application is allowed
+             by the person first, by its signing certificate. -->
+        <service
+            android:name="com.bktus.gpgfrontend.OpenPgpApiService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="org.openintents.openpgp.IOpenPgpService2" />
+            </intent-filter>
+        </service>
+
+        <!-- What such a call asks of the person, over the calling
+             application, which starts it for a result. -->
+        <activity
+            android:name="com.bktus.gpgfrontend.OpenPgpApiActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:exported="false" />

@@ -31,6 +31,9 @@ public class GpgFrontendActivity extends QtActivity {
     private static final String EXTRA_QT_ENV_VARS = "extraenvvars";
     private static final String EXTRA_QT_APP_PARAMS = "extraappparams";
 
+    /** Going back to a mail application once calls are served. */
+    private Runnable returning;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Before Qt's loader reads them.
@@ -52,12 +55,16 @@ public class GpgFrontendActivity extends QtActivity {
         // from Recents, which repeat the intent it was started with.
         boolean fromHistory = (getIntent().getFlags()
                 & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
-        if (savedInstanceState == null && !fromHistory) take(getIntent());
+        if (savedInstanceState == null && !fromHistory) {
+            returnForApi(getIntent());
+            take(getIntent());
+        }
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        returnForApi(intent);
         take(intent);
         // A page already on screen takes it now, not on the next resume.
         PlatformBridge.announceShare();
@@ -71,6 +78,24 @@ public class GpgFrontendActivity extends QtActivity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /**
+     * Opened for a mail application's call (OpenPgpApiActivity): once
+     * GpgFrontend has opened its profile and serves calls, go back to it.
+     */
+    private void returnForApi(Intent intent) {
+        if (intent == null
+                || !intent.getBooleanExtra(OpenPgpApiActivity.EXTRA_FOR_API, false)) {
+            return;
+        }
+        intent.removeExtra(OpenPgpApiActivity.EXTRA_FOR_API);
+        if (returning != null) OpenPgpApiService.forgetWhenServing(returning);
+        returning = () -> {
+            returning = null;
+            moveTaskToBack(true);
+        };
+        OpenPgpApiService.whenServing(returning);
     }
 
     private void take(Intent intent) {
