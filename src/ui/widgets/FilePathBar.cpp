@@ -28,6 +28,8 @@
 
 #include "ui/widgets/FilePathBar.h"
 
+namespace GpgFrontend::UI {
+
 namespace {
 
 auto NormalizeUserPath(QString path, const QString& current_path) -> QString {
@@ -69,8 +71,6 @@ auto ToDisplayUserPath(const QString& path) -> QString {
   return clean_path;
 }
 
-using GpgFrontend::UI::PathSegment;
-
 auto SplitPathSegments(const QString& path) -> QList<PathSegment> {
   QList<PathSegment> segments;
 
@@ -87,7 +87,7 @@ auto SplitPathSegments(const QString& path) -> QList<PathSegment> {
   if (under_home) {
     base = home;
     remainder = clean.mid(home.size());
-    segments.append({QObject::tr("Home"), home, true});
+    segments.append({FilePathBar::tr("Home"), home, true});
   } else if (clean.startsWith("/")) {
     base = "/";
     remainder = clean.mid(1);
@@ -111,8 +111,6 @@ auto SplitPathSegments(const QString& path) -> QList<PathSegment> {
 }
 
 }  // namespace
-
-namespace GpgFrontend::UI {
 
 FilePathBar::FilePathBar(QWidget* parent) : QWidget(parent) {
   stack_ = new QStackedLayout(this);
@@ -196,6 +194,9 @@ void FilePathBar::SetPath(const QString& path) {
 auto FilePathBar::GetPath() const -> QString { return current_path_; }
 
 void FilePathBar::BeginEdit() {
+  // Folders read for completion in an earlier edit may have changed since.
+  completion_dir_.clear();
+  completion_names_.clear();
   path_edit_->setText(ToDisplayUserPath(current_path_));
   stack_->setCurrentWidget(path_edit_);
   path_edit_->setFocus(Qt::ShortcutFocusReason);
@@ -480,27 +481,34 @@ void FilePathBar::update_path_completion(const QString& input) {
     typed_prefix = normalized_info.fileName();
   }
 
-  if (!base_dir.exists() || !base_dir.isReadable()) {
+  // Listed once per folder rather than per keystroke: typing a name inside
+  // one folder only narrows what was already read from it.
+  const auto base_path = QDir::cleanPath(base_dir.absolutePath());
+  if (base_path != completion_dir_) {
+    completion_dir_ = base_path;
+    completion_names_.clear();
+    if (base_dir.exists() && base_dir.isReadable()) {
+      completion_names_ =
+          base_dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable,
+                             QDir::Name | QDir::IgnoreCase | QDir::DirsFirst);
+    }
+  }
+
+  if (completion_names_.isEmpty()) {
     path_complete_model_->setStringList({});
     return;
   }
 
-  const auto entries =
-      base_dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable,
-                             QDir::Name | QDir::IgnoreCase | QDir::DirsFirst);
-
   QStringList candidates;
-  candidates.reserve(entries.size());
+  candidates.reserve(completion_names_.size());
 
-  for (const auto& entry : entries) {
-    const auto file_name = entry.fileName();
-
+  for (const auto& file_name : completion_names_) {
     if (!typed_prefix.isEmpty() &&
         !file_name.startsWith(typed_prefix, Qt::CaseInsensitive)) {
       continue;
     }
 
-    auto candidate_path = QDir::cleanPath(entry.absoluteFilePath());
+    auto candidate_path = QDir::cleanPath(base_dir.absoluteFilePath(file_name));
 
     if (input.trimmed().startsWith("~")) {
       candidates.append(ToDisplayUserPath(candidate_path));
