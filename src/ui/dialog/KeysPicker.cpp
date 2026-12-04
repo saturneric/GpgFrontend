@@ -238,12 +238,11 @@ KeysPicker::KeysPicker(const QString& name, int channel,
         rail_->SetChannel(channel);
       });
 
-  // The categories as the Key ToolBox shows and orders them. With nothing to
-  // switch between, there is no rail.
+  // The categories as the Key ToolBox shows and orders them, always shown so
+  // every picker looks the same, even one with the default category alone.
   connect(rail_, &KeyCategoryRail::SignalCategoryChanged, this,
           &KeysPicker::slot_category_changed);
   rail_->SetBuiltinCategories(categories, SettingItems::kToolboxTabOrder.key);
-  rail_->setVisible(rail_->count() > 1);
 
   // A category no key is in says so, rather than showing a blank list.
   tree_view_->SetEmptyStateEnabled(true);
