@@ -31,6 +31,7 @@
 #include <mutex>
 
 #include "core/GFConstants.h"
+#include "core/GFCoreInit.h"
 #include "core/thread/TaskRunner.h"
 
 namespace GpgFrontend::Thread {
@@ -50,14 +51,34 @@ auto TaskRunnerGetter::GetTaskRunner(TaskRunnerType runner_type)
   return runner;
 }
 
+auto TaskRunnerGetter::GetGpgLaneRunner(int lane) -> TaskRunnerPtr {
+  if (lane <= 0 || lane >= kMaxGpgLanes || IsCoreShuttingDown()) {
+    if (lane < 0 || lane >= kMaxGpgLanes) {
+      LOG_W() << "no gpg lane" << lane << ", using lane 0";
+    }
+    return GetTaskRunner(kTaskRunnerType_GPG);
+  }
+
+  std::lock_guard<std::mutex> lock_guard(task_runners_map_lock_);
+  auto it = gpg_lanes_.find(lane);
+  if (it != gpg_lanes_.end()) return it->second;
+
+  auto runner = GpgFrontend::SecureCreateSharedObject<TaskRunner>();
+  gpg_lanes_[lane] = runner;
+  runner->Start();
+  return runner;
+}
+
 auto TaskRunnerGetter::StopAllTaskRunner(int timeout_ms) -> bool {
   // Copied under the lock and stopped outside it: a task finishing up may
   // still ask for a runner, and would wait on this lock while the stop waits
   // on it.
   std::map<TaskRunnerType, TaskRunnerPtr> runners;
+  std::map<int, TaskRunnerPtr> lanes;
   {
     std::lock_guard<std::mutex> lock_guard(task_runners_map_lock_);
     runners = task_runners_;
+    lanes = gpg_lanes_;
   }
 
   // A negative timeout waits for as long as it takes; remainingTime() then
@@ -70,6 +91,14 @@ auto TaskRunnerGetter::StopAllTaskRunner(int timeout_ms) -> bool {
     if (!value->IsRunning()) continue;
     if (!value->Stop(static_cast<int>(deadline.remainingTime()))) {
       LOG_W() << "task runner" << static_cast<int>(key)
+              << "did not stop: a task on it is still running";
+      all_stopped = false;
+    }
+  }
+  for (const auto& [lane, runner] : lanes) {
+    if (!runner->IsRunning()) continue;
+    if (!runner->Stop(static_cast<int>(deadline.remainingTime()))) {
+      LOG_W() << "gpg lane" << lane
               << "did not stop: a task on it is still running";
       all_stopped = false;
     }

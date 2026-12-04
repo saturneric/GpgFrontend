@@ -82,6 +82,26 @@ class GF_CORE_EXPORT TaskRunnerGetter
   auto GetTaskRunner(TaskRunnerType runner_type = kTaskRunnerType_Default)
       -> TaskRunnerPtr;
 
+  /// How many GPG lanes there can be, lane 0 included.
+  static constexpr int kMaxGpgLanes = 16;
+
+  /**
+   * @brief The runner of GPG lane @p lane, creating and starting it if needed.
+   *
+   * Lane 0 is the kTaskRunnerType_GPG runner itself. The others let a batch
+   * run several operations at once, each lane one at a time. Every lane is a
+   * thread of its own that lives until StopAllTaskRunner(): a GnuPG context
+   * keeps the gpgme contexts of each thread that used it for its whole life,
+   * so threads that come and go would pile them up.
+   *
+   * Thread-safe. A lane outside [0, kMaxGpgLanes), or any lane but 0 once the
+   * core is shutting down, gives lane 0.
+   *
+   * @param lane the lane wanted
+   * @return its runner, never null
+   */
+  auto GetGpgLaneRunner(int lane) -> TaskRunnerPtr;
+
   /**
    * @brief Stop all running TaskRunners within one shared deadline.
    *
@@ -97,7 +117,9 @@ class GF_CORE_EXPORT TaskRunnerGetter
  private:
   // Map from runner type to its TaskRunner instance.
   std::map<TaskRunnerType, TaskRunnerPtr> task_runners_;
-  // Guards task_runners_ for thread-safe lazy creation.
+  // GPG lanes 1 and up, by lane; lane 0 is in task_runners_.
+  std::map<int, TaskRunnerPtr> gpg_lanes_;
+  // Guards task_runners_ and gpg_lanes_ for thread-safe lazy creation.
   std::mutex task_runners_map_lock_;
 };
 

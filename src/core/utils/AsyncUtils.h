@@ -57,7 +57,8 @@ auto GF_CORE_EXPORT EngineErrorOf(int channel, GFErrorCode code) -> GFError;
  *   never opened;
  * - kNOT_SUPPORTED when the channel's engine lacks @p support_ifs.
  *
- * Otherwise the runnable is executed on the GPG thread and the callback is
+ * Otherwise the runnable is executed on the GPG thread (the lane of an open
+ * ScopedGpgOperaLane, if any) and the callback is
  * delivered on completion, on the application's thread (or the calling thread,
  * see Thread::DeliverCallbacksToThisThread), with:
  * - kCANCELED when a cancel was pending for the channel before it started;
@@ -77,6 +78,38 @@ auto GF_CORE_EXPORT RunGpgOperaAsync(int channel,
                                      const QString& operation,
                                      const QList<EngineSupportIf>& support_ifs)
     -> Thread::Task::TaskHandler;
+
+/**
+ * @brief Sends the RunGpgOperaAsync() calls made on this thread while it is
+ * alive to one GPG lane (see Thread::TaskRunnerGetter::GetGpgLaneRunner).
+ *
+ * For a batch that runs several operations at once, one per lane: the
+ * operation calls stay as they are, and the scope around each says where it
+ * runs. Without one, or with lane 0, work goes to the GPG runner as always.
+ * Scopes nest; the innermost wins.
+ *
+ * On a lane other than 0, an operation on a GnuPG channel whose lane thread
+ * cannot get gpgme contexts of its own fails with kNOT_OPERATIONAL instead of
+ * sharing another thread's.
+ */
+class GF_CORE_EXPORT ScopedGpgOperaLane {
+ public:
+  explicit ScopedGpgOperaLane(int lane);
+  ~ScopedGpgOperaLane();
+
+  ScopedGpgOperaLane(const ScopedGpgOperaLane&) = delete;
+  auto operator=(const ScopedGpgOperaLane&) -> ScopedGpgOperaLane& = delete;
+
+  /**
+   * @brief The lane the calling thread's RunGpgOperaAsync() calls go to now.
+   *
+   * @return the innermost scope's lane, or 0 without one
+   */
+  static auto Current() -> int;
+
+ private:
+  int previous_;
+};
 
 /**
  * @brief Run a GPG operation synchronously on the calling thread.

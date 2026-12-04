@@ -42,6 +42,9 @@
 #endif
 
 #include "GpgCoreEngineTest.h"
+#if GF_ENGINE_GNUPG
+#include "core/function/gpg/GpgContext.h"
+#endif
 #include "core//function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
@@ -49,6 +52,7 @@
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
+#include "core/function/openpgp/OpenPGPContext.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
@@ -57,6 +61,8 @@
 #include "core/model/GpgVerifyResult.h"
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
+#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
@@ -1966,5 +1972,285 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
   // in RFC 9580's v6 layout.
   if (GetParam().engine == OpenPGPEngine::kRPGP) export_subkeys_of(6);
 }
+
+// ---------------------------------------------------------------------------
+// GPG lanes: a batch's operations running at once
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// What the callbacks of a batch report, on the application's thread, read by
+/// the test's: shared on the heap, so a late callback never writes into a
+/// returned frame.
+struct LaneBatch {
+  explicit LaneBatch(int n) : errors(n, GFErrorCode::kGENERAL) {}
+  std::mutex lock;
+  QList<GFErrorCode> errors;
+  std::atomic<int> reported{0};
+  std::atomic<int> over_reported{0};
+};
+
+constexpr int kLaneCount = 4;
+constexpr int kLaneFiles = 24;
+
+/// Files of differing sizes, a few large enough to overlap on the lanes.
+auto MakeLaneInputs(const QString& dir) -> QList<QPair<QString, QByteArray>> {
+  QList<QPair<QString, QByteArray>> files;
+  for (int i = 0; i < kLaneFiles; ++i) {
+    const auto size = (i % 6 == 0) ? qsizetype{768} * 1024 : 64 + (i * 977);
+    QByteArray content(size, '\0');
+    for (qsizetype b = 0; b < size; ++b) {
+      content[b] = static_cast<char>((b * 31 + i * 7) & 0xff);
+    }
+    files.append({dir + QString("/in_%1.bin").arg(i), content});
+  }
+  return files;
+}
+
+/// Starts @p start(i, callback) for every i, item i on lane i % kLaneCount,
+/// then waits for all of them to report.
+void RunOnLanes(
+    const QSharedPointer<LaneBatch>& batch, int n,
+    const std::function<void(int, const GFOperationCallback&)>& start) {
+  for (int i = 0; i < n; ++i) {
+    const ScopedGpgOperaLane lane(i % kLaneCount);
+    start(i, [batch, i](GFError err, const DataObjectPtr&) {
+      std::lock_guard<std::mutex> guard(batch->lock);
+      if (batch->errors[i] != GFErrorCode::kGENERAL) {
+        batch->over_reported++;
+        return;
+      }
+      batch->errors[i] = err.code;
+      batch->reported++;
+    });
+  }
+  WAIT_FOR_TRUE(batch->reported.load() == n, 60000);
+}
+
+}  // namespace
+
+TEST_P(GpgCoreEngineTest, ALaneScopeNestsAndEndsWithItsScope) {
+  EXPECT_EQ(ScopedGpgOperaLane::Current(), 0);
+  {
+    const ScopedGpgOperaLane outer(2);
+    EXPECT_EQ(ScopedGpgOperaLane::Current(), 2);
+    {
+      const ScopedGpgOperaLane inner(3);
+      EXPECT_EQ(ScopedGpgOperaLane::Current(), 3);
+    }
+    EXPECT_EQ(ScopedGpgOperaLane::Current(), 2);
+  }
+  EXPECT_EQ(ScopedGpgOperaLane::Current(), 0);
+
+  auto& getter = Thread::TaskRunnerGetter::GetInstance();
+  const auto gpg =
+      getter.GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG);
+  EXPECT_EQ(getter.GetGpgLaneRunner(0), gpg);
+  EXPECT_EQ(getter.GetGpgLaneRunner(-1), gpg);
+  EXPECT_EQ(getter.GetGpgLaneRunner(Thread::TaskRunnerGetter::kMaxGpgLanes),
+            gpg);
+  // A lane is one thread for good: its runner is the same every time.
+  EXPECT_NE(getter.GetGpgLaneRunner(1), gpg);
+  EXPECT_EQ(getter.GetGpgLaneRunner(1), getter.GetGpgLaneRunner(1));
+  EXPECT_NE(getter.GetGpgLaneRunner(1), getter.GetGpgLaneRunner(2));
+}
+
+// Files encrypted and then decrypted on several lanes at once come back as
+// they were, each reported exactly once.
+TEST_P(GpgCoreEngineTest, FilesEncryptAndDecryptOnSeveralLanesAtOnce) {
+  auto key = GenerateFullKey("lanes");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const auto files = MakeLaneInputs(work_dir.path());
+  for (const auto& [path, content] : files) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    ASSERT_EQ(f.write(content), content.size());
+  }
+
+  auto& op = FileCryptoOperation::GetInstance(Channel());
+  auto encrypted = QSharedPointer<LaneBatch>::create(kLaneFiles);
+  RunOnLanes(encrypted, kLaneFiles, [&](int i, const GFOperationCallback& cb) {
+    op.EncryptFile({key}, files[i].first, i % 2 == 0, files[i].first + ".gpg",
+                   cb);
+  });
+  for (int i = 0; i < kLaneFiles; ++i) {
+    EXPECT_EQ(encrypted->errors[i], GFErrorCode::kOK) << "file " << i;
+  }
+
+  auto decrypted = QSharedPointer<LaneBatch>::create(kLaneFiles);
+  RunOnLanes(decrypted, kLaneFiles, [&](int i, const GFOperationCallback& cb) {
+    op.DecryptFile(files[i].first + ".gpg", files[i].first + ".out", cb);
+  });
+  for (int i = 0; i < kLaneFiles; ++i) {
+    EXPECT_EQ(decrypted->errors[i], GFErrorCode::kOK) << "file " << i;
+    QFile f(files[i].first + ".out");
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "file " << i;
+    EXPECT_EQ(f.readAll(), files[i].second) << "file " << i;
+  }
+
+  // Wait a little for a stray second report.
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  EXPECT_EQ(encrypted->over_reported.load(), 0);
+  EXPECT_EQ(decrypted->over_reported.load(), 0);
+
+  DeleteKey(key);
+}
+
+// A cancel during a batch on several lanes: every operation still reports,
+// and each one that says it succeeded left a whole output behind.
+TEST_P(GpgCoreEngineTest, ACancelReachesEveryLaneAndEveryItemReports) {
+  auto key = GenerateFullKey("lanecancel");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const auto files = MakeLaneInputs(work_dir.path());
+  for (const auto& [path, content] : files) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    ASSERT_EQ(f.write(content), content.size());
+  }
+
+  auto& op = FileCryptoOperation::GetInstance(Channel());
+  auto batch = QSharedPointer<LaneBatch>::create(kLaneFiles);
+  {
+    const GpgOperationCancelScope scope(Channel());
+    for (int i = 0; i < kLaneFiles; ++i) {
+      const ScopedGpgOperaLane lane(i % kLaneCount);
+      op.EncryptFile({key}, files[i].first, false, files[i].first + ".gpg",
+                     [batch, i](GFError err, const DataObjectPtr&) {
+                       std::lock_guard<std::mutex> guard(batch->lock);
+                       batch->errors[i] = err.code;
+                       batch->reported++;
+                     });
+      if (i == kLaneCount) RequestCancelGpgOperation(Channel());
+    }
+    WAIT_FOR_TRUE(batch->reported.load() == kLaneFiles, 60000);
+  }
+
+  int cancelled = 0;
+  for (int i = 0; i < kLaneFiles; ++i) {
+    const auto code = batch->errors[i];
+    if (code != GFErrorCode::kOK) {
+      ++cancelled;
+      continue;
+    }
+    auto [err, data] =
+        op.DecryptFileSync(files[i].first + ".gpg", files[i].first + ".out");
+    ASSERT_TRUE(err.Ok()) << "file " << i;
+    QFile f(files[i].first + ".out");
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), files[i].second) << "file " << i;
+  }
+  // The cancel came before most were started: those are skipped.
+  EXPECT_GT(cancelled, 0);
+  EXPECT_FALSE(IsGpgOperationCancelRequested(Channel()));
+
+  DeleteKey(key);
+}
+
+// Work started inside a lane scope runs on that lane's thread, not on the GPG
+// runner, with either engine.
+TEST_P(GpgCoreEngineTest, WorkRunsOnTheLaneOfItsScope) {
+  constexpr int kLane = 2;
+  auto& getter = Thread::TaskRunnerGetter::GetInstance();
+
+  struct Seen {
+    std::mutex lock;
+    QThread* gpg_runner = nullptr;
+    QThread* lane_runner = nullptr;
+    QThread* ran_on = nullptr;
+    GFErrorCode reported = GFErrorCode::kGENERAL;
+    std::atomic<int> done{0};
+  };
+  auto seen = QSharedPointer<Seen>::create();
+
+  const auto record = [seen](QThread** where) {
+    return [seen, where](const DataObjectPtr&) -> int {
+      std::lock_guard<std::mutex> guard(seen->lock);
+      *where = QThread::currentThread();
+      return 0;
+    };
+  };
+  getter.GetGpgLaneRunner(0)->PostTask(
+      u"LaneThread"_s, record(&seen->gpg_runner),
+      [seen](int, const DataObjectPtr&) { seen->done++; }, nullptr);
+  getter.GetGpgLaneRunner(kLane)->PostTask(
+      u"LaneThread"_s, record(&seen->lane_runner),
+      [seen](int, const DataObjectPtr&) { seen->done++; }, nullptr);
+  {
+    const ScopedGpgOperaLane lane(kLane);
+    RunGpgOperaAsync(
+        Channel(),
+        [seen](const DataObjectPtr&) -> GFError {
+          std::lock_guard<std::mutex> guard(seen->lock);
+          seen->ran_on = QThread::currentThread();
+          return {};
+        },
+        [seen](GFError err, const DataObjectPtr&) {
+          {
+            std::lock_guard<std::mutex> guard(seen->lock);
+            seen->reported = err.code;
+          }
+          seen->done++;
+        },
+        u"LaneThread"_s, EngineSupportList{{GetParam().engine, "0.0.0"}});
+  }
+  WAIT_FOR_TRUE(seen->done.load() == 3, 10000);
+
+  std::lock_guard<std::mutex> guard(seen->lock);
+  ASSERT_NE(seen->gpg_runner, nullptr);
+  ASSERT_NE(seen->lane_runner, seen->gpg_runner);
+  EXPECT_EQ(seen->reported, GFErrorCode::kOK);
+  EXPECT_EQ(seen->ran_on, seen->lane_runner);
+}
+
+#if GF_ENGINE_GNUPG
+// Every lane thread uses gpgme contexts of its own, never another thread's.
+TEST_P(GpgCoreEngineTest, EachGnuPGLaneHasItsOwnGpgmeContexts) {
+  if (GetParam().engine != OpenPGPEngine::kGNUPG) GTEST_SKIP();
+  auto* ctx =
+      dynamic_cast<GpgContext*>(&OpenPGPContext::GetInstance(Channel()));
+  ASSERT_NE(ctx, nullptr);
+
+  struct Seen {
+    std::mutex lock;
+    QList<gpgme_ctx_t> armored;
+    QList<gpgme_ctx_t> binary;
+    std::atomic<int> own{0};
+    std::atomic<int> done{0};
+  };
+  auto seen = QSharedPointer<Seen>::create();
+
+  for (int lane = 0; lane < kLaneCount; ++lane) {
+    Thread::TaskRunnerGetter::GetInstance().GetGpgLaneRunner(lane)->PostTask(
+        u"LaneContexts"_s,
+        [ctx, seen](const DataObjectPtr&) -> int {
+          {
+            std::lock_guard<std::mutex> guard(seen->lock);
+            seen->armored.append(ctx->DefaultContext());
+            seen->binary.append(ctx->BinaryContext());
+          }
+          if (ctx->HasOwnThreadContexts()) seen->own++;
+          return 0;
+        },
+        [seen](int, const DataObjectPtr&) { seen->done++; }, nullptr);
+  }
+  WAIT_FOR_TRUE(seen->done.load() == kLaneCount, 10000);
+
+  EXPECT_EQ(seen->own.load(), kLaneCount);
+  std::lock_guard<std::mutex> guard(seen->lock);
+  const auto armored =
+      QSet<gpgme_ctx_t>(seen->armored.begin(), seen->armored.end());
+  const auto binary =
+      QSet<gpgme_ctx_t>(seen->binary.begin(), seen->binary.end());
+  EXPECT_EQ(armored.size(), kLaneCount);
+  EXPECT_EQ(binary.size(), kLaneCount);
+  EXPECT_FALSE(armored.intersects(binary));
+}
+#endif
 
 }  // namespace GpgFrontend::Test

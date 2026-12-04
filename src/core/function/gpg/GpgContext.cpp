@@ -237,6 +237,14 @@ auto GpgContext::thread_contexts() const -> ThreadContexts {
   return own;
 }
 
+auto GpgContext::HasOwnThreadContexts() const -> bool {
+  // A thread whose contexts could not be made is the only one not listed:
+  // the first thread's own are listed under it.
+  (void)thread_contexts();
+  std::lock_guard<std::mutex> lock(thread_ctx_lock_);
+  return thread_ctxs_.count(std::this_thread::get_id()) != 0;
+}
+
 auto GpgContext::CreateDisposableContext() -> gpgme_ctx_t {
   gpgme_ctx_t p_ctx = nullptr;
   if (CheckGpgError(gpgme_new(&p_ctx)) != GPG_ERR_NO_ERROR) {

@@ -146,6 +146,26 @@ auto AdmitChannel(int channel, std::optional<EngineLease>* lease) -> bool {
   return false;
 }
 
+/// The lane of the innermost ScopedGpgOperaLane on this thread.
+thread_local int g_gpg_opera_lane = 0;
+
+/// Whether an operation on @p channel may run on the calling lane thread. A
+/// GnuPG channel needs gpgme contexts no other thread uses; rPGP keeps no
+/// per-thread engine state that could be shared.
+auto LaneMayRun(int channel) -> bool {
+#if GF_ENGINE_GNUPG
+  auto* gpg_ctx = dynamic_cast<GpgContext*>(ExistingContextOf(channel));
+  if (gpg_ctx != nullptr && !gpg_ctx->HasOwnThreadContexts()) {
+    LOG_W() << "refusing an operation on channel" << channel
+            << "on a gpg lane without gpgme contexts of its own";
+    return false;
+  }
+#else
+  (void)channel;
+#endif
+  return true;
+}
+
 /// One more run of @p operation in the register table's usage figures.
 void CountOperation(const QString& operation, const GFError& err) {
   if (operation.isEmpty()) return;
@@ -157,6 +177,14 @@ void CountOperation(const QString& operation, const GFError& err) {
   }
 }
 }  // namespace
+
+ScopedGpgOperaLane::ScopedGpgOperaLane(int lane) : previous_(g_gpg_opera_lane) {
+  g_gpg_opera_lane = lane;
+}
+
+ScopedGpgOperaLane::~ScopedGpgOperaLane() { g_gpg_opera_lane = previous_; }
+
+auto ScopedGpgOperaLane::Current() -> int { return g_gpg_opera_lane; }
 
 auto RunGpgOperaAsync(int channel, const GpgOperaRunnable& runnable,
                       const GFOperationCallback& callback,
@@ -180,9 +208,10 @@ auto RunGpgOperaAsync(int channel, const GpgOperaRunnable& runnable,
     return Thread::Task::TaskHandler(nullptr);
   }
 
+  const int lane = ScopedGpgOperaLane::Current();
   auto handler =
       Thread::TaskRunnerGetter::GetInstance()
-          .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
+          .GetGpgLaneRunner(lane)
           ->RegisterTask(
               operation,
               [=](const DataObjectPtr& data_object) -> int {
@@ -197,6 +226,13 @@ auto RunGpgOperaAsync(int channel, const GpgOperaRunnable& runnable,
                 if (IsChannelCancelled(channel)) {
                   data_object->Swap(
                       {EngineErrorOf(channel, GFErrorCode::kCANCELED),
+                       custom_data_object});
+                  return 0;
+                }
+                // Lane 0 is the one thread such work always ran on.
+                if (lane != 0 && !LaneMayRun(channel)) {
+                  data_object->Swap(
+                      {EngineErrorOf(channel, GFErrorCode::kNOT_OPERATIONAL),
                        custom_data_object});
                   return 0;
                 }

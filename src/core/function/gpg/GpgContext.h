@@ -85,6 +85,17 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   [[nodiscard]] auto DefaultContext() const -> gpgme_ctx_t;
 
   /**
+   * @brief Whether the calling thread has gpgme contexts no other thread uses.
+   *
+   * Makes them on the first call, as DefaultContext() does. False when they
+   * could not be made, and the thread would share the first thread's. Work
+   * that runs beside other GnuPG work, on a batch lane, must not start then.
+   *
+   * @return whether this thread's contexts are its own
+   */
+  [[nodiscard]] auto HasOwnThreadContexts() const -> bool;
+
+  /**
    * @brief Create a fresh, fully-initialised armored OpenPGP context.
    *
    * The returned context is configured identically to DefaultContext() (same
