@@ -26,6 +26,8 @@
  *
  */
 
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -184,6 +186,85 @@ TEST_F(GFCoreTest, ResetDurableCacheOnMissingKeyIsHarmless) {
 
   EXPECT_NO_FATAL_FAILURE((void)cm.ResetDurableCache("never-saved-key"));
   EXPECT_FALSE(DataObjectForCacheKey("never-saved-key").has_value());
+}
+
+// Modules read and write the runtime cache from their own threads; the QCache
+// under it is not thread safe and was used without a lock.
+TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
+  auto& cm = CacheManager::GetInstance();
+  std::array<std::thread, 4> workers;
+  std::atomic<int> mismatches = 0;
+  for (size_t t = 0; t < workers.size(); ++t) {
+    workers[t] = std::thread([&cm, &mismatches, t]() {
+      for (int i = 0; i < 2000; ++i) {
+        const auto key = QString("rt-%1-%2").arg(t).arg(i % 50);
+        const auto value = QString("v%1").arg(i);
+        cm.SaveCache(key, value);
+        const auto read = cm.LoadCache(key);
+        // Only this thread writes this key.
+        if (read != value) ++mismatches;
+        if (i % 7 == 0) cm.ResetCache(key);
+      }
+    });
+  }
+  for (auto& w : workers) w.join();
+  EXPECT_EQ(mismatches, 0);
+}
+
+// A first read of a durable key loads it from disk outside any lock. A save
+// landing meanwhile is newer, and used to be overwritten by what the read
+// found on disk: nothing.
+TEST_F(GFCoreTest, ADurableSaveIsNotLostToAConcurrentFirstRead) {
+  auto& cm = CacheManager::GetInstance();
+  const auto prefix =
+      "durable-race-" + QUuid::createUuid().toString(QUuid::Id128) + "-";
+  constexpr int kKeys = 200;
+
+  std::thread reader([&cm, &prefix]() {
+    for (int i = 0; i < kKeys; ++i) {
+      (void)cm.LoadSecDurableCache(prefix + QString::number(i));
+    }
+  });
+  for (int i = 0; i < kKeys; ++i) {
+    cm.SaveSecDurableCache(prefix + QString::number(i), GFBuffer("saved"),
+                           false);
+  }
+  reader.join();
+
+  int lost = 0;
+  for (int i = 0; i < kKeys; ++i) {
+    if (cm.LoadSecDurableCache(prefix + QString::number(i)) !=
+        GFBuffer("saved")) {
+      ++lost;
+    }
+  }
+  EXPECT_EQ(lost, 0);
+
+  for (int i = 0; i < kKeys; ++i) {
+    cm.ResetDurableCache(prefix + QString::number(i));
+  }
+}
+
+// A durable save and a reset of the same key, with flushes running on another
+// thread: whatever order they land in, a reset key is not written back.
+TEST_F(GFCoreTest, AResetDurableKeyIsNotWrittenBackByAFlush) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "durable-reset-vs-flush";
+
+  std::atomic<bool> stop = false;
+  std::thread flusher([&cm, &stop]() {
+    while (!stop) cm.FlushCacheStorage();
+  });
+  for (int i = 0; i < 50; ++i) {
+    cm.SaveSecDurableCache(key, GFBuffer(QString("value %1").arg(i)), false);
+    cm.ResetDurableCache(key);
+  }
+  stop = true;
+  flusher.join();
+  cm.FlushCacheStorage();
+
+  EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
+  EXPECT_FALSE(RegistryContains(key));
 }
 
 // -----------------------------------------------------------------------------
