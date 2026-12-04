@@ -650,4 +650,28 @@ TEST(KeyGenerateHelperTest, ASubkeyFallsBackToAnythingThatDoesTheJob) {
       KeyGenerateInfo::kNoneAlgo);
 }
 
+// A stored profile without its primary key's type read as another than the
+// built-in it is, and restoring the built-ins added it again as "(2)".
+TEST(KeyGenProfileTest, AStoredProfileWithoutItsTypeIsTheBuiltIn) {
+  const auto defaults = UI::MakeDefaultKeyGenProfiles();
+  auto json = UI::KeyGenProfileToJson(defaults.front());
+  auto primary = json.value("primary").toObject();
+  primary.remove("type");
+  json.insert("primary", primary);
+
+  const auto back = UI::KeyGenProfileFromJson(json);
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(back->key_algo_type.toLower(),
+            defaults.front().key_algo_type.toLower());
+
+  auto current = defaults;
+  current[0] = *back;
+  EXPECT_EQ(UI::RestoreDefaultKeyGenProfiles(current).size(), current.size());
+}
+
+TEST(KeyGenProfileTest, CustomIsReservedInEveryContext) {
+  EXPECT_EQ(UI::CheckKeyGenProfileName(QStringLiteral("custom"), {}),
+            UI::KeyGenProfileNameProblem::kReserved);
+}
+
 }  // namespace GpgFrontend::Test
