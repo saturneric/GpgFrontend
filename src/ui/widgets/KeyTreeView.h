@@ -41,7 +41,8 @@ class KeyTreeView : public QTreeView {
   Q_OBJECT
  public:
   /**
-   * @brief Construct a new Key Table object
+   * @brief Construct an empty key tree, with no row checkable; SetChannel()
+   * and SetKeyProvider() give it keys.
    *
    * @param _key_list
    * @param _select_type
@@ -51,7 +52,7 @@ class KeyTreeView : public QTreeView {
   explicit KeyTreeView(QWidget* parent = nullptr);
 
   /**
-   * @brief Construct a new Key Table object
+   * @brief Construct a key tree over the keys of one key database.
    *
    * @param _key_list
    * @param _select_type
