@@ -126,13 +126,21 @@ class BatchInProgressMarker {
       -> BatchInProgressMarker& = delete;
 };
 
-void StartFileHashComputation(const QString& path, HashCallback callback) {
+void StartFileHashComputation(const QString& path, int channel,
+                              HashCallback callback) {
   auto hash_holder = GpgFrontend::SecureCreateSharedObject<QString>();
+  // On the lane the operation is about to be queued to, ahead of it: the
+  // hashes of a batch use its lanes' cores, and none waits on the IO thread
+  // behind a folder being packed there.
   GpgFrontend::Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(GpgFrontend::Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      .GetGpgLaneRunner(GpgFrontend::ScopedGpgOperaLane::Current())
       ->PostTask(
           u"ComputeFileSha256"_s,
-          [path, hash_holder](const GpgFrontend::DataObjectPtr&) -> int {
+          [path, channel,
+           hash_holder](const GpgFrontend::DataObjectPtr&) -> int {
+            // A cancelled batch skips its queued operations quickly; their
+            // hashes would read every file still.
+            if (GpgFrontend::IsGpgOperationCancelRequested(channel)) return 0;
             QFile file(path);
             if (!file.open(QIODevice::ReadOnly)) return 0;
 
@@ -156,6 +164,51 @@ void StartFileHashComputation(const QString& path, HashCallback callback) {
             if (callback) callback(*hash_holder);
           },
           nullptr);
+}
+
+/// Records a file operation's result with its input's hash.
+using HashedRecord = std::function<void(const QString& input_hash)>;
+
+/// Both halves of a file operation: the operation itself and the hash of its
+/// input, computed just before it on its lane.
+struct InputHashJoin {
+  QString hash;
+  bool hashed = false;
+  HashedRecord record;
+  bool reported = false;
+  std::function<void()> done;
+};
+
+/**
+ * @brief Starts hashing @p path, unless a cancel is pending on @p channel; the
+ * function returned takes the operation's record once it reported.
+ *
+ * The record runs once both are in, with the hash, and only then is the
+ * operation reported done. A result used to read the hash whenever the
+ * operation ended, finished or not; and the batch slot now stays busy until
+ * the hash is in, so hashing never piles up behind a batch of thousands.
+ */
+auto JoinInputHash(const QString& path, int channel, std::function<void()> done)
+    -> std::function<void(HashedRecord)> {
+  auto join = GpgFrontend::SecureCreateSharedObject<InputHashJoin>();
+  join->done = std::move(done);
+  auto finish = [join]() {
+    if (!join->hashed || !join->reported) return;
+    auto record = std::move(join->record);
+    join->record = nullptr;
+    if (record) record(join->hash);
+    if (join->done) join->done();
+  };
+  StartFileHashComputation(path, channel, [join, finish](const QString& hash) {
+    join->hash = hash;
+    join->hashed = true;
+    finish();
+  });
+  return [join, finish](HashedRecord record) {
+    join->record = std::move(record);
+    join->reported = true;
+    finish();
+  };
 }
 
 }  // namespace
@@ -307,49 +360,44 @@ auto GpgOperaHelper::BuildSimpleGpgFileOperasHelper(
   // operation into a write into freed secure memory.
   auto& opera_results = context->base->opera_results;
 
-  auto input_hash = SecureCreateSharedObject<QString>();
-
-  // Start hash computation with callback
-  StartFileHashComputation(
-      path, [input_hash](const QString& hash) { *input_hash = hash; });
-
   return [=, &opera_results](const OperaWaitingHd& op_hd) {
+    auto report = JoinInputHash(path, channel, op_hd);
     opera_func(
         path, o_path,
         [=, &opera_results](GFError err, const DataObjectPtr& data_obj) {
-          op_hd();
+          report([=, &opera_results](const QString& input_hash) {
+            // Stopped before it could be analysed: cancelled, not supported, or
+            // no usable result. The error is kept as recorded either way.
+            if (auto stopped = StoppedOperaInfo<ResultType, AnalyseType, false>(
+                    channel, err, data_obj)) {
+              // Named like a finished one: a verify of a combined file has its
+              // input in o_path, and the report listed it with no name.
+              const auto& source = path.isEmpty() ? o_path : path;
+              auto aborted =
+                  GpgOperaResult{*stopped, QFileInfo(source).fileName()};
+              aborted.input_index = index;
+              aborted.source_path = source;
+              aborted.staged_output_path = o_path;
+              opera_results.append(aborted);
+              return;
+            }
 
-          // Stopped before it could be analysed: cancelled, not supported, or
-          // no usable result. The error is kept as recorded either way.
-          if (auto stopped = StoppedOperaInfo<ResultType, AnalyseType, false>(
-                  channel, err, data_obj)) {
-            // Named like a finished one: a verify of a combined file has its
-            // input in o_path, and the report listed it with no name.
-            const auto& source = path.isEmpty() ? o_path : path;
-            auto aborted =
-                GpgOperaResult{*stopped, QFileInfo(source).fileName()};
-            aborted.input_index = index;
-            aborted.source_path = source;
-            aborted.staged_output_path = o_path;
-            opera_results.append(aborted);
-            return;
-          }
+            auto result = ExtractParams<ResultType>(data_obj, 0);
+            auto result_analyse = AnalyseType(channel, err, result);
+            result_analyse.Analyse();
 
-          auto result = ExtractParams<ResultType>(data_obj, 0);
-          auto result_analyse = AnalyseType(channel, err, result);
-          result_analyse.Analyse();
+            auto opera_result = GpgOperaResult{
+                result_analyse.GetOpInfo(),
+                QFileInfo(path.isEmpty() ? o_path : path).fileName()};
+            opera_result.op_info.inputHash = input_hash;
+            opera_result.input_index = index;
+            opera_result.source_path = path.isEmpty() ? o_path : path;
+            opera_result.staged_output_path = o_path;
+            HandleExtraLogicIfNeeded<AnalyseType>(context, result_analyse,
+                                                  opera_result.op_info);
 
-          auto opera_result = GpgOperaResult{
-              result_analyse.GetOpInfo(),
-              QFileInfo(path.isEmpty() ? o_path : path).fileName()};
-          opera_result.op_info.inputHash = *input_hash;
-          opera_result.input_index = index;
-          opera_result.source_path = path.isEmpty() ? o_path : path;
-          opera_result.staged_output_path = o_path;
-          HandleExtraLogicIfNeeded<AnalyseType>(context, result_analyse,
-                                                opera_result.op_info);
-
-          opera_results.append(opera_result);
+            opera_results.append(opera_result);
+          });
         });
   };
 }
@@ -368,65 +416,62 @@ auto GpgOperaHelper::BuildComplexGpgFileOperasHelper(
   // operation into a write into freed secure memory.
   auto& opera_results = context->base->opera_results;
 
-  auto input_hash = SecureCreateSharedObject<QString>();
-
-  // Start hash computation with callback
-  StartFileHashComputation(
-      path, [input_hash](const QString& hash) { *input_hash = hash; });
-
   return [=, &opera_results](const OperaWaitingHd& op_hd) {
-    opera_func(
-        path, o_path,
-        [=, &opera_results](GFError err, const DataObjectPtr& data_obj) {
-          op_hd();
+    auto report = JoinInputHash(path, channel, op_hd);
+    opera_func(path, o_path,
+               [=, &opera_results](GFError err, const DataObjectPtr& data_obj) {
+                 report([=, &opera_results](const QString& input_hash) {
+                   // Stopped before it could be analysed: cancelled, not
+                   // supported, or no usable result. The error is kept as
+                   // recorded either way.
+                   if (auto stopped =
+                           StoppedOperaInfo<ResultTypeA, AnalyseTypeA,
+                                            ResultTypeB, AnalyseTypeB, false>(
+                               channel, err, data_obj)) {
+                     // Named like a finished one: a verify of a combined file
+                     // has its input in o_path, and the report listed it with
+                     // no name.
+                     const auto& source = path.isEmpty() ? o_path : path;
+                     auto aborted =
+                         GpgOperaResult{*stopped, QFileInfo(source).fileName()};
+                     aborted.input_index = index;
+                     aborted.source_path = source;
+                     aborted.staged_output_path = o_path;
+                     opera_results.append(aborted);
+                     return;
+                   }
 
-          // Stopped before it could be analysed: cancelled, not supported, or
-          // no usable result. The error is kept as recorded either way.
-          if (auto stopped = StoppedOperaInfo<ResultTypeA, AnalyseTypeA,
-                                              ResultTypeB, AnalyseTypeB, false>(
-                  channel, err, data_obj)) {
-            // Named like a finished one: a verify of a combined file has its
-            // input in o_path, and the report listed it with no name.
-            const auto& source = path.isEmpty() ? o_path : path;
-            auto aborted =
-                GpgOperaResult{*stopped, QFileInfo(source).fileName()};
-            aborted.input_index = index;
-            aborted.source_path = source;
-            aborted.staged_output_path = o_path;
-            opera_results.append(aborted);
-            return;
-          }
+                   auto result_1 = ExtractParams<ResultTypeA>(data_obj, 0);
+                   auto result_2 = ExtractParams<ResultTypeB>(data_obj, 1);
 
-          auto result_1 = ExtractParams<ResultTypeA>(data_obj, 0);
-          auto result_2 = ExtractParams<ResultTypeB>(data_obj, 1);
+                   auto result_analyse_1 = AnalyseTypeA(channel, err, result_1);
+                   result_analyse_1.Analyse();
 
-          auto result_analyse_1 = AnalyseTypeA(channel, err, result_1);
-          result_analyse_1.Analyse();
+                   auto result_analyse_2 = AnalyseTypeB(channel, err, result_2);
+                   result_analyse_2.Analyse();
 
-          auto result_analyse_2 = AnalyseTypeB(channel, err, result_2);
-          result_analyse_2.Analyse();
+                   auto info = result_analyse_1.GetOpInfo();
+                   HandleExtraLogicIfNeeded<AnalyseTypeA>(
+                       context, result_analyse_1, info);
+                   info.Merge(result_analyse_2.GetOpInfo());
+                   HandleExtraLogicIfNeeded<AnalyseTypeB>(
+                       context, result_analyse_2, info);
+                   info.inputHash = input_hash;
+                   // Both analysers saw the one engine call's error; it is one
+                   // failure of the combined call, not one per stage.
+                   info.CollapseSharedCallError(
+                       err, CombineGpgOperations(AnalyseTypeA::kOperation,
+                                                 AnalyseTypeB::kOperation));
 
-          auto info = result_analyse_1.GetOpInfo();
-          HandleExtraLogicIfNeeded<AnalyseTypeA>(context, result_analyse_1,
-                                                 info);
-          info.Merge(result_analyse_2.GetOpInfo());
-          HandleExtraLogicIfNeeded<AnalyseTypeB>(context, result_analyse_2,
-                                                 info);
-          info.inputHash = *input_hash;
-          // Both analysers saw the one engine call's error; it is one failure
-          // of the combined call, not one per stage.
-          info.CollapseSharedCallError(
-              err, CombineGpgOperations(AnalyseTypeA::kOperation,
-                                        AnalyseTypeB::kOperation));
-
-          auto opera_result = GpgOperaResult{
-              std::move(info),
-              QFileInfo(path.isEmpty() ? o_path : path).fileName()};
-          opera_result.input_index = index;
-          opera_result.source_path = path.isEmpty() ? o_path : path;
-          opera_result.staged_output_path = o_path;
-          opera_results.append(opera_result);
-        });
+                   auto opera_result = GpgOperaResult{
+                       std::move(info),
+                       QFileInfo(path.isEmpty() ? o_path : path).fileName()};
+                   opera_result.input_index = index;
+                   opera_result.source_path = path.isEmpty() ? o_path : path;
+                   opera_result.staged_output_path = o_path;
+                   opera_results.append(opera_result);
+                 });
+               });
   };
 }
 
