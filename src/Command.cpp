@@ -228,8 +228,14 @@ void ApplyLogLevel(int level) {
       break;
   }
 
-  if (!qEnvironmentVariableIsSet("RUST_LOG")) {
+  // A RUST_LOG the user set wins. One set here is marked as such: a deep
+  // restart hands it on to the successor, which must still follow its own
+  // level rather than take the inherited value for the user's.
+  constexpr auto kRustLogFromLevel = "GF_RUST_LOG_FROM_LEVEL";
+  if (!qEnvironmentVariableIsSet("RUST_LOG") ||
+      qEnvironmentVariableIsSet(kRustLogFromLevel)) {
     qputenv("RUST_LOG", rust_level);
+    qputenv(kRustLogFromLevel, "1");
   }
 }
 

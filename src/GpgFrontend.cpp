@@ -178,6 +178,10 @@ auto main(int argc, char* argv[]) -> int {
   // properties it reads have been resolved against the right profile
   GpgFrontend::PreInit(ctx);
 
+  // After PreInit(), whose handler is what puts it into the ring buffer and
+  // from there into the file log.
+  ctx->LogEnvProperties();
+
   // Installed before the -e early return so that environment information can
   // report the credential store. Safe this early: on every platform this only
   // loads a library and registers, never probing the store, so it cannot raise

@@ -163,7 +163,10 @@ void GpgFrontendContext::load_env_conf_set_properties() {
                .toInt());
 
   property("GFEnvLockedKeys", locked_keys);
+}
 
+void GpgFrontendContext::LogEnvProperties() {
+  const auto locked_keys = property("GFEnvLockedKeys").toStringList();
   const auto secure_level = property("GFSecureLevel").toInt();
   const auto app_key_protection = property("GFAppKeyProtection").toString();
   const auto log_level = property("GFLogLevel").toInt();

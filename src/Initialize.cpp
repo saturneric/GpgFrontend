@@ -124,9 +124,25 @@ void InitGlobalPathEnv() {
     QString modified_path_value = getenv("PATH");
   }
 
+  // Asked for in the GnuPG settings. Written beside the application's own log
+  // in the profile, never into whatever the working directory happens to be,
+  // and started afresh once it has grown past 32 MiB (the previous one kept as
+  // gpgme.log.1).
   if (SettingItems::kEnableGpgmeDebugLog.Read(GetSettings())) {
-    qputenv("GPGME_DEBUG",
-            QString("9:%1").arg(QDir::currentPath() + "/gpgme.log").toUtf8());
+    const auto log_dir = GlobalSettingStation::GetInstance().GetAppLogPath();
+    if (!log_dir.isEmpty() && QDir().mkpath(log_dir)) {
+      const auto log_path = QDir(log_dir).filePath("gpgme.log");
+      constexpr qint64 kGpgmeLogLimit = 32LL * 1024 * 1024;
+      if (QFileInfo(log_path).size() > kGpgmeLogLimit) {
+        QFile::remove(log_path + ".1");
+        QFile::rename(log_path, log_path + ".1");
+      }
+      // GPGME splits "level<sep>file" at its path separator, ';' on Windows
+      // (where a path holds ':') and ':' elsewhere: QDir::listSeparator().
+      qputenv("GPGME_DEBUG", QByteArray::number(9) +
+                                 QString(QDir::listSeparator()).toLatin1() +
+                                 QFile::encodeName(log_path));
+    }
   }
 }
 
