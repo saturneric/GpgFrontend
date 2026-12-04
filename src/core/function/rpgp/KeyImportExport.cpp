@@ -398,14 +398,20 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
     return {GPG_ERR_NO_DATA, {}};
   }
 
-  std::vector<QByteArray> null_terminated_blocks;
+  // NUL-terminated copies in secure memory: a secret block copied into a
+  // QByteArray was freed without being wiped.
+  std::vector<GFBuffer> null_terminated_blocks;
   std::vector<char*> key_block_ptrs;
   null_terminated_blocks.reserve(key_blocks.size());
   key_block_ptrs.reserve(key_blocks.size());
 
   for (const auto& block : key_blocks) {
-    null_terminated_blocks.push_back(block.ConvertToQByteArray());
-    key_block_ptrs.push_back(null_terminated_blocks.back().data());
+    GFBuffer terminated(block);
+    terminated.Append("\0", 1);
+    null_terminated_blocks.push_back(std::move(terminated));
+  }
+  for (auto& block : null_terminated_blocks) {
+    key_block_ptrs.push_back(block.Data());
   }
 
   // As asked: armored or as plain packets, whole or minimal. Both used to be
@@ -421,8 +427,7 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
     return {GPG_ERR_GENERAL, {}};
   }
 
-  GFBuffer exported(QByteArray(reinterpret_cast<const char*>(out_data),
-                               static_cast<qsizetype>(out_len)));
+  GFBuffer exported(reinterpret_cast<const char*>(out_data), out_len);
   Rust::gfr_crypto_free_buffer(out_data, out_len);
   return {GPG_ERR_NO_ERROR, exported};
 }

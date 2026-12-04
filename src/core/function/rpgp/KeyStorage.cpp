@@ -99,11 +99,11 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
 auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey> {
   size_t out_meta_count = 0;
   Rust::GfrKeyMetadataC* out_meta_array = nullptr;
-  auto key_block_data = buffer.ConvertToQByteArray();
-
+  // Read in place: the block may be a secret key, and a QByteArray copy of
+  // it was freed without being wiped.
   Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_data.data()),
-      static_cast<uintptr_t>(key_block_data.size())};
+      reinterpret_cast<const uint8_t*>(buffer.Data()),
+      static_cast<uintptr_t>(buffer.Size())};
 
   auto err = Rust::gfr_crypto_extract_metadata(
       key_block_buffer, &out_meta_array, &out_meta_count);
