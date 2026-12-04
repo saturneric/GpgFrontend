@@ -1782,48 +1782,42 @@ auto HeaderText(const InfoBoardReport& report) -> QStringList {
 
   QList<std::tuple<QString, QString, QString>> rows;
   if (!report.operation_label.isEmpty()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Operation"),
-                 report.operation_label,
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Operation"),
+                     report.operation_label, QString());
   }
-  rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                           "Outcome"),
-               HeadlineText(report.headline),
-               {}});
+  rows.emplaceBack(QCoreApplication::translate(
+                       "GpgFrontend::UI::InfoBoardReport", "Outcome"),
+                   HeadlineText(report.headline), QString());
   if (!report.count_summary.isEmpty()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Items"),
-                 report.count_summary,
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Items"),
+                     report.count_summary, QString());
   }
   if (!report.engine.isEmpty()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Engine"),
-                 report.engine,
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Engine"),
+                     report.engine, QString());
   }
   if (!report.chips.isEmpty()) {
-    rows.append({report.chips_title, report.chips.join(u"\n"_s), {}});
+    rows.emplaceBack(report.chips_title, report.chips.join(u"\n"_s), QString());
   }
   if (!report.ref_id.isEmpty()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Reference"),
-                 report.ref_id,
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Reference"),
+                     report.ref_id, QString());
   }
   if (report.issued_at.isValid()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Issued"),
-                 QLocale().toString(report.issued_at.toLocalTime(),
-                                    QLocale::ShortFormat),
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Issued"),
+                     QLocale().toString(report.issued_at.toLocalTime(),
+                                        QLocale::ShortFormat),
+                     QString());
   }
   if (!report.report_hash.isEmpty()) {
-    rows.append({QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                             "Report hash"),
-                 report.report_hash,
-                 {}});
+    rows.emplaceBack(QCoreApplication::translate(
+                         "GpgFrontend::UI::InfoBoardReport", "Report hash"),
+                     report.report_hash, QString());
   }
   lines << AlignedRows(rows, 0);
 
