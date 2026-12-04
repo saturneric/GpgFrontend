@@ -131,8 +131,8 @@
         <location filename="../../../../src/core/function/result_analyse/GpgDecryptResultAnalyse.cpp" line="148"/>
         <source>Decrypted, but %n recipient key(s) could not be found in your keyring.</source>
         <translation>
-            <numerusform>Entschlüsselt, aber %n Empfänger-Schlüssel konnten nicht in Ihrem Schlüsselbund gefunden werden.</numerusform>
-            <numerusform></numerusform>
+            <numerusform>Entschlüsselt, aber %n Empfängerschlüssel konnte nicht in Ihrem Schlüsselbund gefunden werden.</numerusform>
+            <numerusform>Entschlüsselt, aber %n Empfängerschlüssel konnten nicht in Ihrem Schlüsselbund gefunden werden.</numerusform>
         </translation>
     </message>
     <message>
@@ -242,6 +242,11 @@
         <location filename="../../../../src/core/function/result_analyse/GpgEncryptResultAnalyse.cpp" line="97"/>
         <source>Encryption failed: %1.</source>
         <translation>Verschlüsselung fehlgeschlagen: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/GpgOperaHelper.cpp" line="341"/>
+        <source>Your data has been encrypted with a passphrase. Anyone who has the passphrase can decrypt and read it.</source>
+        <translation>Ihre Daten wurden mit einer Passphrase verschlüsselt. Jeder, der die Passphrase kennt, kann sie entschlüsseln und lesen.</translation>
     </message>
 </context>
 <context>
@@ -471,7 +476,7 @@
     <message>
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="158"/>
         <source>, </source>
-        <translation>,</translation>
+        <translation>, </translation>
     </message>
     <message>
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="161"/>
@@ -482,8 +487,8 @@
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="167"/>
         <source>Signing completed, but %n signer(s) could not be used. Please review the details.</source>
         <translation>
+            <numerusform>Signieren abgeschlossen, aber %n Unterzeichner konnte nicht verwendet werden. Bitte prüfen Sie die Details.</numerusform>
             <numerusform>Signieren abgeschlossen, aber %n Unterzeichner konnten nicht verwendet werden. Bitte prüfen Sie die Details.</numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -910,6 +915,67 @@
         <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="468"/>
         <source>Hash Algo</source>
         <translation>Hash Algo</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="114"/>
+        <source>Signing Key Not to Be Trusted</source>
+        <translation>Signaturschlüssel nicht vertrauenswürdig</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="130"/>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="330"/>
+        <source>GnuPG marks the signing key as never valid: the signature may be a forgery</source>
+        <translation>GnuPG markiert den Signaturschlüssel als nie gültig: Die Signatur könnte eine Fälschung sein</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="237"/>
+        <source>Weak Hash Algorithm</source>
+        <translation>Schwacher Hash-Algorithmus</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="239"/>
+        <source>The signature relies on %1, a hash algorithm too weak to trust, so it is not accepted</source>
+        <translation>Die Signatur beruht auf %1, einem Hash-Algorithmus, der zu schwach ist, um ihm zu vertrauen; sie wird daher nicht akzeptiert</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="244"/>
+        <source>Unsupported Algorithm</source>
+        <translation>Nicht unterstützter Algorithmus</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="246"/>
+        <source>The signature uses an algorithm that cannot be checked here, so it is not accepted</source>
+        <translation>Die Signatur verwendet einen Algorithmus, der hier nicht geprüft werden kann; sie wird daher nicht akzeptiert</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="380"/>
+        <source>Signature relies on a weak hash algorithm (%1)</source>
+        <translation>Signatur beruht auf einem schwachen Hash-Algorithmus (%1)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="385"/>
+        <source>Signature uses an algorithm that cannot be checked here</source>
+        <translation>Signatur verwendet einen Algorithmus, der hier nicht geprüft werden kann</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="440"/>
+        <source>The signature was valid when it was made, but the signing key has expired since.</source>
+        <translation>Die Signatur war zum Zeitpunkt ihrer Erstellung gültig, aber der Signaturschlüssel ist seitdem abgelaufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="464"/>
+        <source>Verification failed. GnuPG marks the signing key as never valid, so the signature may be a forgery.</source>
+        <translation>Verifikation fehlgeschlagen. GnuPG markiert den Signaturschlüssel als nie gültig, daher könnte die Signatur eine Fälschung sein.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="468"/>
+        <source>Verification failed. The signature uses an algorithm that cannot be checked here.</source>
+        <translation>Verifizierung fehlgeschlagen. Die Signatur verwendet einen Algorithmus, der hier nicht geprüft werden kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="472"/>
+        <source>Verification failed. The signature relies on a hash algorithm too weak to trust.</source>
+        <translation>Verifikation fehlgeschlagen. Die Signatur beruht auf einem Hash-Algorithmus, der zu schwach ist, um ihm zu vertrauen.</translation>
     </message>
 </context>
 <context>
@@ -1420,6 +1486,60 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyPresentation</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="61"/>
+        <source>The secret of this key&apos;s primary key is not here, so the key cannot be changed here.</source>
+        <translation>Der geheime Teil des Primärschlüssels dieses Schlüssels ist nicht vorhanden, daher kann der Schlüssel hier nicht geändert werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="66"/>
+        <source>This key has been revoked and is changed no more.</source>
+        <translation>Dieser Schlüssel wurde widerrufen und wird nicht mehr geändert.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="154"/>
+        <source>Delete this key?</source>
+        <translation>Diesen Schlüssel löschen?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="156"/>
+        <source>Delete these %n keys?</source>
+        <translation>
+            <numerusform>Diesen Schlüssel löschen?</numerusform>
+            <numerusform>Diese %n Schlüssel löschen?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="163"/>
+        <source>This is your own key: its secret key is deleted with it. Without it you can no longer read messages encrypted to it or sign with it. Back it up first if you may need it again. This cannot be undone.</source>
+        <translation>Dies ist Ihr eigener Schlüssel: Sein geheimer Schlüssel wird mit ihm gelöscht. Ohne ihn können Sie keine an ihn verschlüsselten Nachrichten mehr lesen und nicht mehr mit ihm signieren. Sichern Sie ihn vorher, falls Sie ihn wieder benötigen. Dies kann nicht rückgängig gemacht werden.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="169"/>
+        <source>%n of them are your own keys: their secret keys are deleted with them. Without them you can no longer read messages encrypted to them or sign with them. Back them up first if you may need them again. This cannot be undone.</source>
+        <translation>
+            <numerusform>%n davon ist Ihr eigener Schlüssel: Sein geheimer Schlüssel wird mit ihm gelöscht. Ohne ihn können Sie keine an ihn verschlüsselten Nachrichten mehr lesen und nicht mehr mit ihm signieren. Sichern Sie ihn vorher, falls Sie ihn wieder benötigen. Dies kann nicht rückgängig gemacht werden.</numerusform>
+            <numerusform>%n davon sind Ihre eigenen Schlüssel: Ihre geheimen Schlüssel werden mit ihnen gelöscht. Ohne sie können Sie keine an sie verschlüsselten Nachrichten mehr lesen und nicht mehr mit ihnen signieren. Sichern Sie sie vorher, falls Sie sie wieder benötigen. Dies kann nicht rückgängig gemacht werden.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="179"/>
+        <source>Only the key groups are deleted; the keys in them stay.</source>
+        <translation>Es werden nur die Schlüsselgruppen gelöscht; die darin enthaltenen Schlüssel bleiben erhalten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="183"/>
+        <source>You will no longer be able to encrypt to this key or check its signatures until you import it again.</source>
+        <translation>Sie können nicht mehr an diesen Schlüssel verschlüsseln und seine Signaturen nicht mehr prüfen, bis Sie ihn erneut importieren.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="188"/>
+        <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
+        <translation>Sie können nicht mehr an diese Schlüssel verschlüsseln und ihre Signaturen nicht mehr prüfen, bis Sie sie erneut importieren.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI</name>
     <message>
         <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="270"/>
@@ -1695,6 +1815,43 @@ Möchten Sie fortfahren?</translation>
         <source>Key Not Found.</source>
         <translation>Schlüssel nicht gefunden.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/MoveKeyToCard.cpp" line="163"/>
+        <source>All Files</source>
+        <translation>Alle Dateien</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="127"/>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="204"/>
+        <source>Import Keys</source>
+        <translation>Schlüssel importieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="129"/>
+        <source>You&apos;ve dropped something on the key list.
+GpgFrontend will now try to import key(s).</source>
+        <translation>Sie haben etwas auf die Schlüsselliste gezogen.
+GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="134"/>
+        <source>Ask before importing keys next time.</source>
+        <translation>Nächstes Mal vor dem Importieren von Schlüsseln fragen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="181"/>
+        <source>Reading Keys</source>
+        <translation>Schlüssel werden gelesen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="205"/>
+        <source>These files were not imported: they are not readable files, or too large for a keyring.
+
+%1</source>
+        <translation>Diese Dateien wurden nicht importiert: Sie sind nicht lesbar oder zu groß für einen Schlüsselbund.
+
+%1</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ADSKsPicker</name>
@@ -1767,6 +1924,16 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="172"/>
         <source>Some subkeys failed to be added as ADSKs.</source>
         <translation>Einige Unterschlüssel konnten nicht als ADSKs hinzugefügt werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="91"/>
+        <source>Subkeys to add as ADSKs:</source>
+        <translation>Als ADSKs hinzuzufügende Unterschlüssel:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="153"/>
+        <source>Caught unknown error while adding the subkeys as ADSKs.</source>
+        <translation>Unbekannter Fehler beim Hinzufügen der Unterschlüssel als ADSKs.</translation>
     </message>
 </context>
 <context>
@@ -2041,7 +2208,7 @@ Möchten Sie fortfahren?</translation>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="187"/>
         <source> entries</source>
-        <translation>Einträge</translation>
+        <translation> Einträge</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="189"/>
@@ -2169,6 +2336,16 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="573"/>
         <source>The PIN could not be changed: %1.</source>
         <translation>Die PIN konnte nicht geändert werden: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="182"/>
+        <source>Some settings on this page are fixed by this profile&apos;s deployment overrides, kept in its profile.json, and cannot be changed here. Edit that file to change them.</source>
+        <translation>Einige Einstellungen auf dieser Seite werden durch die Bereitstellungs-Überschreibungen dieses Profils festgelegt, die in seiner profile.json hinterlegt sind, und können hier nicht geändert werden. Bearbeiten Sie diese Datei, um sie zu ändern.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="270"/>
+        <source>Fixed by this profile&apos;s profile.json and cannot be changed here.</source>
+        <translation>Wird durch die profile.json dieses Profils festgelegt und kann hier nicht geändert werden.</translation>
     </message>
 </context>
 <context>
@@ -2545,6 +2722,66 @@ Möchten Sie fortfahren?</translation>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
         <translation>Sie können diese Anleitungen auch überspringen und GpgFrontend direkt verwenden.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>Wählen Sie ein Thema, um zuerst die Grundlagen zu lernen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="420"/>
+        <source>Generate Your First Key Pair</source>
+        <translation>Erstes Schlüsselpaar generieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>Erstellen Sie den Schlüssel, den Sie zum Verschlüsseln und Signieren benötigen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Files</source>
+        <translation>Dateien verschlüsseln</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>Dateien und Ordner verschlüsseln, entschlüsseln, signieren und prüfen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="427"/>
+        <source>Encrypting Text Messages</source>
+        <translation>Textnachrichten verschlüsseln</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>Text verschlüsseln, entschlüsseln, signieren und prüfen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="431"/>
+        <source>Import/Export Keys</source>
+        <translation>Schlüssel importieren/exportieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>Teilen Sie Ihren öffentlichen Schlüssel und sichern Sie Ihre Schlüssel.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="435"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>Smartcards verwenden (YubiKey usw.)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>Bewahren Sie Ihren privaten Schlüssel auf einer Hardwarekarte auf.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="439"/>
+        <source>You can skip this page.</source>
+        <translation>Sie können diese Seite überspringen.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
@@ -2587,6 +2824,11 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Check for updates automatically, once a day</source>
         <translation>Automatisch einmal täglich nach Updates suchen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="482"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend ist bereit. Sie können diese Optionen vor dem Abschluss ändern.</translation>
     </message>
 </context>
 <context>
@@ -2769,6 +3011,11 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="195"/>
         <source>Exporting Private Key</source>
         <translation>Exportieren des privaten Schlüssels</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="172"/>
+        <source>Nothing was exported, so no file was saved. The key may have no part that could be exported this way.</source>
+        <translation>Es wurde nichts exportiert, daher wurde keine Datei gespeichert. Der Schlüssel hat möglicherweise keinen Teil, der auf diese Weise exportiert werden kann.</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3318,11 @@ Möchten Sie fortfahren?</translation>
         <source>The staged output could not be removed.</source>
         <translation>Die bereitgestellte Ausgabe konnte nicht entfernt werden.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="106"/>
+        <source>The output could not be moved into place, and the file it was to replace could not be put back. That file is kept in the same folder under a hidden name: its own name with a dot before it, and &quot;.gpgfrontend.backup.&quot; and a random suffix after it.</source>
+        <translation>Die Ausgabe konnte nicht an ihren Platz verschoben werden, und die Datei, die sie ersetzen sollte, konnte nicht zurückgelegt werden. Diese Datei wird im selben Ordner unter einem verborgenen Namen aufbewahrt: ihr eigener Name mit einem Punkt davor sowie &quot;.gpgfrontend.backup.&quot; und einem zufälligen Suffix dahinter.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePage</name>
@@ -3227,8 +3479,8 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="480"/>
         <source>%n item(s)</source>
         <translation>
-            <numerusform>%n Element(e)</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n Element</numerusform>
+            <numerusform>%n Elemente</numerusform>
         </translation>
     </message>
     <message>
@@ -3279,6 +3531,24 @@ Möchten Sie fortfahren?</translation>
         <source>No Available Volumes</source>
         <translation>Keine verfügbaren Datenträger</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="69"/>
+        <source>%1  ·  %2% used  ·  %3</source>
+        <translation>%1  ·  %2% belegt  ·  %3</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="75"/>
+        <source>%1  ·  %2</source>
+        <translation>%1  ·  %2</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="220"/>
+        <source>%n item(s) selected.</source>
+        <translation>
+            <numerusform>%n Element ausgewählt.</numerusform>
+            <numerusform>%n Elemente ausgewählt.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -3306,6 +3576,11 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="438"/>
         <source>Show parent folders</source>
         <translation>Übergeordnete Ordner anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="90"/>
+        <source>Home</source>
+        <translation>Startseite</translation>
     </message>
 </context>
 <context>
@@ -3434,6 +3709,11 @@ Möchten Sie fortfahren?</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Eine leere Datei wird am ausgewählten Ort erstellt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Der Name darf weder &lt; &gt; : &quot; | ? * enthalten noch mit einem Punkt oder einem Leerzeichen enden.</translation>
     </message>
 </context>
 <context>
@@ -3897,6 +4177,76 @@ Das Ziel befindet sich möglicherweise auf einem anderen Datenträger oder Sie h
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>Der aktuelle Ordner existiert nicht mehr oder kann nicht geöffnet werden.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="416"/>
+        <source>Move %n selected item(s) to Trash?</source>
+        <translation>
+            <numerusform>%n ausgewähltes Element in den Papierkorb verschieben?</numerusform>
+            <numerusform>%n ausgewählte Elemente in den Papierkorb verschieben?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="442"/>
+        <source>%n item(s) could not be moved to Trash.</source>
+        <translation>
+            <numerusform>%n Element konnte nicht in den Papierkorb verschoben werden.</numerusform>
+            <numerusform>%n Elemente konnten nicht in den Papierkorb verschoben werden.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="447"/>
+        <source>Moved %n item(s) to Trash.</source>
+        <translation>
+            <numerusform>%n Element in den Papierkorb verschoben.</numerusform>
+            <numerusform>%n Elemente in den Papierkorb verschoben.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Copying</source>
+        <translation>Wird kopiert</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1188"/>
+        <source>... and %1 more.</source>
+        <translation>... und %1 weitere.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1202"/>
+        <source>Moved %n item(s).</source>
+        <translation>
+            <numerusform>%n Element verschoben.</numerusform>
+            <numerusform>%n Elemente verschoben.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1203"/>
+        <source>Copied %n item(s).</source>
+        <translation>
+            <numerusform>%n Element kopiert.</numerusform>
+            <numerusform>%n Elemente kopiert.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="153"/>
+        <source>&quot;%1&quot; is a link and was not copied.</source>
+        <translation>&quot;%1&quot; ist ein Link und wurde nicht kopiert.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="159"/>
+        <source>&quot;%1&quot; is nested too deeply.</source>
+        <translation>&quot;%1&quot; ist zu tief verschachtelt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="165"/>
+        <source>&quot;%1&quot; already exists in the target folder.</source>
+        <translation>&quot;%1&quot; ist im Zielordner bereits vorhanden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="190"/>
+        <source>Unable to create the folder &quot;%1&quot;.</source>
+        <translation>Der Ordner &quot;%1&quot; konnte nicht erstellt werden.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -3904,6 +4254,11 @@ Das Ziel befindet sich möglicherweise auf einem anderen Datenträger oder Sie h
         <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="47"/>
         <source>Find</source>
         <translation>Suchen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="51"/>
+        <source>Find:</source>
+        <translation>Suchen:</translation>
     </message>
 </context>
 <context>
@@ -4026,7 +4381,7 @@ Das Ziel befindet sich möglicherweise auf einem anderen Datenträger oder Sie h
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="109"/>
         <source> days</source>
-        <translation>Tage</translation>
+        <translation> Tage</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="187"/>
@@ -4279,6 +4634,11 @@ This will result in the loss of all cached form positions, statuses, key servers
         <source>Generate revocation certificate</source>
         <translation>Widerrufszertifikat erstellen</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/GenerateRevocationCert.cpp" line="94"/>
+        <source>The revocation certificate could not be generated.</source>
+        <translation>Das Widerrufszertifikat konnte nicht erstellt werden.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GnuPGTab</name>
@@ -4470,6 +4830,16 @@ Noch laufende GnuPG-Vorgänge werden unterbrochen.</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="405"/>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>Der Ziel-GnuPG-Pfad enthält keine &quot;gpgconf&quot;-Programmdatei.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="288"/>
+        <source>Nothing To Do</source>
+        <translation>Nichts zu tun</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="289"/>
+        <source>No open key database uses GnuPG, so there was nothing to do.</source>
+        <translation>Keine geöffnete Schlüsseldatenbank verwendet GnuPG, daher gab es nichts zu tun.</translation>
     </message>
 </context>
 <context>
@@ -4900,9 +5270,8 @@ Im Browser öffnen?</translation>
         <location filename="../../../../src/ui/function/InfoBoardReport.cpp" line="497"/>
         <source>%n key(s) could not be used.</source>
         <translation>
-            <numerusform>%n Schlüssel konnte nicht verwendet werden.
-%n Schlüssel konnten nicht verwendet werden.</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n Schlüssel konnte nicht verwendet werden.</numerusform>
+            <numerusform>%n Schlüssel konnten nicht verwendet werden.</numerusform>
         </translation>
     </message>
     <message>
@@ -5487,8 +5856,8 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="277"/>
         <source>… %n more card(s) for this item (%1)</source>
         <translation>
-            <numerusform>… %n weitere Karte(n) für dieses Element (%1)</numerusform>
-            <numerusform></numerusform>
+            <numerusform>… %n weitere Karte für dieses Element (%1)</numerusform>
+            <numerusform>… %n weitere Karten für dieses Element (%1)</numerusform>
         </translation>
     </message>
     <message>
@@ -5500,8 +5869,8 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="293"/>
         <source>… %n more item(s): %1</source>
         <translation>
-            <numerusform>… %n weitere Element(e): %1</numerusform>
-            <numerusform></numerusform>
+            <numerusform>… %n weiteres Element: %1</numerusform>
+            <numerusform>… %n weitere Elemente: %1</numerusform>
         </translation>
     </message>
     <message>
@@ -5588,6 +5957,16 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
     <message>
         <source>  Recipient: %1</source>
         <translation type="vanished">Empfänger: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="142"/>
+        <source>Replace File</source>
+        <translation>Datei ersetzen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="143"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>&quot;%1&quot; ist bereits vorhanden. Möchten Sie es ersetzen?</translation>
     </message>
 </context>
 <context>
@@ -5789,7 +6168,7 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="330"/>
         <source>Star GpgFrontend on GitHub</source>
-        <translation>GpgFrontend auf GitHub starren</translation>
+        <translation>GpgFrontend auf GitHub einen Stern geben</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
@@ -5815,6 +6194,41 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
         <source>Understand public keys, private keys, encryption, signing, and trust.</source>
         <translation>Verstehen Sie öffentliche Schlüssel, private Schlüssel, Verschlüsselung, Signierung und Vertrauen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="317"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>Wählen Sie Ihre Sprache und erfahren Sie, wo Sie starten können.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; verschlüsselt, entschlüsselt, signiert und prüft Text und Dateien mit OpenPGP. Dieses Fenster zeigt Ihnen, wo Sie beginnen können.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Fundamental Concepts</source>
+        <translation>Grundlegende Konzepte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="337"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>Neu bei OpenPGP? Lesen Sie dies zuerst. Es erklärt in einfachen Worten, was ein Schlüssel ist und wie Verschlüsselung funktioniert.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
+        <source>The Main Window</source>
+        <translation>Das Hauptfenster</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="341"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>Erfahren Sie, wo sich was im Hauptfenster befindet.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>Nichts in diesem Fenster ist dauerhaft. Alles, was hier festgelegt wird, können Sie später in den Einstellungen ändern.</translation>
     </message>
 </context>
 <context>
@@ -5998,8 +6412,8 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <location filename="../../../../src/ui/dialog/KeyCategoryEditDialog.cpp" line="308"/>
         <source>%n selected key(s) will be added to this category.</source>
         <translation>
+            <numerusform>%n ausgewählter Schlüssel wird dieser Kategorie hinzugefügt.</numerusform>
             <numerusform>%n ausgewählte Schlüssel werden dieser Kategorie hinzugefügt.</numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -6751,9 +7165,8 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="674"/>
         <source>%1: %n operation(s)</source>
         <translation>
-            <numerusform>%1: %n Vorgang
-%1: %n Vorgänge</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%1: %n Vorgang</numerusform>
+            <numerusform>%1: %n Vorgänge</numerusform>
         </translation>
     </message>
     <message>
@@ -6892,6 +7305,26 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
     <message>
         <source>Are you sure you want to remove the selected key database from the list?</source>
         <translation type="vanished">Sind Sie sicher, dass Sie die ausgewählte Schlüsseldatenbank aus der Liste entfernen möchten?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1638"/>
+        <source>Removed from your key databases, and moved here when you press OK. Restore keeps it where it was.</source>
+        <translation>Wird aus Ihren Schlüsseldatenbanken entfernt und beim Klicken auf OK hierher verschoben. Wiederherstellen belässt sie an ihrem ursprünglichen Ort.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1796"/>
+        <source>It is removed from your key databases now, without waiting for OK.</source>
+        <translation>Sie wird jetzt aus Ihren Schlüsseldatenbanken entfernt, ohne auf OK zu warten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1815"/>
+        <source>Your saved key database list could not be read. Press OK in Settings first, then delete &quot;%1&quot; from the Recycle Bin.</source>
+        <translation>Ihre gespeicherte Liste der Schlüsseldatenbanken konnte nicht gelesen werden. Klicken Sie zuerst in den Einstellungen auf OK und löschen Sie dann „%1“ aus dem Papierkorb.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1867"/>
+        <source>The current configuration still refers to this folder.</source>
+        <translation>Die aktuelle Konfiguration verweist noch auf diesen Ordner.</translation>
     </message>
 </context>
 <context>
@@ -8175,7 +8608,7 @@ Diese Schlüssel sind nicht mehr verfügbar. Möchten Sie sie aus der Gruppe ent
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="111"/>
         <source> and </source>
-        <translation>und</translation>
+        <translation> und </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="115"/>
@@ -8367,6 +8800,38 @@ Die Gruppe wird entfernt. Die darin enthaltenen Schlüssel bleiben unberührt un
         <source>Signature Check Limit Reached</source>
         <translation>Prüflimit für Signaturen erreicht</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="180"/>
+        <source>%1 of %n key(s) could not be imported.</source>
+        <translation>
+            <numerusform>%1 von %n Schlüssel konnte nicht importiert werden.</numerusform>
+            <numerusform>%1 von %n Schlüsseln konnten nicht importiert werden.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="185"/>
+        <source>%1 of %n key(s) carried more signatures than are checked; those past the limit were not imported.</source>
+        <translation>
+            <numerusform>Bei %1 von %n Schlüssel wurden mehr Signaturen gefunden, als geprüft werden; Signaturen über dem Limit wurden nicht importiert.</numerusform>
+            <numerusform>Bei %1 von %n Schlüsseln wurden mehr Signaturen gefunden, als geprüft werden; Signaturen über dem Limit wurden nicht importiert.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="192"/>
+        <source>Successfully processed %n key(s).</source>
+        <translation>
+            <numerusform>%n Schlüssel erfolgreich verarbeitet.</numerusform>
+            <numerusform>%n Schlüssel erfolgreich verarbeitet.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="195"/>
+        <source>All %n key(s) are already up to date.</source>
+        <translation>
+            <numerusform>Alle %n Schlüssel sind bereits aktuell.</numerusform>
+            <numerusform>Alle %n Schlüssel sind bereits aktuell.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyList</name>
@@ -8537,16 +9002,15 @@ Die Gruppe wird entfernt. Die darin enthaltenen Schlüssel bleiben unberührt un
         <source>%n key(s) checked</source>
         <translation>
             <numerusform>%n Schlüssel ausgewählt</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n Schlüssel ausgewählt</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1025"/>
         <source>%n of them are not shown by the current category or search filter.</source>
         <translation>
-            <numerusform>%n davon wird nicht durch die aktuelle Kategorie oder den Suchfilter angezeigt.
-%n davon werden nicht durch die aktuelle Kategorie oder den Suchfilter angezeigt.</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n davon wird durch die aktuelle Kategorie oder den Suchfilter nicht angezeigt.</numerusform>
+            <numerusform>%n davon werden durch die aktuelle Kategorie oder den Suchfilter nicht angezeigt.</numerusform>
         </translation>
     </message>
     <message>
@@ -8655,9 +9119,19 @@ GpgFrontend wird nun versuchen, den/die Schlüssel zu importieren.</translation>
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1837"/>
         <source>%n key(s) match &quot;%1&quot;</source>
         <translation>
+            <numerusform>%n Schlüssel entspricht &quot;%1&quot;</numerusform>
             <numerusform>%n Schlüssel entsprechen &quot;%1&quot;</numerusform>
-            <numerusform></numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="86"/>
+        <source>Default: used when an operation does not explicitly select a key database.</source>
+        <translation>Standard: Wird verwendet, wenn ein Vorgang keine Schlüsseldatenbank explizit auswählt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="108"/>
+        <source>ID %1</source>
+        <translation>ID %1</translation>
     </message>
 </context>
 <context>
@@ -9180,7 +9654,7 @@ GpgFrontend wird nun versuchen, den/die Schlüssel zu importieren.</translation>
         <source>None of the %n selected key(s) has a private key, so their expiry cannot be changed. Expiry is set on keys you own.</source>
         <translation>
             <numerusform>Keiner der %n ausgewählten Schlüssel hat einen privaten Schlüssel, daher kann das Ablaufdatum nicht geändert werden. Das Ablaufdatum wird für Schlüssel festgelegt, die Sie besitzen.</numerusform>
-            <numerusform></numerusform>
+            <numerusform>Keiner der %n ausgewählten Schlüssel hat einen privaten Schlüssel, daher kann das Ablaufdatum nicht geändert werden. Das Ablaufdatum wird für Schlüssel festgelegt, die Sie besitzen.</numerusform>
         </translation>
     </message>
     <message>
@@ -9469,6 +9943,74 @@ Fingerabdruck: %2</translation>
         <source>key(s) imported</source>
         <translation>Schlüssel importiert</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1003"/>
+        <source>Not every selected key could be deleted. The key list shows the ones that are still there.</source>
+        <translation>Nicht jeder ausgewählte Schlüssel konnte gelöscht werden. Die Schlüsselliste zeigt die Schlüssel, die noch vorhanden sind.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1156"/>
+        <source>New expiry date to apply to %n private key(s):</source>
+        <translation>
+            <numerusform>Neues Ablaufdatum für %n privaten Schlüssel anwenden:</numerusform>
+            <numerusform>Neues Ablaufdatum für %n private Schlüssel anwenden:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1200"/>
+        <source>Failed to update expiry on %n key(s).</source>
+        <translation>
+            <numerusform>Fehler beim Aktualisieren des Ablaufs für %n Schlüssel.</numerusform>
+            <numerusform>Fehler beim Aktualisieren des Ablaufs für %n Schlüssel.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1315"/>
+        <source>All Files</source>
+        <translation>Alle Dateien</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1322"/>
+        <source>Export Error</source>
+        <translation>Exportfehler</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1323"/>
+        <source>Couldn&apos;t open %1 for writing</source>
+        <translation>%1 konnte nicht zum Schreiben geöffnet werden</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1545"/>
+        <source>Category (%n keys)</source>
+        <translation>
+            <numerusform>Kategorie (%n Schlüssel)</numerusform>
+            <numerusform>Kategorie (%n Schlüssel)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1649"/>
+        <source>%n key(s) expire within %1 days. See the &quot;Expiring Soon&quot; tab.</source>
+        <translation>
+            <numerusform>%n Schlüssel läuft innerhalb von %1 Tagen ab. Siehe den Reiter &quot;Bald ablaufend&quot;.</numerusform>
+            <numerusform>%n Schlüssel laufen innerhalb von %1 Tagen ab. Siehe den Reiter &quot;Bald ablaufend&quot;.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1103"/>
+        <source>Trust level to apply to %n checked key(s):</source>
+        <translation>
+            <numerusform>Vertrauensstufe für %n markierten Schlüssel anwenden:</numerusform>
+            <numerusform>Vertrauensstufe für %n markierte Schlüssel anwenden:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1123"/>
+        <source>Failed to set owner trust on %n key(s).</source>
+        <translation>
+            <numerusform>Fehler beim Setzen des Eigentümervertrauens für %n Schlüssel.</numerusform>
+            <numerusform>Fehler beim Setzen des Eigentümervertrauens für %n Schlüssel.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -9752,6 +10294,21 @@ Fingerabdruck: %2</translation>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">Hinweis: Der öffentliche Schlüssel wurde auf keys.openpgp.org veröffentlicht.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>Dieser Schlüssel wurde widerrufen und darf nicht mehr verwendet werden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>This key has expired.</source>
+        <translation>Dieser Schlüssel ist abgelaufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="347"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>Das Geheimnis des Primärschlüssels befindet sich nicht auf diesem Gerät. Die Unterschlüssel können weiterhin signieren und entschlüsseln, aber dieser Schlüssel kann nicht zertifizieren oder geändert werden.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairOperaTab</name>
@@ -9946,6 +10503,31 @@ Fingerabdruck: %2</translation>
     <message>
         <source>3 -&gt; Key is no longer used</source>
         <translation type="vanished">3 -&gt; Taste wird nicht mehr verwendet.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="295"/>
+        <source>This file is not a key revocation certificate.</source>
+        <translation>Diese Datei ist kein Schlüsselwiderrufszertifikat.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="296"/>
+        <source>This certificate revokes a different key (%1), not the one shown here.</source>
+        <translation>Dieses Zertifikat widerruft einen anderen Schlüssel (%1), nicht den hier angezeigten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="308"/>
+        <source>The revocation certificate could not be imported, so the key has not been revoked.</source>
+        <translation>Das Widerrufszertifikat konnte nicht importiert werden, daher wurde der Schlüssel nicht widerrufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="315"/>
+        <source>Key Revoked</source>
+        <translation>Schlüssel widerrufen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="316"/>
+        <source>The key has been revoked.</source>
+        <translation>Der Schlüssel wurde widerrufen.</translation>
     </message>
 </context>
 <context>
@@ -10260,7 +10842,7 @@ Fingerabdruck: %2</translation>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="785"/>
         <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking a subkey will make it permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke this subkey?</source>
-        <translation>&lt;h3&gt;Unterschlüssel widerrufen Bestätigung&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;&lt;br /&gt;Das Widerrufen eines Unterschlüssels macht ihn dauerhaft unbrauchbar. Diese Aktion ist &lt;b&gt;irreversibel&lt;/b&gt;.&lt;br /&gt;Sind Sie sicher, dass Sie diesen Unterschlüssel widerrufen wollen?</translation>
+        <translation>&lt;h3&gt;Bestätigung zum Widerrufen des Unterschlüssels&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Schlüssel-ID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Das Widerrufen eines Unterschlüssels macht ihn dauerhaft unbrauchbar. Diese Aktion ist &lt;b&gt;irreversibel&lt;/b&gt;.&lt;br /&gt;Sind Sie sicher, dass Sie diesen Unterschlüssel widerrufen wollen?</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="792"/>
@@ -10632,7 +11214,7 @@ Fingerabdruck: %2</translation>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>, </source>
-        <translation>,</translation>
+        <translation>, </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="150"/>
@@ -11297,7 +11879,7 @@ Möchten Sie fortfahren?</translation>
         <source>Encrypt to %n recipients?</source>
         <translation>
             <numerusform>An %n Empfänger verschlüsseln?</numerusform>
-            <numerusform></numerusform>
+            <numerusform>An %n Empfänger verschlüsseln?</numerusform>
         </translation>
     </message>
     <message>
@@ -12666,6 +13248,59 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <source>Has Private Key</source>
         <translation>Hat privaten Schlüssel</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="300"/>
+        <source>More than one of the selected files would be written to the same place, so one result would replace another:
+
+%1
+
+Process them separately.</source>
+        <translation>Mehr als eine der ausgewählten Dateien würde an denselben Ort geschrieben, sodass ein Ergebnis ein anderes ersetzen würde:
+
+%1
+
+Verarbeiten Sie sie getrennt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="310"/>
+        <source>The folder &quot;%1&quot; already exists.
+
+If the operation succeeds, it is replaced by the new folder, and the existing one is kept beside it as &quot;%2&quot;.
+Do you want to continue?</source>
+        <translation>Der Ordner &quot;%1&quot; existiert bereits.
+
+Wenn der Vorgang erfolgreich ist, wird er durch den neuen Ordner ersetzt, und der vorhandene bleibt daneben als &quot;%2&quot; erhalten.
+Möchten Sie fortfahren?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="858"/>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="687"/>
+        <source>The tab the text came from was closed, or no longer holds a text document.</source>
+        <translation>Der Tab, aus dem der Text stammte, wurde geschlossen oder enthält kein Textdokument mehr.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1135"/>
+        <source>Cannot read the data file &quot;%1&quot;: %2</source>
+        <translation>Die Datendatei &quot;%1&quot; kann nicht gelesen werden: %2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1137"/>
+        <source>the path is not absolute</source>
+        <translation>der Pfad ist nicht absolut</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="314"/>
+        <source>From the module %1.</source>
+        <translation>Vom Modul %1.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::MetaListPanel</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/MetaListPanel.cpp" line="81"/>
+        <source>These come from the file&apos;s unencrypted header, which anyone holding the file can change.</source>
+        <translation>Diese stammen aus dem unverschlüsselten Header der Datei, den jeder, der die Datei besitzt, ändern kann.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ModuleCommandsPanel</name>
@@ -12857,8 +13492,8 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <location filename="../../../../src/ui/dialog/controller/ModuleControllerDialog.cpp" line="138"/>
         <source>%n module(s)</source>
         <translation>
+            <numerusform>%n Modul</numerusform>
             <numerusform>%n Module</numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -12866,7 +13501,7 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <source>%n active</source>
         <translation>
             <numerusform>%n aktiv</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n aktiv</numerusform>
         </translation>
     </message>
     <message>
@@ -13141,8 +13776,8 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <location filename="../../../../src/ui/dialog/controller/ModuleDeveloperPanel.cpp" line="261"/>
         <source>Fired %1 to %n listener(s)</source>
         <translation>
-            <numerusform>Feuerte %1 an %n Listener</numerusform>
-            <numerusform></numerusform>
+            <numerusform>%1 wurde an %n Listener gesendet</numerusform>
+            <numerusform>%1 wurde an %n Listener gesendet</numerusform>
         </translation>
     </message>
 </context>
@@ -14131,7 +14766,7 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <source>Key group, %n key(s)</source>
         <translation>
             <numerusform>Schlüsselgruppe, %n Schlüssel</numerusform>
-            <numerusform></numerusform>
+            <numerusform>Schlüsselgruppe, %n Schlüssel</numerusform>
         </translation>
     </message>
 </context>
@@ -14217,7 +14852,7 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="48"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="55"/>
         <source> min</source>
-        <translation>Min.</translation>
+        <translation> Min.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="50"/>
@@ -14252,7 +14887,7 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="70"/>
         <source> s</source>
-        <translation>s</translation>
+        <translation> s</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="71"/>
@@ -14297,7 +14932,7 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="98"/>
         <source>Decrypting a message needs as much memory as encrypting it, on every machine that opens it. Choose the low-memory option if this computer or the recipient&apos;s cannot spare 2 GiB. This applies only to messages encrypted from now on. </source>
-        <translation>Das Entschlüsseln einer Nachricht benötigt genauso viel Arbeitsspeicher wie das Verschlüsseln, und zwar auf jedem Rechner, der sie öffnet. Wählen Sie die Option mit geringem Speicherbedarf, wenn dieser Computer oder der des Empfängers keine2 GiB aufbringen kann. Dies gilt nur für Nachrichten, die ab jetzt verschlüsselt werden.</translation>
+        <translation>Das Entschlüsseln einer Nachricht benötigt genauso viel Arbeitsspeicher wie das Verschlüsseln, und zwar auf jedem Rechner, der sie öffnet. Wählen Sie die Option mit geringem Speicherbedarf, wenn dieser Computer oder der des Empfängers keine2 GiB aufbringen kann. Dies gilt nur für Nachrichten, die ab jetzt verschlüsselt werden. </translation>
     </message>
 </context>
 <context>
@@ -15447,6 +16082,16 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <source>PIN operation completed successfully.</source>
         <translation>PIN-Änderung erfolgreich abgeschlossen.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not known</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not applicable</source>
+        <translation>Nicht zutreffend</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -16147,6 +16792,13 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <source>No document to print.</source>
         <translation>Kein Dokument für Ausdruck</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="218"/>
+        <source>Cannot save &quot;%1&quot;.
+%2</source>
+        <translation>&quot;%1&quot; kann nicht gespeichert werden.
+%2</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>
@@ -16580,6 +17232,16 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <location filename="../../../../src/core/utils/GpgUtils.cpp" line="1278"/>
         <source>Built-in</source>
         <translation>Integriert</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1363"/>
+        <source>&quot;%1&quot; uses %2, which is not available. It was left as it is.</source>
+        <translation>„%1“ verwendet %2, das nicht verfügbar ist. Es wurde unverändert gelassen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1445"/>
+        <source>GpgFrontend is closing. Try again later.</source>
+        <translation>GpgFrontend wird beendet. Versuchen Sie es später erneut.</translation>
     </message>
 </context>
 <context>
@@ -19122,6 +19784,31 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <location filename="../../../../src/ui/function/UidPattern.cpp" line="222"/>
         <source>This does not make a valid email address.</source>
         <translation>Dies ergibt keine gültige E-Mail-Adresse.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="117"/>
+        <source>This key database uses %1, which is not available. It was left as it is.</source>
+        <translation>Diese Schlüsseldatenbank verwendet %1, das nicht verfügbar ist. Sie wurde unverändert belassen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/InfoBoardCardConverter.cpp" line="173"/>
+        <source>Valid</source>
+        <translation>Gültig</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="333"/>
+        <source>Subkey Not Added</source>
+        <translation>Unterschlüssel nicht hinzugefügt</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="334"/>
+        <source>The key was created, but its subkey could not be added (%1). The key is in your keyring: add a subkey to it from its details, or delete it.</source>
+        <translation>Der Schlüssel wurde erstellt, aber sein Unterschlüssel konnte nicht hinzugefügt werden (%1). Der Schlüssel ist in Ihrem Schlüsselbund: Fügen Sie ihm über seine Details einen Unterschlüssel hinzu oder löschen Sie ihn.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="225"/>
+        <source>Your key database settings were put back to match the key databases in use.</source>
+        <translation>Ihre Einstellungen für die Schlüsseldatenbanken wurden zurückgesetzt, damit sie zu den verwendeten Schlüsseldatenbanken passen.</translation>
     </message>
 </context>
 <context>
