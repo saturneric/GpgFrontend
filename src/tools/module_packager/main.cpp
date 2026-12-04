@@ -567,7 +567,8 @@ auto main(int argc, char** argv) -> int {
         err << "gf_module_packager: --file wants ARCHIVE_PATH=SOURCE_FILE\n";
         return 2;
       }
-      spec.resources.append({archive_path, source_file, {}});
+      spec.resources.append(GpgFrontend::Module::ModuleResourceSource{
+          archive_path, source_file, {}});
     } else if (flag == "--help" || flag == "-h") {
       QTextStream(stdout) << "";
       PrintUsage(err);
