@@ -2331,6 +2331,39 @@ pub mod interop {
             .expect("armored")
         }
 
+        /// `sq key subkey export` of the subkey `sub_fpr` of the secret key
+        /// `key` (armored), whose primary is `fpr`: the whole certificate with
+        /// only that subkey's secret, its primary a public key.
+        pub fn subkey_export(&self, key: &str, fpr: &str, sub_fpr: &str) -> Vec<u8> {
+            let home = self.dir.path().join("home");
+            let input = self.file("key.asc", key.as_bytes());
+            let run = |args: &[&OsStr]| {
+                Command::new("sq")
+                    .arg("--batch")
+                    .arg("--home")
+                    .arg(&home)
+                    .args(args)
+                    .output()
+                    .expect("run sq")
+            };
+            check(
+                run(&[OsStr::new("key"), OsStr::new("import"), input.as_os_str()]),
+                "sq key import",
+            );
+            check(
+                run(&[
+                    OsStr::new("key"),
+                    OsStr::new("subkey"),
+                    OsStr::new("export"),
+                    OsStr::new("--cert"),
+                    OsStr::new(fpr),
+                    OsStr::new("--key"),
+                    OsStr::new(sub_fpr),
+                ]),
+                "sq key subkey export",
+            )
+        }
+
         /// Encrypt `data` to the certificate `cert`; sq picks the container
         /// from the certificate's features. `signer` (secret key, armored, with
         /// `password`) also signs.

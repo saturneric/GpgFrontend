@@ -1115,7 +1115,9 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    // One run per key: a primary key packet starts the next one.
+    // One run per key: a primary key packet starts the next one. A secret
+    // subkey makes a key with a public primary a secret key too (RFC 9580
+    // §10.2), as Sequoia exports secret subkeys.
     let mut runs: Vec<(bool, Vec<u8>)> = Vec::new();
     for packet in &packets {
         let starts = match packet {
@@ -1128,7 +1130,8 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
             (None, None) => runs.push((false, Vec::new())),
             (None, Some(_)) => {}
         }
-        let (_, bytes) = runs.last_mut().expect("a run was just ensured");
+        let (secret, bytes) = runs.last_mut().expect("a run was just ensured");
+        *secret |= matches!(packet, Packet::SecretSubkey(_));
         packet.to_writer(bytes).into_gfr()?;
     }
 
@@ -1218,11 +1221,24 @@ pub fn extract_metadata_many_internal(
     };
 
     for block in individual_blocks {
+        let mut secret_found = false;
         if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
             for sk_res in sk_iter {
                 match sk_res {
-                    Ok(sk) => add(WorkCert::from_secret(sk)?)?,
+                    Ok(sk) => {
+                        secret_found = true;
+                        add(WorkCert::from_secret(sk)?)?
+                    }
                     Err(e) => log::error!("Failed to parse a secret key from block: {e}"),
+                }
+            }
+        }
+        if !secret_found {
+            if let Some(stubbed) = public_primary_as_stub(&block) {
+                if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed) {
+                    for sk in sk_iter.flatten() {
+                        add(WorkCert::from_secret(sk)?)?;
+                    }
                 }
             }
         }
@@ -1445,8 +1461,7 @@ pub fn export_merged_keys(
                 let primary = sec_key.primary_key.public_key().clone();
                 strip_third_party_signatures(&mut sec_key.details, &primary);
             }
-            sec_key
-                .to_writer(&mut *combined_bytes)
+            write_secret_key_for_export(&sec_key, &mut *combined_bytes)
                 .map_err(|_| GfrStatus::ErrorInvalidInput)?;
         } else {
             let mut pub_key = if let Ok((sk, _)) = SignedSecretKey::from_string(block) {
@@ -1516,7 +1531,8 @@ fn armor_key_packets(
 /// byte what `gpg --export-secret-subkeys` writes, which GnuPG, Sequoia and
 /// rPGP read. RFC 9580 forbids usage 255 for v6 keys, so a v6 key's is usage
 /// 254 in the v6 layout, with its length octets: `FE 08 00 06 65 00 'GNU' 01`.
-/// Sequoia and rPGP read that; GnuPG 2.5 reads only a layout of its own.
+/// That one is only how GpgFrontend stores such a key: it is exported with a
+/// public primary instead ([`write_secret_key_for_export`]).
 fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::types::{EncryptedSecretParams, S2kParams, StringToKey};
@@ -1534,6 +1550,76 @@ fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
         S2kParams::MalleableCfb { sym_alg, s2k, iv }
     };
     SecretParams::Encrypted(EncryptedSecretParams::new(Default::default(), params))
+}
+
+/// `block` with the primary of each key that is a Public-Key packet followed
+/// by a Secret-Subkey packet made a stub ([`gnu_dummy_secret_params`]), so it
+/// parses as a secret key; `None` if there is no such key.
+///
+/// RFC 9580 §10.2 lets a Transferable Secret Key carry secret packets "in
+/// addition to" public ones: that is how Sequoia exports secret subkeys
+/// without their primary, and how [`write_secret_key_for_export`] writes a v6
+/// key. rPGP reads a secret key only with a secret primary, and the stub is
+/// how GpgFrontend stores one it does not hold.
+fn public_primary_as_stub(block: &str) -> Option<String> {
+    use pgp::packet::PacketParser;
+
+    let reader = BufReader::new(armor::Dearmor::new(Cursor::new(block.as_bytes())));
+    let packets: Vec<Packet> = PacketParser::new(reader).collect::<Result<_, _>>().ok()?;
+    let mut out = Zeroizing::new(Vec::with_capacity(block.len()));
+    let mut changed = false;
+    let mut v4_only = true;
+    for (i, packet) in packets.iter().enumerate() {
+        let has_secret_subkey = || {
+            packets
+                .iter()
+                .skip(i + 1)
+                .take_while(|p| !matches!(p, Packet::PublicKey(_) | Packet::SecretKey(_)))
+                .any(|p| matches!(p, Packet::SecretSubkey(_)))
+        };
+        match packet {
+            Packet::PublicKey(pk) if has_secret_subkey() => {
+                let stub =
+                    pgp::packet::SecretKey::new(pk.clone(), gnu_dummy_secret_params(pk.version()))
+                        .ok()?;
+                // A `Packet` writes its own header.
+                Packet::SecretKey(stub).to_writer(&mut *out).ok()?;
+                v4_only &= is_v4_era(pk.version());
+                changed = true;
+            }
+            _ => packet.to_writer(&mut *out).ok()?,
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let armored = armor_key_packets(out, true, v4_only).ok()?;
+    String::from_utf8(armored.to_vec()).ok()
+}
+
+/// Write `key` for others to read. A v6 key whose primary secret is a stub
+/// goes out with its primary as a Public-Key packet, as RFC 9580 §10.2 allows
+/// and Sequoia writes it: the stub is a private-use S2K (§3.7.1) and stays in
+/// GpgFrontend's own store. A v4 stub is written as GnuPG writes it.
+fn write_secret_key_for_export<W: io::Write>(
+    key: &SignedSecretKey,
+    writer: &mut W,
+) -> pgp::errors::Result<()> {
+    use pgp::packet::PacketTrait;
+
+    if key.primary_key.version() != KeyVersion::V6 || !is_gnu_stub(key.primary_key.secret_params())
+    {
+        return key.to_writer(writer);
+    }
+    key.primary_key.public_key().to_writer_with_header(writer)?;
+    key.details.to_writer(writer)?;
+    for sub in &key.public_subkeys {
+        sub.to_writer(writer)?;
+    }
+    for sub in &key.secret_subkeys {
+        sub.to_writer(writer)?;
+    }
+    Ok(())
 }
 
 /// Drop the signatures marked non-exportable (RFC 9580 §5.2.3.19), as GnuPG
@@ -1587,9 +1673,8 @@ fn strip_non_exportable_details(details: &mut SignedKeyDetails) {
 /// this key or names the primary, or a named subkey's secret is not held here
 /// (public only, or itself a stub).
 ///
-/// A v6 key's primary stub is written in RFC 9580's v6 layout, which Sequoia
-/// and rPGP read; GnuPG 2.5 reads only its own (usage 255, which RFC 9580
-/// forbids for v6), so it cannot import a v6 export.
+/// A v6 key's primary is written as a Public-Key packet instead, as RFC 9580
+/// §10.2 allows and Sequoia writes it ([`write_secret_key_for_export`]).
 pub fn export_secret_subkeys(
     block: &str,
     subkey_fprs: &[&str],
@@ -1636,7 +1721,7 @@ pub fn export_secret_subkeys(
     strip_non_exportable_signatures(&mut key);
 
     let mut packet_bytes = Zeroizing::new(Vec::with_capacity(block.len()));
-    key.to_writer(&mut *packet_bytes).map_err(|e| {
+    write_secret_key_for_export(&key, &mut *packet_bytes).map_err(|e| {
         log::error!("Failed to write the subkey export: {e}");
         GfrStatus::ErrorInvalidInput
     })?;
@@ -3593,6 +3678,11 @@ impl WorkCert {
         let block = crate::utils::strip_armor_whitespace(block);
         let block = without_trust_packets(&block);
         if let Ok((sk, _)) = SignedSecretKey::from_string(&block) {
+            return Self::from_secret(sk);
+        }
+        if let Some((sk, _)) = public_primary_as_stub(&block)
+            .and_then(|stubbed| SignedSecretKey::from_string(&stubbed).ok())
+        {
             return Self::from_secret(sk);
         }
         let (pk, _) =
@@ -8681,9 +8771,18 @@ mod key_tests {
         out
     }
 
-    fn subkey_export(block: &str, fprs: &[&str]) -> SignedSecretKey {
+    /// The secret subkey export of `fprs`, as the importer stores it: a v6
+    /// export's public primary becomes a stub ([`public_primary_as_stub`]).
+    fn stored_subkey_export(block: &str, fprs: &[&str]) -> String {
         let out = export_secret_subkeys(block, fprs, true).expect("subkey export");
-        parse_secret(std::str::from_utf8(&out).unwrap())
+        canonicalize_key_block_internal(std::str::from_utf8(&out).unwrap())
+            .expect("imports")
+            .secret
+            .to_string()
+    }
+
+    fn subkey_export(block: &str, fprs: &[&str]) -> SignedSecretKey {
+        parse_secret(&stored_subkey_export(block, fprs))
     }
 
     fn fpr_upper(key: &dyn KeyDetails) -> String {
@@ -8826,30 +8925,61 @@ mod key_tests {
     }
 
     #[test]
-    fn a_v6_primary_stub_is_written_in_the_rfc_9580_layout() {
-        // RFC 9580 forbids usage 255 for v6 keys: usage 254, then the octet
-        // count of the parameters, cipher 0, the S2K's length octet, S2K 101,
-        // hash 0, "GNU", mode 1; no IV and no key material.
-        let stub = [0xfe, 0x08, 0x00, 0x06, 0x65, 0x00, b'G', b'N', b'U', 0x01].as_slice();
+    fn a_v6_subkey_export_writes_its_primary_as_a_public_key() {
+        // RFC 9580 §10.2: a Transferable Secret Key may hold public packets
+        // too, and Sequoia exports secret subkeys with a public primary. No
+        // private-use S2K stub leaves GpgFrontend for a v6 key.
         let key = &keys::V6_SIGN;
         let binary =
             export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], false).unwrap();
         let packets = raw_packets(&binary);
         let (tag, body) = &packets[0];
-        assert_eq!(*tag, 5, "a secret-key packet first");
-        let public_len = key.secret.primary_key.public_key().write_len();
-        assert_eq!(&body[public_len..], stub);
+        assert_eq!(*tag, 6, "a public-key packet first");
+        assert_eq!(
+            *body,
+            key.secret.primary_key.public_key().to_bytes().unwrap()
+        );
+        let tags: Vec<u8> = packets.iter().map(|(tag, _)| *tag).collect();
+        assert_eq!(tags.iter().filter(|t| **t == 7).count(), 1, "{tags:?}");
+        assert!(!tags.contains(&5), "{tags:?}");
 
         // Stored on import as a key whose primary secret is not held.
-        let armored =
-            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
-        let stored = canonicalize_key_block_internal(std::str::from_utf8(&armored).unwrap())
-            .unwrap()
-            .secret;
+        let stored = stored_subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
         let sk = parse_secret(&stored);
         assert!(is_gnu_stub(sk.primary_key.secret_params()));
         assert_eq!(sk.secret_subkeys.len(), 1);
         assert!(!meta_of(&stored).primary_has_secret);
+
+        // Exported again, it is the same public-primary form.
+        let again = export_merged_keys(&[&stored], true, false, false).unwrap();
+        assert_eq!(raw_packets(&again)[0].0, 6);
+    }
+
+    #[test]
+    fn a_public_primary_with_a_secret_subkey_is_read_as_a_secret_key() {
+        // Binary input too: the key is armored as a secret key, not a public
+        // one, though its first packet is a public key.
+        use pgp::packet::PacketTrait;
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            let mut binary = Vec::new();
+            let sk = &key.secret;
+            sk.primary_key
+                .public_key()
+                .to_writer_with_header(&mut binary)
+                .unwrap();
+            sk.details.to_writer(&mut binary).unwrap();
+            sk.secret_subkeys[0].to_writer(&mut binary).unwrap();
+
+            let armored = armored_key_input(&binary).unwrap();
+            assert!(armored.contains("PRIVATE KEY BLOCK"), "{armored}");
+            let meta = meta_of(&armored);
+            assert!(meta.has_secret);
+            assert!(!meta.primary_has_secret);
+            let stored = canonicalize_key_block_internal(&armored).unwrap().secret;
+            let stored = parse_secret(&stored);
+            assert!(is_gnu_stub(stored.primary_key.secret_params()));
+            assert_eq!(stored.secret_subkeys.len(), 1);
+        }
     }
 
     #[test]
@@ -8985,9 +9115,10 @@ mod key_tests {
                 false,
             )
             .expect("encrypt");
-            let out =
-                export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
-            cb::set_seckey_answer(std::str::from_utf8(&out).unwrap());
+            cb::set_seckey_answer(&stored_subkey_export(
+                &key.secret_armored,
+                &[key.enc_subkey_fpr()],
+            ));
             let plain = crate::crypto::decrypt_internal(
                 0,
                 &sealed,
@@ -9187,15 +9318,21 @@ mod key_tests {
             &*keys::V4_SIGN_GNUPG24,
             &*keys::V6_SIGN,
         ] {
-            // The stub parses as Sequoia's private S2K 101, and nothing fails.
+            // A v4 stub parses as Sequoia's private S2K 101; a v6 primary is a
+            // public key, as Sequoia writes it. Nothing fails.
             let enc_only =
                 export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
             let dump = sq.packet_dump(&enc_only);
             assert!(!dump.contains("Error"), "{dump}");
-            assert!(
-                dump.contains("S2K: Private") && dump.contains("Tag: 101"),
-                "{dump}"
-            );
+            if key.secret.primary_key.version() == KeyVersion::V6 {
+                assert!(dump.starts_with("Public-Key Packet"), "{dump}");
+                assert!(!dump.contains("S2K: Private"), "{dump}");
+            } else {
+                assert!(
+                    dump.contains("S2K: Private") && dump.contains("Tag: 101"),
+                    "{dump}"
+                );
+            }
             let inspect = sq.inspect(&enc_only);
             assert!(
                 inspect.status.success(),
@@ -9220,6 +9357,45 @@ mod key_tests {
                 "{}",
                 String::from_utf8_lossy(&verified.stderr)
             );
+        }
+    }
+
+    #[test]
+    fn we_read_sequoias_subkey_export() {
+        // sq writes the primary as a public key (RFC 9580 §10.2); it is stored
+        // here as a key whose primary secret is not held, and decrypts with
+        // the exported subkey alone.
+        use crate::testutil::{cb, interop::Sq};
+        let Some(sq) = Sq::new() else { return };
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            let export =
+                sq.subkey_export(&key.secret_armored, &key.primary_fpr, key.enc_subkey_fpr());
+            let export = armored_key_input(&export).unwrap().into_owned();
+            let meta = meta_of(&export);
+            assert!(meta.has_secret);
+            assert!(!meta.primary_has_secret);
+
+            let stored = canonicalize_key_block_internal(&export).unwrap().secret;
+            let sk = parse_secret(&stored);
+            assert!(is_gnu_stub(sk.primary_key.secret_params()));
+            let held: Vec<String> = sk
+                .secret_subkeys
+                .iter()
+                .map(|s| fpr_upper(&s.key))
+                .collect();
+            assert_eq!(held, [key.enc_subkey_fpr()]);
+
+            let sealed = sq.encrypt(&key.public_armored, b"to the subkey", None);
+            cb::set_seckey_answer(&stored);
+            let plain = crate::crypto::decrypt_internal(
+                0,
+                &sealed,
+                Some(cb::seckey_fetch),
+                None,
+                std::ptr::null_mut(),
+            )
+            .expect("decrypt with the subkey alone");
+            assert_eq!(plain.data, b"to the subkey");
         }
     }
 
