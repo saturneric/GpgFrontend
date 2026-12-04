@@ -28,7 +28,6 @@
 
 #include "GpgSignature.h"
 
-#include "core/function/gpg/GpgErrorCodes.h"
 
 namespace GpgFrontend {
 
