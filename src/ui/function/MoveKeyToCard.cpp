@@ -38,6 +38,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "ui/UISignalStation.h"
+#include "ui/function/ExportKey.h"
 #include "ui/function/GpgErrorMessageBox.h"
 
 namespace GpgFrontend::UI {
@@ -147,8 +148,10 @@ auto OfferSecretKeyBackup(QWidget* parent, int channel, const GpgKeyPtr& key)
     return false;
   }
 
-  auto file_string = key->Name() + "_" + key->Email() + "_secret_backup.asc";
-  file_string.replace(' ', '_');
+  // Named as an export of the full secret key is: a '/' or ':' in a user ID
+  // no longer ends up in the path.
+  const auto file_string = ExportKeyFileName(key->Name(), key->Email(),
+                                             key->ID(), "full_secret");
 
   const auto file_name = QFileDialog::getSaveFileName(
       parent,
@@ -156,7 +159,8 @@ auto OfferSecretKeyBackup(QWidget* parent, int channel, const GpgKeyPtr& key)
                                   "Export Secret Key Backup"),
       file_string,
       QCoreApplication::translate("GpgFrontend::UI", "Key Files") +
-          " (*.asc *.txt);;All Files (*)");
+          " (*.asc *.txt);;" +
+          QCoreApplication::translate("GpgFrontend::UI", "All Files") + " (*)");
   if (file_name.isEmpty()) return false;  // backup declined -> abort the move
 
   if (!WriteFileGFBuffer(file_name, buffer)) {
