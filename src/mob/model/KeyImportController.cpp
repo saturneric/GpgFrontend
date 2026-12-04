@@ -40,6 +40,7 @@
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/IOUtils.h"
+#include "crypto/BiometricUnlock.h"
 #include "model/KeyActionsController.h"
 #include "shell/present/KeyImportStatus.h"
 
@@ -49,6 +50,17 @@ namespace {
 
 /// The import status bit of a key with its secret part (GPGME_IMPORT_SECRET).
 constexpr int kImportSecretBit = 16;
+
+/// The result for a backup that brought no keys in: what it was, and the
+/// words to show.
+auto BackupProblemResult(Shell::KeyBackupProblem problem) -> QVariantMap {
+  const auto name = problem == Shell::KeyBackupProblem::kWrongCode
+                        ? QStringLiteral("wrong_code")
+                        : QStringLiteral("no_keys");
+  return {{QStringLiteral("problem"), name},
+          {QStringLiteral("message"),
+           Shell::DescribeKeyBackupProblem(problem).text}};
+}
 
 }  // namespace
 
@@ -93,12 +105,51 @@ void KeyImportController::importFile(const QUrl& url) {
   });
 }
 
+auto KeyImportController::DescribeImport(const GpgImportInformation& info)
+    -> std::pair<QVariantMap, bool> {
+  QStringList fingerprints;
+  // A key already here that the import added to: a user ID, a
+  // subkey, a signature (a revocation is one), as the desktop's
+  // import report counts it. A secret part comes in its own count
+  // (secretImported): its status bit is set for one already here
+  // too.
+  int updated = 0;
+  int new_secret = 0;
+  for (const auto& key : info.imported_keys) {
+    fingerprints << key.fpr;
+    const auto change = Shell::KeyImportChangeOf(key.import_status);
+    if (change == Shell::KeyImportChange::kUpdated) ++updated;
+    if (change == Shell::KeyImportChange::kNewKey &&
+        (key.import_status & kImportSecretBit) != 0) {
+      ++new_secret;
+    }
+  }
+  // The secret part of a key already here, its public part
+  // unchanged: what restoring a backup over the public key does.
+  const int secret_added = std::max(0, info.secret_imported - new_secret);
+  const QVariantMap result = {
+      {QStringLiteral("considered"), info.considered},
+      {QStringLiteral("imported"), info.imported},
+      {QStringLiteral("updated"), updated},
+      {QStringLiteral("unchanged"), info.unchanged},
+      {QStringLiteral("notImported"), info.not_imported},
+      {QStringLiteral("secretImported"), info.secret_imported},
+      {QStringLiteral("secretAdded"), secret_added},
+      {QStringLiteral("fingerprints"), fingerprints},
+  };
+  // Anything new is shown: an update too (a revocation above all),
+  // and a secret part for a key already here.
+  const bool imported = info.imported > 0 || updated > 0 || secret_added > 0;
+  return {result, imported};
+}
+
 void KeyImportController::run(std::function<Read()> read) {
   if (busy_) return;
   busy_ = true;
   emit SignalBusyChanged();
   // Counted as key work: a key database is not switched under an import,
-  // which writes to the one it started on.
+  // which writes to the one it started on. Held while a backup's code is
+  // asked, too: the import goes on once it is typed.
   KeyActionsController::CountRunning(+1);
 
   const auto channel = UsableDefaultChannelHandle();
@@ -110,15 +161,30 @@ void KeyImportController::run(std::function<Read()> read) {
         // Not read: why, for the person (a file that could not be opened is
         // not one that holds no key).
         if (!block) return problem;
+        // An encrypted backup is opened with its code, asked for first.
+        if (const auto backup = Shell::ReadKeyBackup(*block)) {
+          data->Swap({*backup, *block});
+          return kKeyBackup;
+        }
         auto info =
             KeyImportExportOperation::GetInstance(channel).ImportKey(*block);
         data->Swap({info});
         return 0;
       },
       "mobile_key_import", TransferParams(),
-      [self](int rtn, const DataObjectPtr& data) {
-        KeyActionsController::CountRunning(-1);
-        if (self == nullptr) return;
+      [self, channel](int rtn, const DataObjectPtr& data) {
+        if (self == nullptr) {
+          KeyActionsController::CountRunning(-1);
+          return;
+        }
+
+        if (rtn == kKeyBackup && data != nullptr &&
+            data->Check<Shell::KeyBackup, GFBuffer>()) {
+          self->ask_backup_code(channel,
+                                ExtractParams<Shell::KeyBackup>(data, 0),
+                                ExtractParams<GFBuffer>(data, 1), 0);
+          return;
+        }
 
         QVariantMap result;
         bool imported = false;
@@ -132,53 +198,115 @@ void KeyImportController::run(std::function<Read()> read) {
           const auto info =
               ExtractParams<QSharedPointer<GpgImportInformation>>(data, 0);
           if (info != nullptr) {
-            QStringList fingerprints;
-            // A key already here that the import added to: a user ID, a
-            // subkey, a signature (a revocation is one), as the desktop's
-            // import report counts it. A secret part comes in its own count
-            // (secretImported): its status bit is set for one already here
-            // too.
-            int updated = 0;
-            int new_secret = 0;
-            for (const auto& key : info->imported_keys) {
-              fingerprints << key.fpr;
-              const auto change = Shell::KeyImportChangeOf(key.import_status);
-              if (change == Shell::KeyImportChange::kUpdated) ++updated;
-              if (change == Shell::KeyImportChange::kNewKey &&
-                  (key.import_status & kImportSecretBit) != 0) {
-                ++new_secret;
-              }
-            }
-            // The secret part of a key already here, its public part
-            // unchanged: what restoring a backup over the public key does.
-            const int secret_added =
-                std::max(0, info->secret_imported - new_secret);
-            result = {
-                {QStringLiteral("considered"), info->considered},
-                {QStringLiteral("imported"), info->imported},
-                {QStringLiteral("updated"), updated},
-                {QStringLiteral("unchanged"), info->unchanged},
-                {QStringLiteral("notImported"), info->not_imported},
-                {QStringLiteral("secretImported"), info->secret_imported},
-                {QStringLiteral("secretAdded"), secret_added},
-                {QStringLiteral("fingerprints"), fingerprints},
-            };
-            // Anything new is shown: an update too (a revocation above all),
-            // and a secret part for a key already here.
-            imported = info->imported > 0 || updated > 0 || secret_added > 0;
+            std::tie(result, imported) = DescribeImport(*info);
           }
         }
-
-        self->result_ = result;
-        self->busy_ = false;
-        emit self->SignalResultChanged();
-        emit self->SignalBusyChanged();
-        emit self->SignalFinished(imported);
+        self->finish(result, imported);
       });
 
   Thread::TaskRunnerGetter::GetInstance()
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
       ->PostTask(task);
+}
+
+void KeyImportController::ask_backup_code(int channel,
+                                          const Shell::KeyBackup& backup,
+                                          const GFBuffer& data, int tries) {
+  const auto& platform = Unlock();
+  // Nowhere to type the code: as if the person gave up.
+  if (!platform.has_native_prompt || !platform.has_native_prompt()) {
+    finish({{QStringLiteral("problem"), QStringLiteral("cancelled")}}, false);
+    return;
+  }
+
+  const auto prompt = Shell::KeyBackupCodePrompt(backup);
+  SecretPromptSpec spec;
+  spec.title = prompt.title;
+  spec.purpose = prompt.text;
+  spec.error =
+      tries > 0
+          ? Shell::DescribeKeyBackupProblem(Shell::KeyBackupProblem::kWrongCode)
+                .text
+          : QString();
+  spec.label = tr("Backup code");
+  spec.show = tr("Show code");
+  spec.ok = tr("Import");
+  spec.cancel = tr("Cancel");
+  // No "remember": a backup's code opens it once, and is not kept.
+
+  QPointer<KeyImportController> self(this);
+  platform.show_prompt(spec, [self, channel, backup, data,
+                              tries](SecretPromptAnswer answer) {
+    if (self == nullptr) {
+      KeyActionsController::CountRunning(-1);
+      return;
+    }
+    if (!answer.secret.has_value() || answer.secret->Empty()) {
+      self->finish({{QStringLiteral("problem"), QStringLiteral("cancelled")}},
+                   false);
+      return;
+    }
+    self->open_backup(channel, backup, data, *answer.secret, tries);
+  });
+}
+
+void KeyImportController::open_backup(int channel,
+                                      const Shell::KeyBackup& backup,
+                                      const GFBuffer& data,
+                                      const GFBuffer& code, int tries) {
+  QPointer<KeyImportController> self(this);
+  auto* task = new Thread::Task(
+      [channel, backup, data, code](const DataObjectPtr& out) -> int {
+        auto opened = Shell::ImportKeyBackup(channel, backup, data, code);
+        out->Swap({opened});
+        return 0;
+      },
+      "mobile_key_backup_import", TransferParams(),
+      [self, channel, backup, data, tries](int, const DataObjectPtr& out) {
+        if (self == nullptr) {
+          KeyActionsController::CountRunning(-1);
+          return;
+        }
+        Shell::KeyBackupImport opened{.problem =
+                                          Shell::KeyBackupProblem::kWrongCode};
+        if (out != nullptr && out->Check<Shell::KeyBackupImport>()) {
+          opened = ExtractParams<Shell::KeyBackupImport>(out, 0);
+        }
+
+        switch (opened.problem) {
+          case Shell::KeyBackupProblem::kNone: {
+            if (opened.info == nullptr) {
+              opened.problem = Shell::KeyBackupProblem::kNoKeys;
+              break;
+            }
+            const auto [result, imported] = DescribeImport(*opened.info);
+            self->finish(result, imported);
+            return;
+          }
+          case Shell::KeyBackupProblem::kWrongCode:
+            if (tries + 1 < kKeyBackupCodeTries) {
+              self->ask_backup_code(channel, backup, data, tries + 1);
+              return;
+            }
+            break;
+          case Shell::KeyBackupProblem::kNoKeys:
+            break;
+        }
+        self->finish(BackupProblemResult(opened.problem), false);
+      });
+
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
+      ->PostTask(task);
+}
+
+void KeyImportController::finish(const QVariantMap& result, bool imported) {
+  KeyActionsController::CountRunning(-1);
+  result_ = result;
+  busy_ = false;
+  emit SignalResultChanged();
+  emit SignalBusyChanged();
+  emit SignalFinished(imported);
 }
 
 }  // namespace GpgFrontend::Mobile

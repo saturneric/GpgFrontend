@@ -1767,4 +1767,79 @@ TEST_F(KeyActionsTest, AKeyIsDescribedWithoutTheActions) {
   EXPECT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
 }
 
+// OpenKeychain's "Backup key" file is imported directly: its code is asked in
+// the platform's dialog, again after a wrong one, and never offered to be
+// remembered.
+TEST_F(KeyActionsTest, AnOpenKeychainBackupIsOpenedWithItsCode) {
+  constexpr auto kOkcFpr = "B14CD7B024F3DD7F42CC40ABE0C6ED347454D8AB";
+  auto [read, backup] =
+      ReadFileGFBuffer(":/test/openkeychain/okc_ecc_backup.sec.pgp");
+  ASSERT_TRUE(read);
+  QTemporaryDir dir;
+  const auto path = dir.filePath("backup_2026-12-03.sec.pgp");
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+  file.write(backup.ConvertToQByteArray());
+  file.close();
+
+  QStringList codes;
+  QList<SecretPromptSpec> asked;
+  RunOnMainThread([&codes, &asked]() {
+    auto platform = UnlockPlatform::System();
+    platform.has_native_prompt = []() { return true; };
+    platform.show_prompt = [&codes, &asked](const SecretPromptSpec& spec,
+                                            const SecretPromptCallback& done) {
+      asked << spec;
+      SecretPromptAnswer answer;
+      if (!codes.isEmpty()) answer.secret = GFBuffer(codes.takeFirst());
+      done(answer);
+    };
+    SetUnlockPlatformForTest(platform);
+  });
+  const auto import_backup = [this, &path]() {
+    return Import(
+        [&path](auto* i) { i->importFile(QUrl::fromLocalFile(path)); });
+  };
+
+  // Given up at the first prompt.
+  const auto cancelled = import_backup();
+  EXPECT_EQ(cancelled.value("problem").toString(), "cancelled");
+  EXPECT_FALSE(HasKey(kOkcFpr));
+
+  // Three wrong codes.
+  RunOnMainThread([&codes, &asked]() {
+    asked.clear();
+    codes = {"1111-2222-3333-4444-5555-6666-7777-8888-9999",
+             "1111-2222-3333-4444-5555-6666-7777-8888-9998",
+             "1111-2222-3333-4444-5555-6666-7777-8888-9997"};
+  });
+  const auto wrong = import_backup();
+  EXPECT_EQ(wrong.value("problem").toString(), "wrong_code");
+  EXPECT_FALSE(wrong.value("message").toString().isEmpty());
+  RunOnMainThread([&asked]() { EXPECT_EQ(asked.size(), 3); });
+  EXPECT_FALSE(HasKey(kOkcFpr));
+
+  // A wrong one, then the code typed without its dashes.
+  RunOnMainThread([&codes, &asked]() {
+    asked.clear();
+    codes = {"1111-2222-3333-4444-5555-6666-7777-8888-9999",
+             "554172363044339330759707612534347582"};
+  });
+  const auto opened = import_backup();
+  RunOnMainThread([]() { SetUnlockPlatformForTest(std::nullopt); });
+  EXPECT_FALSE(opened.contains("problem"));
+  EXPECT_EQ(opened.value("imported").toInt(), 1);
+  EXPECT_EQ(opened.value("secretImported").toInt(), 1);
+  RunOnMainThread([&asked]() {
+    ASSERT_EQ(asked.size(), 2);
+    EXPECT_TRUE(asked.at(0).purpose.contains("55"));
+    EXPECT_TRUE(asked.at(0).error.isEmpty());
+    EXPECT_FALSE(asked.at(1).error.isEmpty());
+    EXPECT_TRUE(asked.at(0).remember.isEmpty());
+  });
+  ASSERT_TRUE(HasKey(kOkcFpr));
+
+  ASSERT_TRUE(Act([kOkcFpr](auto* a) { a->remove(kOkcFpr); }).succeeded);
+}
+
 }  // namespace GpgFrontend::Test::Mobile

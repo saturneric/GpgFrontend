@@ -28,14 +28,21 @@
 
 #pragma once
 
+#include <QtQml/qqmlregistration.h>
+
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include "core/model/GFBuffer.h"
+#include "shell/rules/KeyBackupRules.h"
+
+namespace GpgFrontend {
+class GpgImportInformation;
+}  // namespace GpgFrontend
 
 namespace GpgFrontend::Mobile {
 
@@ -50,6 +57,11 @@ namespace GpgFrontend::Mobile {
  * that gained their secret part), fingerprints}; or
  * {problem: "unreadable" | "too_large"} when a file could not be read, and an
  * empty map when what was read is no key data.
+ *
+ * An encrypted key backup (OpenKeychain's "Backup key") is opened first with
+ * the code the person types in the platform's dialog, asked again after a
+ * wrong one. It ends as {problem: "cancelled"} when they give up, or
+ * {problem: "wrong_code" | "no_keys", message} with the words to show.
  */
 class KeyImportController : public QObject {
   Q_OBJECT
@@ -79,6 +91,15 @@ class KeyImportController : public QObject {
    */
   Q_INVOKABLE bool importClipboard();
 
+  /**
+   * @brief What an import reported, as result says it, and whether it
+   * brought anything new here (a key, an update, a secret part).
+   *
+   * Shared with the key package import, so both say the same.
+   */
+  static auto DescribeImport(const GpgImportInformation& info)
+      -> std::pair<QVariantMap, bool>;
+
  signals:
   void SignalBusyChanged();
   void SignalResultChanged();
@@ -97,8 +118,24 @@ class KeyImportController : public QObject {
   };
   static constexpr int kUnreadable = -1;
   static constexpr int kTooLarge = -2;
+  /// What was read is an encrypted key backup: its code is asked first.
+  static constexpr int kKeyBackup = -3;
+
+  /// Tries at a backup's code before giving up.
+  static constexpr int kKeyBackupCodeTries = 3;
 
   void run(std::function<Read()> read);
+
+  /// Ask for @p backup's code, then open it; @p tries already failed.
+  void ask_backup_code(int channel, const Shell::KeyBackup& backup,
+                       const GFBuffer& data, int tries);
+
+  /// Open @p backup with @p code on the GPG runner and import what it holds.
+  void open_backup(int channel, const Shell::KeyBackup& backup,
+                   const GFBuffer& data, const GFBuffer& code, int tries);
+
+  /// The import ended with @p result: report it and stop being busy.
+  void finish(const QVariantMap& result, bool imported);
 };
 
 }  // namespace GpgFrontend::Mobile

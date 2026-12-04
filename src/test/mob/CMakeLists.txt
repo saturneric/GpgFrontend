@@ -54,6 +54,11 @@ add_executable(gf_mob_tests
   StartupTest.cpp
   TextCryptoTest.cpp)
 target_include_directories(gf_mob_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/mob)
+# The OpenKeychain key backup the key import opens.
+qt_add_resources(gf_mob_tests "gf_mob_test_openkeychain"
+  PREFIX "/test/openkeychain"
+  BASE "${CMAKE_SOURCE_DIR}/resource/lfs/test/openkeychain"
+  FILES "${CMAKE_SOURCE_DIR}/resource/lfs/test/openkeychain/okc_ecc_backup.sec.pgp")
 target_link_libraries(gf_mob_tests PRIVATE
   gf_mob_lib gf_mob_libplugin GTest::gtest Qt::Test)
 

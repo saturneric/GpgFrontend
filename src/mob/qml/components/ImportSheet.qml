@@ -39,6 +39,12 @@ BottomSheet {
                                 + "or save it to the device first.")
         } else if (r.problem === "too_large") {
             outcome.text = qsTr("This file is too large to be a key file.")
+        } else if (r.problem === "cancelled") {
+            // A key backup whose code was not given: nothing to say.
+            outcome.text = ""
+        } else if (r.message !== undefined) {
+            // A key backup that brought no keys in, in the words for why.
+            outcome.text = r.message
         } else if (r.considered === undefined) {
             outcome.text = qsTr("No key could be read from this.")
         } else if (imported) {
