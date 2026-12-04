@@ -1064,6 +1064,24 @@ auto GpgOperaHelper::BuildOperasDecryptVerify(
       });
 }
 
+auto GpgOperaHelper::RunOffGuiThread(QWidget* parent, const QString& title,
+                                     int channel,
+                                     const std::function<GpgError()>& work)
+    -> GpgError {
+  auto outcome = std::make_shared<GpgError>(GPG_ERR_GENERAL);
+  WaitForOpera(parent, title, [=](const OperaWaitingHd& hd) {
+    RunGpgOperaAsync(
+        channel, [work](const DataObjectPtr&) -> GpgError { return work(); },
+        [outcome, hd](GpgError err, const DataObjectPtr&) {
+          *outcome = err;
+          hd();
+        },
+        "ui_key_operation",
+        {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}});
+  });
+  return *outcome;
+}
+
 void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
                                   const OperaWaitingCb& opera,
                                   int cancel_channel) {

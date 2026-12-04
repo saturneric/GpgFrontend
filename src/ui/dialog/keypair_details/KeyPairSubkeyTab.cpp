@@ -44,6 +44,7 @@
 #include "ui/function/DateTimeText.h"
 #include "ui/function/ExportKey.h"
 #include "ui/function/GpgErrorMessageBox.h"
+#include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/MoveKeyToCard.h"
 #include "ui/widgets/CopyableLabel.h"
@@ -706,8 +707,16 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
     return;
   }
 
-  auto res = KeyManagementOperation::GetInstance(current_gpg_context_channel_)
-                 .DeleteSubkey(key_, index);
+  const auto channel = current_gpg_context_channel_;
+  const auto key = key_;
+  const auto res =
+      GpgOperaHelper::RunOffGuiThread(
+          this, tr("Deleting Subkey"), channel, [=]() -> GpgError {
+            return KeyManagementOperation::GetInstance(channel).DeleteSubkey(
+                       key, index)
+                       ? GPG_ERR_NO_ERROR
+                       : GPG_ERR_GENERAL;
+          }) == GPG_ERR_NO_ERROR;
 
   if (!res) {
     QMessageBox::critical(this, tr("Operation Failed"),
@@ -804,9 +813,14 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
           &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
           [key = key_, index, channel = current_gpg_context_channel_, this](
               int code, const QString& text) {
-            auto res =
-                KeyManagementOperation::GetInstance(channel).RevokeSubkey(
-                    key, index, code, text);
+            const auto res =
+                GpgOperaHelper::RunOffGuiThread(
+                    this, tr("Revoking Subkey"), channel, [=]() -> GpgError {
+                      return KeyManagementOperation::GetInstance(channel)
+                                     .RevokeSubkey(key, index, code, text)
+                                 ? GPG_ERR_NO_ERROR
+                                 : GPG_ERR_GENERAL;
+                    }) == GPG_ERR_NO_ERROR;
             if (!res) {
               QMessageBox::critical(
                   nullptr, tr("Revocation Failed"),
