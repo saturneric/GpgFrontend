@@ -847,6 +847,29 @@ auto FieldValue(const InfoBoardCard& card, const QString& key) -> QString {
   return {};
 }
 
+/// The reason an Outcome card gives: the field marked as the reason, else
+/// one labelled "Reason" in this language or in English (what a module that
+/// marks nothing writes).
+auto ReasonField(const InfoBoardCard& card) -> QString {
+  for (qsizetype i = 0; i < card.fields.size(); ++i) {
+    if (card.MetaAt(i).role == InfoBoardFieldRole::kREASON) {
+      return card.fields.at(i).second;
+    }
+  }
+  const auto translated =
+      FieldValue(card, QCoreApplication::translate(
+                           "GpgFrontend::UI::InfoBoardReport", "Reason"));
+  return translated.isEmpty() ? FieldValue(card, u"Reason"_s) : translated;
+}
+
+/// Whether an Outcome card already states its result, in either language.
+auto HasResultField(const InfoBoardCard& card) -> bool {
+  return !FieldValue(card, QCoreApplication::translate(
+                               "GpgFrontend::UI::InfoBoardReport", "Result"))
+              .isEmpty() ||
+         !FieldValue(card, u"Result"_s).isEmpty();
+}
+
 }  // namespace
 
 auto CurrentDocumentSource(int input_index) -> InfoBoardSource {
@@ -1398,12 +1421,8 @@ auto BuildReportFromCards(const QString& text, InfoBoardStatus status,
       auto& card = object.cards[*outcome_at];
       object.engine_outcome = *card.outcome;
       object.task_outcome = *card.outcome;
-      object.reason =
-          FieldValue(card, QCoreApplication::translate(
-                               "GpgFrontend::UI::InfoBoardReport", "Reason"));
-      if (FieldValue(card, QCoreApplication::translate(
-                               "GpgFrontend::UI::InfoBoardReport", "Result"))
-              .isEmpty()) {
+      object.reason = ReasonField(card);
+      if (!HasResultField(card)) {
         card.PrependField(QCoreApplication::translate(
                               "GpgFrontend::UI::InfoBoardReport", "Result"),
                           OutcomeText(*card.outcome),
