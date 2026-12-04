@@ -37,6 +37,16 @@
 namespace GpgFrontend {
 
 namespace {
+/// Whether @p buffer holds a revocation certificate the engine can read.
+auto IsRevocationCertificate(const GFBuffer& buffer) -> bool {
+  char* out_fpr = nullptr;
+  const auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
+      {reinterpret_cast<const uint8_t*>(buffer.Data()), buffer.Size()},
+      &out_fpr);
+  if (out_fpr != nullptr) Rust::gfr_crypto_free_string(out_fpr);
+  return status == Rust::GfrStatus::Success;
+}
+
 auto MergeGFKeyRpgpImpl(const QList<GFKey>& gf_keys, bool secret,
                         bool& check_limit_reached) -> std::optional<GFKey> {
   check_limit_reached = false;
@@ -177,20 +187,46 @@ constexpr int kImportNewSig = 4;
 constexpr int kImportNewSubkey = 8;
 constexpr int kImportSecret = 16;
 
+/// The text of @p uid, as assembled from its parts.
+auto UserIdText(const GFUserId& uid) -> QString { return uid.ToString(); }
+
+/// The secret parts @p meta holds: "" for the primary key's own, then the
+/// fingerprint of every subkey whose secret is held (a GnuPG stub is none).
+auto HeldSecrets(const GFKeyMetadata& meta) -> QSet<QString> {
+  QSet<QString> held;
+  if (!meta.has_secret) return held;
+  // This branch does not record whether a primary secret is a GnuPG stub, so
+  // a key with any secret counts as holding the primary's.
+  held.insert(QString());
+  for (const auto& sub : meta.subkeys) {
+    if (sub.has_secret && sub.fpr.compare(meta.fpr, Qt::CaseInsensitive) != 0) {
+      held.insert(sub.fpr.toUpper());
+    }
+  }
+  return held;
+}
+
 /**
  * @brief Count what saving @p saved over @p stored brought in, as GnuPG
- * counts an import, and return the key's status bits.
+ * counts an import, and return the key's status bits. @p incoming is the
+ * key as it was read.
  *
  * Every saved key used to count as newly imported, a key already present
  * included, and a failed one was not counted at all. What the merge added is
- * read from the two keys: User IDs and subkeys by identity, a revocation and
- * a secret part by their flags. Any other change to the public key is new
- * signatures; how many is not known here, so it counts as one.
+ * read from the two keys: User IDs and subkeys by identity, a revocation by
+ * its flag, and secret parts one by one, so a full secret key imported over
+ * one with only stubs counts as imported. The secret counters, as GnuPG's,
+ * count secret keys read: a public copy of a key whose secret is held
+ * leaves them alone. Any other change to the public key is new signatures;
+ * how many is not known here, so it counts as one.
  */
-auto CountImport(const std::optional<GFKey>& stored, const GFKey& saved,
-                 GpgImportInformation& info) -> int {
-  const bool secret = saved.metadata.has_secret;
+auto CountImport(const std::optional<GFKey>& stored, const GFKey& incoming,
+                 const GFKey& saved, GpgImportInformation& info) -> int {
+  const bool secret_read = incoming.metadata.has_secret;
+  if (secret_read) info.secret_read += 1;
+
   if (!stored) {
+    const bool secret = saved.metadata.has_secret;
     info.imported += 1;
     if (secret) info.secret_imported += 1;
     return kImportNew | (secret ? kImportSecret : 0);
@@ -199,10 +235,10 @@ auto CountImport(const std::optional<GFKey>& stored, const GFKey& saved,
   int status = 0;
   QSet<QString> stored_uids;
   for (const auto& uid : stored->metadata.user_ids) {
-    stored_uids.insert(uid.ToString());
+    stored_uids.insert(UserIdText(uid));
   }
   for (const auto& uid : saved.metadata.user_ids) {
-    if (stored_uids.contains(uid.ToString())) continue;
+    if (stored_uids.contains(UserIdText(uid))) continue;
     info.new_user_ids += 1;
     status |= kImportNewUid;
   }
@@ -221,10 +257,14 @@ auto CountImport(const std::optional<GFKey>& stored, const GFKey& saved,
       saved.metadata.is_revoked && !stored->metadata.is_revoked;
   if (newly_revoked) info.new_revocations += 1;
 
-  if (secret && !stored->metadata.has_secret) {
+  const auto stored_secrets = HeldSecrets(stored->metadata);
+  const auto saved_secrets = HeldSecrets(saved.metadata);
+  const bool secret_gained =
+      !saved_secrets.isEmpty() && !stored_secrets.contains(saved_secrets);
+  if (secret_gained) {
     info.secret_imported += 1;
     status |= kImportSecret;
-  } else if (secret) {
+  } else if (secret_read) {
     info.secret_unchanged += 1;
   }
 
@@ -255,6 +295,11 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   auto info = QSharedPointer<GpgImportInformation>::create();
   auto pd_gf_keys = GetGFKeysFromKeyBlock(in_buffer);
   if (pd_gf_keys.empty()) {
+    // No key, but perhaps a revocation certificate, which GnuPG imports the
+    // same way: a pasted or dropped one read as "No keys found".
+    if (IsRevocationCertificate(in_buffer)) {
+      return ImportRevCertRpgpImpl(ctx, in_buffer);
+    }
     LOG_E() << "failed to extract any keys from the provided key block";
     return {};
   }
@@ -308,7 +353,8 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
                  "limit were not stored";
     }
     if (saved) {
-      const auto status = CountImport(stored_gf_key, *final_gf_key, *info);
+      const auto status =
+          CountImport(stored_gf_key, pd_gf_key, *final_gf_key, *info);
       info->imported_keys.push_back(
           {final_gf_key->metadata.fpr.toUpper(), status});
     } else {
@@ -420,15 +466,12 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   LOG_D() << "importing revocation certificate with buffer size: "
           << in_buffer.Size();
 
-  auto in_buffer_utf8 = in_buffer.ConvertToQString().toUtf8();
-  LOG_D() << "importing revocation certificate with UTF-8 size: "
-          << in_buffer_utf8.size();
-
   char* out_fpr = nullptr;
 
+  // The bytes as given: the engine takes a binary certificate as well as an
+  // armored one, and a binary one read as UTF-8 text was corrupted.
   Rust::GfrBuffer rev_cert_buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer_utf8.data()),
-      static_cast<uintptr_t>(in_buffer_utf8.size())};
+      reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size()};
 
   auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
       rev_cert_buffer, &out_fpr);

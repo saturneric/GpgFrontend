@@ -556,4 +556,83 @@ TEST_F(RpgpCoreTest, DeletingAKeyDeletesThatKeyNotOneSharingItsKeyId) {
       << "the user's own key was deleted";
 }
 
+// The secret counters count secret keys read, as GnuPG's do: a public copy of
+// a key whose secret is held left "1 secret key unchanged" in the report.
+TEST_F(RpgpCoreTest, APublicCopyOfAHeldSecretKeyLeavesTheSecretCountsAlone) {
+  auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                 .GetKeyPtr(kSecretFixtureFpr);
+  ASSERT_TRUE(key != nullptr);
+  auto& op = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+
+  auto [pub_err, pub_block] = op.ExportKey(key, false, true, false);
+  ASSERT_EQ(pub_err, GPG_ERR_NO_ERROR);
+  auto info = op.ImportKey(pub_block);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->unchanged, 1);
+  EXPECT_EQ(info->secret_read, 0);
+  EXPECT_EQ(info->secret_unchanged, 0);
+  EXPECT_EQ(info->secret_imported, 0);
+
+  auto [sec_err, sec_block] = op.ExportKey(key, true, true, false);
+  ASSERT_EQ(sec_err, GPG_ERR_NO_ERROR);
+  info = op.ImportKey(sec_block);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->secret_read, 1);
+  EXPECT_EQ(info->secret_unchanged, 1);
+  EXPECT_EQ(info->secret_imported, 0);
+}
+
+// A secret key imported over its public copy is a secret key imported.
+TEST_F(RpgpCoreTest, ASecretKeyOverItsPublicCopyCountsAsSecretImported) {
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  auto key = repo.GetKeyPtr(kSecretFixtureFpr);
+  ASSERT_TRUE(key != nullptr);
+  auto& op = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+  auto [pub_err, pub_block] = op.ExportKey(key, false, true, false);
+  ASSERT_EQ(pub_err, GPG_ERR_NO_ERROR);
+  auto [sec_err, sec_block] = op.ExportKey(key, true, true, false);
+  ASSERT_EQ(sec_err, GPG_ERR_NO_ERROR);
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .DeleteKey(key));
+  repo.FlushKeyCache();
+
+  auto first = op.ImportKey(pub_block);
+  ASSERT_TRUE(first != nullptr);
+  EXPECT_EQ(first->imported, 1);
+  EXPECT_EQ(first->secret_imported, 0);
+
+  auto info = op.ImportKey(sec_block);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->secret_read, 1);
+  EXPECT_EQ(info->secret_imported, 1);
+  EXPECT_EQ(info->secret_unchanged, 0);
+  ASSERT_EQ(info->imported_keys.size(), 1);
+  EXPECT_EQ(info->imported_keys.front().import_status & 16, 16);
+}
+
+// A revocation certificate pasted or dropped where keys are imported was "No
+// keys found" on rPGP; GnuPG imports it the same way as a key.
+TEST_F(RpgpCoreTest, ARevocationCertificateImportsLikeAKey) {
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  auto key = repo.GetKeyPtr(kSecretFixtureFpr);
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_FALSE(key->IsRevoked());
+
+  const auto path = QDir::tempPath() + "/" + GenerateRandomString(12) + ".rev";
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .GenerateRevokeCert(key, path, 1, "test"));
+  auto [read_ok, rev_cert] = ReadFileGFBuffer(path);
+  QFile::remove(path);
+  ASSERT_TRUE(read_ok);
+
+  auto info = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .ImportKey(rev_cert);
+  ASSERT_TRUE(info != nullptr) << "a revocation certificate is not a key";
+  EXPECT_EQ(info->new_revocations, 1);
+  repo.FlushKeyCache();
+  auto revoked = repo.GetKeyPtr(kSecretFixtureFpr);
+  ASSERT_TRUE(revoked != nullptr);
+  EXPECT_TRUE(revoked->IsRevoked());
+}
+
 }  // namespace GpgFrontend::Test
