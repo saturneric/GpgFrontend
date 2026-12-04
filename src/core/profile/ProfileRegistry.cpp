@@ -90,15 +90,18 @@ auto ScanProfilesRoot(const QString& profiles_root)
     ProfileRegistryEntry e;
     e.id = name;
     e.root = root;
+
+    // Whatever the marker says, a folder in the profiles directory is a named
+    // profile: the installed and portable roots are elsewhere by construction.
+    // Taking the kind from the file let a marker with an unknown, or a
+    // copied, kind read as the installed root, whose credential entry every
+    // installation shares -- and deleting this folder then removed that one.
     e.kind = ProfileKind::kPERSIST;
 
     // The marker is the profile's own view of itself, and now the only one:
     // everything the list shows comes from here or from the directory name.
     if (const auto marker = ReadProfileMarker(ProfileMarkerPathFor(root))) {
       if (!marker->display_name.isEmpty()) e.name = marker->display_name;
-      if (!marker->kind.isEmpty()) {
-        e.kind = ProfileKindFromString(marker->kind);
-      }
       e.last_opened = marker->last_opened;
       e.package_id = marker->package_id;
     }
