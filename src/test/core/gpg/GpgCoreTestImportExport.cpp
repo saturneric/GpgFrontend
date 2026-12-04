@@ -286,6 +286,36 @@ TEST_F(GpgCoreTest, CoreExportSecretKeyOfPublicOnlyKeyTest) {
   EXPECT_TRUE(buffer.Empty());
 }
 
+// gpg fails a whole import when one block in it fails, after importing the
+// rest; what was imported is still reported.
+TEST_F(GpgCoreTest, CoreImportKeepsResultOfPartlyFailedImportTest) {
+  ProtectedTestKey key;
+  ASSERT_FALSE(key.Fpr().isEmpty());
+
+  auto& repo = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& opera = KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest);
+  auto full = repo.GetKeyPtr(key.Fpr(), false);
+  ASSERT_TRUE(full != nullptr);
+  auto [pub_err, public_part] = opera.ExportKey(full, false, true, false);
+  ASSERT_EQ(pub_err, GPG_ERR_NO_ERROR);
+
+  auto& g_ctx = GpgCtx(OpenPGPContext::GetInstance(kGpgChannelForUnitTest));
+  ASSERT_EQ(gpgme_err_code(gpgme_op_delete_ext(
+                g_ctx.DefaultContext(), static_cast<gpgme_key_t>(*full),
+                GPGME_DELETE_ALLOW_SECRET | GPGME_DELETE_FORCE)),
+            GPG_ERR_NO_ERROR);
+  repo.FlushKeyCache();
+
+  auto input = public_part.ConvertToQByteArray();
+  input.append(
+      "\n-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQENBGNOTAKEY\n"
+      "-----END PGP PUBLIC KEY BLOCK-----\n");
+  auto info = opera.ImportKey(GFBuffer(input));
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->imported, 1);
+  repo.FlushKeyCache();
+}
+
 TEST_F(GpgCoreTest, CoreExportSubkeyTestA) {
   auto [err, gf_buffer] = KeyImportExportOperation::GetInstance().ExportSubkey(
       "F89C95A05088CC93", true);

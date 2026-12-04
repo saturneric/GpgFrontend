@@ -120,10 +120,16 @@ auto ImportKeyGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_in(in_buffer);
   auto err = CheckGpgError(gpgme_op_import(g_ctx.BinaryContext(), data_in));
-  if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) return {};
 
-  gpgme_import_result_t result;
-  result = gpgme_op_import_result(g_ctx.BinaryContext());
+  // gpg fails the whole import when one key in it fails, after importing the
+  // rest. Dropping the result then reported "no keys found" for keys that had
+  // been imported; only an import that considered nothing has nothing to say.
+  auto* result = gpgme_op_import_result(g_ctx.BinaryContext());
+  if (gpgme_err_code(err) != GPG_ERR_NO_ERROR &&
+      (result == nullptr || result->considered == 0)) {
+    return {};
+  }
+
   gpgme_import_status_t status = result->imports;
 
   auto import_info = SecureCreateSharedObject<GpgImportInformation>(result);
@@ -131,6 +137,11 @@ auto ImportKeyGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     GpgImportInformation::GpgImportedKey key;
     key.import_status = static_cast<int>(status->status);
     key.fpr = status->fpr;
+    if (gpgme_err_code(status->result) != GPG_ERR_NO_ERROR) {
+      key.error = status->result;
+      LOG_W() << "key could not be imported:" << key.fpr
+              << DescribeGpgErrCode(status->result).second;
+    }
     import_info->imported_keys.push_back(key);
     status = status->next;
   }
