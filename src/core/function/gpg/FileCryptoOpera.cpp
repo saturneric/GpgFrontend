@@ -177,6 +177,7 @@ auto EncryptFileGpgDataImpl(OpenPGPContext& ctx_,
       gpgme_op_encrypt(ctx, keys.isEmpty() ? nullptr : gpg_recipients.data(),
                        GPGME_ENCRYPT_ALWAYS_TRUST, data_in, data_out));
   data_object->Swap({GpgEncryptResult(gpgme_op_encrypt_result(ctx))});
+  if (err == GPG_ERR_NO_ERROR) err = data_out.FlushWrites();
   return err;
 }
 
@@ -249,6 +250,7 @@ auto DecryptVerifyFileGpgDataImpl(OpenPGPContext& ctx_, GpgData& data_in,
       GpgDecryptResult(gpgme_op_decrypt_result(g_ctx.DefaultContext())),
       GpgVerifyResult(gpgme_op_verify_result(g_ctx.DefaultContext())),
   });
+  if (err == GPG_ERR_NO_ERROR) err = data_out.FlushWrites();
   return err;
 }
 }  // namespace
@@ -329,7 +331,7 @@ auto DecryptFileGpgDataImpl(OpenPGPContext& ctx_, GpgData& data_in,
       gpgme_op_decrypt(g_ctx.DefaultContext(), data_in, data_out));
   data_object->Swap(
       {GpgDecryptResult(gpgme_op_decrypt_result(g_ctx.DefaultContext()))});
-
+  if (err == GPG_ERR_NO_ERROR) err = data_out.FlushWrites();
   return err;
 }
 }  // namespace
@@ -378,6 +380,7 @@ auto SignFileGpgDataGnuPGImpl(OpenPGPContext& ctx_,
   data_object->Swap({
       GpgSignResult(gpgme_op_sign_result(ctx)),
   });
+  if (err == GPG_ERR_NO_ERROR) err = data_out.FlushWrites();
   return err;
 }
 
@@ -475,7 +478,7 @@ auto EncryptSignFileGpgDataGnuPGImpl(
       GpgEncryptResult(gpgme_op_encrypt_result(ctx)),
       GpgSignResult(gpgme_op_sign_result(ctx)),
   });
-
+  if (err == GPG_ERR_NO_ERROR) err = data_out.FlushWrites();
   return err;
 }
 }  // namespace

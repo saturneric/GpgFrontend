@@ -39,6 +39,24 @@
 
 namespace GpgFrontend::Test {
 
+#ifdef Q_OS_LINUX
+// gpg's output reaches the file through a stdio buffer, and a full disk shows
+// only when that is flushed. A small output fits the buffer entirely, so the
+// encryption "succeeded" and left an empty file.
+TEST_F(GpgCoreTest, CoreFileEncryptToFullDiskFailsTest) {
+  if (!QFileInfo::exists("/dev/full")) GTEST_SKIP() << "no /dev/full";
+
+  auto encrypt_key = GpgKeyRepository::GetInstance().GetPubkeyPtr(
+      "E87C6A2D8D95C818DE93B3AE6A2764F8298DEB29");
+  ASSERT_TRUE(encrypt_key != nullptr);
+
+  const auto input = CreateTempFileAndWriteData(GFBuffer(QString("small")));
+  auto [err, data_object] = FileCryptoOperation::GetInstance().EncryptFileSync(
+      {encrypt_key}, input, true, "/dev/full");
+  EXPECT_NE(CheckGpgError(err), GPG_ERR_NO_ERROR);
+}
+#endif
+
 TEST_F(GpgCoreTest, CoreFileEncryptDecrTest) {
   auto encrypt_key = GpgKeyRepository::GetInstance().GetPubkeyPtr(
       "E87C6A2D8D95C818DE93B3AE6A2764F8298DEB29");

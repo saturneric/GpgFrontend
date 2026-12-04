@@ -118,6 +118,18 @@ class GF_CORE_EXPORT GpgData {
    */
   [[nodiscard]] auto Error() const -> GpgError;
 
+  /**
+   * @brief Push what was written to a file opened for writing out to it.
+   *
+   * gpg's output reaches the file through a stdio buffer, and the last of it
+   * is written only when the stream is flushed. A full disk is reported there
+   * and nowhere else, so an operation that did not ask reported a truncated
+   * output file as a success. Every other kind of data has nothing to flush.
+   *
+   * @return GPG_ERR_NO_ERROR, or why the file could not be written in full
+   */
+  [[nodiscard]] auto FlushWrites() -> GpgError;
+
  private:
   /// Keeps @p data when @p err is a success, and records @p err otherwise.
   void Adopt(GpgError err, gpgme_data_t data);
@@ -136,6 +148,7 @@ class GF_CORE_EXPORT GpgData {
 
   std::unique_ptr<struct gpgme_data, DataRefDeleter> data_ref_ = nullptr;  ///<
   FILE* fp_ = nullptr;
+  bool fp_writes_ = false;
   int fd_ = -1;
   GpgError error_ = GPG_ERR_NO_ERROR;
 
