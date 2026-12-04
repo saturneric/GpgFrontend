@@ -55,7 +55,7 @@ struct GF_UI_EXPORT GpgOperaContextBasement {
   GpgAbstractKeyPtrList keys;
   GpgAbstractKeyPtrList singer_keys;
   QStringList unknown_fprs;
-  bool ascii;
+  bool ascii = true;
 
   QMap<int, GpgOperaCategory> categories;
 

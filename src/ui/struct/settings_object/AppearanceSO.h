@@ -48,7 +48,7 @@ struct AppearanceSO {
   int tool_bar_crypto_default_operas =
       GpgOperation::kENCRYPT | GpgOperation::kDECRYPT;
 
-  bool save_window_state;
+  bool save_window_state = true;
 
   explicit AppearanceSO(const QJsonObject& j) {
     if (const auto v = j["text_editor_font_family"]; v.isString()) {

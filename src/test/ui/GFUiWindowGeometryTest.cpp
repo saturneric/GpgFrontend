@@ -76,6 +76,21 @@ TEST(WindowGeometryTest, AnOffsetAvailableAreaIsHonoured) {
   EXPECT_TRUE(available.contains(out));
 }
 
+TEST(WindowGeometryTest, AMaximizedWindowIsRememberedAsMaximized) {
+  UI::WindowStateSO state;
+  EXPECT_FALSE(state.maximized);
+  state.maximized = true;
+  state.width = 900;
+  const UI::WindowStateSO back(state.Json());
+  EXPECT_TRUE(back.maximized);
+  EXPECT_EQ(back.width, 900);
+
+  // Saved before the flag existed: not maximized.
+  auto old = state.Json();
+  old.remove("maximized");
+  EXPECT_FALSE(UI::WindowStateSO(old).maximized);
+}
+
 namespace {
 
 /// Shows a GeneralDialog, gives it @p rect, closes it with @p close and
