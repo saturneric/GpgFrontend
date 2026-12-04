@@ -270,4 +270,20 @@ TEST(GpgOpResultInfoTest, OnlyAWeakHashIsCalledWeak) {
       << sha1->GetOpInfo().description.toStdString();
 }
 
+// A bad signature first does not hide the signatures after it.
+TEST(GpgOpResultInfoTest, ABadSignatureLeavesTheOthersListed) {
+  GFVerifyResult result;
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kBAD_SIGNATURE));
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kUNKNOWN_ERROR));
+  result.signatures.append(RpgpSignature(GFSignatureStatus::kNO_KEY));
+  GpgVerifyResultAnalyse analyse(kUnusedChannel, GPG_ERR_NO_ERROR,
+                                 GpgVerifyResult(result));
+  analyse.Analyse();
+
+  const auto report = analyse.GetResultReport();
+  EXPECT_TRUE(report.contains("Signature [3]")) << report.toStdString();
+  EXPECT_LT(analyse.GetStatus(), 0);
+  EXPECT_EQ(analyse.GetOpInfo().signatures.size(), 3);
+}
+
 }  // namespace GpgFrontend::Test

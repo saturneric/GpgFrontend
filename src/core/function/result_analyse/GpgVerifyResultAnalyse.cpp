@@ -87,8 +87,8 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
     stream_ << Qt::endl << "## " << tr("Signatures List") << ":" << Qt::endl;
     stream_ << Qt::endl;
 
-    bool can_continue = true;
-
+    // Every signature is listed: a bad one says nothing of the others, and
+    // the summary below counts them all.
     int count = 1;
     for (const auto& sign : signatures) {
       stream_ << "### " << tr("Signature [%1]:").arg(count++) << Qt::endl;
@@ -99,7 +99,6 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           print_signer(stream_, GpgSignature(sign));
           stream_ << "  - " << tr("This signature could not be verified")
                   << Qt::endl;
-          can_continue = false;
           setStatus(-1);
           break;
         case GPG_ERR_NO_ERROR: {
@@ -258,8 +257,7 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           stream_ << "  - "
                   << tr("An error occurred during signature verification")
                   << Qt::endl;
-          status_ = -1;
-          can_continue = false;
+          setStatus(-1);
           break;
         default:
           auto fpr = QString(sign.GetFingerprint());
@@ -269,12 +267,6 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           setStatus(-1);
       }
       stream_ << Qt::endl;
-
-      if (!can_continue) {
-        stream_ << tr("Verification process stopped due to errors.")
-                << Qt::endl;
-        break;
-      }
     }
     stream_ << Qt::endl;
   } else {
