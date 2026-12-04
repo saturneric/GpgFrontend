@@ -135,6 +135,8 @@ class ImportKeyPackageDialog : public GeneralWizard {
 
   bool busy_ = false;
   bool imported_ = false;
+  /// What the import reported, announced once its wait is over.
+  QSharedPointer<GpgImportInformation> imported_info_;
 
   /// @brief Step 1: the package and its key file.
   void build_files_page();
@@ -176,7 +178,8 @@ class ImportKeyPackageDialog : public GeneralWizard {
   /// dialog.
   void start_import();
 
-  /// @brief Close on success; otherwise say why and stay.
+  /// @brief Record success (the wizard closes once the wait is over);
+  /// otherwise say why and stay.
   void finish_import(const QString& error,
                      const QSharedPointer<GpgImportInformation>& info);
 

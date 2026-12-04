@@ -485,7 +485,8 @@ void ImportKeyPackageDialog::fill_key_table() {
     const std::array cells = {row.name, row.email, row.id, row.status};
     for (int c = 0; c < static_cast<int>(cells.size()); ++c) {
       auto* item = new QStandardItem(cells.at(c));
-      item->setToolTip(cells.at(c));
+      // As plain text: a user ID is whatever its author wrote.
+      item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       item->setEditable(false);
       // Nothing new but updates: still offered, in a quieter colour.
       if (row.already_present && c == 3) item->setForeground(muted);
@@ -639,6 +640,16 @@ void ImportKeyPackageDialog::start_import() {
             .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
             ->PostTask(task);
       });
+
+  // Closed only now, out of the wait's nested event loop: accepting inside
+  // it ran the wizard's deferred deletion there, and QWizard then went on
+  // with a deleted page. Closed before the result is announced, so whatever
+  // reports it opens over the window the wizard came from.
+  if (self.isNull() || !imported_) return;
+  const auto info = imported_info_;
+  imported_info_.reset();
+  accept();
+  emit SignalKeysImported(channel, info);
 }
 
 void ImportKeyPackageDialog::finish_import(
@@ -651,15 +662,9 @@ void ImportKeyPackageDialog::finish_import(
   }
 
   imported_ = true;
+  imported_info_ = info;
   entry_->Clear();
   drop_opened();
-
-  // Closed before the result is announced, so whatever reports it opens over
-  // the window the wizard came from, not over the wizard. accept() only
-  // schedules the deletion, so emitting afterwards is safe.
-  const auto channel = current_gpg_context_channel_;
-  accept();
-  emit SignalKeysImported(channel, info);
 }
 
 void ImportKeyPackageDialog::show_failure(const QString& error) {
@@ -683,6 +688,8 @@ void ImportKeyPackageDialog::set_busy(bool busy) {
 
 void ImportKeyPackageDialog::done(int result) {
   if (busy_) return;
+  // Whichever way it closes, a typed PIN does not stay in a widget.
+  entry_->Clear();
   GeneralWizard::done(result);
 }
 

@@ -418,7 +418,8 @@ void ExportKeyPackageDialog::refresh_key_table(
     const std::array cells = {row.name, row.email, row.id, row.exported};
     for (int c = 0; c < static_cast<int>(cells.size()); ++c) {
       auto* item = new QStandardItem(cells.at(c));
-      item->setToolTip(cells.at(c));
+      // As plain text: a user ID is whatever its author wrote.
+      item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       // Left out, but still listed: greyed rather than removed.
       if (row.left_out) item->setForeground(dimmed);
       keys_model_->setItem(r, c, item);
@@ -617,14 +618,17 @@ void ExportKeyPackageDialog::start_export() {
                   data_object->Check<QString>()) {
                 error = ExtractParams<QString>(data_object, 0);
               }
-              self->finish_export(err >= 0, error, package_path, key_path);
+              self->finish_export(err >= 0, error);
             });
       });
+
+  // Closed only now, out of the wait's nested event loop: accepting inside
+  // it ran the wizard's deferred deletion there, while QWizard still used it.
+  if (self.isNull() || !exported_) return;
+  announce_export(package_path, key_path);
 }
 
-void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
-                                           const QString& package_path,
-                                           const QString& key_path) {
+void ExportKeyPackageDialog::finish_export(bool success, const QString& error) {
   set_busy(false);
 
   if (!success) {
@@ -641,7 +645,10 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
 
   exported_ = true;
   entry_->Clear();
+}
 
+void ExportKeyPackageDialog::announce_export(const QString& package_path,
+                                             const QString& key_path) {
   // The wizard closes first, so the result is not read over a form that
   // looks as if it were still waiting for input. The dialog belongs to the
   // window the wizard was opened from, and is shown once the wizard is gone:
@@ -697,6 +704,8 @@ void ExportKeyPackageDialog::changeEvent(QEvent* event) {
 
 void ExportKeyPackageDialog::done(int result) {
   if (exporting_) return;
+  // Whichever way it closes, a typed PIN does not stay in a widget.
+  entry_->Clear();
   GeneralWizard::done(result);
 }
 

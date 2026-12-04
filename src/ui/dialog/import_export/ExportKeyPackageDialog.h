@@ -176,9 +176,12 @@ class ExportKeyPackageDialog : public GeneralWizard {
   /// @brief Write both files; the wizard closes only once they exist.
   void start_export();
 
-  /// @brief Show how the export went, and close on success.
-  void finish_export(bool success, const QString& error,
-                     const QString& package_path, const QString& key_path);
+  /// @brief Record success (the wizard closes once the wait is over);
+  /// otherwise say why and stay.
+  void finish_export(bool success, const QString& error);
+
+  /// @brief Close the wizard and show the files the export wrote.
+  void announce_export(const QString& package_path, const QString& key_path);
 
   /// @brief Keep the buttons from starting a second export.
   void set_busy(bool busy);
