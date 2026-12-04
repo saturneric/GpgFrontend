@@ -4,10 +4,15 @@
 name: Install Qt6
 description: Install the Qt 6 version GpgFrontend is built against.
 
+inputs:
+  cache:
+    description: Whether to keep the installed Qt in the actions cache.
+    default: "true"
+
 runs:
   using: composite
   steps:
     - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
       with:
         version: "6.11.3"
-        cache: "true"
+        cache: ${{ inputs.cache }}

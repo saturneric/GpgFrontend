@@ -1,0 +1,34 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Sets CACHE_OK=1 in the job's environment when the runner's cache server
+# answers, and CACHE_OK=0 when it does not. The cache steps are gated on it.
+#
+# An unreachable cache server does not fail a cache step, it stalls it: each
+# restore or save waits out a TCP connect timeout of about 4.5 minutes, which
+# added more than 20 minutes to a job while caching nothing. Asking once, with a
+# short timeout, costs seconds instead.
+#
+# Without a cache URL there is nothing to probe, so caching stays on and the
+# cache actions behave as they always did.
+name: Probe cache
+description: Set CACHE_OK to whether the runner's cache server is reachable.
+
+runs:
+  using: composite
+  steps:
+    - name: Probe the cache server
+      shell: bash
+      run: |
+        url="${ACTIONS_CACHE_URL:-}"
+        if [[ -z "$url" ]] || ! command -v curl >/dev/null 2>&1; then
+          echo "No cache URL or no curl to probe it with; leaving caching on."
+          echo "CACHE_OK=1" >> "$GITHUB_ENV"
+        # Any HTTP answer, even an error status, means the server is there.
+        elif curl -s -o /dev/null --connect-timeout 5 --max-time 15 "$url"; then
+          echo "Cache server reachable: $url"
+          echo "CACHE_OK=1" >> "$GITHUB_ENV"
+        else
+          echo "::warning::cache server unreachable at $url; every cache step is skipped"
+          echo "CACHE_OK=0" >> "$GITHUB_ENV"
+        fi

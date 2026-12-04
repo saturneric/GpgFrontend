@@ -9,7 +9,8 @@
 # Restore and save are split so the binary is cached as soon as it is built:
 # actions/cache only saves at the end of a fully green job, so a failing test
 # later on would otherwise force a rebuild every run. Every job that had to
-# build it saves it, so no job builds it twice.
+# build it saves it, so no job builds it twice. Both are skipped when the
+# probe-cache action found no cache server to talk to.
 name: Install sq
 description: Install the sq 1.x the tests use, from the cache when it can.
 
@@ -18,6 +19,7 @@ runs:
   steps:
     - name: Restore sq
       id: cache-sq
+      if: env.CACHE_OK != '0'
       uses: actions/cache/restore@v3
       with:
         path: ~/.cargo/bin/sq
@@ -29,7 +31,7 @@ runs:
       run: cargo install sequoia-sq --version 1.3.1 --locked
 
     - name: Save sq
-      if: steps.cache-sq.outputs.cache-hit != 'true'
+      if: steps.cache-sq.outputs.cache-hit != 'true' && env.CACHE_OK != '0'
       uses: actions/cache/save@v3
       with:
         path: ~/.cargo/bin/sq

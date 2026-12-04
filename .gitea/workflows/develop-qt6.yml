@@ -59,11 +59,17 @@ jobs:
           # The version comes from git describe: full history and tags.
           fetch-depth: 0
 
+      # Every cache step below is skipped when the cache server does not
+      # answer, instead of stalling on a multi-minute connect timeout.
+      - name: Probe Cache
+        uses: ./.gitea/actions/probe-cache
+
       - name: Get Short SHA of Commit
         id: vars
         run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
       - name: Cache APT packages
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: /var/cache/apt/archives
@@ -90,8 +96,11 @@ jobs:
       # the GitHub workflows do; the version lives in the shared action.
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
+        with:
+          cache: ${{ env.CACHE_OK != '0' }}
 
       - name: ccache
+        if: env.CACHE_OK != '0'
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
@@ -109,6 +118,7 @@ jobs:
       # build/cargo for the library Corrosion links. Only our own crate is
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: |
@@ -132,6 +142,7 @@ jobs:
 
       - name: Cache googletest
         id: cache-googletest
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: |
@@ -208,6 +219,7 @@ jobs:
       # cold ASan rebuild; later runs restore build-asan/ and ninja relinks
       # incrementally (ccache also warms ~/.ccache for the instrumented objects).
       - name: Cache ASan build
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: ${{github.workspace}}/build-asan
@@ -273,6 +285,11 @@ jobs:
           # The version comes from git describe: full history and tags.
           fetch-depth: 0
 
+      # Every cache step below is skipped when the cache server does not
+      # answer, instead of stalling on a multi-minute connect timeout.
+      - name: Probe Cache
+        uses: ./.gitea/actions/probe-cache
+
       - name: Install Dependence
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
@@ -286,8 +303,11 @@ jobs:
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
+        with:
+          cache: ${{ env.CACHE_OK != '0' }}
 
       - name: ccache
+        if: env.CACHE_OK != '0'
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
@@ -302,6 +322,7 @@ jobs:
       # The crates Corrosion builds into build/cargo. Only our own crate is
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: |
@@ -362,6 +383,11 @@ jobs:
           # The version comes from git describe: full history and tags.
           fetch-depth: 0
 
+      # Every cache step below is skipped when the cache server does not
+      # answer, instead of stalling on a multi-minute connect timeout.
+      - name: Probe Cache
+        uses: ./.gitea/actions/probe-cache
+
       - name: Install Dependence
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
@@ -374,8 +400,11 @@ jobs:
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
+        with:
+          cache: ${{ env.CACHE_OK != '0' }}
 
       - name: ccache
+        if: env.CACHE_OK != '0'
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
@@ -390,6 +419,7 @@ jobs:
       # The crates Corrosion builds into build-android/cargo. Only our own
       # crate is rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
+        if: env.CACHE_OK != '0'
         uses: actions/cache@v3
         with:
           path: |
