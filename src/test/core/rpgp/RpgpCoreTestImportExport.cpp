@@ -301,7 +301,7 @@ auto ExportAuxGood() -> QByteArray {
   auto [err, block] =
       KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
           .ExportKey(key, false, false, false);
-  return err.Ok() ? block.ConvertToQByteArray() : QByteArray{};
+  return err == GPG_ERR_NO_ERROR ? block.ConvertToQByteArray() : QByteArray{};
 }
 
 }  // namespace
