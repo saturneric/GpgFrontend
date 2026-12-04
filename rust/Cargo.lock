@@ -1429,7 +1429,7 @@ dependencies = [
 [[package]]
 name = "pgp"
 version = "0.21.1"
-source = "git+https://github.com/saturneric/rpgp?rev=98cf208cbcfd9fa7bfe1bdde441ca3c5ba601dc8#98cf208cbcfd9fa7bfe1bdde441ca3c5ba601dc8"
+source = "git+https://github.com/saturneric/rpgp?rev=7cd74a6af8c5caa3bc72f8db480bcf5a4d1af938#7cd74a6af8c5caa3bc72f8db480bcf5a4d1af938"
 dependencies = [
  "aead",
  "aes",

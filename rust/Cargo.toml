@@ -80,8 +80,9 @@ debug = "line-tables-only"
 # as usage 254, and they never unlock (fixed upstream in 5d431d5d). Switch
 # back to a crates.io version once a release after 0.21.1 is out.
 #
-# For now taken from a fork: upstream main (e333c03) plus one fix that lets a
-# v6 secret key carry a private S2K, the GnuPG stub a secret subkey export
-# writes for the primary. Go back to upstream once that fix is merged there.
+# Taken from our own fork: upstream main (e333c03) plus one small fix that
+# lets a v6 secret key carry a private S2K, the stub GpgFrontend stores for a
+# primary whose secret it does not hold. Carry that commit along when moving
+# to a newer upstream.
 [patch.crates-io]
-pgp = { git = "https://github.com/saturneric/rpgp", rev = "98cf208cbcfd9fa7bfe1bdde441ca3c5ba601dc8" }
+pgp = { git = "https://github.com/saturneric/rpgp", rev = "7cd74a6af8c5caa3bc72f8db480bcf5a4d1af938" }
