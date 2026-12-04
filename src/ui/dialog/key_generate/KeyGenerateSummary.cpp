@@ -120,7 +120,9 @@ auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
     if (modern < 0 && !r.post_quantum && r.primary.Id() == u"ed25519"_s) {
       modern = i;
     }
-    if (!r.post_quantum && !r.ecc &&
+    // RSA: what "works with older software" means. DSA and ElGamal are not
+    // ECC either, but no tile should recommend them.
+    if (!r.post_quantum && !r.ecc && r.primary.Id().startsWith(u"rsa"_s) &&
         (compatible < 0 ||
          r.primary.KeyLength() > offered.at(compatible).primary.KeyLength())) {
       compatible = i;

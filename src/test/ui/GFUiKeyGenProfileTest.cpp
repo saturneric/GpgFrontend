@@ -494,6 +494,24 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   EXPECT_TRUE(UI::FeaturedKeyGenProfiles({}).isEmpty());
 }
 
+TEST(KeyGenerateSummaryTest, TheCompatibilityTileIsAnRsaProfile) {
+  // A longer DSA key is not "compatible": no tile recommends DSA.
+  ResolvedKeyGenProfile rsa;
+  rsa.profile.name = u"RSA"_s;
+  rsa.primary = Find(u"rsa2048"_s, u"RSA"_s, PrimaryAlgos());
+  ResolvedKeyGenProfile dsa;
+  dsa.profile.name = u"DSA"_s;
+  dsa.primary = Find(u"dsa3072"_s, u"DSA"_s, PrimaryAlgos());
+  ASSERT_GT(dsa.primary.KeyLength(), rsa.primary.KeyLength());
+
+  const auto featured = UI::FeaturedKeyGenProfiles({dsa, rsa});
+  ASSERT_EQ(featured.size(), 1);
+  EXPECT_EQ(featured.at(0).role, UI::KeyGenTileRole::kCompatibility);
+  EXPECT_EQ(featured.at(0).index, 1);
+
+  EXPECT_TRUE(UI::FeaturedKeyGenProfiles({dsa}).isEmpty());
+}
+
 TEST(KeyGenerateSummaryTest, AnEngineWithoutARoleShowsNoTileForIt) {
   // Without hybrids, there is nothing to call hybrid encryption.
   const auto classical = UI::ResolveKeyGenProfiles(
