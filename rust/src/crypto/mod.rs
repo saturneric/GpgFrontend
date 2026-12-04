@@ -328,10 +328,16 @@ fn key_identifier_matches(fpr: &str, key_id: &str, target: &str) -> bool {
         return true;
     }
 
-    // Allow shortened suffix matching only for shorter user-provided identifiers.
-    // For example: last 16 hex chars.
-    fpr.ends_with(&target) || key_id.ends_with(&target)
+    // Allow shortened suffix matching only for shorter user-provided identifiers,
+    // down to a short key ID (8 hex digits): one or two digits matched one
+    // certificate in sixteen or in 256.
+    target.len() >= MIN_KEY_IDENTIFIER_SUFFIX
+        && (fpr.ends_with(&target) || key_id.ends_with(&target))
 }
+
+/// The fewest hex digits a key identifier may give to name a key by the end
+/// of its fingerprint: a short key ID.
+const MIN_KEY_IDENTIFIER_SUFFIX: usize = 8;
 
 /// Helper to find the signing key (either primary or subkey) that matches the
 /// specified target (if any), and execute the provided action with that key if
@@ -2217,6 +2223,17 @@ mod attribution_tests {
         // suffix comparison for identifiers shorter than a fingerprint.
         let fpr = corpus::aux_good_sign_fpr();
         assert!(key_identifier_matches(&fpr, "", &fpr[fpr.len() - 8..]));
+    }
+
+    #[test]
+    fn a_suffix_shorter_than_a_short_key_id_does_not_match() {
+        let fpr = corpus::aux_good_sign_fpr();
+        for n in [1, 2, 7] {
+            assert!(
+                !key_identifier_matches(&fpr, "", &fpr[fpr.len() - n..]),
+                "{n}"
+            );
+        }
     }
 
     #[test]
