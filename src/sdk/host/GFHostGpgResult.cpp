@@ -30,6 +30,7 @@
 #include <QStringList>
 #include <cstdint>
 #include <new>
+#include <optional>
 
 #include "GFHostImpl.h"
 #include "core/function/openpgp/ChannelHandle.h"
@@ -44,6 +45,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "private/GFHostContext.h"
+#include "private/GFHostTransfer.h"
 #include "private/GFSDKHandleRegistry.h"
 #include "private/GFSDKHandleSweep.h"
 #include "private/GFSDKPrivate.h"
@@ -172,16 +174,24 @@ auto FailOperation(GFGpgResultImpl* impl, GpgFrontend::GFError err,
   return GF_GPG_OP_FAILED;
 }
 
-/// Borrowed view -> a core GFBuffer, copying the octets verbatim.
-auto ViewToBuffer(GFBufferView v) -> GpgFrontend::GFBuffer {
-  const auto* data = static_cast<const char*>(GFBufferData(v));
-  const auto size = GFBufferSize(v);
-  if (data == nullptr || size == 0) return {};
-  return GpgFrontend::GFBuffer{data, size};
+/// The bytes of @p in: none for NULL, nullopt for a handle that is stale or
+/// another module's. Such a handle used to read as empty, and the operation
+/// ran on nothing and reported success.
+auto InputOf(GFBufferView in, const char* what)
+    -> std::optional<GpgFrontend::GFBuffer> {
+  if (in == nullptr) return GpgFrontend::GFBuffer{};
+  return gf_sdk_internal::ReadBuffer(in, what);
 }
 
-auto KeysOf(int channel, const char* const* key_ids, size_t key_ids_size)
-    -> GpgFrontend::GpgAbstractKeyPtrList {
+constexpr auto kUnreadableInput =
+    "an input buffer is stale or belongs to another module";
+
+/// Every key @p key_ids names. @p unresolved is set when one names no key:
+/// the caller refuses then, because dropping it used to encrypt to (or sign
+/// with) a subset of what was asked and report success.
+auto KeysOf(int channel, const char* const* key_ids, size_t key_ids_size,
+            bool& unresolved) -> GpgFrontend::GpgAbstractKeyPtrList {
+  unresolved = false;
   GpgFrontend::GpgAbstractKeyPtrList keys;
   if (key_ids == nullptr) return keys;
 
@@ -189,7 +199,11 @@ auto KeysOf(int channel, const char* const* key_ids, size_t key_ids_size)
     if (key_ids[i] == nullptr) continue;
     auto key = GpgFrontend::GpgKeyRepository::GetInstance(channel).GetKeyPtr(
         QString::fromUtf8(key_ids[i]));
-    if (key != nullptr) keys.push_back(key);
+    if (key == nullptr) {
+      unresolved = true;
+      continue;
+    }
+    keys.push_back(key);
   }
   return keys;
 }
@@ -268,7 +282,20 @@ auto GFGpgSign(int channel, const char* const* key_ids, size_t key_ids_size,
   // result: the catch releases it.
   GFGpgResultImpl* impl = nullptr;
   try {
-    auto signer_keys = KeysOf(channel, key_ids, key_ids_size);
+    // 0 normal, 1 detached; anything else used to mean detached.
+    if (sign_mode != 0 && sign_mode != 1) {
+      return FailRequest(out, "unknown sign mode", "GFGpgSign");
+    }
+    const auto input = InputOf(in, "GFGpgSign");
+    if (!input.has_value()) {
+      return FailRequest(out, kUnreadableInput, "GFGpgSign");
+    }
+    bool unresolved = false;
+    auto signer_keys = KeysOf(channel, key_ids, key_ids_size, unresolved);
+    if (unresolved) {
+      return FailRequest(out, "a signing key that was named is not known",
+                         "GFGpgSign");
+    }
     if (signer_keys.empty()) {
       return FailRequest(out, "no usable signing key was given", "GFGpgSign");
     }
@@ -278,7 +305,7 @@ auto GFGpgSign(int channel, const char* const* key_ids, size_t key_ids_size,
 
     auto [err, data_object] =
         GpgFrontend::MessageCryptoOperation::GetInstance(channel).SignSync(
-            signer_keys, ViewToBuffer(in),
+            signer_keys, *input,
             sign_mode == 0 ? GPGME_SIG_MODE_NORMAL : GPGME_SIG_MODE_DETACH,
             ascii != 0);
 
@@ -320,7 +347,16 @@ auto GFGpgEncrypt(int channel, const char* const* key_ids, size_t key_ids_size,
   // result: the catch releases it.
   GFGpgResultImpl* impl = nullptr;
   try {
-    auto recipients = KeysOf(channel, key_ids, key_ids_size);
+    const auto input = InputOf(in, "GFGpgEncrypt");
+    if (!input.has_value()) {
+      return FailRequest(out, kUnreadableInput, "GFGpgEncrypt");
+    }
+    bool unresolved = false;
+    auto recipients = KeysOf(channel, key_ids, key_ids_size, unresolved);
+    if (unresolved) {
+      return FailRequest(out, "a recipient key that was named is not known",
+                         "GFGpgEncrypt");
+    }
     if (recipients.empty()) {
       return FailRequest(out, "no usable recipient key was given",
                          "GFGpgEncrypt");
@@ -331,7 +367,7 @@ auto GFGpgEncrypt(int channel, const char* const* key_ids, size_t key_ids_size,
 
     auto [err, data_object] =
         GpgFrontend::MessageCryptoOperation::GetInstance(channel).EncryptSync(
-            recipients, ViewToBuffer(in), ascii != 0);
+            recipients, *input, ascii != 0);
 
     if (GpgFrontend::CheckGpgError(err) != GPG_ERR_NO_ERROR) {
       return FailOperation(impl, err, out);
@@ -368,12 +404,16 @@ auto GFGpgDecrypt(int channel, GFBufferView in, GFGpgResultRef* out) -> int {
   // result: the catch releases it.
   GFGpgResultImpl* impl = nullptr;
   try {
+    const auto input = InputOf(in, "GFGpgDecrypt");
+    if (!input.has_value()) {
+      return FailRequest(out, kUnreadableInput, "GFGpgDecrypt");
+    }
     impl = NewResult("GFGpgDecrypt");
     if (impl == nullptr) return -1;
 
     auto [err, data_object] =
         GpgFrontend::MessageCryptoOperation::GetInstance(channel).DecryptSync(
-            ViewToBuffer(in));
+            *input);
 
     if (GpgFrontend::CheckGpgError(err) != GPG_ERR_NO_ERROR) {
       return FailOperation(impl, err, out);
@@ -411,12 +451,17 @@ auto GFGpgVerify(int channel, GFBufferView in, GFBufferView signature,
   // result: the catch releases it.
   GFGpgResultImpl* impl = nullptr;
   try {
+    const auto input = InputOf(in, "GFGpgVerify");
+    const auto detached = InputOf(signature, "GFGpgVerify");
+    if (!input.has_value() || !detached.has_value()) {
+      return FailRequest(out, kUnreadableInput, "GFGpgVerify");
+    }
     impl = NewResult("GFGpgVerify");
     if (impl == nullptr) return -1;
 
     auto [err, data_object] =
         GpgFrontend::MessageCryptoOperation::GetInstance(channel).VerifySync(
-            ViewToBuffer(in), ViewToBuffer(signature));
+            *input, *detached);
 
     if (GpgFrontend::CheckGpgError(err) != GPG_ERR_NO_ERROR) {
       return FailOperation(impl, err, out);
