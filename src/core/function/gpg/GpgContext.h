@@ -100,29 +100,47 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   /**
    * @brief
    *
-   * @return true
-   * @return false
+   * Works after KillGpgAgent() too: a new agent process is always made. The
+   * agent started here is this application's from then on, and is stopped
+   * with the last context on the home.
+   *
+   * @return whether the new agent could be started
    */
   auto RestartGpgAgent() -> bool;
 
   /**
    * @brief
    *
-   * @return true
-   * @return false
+   * An explicit request, so it stops an agent this application found running
+   * as well as one it started.
+   *
+   * @return whether gpgconf reported success
    */
   auto KillGpgAgent() -> bool;
 
   /**
-   * @brief Asynchronously cancel the GPG operation currently running on this
-   * context, if any.
+   * @brief Asynchronously cancel the GPG operations currently running on every
+   * thread's contexts, if any.
    *
    * Uses gpgme_cancel_async(), which is thread-safe and intended to be called
    * from a thread other than the one blocked in the synchronous operation. The
-   * blocked gpgme_op_* call returns GPG_ERR_CANCELED. Cancels both the default
-   * (armored) and binary contexts; harmless no-op when nothing is running.
+   * blocked gpgme_op_* call returns GPG_ERR_CANCELED. Harmless no-op when
+   * nothing is running.
+   *
+   * This reaches every thread using the channel, not only the one whose
+   * operation the caller means. Use CancelOperationOnThread() when the thread
+   * running that operation is known.
    */
   void CancelCurrentOperation();
+
+  /**
+   * @brief Asynchronously cancel only the GPG operation running on the
+   * contexts of @p thread, leaving other threads' operations on this channel
+   * alone.
+   *
+   * @param thread the thread that runs the operation to cancel
+   */
+  void CancelOperationOnThread(std::thread::id thread);
 
   /**
    * @brief
@@ -249,6 +267,11 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   void get_gpg_conf_dirs();
 
   auto kill_gpg_agent() -> bool;
+
+  /**
+   * @brief Whether an agent already answers on this home's agent socket.
+   */
+  auto agent_answers() -> bool;
 
   auto launch_gpg_agent() -> bool;
 };
