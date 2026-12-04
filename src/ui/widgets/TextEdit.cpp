@@ -182,10 +182,7 @@ auto TextEdit::saveFile(const QString& file_name) -> bool {
 
     if (!written) {
       file.cancelWriting();
-      QMessageBox::warning(this, tr("Warning"),
-                           tr("Cannot read file %1:\n%2.")
-                               .arg(file_name)
-                               .arg(file.errorString()));
+      save_failed(file_name, file.errorString());
       return false;
     }
 
@@ -210,11 +207,18 @@ auto TextEdit::saveFile(const QString& file_name) -> bool {
     return true;
   }
 
-  QMessageBox::warning(
-      this, tr("Warning"),
-      tr("Cannot read file %1:\n%2.").arg(file_name).arg(file.errorString()));
+  save_failed(file_name, file.errorString());
 
   return false;
+}
+
+void TextEdit::save_failed(const QString& path, const QString& error) {
+  // Plain text: a file name is not markup, whatever characters it has.
+  QMessageBox box(QMessageBox::Warning, tr("Warning"),
+                  tr("Cannot save \"%1\".\n%2").arg(path, error),
+                  QMessageBox::Ok, this);
+  box.setTextFormat(Qt::PlainText);
+  box.exec();
 }
 
 auto TextEdit::SlotSaveAs() -> bool {

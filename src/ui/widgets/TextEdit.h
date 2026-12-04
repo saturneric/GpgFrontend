@@ -558,6 +558,11 @@ class GF_UI_EXPORT TextEdit : public QWidget {
   static auto stripped_name(const QString& full_file_name) -> QString;
 
   /**
+   * @brief Say that saving @p path failed, for @p error.
+   */
+  void save_failed(const QString& path, const QString& error);
+
+  /**
    * @brief Checks whether the current text-editor tab should be saved.
    *
    * If the current page is not a text editor or is not modified, the method
