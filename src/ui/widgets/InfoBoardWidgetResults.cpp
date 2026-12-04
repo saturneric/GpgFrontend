@@ -102,10 +102,14 @@ auto InfoBoardWidget::IsReportCollapsed() const -> bool {
                                                StyleConstants::kMaxShownGroups);
   for (qsizetype i = 0; i < shown; ++i) {
     const auto& object = objects[i];
-    if (object.cards.size() - 1 > StyleConstants::kMaxShownDomainCards &&
-        !expanded_groups_.contains(object.source.id)) {
-      return true;
-    }
+    if (expanded_groups_.contains(object.source.id)) continue;
+    // Counted as render_report() counts them: every card but the Outcome
+    // ones, of which a report has none (a neutral one) or several.
+    const auto domain_cards = std::count_if(
+        object.cards.cbegin(), object.cards.cend(), [](const auto& card) {
+          return card.kind != InfoBoardCardKind::kOUTCOME;
+        });
+    if (domain_cards > StyleConstants::kMaxShownDomainCards) return true;
   }
   return false;
 }
