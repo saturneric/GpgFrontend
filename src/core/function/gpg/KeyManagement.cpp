@@ -81,23 +81,23 @@ auto SetExpireGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   unsigned long expires_time = 0;
 
   if (expires.has_value()) {
-    expires_time = QDateTime::currentDateTime().secsTo(expires.value());
+    // gpgme takes seconds from now, and 0 means "never". A date that has
+    // already passed came out negative, wrapped to a huge unsigned value, and
+    // set an expiry far in the future; one within the second set none at all.
+    const auto secs = QDateTime::currentDateTime().secsTo(expires.value());
+    if (secs <= 0) {
+      LOG_W() << "refusing an expiry date that is not in the future:"
+              << expires.value();
+      return GPG_ERR_INV_VALUE;
+    }
+    expires_time = static_cast<unsigned long>(secs);
   }
 
-  GpgError err;
-  if (key->Fingerprint() == skey_fpr || skey_fpr.isEmpty()) {
-    err = gpgme_op_setexpire(g_ctx.DefaultContext(),
-                             static_cast<gpgme_key_t>(*key), expires_time,
-                             nullptr, 0);
-    assert(gpg_err_code(err) == GPG_ERR_NO_ERROR);
-  } else {
-    err = gpgme_op_setexpire(g_ctx.DefaultContext(),
-                             static_cast<gpgme_key_t>(*key), expires_time,
-                             skey_fpr.toUtf8(), 0);
-    assert(gpg_err_code(err) == GPG_ERR_NO_ERROR);
-  }
-
-  return err;
+  const auto is_primary = key->Fingerprint() == skey_fpr || skey_fpr.isEmpty();
+  const auto subkey_fpr = skey_fpr.toUtf8();
+  return CheckGpgError(gpgme_op_setexpire(
+      g_ctx.DefaultContext(), static_cast<gpgme_key_t>(*key), expires_time,
+      is_primary ? nullptr : subkey_fpr.constData(), 0));
 }
 
 auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,

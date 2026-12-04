@@ -28,6 +28,8 @@
 
 #include "KeyGenerate.h"
 
+#include <optional>
+
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/model/DataObject.h"
@@ -37,6 +39,34 @@
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
+
+namespace {
+
+/// Seconds from now to @p params' expiry, as gpgme takes it, or std::nullopt
+/// when that moment is not in the future. A past date used to come out
+/// negative and wrap to an expiry decades away.
+auto ExpiresFromNow(const KeyGenerateInfo& params)
+    -> std::optional<unsigned long> {
+  if (params.IsNonExpired()) return 0UL;
+  const auto secs = QDateTime::currentDateTime().secsTo(params.GetExpireTime());
+  if (secs <= 0) return std::nullopt;
+  return static_cast<unsigned long>(secs);
+}
+
+/// The gpgme_op_createkey() / gpgme_op_createsubkey() flags for @p params.
+auto CreateFlags(const KeyGenerateInfo& params) -> unsigned int {
+  unsigned int flags = 0;
+  if (!params.IsSubKey()) flags |= GPGME_CREATE_CERT;
+  if (params.IsAllowEncr()) flags |= GPGME_CREATE_ENCR;
+  if (params.IsAllowSign()) flags |= GPGME_CREATE_SIGN;
+  if (params.IsAllowAuth()) flags |= GPGME_CREATE_AUTH;
+  if (params.IsNonExpired()) flags |= GPGME_CREATE_NOEXPIRE;
+  if (params.IsNoPassPhrase()) flags |= GPGME_CREATE_NOPASSWD;
+  return flags;
+}
+
+}  // namespace
+
 auto GenerateKeyGnuPGImpl(OpenPGPContext& ctx,
                           const QSharedPointer<KeyGenerateInfo>& params,
                           const DataObjectPtr& data_object) -> GpgError {
@@ -55,18 +85,15 @@ auto GenerateKeyGnuPGImpl(OpenPGPContext& ctx,
     LOG_D() << "hybrid key algo: " << algo;
   }
 
-  unsigned long expires =
-      QDateTime::currentDateTime().secsTo(params->GetExpireTime());
+  const auto expires_from_now = ExpiresFromNow(*params);
+  if (!expires_from_now) {
+    data_object->Swap({GpgGenerateKeyResult{}});
+    return GPG_ERR_INV_VALUE;
+  }
+  const auto expires = *expires_from_now;
 
   GpgError err;
-  unsigned int flags = 0;
-
-  if (!params->IsSubKey()) flags |= GPGME_CREATE_CERT;
-  if (params->IsAllowEncr()) flags |= GPGME_CREATE_ENCR;
-  if (params->IsAllowSign()) flags |= GPGME_CREATE_SIGN;
-  if (params->IsAllowAuth()) flags |= GPGME_CREATE_AUTH;
-  if (params->IsNonExpired()) flags |= GPGME_CREATE_NOEXPIRE;
-  if (params->IsNoPassPhrase()) flags |= GPGME_CREATE_NOPASSWD;
+  const auto flags = CreateFlags(*params);
 
   LOG_D() << "key generation args: " << userid << algo << expires << flags;
   LOG_D() << "key generation flags" << params->IsAllowEncr()
@@ -105,16 +132,13 @@ auto GenerateSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     LOG_D() << "hybrid subkey algo: " << algo;
   }
 
-  unsigned long expires =
-      QDateTime::currentDateTime().secsTo(params->GetExpireTime());
-  unsigned int flags = 0;
-
-  if (!params->IsSubKey()) flags |= GPGME_CREATE_CERT;
-  if (params->IsAllowEncr()) flags |= GPGME_CREATE_ENCR;
-  if (params->IsAllowSign()) flags |= GPGME_CREATE_SIGN;
-  if (params->IsAllowAuth()) flags |= GPGME_CREATE_AUTH;
-  if (params->IsNonExpired()) flags |= GPGME_CREATE_NOEXPIRE;
-  if (params->IsNoPassPhrase()) flags |= GPGME_CREATE_NOPASSWD;
+  const auto expires_from_now = ExpiresFromNow(*params);
+  if (!expires_from_now) {
+    data_object->Swap({GpgGenerateKeyResult{}});
+    return GPG_ERR_INV_VALUE;
+  }
+  const auto expires = *expires_from_now;
+  const auto flags = CreateFlags(*params);
 
   LOG_D() << "subkey generation args: " << key->ID() << algo << expires
           << flags;
@@ -164,10 +188,12 @@ auto BatchUsage(const KeyGenerateInfo& params) -> QString {
   return usage.join(u',');
 }
 
+/// Empty when the expiry is not in the future; see ExpiresFromNow().
 auto BatchExpire(const KeyGenerateInfo& params) -> QString {
-  if (params.IsNonExpired()) return u"0"_s;
-  return u"seconds=%1"_s.arg(
-      QDateTime::currentDateTime().secsTo(params.GetExpireTime()));
+  const auto expires = ExpiresFromNow(params);
+  if (!expires) return {};
+  if (*expires == 0) return u"0"_s;
+  return u"seconds=%1"_s.arg(*expires);
 }
 
 /**
@@ -194,6 +220,11 @@ auto BuildGenKeyParams(const KeyGenerateInfo& p_params,
 
   // One block protects both keys the same way.
   if (p_params.IsNoPassPhrase() != s_params.IsNoPassPhrase()) {
+    return std::nullopt;
+  }
+
+  // The two-call path refuses an expiry in the past with a reason.
+  if (BatchExpire(p_params).isEmpty() || BatchExpire(s_params).isEmpty()) {
     return std::nullopt;
   }
 
