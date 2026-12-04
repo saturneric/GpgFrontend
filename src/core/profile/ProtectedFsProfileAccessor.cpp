@@ -208,6 +208,16 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
               << reason;
       settled.driver = kDriverTemp;
       settled.is_encrypted_at_rest = false;
+
+      // Started over, because the attempt may have got as far as setting a
+      // policy before it gave up and dropped the key: the directory would then
+      // refuse every file created in it, and the plain fallback would fail on
+      // the first one instead of working unprotected as it says.
+      RemoveTreeWithoutFollowingLinks(root);
+      if (!QDir().mkpath(root)) {
+        LOG_E() << "cannot recreate session storage:" << root;
+        return {};
+      }
     }
   }
 #endif
@@ -342,7 +352,9 @@ void ProtectedFsProfileAccessor::RemoveTree(ProfileStorageRelease mode) {
 void HardenStorageDirectory(const QString &path) {
   if (path.isEmpty()) return;
 
-  QFile::setPermissions(path, OwnerOnly());
+  if (!QFile::setPermissions(path, OwnerOnly())) {
+    LOG_W() << "cannot make the session folder private to this user:" << path;
+  }
 
   QFile tag(path + "/CACHEDIR.TAG");
   if (tag.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -620,17 +632,39 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
   // sitting next to the user's real profiles.
   {
     StorageCandidate candidate;
-    candidate.path = QDir::tempPath();
     candidate.driver = kDriverTemp;
-    candidate.free_bytes = ProbeFreeBytes(candidate.path);
+    candidate.path = QDir::tempPath();
 
-    if (candidate.path.isEmpty()) {
-      candidate.reason = "this system has no temporary folder";
-    } else if (candidate.free_bytes >= 0 &&
-               candidate.free_bytes < budget_bytes) {
-      candidate.reason = DescribeShortfall(candidate.free_bytes, budget_bytes);
-    } else {
-      candidate.usable = true;
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    // /tmp is shared by every account on the machine, and a session directory
+    // named by the package digest is a name anyone can predict and create
+    // first: adopting it would hand another local user the unpacked profile.
+    // So the session goes inside a base of this user's own, the same one the
+    // encrypted rung uses, made 0700 or refused when somebody else has it.
+    // Elsewhere the temporary folder is already per user.
+    if (!candidate.path.isEmpty()) {
+      candidate.path = QString("%1/gpgfrontend-%2")
+                           .arg(QDir::cleanPath(candidate.path))
+                           .arg(Platform::EffectiveUserId());
+    }
+#endif
+
+    bool claimed = !candidate.path.isEmpty();
+    if (!claimed) candidate.reason = "this system has no temporary folder";
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    claimed = claimed &&
+              Platform::ClaimPrivateDirectory(candidate.path, candidate.reason);
+#endif
+
+    if (claimed) {
+      candidate.free_bytes = ProbeFreeBytes(candidate.path);
+      if (candidate.free_bytes >= 0 && candidate.free_bytes < budget_bytes) {
+        candidate.reason =
+            DescribeShortfall(candidate.free_bytes, budget_bytes);
+      } else {
+        candidate.usable = true;
+      }
     }
     candidates << candidate;
   }

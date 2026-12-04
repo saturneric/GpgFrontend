@@ -32,6 +32,7 @@
 #include <QFile>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <optional>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -369,6 +370,98 @@ TEST(StorageProbeTest, AnImpossibleBudgetIsReportedNotIgnored) {
         << "candidate: " << candidate.path.toStdString();
   }
 }
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+namespace {
+
+/// Points QDir::tempPath() somewhere else for as long as it lives.
+class ScopedTmpDir {
+ public:
+  explicit ScopedTmpDir(const QString &path)
+      : had_(qEnvironmentVariableIsSet("TMPDIR")), old_(qgetenv("TMPDIR")) {
+    qputenv("TMPDIR", QFile::encodeName(path));
+  }
+  ~ScopedTmpDir() {
+    if (had_) {
+      qputenv("TMPDIR", old_);
+    } else {
+      qunsetenv("TMPDIR");
+    }
+  }
+
+  ScopedTmpDir(const ScopedTmpDir &) = delete;
+  auto operator=(const ScopedTmpDir &) -> ScopedTmpDir & = delete;
+  ScopedTmpDir(ScopedTmpDir &&) = delete;
+  auto operator=(ScopedTmpDir &&) -> ScopedTmpDir & = delete;
+
+ private:
+  bool had_;
+  QByteArray old_;
+};
+
+auto TempCandidate(const QList<StorageCandidate> &candidates)
+    -> std::optional<StorageCandidate> {
+  for (const auto &candidate : candidates) {
+    if (candidate.driver == "fs-temp"_L1) return candidate;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+/**
+ * On a shared /tmp the plain temporary rung puts its sessions inside a folder
+ * private to this user, never straight into /tmp under a name anyone can
+ * predict and create first.
+ */
+TEST(StorageProbeTest, ThePlainTemporaryRungIsPrivateToThisUser) {
+  QTemporaryDir tmp;
+  ASSERT_TRUE(tmp.isValid());
+  const ScopedTmpDir redirect(tmp.path());
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto temp =
+      TempCandidate(ProbeStorageCandidates(1024, dir.path() + "/.anchor"));
+  ASSERT_TRUE(temp.has_value());
+
+  const auto base = QString("%1/gpgfrontend-%2")
+                        .arg(QDir::cleanPath(tmp.path()))
+                        .arg(::geteuid());
+  EXPECT_EQ(temp->path, base);
+  EXPECT_TRUE(temp->usable) << temp->reason.toStdString();
+  EXPECT_EQ(QFileInfo(base).permissions() &
+                (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
+                 QFile::ReadOther | QFile::WriteOther | QFile::ExeOther),
+            QFile::Permissions{});
+}
+
+/**
+ * A folder of that name that somebody else could write into is refused, not
+ * adopted: adopting it would hand them the unpacked profile.
+ */
+TEST(StorageProbeTest, AnOpenFolderAtThatNameIsRefused) {
+  QTemporaryDir tmp;
+  ASSERT_TRUE(tmp.isValid());
+  const ScopedTmpDir redirect(tmp.path());
+
+  const auto base = QString("%1/gpgfrontend-%2")
+                        .arg(QDir::cleanPath(tmp.path()))
+                        .arg(::geteuid());
+  ASSERT_TRUE(QDir().mkpath(base));
+  ASSERT_TRUE(QFile::setPermissions(
+      base, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner |
+                QFile::ReadOther | QFile::WriteOther | QFile::ExeOther));
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto temp =
+      TempCandidate(ProbeStorageCandidates(1024, dir.path() + "/.anchor"));
+  ASSERT_TRUE(temp.has_value());
+  EXPECT_FALSE(temp->usable);
+  EXPECT_FALSE(temp->reason.isEmpty());
+}
+#endif
 
 TEST(ProtectedAccessorTest, ReleaseClosesTheLogFileInsideTheTreeItRemoves) {
   // The session logs into its own storage, so this process holds a handle on a

@@ -109,7 +109,9 @@ auto SupportsFscrypt(int fd, QString &reason) -> bool {
   // exactly the command that cannot help them.
   switch (errno) {
     case ENOTTY:
-      reason = "this kind of folder cannot be encrypted";
+      // Also what a kernel older than these ioctls answers, so the message
+      // does not blame the folder alone.
+      reason = "this kind of folder, or this kernel, cannot encrypt it";
       break;
     case EOPNOTSUPP:
       reason = "this filesystem or this kernel was built without encryption";
@@ -357,30 +359,38 @@ auto FscryptProvisionDirectory(const QString &dir, QByteArray &identifier,
                                QString &reason) -> bool {
   identifier.clear();
 
-  FdGuard handle(dir);
-  if (!handle.Ok()) {
-    reason = "this folder could not be opened";
-    return false;
-  }
-
   QByteArray minted;
-  if (!AddKey(handle.Get(), minted, reason)) return false;
+  {
+    // Scoped: once the policy is set this descriptor is itself a file in use
+    // under the new key, and an eviction while it is still open leaves the
+    // directory's own per-inode key behind (FILES_BUSY).
+    FdGuard handle(dir);
+    if (!handle.Ok()) {
+      reason = "this folder could not be opened";
+      return false;
+    }
 
-  if (!SetPolicyV2(handle.Get(), minted, reason)) {
-    // The key is ours and nothing is using it, so it does not outlive the
-    // attempt. A failure here is a fallback to plain storage, not a reason to
-    // leave a key sitting in the kernel until the next reboot.
-    //
-    // Through the parent as well, for one rule rather than two: no policy took
-    // here, so the directory would have done, but a reader should not have to
-    // work out which of these two calls is the safe one.
-    QString ignored;
-    FscryptRemoveKey(QFileInfo(dir).absolutePath(), minted, ignored);
-    return false;
+    if (!AddKey(handle.Get(), minted, reason)) return false;
+
+    if (!SetPolicyV2(handle.Get(), minted, reason)) {
+      // The key is ours and nothing is using it, so it does not outlive the
+      // attempt. A failure here is a fallback to plain storage, not a reason
+      // to leave a key sitting in the kernel until the next reboot.
+      //
+      // Through the parent as well, for one rule rather than two: no policy
+      // took here, so the directory would have done, but a reader should not
+      // have to work out which of these two calls is the safe one.
+      QString ignored;
+      FscryptRemoveKey(QFileInfo(dir).absolutePath(), minted, ignored);
+      return false;
+    }
   }
 
   // From here the policy is set, so every failure must also evict the key --
   // otherwise the directory stays encrypted under a key nobody will ever drop.
+  // The policy itself stays on the directory: with its key gone nothing can be
+  // created in it any more, so a caller falling back to plain storage has to
+  // start over with a new directory rather than reuse this one.
   //
   // Through the parent, never through `dir`. The directory is encrypted under
   // this key now, so the descriptor the eviction ioctl needs would itself be a
