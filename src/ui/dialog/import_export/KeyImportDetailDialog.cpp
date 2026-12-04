@@ -34,8 +34,10 @@
 #include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/KeyImportStatus.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/function/AppearanceFont.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/ShowKeyDetails.h"
 #include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
@@ -66,19 +68,25 @@ KeyImportDetailDialog::KeyImportDetailDialog(
   mv_box->setContentsMargins(16, 16, 16, 12);
   mv_box->setSpacing(12);
 
-  this->create_header_box();
-  mv_box->addWidget(header_box_);
-  this->create_general_info_box();
-  mv_box->addWidget(general_info_box_);
+  mv_box->addLayout(this->create_header());
+  mv_box->addWidget(this->create_counts_row());
   this->create_keys_table();
-  mv_box->addWidget(keys_table_);
+  mv_box->addWidget(keys_table_, 1);
   this->create_button_box();
   mv_box->addWidget(button_box_);
 
   this->setLayout(mv_box);
   this->setWindowTitle(tr("Key Import Details"));
 
-  this->setMinimumSize(QSize(680, 420));
+  // A report is read and dismissed: Enter closes it, and the table does not
+  // open with a focus frame around its first cell.
+  auto* ok_button = button_box_->button(QDialogButtonBox::Ok);
+  ok_button->setDefault(true);
+  ok_button->setFocus();
+
+  // Only a width: the height follows the rows, so one key is not a short
+  // table under a tall empty one.
+  this->setMinimumWidth(560);
   this->adjustSize();
 
   this->setModal(true);
@@ -122,17 +130,8 @@ void KeyImportDetailDialog::showEvent(QShowEvent* event) {
   this->movePosition2CenterOfParent();
 }
 
-void KeyImportDetailDialog::create_header_box() {
-  header_box_ = new QFrame(this);
-  header_box_->setObjectName("importSummaryFrame");
-  header_box_->setFrameShape(QFrame::StyledPanel);
-  header_box_->setFrameShadow(QFrame::Plain);
-
-  auto* header_layout = new QHBoxLayout(header_box_);
-  header_layout->setContentsMargins(14, 12, 14, 12);
-  header_layout->setSpacing(14);
-
-  QString icon_path = ":/icons/info.png";
+auto KeyImportDetailDialog::create_header() -> QLayout* {
+  QString icon_path = ":/icons/stamp_info.png";
   QString title;
   QString summary;
 
@@ -141,14 +140,17 @@ void KeyImportDetailDialog::create_header_box() {
   const int considered = m_result_->considered;
   switch (Shell::KeyImportOutcomeOf(*m_result_)) {
     case Shell::KeyImportOutcome::kSomeNotImported:
-      icon_path = ":/icons/warning.png";
+      // Red only when nothing got in; some keys imported is a warning.
+      icon_path = m_result_->not_imported >= considered
+                      ? ":/icons/stamp_failed.png"
+                      : ":/icons/stamp_warning.png";
       title = tr("Import Completed with Issues");
       summary =
           tr("%1 of %n key(s) could not be imported.", nullptr, considered)
               .arg(m_result_->not_imported);
       break;
     case Shell::KeyImportOutcome::kCheckLimitReached:
-      icon_path = ":/icons/warning.png";
+      icon_path = ":/icons/stamp_warning.png";
       title = tr("Import Completed with Issues");
       summary = tr("%1 of %n key(s) carried more signatures than are checked; "
                    "those past the limit were not imported.",
@@ -156,7 +158,7 @@ void KeyImportDetailDialog::create_header_box() {
                     .arg(m_result_->check_limit_reached);
       break;
     case Shell::KeyImportOutcome::kChanged:
-      icon_path = ":/icons/check.png";
+      icon_path = ":/icons/stamp_success.png";
       title = tr("Import Successful");
       summary = tr("Successfully processed %n key(s).", nullptr, considered);
       break;
@@ -175,7 +177,9 @@ void KeyImportDetailDialog::create_header_box() {
     }
   }
   if (sharing != 0) {
-    icon_path = ":/icons/warning.png";
+    if (icon_path != ":/icons/stamp_failed.png") {
+      icon_path = ":/icons/stamp_warning.png";
+    }
     summary += " " + tr("%1 of them carry a key that another key pair in "
                         "this key database carries too. A signature made "
                         "with such a key cannot say which key pair signed; "
@@ -183,93 +187,61 @@ void KeyImportDetailDialog::create_header_box() {
                          .arg(sharing);
   }
 
-  auto* icon_label = new QLabel(header_box_);
-  icon_label->setPixmap(QPixmap(icon_path).scaled(40, 40, Qt::KeepAspectRatio,
-                                                  Qt::SmoothTransformation));
-  icon_label->setFixedSize(40, 40);
-
-  auto* text_layout = new QVBoxLayout();
-  text_layout->setSpacing(4);
-
-  auto* title_label = new QLabel(title, header_box_);
-  auto title_font = title_label->font();
-  title_font.setPointSize(title_font.pointSize() + 2);
-  title_font.setBold(true);
-  title_label->setFont(title_font);
-
-  auto* summary_label = new QLabel(summary, header_box_);
-  summary_label->setWordWrap(true);
-
-  text_layout->addWidget(title_label);
-  text_layout->addWidget(summary_label);
-
-  header_layout->addWidget(icon_label, 0, Qt::AlignTop);
-  header_layout->addLayout(text_layout, 1);
+  return CreateDialogHeader(icon_path, title, summary, this);
 }
 
-void KeyImportDetailDialog::create_general_info_box() {
-  general_info_box_ = new QGroupBox(tr("Summary"), this);
-
-  auto* layout = new QGridLayout(general_info_box_);
-  layout->setHorizontalSpacing(28);
+auto KeyImportDetailDialog::create_counts_row() -> QWidget* {
+  auto* row = new QWidget(this);
+  auto* layout = new QGridLayout(row);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setHorizontalSpacing(32);
   layout->setVerticalSpacing(10);
 
-  struct StatEntry {
-    QString label;
-    int value;
-    QColor color;
-  };
-
   // From the palette, so the figures stay legible in a dark theme.
-  const auto good = AccentColor(palette(), true);
-  const auto info = palette().color(QPalette::Link);
-  const auto plain = MutedTextColor(palette());
-  const auto bad = DangerColor(palette());
-
-  const QList<StatEntry> entries = {
-      {tr("Considered"), m_result_->considered, plain},
-      {tr("Imported"), m_result_->imported, good},
-      {tr("Unchanged"), m_result_->unchanged, plain},
-      {tr("Not Imported"), m_result_->not_imported, bad},
-      {tr("Private Keys Read"), m_result_->secret_read, info},
-      {tr("Private Keys Imported"), m_result_->secret_imported, good},
-      {tr("Private Keys Unchanged"), m_result_->secret_unchanged, plain},
-      {tr("New Revocations"), m_result_->new_revocations, bad},
-      {tr("Signature Check Limit Reached"), m_result_->check_limit_reached,
-       bad},
+  const auto color_of = [this](Shell::KeyImportCountTone tone) -> QColor {
+    switch (tone) {
+      case Shell::KeyImportCountTone::kGood:
+        return AccentColor(palette(), true);
+      case Shell::KeyImportCountTone::kInfo:
+        return palette().color(QPalette::Link);
+      case Shell::KeyImportCountTone::kBad:
+        return DangerColor(palette());
+      case Shell::KeyImportCountTone::kNeutral:
+        break;
+    }
+    return palette().color(QPalette::WindowText);
   };
 
-  static const int kColumns = 4;
-  int col = 0;
-  int row = 0;
-  for (const auto& entry : entries) {
-    if (entry.value == 0 && entry.label != tr("Considered")) continue;
-
-    auto* cell = new QWidget(general_info_box_);
+  // Packed to the left: a grid whose every column stretches set two figures
+  // at opposite ends of the dialog.
+  static const int kColumns = 6;
+  int index = 0;
+  for (const auto& count : Shell::KeyImportCounts(*m_result_)) {
+    auto* cell = new QWidget(row);
     auto* cell_layout = new QVBoxLayout(cell);
     cell_layout->setContentsMargins(0, 0, 0, 0);
-    cell_layout->setSpacing(2);
+    cell_layout->setSpacing(0);
 
-    auto* value_label = new QLabel(QString::number(entry.value), cell);
+    auto* value_label = new QLabel(QLocale().toString(count.value), cell);
     auto value_font = value_label->font();
-    value_font.setPointSize(value_font.pointSize() + 4);
+    value_font.setPointSizeF(value_font.pointSizeF() * 1.5);
     value_font.setBold(true);
     value_label->setFont(value_font);
-    SetLabelTextColor(value_label, entry.color);
+    SetLabelTextColor(value_label, color_of(count.tone));
 
-    auto* caption_label = new QLabel(entry.label, cell);
+    auto* caption_label = new QLabel(count.label, cell);
     SetLabelTextColor(caption_label, MutedTextColor(palette()));
 
     cell_layout->addWidget(value_label);
     cell_layout->addWidget(caption_label);
 
-    layout->addWidget(cell, row, col);
-    col++;
-    if (col >= kColumns) {
-      col = 0;
-      row++;
-    }
+    layout->addWidget(cell, index / kColumns, index % kColumns,
+                      Qt::AlignLeft | Qt::AlignTop);
+    index++;
   }
+  layout->setColumnStretch(kColumns, 1);
+
+  return row;
 }
 
 void KeyImportDetailDialog::create_keys_table() {
@@ -280,13 +252,23 @@ void KeyImportDetailDialog::create_keys_table() {
   keys_table_->setSelectionMode(QAbstractItemView::SingleSelection);
   keys_table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   keys_table_->setAlternatingRowColors(true);
-
-  QStringList header_labels;
-  header_labels << tr("Name") << tr("Email") << tr("Status")
-                << tr("Fingerprint");
+  keys_table_->setShowGrid(false);
+  keys_table_->setWordWrap(false);
+  keys_table_->setTextElideMode(Qt::ElideRight);
+  keys_table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+  keys_table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+  keys_table_->setContextMenuPolicy(Qt::CustomContextMenu);
+  keys_table_->setAccessibleName(tr("Imported keys"));
   keys_table_->verticalHeader()->hide();
 
-  keys_table_->setHorizontalHeaderLabels(header_labels);
+  // The key ID rather than the fingerprint: a v6 fingerprint alone is 64
+  // digits and took the width the name and status needed. The whole of it is
+  // in each row's tooltip, and copied from its menu.
+  keys_table_->setHorizontalHeaderLabels(
+      {tr("Name"), tr("Email"), tr("Key ID"), tr("Status")});
+  keys_table_->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft |
+                                                       Qt::AlignVCenter);
+  keys_table_->horizontalHeader()->setHighlightSections(false);
 
   const auto monospace_font = DefaultMonospaceFont();
 
@@ -301,11 +283,27 @@ void KeyImportDetailDialog::create_keys_table() {
 
     keys_table_->setRowCount(row + 1);
 
-    keys_table_->setItem(
-        row, 0, new QTableWidgetItem(key != nullptr ? key->Name() : QString{}));
-    keys_table_->setItem(
-        row, 1,
-        new QTableWidgetItem(key != nullptr ? key->Email() : QString{}));
+    const auto fpr_tip =
+        imp_key.fpr.isEmpty()
+            ? QString{}
+            : tr("Fingerprint: %1").arg(Shell::FormatFingerprint(imp_key.fpr));
+
+    auto* name_item =
+        new QTableWidgetItem(key != nullptr ? key->Name() : QString{});
+    name_item->setData(Qt::UserRole, imp_key.fpr);
+    name_item->setToolTip(fpr_tip);
+    keys_table_->setItem(row, 0, name_item);
+
+    auto* email_item =
+        new QTableWidgetItem(key != nullptr ? key->Email() : QString{});
+    email_item->setToolTip(fpr_tip);
+    keys_table_->setItem(row, 1, email_item);
+
+    auto* id_item = new QTableWidgetItem(
+        key != nullptr ? key->ID() : Shell::KeyIdOfFingerprint(imp_key.fpr));
+    id_item->setFont(monospace_font);
+    id_item->setToolTip(fpr_tip);
+    keys_table_->setItem(row, 2, id_item);
 
     auto* status_item =
         new QTableWidgetItem(get_status_string(imp_key.import_status));
@@ -328,23 +326,75 @@ void KeyImportDetailDialog::create_keys_table() {
           tr("A key of this key pair is also part of:") + "\n" +
           others.join("\n")));
     }
-    keys_table_->setItem(row, 2, status_item);
-
-    auto* fpr_item = new QTableWidgetItem(imp_key.fpr);
-    fpr_item->setFont(monospace_font);
-    keys_table_->setItem(row, 3, fpr_item);
+    keys_table_->setItem(row, 3, status_item);
 
     row++;
   }
 
-  keys_table_->horizontalHeader()->setSectionResizeMode(
-      0, QHeaderView::ResizeToContents);
-  keys_table_->horizontalHeader()->setSectionResizeMode(1,
-                                                        QHeaderView::Stretch);
-  keys_table_->horizontalHeader()->setSectionResizeMode(
-      2, QHeaderView::ResizeToContents);
-  keys_table_->horizontalHeader()->setSectionResizeMode(
-      3, QHeaderView::ResizeToContents);
+  fit_columns();
+
+  // As tall as its rows, at least three of them, so the dialog opens fitted
+  // to the import and grows with the window after that.
+  keys_table_->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
+  keys_table_->setMinimumHeight(
+      keys_table_->horizontalHeader()->sizeHint().height() +
+      (3 * keys_table_->verticalHeader()->defaultSectionSize()) +
+      (2 * keys_table_->frameWidth()));
+
+  connect(keys_table_, &QTableWidget::cellActivated, this,
+          [this](int row, int) { show_key_details(row); });
+  connect(keys_table_, &QTableWidget::customContextMenuRequested, this,
+          &KeyImportDetailDialog::show_row_menu);
+}
+
+void KeyImportDetailDialog::fit_columns() {
+  auto* header = keys_table_->horizontalHeader();
+
+  // Interactive, all of them: ResizeToContents and Stretch, which this used,
+  // cannot be dragged. The last, the status, takes what width is left.
+  header->setSectionResizeMode(QHeaderView::Interactive);
+  header->setStretchLastSection(true);
+  keys_table_->resizeColumnsToContents();
+
+  const auto widest = keys_table_->fontMetrics().averageCharWidth() * 30;
+  for (const auto col : {0, 1}) {
+    if (header->sectionSize(col) > widest) header->resizeSection(col, widest);
+  }
+}
+
+auto KeyImportDetailDialog::fingerprint_of_row(int row) const -> QString {
+  const auto* item = keys_table_->item(row, 0);
+  return item != nullptr ? item->data(Qt::UserRole).toString() : QString{};
+}
+
+void KeyImportDetailDialog::show_key_details(int row) {
+  const auto fpr = fingerprint_of_row(row);
+  if (fpr.isEmpty()) return;
+  auto key = AbstractKeyRepository::GetInstance(current_gpg_context_channel_)
+                 .GetKey(fpr);
+  if (key == nullptr) return;
+  ShowKeyDetails(this, current_gpg_context_channel_, key);
+}
+
+void KeyImportDetailDialog::show_row_menu(const QPoint& pos) {
+  const auto row = keys_table_->rowAt(pos.y());
+  if (row < 0) return;
+  const auto fpr = fingerprint_of_row(row);
+
+  const auto has_key = !fpr.isEmpty() && AbstractKeyRepository::GetInstance(
+                                             current_gpg_context_channel_)
+                                                 .GetKey(fpr) != nullptr;
+
+  QMenu menu(this);
+  auto* details = menu.addAction(tr("Show Key Details"), this,
+                                 [this, row]() { show_key_details(row); });
+  details->setEnabled(has_key);
+  auto* copy = menu.addAction(tr("Copy Fingerprint"), this, [fpr]() {
+    QGuiApplication::clipboard()->setText(fpr);
+  });
+  copy->setEnabled(!fpr.isEmpty());
+
+  menu.exec(keys_table_->viewport()->mapToGlobal(pos));
 }
 
 auto KeyImportDetailDialog::get_status_string(int key_status) -> QString {

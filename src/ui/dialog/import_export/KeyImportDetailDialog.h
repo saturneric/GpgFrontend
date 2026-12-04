@@ -66,22 +66,44 @@ class KeyImportDetailDialog : public GeneralDialog {
 
  private:
   /**
-   * @brief Create the header box object showing an overall summary
+   * @brief The badge, headline and one-line summary of the import.
    *
+   * @return the layout to put at the top
    */
-  void create_header_box();
+  auto create_header() -> QLayout*;
 
   /**
-   * @brief Create a general info box object
+   * @brief The import's counts, side by side, the zeros left out.
    *
+   * @return the row
    */
-  void create_general_info_box();
+  auto create_counts_row() -> QWidget*;
 
   /**
-   * @brief Create a keys table object
-   *
+   * @brief One row per key, failed ones included.
    */
   void create_keys_table();
+
+  /**
+   * @brief Size the columns to what they say, but never let a long name or
+   * email push the rest out of sight. Every divider stays draggable.
+   */
+  void fit_columns();
+
+  /**
+   * @brief The fingerprint of the key in @p row; empty if there is none.
+   */
+  [[nodiscard]] auto fingerprint_of_row(int row) const -> QString;
+
+  /**
+   * @brief Open the details of the key in @p row, if it is in the database.
+   */
+  void show_key_details(int row);
+
+  /**
+   * @brief The menu for the key in @p row: details and copying.
+   */
+  void show_row_menu(const QPoint& pos);
 
   /**
    * @brief Create a button box object
@@ -105,10 +127,8 @@ class KeyImportDetailDialog : public GeneralDialog {
    */
   [[nodiscard]] auto get_status_color(int) const -> QColor;
 
-  QFrame* header_box_{};             ///<
-  QTableWidget* keys_table_{};       ///<
-  QGroupBox* general_info_box_{};    ///<
-  QDialogButtonBox* button_box_{};   ///<
+  QTableWidget* keys_table_{};      ///<
+  QDialogButtonBox* button_box_{};  ///<
 
   int current_gpg_context_channel_;
   QSharedPointer<GpgImportInformation> m_result_;  ///<
