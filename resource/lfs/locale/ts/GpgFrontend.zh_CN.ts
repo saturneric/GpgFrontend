@@ -3220,6 +3220,29 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::KeyImportController</name>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="231"/>
+        <source>Backup code</source>
+        <translation>备份码</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="232"/>
+        <source>Show code</source>
+        <translation>显示备份码</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="233"/>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="234"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::KeyListController</name>
     <message>
         <location filename="../../../../src/mob/model/KeyListController.cpp" line="189"/>
@@ -4321,6 +4344,49 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyBackup</name>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="156"/>
+        <source>Key Backup</source>
+        <translation>密钥备份</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="159"/>
+        <source>These keys are encrypted with a password. Enter it to import them.</source>
+        <translation>这些密钥已用密码加密。请输入密码以导入它们。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="165"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made.</source>
+        <translation>请输入备份码：九组四位数字，在创建备份时显示。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="169"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made. It begins with %1.</source>
+        <translation>请输入备份码：九组四位数字，在创建备份时显示。它以 %1 开头。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="183"/>
+        <source>Wrong Backup Code</source>
+        <translation>备份码错误</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="185"/>
+        <source>The code did not open this backup. Check it and try again.</source>
+        <translation>此备份码无法打开该备份。请检查后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="191"/>
+        <source>No Keys in Backup</source>
+        <translation>备份中没有密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="193"/>
+        <source>The backup opened, but it holds no key to import.</source>
+        <translation>备份已打开，但其中没有可导入的密钥。</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Shell::KeyPresentation</name>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="178"/>
@@ -4732,6 +4798,16 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <location filename="../../../../src/ui/function/ShowKeyDetails.cpp" line="42"/>
         <source>Key Not Found.</source>
         <translation>未找到密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="85"/>
+        <source>Backup code</source>
+        <translation>备份码</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="87"/>
+        <source>Show code</source>
+        <translation>显示备份码</translation>
     </message>
 </context>
 <context>

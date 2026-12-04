@@ -3216,6 +3216,29 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::KeyImportController</name>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="231"/>
+        <source>Backup code</source>
+        <translation>Yedek kodu</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="232"/>
+        <source>Show code</source>
+        <translation>Kodu göster</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="233"/>
+        <source>Import</source>
+        <translation>İçe aktar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="234"/>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::KeyListController</name>
     <message>
         <location filename="../../../../src/mob/model/KeyListController.cpp" line="189"/>
@@ -4317,6 +4340,49 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyBackup</name>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="156"/>
+        <source>Key Backup</source>
+        <translation>Anahtar Yedeği</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="159"/>
+        <source>These keys are encrypted with a password. Enter it to import them.</source>
+        <translation>Bu anahtarlar bir parolayla şifrelenmiş. İçe aktarmak için parolayı girin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="165"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made.</source>
+        <translation>Yedek kodunu girin: yedek oluşturulurken gösterilen, dörder rakamlı dokuz grup.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="169"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made. It begins with %1.</source>
+        <translation>Yedek kodunu girin: yedek oluşturulurken gösterilen, dörder rakamlı dokuz grup. %1 ile başlar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="183"/>
+        <source>Wrong Backup Code</source>
+        <translation>Yanlış Yedek Kodu</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="185"/>
+        <source>The code did not open this backup. Check it and try again.</source>
+        <translation>Kod bu yedeği açmadı. Kontrol edip yeniden deneyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="191"/>
+        <source>No Keys in Backup</source>
+        <translation>Yedekte Anahtar Yok</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="193"/>
+        <source>The backup opened, but it holds no key to import.</source>
+        <translation>Yedek açıldı, ancak içe aktarılacak bir anahtar içermiyor.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Shell::KeyPresentation</name>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="178"/>
@@ -4700,6 +4766,16 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/function/ShowKeyDetails.cpp" line="42"/>
         <source>Key Not Found.</source>
         <translation>Anahtar bulunamadı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="85"/>
+        <source>Backup code</source>
+        <translation>Yedek kodu</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="87"/>
+        <source>Show code</source>
+        <translation>Kodu göster</translation>
     </message>
 </context>
 <context>

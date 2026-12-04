@@ -3235,6 +3235,29 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Mobile::KeyImportController</name>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="231"/>
+        <source>Backup code</source>
+        <translation>Sicherungscode</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="232"/>
+        <source>Show code</source>
+        <translation>Code anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="233"/>
+        <source>Import</source>
+        <translation>Importieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyImportController.cpp" line="234"/>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Mobile::KeyListController</name>
     <message>
         <location filename="../../../../src/mob/model/KeyListController.cpp" line="189"/>
@@ -4336,6 +4359,49 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyBackup</name>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="156"/>
+        <source>Key Backup</source>
+        <translation>Schlüsselsicherung</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="159"/>
+        <source>These keys are encrypted with a password. Enter it to import them.</source>
+        <translation>Diese Schlüssel sind mit einem Passwort verschlüsselt. Geben Sie es ein, um sie zu importieren.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="165"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made.</source>
+        <translation>Geben Sie den Sicherungscode ein: neun Gruppen aus je vier Ziffern, angezeigt beim Erstellen der Sicherung.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="169"/>
+        <source>Enter the backup code: nine groups of four digits, shown when the backup was made. It begins with %1.</source>
+        <translation>Geben Sie den Sicherungscode ein: neun Gruppen aus je vier Ziffern, angezeigt beim Erstellen der Sicherung. Er beginnt mit %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="183"/>
+        <source>Wrong Backup Code</source>
+        <translation>Falscher Sicherungscode</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="185"/>
+        <source>The code did not open this backup. Check it and try again.</source>
+        <translation>Der Code hat diese Sicherung nicht geöffnet. Prüfen Sie ihn und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="191"/>
+        <source>No Keys in Backup</source>
+        <translation>Keine Schlüssel in der Sicherung</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyBackupRules.cpp" line="193"/>
+        <source>The backup opened, but it holds no key to import.</source>
+        <translation>Die Sicherung wurde geöffnet, enthält aber keinen Schlüssel zum Importieren.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::Shell::KeyPresentation</name>
     <message>
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="178"/>
@@ -4749,6 +4815,16 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <location filename="../../../../src/ui/function/ShowKeyDetails.cpp" line="42"/>
         <source>Key Not Found.</source>
         <translation>Schlüssel nicht gefunden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="85"/>
+        <source>Backup code</source>
+        <translation>Sicherungscode</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="87"/>
+        <source>Show code</source>
+        <translation>Code anzeigen</translation>
     </message>
 </context>
 <context>
