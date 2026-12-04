@@ -156,10 +156,6 @@ impl GfrBuffer {
         }
     }
 
-    /// Convert to a UTF-8 string slice. Returns error if the data is not valid UTF-8.
-    ///
-    /// # Safety
-    /// The caller must ensure the pointer is valid for `len` bytes.
     /// The buffer as armored key text, accepting binary packets too (see
     /// `key::armored_key_input`).
     ///
@@ -173,6 +169,10 @@ impl GfrBuffer {
         crate::key::armored_key_input(bytes)
     }
 
+    /// Convert to a UTF-8 string slice. Returns error if the data is not valid UTF-8.
+    ///
+    /// # Safety
+    /// The caller must ensure the pointer is valid for `len` bytes.
     pub unsafe fn as_str(&self) -> Result<&str, GfrStatus> {
         if self.is_empty() {
             return Err(GfrStatus::ErrorInvalidInput);
@@ -652,14 +652,14 @@ pub struct GfrDecryptAndVerifyResultC {
 ///
 /// The implementation must return a heap-allocated C string containing the
 /// armored public key, or null if the key is not found. The returned pointer
-/// is freed by the engine via the accompanying `GfrFreeCb`.
+/// is freed by the engine via `gfc_secure_free_cstr`.
 pub type GfrPublicKeyFetchCb =
     extern "C" fn(issuer_fpr: *const c_char, user_data: *mut c_void) -> *mut c_char;
 
 /// Callback to fetch an armored secret key block by key ID.
 ///
 /// The implementation must return a heap-allocated C string, or null if the
-/// key is not found. Freed by the engine via the accompanying `GfrFreeCb`.
+/// key is not found. Freed by the engine via `gfc_secure_free_cstr`.
 pub type GfrSecretKeyFetchCb = extern "C" fn(
     key_id: *const std::os::raw::c_char,
     user_data: *mut std::ffi::c_void,
@@ -700,6 +700,11 @@ pub enum GfrPasswordFetchStatus {
     /// no provider registered, internal error). Mapped to
     /// `GfrStatus::ErrorFetchPasswordFailed`.
     Failed = 2,
+    /// The user chose an empty passphrase where a new one was asked for
+    /// (`ask_for_new`): no buffer, a return value of 0. Changing a key's
+    /// passphrase to it leaves the key unprotected, as `gpg --passwd` does.
+    /// Any other request reports it as `Failed`.
+    Empty = 3,
 }
 
 /// Callback to prompt the user for a passphrase.

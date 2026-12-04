@@ -127,6 +127,7 @@ pub fn fetch_password_internal(
         return Err(GfrStatus::ErrorInvalidInput); // Free callback is required if fetch callback is provided
     };
 
+    let asks_for_new = state.ask_for_new;
     let info_c = CString::new(state.info).unwrap_or_default();
     let fpr_c = CString::new(state.fpr.to_uppercase()).unwrap_or_default();
 
@@ -161,6 +162,15 @@ pub fn fetch_password_internal(
     // reported reason to a specific status: the engine surfaces `ErrorCanceled`
     // as GPG_ERR_CANCELED for a deliberate user cancellation, rather than a
     // generic "General error".
+    // An empty new passphrase, chosen as such: only a request for a new one
+    // takes it, and its callers decide what it means.
+    if out_status == GfrPasswordFetchStatus::Empty && asks_for_new {
+        if !pwd_ptr.is_null() {
+            unsafe { gfc_secure_free_buffer(pwd_ptr, 0) };
+        }
+        return Ok(Zeroizing::new(Vec::new()));
+    }
+
     if out_status != GfrPasswordFetchStatus::Provided || ret <= 0 || pwd_ptr.is_null() {
         if !pwd_ptr.is_null() {
             // The buffer length is the callback's returned byte count; on this

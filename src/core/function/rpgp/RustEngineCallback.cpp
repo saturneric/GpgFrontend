@@ -159,10 +159,15 @@ auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
     *out_pwd = nullptr;
     // Map a deliberate user cancellation to a distinct status so the engine
     // surfaces GPG_ERR_CANCELED rather than a generic fetch failure; a timeout
-    // or any other empty result keeps the Failed default.
+    // or any other empty result keeps the Failed default. An empty new
+    // passphrase the user submitted is one: the engine leaves a key whose
+    // passphrase is changed to it unprotected, as GnuPG does.
     if (out_status != nullptr &&
         request_status == PassphraseRequestStatus::kCancelled) {
       *out_status = Rust::GfrPasswordFetchStatus::Cancelled;
+    } else if (out_status != nullptr && pp_state.ask_for_new &&
+               request_status == PassphraseRequestStatus::kProvided) {
+      *out_status = Rust::GfrPasswordFetchStatus::Empty;
     }
     return 0;
   }
