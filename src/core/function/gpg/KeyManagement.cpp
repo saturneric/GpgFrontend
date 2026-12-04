@@ -450,6 +450,7 @@ auto SetOwnerTrustLevelGnuPGImpl(OpenPGPContext& ctx,
 
   if (trust_level < 1 || trust_level > 5) {
     FLOG_W("illegal owner trust level: %d", trust_level);
+    return false;
   }
 
   GpgAutomatonHandler::AutomatonNextStateHandler next_state_handler =
