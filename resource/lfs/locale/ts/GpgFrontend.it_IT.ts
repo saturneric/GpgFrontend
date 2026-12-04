@@ -2880,6 +2880,42 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::EditorEmptyView</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="153"/>
+        <source>No open documents</source>
+        <translation>Nessun documento aperto</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="160"/>
+        <source>Start a new document or open one.</source>
+        <translation>Crea un nuovo documento o aprine uno.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="205"/>
+        <source>New Text</source>
+        <translation>Nuovo testo</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="223"/>
+        <source>Open File...</source>
+        <translation>Apri file...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="224"/>
+        <source>Open a file in a tab</source>
+        <translation>Apri un file in una scheda</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::EditorTabBar</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorTabBar.cpp" line="140"/>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::EncryptBlockReason</name>
     <message>
         <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="73"/>
@@ -10058,6 +10094,11 @@ Impronta digitale: %2</translation>
             <numerusform>Impossibile impostare la fiducia del proprietario su %n chiavi.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1115"/>
+        <source>Modifying Owner Trust</source>
+        <translation>Modifica della fiducia del proprietario</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -10941,6 +10982,124 @@ Impronta digitale: %2</translation>
         <source>The subkey has been successfully revoked.</source>
         <translation>La sottochiave è stata revocata correttamente.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="119"/>
+        <source>New Subkey...</source>
+        <translation>Nuova sottochiave...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="123"/>
+        <source>Add ADSK(s)...</source>
+        <translation>Aggiungi ADSK...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="126"/>
+        <source>Add</source>
+        <translation>Aggiungi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="138"/>
+        <source>Actions for the selected keys</source>
+        <translation>Azioni per le chiavi selezionate</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="146"/>
+        <source>Export...</source>
+        <translation>Esporta...</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="474"/>
+        <source>%n Keys Selected</source>
+        <translation>
+            <numerusform>%n chiave selezionata</numerusform>
+            <numerusform>%n chiavi selezionate</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="563"/>
+        <source>Set Expiry...</source>
+        <translation>Imposta scadenza...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="567"/>
+        <source>Delete...</source>
+        <translation>Elimina...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="571"/>
+        <source>Revoke...</source>
+        <translation>Revoca...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="711"/>
+        <source>Subkeys of a version 6 key cannot be exported without the primary key yet.</source>
+        <translation>Le sottochiavi di una chiave versione 6 non possono ancora essere esportate senza la chiave primaria.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="767"/>
+        <source>Export Subkeys</source>
+        <translation>Esporta sottochiavi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="769"/>
+        <source>Export the private subkey without the primary key?</source>
+        <translation>Esportare la sottochiave privata senza la chiave primaria?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="770"/>
+        <source>Export %n private subkeys without the primary key?</source>
+        <translation>
+            <numerusform>Esportare %n sottochiave privata senza la chiave primaria?</numerusform>
+            <numerusform>Esportare %n sottochiavi private senza la chiave primaria?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="774"/>
+        <source>The primary key&apos;s secret is left out: whoever holds the file can sign and decrypt with the exported subkeys, but cannot certify or change this key. Handle the file with care.</source>
+        <translation>La parte segreta della chiave primaria viene omessa: chiunque possieda il file può firmare e decifrare con le sottochiavi esportate, ma non può certificare o modificare questa chiave. Maneggia il file con cura.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="811"/>
+        <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Stai per eliminare %n sottochiave:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Questa azione è irreversibile. Conferma.</numerusform>
+            <numerusform>&lt;h3&gt;Stai per eliminare %n sottochiavi:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Questa azione è irreversibile. Conferma.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="830"/>
+        <source>Deleting Subkey</source>
+        <translation>Eliminazione sottochiave</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="853"/>
+        <source>%n subkeys have been deleted.</source>
+        <translation>
+            <numerusform>%n sottochiave è stata eliminata.</numerusform>
+            <numerusform>%n sottochiavi sono state eliminate.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="924"/>
+        <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Conferma revoca sottochiave&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;La revoca di questa %n sottochiave la renderà definitivamente inutilizzabile. Questa azione è &lt;b&gt;irreversibile&lt;/b&gt;.&lt;br /&gt;Sei sicuro di volerla revocare?</numerusform>
+            <numerusform>&lt;h3&gt;Conferma revoca sottochiavi&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;La revoca di queste %n sottochiavi le renderà definitivamente inutilizzabili. Questa azione è &lt;b&gt;irreversibile&lt;/b&gt;.&lt;br /&gt;Sei sicuro di volerle revocare?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="951"/>
+        <source>Revoking Subkey</source>
+        <translation>Revoca sottochiave</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="970"/>
+        <source>%n subkeys have been revoked.</source>
+        <translation>
+            <numerusform>%n sottochiave è stata revocata.</numerusform>
+            <numerusform>%n sottochiavi sono state revocate.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>
@@ -11404,6 +11563,24 @@ Impronta digitale: %2</translation>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
         <source>Never Expires</source>
         <translation>Non scade mai</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
+        <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
+        <translation>
+            <numerusform>La %n sottochiave selezionata non può più firmare o cifrare dopo questo momento. Puoi estenderla di nuovo in seguito.</numerusform>
+            <numerusform>Le %n sottochiavi selezionate non possono più firmare o cifrare dopo questo momento. Puoi estenderle di nuovo in seguito.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="252"/>
+        <source>The selected subkeys currently expire at different times.</source>
+        <translation>Le sottochiavi selezionate attualmente scadono in momenti diversi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="349"/>
+        <source>Updating Expiry</source>
+        <translation>Aggiornamento scadenza</translation>
     </message>
 </context>
 <context>
@@ -13341,6 +13518,26 @@ Si desidera continuare?</translation>
         <source>From the module %1.</source>
         <translation>Dal modulo %1.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="114"/>
+        <source>Close All Tabs</source>
+        <translation>Chiudi tutte le schede</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="115"/>
+        <source>Close every tab</source>
+        <translation>Chiudi ogni scheda</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="470"/>
+        <source>Show Open Tabs...</source>
+        <translation>Mostra schede aperte...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="471"/>
+        <source>Search the open tabs and switch to one</source>
+        <translation>Cerca tra le schede aperte e passa a una</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -14083,6 +14280,19 @@ Si desidera continuare?</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsNetwork.cpp" line="161"/>
         <source>Is using your proxy settings to access the url. Note that this test operation will apply your proxy settings to the entire software.</source>
         <translation>Sta utilizzando le impostazioni del proxy per accedere all&apos;URL. Nota che questa operazione di prova applicherà le tue impostazioni proxy all&apos;intero software.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::OpenTabsPopup</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="170"/>
+        <source>Search open tabs</source>
+        <translation>Cerca nelle schede aperte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="183"/>
+        <source>No open tabs match</source>
+        <translation>Nessuna scheda aperta corrisponde</translation>
     </message>
 </context>
 <context>
@@ -16140,6 +16350,11 @@ Scegli Annulla per scartare tutte le modifiche apportate in questa finestra e ma
         <source>Not applicable</source>
         <translation>Non applicabile</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="195"/>
+        <source>Restarting</source>
+        <translation>Riavvio in corso</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -16927,6 +17142,51 @@ Scegli Annulla per scartare tutte le modifiche apportate in questa finestra e ma
         <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1196"/>
         <source>Root</source>
         <translation>Root</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="175"/>
+        <source>Show Open Tabs</source>
+        <translation>Mostra schede aperte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1333"/>
+        <source>Not saved to a file</source>
+        <translation>Non salvato in un file</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1335"/>
+        <source>Unsaved changes</source>
+        <translation>Modifiche non salvate</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1404"/>
+        <source>Close Others</source>
+        <translation>Chiudi altre</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1405"/>
+        <source>Close to the Right</source>
+        <translation>Chiudi a destra</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1406"/>
+        <source>Close to the Left</source>
+        <translation>Chiudi a sinistra</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1407"/>
+        <source>Close Unmodified</source>
+        <translation>Chiudi non modificate</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1408"/>
+        <source>Close All</source>
+        <translation>Chiudi tutte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1413"/>
+        <source>Copy Name</source>
+        <translation>Copia nome</translation>
     </message>
 </context>
 <context>

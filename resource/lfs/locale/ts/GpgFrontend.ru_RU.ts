@@ -2882,6 +2882,42 @@ GpgFrontend попытается импортировать ключ(и).</trans
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::EditorEmptyView</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="153"/>
+        <source>No open documents</source>
+        <translation>Нет открытых документов</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="160"/>
+        <source>Start a new document or open one.</source>
+        <translation>Создайте новый документ или откройте существующий.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="205"/>
+        <source>New Text</source>
+        <translation>Новый текст</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="223"/>
+        <source>Open File...</source>
+        <translation>Открыть файл...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="224"/>
+        <source>Open a file in a tab</source>
+        <translation>Открыть файл во вкладке</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::EditorTabBar</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorTabBar.cpp" line="140"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::EncryptBlockReason</name>
     <message>
         <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="73"/>
@@ -10085,6 +10121,11 @@ Fingerprint: %2</source>
             <numerusform>Не удалось установить доверие владельца для %n ключей.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1115"/>
+        <source>Modifying Owner Trust</source>
+        <translation>Изменение доверия владельца</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -10968,6 +11009,130 @@ Fingerprint: %2</source>
         <source>The subkey has been successfully revoked.</source>
         <translation>Подключ успешно отозван.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="119"/>
+        <source>New Subkey...</source>
+        <translation>Новый подключ...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="123"/>
+        <source>Add ADSK(s)...</source>
+        <translation>Добавить ADSK...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="126"/>
+        <source>Add</source>
+        <translation>Добавить</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="138"/>
+        <source>Actions for the selected keys</source>
+        <translation>Действия для выбранных ключей</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="146"/>
+        <source>Export...</source>
+        <translation>Экспортировать...</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="474"/>
+        <source>%n Keys Selected</source>
+        <translation>
+            <numerusform>%n ключ выбран</numerusform>
+            <numerusform>%n ключа выбрано</numerusform>
+            <numerusform>%n ключей выбрано</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="563"/>
+        <source>Set Expiry...</source>
+        <translation>Установить срок действия...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="567"/>
+        <source>Delete...</source>
+        <translation>Удалить...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="571"/>
+        <source>Revoke...</source>
+        <translation>Отозвать...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="711"/>
+        <source>Subkeys of a version 6 key cannot be exported without the primary key yet.</source>
+        <translation>Подключи ключа версии 6 пока нельзя экспортировать без первичного ключа.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="767"/>
+        <source>Export Subkeys</source>
+        <translation>Экспортировать подключи</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="769"/>
+        <source>Export the private subkey without the primary key?</source>
+        <translation>Экспортировать закрытый подключ без первичного ключа?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="770"/>
+        <source>Export %n private subkeys without the primary key?</source>
+        <translation>
+            <numerusform>Экспортировать %n закрытый подключ без первичного ключа?</numerusform>
+            <numerusform>Экспортировать %n закрытых подключа без первичного ключа?</numerusform>
+            <numerusform>Экспортировать %n закрытых подключей без первичного ключа?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="774"/>
+        <source>The primary key&apos;s secret is left out: whoever holds the file can sign and decrypt with the exported subkeys, but cannot certify or change this key. Handle the file with care.</source>
+        <translation>Секрет первичного ключа не включается: любой, у кого есть этот файл, может подписывать и расшифровывать с помощью экспортированных подключей, но не может сертифицировать или изменить этот ключ. Обращайтесь с файлом осторожно.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="811"/>
+        <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Вы собираетесь удалить %n подключ:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Это действие необратимо. Пожалуйста, подтвердите.</numerusform>
+            <numerusform>&lt;h3&gt;Вы собираетесь удалить %n подключа:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Это действие необратимо. Пожалуйста, подтвердите.</numerusform>
+            <numerusform>&lt;h3&gt;Вы собираетесь удалить %n подключей:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Это действие необратимо. Пожалуйста, подтвердите.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="830"/>
+        <source>Deleting Subkey</source>
+        <translation>Удаление подключа</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="853"/>
+        <source>%n subkeys have been deleted.</source>
+        <translation>
+            <numerusform>%n подключ удалён.</numerusform>
+            <numerusform>%n подключа удалено.</numerusform>
+            <numerusform>%n подключей удалено.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="924"/>
+        <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Подтверждение отзыва подключа&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Отзыв этого %n подключа сделает его навсегда непригодным для использования. Это действие &lt;b&gt;необратимо&lt;/b&gt;.&lt;br /&gt;Вы уверены, что хотите отозвать его?</numerusform>
+            <numerusform>&lt;h3&gt;Подтверждение отзыва подключа&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Отзыв этих %n подключей сделает их навсегда непригодными для использования. Это действие &lt;b&gt;необратимо&lt;/b&gt;.&lt;br /&gt;Вы уверены, что хотите отозвать их?</numerusform>
+            <numerusform>&lt;h3&gt;Подтверждение отзыва подключа&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Идентификатор ключа:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Отзыв этих %n подключей сделает их навсегда непригодными для использования. Это действие &lt;b&gt;необратимо&lt;/b&gt;.&lt;br /&gt;Вы уверены, что хотите отозвать их?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="951"/>
+        <source>Revoking Subkey</source>
+        <translation>Отзыв подключа</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="970"/>
+        <source>%n subkeys have been revoked.</source>
+        <translation>
+            <numerusform>%n подключ отозван.</numerusform>
+            <numerusform>%n подключа отозвано.</numerusform>
+            <numerusform>%n подключей отозвано.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>
@@ -11431,6 +11596,25 @@ Fingerprint: %2</source>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
         <source>Never Expires</source>
         <translation>Бессрочный</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
+        <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
+        <translation>
+            <numerusform>После этого момента %n выбранный подключ больше не сможет подписывать или зашифровывать. Вы сможете продлить его позже.</numerusform>
+            <numerusform>После этого момента %n выбранных подключа больше не смогут подписывать или зашифровывать. Вы сможете продлить их позже.</numerusform>
+            <numerusform>После этого момента %n выбранных подключей больше не смогут подписывать или зашифровывать. Вы сможете продлить их позже.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="252"/>
+        <source>The selected subkeys currently expire at different times.</source>
+        <translation>Срок действия выбранных подключей истекает в разное время.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="349"/>
+        <source>Updating Expiry</source>
+        <translation>Обновление даты истечения</translation>
     </message>
 </context>
 <context>
@@ -13368,6 +13552,26 @@ Do you want to continue?</source>
         <source>From the module %1.</source>
         <translation>Из модуля %1.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="114"/>
+        <source>Close All Tabs</source>
+        <translation>Закрыть все вкладки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="115"/>
+        <source>Close every tab</source>
+        <translation>Закрыть все вкладки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="470"/>
+        <source>Show Open Tabs...</source>
+        <translation>Показать открытые вкладки...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="471"/>
+        <source>Search the open tabs and switch to one</source>
+        <translation>Искать среди открытых вкладок и переключаться на нужную</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -14113,6 +14317,19 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsNetwork.cpp" line="161"/>
         <source>Is using your proxy settings to access the url. Note that this test operation will apply your proxy settings to the entire software.</source>
         <translation>Используются ваши настройки прокси для доступа к URL. Обратите внимание, что эта тестовая операция применит настройки прокси ко всему приложению.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::OpenTabsPopup</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="170"/>
+        <source>Search open tabs</source>
+        <translation>Поиск открытых вкладок</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="183"/>
+        <source>No open tabs match</source>
+        <translation>Нет подходящих открытых вкладок</translation>
     </message>
 </context>
 <context>
@@ -16171,6 +16388,11 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>Not applicable</source>
         <translation>Не применимо</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="195"/>
+        <source>Restarting</source>
+        <translation>Перезапуск</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -16958,6 +17180,51 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1196"/>
         <source>Root</source>
         <translation>Корень</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="175"/>
+        <source>Show Open Tabs</source>
+        <translation>Показать открытые вкладки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1333"/>
+        <source>Not saved to a file</source>
+        <translation>Не сохранено в файл</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1335"/>
+        <source>Unsaved changes</source>
+        <translation>Несохранённые изменения</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1404"/>
+        <source>Close Others</source>
+        <translation>Закрыть остальные</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1405"/>
+        <source>Close to the Right</source>
+        <translation>Закрыть вкладки справа</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1406"/>
+        <source>Close to the Left</source>
+        <translation>Закрыть вкладки слева</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1407"/>
+        <source>Close Unmodified</source>
+        <translation>Закрыть неизменённые</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1408"/>
+        <source>Close All</source>
+        <translation>Закрыть все</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1413"/>
+        <source>Copy Name</source>
+        <translation>Копировать имя</translation>
     </message>
 </context>
 <context>
