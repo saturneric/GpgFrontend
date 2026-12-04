@@ -51,6 +51,12 @@ set(GF_PLATFORM_UI_SOURCES
 set(GF_PLATFORM_APP_SOURCES
   ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp)
 
+# The system certificate verifier. Stateless, so the application and the
+# test library each compile it; the stub compiles to nothing where a real
+# verifier is listed below.
+set(GF_PLATFORM_TLS_SOURCES
+  ${GF_PLATFORM_DIR}/common/StubTlsTrust.cpp)
+
 if(MINGW OR WIN32)
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/windows/WinFs.cpp
@@ -61,6 +67,8 @@ if(MINGW OR WIN32)
     ${GF_PLATFORM_DIR}/windows/WinHtmlView.cpp)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/windows/WinSecretStore.cpp)
+  list(APPEND GF_PLATFORM_TLS_SOURCES
+    ${GF_PLATFORM_DIR}/windows/WinTlsTrust.cpp)
 elseif(APPLE)
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
@@ -73,6 +81,8 @@ elseif(APPLE)
     ${GF_PLATFORM_DIR}/macos/MacHtmlView.mm)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/macos/MacSecretStore.cpp)
+  list(APPEND GF_PLATFORM_TLS_SOURCES
+    ${GF_PLATFORM_DIR}/macos/MacTlsTrust.cpp)
 else()
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
@@ -81,6 +91,9 @@ else()
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp)
+  # The certificate verifier goes through Qt's TLS backend (UnixTlsTrust.cpp).
+  list(APPEND GF_PLATFORM_TLS_SOURCES
+    ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
 endif()
 
 # Only the Objective-C++ sources need the PCH skipped. The HTML view holds

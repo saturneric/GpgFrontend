@@ -100,6 +100,20 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_ui)
 # check are ones modules depend on and cannot check for themselves.
 target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_sdk)
 
+# The system certificate verifier, compiled in here as in the application:
+# it holds no state, and its tests call it directly.
+include(${CMAKE_SOURCE_DIR}/src/platform/PlatformSources.cmake)
+target_sources(${LIBRARY_TARGET} PRIVATE ${GF_PLATFORM_TLS_SOURCES})
+target_link_libraries(${LIBRARY_TARGET} PRIVATE Qt::Network)
+if(MINGW OR WIN32)
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE Crypt32)
+elseif(APPLE)
+  find_library(SECURITY_FRAMEWORK Security REQUIRED)
+  find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE ${SECURITY_FRAMEWORK}
+    ${COREFOUNDATION_FRAMEWORK})
+endif()
+
 add_test(AllTestsInGpgFrontend ${LIBRARY_TARGET})
 
 # A shared library that writes a file when it is mapped.

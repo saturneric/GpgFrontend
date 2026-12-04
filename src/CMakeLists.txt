@@ -249,14 +249,17 @@ target_link_libraries(${APP_NAME} gf_host_api)
 # link OpenSSL for secure mechanism
 target_link_libraries(${APP_NAME} sodium)
 
-# the system keychain backends, picked per platform
+# the system keychain backends and the system certificate verifier, picked
+# per platform
 include(${CMAKE_SOURCE_DIR}/src/platform/PlatformSources.cmake)
-target_sources(${APP_NAME} PRIVATE ${GF_PLATFORM_APP_SOURCES})
+target_sources(${APP_NAME} PRIVATE ${GF_PLATFORM_APP_SOURCES}
+  ${GF_PLATFORM_TLS_SOURCES})
 
 if(MINGW OR WIN32)
   message(STATUS "Link Application Library For Windows")
-  # Advapi32 provides the Credential Manager API (CredReadW and friends).
-  target_link_libraries(${APP_NAME} Advapi32)
+  # Advapi32 provides the Credential Manager API (CredReadW and friends),
+  # Crypt32 the certificate chain engine.
+  target_link_libraries(${APP_NAME} Advapi32 Crypt32)
 elseif(APPLE)
   message(STATUS "Link Application Library For macOS")
   find_library(SECURITY_FRAMEWORK Security REQUIRED)
@@ -268,7 +271,9 @@ elseif(APPLE)
 else()
   message(STATUS "Link Application Library For Linux")
   # libsecret is resolved at runtime through QLibrary, so nothing to link.
-  target_link_libraries(${APP_NAME} pthread)
+  # Qt Network carries the certificate verifier: Qt's TLS backend loads the
+  # system OpenSSL at runtime, so the host links no OpenSSL of its own.
+  target_link_libraries(${APP_NAME} pthread Qt::Network)
 endif()
 
 # i18n support (translation resources) now lives in the gf_res shared library;
