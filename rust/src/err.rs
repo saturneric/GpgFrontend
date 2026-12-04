@@ -65,6 +65,43 @@ pub fn clear_last_error() {
     });
 }
 
+/// Keep a panic's message as the panicking thread's last error.
+///
+/// Every FFI entry point runs its body under `catch_unwind` and answers a
+/// panic with a bare `ErrorPanic`: the payload is gone by then, and the user
+/// was told only that something went wrong. The hook runs on the panicking
+/// thread before the unwind starts, which is the thread whose `LAST_ERROR` the
+/// C++ caller reads next. The hook in place before stays in the chain, so the
+/// panic is still printed as it was.
+///
+/// Installed once per process; later calls do nothing.
+pub fn install_panic_message_hook() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let payload = info.payload();
+            let what = payload
+                .downcast_ref::<&str>()
+                .copied()
+                .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("unknown cause");
+            let message = match info.location() {
+                Some(at) => format!("internal error: {what} ({}:{})", at.file(), at.line()),
+                None => format!("internal error: {what}"),
+            };
+            // try_borrow_mut: a panic raised while the slot is borrowed must
+            // not panic again inside the hook, which would abort.
+            let _ = LAST_ERROR.try_with(|e| {
+                if let Ok(mut slot) = e.try_borrow_mut() {
+                    *slot = message;
+                }
+            });
+            previous(info);
+        }));
+    });
+}
+
 /// The current thread's pending error message, for tests.
 #[cfg(test)]
 pub(crate) fn last_error() -> String {
@@ -337,6 +374,34 @@ mod err_tests {
         // `gfr_crypto_free_string`; do exactly that rather than leaking.
         crate::ffi::mem::gfr_crypto_free_string(ptr);
         Some(msg)
+    }
+
+    // -- a panic's message ------------------------------------------------
+
+    #[test]
+    fn a_caught_panic_leaves_its_message_as_the_last_error() {
+        install_panic_message_hook();
+        clear_last_error();
+
+        let outcome = std::panic::catch_unwind(|| -> Result<(), GfrStatus> {
+            panic!("the packet parser gave up");
+        });
+
+        assert!(outcome.is_err());
+        let msg = take_last_error().expect("a message is pending");
+        assert!(msg.contains("the packet parser gave up"), "{msg}");
+    }
+
+    #[test]
+    fn a_formatted_panic_message_is_kept_too() {
+        install_panic_message_hook();
+        clear_last_error();
+
+        let at = 7;
+        let _ = std::panic::catch_unwind(|| panic!("index {at} out of range"));
+
+        let msg = take_last_error().expect("a message is pending");
+        assert!(msg.contains("index 7 out of range"), "{msg}");
     }
 
     // -- the thread-local slot --------------------------------------------
