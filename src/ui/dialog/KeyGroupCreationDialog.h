@@ -35,7 +35,8 @@ class KeyGroupCreationDialog : public GeneralDialog {
 
  public:
   /**
-   * @brief Construct a new Key New U I D Dialog object
+   * @brief Ask for a new key group's name, email and comment, and create it
+   * with @p key_ids as its members.
    *
    * @param key
    * @param parent

@@ -772,7 +772,7 @@ void KeyGenerationTab::refresh_pattern() {
 
   if (!check.Ok()) {
     preview_->setText(tr("No example: a pattern above has a problem."));
-    SetLabelTextColor(preview_, MutedTextColor(preview_->palette()));
+    SetLabelTextColor(preview_, MutedTextColor(palette()));
     return;
   }
 

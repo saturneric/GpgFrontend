@@ -34,6 +34,7 @@
 #include "ui/UISignalStation.h"
 #include "ui/dialog/KeyGroupMetadataRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 KeyGroupCreationDialog::KeyGroupCreationDialog(int channel, QStringList key_ids,
@@ -72,11 +73,9 @@ KeyGroupCreationDialog::KeyGroupCreationDialog(int channel, QStringList key_ids,
       tr("Encrypting to a key group encrypts to every key it contains."), this);
   desc_label->setWordWrap(true);
 
-  auto hint_palette = desc_label->palette();
-  hint_palette.setColor(
-      QPalette::WindowText,
-      palette().color(QPalette::Disabled, QPalette::WindowText));
-  desc_label->setPalette(hint_palette);
+  // Muted, not the disabled text colour, which all but disappears in a dark
+  // palette.
+  SetLabelTextColor(desc_label, MutedTextColor(palette()));
 
   auto* members_label = new QLabel(
       DescribeKeyGroupCreation(static_cast<int>(key_ids_.size())), this);
