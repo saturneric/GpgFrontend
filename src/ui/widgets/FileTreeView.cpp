@@ -34,6 +34,7 @@
 #include "ui/dialog/FileSystemItemNameDialog.h"
 #include "ui/function/FileSystemItemRules.h"
 #include "ui/function/GpgOperaHelper.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/FileTreeItemDelegate.h"
 
 namespace GpgFrontend::UI {
@@ -45,12 +46,18 @@ namespace {
 // that a directory populating in the background still feels live.
 constexpr int kRowsRefreshCoalesceMs = 50;
 
-auto SelectedItemsText(const QStringList& paths) -> QString {
-  if (paths.size() == 1) {
-    return QFileInfo(paths.front()).fileName();
+/// A warning that names files: shown as plain text, so a name that looks
+/// like markup is shown as the name it is rather than rendered.
+auto WarnAboutFiles(QWidget* parent, const QString& title, const QString& text,
+                    QMessageBox::StandardButtons buttons = QMessageBox::Ok,
+                    QMessageBox::StandardButton default_button =
+                        QMessageBox::NoButton) -> QMessageBox::StandardButton {
+  QMessageBox box(QMessageBox::Warning, title, text, buttons, parent);
+  box.setTextFormat(Qt::PlainText);
+  if (default_button != QMessageBox::NoButton) {
+    box.setDefaultButton(default_button);
   }
-
-  return QObject::tr("%1 item(s)").arg(paths.size());
+  return static_cast<QMessageBox::StandardButton>(box.exec());
 }
 
 void NotifyStatus(const QString& text, int timeout = 3000) {
@@ -90,10 +97,17 @@ FileTreeView::FileTreeView(QWidget* parent)
   // The model fills a directory in asynchronously, so both the filter and the
   // placeholder have to be re-evaluated as rows arrive. The re-evaluation is
   // deferred rather than run inline — see schedule_rows_refresh().
-  const auto refresh_rows = [this]() { schedule_rows_refresh(); };
+  const auto refresh_rows = [this]() {
+    visible_item_count_ = -1;
+    schedule_rows_refresh();
+  };
   connect(dir_model_, &QFileSystemModel::directoryLoaded, this, refresh_rows);
   connect(dir_model_, &QFileSystemModel::rowsInserted, this, refresh_rows);
   connect(dir_model_, &QFileSystemModel::rowsRemoved, this, refresh_rows);
+  connect(dir_model_, &QFileSystemModel::layoutChanged, this,
+          [this]() { visible_item_count_ = -1; });
+  connect(dir_model_, &QFileSystemModel::modelReset, this,
+          [this]() { visible_item_count_ = -1; });
 }
 
 void FileTreeView::schedule_rows_refresh() {
@@ -185,8 +199,22 @@ QTreeView[gfFileTreeView="true"] {
 
 void FileTreeView::SetTypeColumnVisible(bool on) { setColumnHidden(2, !on); }
 
+void FileTreeView::setRootIndex(const QModelIndex& index) {
+  visible_item_count_ = -1;
+  QTreeView::setRootIndex(index);
+}
+
+auto FileTreeView::CanEnterFolder(const QFileInfo& info) -> bool {
+  return info.exists() && info.isDir() && info.isReadable() &&
+         info.isExecutable();
+}
+
 auto FileTreeView::GetVisibleItemCount() const -> int {
   if (dir_model_ == nullptr) return 0;
+
+  // Counted once per change, not per paint: every repaint asks, and a big
+  // folder made that a walk over every row each time.
+  if (visible_item_count_ >= 0) return visible_item_count_;
 
   const auto root = rootIndex();
   const auto rows = dir_model_->rowCount(root);
@@ -196,6 +224,7 @@ auto FileTreeView::GetVisibleItemCount() const -> int {
     if (!isRowHidden(row, root)) ++visible;
   }
 
+  visible_item_count_ = visible;
   return visible;
 }
 
@@ -229,6 +258,7 @@ void FileTreeView::apply_name_filter() {
     setRowHidden(row, root, !visible);
   }
 
+  visible_item_count_ = -1;
   viewport()->update();
 }
 
@@ -243,9 +273,7 @@ void FileTreeView::paintEvent(QPaintEvent* event) {
   if (dir_model_->canFetchMore(rootIndex())) return;
 
   const QFileInfo info(current_path_);
-  const bool readable =
-      current_path_.isEmpty() || (info.exists() && info.isDir() &&
-                                  info.isReadable() && info.isExecutable());
+  const bool readable = current_path_.isEmpty() || CanEnterFolder(info);
 
   const bool filtered = readable && !name_filter_.isEmpty() &&
                         dir_model_->rowCount(rootIndex()) > 0;
@@ -276,7 +304,7 @@ void FileTreeView::paintEvent(QPaintEvent* event) {
                      pixmap);
   painter.setOpacity(1.0);
 
-  painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+  painter.setPen(MutedTextColor(palette()));
   painter.drawText(
       QRect(viewport()->rect().left(), top + kIconSide + kIconTextGap,
             viewport()->rect().width(), text_height),
@@ -301,8 +329,7 @@ void FileTreeView::SlotGoPath(const QString& target_path) {
 
   const QFileInfo file_info(target_path);
 
-  if (!file_info.exists() || !file_info.isDir() || !file_info.isReadable() ||
-      !file_info.isExecutable()) {
+  if (!CanEnterFolder(file_info)) {
     LOG_W() << "invalid or inaccessible path:" << target_path;
     return;
   }
@@ -332,7 +359,7 @@ void FileTreeView::slot_file_tree_view_item_double_clicked(
   }
 
   if (file_info.isDir()) {
-    if (file_info.isReadable() && file_info.isExecutable()) {
+    if (CanEnterFolder(file_info)) {
       SlotGoPath(file_info.absoluteFilePath());
     } else {
       QMessageBox::warning(
@@ -382,13 +409,12 @@ auto FileTreeView::SlotDeleteSelectedItem() -> void {
   const auto paths = GetSelectedPaths();
   if (paths.isEmpty()) return;
 
-  const auto display_text = SelectedItemsText(paths);
-
-  const auto ret = QMessageBox::warning(
+  const auto ret = WarnAboutFiles(
       this, tr("Move to Trash"),
       paths.size() == 1
-          ? tr("Move \"%1\" to Trash?").arg(display_text)
-          : tr("Move %1 selected items to Trash?").arg(paths.size()),
+          ? tr("Move \"%1\" to Trash?").arg(QFileInfo(paths.front()).fileName())
+          : tr("Move %n selected item(s) to Trash?", "",
+               static_cast<int>(paths.size())),
       QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel);
 
   if (ret == QMessageBox::Cancel) return;
@@ -409,17 +435,17 @@ auto FileTreeView::SlotDeleteSelectedItem() -> void {
   SlotGoPath(current_path_);
 
   if (!failed_paths.isEmpty()) {
-    QMessageBox::warning(
-        this, tr("Unable to Move to Trash"),
-        failed_paths.size() == 1
-            ? tr("The item \"%1\" could not be moved to Trash.")
-                  .arg(QFileInfo(failed_paths.front()).fileName())
-            : tr("%1 item(s) could not be moved to Trash.")
-                  .arg(failed_paths.size()));
+    WarnAboutFiles(this, tr("Unable to Move to Trash"),
+                   failed_paths.size() == 1
+                       ? tr("The item \"%1\" could not be moved to Trash.")
+                             .arg(QFileInfo(failed_paths.front()).fileName())
+                       : tr("%n item(s) could not be moved to Trash.", "",
+                            static_cast<int>(failed_paths.size())));
   }
 
   if (!trashed_paths.isEmpty()) {
-    NotifyStatus(tr("Moved %1 item(s) to Trash.").arg(trashed_paths.size()));
+    NotifyStatus(tr("Moved %n item(s) to Trash.", "",
+                    static_cast<int>(trashed_paths.size())));
   }
 }
 
@@ -983,7 +1009,7 @@ auto FileTreeView::move_path_to_directory(const QString& source_path,
   }
 
   if (QFileInfo::exists(target_path)) {
-    QMessageBox::warning(
+    WarnAboutFiles(
         this, tr("Move Failed"),
         tr("A file or folder named \"%1\" already exists in the target folder.")
             .arg(source_info.fileName()));
@@ -991,7 +1017,7 @@ auto FileTreeView::move_path_to_directory(const QString& source_path,
   }
 
   if (!QDir().rename(source_abs_path, target_path)) {
-    QMessageBox::warning(
+    WarnAboutFiles(
         this, tr("Move Failed"),
         tr("Unable to move \"%1\".\n\nThe target may be on another volume, or "
            "you may not have sufficient permissions.")
@@ -1161,8 +1187,8 @@ void FileTreeView::dropEvent(QDropEvent* event) {
         shown.append(
             tr("... and %1 more.").arg(outcome->errors.size() - shown.size()));
       }
-      QMessageBox::warning(this, tr("Copy Partially Completed"),
-                           shown.join(QChar::LineFeed));
+      WarnAboutFiles(this, tr("Copy Partially Completed"),
+                     shown.join(QChar::LineFeed));
     }
   }
 
@@ -1172,9 +1198,9 @@ void FileTreeView::dropEvent(QDropEvent* event) {
   event->accept();
 
   if (!result_paths.isEmpty()) {
-    NotifyStatus(internal_drag
-                     ? tr("Moved %1 item(s).").arg(result_paths.size())
-                     : tr("Copied %1 item(s).").arg(result_paths.size()));
+    const auto moved = static_cast<int>(result_paths.size());
+    NotifyStatus(internal_drag ? tr("Moved %n item(s).", "", moved)
+                               : tr("Copied %n item(s).", "", moved));
   }
 
   if (!all_ok && internal_drag) {
@@ -1209,8 +1235,7 @@ void FileTreeView::SlotRefresh() {
   }
 
   const QFileInfo info(current_path_);
-  if (!info.exists() || !info.isDir() || !info.isReadable() ||
-      !info.isExecutable()) {
+  if (!CanEnterFolder(info)) {
     QMessageBox::warning(
         this, tr("Unable to Refresh"),
         tr("The current folder no longer exists or cannot be opened."));

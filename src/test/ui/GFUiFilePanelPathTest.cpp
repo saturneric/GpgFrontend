@@ -28,8 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#include <QTemporaryDir>
+
 #include "GpgFrontendTest.h"
 #include "ui/function/FilePanelPath.h"
+#include "ui/widgets/FileTreeView.h"
 
 namespace GpgFrontend::Test {
 
@@ -78,6 +81,35 @@ TEST(FilePanelPathTest, AnUnresolvableWorkspaceFallsBackToHome) {
   EXPECT_EQ(UI::ResolveFilePanelDefaultPath(
                 FilePanelDefaultPathMode::kWORKSPACE, "", "/home", "/cwd"),
             "/home");
+}
+
+// The path bar and the tree agree on what can be opened: a folder that
+// cannot be entered is refused by both.
+TEST(FilePanelPathTest, OnlyAFolderThatCanBeEnteredCanBeOpened) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  EXPECT_TRUE(UI::FileTreeView::CanEnterFolder(QFileInfo(dir.path())));
+
+  const auto file = dir.filePath(u"f.txt"_s);
+  QFile f(file);
+  ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+  f.close();
+  EXPECT_FALSE(UI::FileTreeView::CanEnterFolder(QFileInfo(file)));
+  EXPECT_FALSE(
+      UI::FileTreeView::CanEnterFolder(QFileInfo(dir.filePath(u"none"_s))));
+
+#ifndef Q_OS_WIN
+  const auto locked = dir.filePath(u"locked"_s);
+  ASSERT_TRUE(QDir().mkdir(locked));
+  QFile::setPermissions(locked, QFileDevice::ReadOwner);
+  if (!QFileInfo(locked).isExecutable()) {
+    EXPECT_FALSE(UI::FileTreeView::CanEnterFolder(QFileInfo(locked)))
+        << "readable but not enterable";
+  }
+  QFile::setPermissions(locked, QFileDevice::ReadOwner |
+                                    QFileDevice::WriteOwner |
+                                    QFileDevice::ExeOwner);
+#endif
 }
 
 }  // namespace GpgFrontend::Test
