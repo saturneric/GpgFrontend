@@ -83,6 +83,9 @@ void PreInit(const GFCxtWPtr &p_ctx) {
                 "Secure random generation and local encryption are not "
                 "available."));
 
+    // The profile is mounted by now; give it back before leaving without
+    // the destructors.
+    if (ProfileSession::Loaded()) ProfileSession::Instance().Unload();
     std::_Exit(1);
   }
 
@@ -441,6 +444,10 @@ void ShutdownGlobalBasicEnv(const GFCxtWPtr &p_ctx) {
     return;
   }
 
+  ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
+}
+
+void ReleaseProfile() {
   ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
 }
 

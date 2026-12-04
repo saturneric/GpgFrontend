@@ -141,7 +141,9 @@ auto main(int argc, char* argv[]) -> int {
     if (const auto level = GpgFrontend::ParseLogLevelName(parser.value("l"))) {
       ctx->cli_log_level = *level;
       GpgFrontend::ApplyLogLevel(*level);
-    } else {
+    } else if (parser.value("l").trimmed().compare("none",
+                                                   Qt::CaseInsensitive) != 0) {
+      // "none" is a documented spelling for "the settings decide".
       qWarning() << "ignoring unrecognized log level:" << parser.value("l");
     }
   }
@@ -171,6 +173,13 @@ auto main(int argc, char* argv[]) -> int {
 #endif
 
   if (!loader.Mount(GpgFrontend::GetAppProfileSchemaVersion())) return 1;
+
+  // Whatever way main() leaves from here on, the mounted profile is given
+  // back: a package's extracted tree holds its application key unprotected,
+  // and the lock would keep the next start out. Shutdown does it itself; this
+  // is for the ways out that never reach it.
+  const auto release_profile =
+      qScopeGuard([]() { GpgFrontend::ReleaseProfile(); });
 
   ctx->LoadEnvProperties();
 
@@ -229,6 +238,7 @@ auto main(int argc, char* argv[]) -> int {
     // the smoke test, not hang the runner until the job is cancelled.
     if (!GpgFrontend::Module::WaitForModuleLoading()) {
       QTextStream(stderr) << "module loading did not finish in time\n";
+      rtn = 1;
     }
 
     QString reason;
@@ -252,6 +262,9 @@ auto main(int argc, char* argv[]) -> int {
       }
     }
 
+    // Left at its default, this reads as a crash, and a crash is relaunched:
+    // every report would start another instance, for ever.
+    ctx->rtn = GpgFrontend::kNonRestartCode;
     ShutdownGlobalBasicEnv(ctx);
     return rtn;
   }

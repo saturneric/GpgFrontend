@@ -71,4 +71,11 @@ void InitGlobalBasicEnvSync(const GFCxtWPtr &p_ctx);
  * @param p_ctx
  */
 void ShutdownGlobalBasicEnv(const GFCxtWPtr &p_ctx);
+
+/**
+ * @brief Give back the mounted profile, if any: a package's extracted tree and
+ * the profile lock. For the ways out of main() that never reach
+ * ShutdownGlobalBasicEnv(), which does it itself. Idempotent.
+ */
+void ReleaseProfile();
 }  // namespace GpgFrontend

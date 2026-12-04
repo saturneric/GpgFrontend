@@ -36,6 +36,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/module/ModuleManager.h"
+#include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
@@ -57,6 +58,9 @@ QList<QTranslator*> registered_translators;
 
 [[noreturn]] void TerminateSelfImmediately() {
   qWarning() << "Application startup was canceled. Terminating process.";
+  // Leaving without teardown: give the profile back first, or a package's
+  // extracted tree stays on disk and its lock keeps the next start out.
+  if (ProfileSession::Loaded()) ProfileSession::Instance().Unload();
   std::_Exit(0);
 }
 

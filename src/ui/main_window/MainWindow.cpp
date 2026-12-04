@@ -37,6 +37,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
+#include "core/profile/ProfileSession.h"
 #include "core/utils/GpgUtils.h"
 #include "ui/GpgFrontendApplication.h"
 #include "ui/UIModuleManager.h"
@@ -289,6 +290,8 @@ void MainWindow::Init() noexcept {
         nullptr, tr("Loading Failed"),
         tr("A critical error occurred while loading GpgFrontend."));
     QCoreApplication::quit();
+    // exit() skips main()'s own release of the profile.
+    if (ProfileSession::Loaded()) ProfileSession::Instance().Unload();
     exit(0);
   }
 }

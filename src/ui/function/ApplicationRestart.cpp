@@ -28,6 +28,7 @@
 
 #include "ui/function/ApplicationRestart.h"
 
+#include "core/profile/ProfileSession.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/ProfileController.h"
 
@@ -59,6 +60,8 @@ void RestartApplication(int code) {
   }
 
   if (code == 0) {
+    // std::exit() skips main()'s own release of the profile.
+    if (ProfileSession::Loaded()) ProfileSession::Instance().Unload();
     std::exit(0);
   } else {
     QCoreApplication::exit(code);
