@@ -502,6 +502,18 @@ TEST(CommandRegistryTest, AModuleCannotClaimAChildModulesNamespace) {
   Reg().Reopen("com.example.nest");
 }
 
+// A module named `org.gpgfrontend` owned `org.gpgfrontend.<x>` by the
+// namespace rule; activated before the Host registered its own commands, it
+// took them, and the Host's registration was refused.
+TEST(CommandRegistryTest, NoModuleRegistersInTheHostsNamespace) {
+  EXPECT_EQ(Reg().Register(
+                Immediate("org.gpgfrontend.decrypt_probe", "org.gpgfrontend")),
+            GF_CMD_E_DENIED);
+  EXPECT_EQ(Reg().Register(Immediate("org.gpgfrontend.decrypt_probe", {})),
+            GF_CMD_OK);
+  Reg().Unregister("org.gpgfrontend.decrypt_probe", {});
+}
+
 TEST(CommandRegistryTest, HostBlobsAreSharedNotCopied) {
   // const throughout: GFBuffer is copy-on-write, and a non-const Data()
   // would detach -- which is a copy made by the test, not by the registry.
