@@ -59,6 +59,14 @@ struct GF_UI_EXPORT GpgOperaContextBasement {
   // The password every symmetric encryption of a batch uses, asked for once
   // up front; empty lets each operation ask for its own.
   GFBuffer symmetric_passphrase;
+  // Whether the operations may ask for a passphrase (decrypting, signing): a
+  // batch of them runs its first one alone, so the answer is cached before
+  // several ask at once.
+  bool may_ask_passphrase = false;
+  // Per opera, in the order of operas: whether it runs on the GPG runner
+  // itself, one at a time with the others marked so. BuildOperas marks the
+  // archive category, whose other half runs on the single IO thread.
+  QList<bool> opera_exclusive;
 
   QMap<int, GpgOperaCategory> categories;
 

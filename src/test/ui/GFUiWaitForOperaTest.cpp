@@ -29,6 +29,9 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
+#include "core/thread/TaskRunnerGetter.h"
 #include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::Test {
@@ -178,6 +181,72 @@ TEST(GpgOperaContextTest, SharedSymmetricPassphraseOnlyForSeveralItems) {
   with_keys.GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
   with_keys.keys.append(GpgAbstractKeyPtr{});
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(with_keys));
+}
+
+// A batch runs its archive operations one at a time on the GPG runner itself:
+// their other half (packing or unpacking) runs on the single IO thread.
+TEST(GpgOperaContextTest, ArchiveOperationsAreMarkedToRunOneAtATime) {
+  UI::GpgOperaContextHolder holder;
+  holder->GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
+  holder->GetContextOutPath(0) << "/tmp/a.txt.gpg" << "/tmp/b.txt.gpg";
+  holder->GetContextPath(1) << "/tmp/dir";
+  holder->GetContextOutPath(1) << "/tmp/dir.tar.gpg";
+
+  const auto factory = [](QSharedPointer<UI::GpgOperaContext>&, int,
+                          int) -> UI::OperaWaitingCb {
+    return [](const UI::OperaWaitingHd& hd) { hd(); };
+  };
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), 0, 0, factory);
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), 1, 0, factory);
+
+  ASSERT_EQ(holder->operas.size(), 3);
+  EXPECT_EQ(holder->opera_exclusive, (QList<bool>{false, false, true}));
+
+  const auto plan =
+      UI::GpgOperaHelper::PlanOf(*holder.Base(), OpenPGPEngine::kRPGP);
+  EXPECT_EQ(plan.exclusive, holder->opera_exclusive);
+  EXPECT_EQ(plan.lanes, UI::GpgOperaHelper::BatchLanes());
+  EXPECT_FALSE(plan.prime);
+}
+
+// Operations that may ask for a passphrase run the first one alone; how many
+// run at once never drops below one.
+TEST(GpgOperaContextTest, ABatchThatMayAskForAPassphraseIsPrimed) {
+  UI::GpgOperaContextBasement base;
+  base.may_ask_passphrase = true;
+  EXPECT_TRUE(UI::GpgOperaHelper::PlanOf(base, OpenPGPEngine::kRPGP).prime);
+
+  // A chosen number is used as it is, up to the lanes there are; 0 is Auto.
+  // GnuPG decrypts and signs one at a time whatever is chosen: gpg-agent does
+  // one key operation at a time. It encrypts and verifies on as many lanes.
+  using UI::GpgOperaHelper;
+  constexpr auto kRPGP = OpenPGPEngine::kRPGP;
+  constexpr auto kGNUPG = OpenPGPEngine::kGNUPG;
+  UI::GpgOperaContextBasement encrypting;
+  auto settings = GetSettings();
+  const auto saved = SettingItems::kParallelFileOperations.Read(settings);
+  SettingItems::kParallelFileOperations.Write(settings, 3);
+  EXPECT_EQ(GpgOperaHelper::BatchLanes(), 3);
+  EXPECT_EQ(GpgOperaHelper::PlanOf(base, kRPGP).lanes, 3);
+  EXPECT_EQ(GpgOperaHelper::PlanOf(base, kGNUPG).lanes, 1);
+  EXPECT_TRUE(GpgOperaHelper::PlanOf(base, kGNUPG).prime);
+  EXPECT_EQ(GpgOperaHelper::PlanOf(encrypting, kGNUPG).lanes, 3);
+  EXPECT_EQ(GpgOperaHelper::PlanOf(encrypting, kRPGP).lanes, 3);
+  SettingItems::kParallelFileOperations.Write(settings, 1);
+  EXPECT_EQ(GpgOperaHelper::BatchLanes(), 1);
+  SettingItems::kParallelFileOperations.Write(settings, 1000);
+  EXPECT_EQ(GpgOperaHelper::BatchLanes(),
+            Thread::TaskRunnerGetter::kMaxGpgLanes);
+  SettingItems::kParallelFileOperations.Write(settings, 0);
+  EXPECT_GE(GpgOperaHelper::BatchLanes(), 1);
+  EXPECT_LE(GpgOperaHelper::BatchLanes(), 8);
+  EXPECT_EQ(GpgOperaHelper::PlanOf(base, kGNUPG).lanes, 1);
+  SettingItems::kParallelFileOperations.Write(settings, saved);
+
+  // The default plan is the plain one-at-a-time batch.
+  const UI::BatchPlan plain;
+  EXPECT_EQ(plain.lanes, 1);
+  EXPECT_FALSE(plain.prime);
 }
 
 }  // namespace GpgFrontend::Test

@@ -47,7 +47,22 @@ namespace GpgFrontend::UI {
  */
 auto GF_UI_EXPORT OperaStartContext(QWidget* parent) -> QObject*;
 
-class GpgOperaHelper : QObject {
+/**
+ * @brief How WaitForMultipleOperas runs its operations.
+ *
+ * The default runs them one at a time on the GPG runner.
+ */
+struct GF_UI_EXPORT BatchPlan {
+  /// How many run at once, each on a GPG lane of its own.
+  int lanes = 1;
+  /// Runs the first alone until it reported; see
+  /// GpgOperaContextBasement::may_ask_passphrase.
+  bool prime = false;
+  /// Per operation: runs on the GPG runner itself, one at a time.
+  QList<bool> exclusive;
+};
+
+class GF_UI_EXPORT GpgOperaHelper : QObject {
   Q_OBJECT
  public:
   using GpgOperaFactory = std::function<OperaWaitingCb(
@@ -366,10 +381,33 @@ class GpgOperaHelper : QObject {
    * @param cancel_channel if >= 0, show a Cancel button that cancels the GPG
    *        operations running on this channel (the in-flight one is aborted and
    *        any still queued are skipped); pass -1 (default) for non-cancelable
+   * @param plan how many run at once; the default runs them one at a time
    */
   static void WaitForMultipleOperas(QWidget* parent, const QString& title,
                                     const QList<OperaWaitingCb>& operas,
-                                    int cancel_channel = -1);
+                                    int cancel_channel = -1,
+                                    const BatchPlan& plan = {});
+
+  /**
+   * @brief How many operations of a batch run at once on this machine.
+   *
+   * @return at least 1
+   */
+  static auto BatchLanes() -> int;
+
+  /**
+   * @brief The plan for running the operas built into @p base.
+   *
+   * A GnuPG batch that uses a secret key (decrypting or signing) runs one at a
+   * time: gpg-agent does one key operation at a time, and more would only wait
+   * for it.
+   *
+   * @param base the batch, its operas built
+   * @param engine the engine of the channel they run on
+   * @return the lanes, priming and exclusive operas for @p base
+   */
+  static auto PlanOf(const GpgOperaContextBasement& base, OpenPGPEngine engine)
+      -> BatchPlan;
 };
 
 }  // namespace GpgFrontend::UI

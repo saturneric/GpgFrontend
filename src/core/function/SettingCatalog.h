@@ -121,6 +121,17 @@ inline constexpr BoolSetting kNonAsciiAtFileOperation{
      .inheritable = true},
     true};
 
+/// How many files of a batch are encrypted, decrypted, signed or verified at
+/// once; 0 lets the application choose from the number of cores, 1 is one at
+/// a time. GnuPG decrypts and signs one at a time whatever is chosen.
+inline constexpr IntSetting kParallelFileOperations{
+    {.key = "general/parallel_file_operations",
+     .group = kBEHAVIOUR,
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
+                                "Files processed at the same time"),
+     .inheritable = true},
+    0};
+
 inline constexpr BoolSetting kForbidAllGnuPGConnection{
     {.key = "network/forbid_all_gnupg_connection",
      .group = kENGINE,
@@ -631,13 +642,14 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 66> kAll = {
+inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
     &kEnableGpgmeDebugLog,
     &kKillAllGnuPGDaemonAtClose,
     &kNonAsciiAtFileOperation,
+    &kParallelFileOperations,
     &kForbidAllGnuPGConnection,
     &kClearGpgPasswordCache,
     &kPasswordCacheTtl,

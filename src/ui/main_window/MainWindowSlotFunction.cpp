@@ -30,6 +30,7 @@
 #include "core/function/GFBufferFactory.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/OpenPGPContext.h"
 #include "core/module/ModuleManager.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/CommonUtils.h"
@@ -755,16 +756,24 @@ auto MainWindow::exec_operas_helper(
     const QSharedPointer<GpgOperaContextBasement>& contexts) -> bool {
   // Taken before the wait: this is the tab the input came from.
   const QPointer<QWidget> page = edit_->CurPage();
+  const auto channel = m_key_list_->GetCurrentGpgContextChannel();
   GpgOperaHelper::WaitForMultipleOperas(
-      this, task, contexts->operas, m_key_list_->GetCurrentGpgContextChannel());
+      this, task, contexts->operas, channel,
+      GpgOperaHelper::PlanOf(*contexts,
+                             OpenPGPContext::GetInstance(channel).Engine()));
 
   // Releases the reference cycle the operas hold on this basement.
   contexts->operas.clear();
 
   // A snapshot: an operation that was still in flight when the wait ended can
   // append one more result, and that must not happen while the list below is
-  // being iterated.
-  const auto opera_results = contexts->opera_results;
+  // being iterated. Several run at once and report as they end: back into
+  // input order.
+  auto opera_results = contexts->opera_results;
+  std::stable_sort(opera_results.begin(), opera_results.end(),
+                   [](const GpgOperaResult& a, const GpgOperaResult& b) {
+                     return a.input_index < b.input_index;
+                   });
 
   bool all_success = !opera_results.empty();
 

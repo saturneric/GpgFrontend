@@ -29,6 +29,8 @@
 #include "GpgOperaHelper.h"
 
 #include "core/function/GFBufferFactory.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/model/GpgDecryptResult.h"
@@ -38,6 +40,7 @@
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/BatchScheduler.h"
 #include "shell/result_analyse/GpgDecryptResultAnalyse.h"
 #include "shell/result_analyse/GpgEncryptResultAnalyse.h"
 #include "shell/result_analyse/GpgOperaOutcome.h"
@@ -106,23 +109,6 @@ auto StartDeferredShowTimer(GpgFrontend::UI::WaitingDialog* dialog) -> QTimer* {
   timer->start(kWaitingDialogShowDelayMs);
   return timer;
 }
-
-// Progress state of a running batch. Heap-owned and shared with every
-// completion handler on purpose: the waiting dialog is cancelable, so
-// WaitForMultipleOperas can return while operations are still queued, and those
-// handlers must not write into a stack frame that is already gone.
-struct BatchProgress {
-  explicit BatchProgress(qsizetype total_count)
-      : total(total_count), remaining(total_count) {}
-
-  const qsizetype total;
-  qsizetype remaining;
-
-  // Set once the batch has stopped being waited on — after a cancellation
-  // there can still be queued operations that were never started, and starting
-  // them would write into output paths the caller has already cleaned up.
-  bool abandoned = false;
-};
 
 // Nested batches are not supported: the outer one is still driving a nested
 // event loop, and the two sets of per-file callbacks would interleave. The
@@ -253,14 +239,41 @@ void GpgOperaHelper::BuildOperas(
 
     for (int i = 0; i < context->paths.size(); i++) {
       context->base->operas.push_back(f(context, channel, i));
+      context->base->opera_exclusive.push_back(category == 1);
     }
   }
 
   if (!context->buffers.isEmpty()) {
     for (int i = 0; i < context->buffers.size(); i++) {
       context->base->operas.push_back(f(context, channel, i));
+      context->base->opera_exclusive.push_back(category == 1);
     }
   }
+}
+
+auto GpgOperaHelper::BatchLanes() -> int {
+  const auto chosen = SettingItems::kParallelFileOperations.Read(GetSettings());
+  if (chosen > 0) {
+    return std::min(chosen, Thread::TaskRunnerGetter::kMaxGpgLanes);
+  }
+  // Auto: half the cores, at most eight, leaving the rest to the desktop.
+  // Measured on 12 cores: many small files still gained from 4 to 8 at once;
+  // large ones stop at about 4, where the disk is the limit.
+  return std::clamp(QThread::idealThreadCount() / 2, 1, 8);
+}
+
+auto GpgOperaHelper::PlanOf(const GpgOperaContextBasement& base,
+                            OpenPGPEngine engine) -> BatchPlan {
+  // Decrypting and signing with GnuPG go through gpg-agent, which does one key
+  // operation at a time: more at once only wait for it. Encrypting and
+  // verifying need no secret key, and gain from more.
+  const bool agent_bound =
+      engine == OpenPGPEngine::kGNUPG && base.may_ask_passphrase;
+  return {
+      .lanes = agent_bound ? 1 : BatchLanes(),
+      .prime = base.may_ask_passphrase,
+      .exclusive = base.opera_exclusive,
+  };
 }
 
 template <typename AnalyseType>
@@ -727,7 +740,8 @@ auto GpgOperaHelper::BuildOperasArchiveDecryptVerify(
 void GpgOperaHelper::WaitForMultipleOperas(QWidget* parent,
                                            const QString& title,
                                            const QList<OperaWaitingCb>& operas,
-                                           int cancel_channel) {
+                                           int cancel_channel,
+                                           const BatchPlan& plan) {
   if (operas.isEmpty()) return;
 
   if (batch_in_progress) {
@@ -766,41 +780,43 @@ void GpgOperaHelper::WaitForMultipleOperas(QWidget* parent,
   // Only present the dialog if the batch runs longer than the threshold.
   QPointer<QTimer> const show_timer = StartDeferredShowTimer(dialog);
 
-  auto progress = QSharedPointer<BatchProgress>::create(operas.size());
-
-  for (const auto& opera : operas) {
-    QMetaObject::invokeMethod(
-        OperaStartContext(parent),
-        [=]() {
-          if (progress->abandoned) return;
-
-          opera([dialog, show_timer, progress]() {
-            if (progress->remaining <= 0) return;
-
-            const auto done = progress->total - --progress->remaining;
-            if (dialog != nullptr) {
-              emit dialog->SignalUpdateValue(
-                  static_cast<int>(done * 100 / progress->total));
-            }
-
-            // Deliberately no processEvents() here. Spinning the event loop
-            // from inside a completion handler nests every other handler
-            // underneath this one and delivers unrelated UI work — file-system
-            // model updates above all — re-entrantly, in the middle of a
-            // running operation. The handlers are queued to this thread
-            // anyway, so the loop below dispatches them on a clean stack.
-            if (progress->remaining > 0) return;
-
-            if (show_timer) show_timer->stop();
-            if (dialog != nullptr) dialog->SlotFinish();
-          });
-        },
-        Qt::QueuedConnection);
+  QList<Shell::BatchScheduler::Item> items;
+  items.reserve(operas.size());
+  for (qsizetype i = 0; i < operas.size(); ++i) {
+    items.append({
+        .start = [opera = operas.at(i)](
+                     const Shell::BatchScheduler::Done& done) { opera(done); },
+        .exclusive = plan.exclusive.value(i, false),
+    });
   }
+
+  // Lives in this frame: once the wait is over it starts nothing more, and a
+  // report arriving after that finds it gone.
+  Shell::BatchScheduler scheduler(std::move(items),
+                                  {.lanes = plan.lanes, .prime = plan.prime});
+  scheduler.OnProgress([dialog](qsizetype done, qsizetype total) {
+    // Deliberately no processEvents() here. Spinning the event loop from
+    // inside a completion handler nests every other handler underneath this
+    // one and delivers unrelated UI work — file-system model updates above
+    // all — re-entrantly, in the middle of a running operation. The handlers
+    // are queued to this thread anyway, so the loop below dispatches them on a
+    // clean stack.
+    if (dialog != nullptr) {
+      emit dialog->SignalUpdateValue(static_cast<int>(done * 100 / total));
+    }
+  });
+  scheduler.OnFinished([dialog, show_timer]() {
+    if (show_timer) show_timer->stop();
+    if (dialog != nullptr) dialog->SlotFinish();
+  });
+  scheduler.Start();
 
   looper.exec();
 
-  progress->abandoned = true;
+  // After a cancellation there can still be operations that were never
+  // started, and starting them would write into output paths the caller is
+  // about to clean up.
+  scheduler.Stop();
 }
 
 auto GpgOperaHelper::BuildOperasEncrypt(

@@ -128,8 +128,11 @@ void MainWindow::exec_file_operas_helper(
   // without a result may still be writing into it.
   const auto operation_count = contexts->operas.size();
 
+  const auto channel = m_key_list_->GetCurrentGpgContextChannel();
   GpgOperaHelper::WaitForMultipleOperas(
-      this, task, contexts->operas, m_key_list_->GetCurrentGpgContextChannel());
+      this, task, contexts->operas, channel,
+      GpgOperaHelper::PlanOf(*contexts,
+                             OpenPGPContext::GetInstance(channel).Engine()));
 
   // Releases the reference cycle the operas hold on this basement.
   contexts->operas.clear();
@@ -159,6 +162,11 @@ void MainWindow::exec_file_operas_helper(
   }
   auto batch =
       AssignFileBatchIdentity(opera_results, staged_paths, input_paths);
+  // Several run at once and report as they end: back into input order.
+  std::stable_sort(opera_results.begin(), opera_results.end(),
+                   [](const GpgOperaResult& a, const GpgOperaResult& b) {
+                     return a.input_index < b.input_index;
+                   });
 
   // Each output on its own, as on the phone: one failed file no longer
   // throws away the others, and an empty output is not saved as a result.
@@ -1055,6 +1063,7 @@ void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii) {
 
 void MainWindow::SlotFileDecrypt(const QStringList& paths) {
   GpgOperaContextHolder contexts;
+  contexts->may_ask_passphrase = true;
   contexts->ascii = true;
 
   if (!check_read_file_paths_helper(paths)) return;
@@ -1082,6 +1091,7 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = ascii;
+  contexts->may_ask_passphrase = true;
 
   auto keys = m_key_list_->GetCheckedKeys();
 
@@ -1206,6 +1216,7 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = ascii;
+  contexts->may_ask_passphrase = true;
 
   auto keys = m_key_list_->GetCheckedKeys();
   auto enc_keys = check_encrypt_keys_helper(keys);
@@ -1241,6 +1252,7 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
 
 void MainWindow::SlotFileDecryptVerify(const QStringList& paths) {
   GpgOperaContextHolder contexts;
+  contexts->may_ask_passphrase = true;
   contexts->ascii = true;
 
   if (!check_read_file_paths_helper(paths)) return;
