@@ -67,10 +67,12 @@ auto GpgKeyTableProxyModel::filterAcceptsRow(
   auto *i = index.isValid()
                 ? static_cast<GpgKeyTableItem *>(index.internalPointer())
                 : nullptr;
-  assert(i != nullptr);
+  // Checked, not asserted: a release build would otherwise dereference a
+  // row without an item, or a key that is gone, and crash in the filter.
+  if (i == nullptr) return false;
 
   auto *key = i->Key();
-  assert(key->IsGood());
+  if (key == nullptr || !key->IsGood()) return false;
 
   if (!(display_mode_ & GpgKeyTableDisplayMode::kPRIVATE_KEY) &&
       key->IsPrivateKey()) {

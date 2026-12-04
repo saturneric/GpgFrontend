@@ -30,6 +30,7 @@
 
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyTreeModel.h"
+#include "ui/model/KeySearchMatcher.h"
 
 namespace GpgFrontend::UI {
 
@@ -80,9 +81,9 @@ auto GpgKeyTreeProxyModel::filterAcceptsRow(
     for (const auto &uid : g_key->UIDs()) infos << uid.GetUID();
   }
 
-  return std::any_of(infos.cbegin(), infos.cend(), [&](const QString &info) {
-    return info.contains(filter_keywords_, Qt::CaseInsensitive);
-  });
+  // The same rule as the key table's search: every user ID, and a
+  // fingerprint found however it was grouped when it was copied.
+  return KeySearchMatches(infos, key->Fingerprint(), filter_keywords_);
 }
 
 void GpgKeyTreeProxyModel::SetRecursiveFiltering(bool enabled) {
