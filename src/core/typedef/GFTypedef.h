@@ -155,6 +155,10 @@ struct GFKeyMetadata {
   qint64 expires_at = 0;  ///< Unix epoch seconds; 0 means never expires.
   qint64 update_time = 0;
   bool has_secret = false;
+  /// Whether the primary key's own secret is held, when has_secret. False for
+  /// a key whose primary is a GnuPG stub (`gpg --export-secret-subkeys`): its
+  /// secret subkeys sign and decrypt, but it cannot certify.
+  bool primary_has_secret = true;
   bool is_revoked = false;
   bool is_disabled = false;
 

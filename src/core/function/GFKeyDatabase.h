@@ -331,6 +331,17 @@ class GF_CORE_EXPORT GFKeyDatabase {
   auto migrate_v3_to_v4() -> bool;
 
   /**
+   * @brief Add key_metadata.primary_has_secret if it is not there yet.
+   *
+   * False for a key whose primary is a GnuPG stub. Existing rows default to
+   * held. Not a schema step: 2.2.5 refuses any newer schema version but
+   * handles the column correctly, so the database stays at version 4.
+   *
+   * @return true on success, false if the column cannot be added
+   */
+  auto add_primary_has_secret_column() -> bool;
+
+  /**
    * @brief Restrict the database directory and files to the current user via OS
    * permissions.
    *
