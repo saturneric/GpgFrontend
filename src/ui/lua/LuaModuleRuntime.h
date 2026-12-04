@@ -30,6 +30,7 @@
 
 #include <QCborMap>
 #include <QObject>
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -161,8 +162,13 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
   /**
    * @brief Load and run one script chunk.
    *
-   * Everything the chunk registered is rolled back if it fails, so a module
-   * never ends up half-integrated.
+   * When it fails, the actions, subscriptions and mounts the chunk registered
+   * are dropped. Anything else it did before failing stays: values it wrote
+   * with `state.set`, and handles and anchors it obtained.
+   *
+   * During another entry (a nested event loop) the load is queued to run
+   * after that entry, and true means queued: a failure then is logged and
+   * recorded as the module's last error.
    */
   auto Load(const QByteArray& source, const QString& chunk, QString* error)
       -> bool;
@@ -171,6 +177,13 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
       -> QList<ActionInfo>;
   [[nodiscard]] auto Mounts() const -> QList<MountInfo>;
   [[nodiscard]] auto Subscriptions() const -> QList<SubscriptionInfo>;
+
+  /// Entries in the runtime's handle tables. Diagnostic: equal values share
+  /// one, so this follows what a script named, not how often.
+  [[nodiscard]] auto HandleCount() const -> qsizetype {
+    return commands_.size() + anchors_.size() + natives_.size() +
+           document_refs_.size() + key_refs_.size();
+  }
 
   /// Run an action's update() against @p ctx. Pure: it may read, not act.
   auto Evaluate(const QString& action_id, const UiContext& ctx) -> ActionState;
@@ -271,6 +284,47 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
   };
 
   auto NextId() -> qint64 { return ++next_id_; }
+
+  /// Most entries one handle table of a runtime holds. Equal values share an
+  /// entry, so this bounds the distinct things a script named, not its calls.
+  static constexpr qsizetype kMaxHandlesPerKind = 4096;
+
+  /**
+   * @brief The id already issued for a value equal to @p v, or a new one.
+   *
+   * Repeating a call (commands.get in every update, a ref to the same document
+   * on every event) used to add an entry each time, for the life of the
+   * module. When @p map is full the oldest entry makes room if @p evict, and
+   * 0 (never an id) is returned otherwise.
+   */
+  template <typename V, typename Eq>
+  auto IssueId(QHash<qint64, V>& map, const V& v, Eq eq, bool evict) -> qint64 {
+    for (auto it = map.cbegin(); it != map.cend(); ++it) {
+      if (eq(it.value(), v)) return it.key();
+    }
+    if (map.size() >= kMaxHandlesPerKind) {
+      if (!evict) return 0;
+      map.remove(*std::min_element(map.keyBegin(), map.keyEnd()));
+    }
+    const auto id = NextId();
+    map.insert(id, v);
+    return id;
+  }
+
+  static auto SameDocumentRef(const gf::cmd::DocumentRef& a,
+                              const gf::cmd::DocumentRef& b) -> bool {
+    return a.id == b.id && a.generation == b.generation && a.type == b.type;
+  }
+  static auto SameAnchorRef(const AnchorRef& a, const AnchorRef& b) -> bool {
+    return a.spec == b.spec && a.section == b.section &&
+           a.document_type == b.document_type && a.extensions == b.extensions &&
+           a.compact_status == b.compact_status;
+  }
+  static auto SameKeyRef(const gf::cmd::KeyRef& a, const gf::cmd::KeyRef& b)
+      -> bool {
+    return a.channel == b.channel && a.key_id == b.key_id &&
+           a.fingerprint == b.fingerprint && a.has_secret == b.has_secret;
+  }
   void EndEntry();
 
   /// Around every call into the script. A handler that runs a nested event
@@ -321,6 +375,14 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
   QList<std::function<void()>> deferred_;  ///< arrived during an entry
   std::shared_ptr<LuaModuleRuntime> keep_alive_;
   QString last_error_;
+
+  /// Where a command result is posted, from whatever thread the provider
+  /// completes on. Shared with every pending callback, so it outlives the
+  /// runtime for as long as one could still post: a check of a QPointer to
+  /// the runtime, followed by a post to it, races its destruction. Released
+  /// with deleteLater, on its own thread.
+  std::shared_ptr<QObject> mailbox_{new QObject(),
+                                    [](QObject* o) { o->deleteLater(); }};
   QStringList teardown_log_;
 };
 

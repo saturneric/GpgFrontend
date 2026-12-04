@@ -70,9 +70,14 @@ auto LuaHost::ActionsOn(const QString& anchor) const -> QList<PlacedAction> {
       all.append(PlacedAction{it->get(), a});
     }
   }
-  // The anchor's ordering rule: order, then module, then action id.
+  // The anchor's ordering rule: order, then module, then action id. The
+  // module is compared on its own: comparing only the full ids would sort
+  // module "a.b" by the text after its id, and so between "a.b.c"'s actions.
   std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) {
     if (a.info.order != b.info.order) return a.info.order < b.info.order;
+    const auto ma = a.runtime != nullptr ? a.runtime->Module() : QString();
+    const auto mb = b.runtime != nullptr ? b.runtime->Module() : QString();
+    if (ma != mb) return ma < mb;
     return a.info.id < b.info.id;
   });
   return all;

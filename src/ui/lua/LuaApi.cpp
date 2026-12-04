@@ -119,6 +119,48 @@ void FailWith(BindingOutcome& out, const QString& why) {
   out.Fail(why.toUtf8().constData());
 }
 
+/**
+ * @brief Take the function field @p name out of the table argument at 1
+ *        without touching that table.
+ *
+ * The function, when it is one, is referenced into @p ref; anything else but
+ * nil sets @p not_function. A raw copy of the table without the field is left
+ * on top of the stack, for Flatten. Raw throughout: a metatable on the
+ * script's table runs nothing here, and the script's table keeps its field.
+ */
+auto TakeFunctionField(lua_State* L, const char* name, int* ref,
+                       bool* not_function, BindingOutcome& out) -> bool {
+  return Protected(
+      L,
+      [name, ref, not_function](lua_State* S) -> int {
+        lua_pushstring(S, name);
+        const int key = lua_gettop(S);
+        lua_pushvalue(S, key);
+        lua_rawget(S, 1);
+        if (lua_type(S, -1) == LUA_TFUNCTION) {
+          *ref = luaL_ref(S, LUA_REGISTRYINDEX);
+        } else {
+          *not_function = lua_type(S, -1) != LUA_TNIL;
+          lua_pop(S, 1);
+        }
+        lua_newtable(S);
+        const int copy = lua_gettop(S);
+        lua_pushnil(S);
+        while (lua_next(S, 1) != 0) {
+          if (lua_rawequal(S, -2, key) != 0) {
+            lua_pop(S, 1);
+            continue;
+          }
+          lua_pushvalue(S, -2);
+          lua_insert(S, -2);
+          lua_rawset(S, copy);
+        }
+        lua_remove(S, key);
+        return 1;
+      },
+      &out);
+}
+
 /// Read one argument as a table, into plain nodes.
 auto Flatten(lua_State* L, int index, LuaTree* tree, BindingOutcome& out)
     -> bool {
@@ -426,8 +468,10 @@ void LuaApi::CommandsGet(lua_State* L, BindingOutcome& out) {
                     u"%1 needs a capability this module "
                     "does not declare"_s.arg(*id));
   }
-  const auto h = rt->NextId();
-  rt->commands_.insert(h, *id);
+  const auto h = rt->IssueId(
+      rt->commands_, *id,
+      [](const QString& a, const QString& b) { return a == b; }, false);
+  if (h == 0) return FailWith(out, "too many command handles");
   ReturnHandle(L, out, HandleKind::kCOMMAND, rt->state_tag_, h, 0);
 }
 
@@ -530,8 +574,14 @@ void LuaApi::CommandsInvoke(lua_State* L, BindingOutcome& out) {
     QString error;
     const auto resolve = [rt](const Handle& hh, std::vector<gf::cmd::Blob>* b,
                               QString* e) { return rt->Resolve(hh, b, e); };
-    const auto v = NodeToCbor(tree, tree.empty() ? -1 : 0, schema, resolve,
-                              &blobs, &error);
+    // No `args` reads as an empty table, as for an action's `update`: a
+    // command whose fields are all optional runs, and one with a required
+    // field says which is missing.
+    if (tree.empty()) {
+      tree.push_back(LuaNode{});
+      tree[0].type = LuaNode::Type::kTABLE;
+    }
+    const auto v = NodeToCbor(tree, 0, schema, resolve, &blobs, &error);
     if (!v.has_value()) {
       drop_continuation();
       return FailWith(out, u"%1: %2"_s.arg(command, error));
@@ -548,13 +598,15 @@ void LuaApi::CommandsInvoke(lua_State* L, BindingOutcome& out) {
       command, args, blobs, Caller(*rt, rt->source_),
       rt->ctx_ != nullptr ? rt->CommandContextFor(*rt->ctx_)
                           : gf::cmd::CommandContext{},
-      [guard, handle](gf::cmd::RawResult r) {
-        auto* target = guard.data();
-        if (target == nullptr) return;
+      [guard, handle, mailbox = rt->mailbox_](gf::cmd::RawResult r) {
         // Always later, on the runtime's own thread: a result never enters
-        // Lua from inside another entry, nor from another thread.
+        // Lua from inside another entry, nor from another thread. Posted to
+        // the mailbox, which this callback keeps alive, and never to the
+        // runtime itself: this may run on the provider's thread, where the
+        // runtime could be destroyed between a check of the guard and the
+        // post. The guard is checked where it is used, on that thread.
         QMetaObject::invokeMethod(
-            target,
+            mailbox.get(),
             [guard, handle, r = std::move(r)]() mutable {
               if (!guard.isNull()) guard->Complete(handle, std::move(r));
             },
@@ -563,10 +615,12 @@ void LuaApi::CommandsInvoke(lua_State* L, BindingOutcome& out) {
 
   if (ticket.status != GF_CMD_OK) {
     drop_continuation();
-    const auto why = QString::number(ticket.status);
-    return Return(L, out, [why](lua_State* S) -> int {
+    // Converted here: a temporary inside the lambda would be alive across
+    // lua_pushlstring, which can raise.
+    const auto why = QByteArray::number(ticket.status);
+    return Return(L, out, [&why](lua_State* S) -> int {
       lua_pushnil(S);
-      lua_pushstring(S, why.toUtf8().constData());
+      lua_pushlstring(S, why.constData(), static_cast<size_t>(why.size()));
       return 2;
     });
   }
@@ -626,8 +680,10 @@ void LuaApi::UiAnchor(lua_State* L, BindingOutcome& out) {
   if (spec->deprecated_since != 0) {
     LOG_W() << "module" << rt->Module() << "uses deprecated anchor" << *name;
   }
-  const auto h = rt->NextId();
-  rt->anchors_.insert(h, LuaModuleRuntime::AnchorRef{spec, {}, {}, {}, false});
+  const auto h = rt->IssueId(
+      rt->anchors_, LuaModuleRuntime::AnchorRef{spec, {}, {}, {}, false},
+      &LuaModuleRuntime::SameAnchorRef, false);
+  if (h == 0) return FailWith(out, "too many anchor handles");
   ReturnHandle(L, out, HandleKind::kANCHOR, rt->state_tag_, h, 0);
 }
 
@@ -692,8 +748,9 @@ void LuaApi::UiMountAnchor(lua_State* L, BindingOutcome& out) {
     return FailWith(
         out, u"ui.anchor.%1: unknown field \"%2\""_s.arg(*kind, unknown));
   }
-  const auto h = rt->NextId();
-  rt->anchors_.insert(h, ref);
+  const auto h =
+      rt->IssueId(rt->anchors_, ref, &LuaModuleRuntime::SameAnchorRef, false);
+  if (h == 0) return FailWith(out, "too many anchor handles");
   ReturnHandle(L, out, HandleKind::kANCHOR, rt->state_tag_, h, 0);
 }
 
@@ -711,23 +768,8 @@ void LuaApi::UiAction(lua_State* L, BindingOutcome& out) {
   int update = LUA_NOREF;
   bool update_not_function = false;
   if (lua_type(L, 1) != LUA_TTABLE) return FailWith(out, "ui.action{...}");
-  if (!Protected(
-          L,
-          [&update, &update_not_function](lua_State* S) -> int {
-            lua_getfield(S, 1, "update");  // a plain table: no metamethod
-            if (lua_type(S, -1) == LUA_TFUNCTION) {
-              update = luaL_ref(S, LUA_REGISTRYINDEX);
-            } else {
-              update_not_function = lua_type(S, -1) != LUA_TNIL;
-              lua_pop(S, 1);
-            }
-            lua_pushnil(S);
-            lua_setfield(S, 1, "update");  // so the table flattens
-            return 0;
-          },
-          &out)) {
-    return;
-  }
+  const bool taken =
+      TakeFunctionField(L, "update", &update, &update_not_function, out);
   const auto drop_update = [L, &update]() {
     if (update == LUA_NOREF) return;
     Protected(L, [update](lua_State* S) -> int {
@@ -739,8 +781,11 @@ void LuaApi::UiAction(lua_State* L, BindingOutcome& out) {
     drop_update();
     FailWith(out, u"ui.action: "_s + why);
   };
+  if (!taken) return drop_update();
   if (update_not_function) return fail("\"update\" must be a function");
-  if (!Flatten(L, 1, &tree, out)) return drop_update();
+  // The copy without `update`, on top of the stack.
+  if (!Flatten(L, lua_gettop(L), &tree, out)) return drop_update();
+  lua_pop(L, 1);
 
   const auto fields = FieldsOf(tree);
   const auto unknown = UnknownField(
@@ -949,22 +994,9 @@ void LuaApi::UiSubscribe(lua_State* L, BindingOutcome& out) {
   if (lua_type(L, 1) != LUA_TTABLE) return FailWith(out, "ui.subscribe{...}");
 
   int handler = LUA_NOREF;
-  if (!Protected(
-          L,
-          [&handler](lua_State* S) -> int {
-            lua_getfield(S, 1, "handler");
-            if (lua_type(S, -1) == LUA_TFUNCTION) {
-              handler = luaL_ref(S, LUA_REGISTRYINDEX);
-            } else {
-              lua_pop(S, 1);
-            }
-            lua_pushnil(S);
-            lua_setfield(S, 1, "handler");
-            return 0;
-          },
-          &out)) {
-    return;
-  }
+  bool handler_not_function = false;
+  const bool taken =
+      TakeFunctionField(L, "handler", &handler, &handler_not_function, out);
   const auto fail = [&](const QString& why) {
     if (handler != LUA_NOREF) {
       Protected(L, [handler](lua_State* S) -> int {
@@ -974,11 +1006,14 @@ void LuaApi::UiSubscribe(lua_State* L, BindingOutcome& out) {
     }
     FailWith(out, u"ui.subscribe: "_s + why);
   };
+  if (!taken) return fail(QString::fromUtf8(out.message.data()));
   if (handler == LUA_NOREF) return fail("\"handler\" must be a function");
 
   LuaTree tree;
-  if (!Flatten(L, 1, &tree, out))
+  // The copy without `handler`, on top of the stack.
+  if (!Flatten(L, lua_gettop(L), &tree, out))
     return fail(QString::fromUtf8(out.message.data()));
+  lua_pop(L, 1);
   const auto fields = FieldsOf(tree);
   const auto unknown = UnknownField(fields, {"event", "id"});
   if (!unknown.isEmpty()) {
@@ -998,8 +1033,15 @@ void LuaApi::UiSubscribe(lua_State* L, BindingOutcome& out) {
                 : QString("subscription%1").arg(rt->subscriptions_.size() + 1);
   if (!IdIsValid(id)) return fail("\"id\" is a lower-case name");
 
+  const auto full_id = rt->Module() + "." + id;
+  for (const auto& existing : rt->subscriptions_) {
+    if (existing.info.id == full_id) {
+      return fail(u"\"%1\" is already subscribed"_s.arg(id));
+    }
+  }
+
   LuaModuleRuntime::SubscriptionEntry entry;
-  entry.info.id = rt->Module() + "." + id;
+  entry.info.id = full_id;
   entry.info.event = event;
   entry.info.chunk = rt->chunk_;
   entry.handler = handler;
@@ -1028,8 +1070,14 @@ void LuaApi::NativeRef(lua_State* L, BindingOutcome& out) {
                                  : u"\"%1\" is a factory: use "
                                    "native.factory"_s.arg(*id));
   }
-  const auto h = rt->NextId();
-  rt->natives_.insert(h, LuaModuleRuntime::NativeRef{full, factory});
+  const auto h = rt->IssueId(
+      rt->natives_, LuaModuleRuntime::NativeRef{full, factory},
+      [](const LuaModuleRuntime::NativeRef& a,
+         const LuaModuleRuntime::NativeRef& b) {
+        return a.id == b.id && a.factory == b.factory;
+      },
+      false);
+  if (h == 0) return FailWith(out, "too many native handles");
   ReturnHandle(
       L, out,
       factory ? HandleKind::kNATIVE_FACTORY : HandleKind::kNATIVE_WIDGET,
@@ -1294,18 +1342,19 @@ void LuaApi::MakeRef(lua_State* L, BindingOutcome& out) {
       h->epoch != rt->epoch_ || rt->ctx_ == nullptr) {
     return ReturnNil(L, out);
   }
-  const auto id = rt->NextId();
   if (h->kind == HandleKind::kDOCUMENT && rt->ctx_->document) {
-    rt->document_refs_.insert(id,
-                              gf::cmd::DocumentRef{rt->ctx_->document->id, 0,
-                                                   rt->ctx_->document->type});
+    const auto id = rt->IssueId(rt->document_refs_,
+                                gf::cmd::DocumentRef{rt->ctx_->document->id, 0,
+                                                     rt->ctx_->document->type},
+                                &LuaModuleRuntime::SameDocumentRef, true);
     return ReturnHandle(L, out, HandleKind::kDOCUMENT_REF, rt->state_tag_, id,
                         0);
   }
   const auto* key =
       h->kind == HandleKind::kKEY ? ContextKey(*rt->ctx_, h->id) : nullptr;
   if (key != nullptr) {
-    rt->key_refs_.insert(id, *key);
+    const auto id =
+        rt->IssueId(rt->key_refs_, *key, &LuaModuleRuntime::SameKeyRef, true);
     return ReturnHandle(L, out, HandleKind::kKEY_REF, rt->state_tag_, id, 0);
   }
   ReturnNil(L, out);
