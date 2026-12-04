@@ -29,8 +29,11 @@
 #include "ModuleUiTeardown.h"
 
 #include <QCoreApplication>
+#include <QSemaphore>
 #include <QThread>
+#include <memory>
 
+#include "core/module/ModuleDispatchGate.h"
 #include "ui/UIModuleManager.h"
 #include "ui/command/CommandRegistry.h"
 #include "ui/html/HtmlViewService.h"
@@ -53,10 +56,14 @@ void ModuleUiTeardown(const QString& module) {
   // registrations with it.
   NativeWidgetRegistry::Instance().RemoveAllFor(module);
 
-  // The runtime and the widgets, on the thread that owns them. Queued rather
-  // than waited for when this is a module thread: that thread must never
-  // block on the GUI thread. Nothing enters the module meanwhile -- its gate
-  // is closed -- and the runtime holds no pointer into module code.
+  // The runtime and the widgets, on the thread that owns them. From a module
+  // thread it is queued, then waited for with a bound: the module's
+  // deactivate hook runs right after this returns, and must not tear down
+  // what its widgets still use while they are alive. Never unbounded -- the
+  // GUI thread may itself be blocked on the module runner -- and not at all
+  // once shutdown has closed the process gate, when the GUI thread is
+  // waiting for exactly this runner. Nothing enters the module meanwhile --
+  // its gate is closed -- and the runtime holds no pointer into module code.
   const auto rest = [module]() {
     auto& lua = Lua::LuaHost::Instance();
     if (auto* rt = lua.Runtime(module)) rt->StopCallbacks();
@@ -70,8 +77,23 @@ void ModuleUiTeardown(const QString& module) {
   auto* app = QCoreApplication::instance();
   if (app == nullptr || QThread::currentThread() == app->thread()) {
     rest();
-  } else {
-    QMetaObject::invokeMethod(app, rest, Qt::QueuedConnection);
+    return;
+  }
+
+  auto done = std::make_shared<QSemaphore>(0);
+  QMetaObject::invokeMethod(
+      app,
+      [rest, done]() {
+        rest();
+        done->release();
+      },
+      Qt::QueuedConnection);
+  if (Module::GlobalModuleDispatchGate().IsClosed()) return;
+  constexpr int kGuiTeardownWaitMs = 3000;
+  if (!done->tryAcquire(1, kGuiTeardownWaitMs)) {
+    LOG_W() << "the interface of module" << module << "was not withdrawn within"
+            << kGuiTeardownWaitMs
+            << "ms; its deactivate hook runs while it is still queued";
   }
 }
 
