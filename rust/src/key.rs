@@ -4079,20 +4079,77 @@ pub fn import_rev_cert_internal(
     Err(GfrStatus::ErrorInvalidInput)
 }
 
-/// Extract the fingerprint of the key targeted by a revocation certificate.
+/// The one key a revocation certificate block revokes, when that is all the
+/// block holds: every signature in it a key revocation (0x20) by the same
+/// issuer, and no packet besides those but that key's own public key, which a
+/// v6 certificate carries (RFC 9580 §10.1.2). The issuer comes back by
+/// fingerprint, or by (legacy v4) Key ID when no revocation names one; the
+/// host resolves a key by either.
+///
+/// Anything more is refused: GnuPG imports the whole block, so a file that
+/// also carried another key's revocation, another key, or any other signature
+/// would change keys the person never saw while they looked at this one.
 pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<String, GfrStatus> {
-    // The first revocation that names its issuer, by fingerprint or (legacy
-    // v4) Key ID; the host resolves a key by either.
-    let rev_sigs = extract_key_revocation_signatures(rev_cert_block)?;
-    rev_sigs
+    let payload = crate::crypto::dearmor_all(rev_cert_block.as_bytes());
+    let mut fingerprint: Option<String> = None;
+    let mut key_ids: Vec<String> = Vec::new();
+    let mut key_fingerprints: Vec<String> = Vec::new();
+    let mut revocations = 0usize;
+
+    for packet in pgp::packet::PacketParser::new(Cursor::new(&payload[..])) {
+        match packet.map_err(|_| GfrStatus::ErrorInvalidInput)? {
+            Packet::Signature(sig) => {
+                if !matches!(sig.typ(), Some(SignatureType::KeyRevocation)) {
+                    return Err(GfrStatus::ErrorInvalidInput);
+                }
+                revocations += 1;
+                if let Some(fp) = sig.issuer_fingerprint().first() {
+                    let fp = fp.to_string().to_uppercase();
+                    match &fingerprint {
+                        Some(seen) if *seen != fp => return Err(GfrStatus::ErrorInvalidInput),
+                        _ => fingerprint = Some(fp),
+                    }
+                } else if let Some(id) = sig.issuer_key_id().first() {
+                    key_ids.push(id.to_string().to_uppercase());
+                } else {
+                    return Err(GfrStatus::ErrorInvalidInput);
+                }
+            }
+            Packet::PublicKey(key) => {
+                key_fingerprints.push(key.fingerprint().to_string().to_uppercase());
+            }
+            // Packets without meaning here that a keyring export may carry.
+            Packet::Marker(_) | Packet::Trust(_) => {}
+            _ => return Err(GfrStatus::ErrorInvalidInput),
+        }
+    }
+    if revocations == 0 {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+
+    // Every Key ID, and every key packet, must be the one issuer.
+    let target = match fingerprint {
+        Some(fp) => {
+            if key_ids.iter().any(|id| !fp.ends_with(id.as_str())) {
+                return Err(GfrStatus::ErrorInvalidInput);
+            }
+            fp
+        }
+        None => {
+            let first = key_ids[0].clone();
+            if key_ids.iter().any(|id| *id != first) {
+                return Err(GfrStatus::ErrorInvalidInput);
+            }
+            first
+        }
+    };
+    if key_fingerprints
         .iter()
-        .find_map(|sig| {
-            sig.issuer_fingerprint()
-                .first()
-                .map(|fp| fp.to_string())
-                .or_else(|| sig.issuer_key_id().first().map(|id| id.to_string()))
-        })
-        .ok_or(GfrStatus::ErrorInvalidInput)
+        .any(|fp| !(fp == &target || fp.ends_with(target.as_str())))
+    {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(target)
 }
 
 #[cfg(test)]
@@ -6599,6 +6656,50 @@ mod key_tests {
         .expect("rev cert");
         let target = extract_rev_cert_target_fpr_internal(&cert).expect("target");
         assert_eq!(target.to_uppercase(), keys::V4_SIGN.primary_fpr);
+    }
+
+    #[test]
+    fn a_block_revoking_two_keys_names_no_target() {
+        // GnuPG would import both revocations; the person was shown one key.
+        let first = generate_key_rev_cert_internal(
+            0,
+            &keys::V4_SIGN.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let second = generate_key_rev_cert_internal(
+            0,
+            &keys::V4_NISTP256.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        assert!(extract_rev_cert_target_fpr_internal(&format!("{first}\n{second}")).is_err());
+    }
+
+    #[test]
+    fn a_revocation_with_another_key_beside_it_names_no_target() {
+        let cert = generate_key_rev_cert_internal(
+            0,
+            &keys::V4_SIGN.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let with_key = format!("{cert}\n{}", keys::V4_NISTP256.public_armored);
+        assert!(extract_rev_cert_target_fpr_internal(&with_key).is_err());
+        // The same certificate twice is still one target.
+        let twice = format!("{cert}\n{cert}");
+        assert_eq!(
+            extract_rev_cert_target_fpr_internal(&twice)
+                .expect("target")
+                .to_uppercase(),
+            keys::V4_SIGN.primary_fpr
+        );
     }
 
     #[test]
