@@ -402,7 +402,9 @@ auto VerifyFileGnuPGImpl(OpenPGPContext& ctx_, const QString& data_path,
 
   auto& g_ctx = GpgCtx(ctx_);
   GpgData data_in(data_path, true);
-  GpgData data_out;
+  // The signed content of a combined file is only checked, never shown, and
+  // collecting it in memory held the whole file there to be thrown away.
+  GpgData data_out(GpgData::Discard{});
   if (const auto data_err = DataError(data_in, data_out);
       data_err != GPG_ERR_NO_ERROR) {
     data_object->Swap({GpgVerifyResult(GFVerifyResult{})});

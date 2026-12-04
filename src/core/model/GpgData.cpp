@@ -49,6 +49,16 @@ void GFReleaseExCb(void* handle) {
   auto* ex = static_cast<GpgFrontend::GFDataExchanger*>(handle);
   ex->CloseWrite();
 }
+
+auto DiscardReadCb(void* /*handle*/, void* /*buffer*/, size_t /*size*/)
+    -> ssize_t {
+  return 0;
+}
+
+auto DiscardWriteCb(void* /*handle*/, const void* /*buffer*/, size_t size)
+    -> ssize_t {
+  return static_cast<ssize_t>(size);
+}
 }  // namespace
 
 namespace GpgFrontend {
@@ -120,6 +130,18 @@ GpgData::GpgData(QSharedPointer<GFDataExchanger> ex)
   data_cbs_.release = GFReleaseExCb;
 
   auto err = gpgme_data_new_from_cbs(&data, &data_cbs_, data_ex_.get());
+  Adopt(err, data);
+}
+
+GpgData::GpgData(Discard) : data_cbs_() {
+  gpgme_data_t data;
+
+  data_cbs_.read = DiscardReadCb;
+  data_cbs_.write = DiscardWriteCb;
+  data_cbs_.seek = nullptr;
+  data_cbs_.release = nullptr;
+
+  auto err = gpgme_data_new_from_cbs(&data, &data_cbs_, nullptr);
   Adopt(err, data);
 }
 
