@@ -37,6 +37,7 @@
 #include "ui/dialog/KeyGroupMetadataRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ShowKeyDetails.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/KeyTreeView.h"
 
@@ -67,11 +68,9 @@ auto MakeHintLabel(QWidget* parent) -> QLabel* {
   auto* label = new QLabel(parent);
   label->setWordWrap(true);
 
-  auto hint_palette = label->palette();
-  hint_palette.setColor(
-      QPalette::WindowText,
-      parent->palette().color(QPalette::Disabled, QPalette::WindowText));
-  label->setPalette(hint_palette);
+  // Muted, not the disabled text colour, which all but disappears in a dark
+  // palette.
+  SetLabelTextColor(label, MutedTextColor(parent->palette()));
 
   return label;
 }
@@ -509,8 +508,12 @@ void KeyGroupManageDialog::refresh_after_mutation(const QStringList& failed_ids,
   slot_update_action_state();
 
   if (!failed_ids.isEmpty()) {
-    QMessageBox::warning(this, failure_title,
-                         failure_text.arg(failed_ids.join(", ")));
+    {
+      const QScopedValueRollback<int> nested(nested_depth_, nested_depth_ + 1);
+      QMessageBox::warning(this, failure_title,
+                           failure_text.arg(failed_ids.join(", ")));
+    }
+    leave_nested();
   }
 
   // Every other view of the keyring shows key groups too, so one signal per
@@ -518,19 +521,50 @@ void KeyGroupManageDialog::refresh_after_mutation(const QStringList& failed_ids,
   emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 }
 
+void KeyGroupManageDialog::close_when_safe() {
+  if (nested_depth_ > 0) {
+    close_when_unnested_ = true;
+    return;
+  }
+  close();
+}
+
+auto KeyGroupManageDialog::leave_nested() -> bool {
+  if (nested_depth_ > 0) return false;
+  if (close_when_unnested_) {
+    close();
+    return true;
+  }
+  // A key database reload may have landed meanwhile and freed the
+  // repository this works on.
+  return !IsLiveChannelHandle(channel_);
+}
+
 void KeyGroupManageDialog::slot_edit_metadata() {
   auto key_group = group();
   if (key_group == nullptr) {
-    close();
+    close_when_safe();
     return;
   }
 
-  KeyGroupEditDialog dialog(key_group->Name(), key_group->Email(),
-                            key_group->Comment(), this);
-  if (dialog.exec() != QDialog::Accepted) return;
+  int result = QDialog::Rejected;
+  QString name;
+  QString email;
+  QString comment;
+  {
+    const QScopedValueRollback<int> nested(nested_depth_, nested_depth_ + 1);
+    KeyGroupEditDialog dialog(key_group->Name(), key_group->Email(),
+                              key_group->Comment(), this);
+    result = dialog.exec();
+    name = dialog.Name();
+    email = dialog.Email();
+    comment = dialog.Comment();
+  }
+  if (leave_nested()) return;
+  if (result != QDialog::Accepted) return;
 
   if (!KeyGroupRepository::GetInstance(channel_).UpdateMetadata(
-          group_id_, dialog.Name(), dialog.Email(), dialog.Comment())) {
+          group_id_, name, email, comment)) {
     QMessageBox::warning(this, tr("Update Failed"),
                          tr("This key group could not be updated."));
     return;
@@ -543,7 +577,7 @@ void KeyGroupManageDialog::slot_edit_metadata() {
 void KeyGroupManageDialog::slot_delete_group() {
   auto key_group = group();
   if (key_group == nullptr) {
-    close();
+    close_when_safe();
     return;
   }
 
@@ -564,10 +598,15 @@ void KeyGroupManageDialog::slot_delete_group() {
   box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
   box.setDefaultButton(QMessageBox::No);
 
-  if (box.exec() != QMessageBox::Yes) return;
-
+  int answer = QMessageBox::No;
+  {
+    const QScopedValueRollback<int> nested(nested_depth_, nested_depth_ + 1);
+    answer = box.exec();
+  }
   // Looked up again: a key database reload can land while the box is open,
   // move this dialog to another channel and free the repository it had.
+  if (leave_nested() || answer != QMessageBox::Yes) return;
+
   if (!IsLiveChannelHandle(channel_) ||
       !KeyGroupRepository::GetInstance(channel_).Remove(group_id_)) {
     QMessageBox::warning(this, tr("Delete Failed"),
@@ -581,7 +620,7 @@ void KeyGroupManageDialog::slot_delete_group() {
 
 void KeyGroupManageDialog::slot_reload() {
   if (group() == nullptr) {
-    close();
+    close_when_safe();
     return;
   }
 
@@ -617,6 +656,7 @@ void KeyGroupManageDialog::slot_members_context_menu(const QPoint& pos) {
     auto* remove_action =
         menu.addAction(QIcon(":/icons/minus.png"), tr("Remove from Group"));
     connect(remove_action, &QAction::triggered, this, [this, id = key->ID()]() {
+      if (!IsLiveChannelHandle(channel_)) return;
       QStringList failed_ids;
       if (!KeyGroupRepository::GetInstance(channel_).RemoveKeyFromKeyGroup(
               group_id_, id)) {
@@ -641,7 +681,11 @@ void KeyGroupManageDialog::slot_members_context_menu(const QPoint& pos) {
   }
 
   if (menu.isEmpty()) return;
-  menu.exec(members_view_->viewport()->mapToGlobal(pos));
+  {
+    const QScopedValueRollback<int> nested(nested_depth_, nested_depth_ + 1);
+    menu.exec(members_view_->viewport()->mapToGlobal(pos));
+  }
+  leave_nested();
 }
 
 void KeyGroupManageDialog::slot_notify_invalid_key_ids() {
@@ -663,11 +707,14 @@ void KeyGroupManageDialog::slot_notify_invalid_key_ids() {
          "the group?")
           .arg(invalid_key_ids.join(", "));
 
-  const auto reply = QMessageBox::question(
-      this, tr("Invalid Keys in Group"), message,
-      QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-
-  if (reply != QMessageBox::Yes) return;
+  auto reply = QMessageBox::No;
+  {
+    const QScopedValueRollback<int> nested(nested_depth_, nested_depth_ + 1);
+    reply = QMessageBox::question(this, tr("Invalid Keys in Group"), message,
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No);
+  }
+  if (leave_nested() || reply != QMessageBox::Yes) return;
 
   auto& key_group_getter = KeyGroupRepository::GetInstance(channel_);
   for (const auto& key_id : invalid_key_ids) {
