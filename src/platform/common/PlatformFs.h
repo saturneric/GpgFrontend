@@ -40,6 +40,11 @@ struct RegularFileStamp {
   qint64 size = -1;
   qint64 modified_ms = -1;
   quint64 file_id = 0;  ///< inode, or 0 where the platform has none to offer
+  quint64 device_id = 0;  ///< the device the inode is on, or 0 likewise
+  /// When the inode last changed (st_ctime), or -1 where the platform has no
+  /// such time. Any rewrite, rename onto the path or permission change moves
+  /// it, and unlike the modification time nobody can set it back.
+  qint64 changed_ns = -1;
 };
 
 /**

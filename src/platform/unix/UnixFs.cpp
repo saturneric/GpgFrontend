@@ -58,13 +58,20 @@ auto StatRegularFile(const QString &path) -> RegularFileStamp {
   }
   stamp.size = static_cast<qint64>(st.st_size);
 #if defined(Q_OS_MACOS)
-  stamp.modified_ms = static_cast<qint64>(st.st_mtimespec.tv_sec) * 1000 +
-                      st.st_mtimespec.tv_nsec / 1000000;
+  const auto &modified = st.st_mtimespec;
+  const auto &changed = st.st_ctimespec;
 #else
-  stamp.modified_ms = static_cast<qint64>(st.st_mtim.tv_sec) * 1000 +
-                      st.st_mtim.tv_nsec / 1000000;
+  const auto &modified = st.st_mtim;
+  const auto &changed = st.st_ctim;
 #endif
+  stamp.modified_ms =
+      static_cast<qint64>(modified.tv_sec) * 1000 + modified.tv_nsec / 1000000;
+  stamp.changed_ns =
+      static_cast<qint64>(changed.tv_sec) * 1000000000 + changed.tv_nsec;
+  // An inode number is only unique on its device: a file swapped in from
+  // another filesystem can carry the same one.
   stamp.file_id = static_cast<quint64>(st.st_ino);
+  stamp.device_id = static_cast<quint64>(st.st_dev);
   return stamp;
 }
 

@@ -27,6 +27,7 @@
  */
 
 #include <QTemporaryDir>
+#include <QThread>
 
 #include "GFCoreTest.h"
 #include "core/model/SettingsObject.h"
@@ -192,6 +193,35 @@ TEST_F(GFCoreTest, AFileSwappedInUnderThePathHasAnotherIdentity) {
   ASSERT_TRUE(QFile::rename(other, path));
 
   EXPECT_NE(verified, Module::CaptureModuleFileIdentity(path));
+}
+
+TEST_F(GFCoreTest, AFileRewrittenWithItsTimeSetBackHasAnotherIdentity) {
+  // Same inode, same size, modification time put back: only the change time
+  // (which nobody can set) tells the rewrite apart.
+  QTemporaryDir tmp;
+  ASSERT_TRUE(tmp.isValid());
+  const auto path = QDir(tmp.path()).absoluteFilePath("libgf_mod_fake.so");
+  ASSERT_TRUE(WriteFile(path, QByteArray(64, 'a')));
+  const auto modified = QFileInfo(path).lastModified();
+  const auto verified = Module::CaptureModuleFileIdentity(path);
+  if (verified.changed_ns < 0) GTEST_SKIP() << "no change time here";
+
+  // Coarse file system clocks tick every few milliseconds.
+  QThread::msleep(50);
+  {
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    ASSERT_EQ(file.write(QByteArray(64, 'b')), 64);
+    file.close();
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(file.setFileTime(modified, QFileDevice::FileModificationTime));
+  }
+
+  const auto now = Module::CaptureModuleFileIdentity(path);
+  EXPECT_EQ(now.size, verified.size);
+  EXPECT_EQ(now.file_id, verified.file_id);
+  EXPECT_EQ(now.modified_ms, verified.modified_ms);
+  EXPECT_NE(verified, now);
 }
 
 TEST_F(GFCoreTest, AFileThatGrewHasAnotherIdentity) {

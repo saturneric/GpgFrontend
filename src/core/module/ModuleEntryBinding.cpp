@@ -314,6 +314,8 @@ auto CaptureModuleFileIdentity(const QString& path) -> ModuleFileIdentity {
   id.size = stamp.size;
   id.modified_ms = stamp.modified_ms;
   id.file_id = stamp.file_id;
+  id.device_id = stamp.device_id;
+  id.changed_ns = stamp.changed_ns;
   return id;
 }
 
