@@ -108,6 +108,19 @@ class GF_CORE_EXPORT GFKeyDatabase {
   auto GetKeyByIdentifier(const QString& identifier) -> std::optional<GFKey>;
 
   /**
+   * @brief Return the full key record whose primary fingerprint is exactly
+   * @p fpr.
+   *
+   * Unlike GetKeyByIdentifier() a key ID or a subkey never matches: anyone
+   * can bind another holder's primary key as a subkey of their own, and a
+   * lookup that fell back to subkeys then found theirs. Import uses this.
+   *
+   * @param fpr primary fingerprint, in either case
+   * @return complete GFKey on success, or empty if no key has that primary
+   */
+  auto GetKeyByPrimaryFpr(const QString& fpr) -> std::optional<GFKey>;
+
+  /**
    * @brief Insert or replace a key record in a single transaction.
    *
    * Saves primary key metadata, user IDs, subkeys, and key blocks together.

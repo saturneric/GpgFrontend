@@ -61,14 +61,19 @@ auto DeleteKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
       continue;
     }
 
-    if (!key_db->GetKeyMetadata(key->ID())) {
+    // By the whole fingerprint, and only as a primary key: by the 64-bit key
+    // ID, which anyone can collide with, the first key carrying it was
+    // deleted, which need not be this one.
+    const auto fpr = key->Fingerprint().toUpper();
+    if (fpr.isEmpty() ||
+        key_db->ResolvePrimaryFpr(fpr).compare(fpr, Qt::CaseInsensitive) != 0) {
       LOG_E() << "key not found in database: " << key->ID();
       all_deleted = false;
       continue;
     }
 
-    if (!key_db->DeleteKey(key->ID())) {
-      LOG_E() << "failed to delete key from database: " << key->ID();
+    if (!key_db->DeleteKey(fpr)) {
+      LOG_E() << "failed to delete key from database: " << fpr;
       all_deleted = false;
     }
   }

@@ -266,7 +266,10 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     // Read, merge and save as one unit: a concurrent import or edit of the
     // same key between the read and the save would otherwise be lost.
     const bool saved = key_db->RunExclusive([&]() -> bool {
-      auto db_gf_key = key_db->GetKeyByIdentifier(pd_gf_key.metadata.fpr);
+      // By the primary fingerprint alone: a lookup that also matched
+      // subkeys found a certificate that had bound this key as its subkey,
+      // the merge with it failed, and the real key could never be imported.
+      auto db_gf_key = key_db->GetKeyByPrimaryFpr(pd_gf_key.metadata.fpr);
       if (db_gf_key) stored_gf_key = *db_gf_key;
       // should do merge if the key already exists
       if (db_gf_key) {

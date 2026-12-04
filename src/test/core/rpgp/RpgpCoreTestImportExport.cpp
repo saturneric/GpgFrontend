@@ -27,9 +27,11 @@
  */
 
 #include "RpgpCoreTest.h"
+#include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 
@@ -462,6 +464,96 @@ TEST_F(RpgpCoreTest, AFloodedImportReportsTheCheckLimit) {
   const auto stored = ExportAuxGood();
   EXPECT_TRUE(stored.contains("<aux-good@test.example>"));
   EXPECT_TRUE(stored.contains("Aux Good"));
+}
+
+namespace {
+
+constexpr auto kSecretFixtureFpr = "3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497";
+
+/// A key the database holds only as metadata, under @p fpr, with @p key_id
+/// and the subkeys named by @p subkey_fprs: what a squatter's certificate
+/// leaves in the database. Its blocks are no key at all.
+auto SaveSquatter(GFKeyDatabase& key_db, const QString& fpr,
+                  const QString& key_id, const QStringList& subkey_fprs)
+    -> bool {
+  GFKeyMetadata meta;
+  meta.fpr = fpr;
+  meta.key_id = key_id;
+  meta.algo = 22;
+  meta.key_ver = 4;
+  for (const auto& sub_fpr : subkey_fprs) {
+    GFSubKeyMetadata sub;
+    sub.fpr = sub_fpr;
+    sub.key_id = sub_fpr.right(16);
+    sub.algo = 22;
+    meta.subkeys.append(sub);
+  }
+  GFKeyBlocks blocks;
+  blocks.public_key = GFBuffer(QString("not a key"));
+  return key_db.SaveKey(meta, blocks);
+}
+
+}  // namespace
+
+// A certificate that bound another holder's primary key as its own subkey
+// blocked that key: the import looked the incoming key up with a fallback to
+// subkeys, found the squatter, failed to merge with it, and never stored the
+// real key. Only a primary fingerprint is looked up now.
+TEST_F(RpgpCoreTest, AKeyBoundAsAnotherCertificatesSubkeyStillImports) {
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  auto key = repo.GetKeyPtr(kSecretFixtureFpr);
+  ASSERT_TRUE(key != nullptr);
+  auto& op = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+  auto [err, block] = op.ExportKey(key, false, true, false);
+  ASSERT_EQ(err, GPG_ERR_NO_ERROR);
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .DeleteKey(key));
+  repo.FlushKeyCache();
+  ASSERT_EQ(repo.GetKeyPtr(kSecretFixtureFpr), nullptr);
+
+  auto key_db =
+      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+  ASSERT_TRUE(key_db != nullptr);
+  const QString squatter = "5151515151515151515151515151515151515151";
+  ASSERT_TRUE(
+      SaveSquatter(*key_db, squatter, squatter.right(16), {kSecretFixtureFpr}));
+
+  auto info = op.ImportKey(block);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->imported, 1);
+  EXPECT_EQ(info->not_imported, 0);
+  repo.FlushKeyCache();
+  EXPECT_TRUE(repo.GetKeyPtr(kSecretFixtureFpr) != nullptr);
+  EXPECT_TRUE(key_db->GetKeyByPrimaryFpr(squatter).has_value())
+      << "the squatter is left as it was";
+
+  key_db->DeleteKey(squatter);
+  repo.FlushKeyCache();
+}
+
+// A key was deleted by its 64-bit key ID, which anyone can collide with:
+// deleting the squatter's key deleted whichever key the ID resolved to first,
+// here the user's own (it holds a secret, so it is preferred).
+TEST_F(RpgpCoreTest, DeletingAKeyDeletesThatKeyNotOneSharingItsKeyId) {
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  ASSERT_TRUE(repo.GetKeyPtr(kSecretFixtureFpr) != nullptr);
+  auto key_db =
+      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+  ASSERT_TRUE(key_db != nullptr);
+
+  const QString squatter = "6262626262626262626262626262626262626262";
+  ASSERT_TRUE(SaveSquatter(*key_db, squatter,
+                           QString(kSecretFixtureFpr).right(16), {}));
+  repo.FlushKeyCache();
+  auto squatter_key = repo.GetKeyPtr(squatter);
+  ASSERT_TRUE(squatter_key != nullptr);
+
+  EXPECT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .DeleteKey(squatter_key));
+  repo.FlushKeyCache();
+  EXPECT_FALSE(key_db->GetKeyByPrimaryFpr(squatter).has_value());
+  EXPECT_TRUE(key_db->GetKeyByPrimaryFpr(kSecretFixtureFpr).has_value())
+      << "the user's own key was deleted";
 }
 
 }  // namespace GpgFrontend::Test
