@@ -1057,6 +1057,18 @@ TEST(SettingCatalogTest, WhatNamesThisComputerStaysHome) {
   EXPECT_TRUE(SettingTravelsInPackage("modules/example/thing"));
 }
 
+// A profile package is handed to other people; a proxy password in it would
+// go along.
+TEST(SettingCatalogTest, ProxyCredentialsStayOnThisComputer) {
+  EXPECT_FALSE(SettingTravelsInPackage("proxy/username"));
+  EXPECT_FALSE(SettingTravelsInPackage("proxy/password"));
+  for (const auto* meta : SettingItems::kAll) {
+    if (meta->secret) {
+      EXPECT_EQ(meta->locality, SettingLocality::kMACHINE) << meta->key;
+    }
+  }
+}
+
 TEST(ProfileKindTest, SpellingRoundTrips) {
   for (const auto kind : {ProfileKind::kINSTALLED_ROOT,
                           ProfileKind::kPORTABLE_ROOT, ProfileKind::kPERSIST,
