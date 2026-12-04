@@ -96,11 +96,17 @@ struct KeyTable : public QTableView {
   [[nodiscard]] auto IsRowChecked(int row) const -> bool;
 
   /**
-   * @brief Set the Row Checked object
+   * @brief Checks @p row.
    *
    * @param row
    */
   void SetRowChecked(int row) const;
+
+  /**
+   * @brief Checks every row in @p rows as one change: SignalKeyChecked is
+   *        emitted once, not once per row (each one is persisted).
+   */
+  void SetRowsChecked(const QList<int>& rows);
 
   /**
    * @brief Flip the check state of every selected row.
