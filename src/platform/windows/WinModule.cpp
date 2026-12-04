@@ -65,10 +65,17 @@ auto PeImageDigestSha256(const QString &path, QString &reason) -> QString {
   }
 
   QCryptographicHash hash(QCryptographicHash::Sha256);
-  // DigestLevel 0: the Authenticode image digest. The CERT_PE_IMAGE_DIGEST_*
-  // flags widen it to cover debug info, resources and import tables, none of
-  // which Authenticode includes.
-  const auto ok = ImageGetDigestStream(handle, 0, PeDigestSink, &hash);
+  // Every part of the image, as Authenticode covers it: only the checksum
+  // and the certificate table, which signing rewrites, are left out. Level 0
+  // alone would leave out the resources (the embedded manifest, which decides
+  // what the DLL loads), the debug data and part of the import tables, so a
+  // swapped manifest would still match. Descriptors bound by a host that hashed
+  // at level 0 no longer match and are built again.
+  const auto ok = ImageGetDigestStream(handle,
+                                       CERT_PE_IMAGE_DIGEST_ALL_IMPORT_INFO |
+                                           CERT_PE_IMAGE_DIGEST_DEBUG_INFO |
+                                           CERT_PE_IMAGE_DIGEST_RESOURCES,
+                                       PeDigestSink, &hash);
   CloseHandle(handle);
 
   if (ok == FALSE) {
