@@ -78,6 +78,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT APPLE)
   target_link_options(gfpipe PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 
+# On MinGW that still leaves libwinpthread-1.dll, which the static C++ runtime
+# and the Rust engine use for threads. A copy in a key package folder has no
+# such DLL beside it, and Windows then loads whichever one is on PATH, often a
+# 32-bit one, and refuses to start it (0xc000007b). Linked statically, a copy
+# needs only Windows' own DLLs.
+if(MINGW)
+  target_link_options(gfpipe PRIVATE -static)
+endif()
+
 if(NOT APPLE)
   install(TARGETS gfpipe RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()

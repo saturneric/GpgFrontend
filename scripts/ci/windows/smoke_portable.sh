@@ -102,3 +102,20 @@ if [ -e tls/qopensslbackend.dll ]; then
        "libssl/libcrypto it loads by name" >&2
   exit 1
 fi
+
+# gfpipe is copied on its own into every key package folder made for scripts,
+# so it must start with nothing beside it. Run such a copy, with the same
+# Windows-only PATH. A DLL it still imports would be missing there, or, on a
+# user's machine, picked up from some other program on PATH.
+PIPE_ALONE="$SMOKE/gfpipe-alone"
+mkdir -p "$PIPE_ALONE"
+cp gfpipe.exe "$PIPE_ALONE/"
+FOREIGN="$(objdump -p "$PIPE_ALONE/gfpipe.exe" | sed -n 's/^\s*DLL Name: //p' \
+  | grep -i '^lib' || true)"
+if [ -n "$FOREIGN" ]; then
+  echo "gfpipe.exe imports DLLs that are not Windows' own:" >&2
+  echo "$FOREIGN" >&2
+  exit 1
+fi
+(cd "$PIPE_ALONE" && PATH="$WINDOWS_PATH" ./gfpipe.exe --version) \
+  || { echo "a copy of gfpipe.exe on its own does not start" >&2; exit 1; }
