@@ -42,6 +42,8 @@ enum class FileSystemItemNameStatus : uint8_t {
   kDOT_NAME,        ///< "." or ".."
   kPATH_SEPARATOR,  ///< a name, not a path: no "/" and no "\"
   kOS_RESERVED,     ///< a device name Windows refuses to hand out
+  kOS_FORBIDDEN,    ///< a character Windows does not allow in a name, or a
+                    ///< trailing dot or space, which Windows drops
   kUNCHANGED,       ///< rename only: identical to the original name
   kALREADY_EXISTS,  ///< something else already sits at that path
 };
@@ -83,7 +85,8 @@ auto GF_UI_EXPORT IsOSReservedName(const QString& name) -> bool;
  * @param name the trimmed name the user typed
  * @param original_name the name being replaced, empty when creating
  * @param target_exists whether something already sits at the resulting path
- * @param enforce_os_reserved_names whether the Windows device names apply
+ * @param enforce_os_reserved_names whether the Windows device names and
+ * forbidden characters apply
  * @return why the name cannot be used, or kOK
  */
 auto GF_UI_EXPORT ValidateFileSystemItemName(

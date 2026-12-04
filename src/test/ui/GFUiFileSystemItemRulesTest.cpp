@@ -89,6 +89,19 @@ TEST(FileSystemItemRulesTest, WindowsDeviceNamesAreOnlyRefusedWhereTheyBite) {
   }
 }
 
+// On Windows "a:b" made no file of that name but a hidden stream on "a", and
+// "notes." became "notes". Elsewhere these are ordinary names.
+TEST(FileSystemItemRulesTest, WindowsForbiddenCharactersAreRefusedThere) {
+  for (const auto* s : {"a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b",
+                        "notes.", "notes ", "a\tb"}) {
+    EXPECT_EQ(Creating(s, false, true), FileSystemItemNameStatus::kOS_FORBIDDEN)
+        << s;
+    EXPECT_EQ(Creating(s, false, false), FileSystemItemNameStatus::kOK) << s;
+  }
+  EXPECT_EQ(Creating(".hidden", false, true), FileSystemItemNameStatus::kOK);
+  EXPECT_EQ(Creating("a b.txt", false, true), FileSystemItemNameStatus::kOK);
+}
+
 TEST(FileSystemItemRulesTest, RenamingToTheCurrentNameIsNotACollision) {
   // the item itself occupies the target path, so the existence check would
   // otherwise report the item colliding with itself.
