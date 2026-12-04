@@ -1005,13 +1005,25 @@ run_modules_phase() {
   [[ "$missing" -eq 0 || "$REQUIRE_MODULES" != "yes" ]] || return 1
   binaries=("${present[@]}")
 
-  local rc=0
+  local rc=0 status name
   for b in "${binaries[@]}"; do
-    echo "--- $(basename "$b") ---" | tee -a "$log"
-    if ! "$b" 2>&1 | tee -a "$log"; then rc=1; fi
-    # tee swallows the binary's status, so take it from PIPESTATUS.
-    [[ "${PIPESTATUS[0]}" -eq 0 ]] || rc=1
+    name="$(basename "$b")"
+    echo "--- ${name} ---" | tee -a "$log"
+    "$b" 2>&1 | tee -a "$log"
+    # tee swallows the binary's status, so take it from PIPESTATUS. Say which
+    # binary failed: one that aborts prints no GoogleTest summary, so its tests
+    # are simply missing from the counts and nothing else would name it.
+    status="${PIPESTATUS[0]}"
+    if [[ "$status" -ne 0 ]]; then
+      rc=1
+      echo "error: ${name} exited with status ${status}$(crash_status "$status" &&
+        echo ' (crashed)')" | tee -a "$log" >&2
+    fi
   done
+  if sanitizer_reported "$log"; then
+    echo "error: sanitizer reported an error in phase 'modules'" >&2
+    rc=1
+  fi
 
   return "$rc"
 }
@@ -1065,99 +1077,102 @@ run_mobile_phase() {
 overall_rc=0
 MODULES_SKIPPED="no"
 declare -a phases=()
+# The phases that failed, so the summary can say which one turned RESULT red.
+declare -A PHASE_FAILED=()
+phase_failed() { overall_rc=1; PHASE_FAILED["$1"]=1; }
 
 case "$MODE" in
   custom)
     # Under --asan the module tests run too: they parse untrusted input, which
     # is where a sanitizer is most useful, and a filter is about the main suite.
     if [[ "$ASAN" != "no" ]]; then
-      run_modules_phase || overall_rc=1
+      run_modules_phase || phase_failed "modules"
       phases+=("modules")
     fi
     # Enable the sweep so a custom -f filter can target the coverage tests; it
     # is harmless for any other filter (non-sweep tests ignore the variable).
-    run_gtest_phase "custom" "$CUSTOM_FILTER" "$STRESS_ITER" "1" || overall_rc=1
+    run_gtest_phase "custom" "$CUSTOM_FILTER" "$STRESS_ITER" "1" || phase_failed "custom"
     phases+=("custom")
     ;;
   unit)
     if [[ "$RUN_RUST" != "no" ]]; then
-      run_rust_phase || overall_rc=1
+      run_rust_phase || phase_failed "rust"
       phases+=("rust")
     fi
-    run_modules_phase || overall_rc=1
+    run_modules_phase || phase_failed "modules"
     phases+=("modules")
-    run_gtest_phase "unit" "*-*Stress*:${COVERAGE_FILTER}" "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "unit" "*-*Stress*:${COVERAGE_FILTER}" "$STRESS_ITER" || phase_failed "unit"
     phases+=("unit")
     if [[ "$MOBILE" == "yes" ]]; then
-      run_mobile_phase || overall_rc=1
+      run_mobile_phase || phase_failed "mobile"
       phases+=("mobile")
     fi
     ;;
   modules)
-    run_modules_phase || overall_rc=1
+    run_modules_phase || phase_failed "modules"
     phases+=("modules")
     ;;
   asan)
-    run_modules_phase || overall_rc=1
+    run_modules_phase || phase_failed "modules"
     phases+=("modules")
     # The Lua error model rests on no longjmp crossing a live C++ object; a
     # skipped destructor or a leaked allocation shows up here and nowhere else.
-    run_gtest_phase "lua" 'Lua*' "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "lua" 'Lua*' "$STRESS_ITER" || phase_failed "lua"
     phases+=("lua")
-    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || phase_failed "stress"
     phases+=("stress")
     ;;
   stress)
-    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || phase_failed "stress"
     phases+=("stress")
     ;;
   coverage)
-    run_gtest_phase "coverage" "$COVERAGE_FILTER" "$STRESS_ITER" "1" || overall_rc=1
+    run_gtest_phase "coverage" "$COVERAGE_FILTER" "$STRESS_ITER" "1" || phase_failed "coverage"
     phases+=("coverage")
     ;;
   rust)
-    run_rust_phase || overall_rc=1
+    run_rust_phase || phase_failed "rust"
     phases+=("rust")
     ;;
   mobile)
-    run_mobile_phase || overall_rc=1
+    run_mobile_phase || phase_failed "mobile"
     phases+=("mobile")
     ;;
   rust-slow)
-    run_rust_slow_phase || overall_rc=1
+    run_rust_slow_phase || phase_failed "rust-slow"
     phases+=("rust-slow")
     ;;
   large-file)
-    run_rust_large_phase || overall_rc=1
+    run_rust_large_phase || phase_failed "rust-large"
     phases+=("rust-large")
     export GF_RUN_LARGE_FILE_TESTS=1
-    run_gtest_phase "large" '*LargeFile*' "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "large" '*LargeFile*' "$STRESS_ITER" || phase_failed "large"
     phases+=("large")
     # A skipped or filtered-out test must not read as a pass.
     if ! grep -qE '\[ +OK +\] [A-Za-z]+\.LargeFile' "$RESULTS_DIR/large.log"; then
       echo "error: no C++ LargeFile test ran to completion" >&2
-      overall_rc=1
+      phase_failed "large"
     fi
     ;;
   all)
     if [[ "$RUN_RUST" != "no" ]]; then
-      run_rust_phase || overall_rc=1
+      run_rust_phase || phase_failed "rust"
       phases+=("rust")
     fi
-    run_modules_phase || overall_rc=1
+    run_modules_phase || phase_failed "modules"
     phases+=("modules")
-    run_gtest_phase "unit" "*-*Stress*:${COVERAGE_FILTER}" "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "unit" "*-*Stress*:${COVERAGE_FILTER}" "$STRESS_ITER" || phase_failed "unit"
     phases+=("unit")
     if [[ "$MOBILE" == "yes" ]]; then
-      run_mobile_phase || overall_rc=1
+      run_mobile_phase || phase_failed "mobile"
       phases+=("mobile")
     fi
-    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || overall_rc=1
+    run_gtest_phase "stress" '*Stress*' "$STRESS_ITER" || phase_failed "stress"
     phases+=("stress")
-    run_gtest_phase "coverage" "$COVERAGE_FILTER" "$STRESS_ITER" "1" || overall_rc=1
+    run_gtest_phase "coverage" "$COVERAGE_FILTER" "$STRESS_ITER" "1" || phase_failed "coverage"
     phases+=("coverage")
     if [[ "$RUN_RUST" != "no" ]]; then
-      run_rust_slow_phase || overall_rc=1
+      run_rust_slow_phase || phase_failed "rust-slow"
       phases+=("rust-slow")
     fi
     ;;
@@ -1199,8 +1214,9 @@ for p in "${phases[@]}"; do
   fi
   n="${PHASE_SHARDS[$p]:-1}"
   if (( n > 1 )); then label="${log} (${n} shards)"; else label="$log"; fi
-  printf '  %-8s passed=%-4s failed=%-4s skipped=%-4s  (%s)\n' \
-    "$p" "${passed:-0}" "${failed:-0}" "${skipped:-0}" "$label"
+  if [[ -n "${PHASE_FAILED[$p]:-}" ]]; then verdict="FAIL"; else verdict="ok"; fi
+  printf '  %-8s %-4s passed=%-4s failed=%-4s skipped=%-4s  (%s)\n' \
+    "$p" "$verdict" "${passed:-0}" "${failed:-0}" "${skipped:-0}" "$label"
 done
 echo "  XML reports: ${RESULTS_DIR}/*.xml"
 echo
