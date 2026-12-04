@@ -96,4 +96,56 @@ auto KeyImportOutcomeOf(const GpgImportInformation& info) -> KeyImportOutcome {
   return KeyImportOutcome::kNothingNew;
 }
 
+auto KeyImportCounts(const GpgImportInformation& info)
+    -> QList<KeyImportCount> {
+  using Tone = KeyImportCountTone;
+  // The desktop's import report said these first; its context keeps their
+  // translations. Spelled out at each call, which is what lupdate reads.
+  const QList<KeyImportCount> all = {
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Considered"),
+       info.considered, Tone::kNeutral},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Imported"),
+       info.imported, Tone::kGood},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Unchanged"),
+       info.unchanged, Tone::kNeutral},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Not Imported"),
+       info.not_imported, Tone::kBad},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "New User IDs"),
+       info.new_user_ids, Tone::kInfo},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "New Subkeys"),
+       info.new_sub_keys, Tone::kInfo},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "New Signatures"),
+       info.new_signatures, Tone::kInfo},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "New Revocations"),
+       info.new_revocations, Tone::kBad},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Private Keys Read"),
+       info.secret_read, Tone::kInfo},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Private Keys Imported"),
+       info.secret_imported, Tone::kGood},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Private Keys Unchanged"),
+       info.secret_unchanged, Tone::kNeutral},
+      {QCoreApplication::translate("GpgFrontend::UI::KeyImportDetailDialog",
+                                   "Signature Check Limit Reached"),
+       info.check_limit_reached, Tone::kBad},
+  };
+
+  QList<KeyImportCount> shown;
+  for (qsizetype i = 0; i < all.size(); ++i) {
+    // The first, how many were considered, is there even when it is zero.
+    if (i == 0 || all[i].value != 0) shown.append(all[i]);
+  }
+  return shown;
+}
+
 }  // namespace GpgFrontend::Shell

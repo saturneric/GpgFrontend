@@ -149,6 +149,13 @@ auto FormatFingerprint(const QString& fingerprint) -> QString {
   return FingerprintGroups(fingerprint).join(QLatin1Char(' '));
 }
 
+auto KeyIdOfFingerprint(const QString& fingerprint) -> QString {
+  const auto digits = FingerprintGroups(fingerprint).join(QString{});
+  if (digits.size() == 40) return digits.right(16);
+  if (digits.size() == 64) return digits.left(16);
+  return digits;
+}
+
 auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
   if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
     return OwnKeyChange::kNotAKey;

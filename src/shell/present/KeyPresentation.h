@@ -116,6 +116,18 @@ auto GF_SHELL_EXPORT FingerprintGroups(const QString& fingerprint)
 auto GF_SHELL_EXPORT FormatFingerprint(const QString& fingerprint) -> QString;
 
 /**
+ * @brief The key ID a fingerprint carries, for a key that is not at hand.
+ *
+ * A v4 key's ID is the last 16 digits of its fingerprint; a v5 or v6 key's the
+ * first 16. Whitespace is ignored; anything of another length comes back as
+ * it is, spaces dropped.
+ *
+ * @param fingerprint the fingerprint
+ * @return the key ID
+ */
+auto GF_SHELL_EXPORT KeyIdOfFingerprint(const QString& fingerprint) -> QString;
+
+/**
  * @brief Whether a key can be changed here: its expiry, its subkeys, its user
  * IDs, its passphrase, or a revocation made for it.
  */

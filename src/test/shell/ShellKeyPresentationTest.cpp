@@ -54,6 +54,7 @@ using Shell::FingerprintGroups;
 using Shell::FormatFingerprint;
 using Shell::KeyCapabilitiesOf;
 using Shell::KeyDeletionFacts;
+using Shell::KeyIdOfFingerprint;
 using Shell::OwnKeyChange;
 
 /// A user ID from its parts: its constructors live in gf_core, unexported.
@@ -164,6 +165,21 @@ TEST(ShellKeyPresentationTest, FingerprintsAreGroupedAsGnuPGPrintsThem) {
   EXPECT_EQ(groups.front().size(), 5);
   EXPECT_EQ(groups.back().size(), 4);
   EXPECT_TRUE(FingerprintGroups({}).isEmpty());
+}
+
+TEST(ShellKeyPresentationTest, AKeyIdIsTakenFromWhereTheVersionPutsIt) {
+  // v4: the low 64 bits, the end of the fingerprint.
+  EXPECT_EQ(KeyIdOfFingerprint(u"0123456789ABCDEF0123456789ABCDEF01234567"_s),
+            u"89ABCDEF01234567"_s);
+  // v6: the high 64 bits, the start.
+  const auto v6 =
+      u"2AF4BAD3BE19D8FA33AFDA4472A5BA339C93622CA315EB0BD7A2644DBEECD6E0"_s;
+  EXPECT_EQ(KeyIdOfFingerprint(v6), u"2AF4BAD3BE19D8FA"_s);
+  // As printed, in groups.
+  EXPECT_EQ(KeyIdOfFingerprint(FormatFingerprint(v6)), u"2AF4BAD3BE19D8FA"_s);
+  // Neither length: kept, spaces dropped.
+  EXPECT_EQ(KeyIdOfFingerprint(u"AB CD"_s), u"ABCD"_s);
+  EXPECT_TRUE(KeyIdOfFingerprint({}).isEmpty());
 }
 
 // The desktop let a key with its primary secret offline, or a revoked one,

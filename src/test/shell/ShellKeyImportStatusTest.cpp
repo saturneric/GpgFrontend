@@ -36,6 +36,9 @@ namespace GpgFrontend::Test {
 using Shell::DescribeKeyImportStatus;
 using Shell::KeyImportChange;
 using Shell::KeyImportChangeOf;
+using Shell::KeyImportCount;
+using Shell::KeyImportCounts;
+using Shell::KeyImportCountTone;
 using Shell::KeyImportOutcome;
 using Shell::KeyImportOutcomeOf;
 
@@ -85,6 +88,76 @@ TEST(ShellKeyImportStatusTest, AnImportSaysItsWorstFirst) {
 
   info.not_imported = 1;
   EXPECT_EQ(KeyImportOutcomeOf(info), KeyImportOutcome::kSomeNotImported);
+}
+
+namespace {
+
+auto LabelsOf(const QList<KeyImportCount>& counts) -> QStringList {
+  QStringList labels;
+  for (const auto& count : counts) labels << count.label;
+  return labels;
+}
+
+}  // namespace
+
+TEST(ShellKeyImportStatusTest, ACountIsShownOnlyWhenThereIsOne) {
+  // Nothing at all: how many were considered is still said.
+  const auto empty = KeyImportCounts(GpgImportInformation{});
+  ASSERT_EQ(empty.size(), 1);
+  EXPECT_EQ(empty.front().label, u"Considered"_s);
+  EXPECT_EQ(empty.front().value, 0);
+
+  GpgImportInformation info;
+  info.considered = 2;
+  info.imported = 1;
+  info.unchanged = 1;
+  EXPECT_EQ(LabelsOf(KeyImportCounts(info)),
+            (QStringList{u"Considered"_s, u"Imported"_s, u"Unchanged"_s}));
+}
+
+TEST(ShellKeyImportStatusTest, AnUpdateSaysWhatTheKeyGained) {
+  // Only new signatures on a key already there: the report said nothing but
+  // "1 Considered" before.
+  GpgImportInformation info;
+  info.considered = 1;
+  info.unchanged = 1;
+  info.new_signatures = 3;
+  const auto counts = KeyImportCounts(info);
+  ASSERT_EQ(counts.size(), 3);
+  EXPECT_EQ(counts[2].label, u"New Signatures"_s);
+  EXPECT_EQ(counts[2].value, 3);
+  EXPECT_EQ(counts[2].tone, KeyImportCountTone::kInfo);
+}
+
+TEST(ShellKeyImportStatusTest, CountsKeepTheirOrderAndTone) {
+  GpgImportInformation info;
+  info.considered = 1;
+  info.imported = 2;
+  info.unchanged = 3;
+  info.not_imported = 4;
+  info.new_user_ids = 5;
+  info.new_sub_keys = 6;
+  info.new_signatures = 7;
+  info.new_revocations = 8;
+  info.secret_read = 9;
+  info.secret_imported = 10;
+  info.secret_unchanged = 11;
+  info.check_limit_reached = 12;
+
+  const auto counts = KeyImportCounts(info);
+  EXPECT_EQ(LabelsOf(counts),
+            (QStringList{u"Considered"_s, u"Imported"_s, u"Unchanged"_s,
+                         u"Not Imported"_s, u"New User IDs"_s, u"New Subkeys"_s,
+                         u"New Signatures"_s, u"New Revocations"_s,
+                         u"Private Keys Read"_s, u"Private Keys Imported"_s,
+                         u"Private Keys Unchanged"_s,
+                         u"Signature Check Limit Reached"_s}));
+  for (qsizetype i = 0; i < counts.size(); ++i) {
+    EXPECT_EQ(counts[i].value, i + 1) << counts[i].label.toStdString();
+  }
+  EXPECT_EQ(counts[1].tone, KeyImportCountTone::kGood);
+  EXPECT_EQ(counts[3].tone, KeyImportCountTone::kBad);
+  EXPECT_EQ(counts.back().tone, KeyImportCountTone::kBad);
 }
 
 }  // namespace GpgFrontend::Test

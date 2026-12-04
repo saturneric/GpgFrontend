@@ -89,4 +89,37 @@ enum class KeyImportOutcome {
 auto GF_SHELL_EXPORT KeyImportOutcomeOf(const GpgImportInformation& info)
     -> KeyImportOutcome;
 
+/**
+ * @brief What a count in an import's report is, for its colour.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class KeyImportCountTone {
+  kNeutral,  ///< neither good nor bad news
+  kGood,     ///< something was added
+  kInfo,     ///< something was read, or an existing key gained something
+  kBad,      ///< something was left out
+};
+
+/**
+ * @brief One count in an import's report.
+ */
+struct GF_SHELL_EXPORT KeyImportCount {
+  QString label;            ///< what is counted, translated
+  int value = 0;            ///< how many
+  KeyImportCountTone tone;  ///< for its colour
+};
+
+/**
+ * @brief The counts an import's report shows, in order.
+ *
+ * How many keys were considered is always there; every other count only when
+ * it is not zero, so an import that only brought new signatures says so
+ * rather than showing a column of zeros.
+ *
+ * @param info the counts of the import
+ * @return the counts to show
+ */
+auto GF_SHELL_EXPORT KeyImportCounts(const GpgImportInformation& info)
+    -> QList<KeyImportCount>;
+
 }  // namespace GpgFrontend::Shell
