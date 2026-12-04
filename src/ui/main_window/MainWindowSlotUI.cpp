@@ -27,6 +27,7 @@
  */
 
 #include "MainWindow.h"
+#include "core/function/CacheManager.h"
 #include "core/GFConstants.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/model/SettingsObject.h"
@@ -274,6 +275,12 @@ void MainWindow::slot_export_profile() {
   const auto stored = KeyDatabaseListSO(SettingsObject(kKeyDatabaseListObject));
   const auto packed =
       RewriteKeyDatabaseListForPacking(stored.key_databases, profile.Root());
+
+  // The durable cache reaches disk on a timer. What was saved since its last
+  // run is still only in memory, and the package is made from the files: a
+  // write-back of a package session would lose it for good, as the tree it was
+  // running from is deleted right after.
+  CacheManager::GetInstance().FlushCacheStorage();
 
   const auto& marker = session.Marker();
 
