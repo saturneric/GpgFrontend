@@ -107,6 +107,17 @@ TEST(PinentryTest, NoSessionBusWithoutAddressOrRuntimeDir) {
   const ScopedEnv runtime("XDG_RUNTIME_DIR", std::nullopt);
   EXPECT_FALSE(HasDBusSessionBus());
 }
+// gpgconf escapes these on every platform, not only a Windows drive colon.
+TEST(GpgConfOutputTest, EveryEscapedFieldIsDecoded) {
+  EXPECT_EQ(DecodeGpgConfField("C%3a\\GnuPG\\bin\\gpg.exe"),
+            "C:\\GnuPG\\bin\\gpg.exe");
+  EXPECT_EQ(DecodeGpgConfField("/opt/a%3ab/gpg"), "/opt/a:b/gpg");
+  EXPECT_EQ(DecodeGpgConfField("50%25%2c more"), "50%, more");
+  EXPECT_EQ(DecodeGpgConfField("/home/j%c3%bcrgen/gpg"),
+            u"/home/j\u00fcrgen/gpg"_s);
+  EXPECT_EQ(DecodeGpgConfField("/usr/bin/gpg"), "/usr/bin/gpg");
+}
+
 #endif
 
 }  // namespace GpgFrontend::Test

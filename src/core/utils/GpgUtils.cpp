@@ -1213,6 +1213,10 @@ auto GF_CORE_EXPORT DecidePinentry() -> QString {
   return {};
 }
 
+auto DecodeGpgConfField(const QString& field) -> QString {
+  return QString::fromUtf8(QByteArray::fromPercentEncoding(field.toUtf8()));
+}
+
 const QRegularExpression kRegexUserId(
     R"(^(.*?)(?:\s*\((.*?)\))?(?:\s*<(.*?)>)?$)");
 
