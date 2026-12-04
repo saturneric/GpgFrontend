@@ -42,6 +42,7 @@
 #include "core/module/ModuleManager.h"
 #include "core/typedef/GpgTypedef.h"
 #include "core/utils/GpgUtils.h"
+#include "core/utils/IOUtils.h"
 
 namespace GpgFrontend {
 
@@ -107,6 +108,17 @@ auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
   auto reason_text_lines = GpgFrontend::SecureCreateSharedObject<QStringList>(
       reason_text.split('\n', Qt::SkipEmptyParts));
 
+  // gpg creates its output with the umask's permissions and follows a link
+  // already at the path. It writes into a directory only this user can enter
+  // instead, and the certificate is copied out owner-only, as on rPGP.
+  const QTemporaryDir staging;
+  if (!staging.isValid()) {
+    LOG_W() << "cannot create a private directory for the revocation "
+               "certificate";
+    return false;
+  }
+  const auto staged_path = staging.filePath("revocation.asc");
+
   // Through the channel's executor rather than the static one: that is what
   // supplies --homedir, and it supplies the home GnuPG was actually started
   // against. Spelling the argument here meant spelling KeyDBPath(), which is
@@ -116,8 +128,8 @@ auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
           .GpgExecuteSync(
               {{},
                QStringList{"--command-fd", "0", "--status-fd", "1", "--no-tty",
-                           "-o", output_path, "--gen-revoke",
-                           key->Fingerprint()},
+                           "-o", QDir::toNativeSeparators(staged_path),
+                           "--gen-revoke", key->Fingerprint()},
                {},
                nullptr,
                [reason_code, reason_text_lines](QProcess* proc) -> void {
@@ -132,7 +144,7 @@ auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
                    } else if (line ==
                               "[GNUPG:] GET_LINE "
                               "ask_revocation_reason.code"_L1) {
-                     proc->write(QString("%1%\n").arg(reason_code).toLatin1());
+                     proc->write(QString("%1\n").arg(reason_code).toLatin1());
                    } else if (line ==
                               "[GNUPG:] GET_LINE "
                               "ask_revocation_reason.text"_L1) {
@@ -140,11 +152,6 @@ auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
                        proc->write(reason_text_lines->takeFirst().toUtf8());
                      }
                      proc->write("\n");
-                   } else if (line ==
-                              "[GNUPG:] GET_BOOL "
-                              "openfile.overwrite.okay"_L1) {
-                     // We asked before
-                     proc->write("y\n");
                    } else if (line ==
                               "[GNUPG:] GET_BOOL "
                               "ask_revocation_reason.okay"_L1) {
@@ -161,7 +168,13 @@ auto GenerateRevCertGnuPGImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
 
   LOG_D() << "gnupg gen revoke exit_code: " << exit_code
           << "process stdout size: " << p_out.size();
-  return true;
+
+  auto [read_ok, certificate] = ReadFileGFBuffer(staged_path);
+  if (!read_ok || certificate.Empty()) {
+    LOG_W() << "gnupg did not write a revocation certificate";
+    return false;
+  }
+  return WriteFileGFBuffer(output_path, certificate);
 }
 
 auto ModifyKeyPassphraseGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
