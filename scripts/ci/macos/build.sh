@@ -21,7 +21,7 @@
 # Build the UNSIGNED macOS app with Xcode and copy it to build/package/.
 #
 #   build.sh --flavor installed   Developer ID: GnuPG + rPGP, ccache-wrapped
-#   build.sh --flavor sandbox     App Store: rPGP only
+#   build.sh --flavor sandbox     App Store: GnuPG + rPGP, no ccache wrapper
 #
 # Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE; CCACHE_EPOCH for installed.
 #
@@ -84,33 +84,34 @@ OPENSSL_ROOT="$(brew --prefix openssl@3)"
 echo "Using OpenSSL from: $OPENSSL_ROOT"
 CMAKE_ARGS+=(-DOPENSSL_ROOT_DIR="$OPENSSL_ROOT")
 
+# The GnuPG engine links a static GpgME. On this branch the sandbox flavour
+# needs it too: its core is not rPGP-only and includes GpgME's headers.
+echo "::group::Build GpgME"
+(
+  cd "$ROOT/third_party/gpgme"
+  export CC="ccache gcc"
+  export CXX="ccache g++"
+  ./autogen.sh
+  mkdir -p build && cd build
+  ../configure --enable-static \
+    --disable-shared \
+    --enable-silent-rules \
+    --disable-dependency-tracking \
+    --enable-languages=cl \
+    --disable-gpgconf-test \
+    --disable-gpg-test \
+    --disable-gpgsm-test \
+    --disable-g13-test
+  make -j"$(sysctl -n hw.logicalcpu)"
+  sudo make install
+)
+ccache -s -v
+echo "::endgroup::"
+
+CMAKE_ARGS+=(-DGPGFRONTEND_LINK_GPGME_INTO_CORE=ON)
+
 if [ "$FLAVOR" = installed ]; then
   : "${CCACHE_EPOCH:?}"
-
-  # The GnuPG engine links a static GpgME. The sandbox flavour is rPGP-only.
-  echo "::group::Build GpgME"
-  (
-    cd "$ROOT/third_party/gpgme"
-    export CC="ccache gcc"
-    export CXX="ccache g++"
-    ./autogen.sh
-    mkdir -p build && cd build
-    ../configure --enable-static \
-      --disable-shared \
-      --enable-silent-rules \
-      --disable-dependency-tracking \
-      --enable-languages=cl \
-      --disable-gpgconf-test \
-      --disable-gpg-test \
-      --disable-gpgsm-test \
-      --disable-g13-test
-    make -j"$(sysctl -n hw.logicalcpu)"
-    sudo make install
-  )
-  ccache -s -v
-  echo "::endgroup::"
-
-  CMAKE_ARGS+=(-DGPGFRONTEND_LINK_GPGME_INTO_CORE=ON)
 
   # ccache, as xcodebuild build settings rather than a CMake launcher, which
   # the Xcode generator ignores. CC/CXX go through a wrapper; LD/LDPLUSPLUS
