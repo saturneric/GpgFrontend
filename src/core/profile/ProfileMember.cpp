@@ -32,6 +32,7 @@
 #include <QSaveFile>
 
 #include "core/profile/ProfileAreaTraits.h"
+#include "core/utils/IOUtils.h"
 
 namespace GpgFrontend {
 
@@ -301,19 +302,15 @@ auto StagingMemberSink::Accept(const ProfileMember &member) -> bool {
     return false;
   }
 
-  QSaveFile file(target);
-  if (!file.open(QIODevice::WriteOnly)) {
+  // Owner-only, and straight from the buffer: a synthesised member is the
+  // application key among others, and neither a file others can read nor an
+  // unwiped QByteArray copy of it has any business here.
+  if (!WriteFileGFBuffer(target, member.bytes)) {
     error_ = QString("cannot write %1").arg(member.path);
     return false;
   }
 
-  const auto payload = member.bytes.ConvertToQByteArray();
-  if (file.write(payload) != payload.size() || !file.commit()) {
-    error_ = QString("cannot write %1").arg(member.path);
-    return false;
-  }
-
-  bytes_ += payload.size();
+  bytes_ += static_cast<qint64>(member.bytes.Size());
   return true;
 }
 
