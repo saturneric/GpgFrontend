@@ -121,6 +121,12 @@ struct KeyDatabaseInfo {
   bool valid{false};
   QString backend_type;
 
+  /// Its place in the configured list. Channels follow it only while every
+  /// database is opened in one pass: one reopened after a folder move gets a
+  /// fresh, higher channel and would sort last. Entries that do not know it
+  /// all keep 0 and go by channel.
+  int order{0};
+
   /// Defaults to the kind that can do the least: external databases never
   /// travel and never take channel 0, so an entry whose kind was never settled
   /// cannot smuggle itself into a package by being left uninitialised.
