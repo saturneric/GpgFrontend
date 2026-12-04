@@ -290,26 +290,13 @@ pub fn resolve_key_type(algo: &GfrKeyAlgo, can_encrypt: bool) -> Result<KeyType,
                 Ok(KeyType::ECDSA(ECCCurve::P521))
             }
         }
-        GfrKeyAlgo::BRAINPOOLP256 => {
-            if can_encrypt {
-                Ok(KeyType::ECDH(ECCCurve::BrainpoolP256r1))
-            } else {
-                Ok(KeyType::ECDSA(ECCCurve::BrainpoolP256r1))
-            }
-        }
-        GfrKeyAlgo::BRAINPOOLP384 => {
-            if can_encrypt {
-                Ok(KeyType::ECDH(ECCCurve::BrainpoolP384r1))
-            } else {
-                Ok(KeyType::ECDSA(ECCCurve::BrainpoolP384r1))
-            }
-        }
-        GfrKeyAlgo::BRAINPOOLP512 => {
-            if can_encrypt {
-                Ok(KeyType::ECDH(ECCCurve::BrainpoolP512r1))
-            } else {
-                Ok(KeyType::ECDSA(ECCCurve::BrainpoolP512r1))
-            }
+        // rPGP generates neither ECDSA nor ECDH over a Brainpool curve, and
+        // cannot encrypt to one: offered, generation failed inside rPGP, and
+        // an encryption subkey would have been one nobody could encrypt to.
+        // Existing Brainpool keys are still imported and listed.
+        GfrKeyAlgo::BRAINPOOLP256 | GfrKeyAlgo::BRAINPOOLP384 | GfrKeyAlgo::BRAINPOOLP512 => {
+            crate::err::set_last_error("this engine cannot generate keys on a Brainpool curve");
+            Err(GfrStatus::ErrorUnsupportedFeature)
         }
         GfrKeyAlgo::ED448 | GfrKeyAlgo::X448 => {
             if can_encrypt {
@@ -405,14 +392,14 @@ pub fn determine_algo(public_params: &PublicParams) -> GfrKeyAlgo {
             ECCCurve::P384 => GfrKeyAlgo::NISTP384,
             ECCCurve::P521 => GfrKeyAlgo::NISTP521,
             ECCCurve::Secp256k1 => GfrKeyAlgo::SECP256K1,
-            _ => GfrKeyAlgo::Unknown,
+            curve => brainpool_algo(&curve),
         },
         PublicParams::ECDSA(p) => match p.curve() {
             ECCCurve::P256 => GfrKeyAlgo::NISTP256,
             ECCCurve::P384 => GfrKeyAlgo::NISTP384,
             ECCCurve::P521 => GfrKeyAlgo::NISTP521,
             ECCCurve::Secp256k1 => GfrKeyAlgo::SECP256K1,
-            _ => GfrKeyAlgo::Unknown,
+            curve => brainpool_algo(&curve),
         },
         PublicParams::EdDSALegacy(_) => GfrKeyAlgo::ED25519LEGACY,
         PublicParams::MlKem768X25519(_) => GfrKeyAlgo::KYBER768X25519,
@@ -423,6 +410,17 @@ pub fn determine_algo(public_params: &PublicParams) -> GfrKeyAlgo {
         PublicParams::SlhDsaShake128f(_) => GfrKeyAlgo::SLHDSASHAKE128F,
         PublicParams::SlhDsaShake256s(_) => GfrKeyAlgo::SLHDSASHAKE256S,
         _ => GfrKeyAlgo::Unknown, // Fallback
+    }
+}
+
+/// The algorithm a key on a Brainpool `curve` is listed as (GnuPG makes
+/// them); `Unknown` for any other curve. It was listed as unknown.
+fn brainpool_algo(curve: &ECCCurve) -> GfrKeyAlgo {
+    match curve {
+        ECCCurve::BrainpoolP256r1 => GfrKeyAlgo::BRAINPOOLP256,
+        ECCCurve::BrainpoolP384r1 => GfrKeyAlgo::BRAINPOOLP384,
+        ECCCurve::BrainpoolP512r1 => GfrKeyAlgo::BRAINPOOLP512,
+        _ => GfrKeyAlgo::Unknown,
     }
 }
 
@@ -940,17 +938,35 @@ mod utils_tests {
     }
 
     #[test]
-    fn resolve_brainpool_curves_for_signing_are_ecdsa() {
-        for (algo, curve) in [
-            (GfrKeyAlgo::BRAINPOOLP256, ECCCurve::BrainpoolP256r1),
-            (GfrKeyAlgo::BRAINPOOLP384, ECCCurve::BrainpoolP384r1),
-            (GfrKeyAlgo::BRAINPOOLP512, ECCCurve::BrainpoolP512r1),
+    fn brainpool_curves_are_refused_for_generation() {
+        // rPGP generates no Brainpool key and cannot encrypt to one; offered,
+        // generation failed inside rPGP (signing) or made a subkey nobody
+        // could encrypt to (encryption).
+        for algo in [
+            GfrKeyAlgo::BRAINPOOLP256,
+            GfrKeyAlgo::BRAINPOOLP384,
+            GfrKeyAlgo::BRAINPOOLP512,
         ] {
-            match resolve_key_type(&algo, false).unwrap() {
-                KeyType::ECDSA(c) => assert_eq!(c, curve, "{algo:?}"),
-                other => panic!("{algo:?} resolved to {other:?}"),
+            for can_encrypt in [false, true] {
+                assert_eq!(
+                    resolve_key_type(&algo, can_encrypt).err(),
+                    Some(GfrStatus::ErrorUnsupportedFeature),
+                    "{algo:?} encrypt={can_encrypt}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn brainpool_keys_are_listed_by_their_curve() {
+        for (curve, algo) in [
+            (ECCCurve::BrainpoolP256r1, GfrKeyAlgo::BRAINPOOLP256),
+            (ECCCurve::BrainpoolP384r1, GfrKeyAlgo::BRAINPOOLP384),
+            (ECCCurve::BrainpoolP512r1, GfrKeyAlgo::BRAINPOOLP512),
+        ] {
+            assert_eq!(brainpool_algo(&curve), algo);
+        }
+        assert_eq!(brainpool_algo(&ECCCurve::P256), GfrKeyAlgo::Unknown);
     }
 
     #[test]
@@ -990,20 +1006,6 @@ mod utils_tests {
             (GfrKeyAlgo::NISTP256, ECCCurve::P256),
             (GfrKeyAlgo::NISTP384, ECCCurve::P384),
             (GfrKeyAlgo::NISTP521, ECCCurve::P521),
-        ] {
-            match resolve_key_type(&algo, true).unwrap() {
-                KeyType::ECDH(c) => assert_eq!(c, curve, "{algo:?}"),
-                other => panic!("{algo:?} resolved to {other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn resolve_brainpool_curves_for_encryption_are_ecdh() {
-        for (algo, curve) in [
-            (GfrKeyAlgo::BRAINPOOLP256, ECCCurve::BrainpoolP256r1),
-            (GfrKeyAlgo::BRAINPOOLP384, ECCCurve::BrainpoolP384r1),
-            (GfrKeyAlgo::BRAINPOOLP512, ECCCurve::BrainpoolP512r1),
         ] {
             match resolve_key_type(&algo, true).unwrap() {
                 KeyType::ECDH(c) => assert_eq!(c, curve, "{algo:?}"),
