@@ -52,6 +52,26 @@ auto Make(const QString& root, QSet<ProfileArea> resident)
       std::move(resident));
 }
 
+/// Keeps a share of every buffer the accessor erases, for as long as it lives.
+class ForgetWatch {
+ public:
+  ForgetWatch() {
+    MemoryAreaProfileAccessor::SetForgetObserverForTesting(
+        [this](const GFBuffer& buffer) { seen_.append(buffer); });
+  }
+  ~ForgetWatch() { MemoryAreaProfileAccessor::SetForgetObserverForTesting({}); }
+
+  ForgetWatch(const ForgetWatch&) = delete;
+  auto operator=(const ForgetWatch&) -> ForgetWatch& = delete;
+  ForgetWatch(ForgetWatch&&) = delete;
+  auto operator=(ForgetWatch&&) -> ForgetWatch& = delete;
+
+  [[nodiscard]] auto Seen() const -> const QList<GFBuffer>& { return seen_; }
+
+ private:
+  QList<GFBuffer> seen_;
+};
+
 auto CountFilesUnder(const QString& root) -> int {
   int files = 0;
   QDirIterator it(root, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
@@ -244,18 +264,14 @@ TEST(MemoryAreaAccessorTest, ReleaseErasesRatherThanDrops) {
   ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
                               GFBuffer(QByteArray("key material"))));
 
-  // A share of the very same storage. GFBuffer is copy-on-write and Zeroize()
-  // deliberately wipes through every share, so this is how the erasure can be
-  // observed at all -- and it is the reason a caller that needs its bytes to
-  // outlive the storage has to take a copy of its own, rather than something
-  // Release() is expected to protect it from.
-  const auto shared = accessor->Read(ProfileArea::kSecure, "app.key");
-  ASSERT_TRUE(shared.has_value());
-
+  // Nothing outside shares what is held here, so the erasure is observed the
+  // one way left: a share kept from the buffer being erased.
+  const ForgetWatch watch;
   accessor->Release(ProfileStorageRelease::kSCRUB);
 
   EXPECT_FALSE(accessor->Exists(ProfileArea::kSecure, "app.key"));
-  EXPECT_EQ(shared->ConvertToQByteArray(), QByteArray(12, '\0'))
+  ASSERT_EQ(watch.Seen().size(), 1);
+  EXPECT_EQ(watch.Seen().front().ConvertToQByteArray(), QByteArray(12, '\0'))
       << "the key was dropped but not erased";
 }
 
@@ -279,13 +295,13 @@ TEST(MemoryAreaAccessorTest, ReplacingAValueErasesTheOldOne) {
   auto accessor = Make(dir.path(), {ProfileArea::kSecure});
   ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
                               GFBuffer(QByteArray("the old key"))));
-  const auto old = accessor->Read(ProfileArea::kSecure, "app.key");
-  ASSERT_TRUE(old.has_value());
 
+  const ForgetWatch watch;
   ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
                               GFBuffer(QByteArray("the new key"))));
 
-  EXPECT_EQ(old->ConvertToQByteArray(), QByteArray(11, '\0'))
+  ASSERT_EQ(watch.Seen().size(), 1);
+  EXPECT_EQ(watch.Seen().front().ConvertToQByteArray(), QByteArray(11, '\0'))
       << "the replaced key was left legible in memory";
 
   // And the replacement survived, which is what proves the wipe hit the old
@@ -302,11 +318,73 @@ TEST(MemoryAreaAccessorTest, RemovingErasesToo) {
   auto accessor = Make(dir.path(), {ProfileArea::kSecure});
   ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "rotated.key",
                               GFBuffer(QByteArray("rotated"))));
-  const auto held = accessor->Read(ProfileArea::kSecure, "rotated.key");
+
+  const ForgetWatch watch;
+  EXPECT_TRUE(accessor->Remove(ProfileArea::kSecure, "rotated.key"));
+  ASSERT_EQ(watch.Seen().size(), 1);
+  EXPECT_EQ(watch.Seen().front().ConvertToQByteArray(), QByteArray(7, '\0'));
+}
+
+/**
+ * What a caller read is its own. It used to share the stored bytes, so the
+ * next replacement, removal or release of that name wiped it under the caller
+ * -- the live root key among them, read from here once and kept.
+ */
+TEST(MemoryAreaAccessorTest, WhatWasReadOutlivesTheStoredCopy) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  auto accessor = Make(dir.path(), {ProfileArea::kSecure});
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
+                              GFBuffer(QByteArray("root key"))));
+  const auto held = accessor->Read(ProfileArea::kSecure, "app.key");
   ASSERT_TRUE(held.has_value());
 
-  EXPECT_TRUE(accessor->Remove(ProfileArea::kSecure, "rotated.key"));
-  EXPECT_EQ(held->ConvertToQByteArray(), QByteArray(7, '\0'));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
+                              GFBuffer(QByteArray("resealed"))));
+  EXPECT_EQ(held->ConvertToQByteArray(), QByteArray("root key"));
+
+  accessor->Release(ProfileStorageRelease::kSCRUB);
+  EXPECT_EQ(held->ConvertToQByteArray(), QByteArray("root key"));
+}
+
+/**
+ * Writing back what was just read must not erase it: the old value and the
+ * new one were the same storage, and erasing the one replaced wiped both.
+ */
+TEST(MemoryAreaAccessorTest, WritingBackWhatWasReadKeepsIt) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  auto accessor = Make(dir.path(), {ProfileArea::kSecure});
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
+                              GFBuffer(QByteArray("same key"))));
+
+  const auto read = accessor->Read(ProfileArea::kSecure, "app.key");
+  ASSERT_TRUE(read.has_value());
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key", *read));
+
+  const auto again = accessor->Read(ProfileArea::kSecure, "app.key");
+  ASSERT_TRUE(again.has_value());
+  EXPECT_EQ(again->ConvertToQByteArray(), QByteArray("same key"));
+}
+
+/**
+ * The caller's buffer is its own after a write, too: erasing it, as a caller
+ * done with a secret should, leaves what was stored intact.
+ */
+TEST(MemoryAreaAccessorTest, ErasingTheWrittenBufferLeavesTheStoredOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  auto accessor = Make(dir.path(), {ProfileArea::kSecure});
+  GFBuffer secret(QByteArray("kept"));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key", secret));
+  secret.Zeroize();
+
+  const auto stored = accessor->Read(ProfileArea::kSecure, "app.key");
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(stored->ConvertToQByteArray(), QByteArray("kept"));
 }
 
 TEST(MemoryAreaAccessorTest, AnAreaThatNeedsAPathIsRefused) {

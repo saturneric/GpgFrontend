@@ -35,6 +35,28 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+auto ForgetObserver() -> std::function<void(const GFBuffer &)> & {
+  static std::function<void(const GFBuffer &)> observer;
+  return observer;
+}
+
+/// A copy with storage of its own. GFBuffer copies share their storage, and
+/// what is held here is erased through every share when it is replaced or
+/// released, so nothing may go in or come out still sharing it.
+auto PrivateCopy(const GFBuffer &buffer) -> GFBuffer {
+  if (buffer.Empty()) return {};
+  return GFBuffer(buffer.Data(), buffer.Size());
+}
+
+}  // namespace
+
+void MemoryAreaProfileAccessor::SetForgetObserverForTesting(
+    std::function<void(const GFBuffer &)> observer) {
+  ForgetObserver() = std::move(observer);
+}
+
 MemoryAreaProfileAccessor::MemoryAreaProfileAccessor(
     QSharedPointer<ProfileAccessor> inner, QSet<ProfileArea> resident)
     : inner_(std::move(inner)), resident_(std::move(resident)) {
@@ -68,6 +90,7 @@ MemoryAreaProfileAccessor::~MemoryAreaProfileAccessor() {
 }
 
 void MemoryAreaProfileAccessor::ForgetDetached(GFBuffer &buffer) {
+  if (const auto &observer = ForgetObserver(); observer) observer(buffer);
   buffer.Zeroize();
 }
 
@@ -95,7 +118,11 @@ auto MemoryAreaProfileAccessor::Read(ProfileArea area,
   const auto objects = areas_.value(area);
   const auto it = objects.constFind(name);
   if (it == objects.constEnd()) return {};
-  return *it;
+
+  // A private copy: a share of the stored bytes would be wiped under its
+  // holder by the next Write(), Remove() or Release() of this name -- the live
+  // root key among them, which is read from here once and kept.
+  return PrivateCopy(*it);
 }
 
 auto MemoryAreaProfileAccessor::Write(ProfileArea area, const QString &name,
@@ -125,8 +152,12 @@ auto MemoryAreaProfileAccessor::Write(ProfileArea area, const QString &name,
   // through every share of the storage rather than detaching a private copy, so
   // erasing one the map still held would destroy what is stored rather than
   // what is being replaced.
+  //
+  // The value stored is a private copy, so neither the caller's later erasure
+  // of its own buffer nor this erasure of the old one can reach it, even when
+  // the caller wrote back what it had just read.
   auto replaced = objects.take(name);
-  objects.insert(name, value);
+  objects.insert(name, PrivateCopy(value));
   ForgetDetached(replaced);
   return true;
 }
