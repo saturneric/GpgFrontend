@@ -156,8 +156,10 @@ class KeyPairSubkeyTab : public QWidget {
   QLabel* master_key_exist_var_label_;  ///<
   QLabel* card_key_label_;              ///<
 
-  QPushButton* export_subkey_button_;
-  QAction* export_subkey_act_;
+  QPushButton* export_subkey_button_;    ///< always shown; for the selection
+  QPushButton* subkey_actions_button_;   ///< opens the selection's menu
+  QAction* add_subkey_act_;              ///<
+  QGraphicsOpacityEffect* detail_fade_;  ///< on while several are selected
 
   QAction* edit_subkey_act_;
   QAction* delete_subkey_act_;
@@ -194,6 +196,28 @@ class KeyPairSubkeyTab : public QWidget {
    * @return const GpgSubKey&
    */
   auto get_selected_subkey() -> const GpgSubKey&;
+
+  /**
+   * @brief The keys selected in the list, in list order.
+   */
+  [[nodiscard]] auto selected_subkeys() const -> QList<GpgSubKey>;
+
+  /**
+   * @brief Position of @p s_key in the key, the primary being 0; -1 when it
+   * is not part of the key.
+   */
+  [[nodiscard]] auto subkey_index(const GpgSubKey& s_key) const -> int;
+
+  /**
+   * @brief Select the rows of the keys @p fprs; the primary key's row when
+   * none of them is listed.
+   */
+  void select_subkeys(const QStringList& fprs);
+
+  /**
+   * @brief Enable the action buttons and menu entries the selection allows.
+   */
+  void update_subkey_actions();
 };
 
 }  // namespace GpgFrontend::UI

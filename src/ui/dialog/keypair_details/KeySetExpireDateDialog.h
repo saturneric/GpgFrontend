@@ -48,14 +48,14 @@ class KeySetExpireDateDialog : public GeneralDialog {
                                   QWidget* parent = nullptr);
 
   /**
-   * @brief Construct a new Key Set Expire Date Dialog object
+   * @brief Set one expiration on the subkeys @p subkey_fprs of @p key.
    *
-   * @param key_id
-   * @param subkey_fpr
+   * @param key the key the subkeys belong to
+   * @param subkey_fprs one or more subkey fingerprints
    * @param parent
    */
   explicit KeySetExpireDateDialog(int channel, GpgKeyPtr key,
-                                  QString subkey_fpr,
+                                  QStringList subkey_fprs,
                                   QWidget* parent = nullptr);
 
  signals:
@@ -91,10 +91,12 @@ class KeySetExpireDateDialog : public GeneralDialog {
   void refresh_widgets_state();
 
   /**
-   * @brief The expiration currently stored in the key or subkey being edited.
+   * @brief The expiration currently stored in the key or subkeys being
+   * edited; nothing when the subkeys expire at different times.
    *
    */
-  [[nodiscard]] auto current_expiration_time() const -> QDateTime;
+  [[nodiscard]] auto current_expiration_time() const
+      -> std::optional<QDateTime>;
 
   /**
    * @brief Human readable "1 year, 2 months" until a future point in time.
@@ -114,7 +116,7 @@ class KeySetExpireDateDialog : public GeneralDialog {
 
   int current_gpg_context_channel_;  ///<
   const GpgKeyPtr m_key_;            ///<
-  const SubkeyId m_subkey_;          ///<
+  const QStringList m_subkeys_;      ///< empty for the primary key
 
   const QList<ValidityPeriod> k_validity_periods_ = {
       {"custom", tr("Custom Date"), nullptr},

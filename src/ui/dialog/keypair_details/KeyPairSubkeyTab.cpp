@@ -58,6 +58,9 @@ constexpr int kMinVisibleSubkeyRows = 4;
 /// Past this many keys the list scrolls instead of growing the dialog.
 constexpr int kMaxVisibleSubkeyRows = 5;
 
+/// How visible the details of one key stay while several are selected.
+constexpr qreal kFadedDetailOpacity = 0.4;
+
 /// A v6 fingerprint takes two lines; every key reserves both, so switching
 /// between keys never changes the height of the detail box.
 constexpr int kFingerprintLines = 2;
@@ -102,12 +105,7 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
   list_box_ = new QGroupBox(tr("List of the primary key and subkey(s)"));
   detail_box_ = new QGroupBox(tr("Detail of Selected Primary Key/Subkey"));
 
-  auto* uid_buttons_layout = new QGridLayout();
-
-  auto* add_subkey_button = new QPushButton(tr("New Subkey"));
-  // Named for the manual's screenshots, which point at these two.
-  add_subkey_button->setObjectName(u"newSubkeyButton"_s);
-  auto* add_adsk_button = new QPushButton(tr("Add ADSK(s)"));
+  auto* uid_buttons_layout = new QHBoxLayout();
 
   const bool can_add_subkey =
       key_->IsPrivateKey() && key_->IsHasMasterKey() && add_subkey_supported_;
@@ -115,36 +113,45 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
   const bool can_add_adsk =
       key_->IsPrivateKey() && key_->IsHasMasterKey() && add_adsk_supported_;
 
-  // Hidden or left alone, never shown: these have no parent yet, and showing
-  // a parentless widget opens it as a window of its own.
-  if (!can_add_subkey) add_subkey_button->hide();
-  add_subkey_button->setEnabled(can_add_subkey);
+  // Everything that adds a key sits behind one button, as in the profile
+  // manager: side by side they read as unrelated things.
+  auto* add_menu = new QMenu(this);
+  add_subkey_act_ = add_menu->addAction(tr("New Subkey..."));
+  // Named for the manual's screenshots, which open it.
+  add_subkey_act_->setObjectName(u"newSubkeyAction"_s);
+  add_subkey_act_->setEnabled(can_add_subkey);
+  auto* add_adsk_act = add_menu->addAction(tr("Add ADSK(s)..."));
+  add_adsk_act->setEnabled(can_add_adsk);
 
-  if (!can_add_adsk) add_adsk_button->hide();
-  add_adsk_button->setEnabled(can_add_adsk);
+  auto* add_button = new QPushButton(tr("Add"));
+  // Named for the manual's screenshots, which point at it.
+  add_button->setObjectName(u"newSubkeyButton"_s);
+  add_button->setMenu(add_menu);
+  // Always there, so the row keeps its shape; disabled for a key nothing can
+  // be added to (public, or its primary secret held elsewhere).
+  add_button->setEnabled(can_add_subkey || can_add_adsk);
 
-  uid_buttons_layout->addWidget(add_subkey_button, 0, 0);
-  uid_buttons_layout->addWidget(add_adsk_button, 0, 1);
+  // What acts on the selected keys: the menu a right-click opens, behind an
+  // overflow glyph only as wide as one.
+  subkey_actions_button_ = new QPushButton(u"\u22EF"_s);
+  subkey_actions_button_->setObjectName(u"subkeyActionsButton"_s);
+  subkey_actions_button_->setToolTip(tr("Actions for the selected keys"));
+  subkey_actions_button_->setFixedWidth(
+      subkey_actions_button_->sizeHint().height() * 3 / 2);
+  subkey_actions_button_->setEnabled(false);
+  if (subkey_opera_menu_->isEmpty()) subkey_actions_button_->hide();
 
-  export_subkey_button_ = new QPushButton(tr("Export Subkey"));
+  // The one action wanted most often, a button of its own beside Add; the
+  // menu holds the rest.
+  export_subkey_button_ = new QPushButton(tr("Export..."));
+  // Named for the manual's screenshots, which point at it.
   export_subkey_button_->setObjectName(u"exportSubkeyButton"_s);
-  export_subkey_button_->setFlat(true);
-  if (!export_subkey_supported_) export_subkey_button_->hide();
-  export_subkey_button_->setEnabled(export_subkey_supported_);
-  if (!export_subkey_supported_) {
-    export_subkey_button_->setToolTip(tr(
-        "Exporting subkeys is not supported by the current OpenPGP backend."));
-  }
+  export_subkey_button_->setEnabled(false);
 
-  // Its text names the selected key's kind; sized for the longer one, so the
-  // grid's columns do not shift when switching between keys.
-  int export_button_width = 0;
-  for (const auto& text : {tr("Export Primary Key"), tr("Export Subkey")}) {
-    export_subkey_button_->setText(text);
-    export_button_width = std::max(export_button_width,
-                                   export_subkey_button_->sizeHint().width());
-  }
-  export_subkey_button_->setMinimumWidth(export_button_width);
+  uid_buttons_layout->addWidget(add_button);
+  uid_buttons_layout->addWidget(export_subkey_button_);
+  uid_buttons_layout->addWidget(subkey_actions_button_);
+  uid_buttons_layout->addStretch();
 
   auto* base_layout = new QVBoxLayout();
 
@@ -183,8 +190,7 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
   int detail_row = 0;
 
   subkey_detail_layout->addWidget(add_title_label(tr("Key ID")), detail_row, 0);
-  subkey_detail_layout->addWidget(key_id_var_label_, detail_row, 1, 1, 1);
-  subkey_detail_layout->addWidget(export_subkey_button_, detail_row, 2);
+  subkey_detail_layout->addWidget(key_id_var_label_, detail_row, 1, 1, 2);
   ++detail_row;
 
   subkey_detail_layout->addWidget(add_title_label(tr("Key Type")), detail_row,
@@ -251,18 +257,31 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   connect(export_subkey_button_, &QPushButton::clicked, this,
           &KeyPairSubkeyTab::slot_export_subkey);
+  connect(subkey_actions_button_, &QPushButton::clicked, this, [this]() {
+    update_subkey_actions();
+    subkey_opera_menu_->exec(subkey_actions_button_->mapToGlobal(
+        QPoint(0, subkey_actions_button_->height())));
+  });
 
   list_box_->setLayout(subkey_list_layout);
   list_box_->setContentsMargins(0, 12, 0, 0);
+
   detail_box_->setLayout(subkey_detail_layout);
+  // Several keys selected: the table already lists them, so the details of
+  // one fade out rather than being repeated in another form. A fade, since
+  // disabling alone leaves the coloured values as bright as before.
+  detail_fade_ = new QGraphicsOpacityEffect(detail_box_);
+  detail_fade_->setOpacity(kFadedDetailOpacity);
+  detail_fade_->setEnabled(false);
+  detail_box_->setGraphicsEffect(detail_fade_);
 
   base_layout->addWidget(list_box_);
   base_layout->addWidget(detail_box_);
   base_layout->addStretch();
 
-  connect(add_subkey_button, &QPushButton::clicked, this,
+  connect(add_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_add_subkey);
-  connect(add_adsk_button, &QPushButton::clicked, this,
+  connect(add_adsk_act, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_add_adsk);
   connect(subkey_list_, &QTableWidget::itemSelectionChanged, this,
           &KeyPairSubkeyTab::slot_refresh_subkey_detail);
@@ -305,7 +324,8 @@ void KeyPairSubkeyTab::create_subkey_list() {
   subkey_list_->verticalHeader()->hide();
   subkey_list_->setShowGrid(false);
   subkey_list_->setSelectionBehavior(QAbstractItemView::SelectRows);
-  subkey_list_->setSelectionMode(QAbstractItemView::SingleSelection);
+  // Ctrl/Shift-click picks several keys for the batch actions.
+  subkey_list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   subkey_list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   subkey_list_->setFocusPolicy(Qt::NoFocus);
   subkey_list_->setAlternatingRowColors(true);
@@ -318,7 +338,12 @@ void KeyPairSubkeyTab::create_subkey_list() {
 void KeyPairSubkeyTab::slot_refresh_subkey_list() {
   int row = 0;
 
-  subkey_list_->setSelectionMode(QAbstractItemView::SingleSelection);
+  // Kept across the refresh an action ends with, so the keys it acted on
+  // stay selected.
+  QStringList kept_selection;
+  for (const auto& s_key : selected_subkeys()) {
+    kept_selection.append(s_key.Fingerprint());
+  }
 
   this->buffered_subkeys_.clear();
   for (auto& s_key : key_->SubKeys()) {
@@ -398,9 +423,28 @@ void KeyPairSubkeyTab::slot_refresh_subkey_list() {
                                      ? height_for_rows(kMaxVisibleSubkeyRows)
                                      : QWIDGETSIZE_MAX);
 
-  if (subkey_list_->rowCount() > 0) {
-    subkey_list_->selectRow(0);
+  if (subkey_list_->rowCount() == 0) return;
+  select_subkeys(kept_selection);
+  // The same rows selected again signal no change, yet the keys in them
+  // may have changed: show them as they are now.
+  slot_refresh_subkey_detail();
+}
+
+void KeyPairSubkeyTab::select_subkeys(const QStringList& fprs) {
+  QItemSelection selection;
+  for (int i = 0; i < static_cast<int>(buffered_subkeys_.size()); ++i) {
+    if (fprs.contains(buffered_subkeys_[i].Fingerprint())) {
+      selection.select(
+          subkey_list_->model()->index(i, 0),
+          subkey_list_->model()->index(i, subkey_list_->columnCount() - 1));
+    }
   }
+  if (selection.isEmpty()) {
+    subkey_list_->selectRow(0);
+    return;
+  }
+  subkey_list_->selectionModel()->select(selection,
+                                         QItemSelectionModel::ClearAndSelect);
 }
 
 void KeyPairSubkeyTab::slot_add_subkey() {
@@ -423,6 +467,15 @@ void KeyPairSubkeyTab::slot_add_adsk() {
 }
 
 void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
+  update_subkey_actions();
+
+  const auto count = static_cast<int>(selected_subkeys().size());
+  const bool several = count > 1;
+  detail_box_->setTitle(several ? tr("%n Keys Selected", nullptr, count)
+                                : tr("Detail of Selected Primary Key/Subkey"));
+  detail_box_->setEnabled(!several);
+  detail_fade_->setEnabled(several);
+
   const auto& s_key = get_selected_subkey();
 
   key_id_var_label_->SetValue(s_key.ID());
@@ -493,14 +546,6 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   fingerprint_var_label_->SetValue(FingerprintDisplayText(s_key.Fingerprint()),
                                    s_key.Fingerprint());
 
-  auto if_export_subkey_supported =
-      IsOpSupported<ExportSubkeyOpTag>(current_gpg_context_channel_);
-
-  export_subkey_button_->setText(s_key.IsHasCertCap() ? tr("Export Primary Key")
-                                                      : tr("Export Subkey"));
-  export_subkey_button_->setDisabled(
-      !key_->IsPrivateKey() || s_key.IsHasCertCap() || !s_key.IsSecretKey());
-  export_subkey_button_->setHidden(!if_export_subkey_supported);
 
   key_type_var_label_->setText(s_key.IsHasCertCap() ? tr("Primary Key")
                                                     : tr("Subkey"));
@@ -515,19 +560,15 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
 
 void KeyPairSubkeyTab::create_subkey_opera_menu() {
   subkey_opera_menu_ = new QMenu(this);
-  edit_subkey_act_ = new QAction(tr("Edit Expire Date"));
+  edit_subkey_act_ = new QAction(tr("Set Expiry..."));
   connect(edit_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_edit_subkey);
 
-  export_subkey_act_ = new QAction(tr("Export"));
-  connect(export_subkey_act_, &QAction::triggered, this,
-          &KeyPairSubkeyTab::slot_export_subkey);
-
-  delete_subkey_act_ = new QAction(tr("Delete"));
+  delete_subkey_act_ = new QAction(tr("Delete..."));
   connect(delete_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_delete_subkey);
 
-  revoke_subkey_act_ = new QAction(tr("Revoke"));
+  revoke_subkey_act_ = new QAction(tr("Revoke..."));
   connect(revoke_subkey_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_revoke_subkey);
 
@@ -539,10 +580,6 @@ void KeyPairSubkeyTab::create_subkey_opera_menu() {
   connect(move_to_card_act_, &QAction::triggered, this,
           &KeyPairSubkeyTab::slot_move_subkey_to_card);
 
-  if (export_subkey_supported_) {
-    subkey_opera_menu_->addAction(export_subkey_act_);
-  }
-
   if (set_expire_supported_) {
     subkey_opera_menu_->addAction(edit_subkey_act_);
   }
@@ -553,6 +590,12 @@ void KeyPairSubkeyTab::create_subkey_opera_menu() {
 
   if (move_to_card_supported_) {
     subkey_opera_menu_->addAction(move_to_card_act_);
+  }
+
+  // What cannot be undone comes last, set apart.
+  if ((revoke_subkey_supported_ || delete_subkey_supported_) &&
+      !subkey_opera_menu_->isEmpty()) {
+    subkey_opera_menu_->addSeparator();
   }
 
   if (revoke_subkey_supported_) {
@@ -567,60 +610,117 @@ void KeyPairSubkeyTab::create_subkey_opera_menu() {
 void KeyPairSubkeyTab::slot_edit_subkey() {
   if (!set_expire_supported_) return;
 
-  const auto& s_key = get_selected_subkey();
-  if (!s_key.IsSecretKey()) return;
+  QStringList fprs;
+  for (const auto& s_key : selected_subkeys()) {
+    if (s_key.IsSecretKey()) fprs.append(s_key.Fingerprint());
+  }
+  if (fprs.isEmpty()) return;
 
-  auto* dialog =
-      new KeySetExpireDateDialog(current_gpg_context_channel_, key_,
-                                 get_selected_subkey().Fingerprint(), this);
+  auto* dialog = new KeySetExpireDateDialog(current_gpg_context_channel_, key_,
+                                            fprs, this);
   dialog->show();
 }
 
 void KeyPairSubkeyTab::contextMenuEvent(QContextMenuEvent* event) {
-  if (!key_->IsHasMasterKey() || subkey_list_->selectedItems().isEmpty()) {
-    return;
+  if (selected_subkeys().isEmpty() || subkey_opera_menu_->isEmpty()) return;
+  update_subkey_actions();
+  subkey_opera_menu_->exec(event->globalPos());
+}
+
+auto KeyPairSubkeyTab::selected_subkeys() const -> QList<GpgSubKey> {
+  QList<GpgSubKey> selected;
+  for (int row = 0; row < subkey_list_->rowCount() &&
+                    row < static_cast<int>(buffered_subkeys_.size());
+       ++row) {
+    auto* item = subkey_list_->item(row, 0);
+    if (item != nullptr && item->isSelected()) {
+      selected.append(buffered_subkeys_[row]);
+    }
   }
+  return selected;
+}
 
-  const auto& s_key = get_selected_subkey();
+auto KeyPairSubkeyTab::subkey_index(const GpgSubKey& s_key) const -> int {
+  int index = 0;
+  for (const auto& sk : key_->SubKeys()) {
+    if (sk.Fingerprint() == s_key.Fingerprint()) return index;
+    index++;
+  }
+  return -1;
+}
 
-  // The primary key (certify capability) supports none of the subkey-only
-  // operations, but it can still be moved onto a card, so gate per-action here
-  // instead of hiding the whole menu for it.
-  const bool is_primary = s_key.IsHasCertCap();
+void KeyPairSubkeyTab::update_subkey_actions() {
+  const auto selected = selected_subkeys();
+  const auto all = [&](const auto& pred) {
+    return !selected.isEmpty() &&
+           std::all_of(selected.begin(), selected.end(), pred);
+  };
+  const auto primary_fpr = key_->Fingerprint();
+  // The batch actions act on subkeys only; the primary has its own in the
+  // Operations tab.
+  const bool only_subkeys = all([&](const GpgSubKey& s_key) {
+    return s_key.Fingerprint() != primary_fpr;
+  });
+  // Every change but an export re-signs with the primary key's secret.
+  const bool editable = key_->IsPrivateKey() && key_->IsHasMasterKey();
+  const bool one = selected.size() == 1;
 
-  const bool can_export = !is_primary && export_subkey_supported_ &&
-                          s_key.IsSecretKey() && !s_key.IsADSK();
-
+  // No v6 primary stub is read everywhere yet (see export_secret_subkeys in
+  // the rPGP engine), so that engine refuses to write one.
+  const bool export_blocked =
+      engine_ == OpenPGPEngine::kRPGP && key_->KeyVersion() == 6;
+  const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&
+                          only_subkeys && !export_blocked &&
+                          all([](const GpgSubKey& s_key) {
+                            return s_key.IsSecretKey() && !s_key.IsADSK();
+                          });
   const bool can_edit_expire =
-      !is_primary && set_expire_supported_ && s_key.IsSecretKey();
-
-  const bool can_delete = !is_primary && delete_subkey_supported_ &&
-                          (s_key.IsSecretKey() || s_key.IsADSK());
-
-  const bool can_revoke = !is_primary && revoke_subkey_supported_ &&
-                          (s_key.IsSecretKey() || s_key.IsADSK()) &&
-                          !s_key.IsRevoked();
-
-  // an ADSK has no secret material of ours to re-protect
+      set_expire_supported_ && editable && only_subkeys &&
+      all([](const GpgSubKey& s_key) { return s_key.IsSecretKey(); });
+  const bool can_revoke =
+      revoke_subkey_supported_ && editable && only_subkeys &&
+      all([](const GpgSubKey& s_key) {
+        return (s_key.IsSecretKey() || s_key.IsADSK()) && !s_key.IsRevoked();
+      });
+  const bool can_delete = delete_subkey_supported_ && editable &&
+                          only_subkeys && all([](const GpgSubKey& s_key) {
+                            return s_key.IsSecretKey() || s_key.IsADSK();
+                          });
+  // An ADSK has no secret material of ours to re-protect.
   const bool can_modify_passphrase =
-      !is_primary && modify_subkey_passphrase_supported_ &&
-      s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsRevoked();
-
-  // only a usable private key that isn't already a card stub can be moved
+      modify_subkey_passphrase_supported_ && editable && one && only_subkeys &&
+      all([](const GpgSubKey& s_key) {
+        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsRevoked();
+      });
+  // Only a usable private key that isn't already a card stub can be moved;
+  // the primary key too.
   const bool can_move_to_card =
-      move_to_card_supported_ && s_key.IsSecretKey() && !s_key.IsADSK() &&
-      !s_key.IsCardKey() && !s_key.IsRevoked() && !s_key.IsExpired();
+      move_to_card_supported_ && editable && one &&
+      all([](const GpgSubKey& s_key) {
+        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsCardKey() &&
+               !s_key.IsRevoked() && !s_key.IsExpired();
+      });
 
-  export_subkey_act_->setEnabled(can_export);
+  // Why Export is unavailable, where that is not plain from the selection.
+  QString export_note;
+  if (!export_subkey_supported_) {
+    export_note = tr(
+        "Exporting subkeys is not supported by the current OpenPGP backend.");
+  } else if (export_blocked) {
+    export_note =
+        tr("Subkeys of a version 6 key cannot be exported without the primary "
+           "key yet.");
+  }
+  export_subkey_button_->setEnabled(can_export);
+  export_subkey_button_->setToolTip(export_note);
   edit_subkey_act_->setEnabled(can_edit_expire);
-  delete_subkey_act_->setEnabled(can_delete);
   revoke_subkey_act_->setEnabled(can_revoke);
+  delete_subkey_act_->setEnabled(can_delete);
   modify_subkey_passphrase_act_->setEnabled(can_modify_passphrase);
   move_to_card_act_->setEnabled(can_move_to_card);
-
-  if (subkey_opera_menu_->isEmpty()) return;
-
-  subkey_opera_menu_->exec(event->globalPos());
+  subkey_actions_button_->setEnabled(can_edit_expire || can_revoke ||
+                                     can_delete || can_modify_passphrase ||
+                                     can_move_to_card);
 }
 
 auto KeyPairSubkeyTab::get_selected_subkey() -> const GpgSubKey& {
@@ -656,35 +756,63 @@ void KeyPairSubkeyTab::slot_refresh_key_info() {
 void KeyPairSubkeyTab::slot_export_subkey() {
   if (!export_subkey_supported_) return;
 
-  int ret = QMessageBox::question(
-      this, tr("Exporting Subkey"),
-      "<h3>" + tr("You are about to export a private subkey.") + "</h3>\n" +
-          tr("While subkeys are less critical than the primary key, "
-             "they should still be handled with care.") +
-          "<br /><br />" +
-          tr("Do you want to proceed with exporting this subkey?"),
-      QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel);
+  const auto selected = selected_subkeys();
+  if (selected.isEmpty()) return;
 
+  QStringList ids;
+  for (const auto& s_key : selected) ids.append(s_key.ID());
+  const auto count = static_cast<int>(selected.size());
+
+  const auto ret = QMessageBox::question(
+      this, tr("Export Subkeys"),
+      "<h3>" +
+          (count == 1 ? tr("Export the private subkey without the primary key?")
+                      : tr("Export %n private subkeys without the primary key?",
+                           nullptr, count)) +
+          "</h3><b>" + tr("Key ID") + ":</b> " + ids.join(", ") +
+          "<br /><br />" +
+          tr("The primary key's secret is left out: whoever holds the file "
+             "can sign and decrypt with the exported subkeys, but cannot "
+             "certify or change this key. Handle the file with care."),
+      QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel);
   if (ret != QMessageBox::Yes) return;
 
-  const auto& s_key = get_selected_subkey();
-
-  // Off the GUI thread, like the other key exports: it waits on gpg-agent's
-  // passphrase prompt, and the window must not freeze while that is up.
+  // Off the GUI thread, like the other key exports: it may wait on
+  // gpg-agent's passphrase prompt, and the window must not freeze meanwhile.
   (new ExportKey(this))
-      ->ExecSubkey(current_gpg_context_channel_, key_, s_key.Fingerprint(),
-                   s_key.ID());
+      ->ExecSubkeys(current_gpg_context_channel_, key_, selected);
 }
 
 void KeyPairSubkeyTab::slot_delete_subkey() {
   if (!delete_subkey_supported_) return;
 
-  const auto& s_key = get_selected_subkey();
+  const auto selected = selected_subkeys();
+  if (selected.isEmpty()) return;
 
-  QString message = tr("<h3>You are about to delete the subkey:</h3><br />"
+  QList<int> indices;
+  QStringList ids;
+  for (const auto& s_key : selected) {
+    const auto index = subkey_index(s_key);
+    if (index <= 0) {
+      QMessageBox::critical(
+          this, tr("Illegal Operation"),
+          tr("Cannot delete the primary key or an invalid subkey."));
+      return;
+    }
+    indices.append(index);
+    ids.append(s_key.ID());
+  }
+  const auto count = static_cast<int>(selected.size());
+
+  const auto message =
+      (count == 1 ? tr("<h3>You are about to delete the subkey:</h3><br />"
                        "<b>KeyID:</b> %1<br /><br />"
                        "This action is irreversible. Please confirm.")
-                        .arg(s_key.ID());
+                  : tr("<h3>You are about to delete %n subkeys:</h3><br />"
+                       "<b>KeyID:</b> %1<br /><br />"
+                       "This action is irreversible. Please confirm.",
+                       nullptr, count))
+          .arg(ids.join(", "));
 
   int ret = QMessageBox::warning(
       this, tr("Delete Subkey Confirmation"), message,
@@ -692,33 +820,26 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
 
   if (ret != QMessageBox::Yes) return;
 
-  int index = 0;
-  for (const auto& sk : key_->SubKeys()) {
-    if (sk.Fingerprint() == s_key.Fingerprint()) {
-      break;
-    }
-    index++;
-  }
-
-  if (index == 0) {
-    QMessageBox::critical(
-        this, tr("Illegal Operation"),
-        tr("Cannot delete the primary key or an invalid subkey."));
-    return;
-  }
-
+  // Highest first: each engine finds a subkey by its position in the key as
+  // it is now, and deleting one moves every later subkey up.
+  std::sort(indices.begin(), indices.end(), std::greater<>());
   const auto channel = current_gpg_context_channel_;
   const auto key = key_;
-  const auto res =
-      GpgOperaHelper::RunOffGuiThread(
-          this, tr("Deleting Subkey"), channel, [=]() -> GpgError {
-            return KeyManagementOperation::GetInstance(channel).DeleteSubkey(
-                       key, index)
-                       ? GPG_ERR_NO_ERROR
-                       : GPG_ERR_GENERAL;
-          }) == GPG_ERR_NO_ERROR;
+  auto deleted = std::make_shared<int>(0);
+  const auto err = GpgOperaHelper::RunOffGuiThread(
+      this, tr("Deleting Subkey"), channel, [=]() -> GpgError {
+        for (const auto index : indices) {
+          if (!KeyManagementOperation::GetInstance(channel).DeleteSubkey(
+                  key, index)) {
+            return GPG_ERR_GENERAL;
+          }
+          ++*deleted;
+        }
+        return GPG_ERR_NO_ERROR;
+      });
 
-  if (!res) {
+  if (err != GPG_ERR_NO_ERROR) {
+    if (*deleted > 0) emit SignalKeyDatabaseRefresh();
     QMessageBox::critical(this, tr("Operation Failed"),
                           tr("The selected subkey could not be deleted. "
                              "Please check your permissions or try again."));
@@ -727,8 +848,9 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
 
   QMessageBox::information(
       this, tr("Operation Successful"),
-      tr("The subkey with KeyID %1 has been successfully deleted.")
-          .arg(s_key.ID()));
+      count == 1 ? tr("The subkey with KeyID %1 has been successfully deleted.")
+                       .arg(ids.front())
+                 : tr("%n subkeys have been deleted.", nullptr, count));
 
   emit SignalKeyDatabaseRefresh();
 }
@@ -774,14 +896,38 @@ void KeyPairSubkeyTab::slot_move_subkey_to_card() {
 
 void KeyPairSubkeyTab::slot_revoke_subkey() {
   if (!revoke_subkey_supported_) return;
-  const auto& s_key = get_selected_subkey();
 
-  QString message = tr("<h3>Revoke Subkey Confirmation</h3><br />"
+  const auto selected = selected_subkeys();
+  if (selected.isEmpty()) return;
+
+  QList<int> indices;
+  QStringList ids;
+  for (const auto& s_key : selected) {
+    const auto index = subkey_index(s_key);
+    if (index <= 0) {
+      QMessageBox::critical(
+          this, tr("Illegal Operation"),
+          tr("Cannot revoke the primary key or an invalid subkey."));
+      return;
+    }
+    indices.append(index);
+    ids.append(s_key.ID());
+  }
+  const auto count = static_cast<int>(selected.size());
+
+  const auto message =
+      (count == 1 ? tr("<h3>Revoke Subkey Confirmation</h3><br />"
                        "<b>KeyID:</b> %1<br /><br />"
                        "Revoking a subkey will make it permanently unusable. "
                        "This action is <b>irreversible</b>.<br />"
                        "Are you sure you want to revoke this subkey?")
-                        .arg(s_key.ID());
+                  : tr("<h3>Revoke Subkey Confirmation</h3><br />"
+                       "<b>KeyID:</b> %1<br /><br />"
+                       "Revoking these %n subkeys will make them permanently "
+                       "unusable. This action is <b>irreversible</b>.<br />"
+                       "Are you sure you want to revoke them?",
+                       nullptr, count))
+          .arg(ids.join(", "));
 
   int ret = QMessageBox::warning(this, tr("Revoke Subkey"), message,
                                  QMessageBox::Cancel | QMessageBox::Yes,
@@ -789,49 +935,42 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
 
   if (ret != QMessageBox::Yes) return;
 
-  int index = 0;
-  for (const auto& sk : key_->SubKeys()) {
-    if (sk.Fingerprint() == s_key.Fingerprint()) {
-      break;
-    }
-    index++;
-  }
-
-  if (index == 0) {
-    QMessageBox::critical(
-        this, tr("Illegal Operation"),
-        tr("Cannot revoke the primary key or an invalid subkey."));
-    return;
-  }
-
   QStringList codes;
   codes << tr("0 -> No Reason.") << tr("1 -> This key is no more safe.")
         << tr("2 -> Key is outdated.") << tr("3 -> Key is no longer used");
   auto* revocation_options_dialog = new RevocationOptionsDialog(codes, this);
 
-  connect(revocation_options_dialog,
-          &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
-          [key = key_, index, channel = current_gpg_context_channel_, this](
-              int code, const QString& text) {
-            const auto res =
-                GpgOperaHelper::RunOffGuiThread(
-                    this, tr("Revoking Subkey"), channel, [=]() -> GpgError {
-                      return KeyManagementOperation::GetInstance(channel)
-                                     .RevokeSubkey(key, index, code, text)
-                                 ? GPG_ERR_NO_ERROR
-                                 : GPG_ERR_GENERAL;
-                    }) == GPG_ERR_NO_ERROR;
-            if (!res) {
-              QMessageBox::critical(
-                  nullptr, tr("Revocation Failed"),
-                  tr("Failed to revoke the subkey. Please try again."));
-            } else {
-              QMessageBox::information(
-                  nullptr, tr("Revocation Successful"),
-                  tr("The subkey has been successfully revoked."));
-              emit SignalKeyDatabaseRefresh();
-            }
-          });
+  connect(
+      revocation_options_dialog,
+      &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
+      [key = key_, indices, count, channel = current_gpg_context_channel_,
+       this](int code, const QString& text) {
+        // A revocation removes nothing, so every position stays valid.
+        auto revoked = std::make_shared<int>(0);
+        const auto err = GpgOperaHelper::RunOffGuiThread(
+            this, tr("Revoking Subkey"), channel, [=]() -> GpgError {
+              for (const auto index : indices) {
+                if (!KeyManagementOperation::GetInstance(channel).RevokeSubkey(
+                        key, index, code, text)) {
+                  return GPG_ERR_GENERAL;
+                }
+                ++*revoked;
+              }
+              return GPG_ERR_NO_ERROR;
+            });
+        if (err != GPG_ERR_NO_ERROR) {
+          if (*revoked > 0) emit SignalKeyDatabaseRefresh();
+          QMessageBox::critical(
+              nullptr, tr("Revocation Failed"),
+              tr("Failed to revoke the subkey. Please try again."));
+        } else {
+          QMessageBox::information(
+              nullptr, tr("Revocation Successful"),
+              count == 1 ? tr("The subkey has been successfully revoked.")
+                         : tr("%n subkeys have been revoked.", nullptr, count));
+          emit SignalKeyDatabaseRefresh();
+        }
+      });
 
   revocation_options_dialog->show();
 }

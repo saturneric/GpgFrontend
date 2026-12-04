@@ -106,19 +106,22 @@ void ExportKey::exec_export(int channel, const GpgKeyPtr& key, bool secret,
       ExportKeyFileName(key->Name(), key->Email(), key->ID(), type));
 }
 
-void ExportKey::ExecSubkey(int channel, const GpgKeyPtr& key,
-                           const QString& subkey_fpr,
-                           const QString& subkey_id) {
-  if (key == nullptr) {
+void ExportKey::ExecSubkeys(int channel, const GpgKeyPtr& key,
+                            const QList<GpgSubKey>& subkeys) {
+  if (key == nullptr || subkeys.isEmpty()) {
     deleteLater();
     return;
   }
+  QStringList fprs;
+  for (const auto& subkey : subkeys) fprs.append(subkey.Fingerprint());
+  // Named after the one subkey, or after the key when there are several.
+  const auto id = subkeys.size() == 1 ? subkeys.front().ID() : key->ID();
   run_export(
       [=]() {
         return KeyImportExportOperation::GetInstance(channel).ExportSubkeys(
-            {subkey_fpr}, true);
+            fprs, true);
       },
-      ExportKeyFileName(key->Name(), key->Email(), subkey_id, "s_key"));
+      ExportKeyFileName(key->Name(), key->Email(), id, "s_key"));
 }
 
 void ExportKey::run_export(const ExportFunction& export_function,
