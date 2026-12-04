@@ -36,6 +36,34 @@ namespace GpgFrontend::UI {
 class KeyTreeView;
 
 /**
+ * @brief What the encryption picker's answer makes of the recipients already
+ * confirmed.
+ */
+struct GF_UI_EXPORT PickedRecipients {
+  /// The recipients to encrypt to, in the confirmed order.
+  GpgAbstractKeyPtrList keys;
+  /// A recipient was left out or added in the picker: ask again.
+  bool changed = false;
+};
+
+/**
+ * @brief Put the picker's answer back into the full recipient list.
+ *
+ * Only the keys in @p asked were shown in the picker; every other recipient,
+ * key groups included, stays as confirmed. A key of @p asked becomes the
+ * subkeys picked for it, or stays itself (the engine chooses its subkey) when
+ * only the key was picked. A key with nothing picked is left out.
+ *
+ * @param confirmed the recipients the person confirmed
+ * @param asked the recipients shown in the picker
+ * @param picked the picker's answer (KeysPicker::GetKeys())
+ */
+auto GF_UI_EXPORT MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
+                                        const GpgAbstractKeyPtrList& asked,
+                                        const GpgAbstractKeyPtrList& picked)
+    -> PickedRecipients;
+
+/**
  * @brief Dialog to pick key(s) or a particular subkey for one purpose.
  *
  * Expanding a key lets the user pin a specific subkey; the chosen subkey is
@@ -75,6 +103,9 @@ class KeysPicker : public GeneralDialog {
 
   /// The checked keys and subkeys, each pinned with its `!` marker.
   [[nodiscard]] auto GetKeys() const -> GpgAbstractKeyPtrList;
+
+  /// Check the rows of these keys (primary keys only), as already chosen.
+  void SetCheckedKeys(const GpgAbstractKeyPtrList& keys);
 
  private slots:
   void update_confirm_button_state();
