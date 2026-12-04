@@ -290,7 +290,7 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
        .link = u"https://gpgfrontend.bktus.com"_s},
       {.caption = tr("Documentation:"),
        .value = tr("User guides and overview"),
-       .link = u"https://gpgfrontend.bktus.com/overview/glance"_s},
+       .link = u"https://gpgfrontend.bktus.com/overview/glance/"_s},
       {.caption = tr("Source code:"),
        .value = u"github.com/saturneric/GpgFrontend"_s,
        .link = u"https://github.com/saturneric/GpgFrontend"_s},
