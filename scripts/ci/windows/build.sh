@@ -45,8 +45,7 @@ echo "::group::Build GpgME"
     --disable-gpgconf-test \
     --disable-gpg-test \
     --disable-gpgsm-test \
-    --disable-g13-test \
-    --enable-w32-glib
+    --disable-g13-test
   make -j"$(nproc)"
   make install
 )
