@@ -242,6 +242,11 @@
         <source>Encryption failed: %1.</source>
         <translation>加密失败：%1。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/GpgOperaHelper.cpp" line="341"/>
+        <source>Your data has been encrypted with a passphrase. Anyone who has the passphrase can decrypt and read it.</source>
+        <translation>您的数据已使用口令加密。任何拥有该口令的人都可以解密并查看。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTableModel</name>
@@ -909,6 +914,67 @@
         <source>Hash Algo</source>
         <translation>哈希算法</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="114"/>
+        <source>Signing Key Not to Be Trusted</source>
+        <translation>签名密钥不可信任</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="130"/>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="330"/>
+        <source>GnuPG marks the signing key as never valid: the signature may be a forgery</source>
+        <translation>GnuPG 将签名密钥标记为永不有效：该签名可能是伪造的</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="237"/>
+        <source>Weak Hash Algorithm</source>
+        <translation>弱哈希算法</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="239"/>
+        <source>The signature relies on %1, a hash algorithm too weak to trust, so it is not accepted</source>
+        <translation>该签名依赖 %1，此哈希算法过弱而不可信任，因此不予接受</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="244"/>
+        <source>Unsupported Algorithm</source>
+        <translation>不支持的算法</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="246"/>
+        <source>The signature uses an algorithm that cannot be checked here, so it is not accepted</source>
+        <translation>该签名使用的算法无法在此检查，因此不予接受</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="380"/>
+        <source>Signature relies on a weak hash algorithm (%1)</source>
+        <translation>签名依赖弱哈希算法（%1）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="385"/>
+        <source>Signature uses an algorithm that cannot be checked here</source>
+        <translation>签名使用的算法无法在此检查</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="440"/>
+        <source>The signature was valid when it was made, but the signing key has expired since.</source>
+        <translation>该签名在创建时有效，但签名密钥此后已过期。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="464"/>
+        <source>Verification failed. GnuPG marks the signing key as never valid, so the signature may be a forgery.</source>
+        <translation>验证失败。GnuPG 将签名密钥标记为永不有效，因此该签名可能是伪造的。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="468"/>
+        <source>Verification failed. The signature uses an algorithm that cannot be checked here.</source>
+        <translation>验证失败。该签名使用的算法无法在此检查。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="472"/>
+        <source>Verification failed. The signature relies on a hash algorithm too weak to trust.</source>
+        <translation>验证失败。该签名依赖的哈希算法过弱，无法信任。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -1418,6 +1484,58 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyPresentation</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="61"/>
+        <source>The secret of this key&apos;s primary key is not here, so the key cannot be changed here.</source>
+        <translation>此密钥主密钥的私钥不在此处，因此无法在此处更改该密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="66"/>
+        <source>This key has been revoked and is changed no more.</source>
+        <translation>此密钥已被吊销，无法再更改。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="154"/>
+        <source>Delete this key?</source>
+        <translation>删除此密钥？</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="156"/>
+        <source>Delete these %n keys?</source>
+        <translation>
+            <numerusform>删除这 %n 个密钥？</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="163"/>
+        <source>This is your own key: its secret key is deleted with it. Without it you can no longer read messages encrypted to it or sign with it. Back it up first if you may need it again. This cannot be undone.</source>
+        <translation>这是你自己的密钥：删除它时其私钥也会一并删除。没有它，你将无法再读取加密给它的消息，也无法用它签名。如果你以后可能还需要它，请先备份。此操作无法撤销。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="169"/>
+        <source>%n of them are your own keys: their secret keys are deleted with them. Without them you can no longer read messages encrypted to them or sign with them. Back them up first if you may need them again. This cannot be undone.</source>
+        <translation>
+            <numerusform>其中 %n 个是你自己的密钥：删除它们时其私钥也会一并删除。没有它们，你将无法再读取加密给它们的消息，也无法用它们签名。如果你以后可能还需要它们，请先备份。此操作无法撤销。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="179"/>
+        <source>Only the key groups are deleted; the keys in them stay.</source>
+        <translation>仅删除密钥组，其中的密钥会保留。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="183"/>
+        <source>You will no longer be able to encrypt to this key or check its signatures until you import it again.</source>
+        <translation>在再次导入此密钥之前，你将无法再加密给此密钥，也无法检查它的签名。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="188"/>
+        <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
+        <translation>在再次导入这些密钥之前，你将无法再加密给这些密钥，也无法检查它们的签名。</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI</name>
     <message>
         <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="270"/>
@@ -1666,7 +1784,7 @@ Do you want to continue?</source>
     <message>
         <location filename="../../../../src/ui/function/ImportKey.cpp" line="98"/>
         <source>Failed to open file: </source>
-        <translation>打开文件失败： </translation>
+        <translation>打开文件失败：</translation>
     </message>
     <message>
         <source>Processing</source>
@@ -1692,6 +1810,43 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/function/ShowKeyDetails.cpp" line="42"/>
         <source>Key Not Found.</source>
         <translation>未找到密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/MoveKeyToCard.cpp" line="163"/>
+        <source>All Files</source>
+        <translation>所有文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="127"/>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="204"/>
+        <source>Import Keys</source>
+        <translation>导入密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="129"/>
+        <source>You&apos;ve dropped something on the key list.
+GpgFrontend will now try to import key(s).</source>
+        <translation>您已将内容拖放到密钥列表。
+GpgFrontend 现在将尝试导入密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="134"/>
+        <source>Ask before importing keys next time.</source>
+        <translation>下次导入密钥前询问。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="181"/>
+        <source>Reading Keys</source>
+        <translation>正在读取密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="205"/>
+        <source>These files were not imported: they are not readable files, or too large for a keyring.
+
+%1</source>
+        <translation>这些文件未被导入：它们不是可读文件，或对于密钥环来说太大。
+
+%1</translation>
     </message>
 </context>
 <context>
@@ -1765,6 +1920,16 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="172"/>
         <source>Some subkeys failed to be added as ADSKs.</source>
         <translation>部分选中的子密钥未能添加为 ADSK。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="91"/>
+        <source>Subkeys to add as ADSKs:</source>
+        <translation>要添加为 ADSK 的子密钥：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="153"/>
+        <source>Caught unknown error while adding the subkeys as ADSKs.</source>
+        <translation>将子密钥添加为 ADSK 时遇到未知错误。</translation>
     </message>
 </context>
 <context>
@@ -2039,7 +2204,7 @@ Do you want to continue?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="187"/>
         <source> entries</source>
-        <translation>条目</translation>
+        <translation> 条目</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="189"/>
@@ -2167,6 +2332,16 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="573"/>
         <source>The PIN could not be changed: %1.</source>
         <translation>无法更改 PIN：%1。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="182"/>
+        <source>Some settings on this page are fixed by this profile&apos;s deployment overrides, kept in its profile.json, and cannot be changed here. Edit that file to change them.</source>
+        <translation>此页面上的某些设置由该配置文件的部署覆盖项固定，这些覆盖项保存在其 profile.json 中，无法在此更改。请编辑该文件以修改它们。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="270"/>
+        <source>Fixed by this profile&apos;s profile.json and cannot be changed here.</source>
+        <translation>由该配置文件的 profile.json 固定，无法在此更改。</translation>
     </message>
 </context>
 <context>
@@ -2543,6 +2718,66 @@ Do you want to continue?</source>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
         <translation>您也可以跳过这些指南，直接开始使用 GpgFrontend。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>请选择一个主题，先了解基础知识。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="420"/>
+        <source>Generate Your First Key Pair</source>
+        <translation>生成您的第一个密钥对</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>创建加密和签名所需的密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Files</source>
+        <translation>加密文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>加密、解密、签名和验证文件及文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="427"/>
+        <source>Encrypting Text Messages</source>
+        <translation>加密文本消息</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>加密、解密、签名和验证文本。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="431"/>
+        <source>Import/Export Keys</source>
+        <translation>导入/导出密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>分享您的公钥，并备份您的密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="435"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>使用智能卡（YubiKey 等）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>将私钥保存在硬件卡中。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="439"/>
+        <source>You can skip this page.</source>
+        <translation>您可以跳过此页面。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
@@ -2585,6 +2820,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Check for updates automatically, once a day</source>
         <translation>每天自动检查一次更新</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="482"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend 已准备就绪。您可以在完成前更改这些选项。</translation>
     </message>
 </context>
 <context>
@@ -2767,6 +3007,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="195"/>
         <source>Exporting Private Key</source>
         <translation>导出私钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="172"/>
+        <source>Nothing was exported, so no file was saved. The key may have no part that could be exported this way.</source>
+        <translation>未导出任何内容，因此未保存文件。该密钥可能没有可通过此方式导出的部分。</translation>
     </message>
 </context>
 <context>
@@ -3069,6 +3314,11 @@ Do you want to continue?</source>
         <source>The staged output could not be removed.</source>
         <translation>无法删除暂存输出。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="106"/>
+        <source>The output could not be moved into place, and the file it was to replace could not be put back. That file is kept in the same folder under a hidden name: its own name with a dot before it, and &quot;.gpgfrontend.backup.&quot; and a random suffix after it.</source>
+        <translation>输出无法移动到目标位置，且其原本要替换的文件也无法放回。该文件仍以隐藏名称保留在同一文件夹中：在原文件名前加一个点，并在其后加上“.gpgfrontend.backup.”和随机后缀。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePage</name>
@@ -3276,6 +3526,23 @@ Do you want to continue?</source>
         <source>No Available Volumes</source>
         <translation>无可用卷</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="69"/>
+        <source>%1  ·  %2% used  ·  %3</source>
+        <translation>%1  ·  %2% 已使用  ·  %3</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="75"/>
+        <source>%1  ·  %2</source>
+        <translation>%1  ·  %2</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="220"/>
+        <source>%n item(s) selected.</source>
+        <translation>
+            <numerusform>%n 个项目被选中。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -3303,6 +3570,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="438"/>
         <source>Show parent folders</source>
         <translation>显示父文件夹</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="90"/>
+        <source>Home</source>
+        <translation>家目录</translation>
     </message>
 </context>
 <context>
@@ -3431,6 +3703,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>空文件将在选定位置创建。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>名称不能包含 &lt; &gt; : &quot; | ? *，也不能以点或空格结尾。</translation>
     </message>
 </context>
 <context>
@@ -3894,6 +4171,71 @@ The target may be on another volume, or you may not have sufficient permissions.
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>当前文件夹不存在或无法打开。</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="416"/>
+        <source>Move %n selected item(s) to Trash?</source>
+        <translation>
+            <numerusform>将 %n 个选中的项目移到垃圾箱？</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="442"/>
+        <source>%n item(s) could not be moved to Trash.</source>
+        <translation>
+            <numerusform>%n 个项目无法移到垃圾箱。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="447"/>
+        <source>Moved %n item(s) to Trash.</source>
+        <translation>
+            <numerusform>已将 %n 个项目移到垃圾箱。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Copying</source>
+        <translation>正在复制</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1188"/>
+        <source>... and %1 more.</source>
+        <translation>... 以及另外 %1 个。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1202"/>
+        <source>Moved %n item(s).</source>
+        <translation>
+            <numerusform>已移动 %n 个项目。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1203"/>
+        <source>Copied %n item(s).</source>
+        <translation>
+            <numerusform>已复制 %n 个项目。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="153"/>
+        <source>&quot;%1&quot; is a link and was not copied.</source>
+        <translation>&quot;%1&quot; 是链接，未复制。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="159"/>
+        <source>&quot;%1&quot; is nested too deeply.</source>
+        <translation>&quot;%1&quot; 嵌套层级过深。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="165"/>
+        <source>&quot;%1&quot; already exists in the target folder.</source>
+        <translation>目标文件夹中已存在 &quot;%1&quot;。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="190"/>
+        <source>Unable to create the folder &quot;%1&quot;.</source>
+        <translation>无法创建文件夹 &quot;%1&quot;。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -3901,6 +4243,11 @@ The target may be on another volume, or you may not have sufficient permissions.
         <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="47"/>
         <source>Find</source>
         <translation>查找</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="51"/>
+        <source>Find:</source>
+        <translation>查找：</translation>
     </message>
 </context>
 <context>
@@ -4023,7 +4370,7 @@ The target may be on another volume, or you may not have sufficient permissions.
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="109"/>
         <source> days</source>
-        <translation>天</translation>
+        <translation> 天</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="187"/>
@@ -4111,7 +4458,7 @@ The target may be on another volume, or you may not have sufficient permissions.
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="118"/>
         <source>: </source>
-        <translation>： </translation>
+        <translation>：</translation>
     </message>
     <message>
         <source>GpgFrontend will restart automatically if you change the language!</source>
@@ -4275,6 +4622,11 @@ This will result in the loss of all cached form positions, statuses, key servers
         <location filename="../../../../src/ui/function/GenerateRevocationCert.cpp" line="65"/>
         <source>Generate revocation certificate</source>
         <translation>生成吊销证书</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/GenerateRevocationCert.cpp" line="94"/>
+        <source>The revocation certificate could not be generated.</source>
+        <translation>无法生成吊销证书。</translation>
     </message>
 </context>
 <context>
@@ -4467,6 +4819,16 @@ Any GnuPG operation still running will be interrupted.</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="405"/>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>目标 GnuPG 路径不包含“gpgconf”可执行文件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="288"/>
+        <source>Nothing To Do</source>
+        <translation>无需操作</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="289"/>
+        <source>No open key database uses GnuPG, so there was nothing to do.</source>
+        <translation>没有已打开的密钥数据库使用 GnuPG，因此无需执行任何操作。</translation>
     </message>
 </context>
 <context>
@@ -5582,6 +5944,16 @@ Results will appear here as a summary document.</source>
         <source>  Recipient: %1</source>
         <translation type="vanished">接收者: %1</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="142"/>
+        <source>Replace File</source>
+        <translation>替换文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="143"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>“%1” 已存在。是否替换？</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::InfoTab</name>
@@ -5808,6 +6180,41 @@ Results will appear here as a summary document.</source>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
         <source>Understand public keys, private keys, encryption, signing, and trust.</source>
         <translation>理解公钥、私钥、加密、签名和信任。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="317"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>选择您的语言，然后了解从哪里开始。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; 使用 OpenPGP 加密、解密、签名和验证文本与文件。此窗口将向您展示从哪里开始。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Fundamental Concepts</source>
+        <translation>基本概念</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="337"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>初次接触 OpenPGP？请先阅读本文。它用通俗的语言解释了什么是密钥以及加密如何工作。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
+        <source>The Main Window</source>
+        <translation>主窗口</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="341"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>了解主窗口中各功能的位置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>此窗口中的设置并非永久生效。您之后可以在设置中更改它设置的所有内容。</translation>
     </message>
 </context>
 <context>
@@ -6882,6 +7289,26 @@ Results will appear here as a summary document.</source>
     <message>
         <source>Are you sure you want to remove the selected key database from the list?</source>
         <translation type="vanished">你确定要从列表中移除选中的密钥数据库吗？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1638"/>
+        <source>Removed from your key databases, and moved here when you press OK. Restore keeps it where it was.</source>
+        <translation>已从您的密钥数据库中移除，并在您按“确定”后移至此处。恢复后会保留在其原位置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1796"/>
+        <source>It is removed from your key databases now, without waiting for OK.</source>
+        <translation>它现在就会从您的密钥数据库中移除，无需等待按“确定”。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1815"/>
+        <source>Your saved key database list could not be read. Press OK in Settings first, then delete &quot;%1&quot; from the Recycle Bin.</source>
+        <translation>无法读取您保存的密钥数据库列表。请先在设置中按“确定”，然后从回收站中删除“%1”。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1867"/>
+        <source>The current configuration still refers to this folder.</source>
+        <translation>当前配置仍引用此文件夹。</translation>
     </message>
 </context>
 <context>
@@ -8165,7 +8592,7 @@ These keys are no longer available. Do you want to remove them from the group?</
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="111"/>
         <source> and </source>
-        <translation>和</translation>
+        <translation> 和 </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="115"/>
@@ -8356,6 +8783,34 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="231"/>
         <source>Signature Check Limit Reached</source>
         <translation>已达到签名检查上限</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="180"/>
+        <source>%1 of %n key(s) could not be imported.</source>
+        <translation>
+            <numerusform>无法导入 %n 个密钥中的 %1 个。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="185"/>
+        <source>%1 of %n key(s) carried more signatures than are checked; those past the limit were not imported.</source>
+        <translation>
+            <numerusform>%n 个密钥中有 %1 个携带的签名数超过了检查上限；超出限制的签名未导入。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="192"/>
+        <source>Successfully processed %n key(s).</source>
+        <translation>
+            <numerusform>成功处理 %n 个密钥。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="195"/>
+        <source>All %n key(s) are already up to date.</source>
+        <translation>
+            <numerusform>所有 %n 个密钥已是最新状态。</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -8644,6 +9099,16 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <translation>
             <numerusform>有 %n 个密钥匹配&quot;%1&quot;</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="86"/>
+        <source>Default: used when an operation does not explicitly select a key database.</source>
+        <translation>默认：当操作未明确选择密钥数据库时使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="108"/>
+        <source>ID %1</source>
+        <translation>ID %1</translation>
     </message>
 </context>
 <context>
@@ -9454,6 +9919,68 @@ Fingerprint: %2</source>
         <source>key(s) imported</source>
         <translation>已导入密钥</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1003"/>
+        <source>Not every selected key could be deleted. The key list shows the ones that are still there.</source>
+        <translation>并非所有已选密钥都能删除。密钥列表显示了仍然存在的密钥。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1156"/>
+        <source>New expiry date to apply to %n private key(s):</source>
+        <translation>
+            <numerusform>要应用于 %n 个私钥的新过期日期：</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1200"/>
+        <source>Failed to update expiry on %n key(s).</source>
+        <translation>
+            <numerusform>更新 %n 个密钥的过期时间失败。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1315"/>
+        <source>All Files</source>
+        <translation>所有文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1322"/>
+        <source>Export Error</source>
+        <translation>导出错误</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1323"/>
+        <source>Couldn&apos;t open %1 for writing</source>
+        <translation>无法打开 %1 进行写入</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1545"/>
+        <source>Category (%n keys)</source>
+        <translation>
+            <numerusform>类别 (%n 个密钥)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1649"/>
+        <source>%n key(s) expire within %1 days. See the &quot;Expiring Soon&quot; tab.</source>
+        <translation>
+            <numerusform>%n 个密钥将在 %1 天内过期。请参阅“即将过期”选项卡。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1103"/>
+        <source>Trust level to apply to %n checked key(s):</source>
+        <translation>
+            <numerusform>要应用于 %n 个已选密钥的信任级别：</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1123"/>
+        <source>Failed to set owner trust on %n key(s).</source>
+        <translation>
+            <numerusform>设置 %n 个密钥的所有者信任失败。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -9737,6 +10264,21 @@ Fingerprint: %2</source>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">提示：公钥已在 keys.openpgp.org 上公布。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>此密钥已被吊销，不得再使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>This key has expired.</source>
+        <translation>此密钥已过期。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="347"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>主密钥的私钥不在本设备上。子密钥仍可签名和解密，但此密钥无法进行认证或更改。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairOperaTab</name>
@@ -9931,6 +10473,31 @@ Fingerprint: %2</source>
     <message>
         <source>3 -&gt; Key is no longer used</source>
         <translation type="vanished">3 -&gt; 密钥不再被使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="295"/>
+        <source>This file is not a key revocation certificate.</source>
+        <translation>此文件不是密钥吊销证书。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="296"/>
+        <source>This certificate revokes a different key (%1), not the one shown here.</source>
+        <translation>此证书吊销的是另一个密钥（%1），而不是此处显示的密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="308"/>
+        <source>The revocation certificate could not be imported, so the key has not been revoked.</source>
+        <translation>无法导入吊销证书，因此密钥未被吊销。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="315"/>
+        <source>Key Revoked</source>
+        <translation>密钥已吊销</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="316"/>
+        <source>The key has been revoked.</source>
+        <translation>该密钥已被吊销。</translation>
     </message>
 </context>
 <context>
@@ -10534,7 +11101,7 @@ Fingerprint: %2</source>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="390"/>
         <source>Are you sure that you want to set the Primary UID to?</source>
-        <translation>您确定要将主要 UID 设置为: </translation>
+        <translation>您确定要将主要 UID 设置为:</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="434"/>
@@ -12650,6 +13217,59 @@ Would you like to fetch these keys from the key server?</source>
         <source>Has Private Key</source>
         <translation>有私钥</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="300"/>
+        <source>More than one of the selected files would be written to the same place, so one result would replace another:
+
+%1
+
+Process them separately.</source>
+        <translation>所选文件中有多个将被写入同一位置，因此一个结果会替换另一个：
+
+%1
+
+请分别处理它们。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="310"/>
+        <source>The folder &quot;%1&quot; already exists.
+
+If the operation succeeds, it is replaced by the new folder, and the existing one is kept beside it as &quot;%2&quot;.
+Do you want to continue?</source>
+        <translation>文件夹 &quot;%1&quot; 已存在。
+
+如果操作成功，它将被新文件夹替换，现有文件夹会以 &quot;%2&quot; 的名称保留在旁边。
+您想要继续吗？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="858"/>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="687"/>
+        <source>The tab the text came from was closed, or no longer holds a text document.</source>
+        <translation>文本来源的标签页已关闭，或不再包含文本文档。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1135"/>
+        <source>Cannot read the data file &quot;%1&quot;: %2</source>
+        <translation>无法读取数据文件 &quot;%1&quot;：%2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1137"/>
+        <source>the path is not absolute</source>
+        <translation>该路径不是绝对路径</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="314"/>
+        <source>From the module %1.</source>
+        <translation>来自模块 %1。</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::MetaListPanel</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/MetaListPanel.cpp" line="81"/>
+        <source>These come from the file&apos;s unencrypted header, which anyone holding the file can change.</source>
+        <translation>这些来自文件的未加密头部，任何持有该文件的人都可以更改。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ModuleCommandsPanel</name>
@@ -14197,7 +14817,7 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="48"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="55"/>
         <source> min</source>
-        <translation>分钟</translation>
+        <translation> 分钟</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="50"/>
@@ -14232,7 +14852,7 @@ Would you like to fetch these keys from the key server?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="70"/>
         <source> s</source>
-        <translation>秒</translation>
+        <translation> 秒</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="71"/>
@@ -14390,7 +15010,7 @@ Would you like to fetch these keys from the key server?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsDialog.cpp" line="90"/>
         <source>Keys &amp; Engines</source>
-        <translation>密钥与引擎(&amp;E)</translation>
+        <translation>密钥与引擎</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsDialog.cpp" line="91"/>
@@ -15193,7 +15813,7 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
     <message>
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="608"/>
         <source>Please enter your surname (e.g., Lee):</source>
-        <translation>请输入您的姓氏 (如: 李): </translation>
+        <translation>请输入您的姓氏 (如: 李):</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="613"/>
@@ -15426,6 +16046,16 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="691"/>
         <source>PIN operation completed successfully.</source>
         <translation>PIN操作成功完成。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not known</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not applicable</source>
+        <translation>不适用</translation>
     </message>
 </context>
 <context>
@@ -16127,6 +16757,13 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>No document to print.</source>
         <translation>没有要打印的文件</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="218"/>
+        <source>Cannot save &quot;%1&quot;.
+%2</source>
+        <translation>无法保存“%1”。
+%2</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>
@@ -16331,7 +16968,7 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <location filename="../../../../src/core/utils/IOUtils.cpp" line="249"/>
         <location filename="../../../../src/core/utils/IOUtils.cpp" line="264"/>
         <source>: </source>
-        <translation>： </translation>
+        <translation>：</translation>
     </message>
     <message>
         <location filename="../../../../src/core/utils/IOUtils.cpp" line="222"/>
@@ -16560,6 +17197,16 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <location filename="../../../../src/core/utils/GpgUtils.cpp" line="1278"/>
         <source>Built-in</source>
         <translation>内置</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1363"/>
+        <source>&quot;%1&quot; uses %2, which is not available. It was left as it is.</source>
+        <translation>“%1”使用了 %2，但 %2 不可用。已保持原样。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1445"/>
+        <source>GpgFrontend is closing. Try again later.</source>
+        <translation>GpgFrontend 正在关闭，请稍后重试。</translation>
     </message>
 </context>
 <context>
@@ -17896,7 +18543,7 @@ The link has been copied to your clipboard:
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="44"/>
         <source>Validity &amp; Protection</source>
-        <translation>有效性与&amp;保护</translation>
+        <translation>有效性与保护</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="46"/>
@@ -19102,6 +19749,31 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/ui/function/UidPattern.cpp" line="222"/>
         <source>This does not make a valid email address.</source>
         <translation>这不能构成有效的电子邮件地址。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="117"/>
+        <source>This key database uses %1, which is not available. It was left as it is.</source>
+        <translation>此密钥数据库使用 %1，但该后端不可用。已保持原样。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/InfoBoardCardConverter.cpp" line="173"/>
+        <source>Valid</source>
+        <translation>有效</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="333"/>
+        <source>Subkey Not Added</source>
+        <translation>子密钥未添加</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="334"/>
+        <source>The key was created, but its subkey could not be added (%1). The key is in your keyring: add a subkey to it from its details, or delete it.</source>
+        <translation>密钥已创建，但无法添加其子密钥（%1）。该密钥已在您的密钥环中：请从密钥详情中为其添加子密钥，或将其删除。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="225"/>
+        <source>Your key database settings were put back to match the key databases in use.</source>
+        <translation>您的密钥数据库设置已恢复，以与正在使用的密钥数据库保持一致。</translation>
     </message>
 </context>
 <context>

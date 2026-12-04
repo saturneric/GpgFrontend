@@ -242,6 +242,11 @@
         <source>Encryption failed: %1.</source>
         <translation>Şifreleme başarısız oldu: %1.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/GpgOperaHelper.cpp" line="341"/>
+        <source>Your data has been encrypted with a passphrase. Anyone who has the passphrase can decrypt and read it.</source>
+        <translation>Verileriniz bir parola ile şifrelendi. Parolaya sahip olan herkes şifresini çözüp okuyabilir.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTableModel</name>
@@ -905,6 +910,67 @@
         <source>Key Create Date</source>
         <translation>Anahtar oluşturma tarihi</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="114"/>
+        <source>Signing Key Not to Be Trusted</source>
+        <translation>İmzalama Anahtarı Güvenilir Değil</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="130"/>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="330"/>
+        <source>GnuPG marks the signing key as never valid: the signature may be a forgery</source>
+        <translation>GnuPG imzalama anahtarını hiç geçerli saymıyor: imza sahte olabilir</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="237"/>
+        <source>Weak Hash Algorithm</source>
+        <translation>Zayıf Karma Algoritması</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="239"/>
+        <source>The signature relies on %1, a hash algorithm too weak to trust, so it is not accepted</source>
+        <translation>İmza, güvenmek için fazla zayıf bir karma algoritması olan %1&apos;e dayanıyor, bu nedenle kabul edilmiyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="244"/>
+        <source>Unsupported Algorithm</source>
+        <translation>Desteklenmeyen algoritma</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="246"/>
+        <source>The signature uses an algorithm that cannot be checked here, so it is not accepted</source>
+        <translation>İmza, burada kontrol edilemeyen bir algoritma kullanıyor, bu nedenle kabul edilmiyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="380"/>
+        <source>Signature relies on a weak hash algorithm (%1)</source>
+        <translation>İmza zayıf bir karma algoritmasına dayanıyor (%1)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="385"/>
+        <source>Signature uses an algorithm that cannot be checked here</source>
+        <translation>İmza, burada kontrol edilemeyen bir algoritma kullanıyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="440"/>
+        <source>The signature was valid when it was made, but the signing key has expired since.</source>
+        <translation>İmza oluşturulduğunda geçerliydi, ancak imzalama anahtarının süresi o zamandan beri dolmuş.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="464"/>
+        <source>Verification failed. GnuPG marks the signing key as never valid, so the signature may be a forgery.</source>
+        <translation>Doğrulama başarısız. GnuPG imzalama anahtarını hiç geçerli saymıyor, bu nedenle imza sahte olabilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="468"/>
+        <source>Verification failed. The signature uses an algorithm that cannot be checked here.</source>
+        <translation>Doğrulama başarısız oldu. İmza, burada kontrol edilemeyen bir algoritma kullanıyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="472"/>
+        <source>Verification failed. The signature relies on a hash algorithm too weak to trust.</source>
+        <translation>Doğrulama başarısız. İmza, güvenmek için fazla zayıf bir karma algoritmasına dayanıyor.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -1414,6 +1480,58 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyPresentation</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="61"/>
+        <source>The secret of this key&apos;s primary key is not here, so the key cannot be changed here.</source>
+        <translation>Bu anahtarın birincil anahtarının gizli kısmı burada olmadığından anahtar burada değiştirilemez.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="66"/>
+        <source>This key has been revoked and is changed no more.</source>
+        <translation>Bu anahtar iptal edildi ve artık değiştirilemez.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="154"/>
+        <source>Delete this key?</source>
+        <translation>Bu anahtar silinsin mi?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="156"/>
+        <source>Delete these %n keys?</source>
+        <translation>
+            <numerusform>Bu %n anahtar silinsin mi?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="163"/>
+        <source>This is your own key: its secret key is deleted with it. Without it you can no longer read messages encrypted to it or sign with it. Back it up first if you may need it again. This cannot be undone.</source>
+        <translation>Bu sizin kendi anahtarınız: gizli anahtarı da onunla birlikte silinir. O olmadan, ona şifrelenmiş iletileri okuyamaz veya onunla imzalama yapamazsınız. Tekrar ihtiyaç duyabilecekseniz önce yedekleyin. Bu işlem geri alınamaz.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="169"/>
+        <source>%n of them are your own keys: their secret keys are deleted with them. Without them you can no longer read messages encrypted to them or sign with them. Back them up first if you may need them again. This cannot be undone.</source>
+        <translation>
+            <numerusform>Bunlardan %n tanesi sizin kendi anahtarlarınız: gizli anahtarları da onlarla birlikte silinir. Onlar olmadan, onlara şifrelenmiş iletileri okuyamaz veya onlarla imzalama yapamazsınız. Tekrar ihtiyaç duyabilecekseniz önce yedekleyin. Bu işlem geri alınamaz.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="179"/>
+        <source>Only the key groups are deleted; the keys in them stay.</source>
+        <translation>Yalnızca anahtar grupları silinir; içlerindeki anahtarlar kalır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="183"/>
+        <source>You will no longer be able to encrypt to this key or check its signatures until you import it again.</source>
+        <translation>Bu anahtarı yeniden içe aktarıncaya kadar, bu anahtarla şifreleme yapamayacak veya imzalarını denetleyemeyeceksiniz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="188"/>
+        <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
+        <translation>Bu anahtarları yeniden içe aktarıncaya kadar, bu anahtarlarla şifreleme yapamayacak veya imzalarını denetleyemeyeceksiniz.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI</name>
     <message>
         <location filename="../../../../src/ui/function/GpgErrorMessageBox.cpp" line="40"/>
@@ -1661,6 +1779,43 @@ Devam etmek istiyor musunuz?</translation>
         <source>Key Not Found.</source>
         <translation>Anahtar bulunamadı.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/MoveKeyToCard.cpp" line="163"/>
+        <source>All Files</source>
+        <translation>Tüm Dosyalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="127"/>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="204"/>
+        <source>Import Keys</source>
+        <translation>Anahtarları İçe Aktar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="129"/>
+        <source>You&apos;ve dropped something on the key list.
+GpgFrontend will now try to import key(s).</source>
+        <translation>Anahtar listesine bir şey bıraktınız.
+GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="134"/>
+        <source>Ask before importing keys next time.</source>
+        <translation>Bir dahaki sefere anahtarları içe aktarmadan önce sor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="181"/>
+        <source>Reading Keys</source>
+        <translation>Anahtarlar Okunuyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="205"/>
+        <source>These files were not imported: they are not readable files, or too large for a keyring.
+
+%1</source>
+        <translation>Bu dosyalar içe aktarılmadı: okunabilir dosyalar değiller veya bir anahtarlık için çok büyükler.
+
+%1</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ADSKsPicker</name>
@@ -1733,6 +1888,16 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="172"/>
         <source>Some subkeys failed to be added as ADSKs.</source>
         <translation>Bazı alt anahtarlar ADSK olarak eklenemedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="91"/>
+        <source>Subkeys to add as ADSKs:</source>
+        <translation>ADSK olarak eklenecek alt anahtarlar:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="153"/>
+        <source>Caught unknown error while adding the subkeys as ADSKs.</source>
+        <translation>Alt anahtarlar ADSK olarak eklenirken bilinmeyen bir hata yakalandı.</translation>
     </message>
 </context>
 <context>
@@ -2108,6 +2273,16 @@ Devam etmek istiyor musunuz?</translation>
         <source>The PIN could not be changed: %1.</source>
         <translation>PIN değiştirilemedi: %1.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="182"/>
+        <source>Some settings on this page are fixed by this profile&apos;s deployment overrides, kept in its profile.json, and cannot be changed here. Edit that file to change them.</source>
+        <translation>Bu sayfadaki bazı ayarlar, bu profilin profile.json dosyasında tutulan dağıtım geçersiz kılmalarıyla sabitlenmiştir ve burada değiştirilemez. Değiştirmek için o dosyayı düzenleyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="270"/>
+        <source>Fixed by this profile&apos;s profile.json and cannot be changed here.</source>
+        <translation>Bu profilin profile.json dosyasıyla sabitlenmiştir ve burada değiştirilemez.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::AppKeyPinDialog</name>
@@ -2439,6 +2614,66 @@ Devam etmek istiyor musunuz?</translation>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
         <translation>Bu kılavuzları atlayıp GpgFrontend&apos;i doğrudan kullanmaya da başlayabilirsiniz.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>Önce temelleri öğrenmek için bir konu seçin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="420"/>
+        <source>Generate Your First Key Pair</source>
+        <translation>İlk Anahtar Çiftinizi Oluşturun</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>Şifrelemek ve imzalamak için ihtiyacınız olan anahtarı oluşturun.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Files</source>
+        <translation>Dosyaları Şifreleme</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>Dosyaları ve klasörleri şifreleyin, şifresini çözün, imzalayın ve doğrulayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="427"/>
+        <source>Encrypting Text Messages</source>
+        <translation>Metin İletilerini Şifreleme</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>Metni şifreleyin, şifresini çözün, imzalayın ve doğrulayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="431"/>
+        <source>Import/Export Keys</source>
+        <translation>Anahtarları İçe/Dışa Aktar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>Açık anahtarınızı paylaşın ve anahtarlarınızı yedekleyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="435"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>Akıllı Kartları Kullanma (YubiKey vb.)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>Gizli anahtarınızı bir donanım kartında saklayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="439"/>
+        <source>You can skip this page.</source>
+        <translation>Bu sayfayı atlayabilirsiniz.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
@@ -2481,6 +2716,11 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="485"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>Bu kurulum sihirbazını bir daha göstermeyin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="482"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend hazır. Bitirmeden önce bu seçenekleri değiştirebilirsiniz.</translation>
     </message>
 </context>
 <context>
@@ -2526,7 +2766,7 @@ Devam etmek istiyor musunuz?</translation>
     <message>
         <location filename="../../../../src/ui/dialog/DocViewerDialog.cpp" line="134"/>
         <source>Actual size (100%)</source>
-        <translation>Gerçek boyut (%100)</translation>
+        <translation>Gerçek boyut (100%)</translation>
     </message>
 </context>
 <context>
@@ -2663,6 +2903,11 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="195"/>
         <source>Exporting Private Key</source>
         <translation>Gizli anahtar dışa aktarılıyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="172"/>
+        <source>Nothing was exported, so no file was saved. The key may have no part that could be exported this way.</source>
+        <translation>Hiçbir şey dışa aktarılmadığı için hiçbir dosya kaydedilmedi. Anahtarın bu şekilde dışa aktarılabilecek bir bölümü olmayabilir.</translation>
     </message>
 </context>
 <context>
@@ -2965,6 +3210,11 @@ Devam etmek istiyor musunuz?</translation>
         <source>The staged output could not be removed.</source>
         <translation>Hazırlanmış çıktı kaldırılamadı.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="106"/>
+        <source>The output could not be moved into place, and the file it was to replace could not be put back. That file is kept in the same folder under a hidden name: its own name with a dot before it, and &quot;.gpgfrontend.backup.&quot; and a random suffix after it.</source>
+        <translation>Çıktı hedef konumuna taşınamadı ve değiştireceği dosya geri konulamadı. Bu dosya aynı klasörde gizli bir adla saklanıyor: kendi adının önünde bir nokta, ardından &quot;.gpgfrontend.backup.&quot; ve rastgele bir son ek var.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePage</name>
@@ -3132,6 +3382,23 @@ Devam etmek istiyor musunuz?</translation>
         <source>%1 free</source>
         <translation>%1 boş</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="69"/>
+        <source>%1  ·  %2% used  ·  %3</source>
+        <translation>%1  ·  %%2 dolu  ·  %3</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="75"/>
+        <source>%1  ·  %2</source>
+        <translation>%1  ·  %2</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="220"/>
+        <source>%n item(s) selected.</source>
+        <translation>
+            <numerusform>%n öğe seçili.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -3159,6 +3426,11 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="438"/>
         <source>Show parent folders</source>
         <translation>Üst klasörleri gösterin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="90"/>
+        <source>Home</source>
+        <translation>Ev</translation>
     </message>
 </context>
 <context>
@@ -3287,6 +3559,11 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Seçilen konumda boş bir dosya oluşturulacak.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Ad, &lt; &gt; : &quot; | ? * karakterlerini içeremez veya nokta ya da boşlukla bitemez.</translation>
     </message>
 </context>
 <context>
@@ -3722,6 +3999,71 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>Geçerli klasör artık yok veya açılamıyor.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="416"/>
+        <source>Move %n selected item(s) to Trash?</source>
+        <translation>
+            <numerusform>%n seçili öğe çöp kutusuna taşınsın mı?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="442"/>
+        <source>%n item(s) could not be moved to Trash.</source>
+        <translation>
+            <numerusform>%n öğe çöp kutusuna taşınamadı.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="447"/>
+        <source>Moved %n item(s) to Trash.</source>
+        <translation>
+            <numerusform>%n öğe çöp kutusuna taşındı.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Copying</source>
+        <translation>Kopyalanıyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1188"/>
+        <source>... and %1 more.</source>
+        <translation>... ve %1 öğe daha.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1202"/>
+        <source>Moved %n item(s).</source>
+        <translation>
+            <numerusform>%n öğe taşındı.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1203"/>
+        <source>Copied %n item(s).</source>
+        <translation>
+            <numerusform>%n öğe kopyalandı.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="153"/>
+        <source>&quot;%1&quot; is a link and was not copied.</source>
+        <translation>&quot;%1&quot; bir bağlantı olduğu için kopyalanmadı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="159"/>
+        <source>&quot;%1&quot; is nested too deeply.</source>
+        <translation>&quot;%1&quot; çok fazla iç içe.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="165"/>
+        <source>&quot;%1&quot; already exists in the target folder.</source>
+        <translation>&quot;%1&quot; hedef klasörde zaten var.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="190"/>
+        <source>Unable to create the folder &quot;%1&quot;.</source>
+        <translation>&quot;%1&quot; klasörü oluşturulamadı.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -3729,6 +4071,11 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="47"/>
         <source>Find</source>
         <translation>Bul</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="51"/>
+        <source>Find:</source>
+        <translation>Bul:</translation>
     </message>
 </context>
 <context>
@@ -4057,6 +4404,11 @@ Bu, önbelleğe alınmış tüm form konumlarının, durumların, anahtar sunucu
         <source>Generate revocation certificate</source>
         <translation>İptal sertifikası oluştur</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/GenerateRevocationCert.cpp" line="94"/>
+        <source>The revocation certificate could not be generated.</source>
+        <translation>İptal sertifikası oluşturulamadı.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GnuPGTab</name>
@@ -4248,6 +4600,16 @@ Hâlâ çalışan herhangi bir GnuPG işlemi kesilecek.</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="405"/>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>Hedef GnuPG yolu &quot;gpgconf&quot; yürütülebilir dosyasını içermiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="288"/>
+        <source>Nothing To Do</source>
+        <translation>Yapılacak Bir Şey Yok</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="289"/>
+        <source>No open key database uses GnuPG, so there was nothing to do.</source>
+        <translation>Açık hiçbir anahtar veritabanı GnuPG kullanmıyor, bu nedenle yapılacak bir şey yoktu.</translation>
     </message>
 </context>
 <context>
@@ -5359,6 +5721,16 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
         <source>  Recipient: %1</source>
         <translation type="vanished">  Alıcı: %1</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="142"/>
+        <source>Replace File</source>
+        <translation>Dosyanın Üzerine Yaz</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="143"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>&quot;%1&quot; zaten mevcut. Üzerine yazılsın mı?</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::InfoTab</name>
@@ -5494,6 +5866,41 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
         <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
         <translation>Güncelleme kontrolünü, anahtar veritabanını ve görünüm ayarlarını daha sonra uygulama ayarlarından değiştirebilirsiniz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="317"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>Dilinizi seçin. Ardından nereden başlayacağınızı görün.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt;, metinleri ve dosyaları OpenPGP ile şifreler, şifresini çözer, imzalar ve doğrular. Bu pencere size nereden başlayacağınızı gösterir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Fundamental Concepts</source>
+        <translation>Temel kavramlar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="337"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>OpenPGP&apos;de yeni misiniz? Önce bunu okuyun. Anahtarın ne olduğunu ve şifrelemenin nasıl çalıştığını sade bir dille açıklar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
+        <source>The Main Window</source>
+        <translation>Ana pencere</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="341"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>Ana pencerede nelerin nerede olduğunu öğrenin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>Bu penceredeki hiçbir şey kalıcı değildir. Burada ayarlanan her şeyi daha sonra Ayarlar&apos;dan değiştirebilirsiniz.</translation>
     </message>
 </context>
 <context>
@@ -6488,6 +6895,26 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
     <message>
         <source>Are you sure you want to remove the selected key database from the list?</source>
         <translation type="vanished">Seçili anahtar veritabanını listeden kaldırmak istediğinizden emin misiniz?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1638"/>
+        <source>Removed from your key databases, and moved here when you press OK. Restore keeps it where it was.</source>
+        <translation>Anahtar veritabanlarınızdan kaldırıldı ve Tamam&apos;a bastığınızda buraya taşınır. Geri yükleme onu olduğu yerde tutar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1796"/>
+        <source>It is removed from your key databases now, without waiting for OK.</source>
+        <translation>Tamam&apos;ı beklemeden şimdi anahtar veritabanlarınızdan kaldırılır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1815"/>
+        <source>Your saved key database list could not be read. Press OK in Settings first, then delete &quot;%1&quot; from the Recycle Bin.</source>
+        <translation>Kaydedilmiş anahtar veritabanı listeniz okunamadı. Önce Ayarlar&apos;da Tamam&apos;a basın, sonra &quot;%1&quot; öğesini Geri Dönüşüm Kutusu&apos;ndan silin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1867"/>
+        <source>The current configuration still refers to this folder.</source>
+        <translation>Geçerli yapılandırma hâlâ bu klasöre başvuruyor.</translation>
     </message>
 </context>
 <context>
@@ -7935,6 +8362,34 @@ Grup kaldırılır. İçindeki anahtarlara dokunulmaz ve anahtarlığınızda ka
         <source>Signature Check Limit Reached</source>
         <translation>İmza kontrol sınırına ulaşıldı</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="180"/>
+        <source>%1 of %n key(s) could not be imported.</source>
+        <translation>
+            <numerusform>%n anahtardan %1 tanesi içe aktarılamadı.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="185"/>
+        <source>%1 of %n key(s) carried more signatures than are checked; those past the limit were not imported.</source>
+        <translation>
+            <numerusform>%n anahtardan %1 tanesi, kontrol edilenden daha fazla imza taşıyordu; sınırı aşan imzalar içe aktarılmadı.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="192"/>
+        <source>Successfully processed %n key(s).</source>
+        <translation>
+            <numerusform>%n anahtar başarıyla işlendi.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="195"/>
+        <source>All %n key(s) are already up to date.</source>
+        <translation>
+            <numerusform>%n anahtarın tümü zaten güncel.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyList</name>
@@ -8186,6 +8641,16 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <translation>
             <numerusform>&quot;%1&quot; ile eşleşen %n anahtar</numerusform>
         </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="86"/>
+        <source>Default: used when an operation does not explicitly select a key database.</source>
+        <translation>Varsayılan: bir işlem açıkça bir anahtar veritabanı seçmediğinde kullanılır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="108"/>
+        <source>ID %1</source>
+        <translation>ID %1</translation>
     </message>
 </context>
 <context>
@@ -8880,6 +9345,68 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>No key expires within the next %1 days.</source>
         <translation>Önümüzdeki %1 gün içinde sona erecek anahtar yok.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1003"/>
+        <source>Not every selected key could be deleted. The key list shows the ones that are still there.</source>
+        <translation>Seçilen anahtarların tamamı silinemedi. Anahtar listesi, hâlâ orada olanları gösterir.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1156"/>
+        <source>New expiry date to apply to %n private key(s):</source>
+        <translation>
+            <numerusform>%n gizli anahtara uygulanacak yeni sona erme tarihi:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1200"/>
+        <source>Failed to update expiry on %n key(s).</source>
+        <translation>
+            <numerusform>%n anahtarda sona erme güncellenemedi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1315"/>
+        <source>All Files</source>
+        <translation>Tüm Dosyalar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1322"/>
+        <source>Export Error</source>
+        <translation>Dışa aktarma hatası</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1323"/>
+        <source>Couldn&apos;t open %1 for writing</source>
+        <translation>%1 yazmak için açılamadı</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1545"/>
+        <source>Category (%n keys)</source>
+        <translation>
+            <numerusform>Kategori (%n anahtar)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1649"/>
+        <source>%n key(s) expire within %1 days. See the &quot;Expiring Soon&quot; tab.</source>
+        <translation>
+            <numerusform>%n anahtar %1 gün içinde sona eriyor. &quot;Yakında sona eriyor&quot; sekmesine bakın.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1103"/>
+        <source>Trust level to apply to %n checked key(s):</source>
+        <translation>
+            <numerusform>%n işaretli anahtara uygulanacak güven düzeyi:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1123"/>
+        <source>Failed to set owner trust on %n key(s).</source>
+        <translation>
+            <numerusform>%n anahtarda sahip güveni ayarlanamadı.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -9139,6 +9666,21 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>Warning: The primary key is not exists.</source>
         <translation>Uyarı: Birincil anahtar mevcut değil.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>Bu anahtar iptal edildi ve artık kullanılmamalıdır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>This key has expired.</source>
+        <translation>Bu anahtarın süresi doldu.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="347"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>Birincil anahtarın gizli kısmı bu cihazda bulunmuyor. Alt anahtarlar hâlâ imzalama ve şifre çözme yapabilir, ancak bu anahtar sertifikasyon yapamaz veya değiştirilemez.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairOperaTab</name>
@@ -9245,6 +9787,31 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="265"/>
         <source>The target file is too large for a key revocation certificate.</source>
         <translation>Hedef dosya, bir anahtar iptal sertifikası için çok büyük.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="295"/>
+        <source>This file is not a key revocation certificate.</source>
+        <translation>Bu dosya bir anahtar iptal sertifikası değil.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="296"/>
+        <source>This certificate revokes a different key (%1), not the one shown here.</source>
+        <translation>Bu sertifika, burada gösterilen anahtar yerine farklı bir anahtarı (%1) iptal ediyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="308"/>
+        <source>The revocation certificate could not be imported, so the key has not been revoked.</source>
+        <translation>İptal sertifikası içe aktarılamadı, bu nedenle anahtar iptal edilmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="315"/>
+        <source>Key Revoked</source>
+        <translation>Anahtar İptal Edildi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="316"/>
+        <source>The key has been revoked.</source>
+        <translation>Anahtar iptal edildi.</translation>
     </message>
 </context>
 <context>
@@ -11651,6 +12218,59 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="819"/>
         <source>Status Panel</source>
         <translation>Durum paneli</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="300"/>
+        <source>More than one of the selected files would be written to the same place, so one result would replace another:
+
+%1
+
+Process them separately.</source>
+        <translation>Seçilen dosyalardan birden fazlası aynı yere yazılacaktı, bu yüzden bir sonuç diğerinin yerine geçerdi:
+
+%1
+
+Bunları ayrı ayrı işleyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="310"/>
+        <source>The folder &quot;%1&quot; already exists.
+
+If the operation succeeds, it is replaced by the new folder, and the existing one is kept beside it as &quot;%2&quot;.
+Do you want to continue?</source>
+        <translation>&quot;%1&quot; klasörü zaten var.
+
+İşlem başarılı olursa, yeni klasörle değiştirilir ve mevcut klasör yanında &quot;%2&quot; olarak saklanır.
+Devam etmek istiyor musunuz?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="858"/>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="687"/>
+        <source>The tab the text came from was closed, or no longer holds a text document.</source>
+        <translation>Metnin geldiği sekme kapatıldı veya artık bir metin belgesi içermiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1135"/>
+        <source>Cannot read the data file &quot;%1&quot;: %2</source>
+        <translation>&quot;%1&quot; veri dosyası okunamıyor: %2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1137"/>
+        <source>the path is not absolute</source>
+        <translation>yol mutlak değil</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="314"/>
+        <source>From the module %1.</source>
+        <translation>%1 modülünden.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::MetaListPanel</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/MetaListPanel.cpp" line="81"/>
+        <source>These come from the file&apos;s unencrypted header, which anyone holding the file can change.</source>
+        <translation>Bunlar dosyanın şifrelenmemiş başlığından gelir; dosyayı elinde bulunduran herkes bunları değiştirebilir.</translation>
     </message>
 </context>
 <context>
@@ -14081,6 +14701,16 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <source>PIN operation completed successfully.</source>
         <translation>PIN işlemi başarıyla tamamlandı.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not known</source>
+        <translation>Bilinmiyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not applicable</source>
+        <translation>Uygulanamaz</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -14673,6 +15303,13 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <source>No document to print.</source>
         <translation>Yazdırılacak belge yok.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="218"/>
+        <source>Cannot save &quot;%1&quot;.
+%2</source>
+        <translation>&quot;%1&quot; kaydedilemiyor.
+%2</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>
@@ -15066,6 +15703,16 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <location filename="../../../../src/core/utils/GpgUtils.cpp" line="1278"/>
         <source>Built-in</source>
         <translation>Yerleşik</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1363"/>
+        <source>&quot;%1&quot; uses %2, which is not available. It was left as it is.</source>
+        <translation>&quot;%1&quot;, kullanılamayan %2 kullanıyor. Olduğu gibi bırakıldı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1445"/>
+        <source>GpgFrontend is closing. Try again later.</source>
+        <translation>GpgFrontend kapanıyor. Daha sonra tekrar deneyin.</translation>
     </message>
 </context>
 <context>
@@ -17400,6 +18047,31 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <location filename="../../../../src/ui/function/UidPattern.cpp" line="222"/>
         <source>This does not make a valid email address.</source>
         <translation>Bu, geçerli bir e-posta adresi oluşturmaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="117"/>
+        <source>This key database uses %1, which is not available. It was left as it is.</source>
+        <translation>Bu anahtar veritabanı %1 kullanıyor, ancak bu kullanılamıyor. Olduğu gibi bırakıldı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/InfoBoardCardConverter.cpp" line="173"/>
+        <source>Valid</source>
+        <translation>Geçerli</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="333"/>
+        <source>Subkey Not Added</source>
+        <translation>Alt Anahtar Eklenmedi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="334"/>
+        <source>The key was created, but its subkey could not be added (%1). The key is in your keyring: add a subkey to it from its details, or delete it.</source>
+        <translation>Anahtar oluşturuldu, ancak alt anahtarı eklenemedi (%1). Anahtar, anahtar halkanızda: ayrıntılarından bir alt anahtar ekleyin veya anahtarı silin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="225"/>
+        <source>Your key database settings were put back to match the key databases in use.</source>
+        <translation>Anahtar veritabanı ayarlarınız, kullanımdaki anahtar veritabanlarıyla eşleşecek şekilde geri alındı.</translation>
     </message>
 </context>
 </TS>
