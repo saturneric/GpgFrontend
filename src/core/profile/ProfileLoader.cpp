@@ -683,6 +683,11 @@ auto ProfileLoader::Open(int schema_version, bool rotation_requested) -> bool {
     return false;
   }
 
+  // While the PIN that a pre-split profile derived its object IDs from is
+  // still known: once it changes, an object left under the old ID has lost its
+  // key. Nothing else is writing objects yet.
+  keys->RefileLegacyObjects();
+
   session_->attach_keys(std::move(keys));
 
   // The rungs that could not run earlier: everything under data_objs/ is sealed

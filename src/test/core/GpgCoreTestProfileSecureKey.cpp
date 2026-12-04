@@ -1751,4 +1751,126 @@ TEST(ProfileKeyOrphanGuardTest, ForeignFilesAreNotSealedObjects) {
   EXPECT_FALSE(ProfileSecureKeyManager::WouldOrphanSealedData(accessor));
 }
 
+
+// --- every rotated key stays readable
+// -----------------------------------------
+
+/**
+ * A session that does not rotate still reads what a rotating one wrote. It
+ * used to list no rotated key at all, so lowering the security level, or
+ * opening a profile from a package (which never rotates), left every object a
+ * rotated key had sealed without its key, and the collector deleted them.
+ */
+TEST(AppSecureKeyRotationTest, RotatedKeysAreReadableWithoutRotating) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  GFBuffer rotated_id;
+  {
+    ProfileSecureKeyManager rotating(accessor);
+    ASSERT_TRUE(rotating.Load({}, {}, true).Ok());
+    rotated_id = rotating.ActiveKeyId();
+    ASSERT_NE(rotated_id,
+              ProfileSecureKeyManager::CalculateKeyId({}, rotating.RootKey()));
+  }
+
+  ProfileSecureKeyManager single(accessor);
+  ASSERT_TRUE(single.Load({}, {}, false).Ok());
+  EXPECT_EQ(single.Mode(), ProfileKeyMode::kSINGLE);
+  EXPECT_FALSE(single.KeyById(rotated_id).Empty());
+
+  // Reading only: new objects still go under the root key.
+  EXPECT_EQ(single.ActiveKeyId(),
+            ProfileSecureKeyManager::CalculateKeyId({}, single.RootKey()));
+}
+
+/**
+ * A rotated key file that does not open costs nothing but itself.
+ */
+TEST(AppSecureKeyRotationTest, AForeignKeyFileDoesNotStopTheLoad) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, u"0011223344556677.key"_s,
+                              GFBuffer(QByteArray("not a key"))));
+
+  ProfileSecureKeyManager keys(accessor);
+  EXPECT_TRUE(keys.Load({}, {}, false).Ok());
+}
+
+// --- legacy PIN-derived ids are re-filed
+// ---------------------------------------
+
+/**
+ * Objects a pre-split profile filed under the PIN-derived ID are moved to the
+ * stable ID while the PIN is known, so a later change of PIN, or of the
+ * protection, no longer strands them. The rest of the object is untouched.
+ */
+TEST(AppSecureKeyIdCompatTest, LegacyObjectsAreRefiledUnderTheStableId) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kDataObjects));
+
+  const GFBuffer pin("legacy-pin");
+  const auto key = SampleKey();
+  auto sealed = ProfileSecureKeyManager::SealKey(pin, {}, key);
+  ASSERT_TRUE(sealed.has_value());
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, u"app.key"_s, *sealed));
+
+  const auto alias = ProfileSecureKeyManager::CalculateKeyId(pin, key);
+  const auto stable = ProfileSecureKeyManager::CalculateKeyId({}, key);
+  const GFBuffer body(QByteArray("sealed object body"));
+
+  GFBuffer legacy;
+  legacy.Combine({alias, body});
+  GFBuffer current;
+  current.Combine({stable, body});
+  GFBuffer foreign;
+  foreign.Combine({GFBuffer(QByteArray(32, '\x07')), body});
+
+  const auto legacy_name = QString(64, 'a');
+  const auto current_name = QString(64, 'b');
+  const auto foreign_name = QString(64, 'c');
+  ASSERT_TRUE(accessor->Write(ProfileArea::kDataObjects, legacy_name, legacy));
+  ASSERT_TRUE(
+      accessor->Write(ProfileArea::kDataObjects, current_name, current));
+  ASSERT_TRUE(
+      accessor->Write(ProfileArea::kDataObjects, foreign_name, foreign));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load(pin, {}, false).Ok());
+  EXPECT_EQ(keys.RefileLegacyObjects(), 1);
+
+  EXPECT_EQ(*accessor->Read(ProfileArea::kDataObjects, legacy_name), current);
+  EXPECT_EQ(*accessor->Read(ProfileArea::kDataObjects, current_name), current);
+  EXPECT_EQ(*accessor->Read(ProfileArea::kDataObjects, foreign_name), foreign);
+
+  // Idempotent: nothing is left under the alias.
+  EXPECT_EQ(keys.RefileLegacyObjects(), 0);
+}
+
+/**
+ * Without a PIN there is no alias, and nothing is rewritten.
+ */
+TEST(AppSecureKeyIdCompatTest, NoPinMeansNothingToRefile) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, u"app.key"_s, SampleKey()));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load({}, {}, false).Ok());
+  EXPECT_EQ(keys.RefileLegacyObjects(), 0);
+}
+
 }  // namespace GpgFrontend::Test
