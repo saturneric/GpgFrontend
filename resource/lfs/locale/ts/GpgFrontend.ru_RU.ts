@@ -131,9 +131,9 @@
         <location filename="../../../../src/core/function/result_analyse/GpgDecryptResultAnalyse.cpp" line="148"/>
         <source>Decrypted, but %n recipient key(s) could not be found in your keyring.</source>
         <translation>
-            <numerusform>Расшифровано, но в вашей связке ключей не найдено %n ключ(ей) получателя(ей).</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Расшифровано, но в вашей связке ключей не найден %n ключ получателя.</numerusform>
+            <numerusform>Расшифровано, но в вашей связке ключей не найдено %n ключа получателя.</numerusform>
+            <numerusform>Расшифровано, но в вашей связке ключей не найдено %n ключей получателя.</numerusform>
         </translation>
     </message>
     <message>
@@ -243,6 +243,11 @@
         <location filename="../../../../src/core/function/result_analyse/GpgEncryptResultAnalyse.cpp" line="97"/>
         <source>Encryption failed: %1.</source>
         <translation>Не удалось зашифровать: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/GpgOperaHelper.cpp" line="341"/>
+        <source>Your data has been encrypted with a passphrase. Anyone who has the passphrase can decrypt and read it.</source>
+        <translation>Ваши данные зашифрованы с помощью парольной фразы. Любой, у кого есть парольная фраза, может расшифровать и прочитать их.</translation>
     </message>
 </context>
 <context>
@@ -513,7 +518,7 @@
     <message>
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="158"/>
         <source>, </source>
-        <translation>,</translation>
+        <translation>, </translation>
     </message>
     <message>
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="161"/>
@@ -524,9 +529,9 @@
         <location filename="../../../../src/core/function/result_analyse/GpgSignResultAnalyse.cpp" line="167"/>
         <source>Signing completed, but %n signer(s) could not be used. Please review the details.</source>
         <translation>
-            <numerusform>Подписание завершено, но %n подписант(ов) не удалось использовать. Пожалуйста, проверьте детали.</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Подписание завершено, но не удалось использовать %n подписанта. Пожалуйста, проверьте детали.</numerusform>
+            <numerusform>Подписание завершено, но не удалось использовать %n подписанта. Пожалуйста, проверьте детали.</numerusform>
+            <numerusform>Подписание завершено, но не удалось использовать %n подписантов. Пожалуйста, проверьте детали.</numerusform>
         </translation>
     </message>
     <message>
@@ -912,6 +917,67 @@
         <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="456"/>
         <source>Key Create Date</source>
         <translation>Дата создания ключа</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="114"/>
+        <source>Signing Key Not to Be Trusted</source>
+        <translation>Ключ подписи не заслуживает доверия</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="130"/>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="330"/>
+        <source>GnuPG marks the signing key as never valid: the signature may be a forgery</source>
+        <translation>GnuPG считает ключ подписи никогда не действительным: подпись может быть подделкой</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="237"/>
+        <source>Weak Hash Algorithm</source>
+        <translation>Слабый алгоритм хеширования</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="239"/>
+        <source>The signature relies on %1, a hash algorithm too weak to trust, so it is not accepted</source>
+        <translation>Подпись использует %1 — алгоритм хеширования, слишком слабый для доверия, поэтому она не принята</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="244"/>
+        <source>Unsupported Algorithm</source>
+        <translation>Неподдерживаемый алгоритм</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="246"/>
+        <source>The signature uses an algorithm that cannot be checked here, so it is not accepted</source>
+        <translation>Подпись использует алгоритм, который невозможно проверить здесь, поэтому она не принята</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="380"/>
+        <source>Signature relies on a weak hash algorithm (%1)</source>
+        <translation>Подпись использует слабый алгоритм хеширования (%1)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="385"/>
+        <source>Signature uses an algorithm that cannot be checked here</source>
+        <translation>Подпись использует алгоритм, который невозможно проверить здесь</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="440"/>
+        <source>The signature was valid when it was made, but the signing key has expired since.</source>
+        <translation>Подпись была действительна на момент создания, но с тех пор срок действия ключа подписи истёк.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="464"/>
+        <source>Verification failed. GnuPG marks the signing key as never valid, so the signature may be a forgery.</source>
+        <translation>Проверка не удалась. GnuPG считает ключ подписи никогда не действительным, поэтому подпись может быть подделкой.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="468"/>
+        <source>Verification failed. The signature uses an algorithm that cannot be checked here.</source>
+        <translation>Проверка не удалась. Подпись использует алгоритм, который невозможно проверить здесь.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/result_analyse/GpgVerifyResultAnalyse.cpp" line="472"/>
+        <source>Verification failed. The signature relies on a hash algorithm too weak to trust.</source>
+        <translation>Проверка не удалась. Подпись использует алгоритм хеширования, слишком слабый для доверия.</translation>
     </message>
 </context>
 <context>
@@ -1422,6 +1488,62 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::Shell::KeyPresentation</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="61"/>
+        <source>The secret of this key&apos;s primary key is not here, so the key cannot be changed here.</source>
+        <translation>Секретная часть первичного ключа этого ключа отсутствует, поэтому изменить ключ здесь нельзя.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyActionState.cpp" line="66"/>
+        <source>This key has been revoked and is changed no more.</source>
+        <translation>Этот ключ отозван и больше не изменяется.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="154"/>
+        <source>Delete this key?</source>
+        <translation>Удалить этот ключ?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="156"/>
+        <source>Delete these %n keys?</source>
+        <translation>
+            <numerusform>Удалить %n ключ?</numerusform>
+            <numerusform>Удалить %n ключа?</numerusform>
+            <numerusform>Удалить %n ключей?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="163"/>
+        <source>This is your own key: its secret key is deleted with it. Without it you can no longer read messages encrypted to it or sign with it. Back it up first if you may need it again. This cannot be undone.</source>
+        <translation>Это ваш собственный ключ: вместе с ним удаляется его секретный ключ. Без него вы больше не сможете читать сообщения, зашифрованные для него, или подписывать им. Сначала сделайте резервную копию, если он может вам понадобиться снова. Это действие нельзя отменить.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="169"/>
+        <source>%n of them are your own keys: their secret keys are deleted with them. Without them you can no longer read messages encrypted to them or sign with them. Back them up first if you may need them again. This cannot be undone.</source>
+        <translation>
+            <numerusform>%n из них — ваш собственный ключ: вместе с ним удаляется его секретный ключ. Без него вы больше не сможете читать сообщения, зашифрованные для него, или подписывать им. Сначала сделайте резервную копию, если он может вам понадобиться снова. Это действие нельзя отменить.</numerusform>
+            <numerusform>%n из них — ваши собственные ключи: вместе с ними удаляются их секретные ключи. Без них вы больше не сможете читать сообщения, зашифрованные для них, или подписывать ими. Сначала сделайте резервные копии, если они могут вам понадобиться снова. Это действие нельзя отменить.</numerusform>
+            <numerusform>%n из них — ваши собственные ключи: вместе с ними удаляются их секретные ключи. Без них вы больше не сможете читать сообщения, зашифрованные для них, или подписывать ими. Сначала сделайте резервные копии, если они могут вам понадобиться снова. Это действие нельзя отменить.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="179"/>
+        <source>Only the key groups are deleted; the keys in them stay.</source>
+        <translation>Удаляются только группы ключей; ключи в них остаются.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="183"/>
+        <source>You will no longer be able to encrypt to this key or check its signatures until you import it again.</source>
+        <translation>Вы больше не сможете зашифровать для этого ключа или проверить его подписи, пока не импортируете его снова.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="188"/>
+        <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
+        <translation>Вы больше не сможете зашифровать для этих ключей или проверить их подписи, пока не импортируете их снова.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI</name>
     <message>
         <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="270"/>
@@ -1697,6 +1819,43 @@ Do you want to continue?</source>
         <source>Error Message: %1</source>
         <translation>Сообщение об ошибке: %1</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/MoveKeyToCard.cpp" line="163"/>
+        <source>All Files</source>
+        <translation>Все файлы</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="127"/>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="204"/>
+        <source>Import Keys</source>
+        <translation>Импортировать ключи</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="129"/>
+        <source>You&apos;ve dropped something on the key list.
+GpgFrontend will now try to import key(s).</source>
+        <translation>Вы перетащили что-то в список ключей.
+GpgFrontend попытается импортировать ключ(и).</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="134"/>
+        <source>Ask before importing keys next time.</source>
+        <translation>Спрашивать перед импортом ключей в следующий раз.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="181"/>
+        <source>Reading Keys</source>
+        <translation>Чтение ключей</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ImportKey.cpp" line="205"/>
+        <source>These files were not imported: they are not readable files, or too large for a keyring.
+
+%1</source>
+        <translation>Эти файлы не были импортированы: они не являются читаемыми файлами или слишком большие для связки ключей.
+
+%1</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ADSKsPicker</name>
@@ -1769,6 +1928,16 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="172"/>
         <source>Some subkeys failed to be added as ADSKs.</source>
         <translation>Не удалось добавить некоторые подключи как ADSK.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="91"/>
+        <source>Subkeys to add as ADSKs:</source>
+        <translation>Подключи для добавления в качестве ADSK:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/ADSKsPicker.cpp" line="153"/>
+        <source>Caught unknown error while adding the subkeys as ADSKs.</source>
+        <translation>При добавлении подключей в качестве ADSK возникла неизвестная ошибка.</translation>
     </message>
 </context>
 <context>
@@ -2043,7 +2212,7 @@ Do you want to continue?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="187"/>
         <source> entries</source>
-        <translation>записи</translation>
+        <translation> записи</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="189"/>
@@ -2171,6 +2340,16 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="573"/>
         <source>The PIN could not be changed: %1.</source>
         <translation>Не удалось изменить PIN-код: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="182"/>
+        <source>Some settings on this page are fixed by this profile&apos;s deployment overrides, kept in its profile.json, and cannot be changed here. Edit that file to change them.</source>
+        <translation>Некоторые параметры на этой странице задаются переопределениями развёртывания этого профиля, хранящимися в его profile.json, и не могут быть изменены здесь. Отредактируйте этот файл, чтобы изменить их.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsAdvanced.cpp" line="270"/>
+        <source>Fixed by this profile&apos;s profile.json and cannot be changed here.</source>
+        <translation>Задаётся файлом profile.json этого профиля и не может быть изменено здесь.</translation>
     </message>
 </context>
 <context>
@@ -2547,6 +2726,66 @@ Do you want to continue?</source>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
         <translation>Вы также можете пропустить эти руководства и сразу начать использовать GpgFrontend.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>Выберите тему, чтобы сначала изучить основы.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="420"/>
+        <source>Generate Your First Key Pair</source>
+        <translation>Создание первой пары ключей</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>Создайте ключ, необходимый для шифрования и подписи.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Files</source>
+        <translation>Шифрование файлов</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>Шифруйте, расшифровывайте, подписывайте и проверяйте файлы и папки.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="427"/>
+        <source>Encrypting Text Messages</source>
+        <translation>Шифрование текстовых сообщений</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>Шифруйте, расшифровывайте, подписывайте и проверяйте текст.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="431"/>
+        <source>Import/Export Keys</source>
+        <translation>Импорт/экспорт ключей</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>Поделитесь открытым ключом и создайте резервные копии ключей.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="435"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>Использование смарт-карт (YubiKey и т. д.)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>Храните закрытый ключ на аппаратной карте.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="439"/>
+        <source>You can skip this page.</source>
+        <translation>Вы можете пропустить эту страницу.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
@@ -2589,6 +2828,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Check for updates automatically, once a day</source>
         <translation>Автоматически проверять обновления раз в день</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="482"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend готов к работе. Вы можете изменить эти параметры перед завершением.</translation>
     </message>
 </context>
 <context>
@@ -2771,6 +3015,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/function/ExportKey.cpp" line="195"/>
         <source>Exporting Private Key</source>
         <translation>Экспорт закрытого ключа</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="172"/>
+        <source>Nothing was exported, so no file was saved. The key may have no part that could be exported this way.</source>
+        <translation>Ничего не экспортировано, поэтому файл не сохранён. Возможно, у ключа нет части, которую можно экспортировать этим способом.</translation>
     </message>
 </context>
 <context>
@@ -3073,6 +3322,11 @@ Do you want to continue?</source>
         <source>The staged output could not be removed.</source>
         <translation>Не удалось удалить подготовленный выходной файл.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/FileOperaOutcome.cpp" line="106"/>
+        <source>The output could not be moved into place, and the file it was to replace could not be put back. That file is kept in the same folder under a hidden name: its own name with a dot before it, and &quot;.gpgfrontend.backup.&quot; and a random suffix after it.</source>
+        <translation>Не удалось переместить выходной файл на место, а файл, который он должен был заменить, не удалось вернуть обратно. Этот файл сохранён в той же папке под скрытым именем, состоящим из его собственного имени с точкой перед ним, строки «.gpgfrontend.backup.» и случайного суффикса после неё.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePage</name>
@@ -3229,12 +3483,9 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="480"/>
         <source>%n item(s)</source>
         <translation>
-            <numerusform>%n элемент
-%n элемента
-%n элементов
-%n элементов</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n элемент</numerusform>
+            <numerusform>%n элемента</numerusform>
+            <numerusform>%n элементов</numerusform>
         </translation>
     </message>
     <message>
@@ -3285,6 +3536,25 @@ Do you want to continue?</source>
         <source>No Available Volumes</source>
         <translation>Нет доступных томов</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="69"/>
+        <source>%1  ·  %2% used  ·  %3</source>
+        <translation>%1  ·  Использовано %2%  ·  %3</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="75"/>
+        <source>%1  ·  %2</source>
+        <translation>%1  ·  %2</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="220"/>
+        <source>%n item(s) selected.</source>
+        <translation>
+            <numerusform>Выбран %n элемент.</numerusform>
+            <numerusform>Выбрано %n элемента.</numerusform>
+            <numerusform>Выбрано %n элементов.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -3312,6 +3582,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="438"/>
         <source>Show parent folders</source>
         <translation>Показать родительские папки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePathBar.cpp" line="90"/>
+        <source>Home</source>
+        <translation>Главная</translation>
     </message>
 </context>
 <context>
@@ -3440,6 +3715,11 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="211"/>
         <source>An empty file will be created in the selected location.</source>
         <translation>Пустой файл будет создан в выбранном расположении.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/FileSystemItemNameDialog.cpp" line="199"/>
+        <source>The name must not contain &lt; &gt; : &quot; | ? * or end in a dot or a space.</source>
+        <translation>Имя не должно содержать &lt; &gt; : &quot; | ? * или заканчиваться точкой или пробелом.</translation>
     </message>
 </context>
 <context>
@@ -3903,6 +4183,81 @@ The target may be on another volume, or you may not have sufficient permissions.
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>Текущая папка больше не существует или не может быть открыта.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="416"/>
+        <source>Move %n selected item(s) to Trash?</source>
+        <translation>
+            <numerusform>Переместить %n выбранный элемент в корзину?</numerusform>
+            <numerusform>Переместить %n выбранных элемента в корзину?</numerusform>
+            <numerusform>Переместить %n выбранных элементов в корзину?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="442"/>
+        <source>%n item(s) could not be moved to Trash.</source>
+        <translation>
+            <numerusform>Не удалось переместить в корзину %n элемент.</numerusform>
+            <numerusform>Не удалось переместить в корзину %n элемента.</numerusform>
+            <numerusform>Не удалось переместить в корзину %n элементов.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="447"/>
+        <source>Moved %n item(s) to Trash.</source>
+        <translation>
+            <numerusform>В корзину перемещён %n элемент.</numerusform>
+            <numerusform>В корзину перемещено %n элемента.</numerusform>
+            <numerusform>В корзину перемещено %n элементов.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Copying</source>
+        <translation>Копирование</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1188"/>
+        <source>... and %1 more.</source>
+        <translation>... и ещё %1.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1202"/>
+        <source>Moved %n item(s).</source>
+        <translation>
+            <numerusform>Перемещён %n элемент.</numerusform>
+            <numerusform>Перемещено %n элемента.</numerusform>
+            <numerusform>Перемещено %n элементов.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1203"/>
+        <source>Copied %n item(s).</source>
+        <translation>
+            <numerusform>Скопирован %n элемент.</numerusform>
+            <numerusform>Скопировано %n элемента.</numerusform>
+            <numerusform>Скопировано %n элементов.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="153"/>
+        <source>&quot;%1&quot; is a link and was not copied.</source>
+        <translation>&quot;%1&quot; — это ссылка, копирование не выполнено.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="159"/>
+        <source>&quot;%1&quot; is nested too deeply.</source>
+        <translation>&quot;%1&quot;: слишком глубокая вложенность.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="165"/>
+        <source>&quot;%1&quot; already exists in the target folder.</source>
+        <translation>&quot;%1&quot; уже существует в целевой папке.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="190"/>
+        <source>Unable to create the folder &quot;%1&quot;.</source>
+        <translation>Не удалось создать папку &quot;%1&quot;.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -3910,6 +4265,11 @@ The target may be on another volume, or you may not have sufficient permissions.
         <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="47"/>
         <source>Find</source>
         <translation>Найти</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FindWidget.cpp" line="51"/>
+        <source>Find:</source>
+        <translation>Найти:</translation>
     </message>
 </context>
 <context>
@@ -4032,7 +4392,7 @@ The target may be on another volume, or you may not have sufficient permissions.
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="109"/>
         <source> days</source>
-        <translation>дней</translation>
+        <translation> дней</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="187"/>
@@ -4286,6 +4646,11 @@ This will result in the loss of all cached form positions, statuses, key servers
         <source>Generate revocation certificate</source>
         <translation>Создать сертификат отзыва</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/GenerateRevocationCert.cpp" line="94"/>
+        <source>The revocation certificate could not be generated.</source>
+        <translation>Не удалось создать сертификат отзыва.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GnuPGTab</name>
@@ -4477,6 +4842,16 @@ Any GnuPG operation still running will be interrupted.</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="405"/>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>Целевой путь к GnuPG не содержит исполняемого файла «gpgconf».</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="288"/>
+        <source>Nothing To Do</source>
+        <translation>Нечего делать</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="289"/>
+        <source>No open key database uses GnuPG, so there was nothing to do.</source>
+        <translation>Ни одна открытая база данных ключей не использует GnuPG, поэтому делать было нечего.</translation>
     </message>
 </context>
 <context>
@@ -4907,9 +5282,9 @@ Open it in your browser?</source>
         <location filename="../../../../src/ui/function/InfoBoardReport.cpp" line="497"/>
         <source>%n key(s) could not be used.</source>
         <translation>
-            <numerusform>Не удалось использовать ключей: %n.</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n ключ не удалось использовать.</numerusform>
+            <numerusform>%n ключа не удалось использовать.</numerusform>
+            <numerusform>%n ключей не удалось использовать.</numerusform>
         </translation>
     </message>
     <message>
@@ -5494,9 +5869,9 @@ Results will appear here as a summary document.</source>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="277"/>
         <source>… %n more card(s) for this item (%1)</source>
         <translation>
+            <numerusform>… ещё %n карточка для этого элемента (%1)</numerusform>
+            <numerusform>… ещё %n карточки для этого элемента (%1)</numerusform>
             <numerusform>… ещё %n карточек для этого элемента (%1)</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -5508,9 +5883,9 @@ Results will appear here as a summary document.</source>
         <location filename="../../../../src/ui/widgets/InfoBoardWidgetResults.cpp" line="293"/>
         <source>… %n more item(s): %1</source>
         <translation>
-            <numerusform>… ещё %n шт.: %1</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>… ещё %n элемент: %1</numerusform>
+            <numerusform>… ещё %n элемента: %1</numerusform>
+            <numerusform>… ещё %n элементов: %1</numerusform>
         </translation>
     </message>
     <message>
@@ -5597,6 +5972,16 @@ Results will appear here as a summary document.</source>
     <message>
         <source>  Recipient: %1</source>
         <translation type="vanished">Получатель: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="142"/>
+        <source>Replace File</source>
+        <translation>Заменить файл</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/InfoBoardWidgetExport.cpp" line="143"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>&quot;%1&quot; уже существует. Заменить его?</translation>
     </message>
 </context>
 <context>
@@ -5825,6 +6210,41 @@ Results will appear here as a summary document.</source>
         <source>Understand public keys, private keys, encryption, signing, and trust.</source>
         <translation>Понимание открытых ключей, закрытых ключей, шифрования, подписи и доверия.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="317"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>Выберите язык. Затем узнайте, с чего начать.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; шифрует, расшифровывает, подписывает и проверяет текст и файлы с помощью OpenPGP. Это окно подскажет, с чего начать.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Fundamental Concepts</source>
+        <translation>Основные понятия</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="337"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>Впервые работаете с OpenPGP? Прочитайте это в первую очередь. Здесь простыми словами объясняется, что такое ключ и как работает шифрование.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
+        <source>The Main Window</source>
+        <translation>Главное окно</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="341"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>Узнайте, что где находится в главном окне.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>Ничто в этом окне не является постоянным. Всё, что здесь задаётся, можно позже изменить в настройках.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyActionState</name>
@@ -6007,9 +6427,9 @@ Results will appear here as a summary document.</source>
         <location filename="../../../../src/ui/dialog/KeyCategoryEditDialog.cpp" line="308"/>
         <source>%n selected key(s) will be added to this category.</source>
         <translation>
+            <numerusform>%n выбранный ключ будет добавлен в эту категорию.</numerusform>
+            <numerusform>%n выбранных ключа будет добавлено в эту категорию.</numerusform>
             <numerusform>%n выбранных ключей будет добавлено в эту категорию.</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -6761,9 +7181,9 @@ Results will appear here as a summary document.</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="674"/>
         <source>%1: %n operation(s)</source>
         <translation>
+            <numerusform>%1: %n операция</numerusform>
+            <numerusform>%1: %n операции</numerusform>
             <numerusform>%1: %n операций</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
         </translation>
     </message>
     <message>
@@ -6902,6 +7322,26 @@ Results will appear here as a summary document.</source>
     <message>
         <source>Are you sure you want to remove the selected key database from the list?</source>
         <translation type="vanished">Вы уверены, что хотите удалить выбранную базу данных ключей из списка?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1638"/>
+        <source>Removed from your key databases, and moved here when you press OK. Restore keeps it where it was.</source>
+        <translation>Удалено из ваших баз данных ключей и перемещено сюда при нажатии OK. Восстановление вернёт её на прежнее место.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1796"/>
+        <source>It is removed from your key databases now, without waiting for OK.</source>
+        <translation>Она удаляется из ваших баз данных ключей сейчас, не дожидаясь нажатия OK.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1815"/>
+        <source>Your saved key database list could not be read. Press OK in Settings first, then delete &quot;%1&quot; from the Recycle Bin.</source>
+        <translation>Не удалось прочитать сохранённый список баз данных ключей. Сначала нажмите OK в настройках, затем удалите «%1» из Корзины.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="1867"/>
+        <source>The current configuration still refers to this folder.</source>
+        <translation>Текущая конфигурация всё ещё ссылается на эту папку.</translation>
     </message>
 </context>
 <context>
@@ -8185,7 +8625,7 @@ These keys are no longer available. Do you want to remove them from the group?</
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="111"/>
         <source> and </source>
-        <translation>и</translation>
+        <translation> и </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="115"/>
@@ -8377,6 +8817,42 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <source>Signature Check Limit Reached</source>
         <translation>Достигнут лимит проверки подписей</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="180"/>
+        <source>%1 of %n key(s) could not be imported.</source>
+        <translation>
+            <numerusform>%1 из %n ключа не удалось импортировать.</numerusform>
+            <numerusform>%1 из %n ключей не удалось импортировать.</numerusform>
+            <numerusform>%1 из %n ключей не удалось импортировать.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="185"/>
+        <source>%1 of %n key(s) carried more signatures than are checked; those past the limit were not imported.</source>
+        <translation>
+            <numerusform>У %1 из %n ключа было больше подписей, чем проверяется; подписи сверх лимита не импортированы.</numerusform>
+            <numerusform>У %1 из %n ключей было больше подписей, чем проверяется; подписи сверх лимита не импортированы.</numerusform>
+            <numerusform>У %1 из %n ключей было больше подписей, чем проверяется; подписи сверх лимита не импортированы.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="192"/>
+        <source>Successfully processed %n key(s).</source>
+        <translation>
+            <numerusform>Успешно обработан %n ключ.</numerusform>
+            <numerusform>Успешно обработано %n ключа.</numerusform>
+            <numerusform>Успешно обработано %n ключей.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="195"/>
+        <source>All %n key(s) are already up to date.</source>
+        <translation>
+            <numerusform>Все %n ключ уже актуальны.</numerusform>
+            <numerusform>Все %n ключа уже актуальны.</numerusform>
+            <numerusform>Все %n ключей уже актуальны.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyList</name>
@@ -8537,18 +9013,18 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1017"/>
         <source>%n key(s) checked</source>
         <translation>
-            <numerusform>%n ключ(ей) выбрано</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n ключ отмечен</numerusform>
+            <numerusform>%n ключа отмечено</numerusform>
+            <numerusform>%n ключей отмечено</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1025"/>
         <source>%n of them are not shown by the current category or search filter.</source>
         <translation>
-            <numerusform>%n из них не отображаются из-за текущей категории или фильтра поиска.</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n из них не отображается текущей категорией или фильтром поиска.</numerusform>
+            <numerusform>%n из них не отображаются текущей категорией или фильтром поиска.</numerusform>
+            <numerusform>%n из них не отображаются текущей категорией или фильтром поиска.</numerusform>
         </translation>
     </message>
     <message>
@@ -8627,9 +9103,9 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <location filename="../../../../src/ui/widgets/KeyList.cpp" line="1837"/>
         <source>%n key(s) match &quot;%1&quot;</source>
         <translation>
-            <numerusform>%n ключ(ей) соответствует &quot;%1&quot;</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n ключ соответствует &quot;%1&quot;</numerusform>
+            <numerusform>%n ключа соответствуют &quot;%1&quot;</numerusform>
+            <numerusform>%n ключей соответствуют &quot;%1&quot;</numerusform>
         </translation>
     </message>
     <message>
@@ -8670,6 +9146,16 @@ GpgFrontend попытается импортировать ключ(и).</trans
     <message>
         <source>Key List Sync Done.</source>
         <translation type="vanished">Синхронизация списка ключей завершена.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="86"/>
+        <source>Default: used when an operation does not explicitly select a key database.</source>
+        <translation>По умолчанию: используется, если в операции явно не выбрана база данных ключей.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/KeyList.cpp" line="108"/>
+        <source>ID %1</source>
+        <translation>ID %1</translation>
     </message>
 </context>
 <context>
@@ -9191,9 +9677,9 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1010"/>
         <source>None of the %n selected key(s) has a private key, so their expiry cannot be changed. Expiry is set on keys you own.</source>
         <translation>
+            <numerusform>Ни один из %n выбранного ключа не имеет закрытого ключа, поэтому его срок действия не может быть изменён. Срок действия устанавливается для ключей, которыми вы владеете.</numerusform>
             <numerusform>Ни один из %n выбранных ключей не имеет закрытого ключа, поэтому их срок действия не может быть изменён. Срок действия устанавливается для ключей, которыми вы владеете.</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Ни один из %n выбранных ключей не имеет закрытого ключа, поэтому их срок действия не может быть изменён. Срок действия устанавливается для ключей, которыми вы владеете.</numerusform>
         </translation>
     </message>
     <message>
@@ -9482,6 +9968,80 @@ Fingerprint: %2</source>
         <source>key(s) imported</source>
         <translation>ключ(и) импортированы</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1003"/>
+        <source>Not every selected key could be deleted. The key list shows the ones that are still there.</source>
+        <translation>Не все выбранные ключи удалось удалить. В списке ключей показаны те, что остались.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1156"/>
+        <source>New expiry date to apply to %n private key(s):</source>
+        <translation>
+            <numerusform>Новая дата окончания срока действия для %n закрытого ключа:</numerusform>
+            <numerusform>Новая дата окончания срока действия для %n закрытых ключа:</numerusform>
+            <numerusform>Новая дата окончания срока действия для %n закрытых ключей:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1200"/>
+        <source>Failed to update expiry on %n key(s).</source>
+        <translation>
+            <numerusform>Не удалось обновить срок действия для %n ключа.</numerusform>
+            <numerusform>Не удалось обновить срок действия для %n ключа.</numerusform>
+            <numerusform>Не удалось обновить срок действия для %n ключей.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1315"/>
+        <source>All Files</source>
+        <translation>Все файлы</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1322"/>
+        <source>Export Error</source>
+        <translation>Ошибка экспорта</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1323"/>
+        <source>Couldn&apos;t open %1 for writing</source>
+        <translation>Не удалось открыть %1 для записи</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1545"/>
+        <source>Category (%n keys)</source>
+        <translation>
+            <numerusform>Категория (%n ключ)</numerusform>
+            <numerusform>Категория (%n ключа)</numerusform>
+            <numerusform>Категория (%n ключей)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1649"/>
+        <source>%n key(s) expire within %1 days. See the &quot;Expiring Soon&quot; tab.</source>
+        <translation>
+            <numerusform>%n ключ истекает в течение %1 дней. Смотрите вкладку «Скоро истекают».</numerusform>
+            <numerusform>%n ключа истекают в течение %1 дней. Смотрите вкладку «Скоро истекают».</numerusform>
+            <numerusform>%n ключей истекают в течение %1 дней. Смотрите вкладку «Скоро истекают».</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1103"/>
+        <source>Trust level to apply to %n checked key(s):</source>
+        <translation>
+            <numerusform>Уровень доверия для %n выбранного ключа:</numerusform>
+            <numerusform>Уровень доверия для %n выбранных ключа:</numerusform>
+            <numerusform>Уровень доверия для %n выбранных ключей:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1123"/>
+        <source>Failed to set owner trust on %n key(s).</source>
+        <translation>
+            <numerusform>Не удалось установить доверие владельца для %n ключа.</numerusform>
+            <numerusform>Не удалось установить доверие владельца для %n ключа.</numerusform>
+            <numerusform>Не удалось установить доверие владельца для %n ключей.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -9765,6 +10325,21 @@ Fingerprint: %2</source>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">Примечание: открытый ключ опубликован на keys.openpgp.org.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="338"/>
+        <source>This key has been revoked and must not be used any more.</source>
+        <translation>Этот ключ отозван и больше не должен использоваться.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="342"/>
+        <source>This key has expired.</source>
+        <translation>Срок действия этого ключа истёк.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairDetailTab.cpp" line="347"/>
+        <source>The primary key&apos;s secret is not on this device. The subkeys can still sign and decrypt, but this key cannot certify or be changed.</source>
+        <translation>Секретная часть первичного ключа отсутствует на этом устройстве. Подключи по-прежнему могут подписывать и расшифровывать, но этот ключ не может сертифицировать другие ключи или быть изменён.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairOperaTab</name>
@@ -9959,6 +10534,31 @@ Fingerprint: %2</source>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="265"/>
         <source>The target file is too large for a key revocation certificate.</source>
         <translation>Целевой файл слишком большой для сертификата отзыва ключа.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="295"/>
+        <source>This file is not a key revocation certificate.</source>
+        <translation>Этот файл не является сертификатом отзыва ключа.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="296"/>
+        <source>This certificate revokes a different key (%1), not the one shown here.</source>
+        <translation>Этот сертификат отзывает другой ключ (%1), а не тот, что показан здесь.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="308"/>
+        <source>The revocation certificate could not be imported, so the key has not been revoked.</source>
+        <translation>Сертификат отзыва не удалось импортировать, поэтому ключ не был отозван.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="315"/>
+        <source>Key Revoked</source>
+        <translation>Ключ отозван</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairOperaTab.cpp" line="316"/>
+        <source>The key has been revoked.</source>
+        <translation>Ключ был отозван.</translation>
     </message>
 </context>
 <context>
@@ -10645,7 +11245,7 @@ Fingerprint: %2</source>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="133"/>
         <source>, </source>
-        <translation>,</translation>
+        <translation>, </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="150"/>
@@ -11309,11 +11909,9 @@ Do you want to continue?</source>
         <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="363"/>
         <source>Encrypt to %n recipients?</source>
         <translation>
-            <numerusform>Зашифровать для %n получателя?
-Зашифровать для %n получателей?
-Зашифровать для %n получателей?</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Зашифровать для %n получателя?</numerusform>
+            <numerusform>Зашифровать для %n получателей?</numerusform>
+            <numerusform>Зашифровать для %n получателей?</numerusform>
         </translation>
     </message>
     <message>
@@ -12682,6 +13280,59 @@ Would you like to fetch these keys from the key server?</source>
         <source>Has Private Key</source>
         <translation>Имеет закрытый ключ</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="300"/>
+        <source>More than one of the selected files would be written to the same place, so one result would replace another:
+
+%1
+
+Process them separately.</source>
+        <translation>Более одного из выбранных файлов будут записаны в одно и то же место, поэтому один результат заменит другой:
+
+%1
+
+Обработайте их по отдельности.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="310"/>
+        <source>The folder &quot;%1&quot; already exists.
+
+If the operation succeeds, it is replaced by the new folder, and the existing one is kept beside it as &quot;%2&quot;.
+Do you want to continue?</source>
+        <translation>Папка &quot;%1&quot; уже существует.
+
+Если операция завершится успешно, она будет заменена новой папкой, а существующая будет сохранена рядом как &quot;%2&quot;.
+Вы хотите продолжить?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="858"/>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="687"/>
+        <source>The tab the text came from was closed, or no longer holds a text document.</source>
+        <translation>Вкладка, из которой был взят текст, была закрыта или больше не содержит текстовый документ.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1135"/>
+        <source>Cannot read the data file &quot;%1&quot;: %2</source>
+        <translation>Невозможно прочитать файл данных &quot;%1&quot;: %2</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1137"/>
+        <source>the path is not absolute</source>
+        <translation>путь не является абсолютным</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="314"/>
+        <source>From the module %1.</source>
+        <translation>Из модуля %1.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::MetaListPanel</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/MetaListPanel.cpp" line="81"/>
+        <source>These come from the file&apos;s unencrypted header, which anyone holding the file can change.</source>
+        <translation>Эти данные берутся из незашифрованного заголовка файла, который может изменить любой, у кого есть файл.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ModuleCommandsPanel</name>
@@ -12873,20 +13524,18 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/dialog/controller/ModuleControllerDialog.cpp" line="138"/>
         <source>%n module(s)</source>
         <translation>
-            <numerusform>%n модуль
-%n модуля
-%n модулей</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n модуль</numerusform>
+            <numerusform>%n модуля</numerusform>
+            <numerusform>%n модулей</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../../../../src/ui/dialog/controller/ModuleControllerDialog.cpp" line="140"/>
         <source>%n active</source>
         <translation>
-            <numerusform>Активно: %n</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n активный</numerusform>
+            <numerusform>%n активных</numerusform>
+            <numerusform>%n активных</numerusform>
         </translation>
     </message>
     <message>
@@ -13161,11 +13810,9 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/dialog/controller/ModuleDeveloperPanel.cpp" line="261"/>
         <source>Fired %1 to %n listener(s)</source>
         <translation>
-            <numerusform>Событие %1 отправлено %n слушателю
-Событие %1 отправлено %n слушателям
-Событие %1 отправлено %n слушателям</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Событие %1 отправлено %n слушателю</numerusform>
+            <numerusform>Событие %1 отправлено %n слушателям</numerusform>
+            <numerusform>Событие %1 отправлено %n слушателям</numerusform>
         </translation>
     </message>
 </context>
@@ -14153,11 +14800,9 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/main_window/RecipientConfirm.cpp" line="60"/>
         <source>Key group, %n key(s)</source>
         <translation>
-            <numerusform>Группа ключей, %n ключ
-Группа ключей, %n ключа
-Группа ключей, %n ключей</numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>Группа ключей, %n ключ</numerusform>
+            <numerusform>Группа ключей, %n ключа</numerusform>
+            <numerusform>Группа ключей, %n ключей</numerusform>
         </translation>
     </message>
 </context>
@@ -14243,7 +14888,7 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="48"/>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="55"/>
         <source> min</source>
-        <translation>мин</translation>
+        <translation> мин</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="50"/>
@@ -14278,7 +14923,7 @@ Would you like to fetch these keys from the key server?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="70"/>
         <source> s</source>
-        <translation>с</translation>
+        <translation> с</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="71"/>
@@ -14323,7 +14968,7 @@ Would you like to fetch these keys from the key server?</source>
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsRpgp.cpp" line="98"/>
         <source>Decrypting a message needs as much memory as encrypting it, on every machine that opens it. Choose the low-memory option if this computer or the recipient&apos;s cannot spare 2 GiB. This applies only to messages encrypted from now on. </source>
-        <translation>Для расшифровки сообщения требуется столько же памяти, сколько и для его шифрования, на каждой машине, которая его открывает. Выберите вариант с малым объёмом памяти, если этот компьютер или компьютер получателя не может выделить 2 ГиБ. Это относится только к сообщениям, зашифрованным с этого момента.</translation>
+        <translation>Для расшифровки сообщения требуется столько же памяти, сколько и для его шифрования, на каждой машине, которая его открывает. Выберите вариант с малым объёмом памяти, если этот компьютер или компьютер получателя не может выделить 2 ГиБ. Это относится только к сообщениям, зашифрованным с этого момента. </translation>
     </message>
 </context>
 <context>
@@ -15473,6 +16118,16 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>PIN operation completed successfully.</source>
         <translation>Операция с PIN успешно выполнена.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not known</source>
+        <translation>Неизвестно</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="668"/>
+        <source>Not applicable</source>
+        <translation>Не применимо</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -16173,6 +16828,13 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>No document to print.</source>
         <translation>Нет документа для печати</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="218"/>
+        <source>Cannot save &quot;%1&quot;.
+%2</source>
+        <translation>Не удалось сохранить «%1».
+%2</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>
@@ -16606,6 +17268,16 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <location filename="../../../../src/core/utils/GpgUtils.cpp" line="1278"/>
         <source>Built-in</source>
         <translation>Встроенный</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1363"/>
+        <source>&quot;%1&quot; uses %2, which is not available. It was left as it is.</source>
+        <translation>&quot;%1&quot; использует %2, который недоступен. Оставлено без изменений.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1445"/>
+        <source>GpgFrontend is closing. Try again later.</source>
+        <translation>GpgFrontend закрывается. Повторите попытку позже.</translation>
     </message>
 </context>
 <context>
@@ -17942,7 +18614,7 @@ The link has been copied to your clipboard:
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="44"/>
         <source>Validity &amp; Protection</source>
-        <translation>Действительность и &amp;защита</translation>
+        <translation>Действительность и защита</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="46"/>
@@ -19148,6 +19820,31 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/ui/function/UidPattern.cpp" line="222"/>
         <source>This does not make a valid email address.</source>
         <translation>Это не является допустимым адресом электронной почты.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyDatabases.cpp" line="117"/>
+        <source>This key database uses %1, which is not available. It was left as it is.</source>
+        <translation>Эта база данных ключей использует %1, который недоступен. Она оставлена как есть.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/InfoBoardCardConverter.cpp" line="173"/>
+        <source>Valid</source>
+        <translation>Действительна</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="333"/>
+        <source>Subkey Not Added</source>
+        <translation>Подключ не добавлен</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyGenerateHelper.cpp" line="334"/>
+        <source>The key was created, but its subkey could not be added (%1). The key is in your keyring: add a subkey to it from its details, or delete it.</source>
+        <translation>Ключ был создан, но подключ к нему добавить не удалось (%1). Ключ уже в вашей связке ключей: добавьте подключ на странице сведений о ключе или удалите ключ.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/function/KeyDatabaseRefresh.cpp" line="225"/>
+        <source>Your key database settings were put back to match the key databases in use.</source>
+        <translation>Настройки баз данных ключей приведены в соответствие с используемыми базами данных ключей.</translation>
     </message>
 </context>
 <context>
