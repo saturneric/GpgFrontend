@@ -46,6 +46,7 @@
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
 #include "ui/function/ImportKey.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
+#include "ui/function/UIStyle.h"
 
 //
 #include "ui_KeyList.h"
@@ -85,7 +86,7 @@ auto BuildKeyDatabaseToolTip(const KeyDatabaseInfo& info, const QString& engine)
   // which one is built in, and it can change without the name changing.
   if (info.channel == DefaultChannelHandle()) {
     text += QString("<br/>%1").arg(
-        QObject::tr("Default: used when an operation does not explicitly "
+        KeyList::tr("Default: used when an operation does not explicitly "
                     "select a key database.")
             .toHtmlEscaped());
   }
@@ -107,14 +108,17 @@ auto BuildKeyDatabaseToolTip(const KeyDatabaseInfo& info, const QString& engine)
   } else {
     text += QString("<br/>%1 · %2")
                 .arg(engine.toUpper().toHtmlEscaped(),
-                     QObject::tr("ID %1")
+                     KeyList::tr("ID %1")
                          .arg(KeyDatabaseDisplayId(info.id))
                          .toHtmlEscaped());
   }
 
   if (!info.path.isEmpty()) {
-    text += QString("<br/><span style=\"color:gray;\">%1</span>")
-                .arg(KeyDatabaseDisplayPath(info.path, profile_root)
+    // Receding, in the colour every other secondary line uses, so it stays
+    // readable in a dark theme.
+    text += QString("<br/><span style=\"color:%1;\">%2</span>")
+                .arg(MutedTextColor(QToolTip::palette()).name(),
+                     KeyDatabaseDisplayPath(info.path, profile_root)
                          .toHtmlEscaped());
   }
   return text;
@@ -1469,7 +1473,11 @@ void KeyList::slot_current_category_changed(int row) {
                    ? page_for_id(item->data(Qt::UserRole).toString())
                    : nullptr;
 
-  if (page != nullptr) ui_->keyStack->setCurrentWidget(page);
+  if (page != nullptr) {
+    // The search only filters the tab on show; this one catches up now.
+    page->SetFilterKeyword(ui_->searchBarEdit->text().trimmed().toLower());
+    ui_->keyStack->setCurrentWidget(page);
+  }
 
   update_action_state();
   emit SignalKeyChecked();
@@ -1736,15 +1744,16 @@ auto KeyList::GetSelectedGpgKeys() -> GpgKeyPtrList {
 void KeyList::filter_by_keyword() {
   auto keyword = ui_->searchBarEdit->text().trimmed().toLower();
 
-  for (int i = 0; i < ui_->keyStack->count(); i++) {
-    auto* key_table = qobject_cast<KeyTable*>(ui_->keyStack->widget(i));
-    if (key_table == nullptr) continue;
-
+  // Only the tab on show is filtered per keystroke; the others are filtered
+  // when they are switched to (slot_current_category_changed()).
+  if (auto* key_table = current_page(); key_table != nullptr) {
     key_table->SetFilterKeyword(keyword);
   }
 
   report_search_result(keyword);
-  SlotRefreshUI();
+  // Not SlotRefreshUI(): its "Key List Refreshed." replaced the search's own
+  // answer in the status bar a moment after it appeared.
+  update_action_state();
 }
 
 void KeyList::report_search_result(const QString& keyword) {
