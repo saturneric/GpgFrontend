@@ -161,8 +161,11 @@ void KeyImportDetailDialog::create_header_box() {
   header_layout->setSpacing(14);
 
   const auto imported_total = m_result_->imported + m_result_->secret_imported;
+  // A new revocation changes a key as much as a new user ID does: an import
+  // of only a revocation certificate is not "nothing to import".
   const auto updated_total = m_result_->new_user_ids + m_result_->new_sub_keys +
-                             m_result_->new_signatures;
+                             m_result_->new_signatures +
+                             m_result_->new_revocations;
 
   QString icon_path = ":/icons/info.png";
   QString title;
