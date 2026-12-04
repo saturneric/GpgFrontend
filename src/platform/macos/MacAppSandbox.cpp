@@ -50,9 +50,10 @@ auto IsRunningInAppSandbox() -> bool {
 
   CFRelease(task);
 
+  // No value is the ordinary answer for a process without the entitlement,
+  // a non-sandboxed run of a sandbox-enabled build, not a failure.
   if (value == nullptr) {
-    LOG_W() << "SecTaskCopyValueForEntitlement failed, cannot determine if "
-               "running in app sandbox. Assuming not running in sandbox.";
+    LOG_D() << "no app sandbox entitlement, not running in the app sandbox";
     return false;
   }
 
