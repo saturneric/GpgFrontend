@@ -36,6 +36,7 @@
 #include "core/SdkTestContext.h"
 #include "core/function/CacheManager.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "sdk/GFSDK.hpp"
 #include "sdk/GFSDKBuffer.hpp"
@@ -362,6 +363,36 @@ TEST(SdkStorageTest, AModuleWritesOnlyItsOwnStateNamespace) {
   EXPECT_EQ(value, 1);
 }
 
+// The table splits a path on dots. Unfolded, module `a.b` writing key `c.x`
+// landed in module `a.b.c`'s namespace, and a module named `core.env` wrote
+// the host's own `core.env.*` startup values.
+TEST(SdkStorageTest, AModuleNamespaceIsOneSegmentNoKeyCanLeave) {
+  static SdkTestContext core_env("core.env");
+  static SdkTestContext parent("com.example.sdk.storage");
+
+  ASSERT_EQ(GFStorageStateSetText(core_env.get(), "core.env", "state.probe",
+                                  GFBuf::Copy(core_env.get(), "1").View()),
+            0);
+  EXPECT_FALSE(
+      Module::ModuleManager::GetInstance()
+          .RetrieveRTValue(Module::kGRTCoreNamespace, "env.state.probe")
+          .has_value());
+  EXPECT_EQ(gf::sdk::StateText(CtxA(), "core.env", "state.probe"), u"1"_s);
+
+  ASSERT_EQ(GFStorageStateSetBool(parent.get(), "com.example.sdk.storage",
+                                  "a.parent_probe", 1),
+            0);
+  int value = 0;
+  EXPECT_NE(GFStorageStateGetBool(CtxA(), "com.example.sdk.storage.a",
+                                  "parent_probe", &value),
+            0)
+      << "the parent's key must not appear in its child's namespace";
+  EXPECT_EQ(GFStorageStateGetBool(CtxB(), "com.example.sdk.storage",
+                                  "a.parent_probe", &value),
+            0);
+  EXPECT_EQ(value, 1);
+}
+
 TEST(SdkStorageTest, StateKeysAreOneCaseForReadingAndWriting) {
   // A mixed-case read used to miss a value the write had lower-cased.
   ASSERT_EQ(GFStorageStateSetBool(CtxA(), "com.example.sdk.storage.a",
@@ -377,49 +408,40 @@ TEST(SdkStorageTest, StateKeysAreOneCaseForReadingAndWriting) {
 // The host publishes its flags and counters as integers, which the text and
 // bool reads cannot see; this is the read that can.
 TEST(SdkStorageTest, AModuleReadsTheHostsIntegers) {
-  Module::UpsertRTValue("com.example.sdk.storage.ints", "plain", 7);
-  Module::UpsertRTValue("com.example.sdk.storage.ints", "wide",
+  Module::UpsertRTValue("sdk_storage_ints", "plain", 7);
+  Module::UpsertRTValue("sdk_storage_ints", "wide",
                         static_cast<qint64>(1) << 40);
-  Module::IncrementRTValue("com.example.sdk.storage.ints", "counter", 3);
-  Module::UpsertRTValue("com.example.sdk.storage.ints", "text", QString("9"));
+  Module::IncrementRTValue("sdk_storage_ints", "counter", 3);
+  Module::UpsertRTValue("sdk_storage_ints", "text", QString("9"));
 
   int64_t value = 0;
-  EXPECT_EQ(GFStorageStateGetInt(CtxA(), "com.example.sdk.storage.ints",
-                                 "plain", &value),
+  EXPECT_EQ(GFStorageStateGetInt(CtxA(), "sdk_storage_ints", "plain", &value),
             0);
   EXPECT_EQ(value, 7);
-  EXPECT_EQ(GFStorageStateGetInt(CtxA(), "com.example.sdk.storage.ints", "wide",
-                                 &value),
+  EXPECT_EQ(GFStorageStateGetInt(CtxA(), "sdk_storage_ints", "wide", &value),
             0);
   EXPECT_EQ(value, static_cast<int64_t>(1) << 40);
-  EXPECT_EQ(
-      gf::sdk::StateInt(CtxA(), "com.example.sdk.storage.ints", "Counter"), 3)
+  EXPECT_EQ(gf::sdk::StateInt(CtxA(), "sdk_storage_ints", "Counter"), 3)
       << "keys are one case, as for the other reads";
 
   // the wrong type is a miss, not a conversion; so is nothing at all
-  EXPECT_NE(GFStorageStateGetInt(CtxA(), "com.example.sdk.storage.ints", "text",
-                                 &value),
+  EXPECT_NE(GFStorageStateGetInt(CtxA(), "sdk_storage_ints", "text", &value),
             0);
-  EXPECT_NE(GFStorageStateGetInt(CtxA(), "com.example.sdk.storage.ints",
-                                 "absent", &value),
+  EXPECT_NE(GFStorageStateGetInt(CtxA(), "sdk_storage_ints", "absent", &value),
             0);
-  EXPECT_EQ(
-      gf::sdk::StateInt(CtxA(), "com.example.sdk.storage.ints", "absent", -5),
-      -5);
-  EXPECT_NE(GFStorageStateGetInt(CtxA(), "com.example.sdk.storage.ints",
-                                 "plain", nullptr),
+  EXPECT_EQ(gf::sdk::StateInt(CtxA(), "sdk_storage_ints", "absent", -5), -5);
+  EXPECT_NE(GFStorageStateGetInt(CtxA(), "sdk_storage_ints", "plain", nullptr),
             0);
 }
 
 TEST(SdkStorageTest, IntegerReadsNeedTheStorageCapability) {
   static SdkTestContext no_storage("com.example.sdk.storage.nocap",
                                    GF_HOST_CAP_UI);
-  Module::UpsertRTValue("com.example.sdk.storage.ints", "gated", 1);
+  Module::UpsertRTValue("sdk_storage_ints", "gated", 1);
   int64_t value = 0;
-  EXPECT_NE(
-      GFStorageStateGetInt(no_storage.get(), "com.example.sdk.storage.ints",
-                           "gated", &value),
-      0);
+  EXPECT_NE(GFStorageStateGetInt(no_storage.get(), "sdk_storage_ints", "gated",
+                                 &value),
+            0);
 }
 
 }  // namespace GpgFrontend::Test
