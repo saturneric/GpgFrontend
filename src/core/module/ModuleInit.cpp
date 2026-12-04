@@ -223,6 +223,11 @@ void LoadGpgFrontendModules(ModuleInitArgs) {
   if (policy == ModuleLoadingPolicy::kDISABLE) {
     LOG_I() << "module loading is disabled by user settings; aborting.";
     ModuleManager::GetInstance().SetNeedRegisterModulesNum(0);
+    // Nothing will be loaded, and that is final: --module-status waits for
+    // these figures, and used to wait its whole timeout for a scan that was
+    // never going to run.
+    ModuleLoadStats::GetInstance().Begin();
+    ModuleLoadStats::GetInstance().Finish();
     // Credited rather than skipped: the startup progress bar blends a fixed
     // set of weights, so a track that never reports leaves it stuck short of
     // 100 for the whole of every start with modules turned off.
