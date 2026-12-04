@@ -45,8 +45,10 @@ namespace GpgFrontend::Module {
 auto GF_CORE_EXPORT IsValidModuleId(const QString& module_id) -> bool;
 
 /**
- * @brief Whether @p module_id is in the namespace reserved for modules the
- *        project itself ships.
+ * @brief Whether @p module_id is in a namespace reserved for the project:
+ *        `com.bktus.gpgfrontend` (its own modules), `org.gpgfrontend` (the
+ *        Host's commands) or `core` (the Host's register table values), each
+ *        bare or with more dotted parts.
  *
  * An external package may not claim it: everything keyed by a module id --
  * its settings, its secure cache, its commands -- would otherwise belong to

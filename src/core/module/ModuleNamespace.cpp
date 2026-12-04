@@ -32,6 +32,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <algorithm>
+#include <array>
 
 namespace GpgFrontend::Module {
 
@@ -54,7 +56,17 @@ auto IsValidModuleId(const QString& module_id) -> bool {
 }
 
 auto IsReservedModuleId(const QString& module_id) -> bool {
-  return module_id.startsWith(u"com.bktus.gpgfrontend."_s);
+  // Compared by whole dotted parts: `core` must not reserve `corex.y`, and
+  // the bare project id is as much the project's as anything under it.
+  static const std::array<QString, 3> kReserved = {
+      u"com.bktus.gpgfrontend"_s,  // the project's own modules
+      u"org.gpgfrontend"_s,        // the Host's own command namespace
+      u"core"_s,                   // the Host's register table namespace
+  };
+  return std::any_of(
+      kReserved.cbegin(), kReserved.cend(), [&](const QString& prefix) {
+        return module_id == prefix || module_id.startsWith(prefix + u'.');
+      });
 }
 
 auto IsOwnedName(const QString& owner, const QString& id) -> bool {

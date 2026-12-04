@@ -83,7 +83,7 @@ class GlobalRegisterTable : public QObject {
    * SignalRemove.
    *
    * @param ns namespace string
-   * @param key key string
+   * @param key key string; empty removes the whole namespace
    * @return true if something was removed, false if nothing was there
    */
   auto RemoveKV(Namespace ns, Key key) -> bool;
