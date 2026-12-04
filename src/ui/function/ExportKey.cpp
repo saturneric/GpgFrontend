@@ -78,6 +78,18 @@ auto ExportKeyFileName(const QString& name, const QString& email,
                        SanitiseFileNameField(type));
 }
 
+auto RevocationCertFileName(const QString& name, const QString& email,
+                            const QString& id) -> QString {
+#ifdef Q_OS_WINDOWS
+  auto file_name = QString("%1[%2](%3).rev");
+#else
+  auto file_name = QString("%1<%2>(%3).rev");
+#endif
+
+  return file_name.arg(SanitiseFileNameField(name),
+                       SanitiseFileNameField(email), SanitiseFileNameField(id));
+}
+
 ExportKey::ExportKey(QWidget* parent) : QWidget(parent) {}
 
 void ExportKey::exec_export(int channel, const GpgKeyPtr& key, bool secret,

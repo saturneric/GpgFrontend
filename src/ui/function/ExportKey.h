@@ -50,6 +50,14 @@ auto GF_UI_EXPORT ExportKeyFileName(const QString& name, const QString& email,
     -> QString;
 
 /**
+ * @brief The default filename offered for a key's revocation certificate,
+ * sanitised as ExportKeyFileName() does.
+ */
+auto GF_UI_EXPORT RevocationCertFileName(const QString& name,
+                                         const QString& email,
+                                         const QString& id) -> QString;
+
+/**
  * @brief Export one key to a file the user picks.
  *
  * Was private to the key details dialog's Operations tab, which meant the only

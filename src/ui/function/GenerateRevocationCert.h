@@ -33,6 +33,16 @@
 namespace GpgFrontend::UI {
 
 /**
+ * @brief Where a save dialog's answer says to write: nothing unless it was
+ * accepted with a file chosen.
+ *
+ * @param result what the dialog's exec() returned
+ * @param selected its selected files
+ */
+auto GF_UI_EXPORT ChosenSavePath(int result, const QStringList& selected)
+    -> QString;
+
+/**
  * @brief Drive the "generate a revocation certificate" flow for one key.
  *
  * Asks the user for a revocation reason, then for a destination file, and

@@ -31,14 +31,25 @@
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/model/GpgKey.h"
 #include "ui/dialog/RevocationOptionsDialog.h"
+#include "ui/function/ExportKey.h"
 
 namespace GpgFrontend::UI {
+
+auto ChosenSavePath(int result, const QStringList& selected) -> QString {
+  // exec() answers Accepted or Rejected; anything but Accepted, Cancel
+  // included, writes nothing.
+  if (result != QDialog::Accepted || selected.isEmpty()) return {};
+  return selected.front();
+}
 
 GenerateRevocationCert::GenerateRevocationCert(QWidget* parent)
     : QWidget(parent) {}
 
 void GenerateRevocationCert::Exec(int channel, const GpgKeyPtr& key) {
-  if (key == nullptr) return;
+  if (key == nullptr) {
+    deleteLater();
+    return;
+  }
 
   QStringList codes;
   codes << tr("0 -> No Reason.") << tr("1 -> This key is no more safe.")
@@ -46,6 +57,12 @@ void GenerateRevocationCert::Exec(int channel, const GpgKeyPtr& key) {
   auto* revocation_options_dialog =
       new RevocationOptionsDialog(codes, qobject_cast<QWidget*>(parent()));
 
+  // Nothing more happens once the reason is not given.
+  connect(revocation_options_dialog, &QDialog::rejected, this,
+          &QObject::deleteLater);
+
+  // Queued: the reason is sent before its dialog closes, and the save dialog
+  // should not run nested inside it.
   connect(
       revocation_options_dialog,
       &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
@@ -53,26 +70,22 @@ void GenerateRevocationCert::Exec(int channel, const GpgKeyPtr& key) {
         auto literal = QString("%1 (*.rev)").arg(tr("Revocation Certificates"));
         auto* parent_widget = qobject_cast<QWidget*>(parent());
 
-#ifdef Q_OS_WINDOWS
-        auto file_string =
-            key->Name() + "[" + key->Email() + "](" + key->ID() + ").rev";
-#else
-        auto file_string =
-            key->Name() + "<" + key->Email() + ">(" + key->ID() + ").rev";
-#endif
-
-        QString output_file_name;
-        QFileDialog dialog(parent_widget, tr("Generate revocation certificate"),
-                           file_string, literal);
+        QFileDialog dialog(
+            parent_widget, tr("Generate revocation certificate"),
+            RevocationCertFileName(key->Name(), key->Email(), key->ID()),
+            literal);
         dialog.setDefaultSuffix(".rev");
         dialog.setAcceptMode(QFileDialog::AcceptSave);
 
-        if (dialog.exec() != QFileDialog::Reject) {
-          output_file_name = dialog.selectedFiles().front();
+        const auto result = dialog.exec();
+        const auto output_file_name =
+            ChosenSavePath(result, dialog.selectedFiles());
+        if (output_file_name.isEmpty()) {
+          deleteLater();
+          return;
         }
 
-        if (!output_file_name.isEmpty() &&
-            !KeyManagementOperation::GetInstance(channel).GenerateRevokeCert(
+        if (!KeyManagementOperation::GetInstance(channel).GenerateRevokeCert(
                 key, output_file_name, code, text)) {
           // Cancelling the passphrase prompt ends here too, and used to end
           // in silence, as if the certificate had been written.
@@ -82,7 +95,8 @@ void GenerateRevocationCert::Exec(int channel, const GpgKeyPtr& key) {
         }
 
         deleteLater();
-      });
+      },
+      Qt::QueuedConnection);
 
   revocation_options_dialog->show();
 }
