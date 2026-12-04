@@ -49,30 +49,35 @@ auto BeautifyFingerprint(QString fingerprint) -> QString {
   return out.readAll();
 }
 
+namespace {
+
+/// The number a version part starts with: "1-beta" is 1, "12+g3f" is 12, a
+/// part with no leading digit is 0.
+auto LeadingNumber(const QString& part) -> int {
+  qsizetype digits = 0;
+  while (digits < part.size() && part[digits].isDigit()) ++digits;
+  return part.left(digits).toInt();
+}
+
+}  // namespace
+
 auto GFCompareSoftwareVersion(const QString& a, const QString& b) -> int {
   auto remove_prefix = [](const QString& version) {
     return version.startsWith('v') ? version.mid(1) : version;
   };
 
-  auto real_version_a = remove_prefix(a);
-  auto real_version_b = remove_prefix(b);
+  const QStringList split_a = remove_prefix(a).split('.');
+  const QStringList split_b = remove_prefix(b).split('.');
 
-  QStringList split_a = real_version_a.split('.');
-  QStringList split_b = real_version_b.split('.');
-
-  const auto min_depth = std::min(split_a.size(), split_b.size());
-
-  for (int i = 0; i < min_depth; ++i) {
-    int const num_a = split_a[i].toInt();
-    int const num_b = split_b[i].toInt();
+  // A missing part is 0, so "2.3" and "2.3.0" are the same version.
+  const auto depth = std::max(split_a.size(), split_b.size());
+  for (qsizetype i = 0; i < depth; ++i) {
+    const int num_a = i < split_a.size() ? LeadingNumber(split_a[i]) : 0;
+    const int num_b = i < split_b.size() ? LeadingNumber(split_b[i]) : 0;
 
     if (num_a != num_b) {
       return (num_a > num_b) ? 1 : -1;
     }
-  }
-
-  if (split_a.size() != split_b.size()) {
-    return (split_a.size() > split_b.size()) ? 1 : -1;
   }
 
   return 0;
@@ -88,6 +93,7 @@ auto GFStrDup(const QString& s) -> char* {
 
   auto u_s = s.toUtf8();
   auto* c_s = static_cast<char*>(SMAMalloc((u_s.size() + 1) * sizeof(char)));
+  if (c_s == nullptr) return nullptr;
 
   memcpy(c_s, u_s.constData(), u_s.size());
   c_s[u_s.size()] = '\0';
@@ -99,6 +105,7 @@ auto GFBufferDup(const GFBuffer& s) -> char* {
 
   const auto& u_s = s;
   auto* c_s = static_cast<char*>(SMASecMalloc((u_s.Size() + 1) * sizeof(char)));
+  if (c_s == nullptr) return nullptr;
 
   memcpy(c_s, u_s.Data(), u_s.Size());
   c_s[u_s.Size()] = '\0';

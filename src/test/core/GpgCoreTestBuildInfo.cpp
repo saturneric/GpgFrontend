@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend::Test {
 
@@ -52,6 +53,20 @@ TEST(BuildInfoTest, TheVersionIsSemVerAroundItsCore) {
   const auto rest = full.mid(core.size());
   EXPECT_TRUE(rest.isEmpty() || rest.startsWith(u'-') || rest.startsWith(u'+'))
       << full.toStdString();
+}
+
+// Engine gates compare versions with this: a trailing ".0" or a prerelease
+// suffix must not turn a supported engine into an unsupported one.
+TEST(BuildInfoTest, VersionsCompareByTheirNumbers) {
+  EXPECT_EQ(GFCompareSoftwareVersion("2.3", "2.3.0"), 0);
+  EXPECT_EQ(GFCompareSoftwareVersion("v2.3.0", "2.3"), 0);
+  EXPECT_LT(GFCompareSoftwareVersion("2.2.9", "2.3"), 0);
+  EXPECT_GT(GFCompareSoftwareVersion("2.10.0", "2.9.9"), 0);
+  EXPECT_EQ(GFCompareSoftwareVersion("2.4.1-beta", "2.4.1"), 0);
+  EXPECT_GT(GFCompareSoftwareVersion("2.4.1-beta", "2.4.0"), 0);
+  EXPECT_GT(GFCompareSoftwareVersion("2.3.0.1", "2.3"), 0);
+  EXPECT_FALSE(GFSoftwareVersionGreaterThan("2.3", "2.3.0"));
+  EXPECT_FALSE(GFSoftwareVersionGreaterThan("", "1.0"));
 }
 
 }  // namespace GpgFrontend::Test
