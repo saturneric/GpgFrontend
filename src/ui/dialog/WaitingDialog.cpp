@@ -91,7 +91,9 @@ void WaitingDialog::request_cancel() {
 
 void WaitingDialog::SlotFinish() {
   finished_ = true;
-  close();
+  // accept() closes the window too (Qt 6.3 and later). A close() before it
+  // went through reject() and said finished twice, Rejected and then
+  // Accepted.
   accept();
 }
 

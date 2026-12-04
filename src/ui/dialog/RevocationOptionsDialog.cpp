@@ -45,7 +45,6 @@ GpgFrontend::UI::RevocationOptionsDialog::RevocationOptionsDialog(
 
   connect(ui_->buttonBox, &QDialogButtonBox::accepted, this,
           &RevocationOptionsDialog::slot_button_box_accepted);
-  connect(ui_->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(ui_->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   setAttribute(Qt::WA_DeleteOnClose);
 }
@@ -64,5 +63,10 @@ void GpgFrontend::UI::RevocationOptionsDialog::slot_button_box_accepted() {
               .trimmed()
               .split('\n', Qt::SkipEmptyParts)
               .join("\n");
+  // Closed first: the listeners run the revocation behind a waiting dialog,
+  // which used to open with this one still up underneath it. Its deletion
+  // waits for this event loop, so the signal is still sent from a live
+  // object.
+  accept();
   emit SignalRevokeOptionAccepted(code_, text_);
 }
