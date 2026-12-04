@@ -31,6 +31,7 @@
 #include "GpgFrontendTest.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "ui/function/KeyGenerateHelper.h"
+#include "ui/function/SetOwnerTrustLevel.h"
 #include "ui/main_window/GeneralMainWindow.h"
 #include "ui/main_window/KeyActionState.h"
 
@@ -143,6 +144,35 @@ TEST(KeyActionStateTest, ForeignKeyCannotHaveItsExpiryOrSubkeysChanged) {
   EXPECT_FALSE(EvaluateKeyAction(KeyAction::kSetExpiry, ctx).enabled);
   EXPECT_FALSE(EvaluateKeyAction(KeyAction::kGenerateSubkey, ctx).enabled);
   EXPECT_FALSE(EvaluateKeyAction(KeyAction::kGenerateRevokeCert, ctx).enabled);
+}
+
+TEST(KeyActionStateTest, AKeyThatCannotBeChangedHereSaysWhy) {
+  // The phone already refused these; the desktop offered them and let the
+  // engine fail.
+  for (const auto change :
+       {UI::OwnKeyChange::kPrimaryOffline, UI::OwnKeyChange::kRevoked}) {
+    auto ctx = OneOwnKey();
+    ctx.selection_change = change;
+    for (const auto action : {KeyAction::kSetExpiry, KeyAction::kGenerateSubkey,
+                              KeyAction::kGenerateRevokeCert}) {
+      const auto state = EvaluateKeyAction(action, ctx);
+      EXPECT_FALSE(state.enabled);
+      EXPECT_EQ(state.reason, UI::DescribeOwnKeyChange(change));
+    }
+    // Exporting needs only the secret that is here.
+    EXPECT_TRUE(EvaluateKeyAction(KeyAction::kExportPrivateKey, ctx).enabled);
+  }
+}
+
+TEST(OwnerTrustPreselectionTest, AMixedGroupStartsOnUndefined) {
+  // Rows: Undefined, Never, Marginal, Full, Ultimate (levels 1 to 5).
+  EXPECT_EQ(UI::OwnerTrustPreselection({4}), 3);
+  EXPECT_EQ(UI::OwnerTrustPreselection({5, 5}), 4);
+  // Level 2 doubled as "mixed": a mixed group started on Never.
+  EXPECT_EQ(UI::OwnerTrustPreselection({4, 5}), 0);
+  EXPECT_EQ(UI::OwnerTrustPreselection({2, 2}), 1);
+  EXPECT_EQ(UI::OwnerTrustPreselection({}), 0);
+  EXPECT_EQ(UI::OwnerTrustPreselection({0}), 0);
 }
 
 TEST(KeyActionStateTest, UnsupportedOperationsAreHiddenNotGreyed) {

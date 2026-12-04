@@ -28,7 +28,36 @@
 
 #pragma once
 
+#include "core/model/GpgAbstractKey.h"
+
 namespace GpgFrontend::UI {
+
+/**
+ * @brief Whether a key can be changed here: its expiry, its subkeys, its user
+ * IDs, its passphrase, or a revocation made for it.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class OwnKeyChange {
+  kAllowed,
+  kNotAKey,         ///< nothing, or a key group or a subkey
+  kNotOwn,          ///< no secret key here
+  kPrimaryOffline,  ///< secret subkeys only: the primary's secret is not here
+  kRevoked,         ///< revoked keys are changed no more
+};
+
+/**
+ * @brief Whether @p key may be changed here, and if not, why. Whether the
+ * engine supports a given change is the caller's to add.
+ *
+ * Exporting a secret key needs only its secret here; this is for changes.
+ *
+ * @param key the key
+ * @return OwnKeyChange
+ */
+auto GF_UI_EXPORT CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange;
+
+/// Why a change is refused, in one sentence; empty for kAllowed.
+auto GF_UI_EXPORT DescribeOwnKeyChange(OwnKeyChange change) -> QString;
 
 /**
  * @brief Everything the gating rules are allowed to look at.
@@ -46,6 +75,9 @@ struct KeyActionContext {
   bool selection_is_gpg_key = false;  ///< false for a key group
   bool selection_is_private = false;  ///< the user owns this key
   bool selection_has_email = false;   ///< the key carries an email address
+  /// Whether the key may be changed here (CheckOwnKeyChange()): a key
+  /// whose primary secret is offline, or a revoked one, is not.
+  OwnKeyChange selection_change = OwnKeyChange::kAllowed;
 
   // What the engine behind the current key database can do.
   bool sign_supported = false;

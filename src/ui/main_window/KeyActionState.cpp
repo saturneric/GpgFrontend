@@ -28,7 +28,47 @@
 
 #include "ui/main_window/KeyActionState.h"
 
+#include "core/model/GpgKey.h"
+
 namespace GpgFrontend::UI {
+
+auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
+  if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
+    return OwnKeyChange::kNotAKey;
+  }
+  const auto* g_key = dynamic_cast<const GpgKey*>(key);
+  if (g_key == nullptr) return OwnKeyChange::kNotAKey;
+  if (!g_key->IsPrivateKey()) return OwnKeyChange::kNotOwn;
+  // Every change is certified by the primary key, whose secret it takes.
+  if (!g_key->IsHasMasterKey()) return OwnKeyChange::kPrimaryOffline;
+  if (g_key->IsRevoked()) return OwnKeyChange::kRevoked;
+  return OwnKeyChange::kAllowed;
+}
+
+auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {
+  switch (change) {
+    case OwnKeyChange::kAllowed:
+      return {};
+    case OwnKeyChange::kNotAKey:
+      return QCoreApplication::translate("GpgFrontend::UI::KeyActionState",
+                                         "Only available for a key, not a key "
+                                         "group.");
+    case OwnKeyChange::kNotOwn:
+      return QCoreApplication::translate(
+          "GpgFrontend::UI::KeyActionState",
+          "Only available for a key you own the private half of.");
+    case OwnKeyChange::kPrimaryOffline:
+      return QCoreApplication::translate(
+          "GpgFrontend::Shell::KeyPresentation",
+          "The secret of this key's primary key is not here, so the key "
+          "cannot be changed here.");
+    case OwnKeyChange::kRevoked:
+      return QCoreApplication::translate(
+          "GpgFrontend::Shell::KeyPresentation",
+          "This key has been revoked and is changed no more.");
+  }
+  return {};
+}
 
 namespace {
 
@@ -86,6 +126,19 @@ auto SingleOwnKey(const KeyActionContext& ctx) -> KeyActionState {
   const auto base = SingleGpgKey(ctx);
   if (!base.enabled) return base;
   if (!ctx.selection_is_private) return Blocked(OwnKeysOnly());
+  return Ok();
+}
+
+/**
+ * @brief SingleOwnKey(), plus the key being one that can still be changed
+ * here: the same rule as the phone's.
+ */
+auto SingleChangeableKey(const KeyActionContext& ctx) -> KeyActionState {
+  const auto base = SingleOwnKey(ctx);
+  if (!base.enabled) return base;
+  if (ctx.selection_change != OwnKeyChange::kAllowed) {
+    return Blocked(DescribeOwnKeyChange(ctx.selection_change));
+  }
   return Ok();
 }
 
@@ -151,7 +204,10 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
     // --- one key we own ----------------------------------------------------
     case KeyAction::kSetExpiry:
     case KeyAction::kGenerateRevokeCert:
+      return SingleChangeableKey(ctx);
+
     case KeyAction::kExportPrivateKey:
+      // Exporting needs only the secret here, not a key that can be changed.
       return SingleOwnKey(ctx);
 
     case KeyAction::kExportPublicKey:
@@ -161,7 +217,7 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
 
     case KeyAction::kGenerateSubkey:
       if (!ctx.subkey_generation_supported) return Unsupported();
-      return SingleOwnKey(ctx);
+      return SingleChangeableKey(ctx);
 
     // --- one key belonging to somebody else -------------------------------
     case KeyAction::kCertify: {
