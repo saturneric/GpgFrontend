@@ -5514,102 +5514,156 @@ Devam etmek istiyor musunuz?</translation>
 <context>
     <name>GpgFrontend::UI::ChoosePage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="406"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
         <source>Choose a guide</source>
         <translation>Bir kılavuz seçin</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="407"/>
-        <source>Pick a topic if you want to learn the basics first.</source>
-        <translation>Önce temelleri öğrenmek istiyorsanız bir konu seçin.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="409"/>
-        <source>Generate a new Key Pair</source>
-        <translation>Yeni bir anahtar çifti oluştur</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="410"/>
-        <source>Learn how to create your own key pairs.</source>
-        <translation>Kendi anahtar çiftlerinizi nasıl oluşturacağınızı öğrenin.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="413"/>
-        <source>Text operations</source>
-        <translation>Metin işlemleri</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
-        <translation>Metin iletilerini nasıl şifreleyeceğinizi, şifresini çözeceğinizi, imzalayacağınızı ve doğrulayacağınızı öğrenin.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="415"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>Önce temelleri öğrenmek için bir konu seçin.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="417"/>
-        <source>File operations</source>
-        <translation>Dosya işlemleri</translation>
+        <source>Generate Your First Key Pair</source>
+        <translation>İlk Anahtar Çiftinizi Oluşturun</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
-        <translation>Dosyaları güvenli biçimde nasıl şifreleyeceğinizi, şifresini çözeceğinizi, imzalayacağınızı ve doğrulayacağınızı öğrenin.</translation>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>Şifrelemek ve imzalamak için ihtiyacınız olan anahtarı oluşturun.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
-        <source>View key pair information</source>
-        <translation>Anahtar çifti bilgilerini görüntüle</translation>
+        <source>Encrypting Files</source>
+        <translation>Dosyaları Şifreleme</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="422"/>
-        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
-        <translation>Anahtar ayrıntılarını, kullanıcı kimliklerini, parmak izlerini ve anahtar yeteneklerini nasıl inceleyeceğinizi öğrenin.</translation>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>Dosyaları ve klasörleri şifreleyin, şifresini çözün, imzalayın ve doğrulayın.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="426"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Text Messages</source>
+        <translation>Metin İletilerini Şifreleme</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>Metni şifreleyin, şifresini çözün, imzalayın ve doğrulayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Import/Export Keys</source>
+        <translation>Anahtarları İçe/Dışa Aktar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="429"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>Açık anahtarınızı paylaşın ve anahtarlarınızı yedekleyin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>Akıllı Kartları Kullanma (YubiKey vb.)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="433"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>Gizli anahtarınızı bir donanım kartında saklayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>You can skip this page.</source>
+        <translation>Bu sayfayı atlayabilirsiniz.</translation>
+    </message>
+    <message>
+        <source>Pick a topic if you want to learn the basics first.</source>
+        <translation type="vanished">Önce temelleri öğrenmek istiyorsanız bir konu seçin.</translation>
+    </message>
+    <message>
+        <source>Generate a new Key Pair</source>
+        <translation type="vanished">Yeni bir anahtar çifti oluştur</translation>
+    </message>
+    <message>
+        <source>Learn how to create your own key pairs.</source>
+        <translation type="vanished">Kendi anahtar çiftlerinizi nasıl oluşturacağınızı öğrenin.</translation>
+    </message>
+    <message>
+        <source>Text operations</source>
+        <translation type="vanished">Metin işlemleri</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
+        <translation type="vanished">Metin iletilerini nasıl şifreleyeceğinizi, şifresini çözeceğinizi, imzalayacağınızı ve doğrulayacağınızı öğrenin.</translation>
+    </message>
+    <message>
+        <source>File operations</source>
+        <translation type="vanished">Dosya işlemleri</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
+        <translation type="vanished">Dosyaları güvenli biçimde nasıl şifreleyeceğinizi, şifresini çözeceğinizi, imzalayacağınızı ve doğrulayacağınızı öğrenin.</translation>
+    </message>
+    <message>
+        <source>View key pair information</source>
+        <translation type="vanished">Anahtar çifti bilgilerini görüntüle</translation>
+    </message>
+    <message>
+        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
+        <translation type="vanished">Anahtar ayrıntılarını, kullanıcı kimliklerini, parmak izlerini ve anahtar yeteneklerini nasıl inceleyeceğinizi öğrenin.</translation>
+    </message>
+    <message>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
-        <translation>Bu kılavuzları atlayıp GpgFrontend&apos;i doğrudan kullanmaya da başlayabilirsiniz.</translation>
+        <translation type="vanished">Bu kılavuzları atlayıp GpgFrontend&apos;i doğrudan kullanmaya da başlayabilirsiniz.</translation>
     </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="468"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="477"/>
         <source>Ready to use</source>
         <translation>Kullanıma hazır</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="470"/>
-        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
-        <translation>GpgFrontend hazır. Bitirmeden önce bu seçenekleri ayarlayabilirsiniz.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend hazır. Bitirmeden önce bu seçenekleri değiştirebilirsiniz.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="474"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="483"/>
         <source>Contact and feedback</source>
         <translation>İletişim ve geri bildirim</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="475"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Report issues, ask questions, or send feedback to help improve GpgFrontend.</source>
         <translation>GpgFrontend&apos;in iyileşmesine yardımcı olmak için sorun bildirin, soru sorun veya geri bildirim gönderin.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="488"/>
         <source>Submit an issue on GitHub</source>
         <translation>GitHub&apos;da sorun bildirin</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="480"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="489"/>
         <source>Use GitHub issues if you want to report a bug or track a technical problem.</source>
         <translation>Bir hata bildirmek veya teknik bir sorunu izlemek istiyorsanız GitHub sorunlarını kullanın.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="493"/>
         <source>Check for updates automatically, once a day</source>
         <translation>Güncellemeleri günde bir kez otomatik olarak kontrol et</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="486"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="495"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>Bu kurulum sihirbazını bir daha göstermeyin</translation>
+    </message>
+    <message>
+        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
+        <translation type="vanished">GpgFrontend hazır. Bitirmeden önce bu seçenekleri ayarlayabilirsiniz.</translation>
     </message>
 </context>
 <context>
@@ -8946,69 +9000,97 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
 <context>
     <name>GpgFrontend::UI::IntroPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="314"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="311"/>
         <source>Welcome to GpgFrontend</source>
         <translation>GpgFrontend&apos;e hoş geldiniz</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
-        <source>Let&apos;s get you started in just a moment.</source>
-        <translation>Birazdan başlamanızı sağlayacağız.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="312"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>Dilinizi seçin. Ardından nereden başlayacağınızı görün.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
         <source>A simple, privacy-focused OpenPGP tool for text, files, and keys.</source>
         <translation>Metin, dosyalar ve anahtarlar için basit, gizlilik odaklı bir OpenPGP aracı.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="321"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
         <source>Language:</source>
         <translation>Dil:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="319"/>
         <source>System Default</source>
         <translation>Sistem varsayılanı</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="325"/>
-        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
-        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt;, iletileri ve dosyaları OpenPGP ile şifrelemenize, şifresini çözmenize, imzalamanıza ve doğrulamanıza yardımcı olur. Bu kısa sihirbaz, başlamak için en yararlı yerleri size gösterir.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt;, metinleri ve dosyaları OpenPGP ile şifreler, şifresini çözer, imzalar ve doğrular. Bu pencere size nereden başlayacağınızı gösterir.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="330"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="326"/>
         <source>Star GpgFrontend on GitHub</source>
         <translation>GpgFrontend&apos;e GitHub&apos;da yıldız verin</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
         <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
         <translation>GpgFrontend ücretsiz ve açık kaynaklıdır. Bir yıldız, daha fazla kişinin onu keşfetmesine yardımcı olur ve projenin ilerlemesini sağlar.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
-        <source>Open the overview page</source>
-        <translation>Genel bakış sayfasını açın</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
-        <source>Get a quick tour of the main features and common workflows.</source>
-        <translation>Ana özelliklerin ve yaygın iş akışlarının kısa bir turunu alın.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
-        <source>Fundamental concepts</source>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
+        <source>Fundamental Concepts</source>
         <translation>Temel kavramlar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
-        <source>Understand public keys, private keys, encryption, signing, and trust.</source>
-        <translation>Açık anahtarları, gizli anahtarları, şifrelemeyi, imzalamayı ve güveni anlayın.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="332"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>OpenPGP&apos;de yeni misiniz? Önce bunu okuyun. Anahtarın ne olduğunu ve şifrelemenin nasıl çalıştığını sade bir dille açıklar.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
+        <source>The Main Window</source>
+        <translation>Ana pencere</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>Ana pencerede nelerin nerede olduğunu öğrenin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>Bu penceredeki hiçbir şey kalıcı değildir. Burada ayarlanan her şeyi daha sonra Ayarlar&apos;dan değiştirebilirsiniz.</translation>
+    </message>
+    <message>
+        <source>Let&apos;s get you started in just a moment.</source>
+        <translation type="vanished">Birazdan başlamanızı sağlayacağız.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
+        <translation type="vanished">&lt;b&gt;GpgFrontend&lt;/b&gt;, iletileri ve dosyaları OpenPGP ile şifrelemenize, şifresini çözmenize, imzalamanıza ve doğrulamanıza yardımcı olur. Bu kısa sihirbaz, başlamak için en yararlı yerleri size gösterir.</translation>
+    </message>
+    <message>
+        <source>Open the overview page</source>
+        <translation type="vanished">Genel bakış sayfasını açın</translation>
+    </message>
+    <message>
+        <source>Get a quick tour of the main features and common workflows.</source>
+        <translation type="vanished">Ana özelliklerin ve yaygın iş akışlarının kısa bir turunu alın.</translation>
+    </message>
+    <message>
+        <source>Fundamental concepts</source>
+        <translation type="vanished">Temel kavramlar</translation>
+    </message>
+    <message>
+        <source>Understand public keys, private keys, encryption, signing, and trust.</source>
+        <translation type="vanished">Açık anahtarları, gizli anahtarları, şifrelemeyi, imzalamayı ve güveni anlayın.</translation>
+    </message>
+    <message>
         <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
-        <translation>Güncelleme kontrolünü, anahtar veritabanını ve görünüm ayarlarını daha sonra uygulama ayarlarından değiştirebilirsiniz.</translation>
+        <translation type="vanished">Güncelleme kontrolünü, anahtar veritabanını ve görünüm ayarlarını daha sonra uygulama ayarlarından değiştirebilirsiniz.</translation>
     </message>
 </context>
 <context>

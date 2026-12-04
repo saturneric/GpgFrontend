@@ -5364,102 +5364,156 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
 <context>
     <name>GpgFrontend::UI::ChoosePage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="406"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
         <source>Choose a guide</source>
         <translation>選擇指南</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="407"/>
-        <source>Pick a topic if you want to learn the basics first.</source>
-        <translation>若想先了解基礎知識，請選擇一個主題。</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="409"/>
-        <source>Generate a new Key Pair</source>
-        <translation>產生新的金鑰對</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="410"/>
-        <source>Learn how to create your own key pairs.</source>
-        <translation>了解如何建立您自己的金鑰對。</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="413"/>
-        <source>Text operations</source>
-        <translation>文字操作</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
-        <translation>了解如何加密、解密、簽章及驗證文字訊息。</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="415"/>
+        <source>Pick a topic to learn the basics first.</source>
+        <translation>請先選擇主題以了解基礎知識。</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="417"/>
-        <source>File operations</source>
-        <translation>檔案操作</translation>
+        <source>Generate Your First Key Pair</source>
+        <translation>產生您的第一組金鑰對</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
-        <translation>了解如何安全地加密、解密、簽章及驗證檔案。</translation>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>建立加密與簽署所需的金鑰。</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
-        <source>View key pair information</source>
-        <translation>檢視金鑰對資訊</translation>
+        <source>Encrypting Files</source>
+        <translation>加密檔案</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="422"/>
-        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
-        <translation>了解如何查看金鑰詳細資訊、使用者 ID、指紋及金鑰功能。</translation>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>加密、解密、簽署並驗證檔案與資料夾。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="426"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Text Messages</source>
+        <translation>加密文字訊息</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>加密、解密、簽署並驗證文字。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Import/Export Keys</source>
+        <translation>匯入/匯出金鑰</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="429"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>分享您的公鑰，並備份您的金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>使用智慧卡（YubiKey 等）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="433"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>將私鑰保存在硬體卡片上。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>You can skip this page.</source>
+        <translation>您可以略過此頁面。</translation>
+    </message>
+    <message>
+        <source>Pick a topic if you want to learn the basics first.</source>
+        <translation type="vanished">若想先了解基礎知識，請選擇一個主題。</translation>
+    </message>
+    <message>
+        <source>Generate a new Key Pair</source>
+        <translation type="vanished">產生新的金鑰對</translation>
+    </message>
+    <message>
+        <source>Learn how to create your own key pairs.</source>
+        <translation type="vanished">了解如何建立您自己的金鑰對。</translation>
+    </message>
+    <message>
+        <source>Text operations</source>
+        <translation type="vanished">文字操作</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
+        <translation type="vanished">了解如何加密、解密、簽章及驗證文字訊息。</translation>
+    </message>
+    <message>
+        <source>File operations</source>
+        <translation type="vanished">檔案操作</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
+        <translation type="vanished">了解如何安全地加密、解密、簽章及驗證檔案。</translation>
+    </message>
+    <message>
+        <source>View key pair information</source>
+        <translation type="vanished">檢視金鑰對資訊</translation>
+    </message>
+    <message>
+        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
+        <translation type="vanished">了解如何查看金鑰詳細資訊、使用者 ID、指紋及金鑰功能。</translation>
+    </message>
+    <message>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
-        <translation>您也可以跳過這些指南，直接開始使用 GpgFrontend。</translation>
+        <translation type="vanished">您也可以跳過這些指南，直接開始使用 GpgFrontend。</translation>
     </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="468"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="477"/>
         <source>Ready to use</source>
         <translation>準備就緒</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="470"/>
-        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
-        <translation>GpgFrontend 已準備就緒。您可以在完成前調整這些選項。</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend 已準備就緒。您可以在完成前變更這些選項。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="474"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="483"/>
         <source>Contact and feedback</source>
         <translation>聯繫與回饋</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="475"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Report issues, ask questions, or send feedback to help improve GpgFrontend.</source>
         <translation>回報問題、提出疑問或發送回饋以協助改進 GpgFrontend。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="488"/>
         <source>Submit an issue on GitHub</source>
         <translation>在 GitHub 上提交問題</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="480"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="489"/>
         <source>Use GitHub issues if you want to report a bug or track a technical problem.</source>
         <translation>如果您想回報錯誤或追蹤技術問題，請使用 GitHub Issues。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="486"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="493"/>
+        <source>Check for updates automatically, once a day</source>
+        <translation>每天自動檢查更新一次</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="495"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>不再顯示此設定精靈</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
-        <source>Check for updates automatically, once a day</source>
-        <translation>每天自動檢查更新一次</translation>
+        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
+        <translation type="vanished">GpgFrontend 已準備就緒。您可以在完成前調整這些選項。</translation>
     </message>
 </context>
 <context>
@@ -9003,73 +9057,101 @@ Results will appear here as a summary document.</source>
 <context>
     <name>GpgFrontend::UI::IntroPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="314"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="311"/>
         <source>Welcome to GpgFrontend</source>
         <translation>歡迎使用 GpgFrontend</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
-        <source>Let&apos;s get you started in just a moment.</source>
-        <translation>讓我們馬上為您開始。</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="312"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>選擇您的語言，然後看看從哪裡開始。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
         <source>A simple, privacy-focused OpenPGP tool for text, files, and keys.</source>
         <translation>一款簡潔且注重隱私的 OpenPGP 工具，用於文字、檔案與金鑰。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="321"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
         <source>Language:</source>
         <translation>語言：</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="319"/>
         <source>System Default</source>
         <translation>系統預設</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="325"/>
-        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
-        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; 協助您使用 OpenPGP 加密、解密、簽章及驗證訊息與檔案。此簡短精靈將引導您前往最實用的入門位置。</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; 使用 OpenPGP 加密、解密、簽署及驗證文字與檔案。此視窗將告訴您從哪裡開始。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
-        <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
-        <translation>您稍後可在應用程式設定中變更更新檢查、金鑰資料庫及外觀設定。</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="326"/>
+        <source>Star GpgFrontend on GitHub</source>
+        <translation>在 GitHub 上為 GpgFrontend 加星</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
+        <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
+        <translation>GpgFrontend 是免費且開源的。您的加星能幫助更多人發現它，並推動專案持續發展。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
+        <source>Fundamental Concepts</source>
+        <translation>基本概念</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="332"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>初次接觸 OpenPGP？請先閱讀此處。它以淺顯的文字說明什麼是金鑰，以及加密如何運作。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
+        <source>The Main Window</source>
+        <translation>主視窗</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>了解主視窗中各項功能的位置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>此視窗中的設定並非永久。您之後可以在設定中變更它設定的所有內容。</translation>
     </message>
     <message>
         <source>You can change language, update checking, key database, and appearance settings later from the application settings.</source>
         <translation type="vanished">您稍後可在應用程式設定中變更語言、更新檢查、金鑰資料庫及外觀設定。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="330"/>
-        <source>Star GpgFrontend on GitHub</source>
-        <translation>在 GitHub 上為 GpgFrontend 加星</translation>
+        <source>Let&apos;s get you started in just a moment.</source>
+        <translation type="vanished">讓我們馬上為您開始。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
-        <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
-        <translation>GpgFrontend 是免費且開源的。您的加星能幫助更多人發現它，並推動專案持續發展。</translation>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
+        <translation type="vanished">&lt;b&gt;GpgFrontend&lt;/b&gt; 協助您使用 OpenPGP 加密、解密、簽章及驗證訊息與檔案。此簡短精靈將引導您前往最實用的入門位置。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
+        <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
+        <translation type="vanished">您稍後可在應用程式設定中變更更新檢查、金鑰資料庫及外觀設定。</translation>
+    </message>
+    <message>
         <source>Open the overview page</source>
-        <translation>開啟概覽頁面</translation>
+        <translation type="vanished">開啟概覽頁面</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
         <source>Get a quick tour of the main features and common workflows.</source>
-        <translation>快速瀏覽主要功能與常見工作流程。</translation>
+        <translation type="vanished">快速瀏覽主要功能與常見工作流程。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
         <source>Fundamental concepts</source>
-        <translation>基本概念</translation>
+        <translation type="vanished">基本概念</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
         <source>Understand public keys, private keys, encryption, signing, and trust.</source>
-        <translation>了解公開金鑰、私密金鑰、加密、簽章與信任。</translation>
+        <translation type="vanished">了解公開金鑰、私密金鑰、加密、簽章與信任。</translation>
     </message>
 </context>
 <context>

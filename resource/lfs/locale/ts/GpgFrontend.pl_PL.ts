@@ -5576,102 +5576,156 @@ GpgFrontend spróbuje teraz zaimportować klucz(e).</translation>
 <context>
     <name>GpgFrontend::UI::ChoosePage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="406"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
         <source>Choose a guide</source>
         <translation>Wybierz przewodnik</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="407"/>
-        <source>Pick a topic if you want to learn the basics first.</source>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="415"/>
+        <source>Pick a topic to learn the basics first.</source>
         <translation>Wybierz temat, jeśli najpierw chcesz poznać podstawy.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="409"/>
-        <source>Generate a new Key Pair</source>
-        <translation>Wygeneruj nową parę kluczy</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="410"/>
-        <source>Learn how to create your own key pairs.</source>
-        <translation>Dowiedz się, jak tworzyć własne pary kluczy.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="413"/>
-        <source>Text operations</source>
-        <translation>Operacje na tekście</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="414"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
-        <translation>Dowiedz się, jak szyfrować, odszyfrowywać, podpisywać i weryfikować wiadomości tekstowe.</translation>
-    </message>
-    <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="417"/>
-        <source>File operations</source>
-        <translation>Operacje na plikach</translation>
+        <source>Generate Your First Key Pair</source>
+        <translation>Wygeneruj swoją pierwszą parę kluczy</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="418"/>
-        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
-        <translation>Dowiedz się, jak bezpiecznie szyfrować, odszyfrowywać, podpisywać i weryfikować pliki.</translation>
+        <source>Make the key you need to encrypt and sign.</source>
+        <translation>Utwórz klucz potrzebny do szyfrowania i podpisywania.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="421"/>
-        <source>View key pair information</source>
-        <translation>Podejrzyj informacje o parze kluczy</translation>
+        <source>Encrypting Files</source>
+        <translation>Szyfrowanie plików</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/Wizard.cpp" line="422"/>
-        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
-        <translation>Dowiedz się, jak przeglądać szczegóły kluczy, identyfikatory użytkownika, odciski kluczy i możliwości kluczy.</translation>
+        <source>Encrypt, decrypt, sign and check files and folders.</source>
+        <translation>Szyfrowanie, odszyfrowywanie, podpisywanie i weryfikacja plików i folderów.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="426"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="424"/>
+        <source>Encrypting Text Messages</source>
+        <translation>Szyfrowanie wiadomości tekstowych</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="425"/>
+        <source>Encrypt, decrypt, sign and check text.</source>
+        <translation>Szyfrowanie, odszyfrowywanie, podpisywanie i weryfikacja tekstu.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="428"/>
+        <source>Import/Export Keys</source>
+        <translation>Import i eksport kluczy</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="429"/>
+        <source>Share your public key, and back up your keys.</source>
+        <translation>Udostępnij klucz publiczny i wykonaj kopię zapasową kluczy.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="432"/>
+        <source>Using Smart Cards (YubiKey, etc.)</source>
+        <translation>Korzystanie z kart inteligentnych (YubiKey itp.)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="433"/>
+        <source>Keep your private key on a hardware card.</source>
+        <translation>Przechowuj klucz prywatny na karcie sprzętowej.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="436"/>
+        <source>You can skip this page.</source>
+        <translation>Tę stronę można pominąć.</translation>
+    </message>
+    <message>
+        <source>Pick a topic if you want to learn the basics first.</source>
+        <translation type="vanished">Wybierz temat, jeśli najpierw chcesz poznać podstawy.</translation>
+    </message>
+    <message>
+        <source>Generate a new Key Pair</source>
+        <translation type="vanished">Wygeneruj nową parę kluczy</translation>
+    </message>
+    <message>
+        <source>Learn how to create your own key pairs.</source>
+        <translation type="vanished">Dowiedz się, jak tworzyć własne pary kluczy.</translation>
+    </message>
+    <message>
+        <source>Text operations</source>
+        <translation type="vanished">Operacje na tekście</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify text messages.</source>
+        <translation type="vanished">Dowiedz się, jak szyfrować, odszyfrowywać, podpisywać i weryfikować wiadomości tekstowe.</translation>
+    </message>
+    <message>
+        <source>File operations</source>
+        <translation type="vanished">Operacje na plikach</translation>
+    </message>
+    <message>
+        <source>Learn how to encrypt, decrypt, sign, and verify files securely.</source>
+        <translation type="vanished">Dowiedz się, jak bezpiecznie szyfrować, odszyfrowywać, podpisywać i weryfikować pliki.</translation>
+    </message>
+    <message>
+        <source>View key pair information</source>
+        <translation type="vanished">Podejrzyj informacje o parze kluczy</translation>
+    </message>
+    <message>
+        <source>Learn how to inspect key details, user IDs, fingerprints, and key capabilities.</source>
+        <translation type="vanished">Dowiedz się, jak przeglądać szczegóły kluczy, identyfikatory użytkownika, odciski kluczy i możliwości kluczy.</translation>
+    </message>
+    <message>
         <source>You can also skip these guides and start using GpgFrontend directly.</source>
-        <translation>Możesz też pominąć te przewodniki i od razu zacząć korzystać z GpgFrontend.</translation>
+        <translation type="vanished">Możesz też pominąć te przewodniki i od razu zacząć korzystać z GpgFrontend.</translation>
     </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ConclusionPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="468"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="477"/>
         <source>Ready to use</source>
         <translation>Gotowe do użycia</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="470"/>
-        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
-        <translation>GpgFrontend jest gotowy. Możesz dostosować te opcje przed zakończeniem.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <source>GpgFrontend is ready. You can change these options before you finish.</source>
+        <translation>GpgFrontend jest gotowy. Możesz zmienić te opcje przed zakończeniem.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="474"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="483"/>
         <source>Contact and feedback</source>
         <translation>Kontakt i uwagi</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="475"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
         <source>Report issues, ask questions, or send feedback to help improve GpgFrontend.</source>
         <translation>Zgłaszaj problemy, zadawaj pytania lub wysyłaj uwagi, aby pomóc ulepszać GpgFrontend.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="479"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="488"/>
         <source>Submit an issue on GitHub</source>
         <translation>Zgłoś problem na GitHubie</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="480"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="489"/>
         <source>Use GitHub issues if you want to report a bug or track a technical problem.</source>
         <translation>Skorzystaj z systemu zgłoszeń GitHub, jeśli chcesz zgłosić błąd lub śledzić problem techniczny.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="486"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="493"/>
+        <source>Check for updates automatically, once a day</source>
+        <translation>Automatycznie sprawdzaj aktualizacje raz dziennie</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="495"/>
         <source>Don&apos;t show this setup wizard again</source>
         <translation>Nie pokazuj ponownie tego kreatora konfiguracji</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="484"/>
-        <source>Check for updates automatically, once a day</source>
-        <translation>Automatycznie sprawdzaj aktualizacje raz dziennie</translation>
+        <source>GpgFrontend is ready. You can adjust these options before finishing.</source>
+        <translation type="vanished">GpgFrontend jest gotowy. Możesz dostosować te opcje przed zakończeniem.</translation>
     </message>
 </context>
 <context>
@@ -9123,69 +9177,97 @@ Wyniki pojawią się tutaj jako podsumowanie.</translation>
 <context>
     <name>GpgFrontend::UI::IntroPage</name>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="314"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="311"/>
         <source>Welcome to GpgFrontend</source>
         <translation>Witamy w GpgFrontend</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
-        <source>Let&apos;s get you started in just a moment.</source>
-        <translation>Zaraz zaczynamy.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="312"/>
+        <source>Pick your language. Then see where to start.</source>
+        <translation>Wybierz język. Następnie sprawdź, od czego zacząć.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="315"/>
         <source>A simple, privacy-focused OpenPGP tool for text, files, and keys.</source>
         <translation>Proste narzędzie OpenPGP dbające o prywatność do pracy z tekstem, plikami i kluczami.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="321"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="318"/>
         <source>Language:</source>
         <translation>Język:</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="319"/>
         <source>System Default</source>
         <translation>Domyślny systemowy</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="325"/>
-        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
-        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; pomaga szyfrować, odszyfrowywać, podpisywać i weryfikować wiadomości oraz pliki w standardzie OpenPGP. Ten krótki kreator wskaże najbardziej przydatne miejsca na start.</translation>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="322"/>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; encrypts, decrypts, signs and checks text and files with OpenPGP. This window shows you where to start.</source>
+        <translation>&lt;b&gt;GpgFrontend&lt;/b&gt; szyfruje, odszyfrowuje, podpisuje i weryfikuje tekst oraz pliki w standardzie OpenPGP. To okno pokazuje, od czego zacząć.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="344"/>
-        <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
-        <translation>Sprawdzanie aktualizacji, bazę kluczy i ustawienia wyglądu możesz później zmienić w ustawieniach aplikacji.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="330"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="326"/>
         <source>Star GpgFrontend on GitHub</source>
         <translation>Daj gwiazdkę GpgFrontend na GitHubie</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="327"/>
         <source>GpgFrontend is free and open source. A star helps more people discover it and keeps the project moving forward.</source>
         <translation>GpgFrontend jest darmowy i otwartoźródłowy. Gwiazdka pomaga większej liczbie osób go poznać i utrzymuje projekt w rozwoju.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
-        <source>Open the overview page</source>
-        <translation>Otwórz stronę przeglądu</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
-        <source>Get a quick tour of the main features and common workflows.</source>
-        <translation>Zapoznaj się szybko z głównymi funkcjami i podstawowymi działaniami.</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
-        <source>Fundamental concepts</source>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="331"/>
+        <source>Fundamental Concepts</source>
         <translation>Podstawowe pojęcia</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="340"/>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="332"/>
+        <source>New to OpenPGP? Read this first. It explains what a key is and how encryption works, in plain words.</source>
+        <translation>Dopiero zaczynasz z OpenPGP? Przeczytaj to najpierw. Wyjaśnia prostymi słowami, czym jest klucz i jak działa szyfrowanie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="335"/>
+        <source>The Main Window</source>
+        <translation>Okno główne</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="336"/>
+        <source>Learn where things are in the main window.</source>
+        <translation>Dowiedz się, gdzie w oknie głównym znajdują się poszczególne elementy.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/Wizard.cpp" line="339"/>
+        <source>Nothing in this window is permanent. You can change everything it sets later in Settings.</source>
+        <translation>Nic w tym oknie nie jest trwałe. Wszystko, co tu ustawiono, można później zmienić w Ustawieniach.</translation>
+    </message>
+    <message>
+        <source>Let&apos;s get you started in just a moment.</source>
+        <translation type="vanished">Zaraz zaczynamy.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;GpgFrontend&lt;/b&gt; helps you encrypt, decrypt, sign, and verify messages and files with OpenPGP. This short wizard will point you to the most useful places to start.</source>
+        <translation type="vanished">&lt;b&gt;GpgFrontend&lt;/b&gt; pomaga szyfrować, odszyfrowywać, podpisywać i weryfikować wiadomości oraz pliki w standardzie OpenPGP. Ten krótki kreator wskaże najbardziej przydatne miejsca na start.</translation>
+    </message>
+    <message>
+        <source>You can change update checking, key database, and appearance settings later from the application settings.</source>
+        <translation type="vanished">Sprawdzanie aktualizacji, bazę kluczy i ustawienia wyglądu możesz później zmienić w ustawieniach aplikacji.</translation>
+    </message>
+    <message>
+        <source>Open the overview page</source>
+        <translation type="vanished">Otwórz stronę przeglądu</translation>
+    </message>
+    <message>
+        <source>Get a quick tour of the main features and common workflows.</source>
+        <translation type="vanished">Zapoznaj się szybko z głównymi funkcjami i podstawowymi działaniami.</translation>
+    </message>
+    <message>
+        <source>Fundamental concepts</source>
+        <translation type="vanished">Podstawowe pojęcia</translation>
+    </message>
+    <message>
         <source>Understand public keys, private keys, encryption, signing, and trust.</source>
-        <translation>Zrozum klucze publiczne, klucze prywatne, szyfrowanie, podpisywanie i zaufanie.</translation>
+        <translation type="vanished">Zrozum klucze publiczne, klucze prywatne, szyfrowanie, podpisywanie i zaufanie.</translation>
     </message>
 </context>
 <context>
