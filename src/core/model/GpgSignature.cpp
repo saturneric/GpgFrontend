@@ -28,6 +28,8 @@
 
 #include "GpgSignature.h"
 
+#include "core/function/gpg/GpgErrorCodes.h"
+
 namespace GpgFrontend {
 
 GpgSignature::GpgSignature() = default;
@@ -87,6 +89,9 @@ auto GpgSignature::GetStatus() const -> gpgme_error_t {
         return GPG_ERR_KEY_EXPIRED;
       case GFSignatureStatus::kKEY_REVOKED_SINCE:
         return GPG_ERR_CERT_REVOKED;
+      // Dated in the future: refused, reported as a general error.
+      case GFSignatureStatus::kFROM_THE_FUTURE:
+        return GPG_ERR_GENERAL;
       default:
         return GPG_ERR_GENERAL;
     }

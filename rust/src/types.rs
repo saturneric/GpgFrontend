@@ -439,6 +439,11 @@ pub enum GfrSignatureStatus {
     /// Valid when it was made, but the signing key has been revoked since, by
     /// a revocation dated after the signature (GnuPG: REVKEYSIG).
     KeyRevokedSince = 10,
+    /// Made by an authorized key, but dated later than now by more than the
+    /// allowed clock skew. Refused as GnuPG refuses it (a time conflict):
+    /// only the key holder can make one, but a date in the future would
+    /// outlive any revocation or expiry the key gets before then.
+    FromTheFuture = 11,
 }
 
 /// Verification result for a single signature found in the message.

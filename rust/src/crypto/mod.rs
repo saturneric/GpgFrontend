@@ -1063,6 +1063,9 @@ pub(crate) fn apply_signature_gate(
         KeyVerdict::Authorized if signature_result_expired(sig) => {
             sig.status = GfrSignatureStatus::SignatureExpired;
         }
+        KeyVerdict::Authorized if signature_from_the_future(sig.created_at) => {
+            sig.status = GfrSignatureStatus::FromTheFuture;
+        }
         KeyVerdict::Authorized => {
             sig.status = GfrSignatureStatus::Valid;
             *is_verified = true;
@@ -1081,6 +1084,17 @@ pub(crate) fn apply_signature_gate(
         }
         _ => {}
     }
+}
+
+/// How far a signature's creation time may lie ahead of this machine's
+/// clock before it counts as made in the future: half an hour, as Sequoia
+/// allows, for clocks that are a little off.
+pub(crate) const CLOCK_SKEW_TOLERANCE_SECS: u64 = 30 * 60;
+
+/// True if a signature made at `created_at` is dated later than now by more
+/// than [`CLOCK_SKEW_TOLERANCE_SECS`].
+pub(crate) fn signature_from_the_future(created_at: u32) -> bool {
+    u64::from(created_at) > now_unix_secs().saturating_add(CLOCK_SKEW_TOLERANCE_SECS)
 }
 
 /// True if the signature's own Signature Expiration Time (RFC 9580 §5.2.3.18)

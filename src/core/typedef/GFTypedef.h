@@ -188,6 +188,8 @@ enum class GFSignatureStatus : uint8_t {
   kWEAK_HASH = 8,           ///< by an authorized key, over a weak hash
   kKEY_EXPIRED_SINCE = 9,   ///< valid when made; the key has expired since
   kKEY_REVOKED_SINCE = 10,  ///< valid when made; the key was revoked since
+  kFROM_THE_FUTURE = 11,    ///< dated well ahead of now: refused, as GnuPG
+                            ///< refuses a time conflict
 };
 
 struct GFSignature {

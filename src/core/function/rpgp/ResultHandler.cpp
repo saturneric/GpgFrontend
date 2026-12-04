@@ -215,6 +215,10 @@ auto ParseSignatures(const Rust::GfrSignatureResultC* sigs, size_t count)
       case Rust::GfrSignatureStatus::KeyRevokedSince:
         sig_status = GFSignatureStatus::kKEY_REVOKED_SINCE;
         break;
+      // Dated in the future: refused, as GnuPG refuses a time conflict.
+      case Rust::GfrSignatureStatus::FromTheFuture:
+        sig_status = GFSignatureStatus::kFROM_THE_FUTURE;
+        break;
       case Rust::GfrSignatureStatus::UnknownError:
       default:
         break;

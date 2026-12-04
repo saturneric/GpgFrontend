@@ -903,6 +903,53 @@ kNl6eEN+fsTGbm+i2S1SGleCuh6yLEONt4TkhMjYIg==
             .expect("short-expiry key fixture");
         fixture_from(reparse(&out.secret))
     });
+
+    /// One day, in seconds.
+    pub const DAY: u32 = 24 * 60 * 60;
+
+    /// A v4 Ed25519 key that signs and certifies, with an X25519 encryption
+    /// subkey, its key packets dated `created`. Its self-signatures are made
+    /// now; for an earlier instant the oldest self-signature speaks, so the
+    /// key signs anywhere in between.
+    pub fn generate_created_at(created: u32) -> SignedSecretKey {
+        use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
+        let at = pgp::types::Timestamp::from_secs(created);
+        let encryption = SubkeyParamsBuilder::default()
+            .key_type(KeyType::X25519)
+            .can_encrypt(EncryptionCaps::All)
+            .created_at(at)
+            .build()
+            .expect("backdated subkey parameters");
+        SecretKeyParamsBuilder::default()
+            .key_type(KeyType::Ed25519)
+            .can_certify(true)
+            .can_sign(true)
+            .primary_user_id("Backdated Fixture <backdated@example.test>".into())
+            .created_at(at)
+            .subkeys(vec![encryption])
+            .build()
+            .expect("backdated key parameters")
+            .generate(rand::thread_rng())
+            .expect("backdated key generation")
+    }
+
+    /// A key created a day ago, for tests about signatures, expiries and
+    /// revocations in the past: none of them needs a date in the future.
+    pub static V4_DAY_OLD: Lazy<Fixture> = Lazy::new(|| {
+        fixture_from(generate_created_at(
+            pgp::types::Timestamp::now().as_secs() - DAY,
+        ))
+    });
+
+    /// [`V4_DAY_OLD`] expiring one hour after its creation, so long ago.
+    pub static V4_DAY_OLD_EXPIRED: Lazy<Fixture> = Lazy::new(|| {
+        let base = &*V4_DAY_OLD;
+        let created = u64::from(base.secret.primary_key.created_at().as_secs());
+        let out =
+            update_key_expiration_internal(0, &base.secret_armored, None, created + 3600, None)
+                .expect("expired key fixture");
+        fixture_from(reparse(&out.secret))
+    });
 }
 
 // ---------------------------------------------------------------------------
