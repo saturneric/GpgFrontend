@@ -55,12 +55,6 @@ class FindWidget : public QWidget {
   void keyPressEvent(QKeyEvent* e) override;
 
  private:
-  /**
-   * @details Set background of findEdit to red, if no match is found (Documents
-   * textcursor position equals -1), otherwise set it to white.
-   */
-  void set_background();
-
   PlainTextEditorPage*
       m_text_page_;       ///< Textedit associated to the notification
   QLineEdit* find_edit_;  ///<  Label holding the text shown in infoBoard
