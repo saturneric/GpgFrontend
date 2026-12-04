@@ -344,6 +344,11 @@ void SubkeyGenerateDialog::slot_key_gen_accept() {
     return;
   }
 
+  // The box sits in the Expert Mode view: hidden, it says nothing, and a
+  // tick left there must not make an unprotected subkey.
+  gen_subkey_info_->SetNonPassPhrase(expert_switch_->isChecked() &&
+                                     no_passphrase_check_->isChecked());
+
   // WaitForOpera() runs a nested event loop and returns only after the
   // completion callback below has run, so the flag reliably reflects the
   // outcome by the time it returns.
