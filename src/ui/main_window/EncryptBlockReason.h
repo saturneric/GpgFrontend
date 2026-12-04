@@ -41,6 +41,11 @@ struct EncryptSubkeyFacts {
   bool disabled = false;
   bool expired = false;
   QDateTime expires;  ///< invalid or epoch 0 when it never expires
+  /// The canonical algorithm id (GpgSubKey::AlgoId()), empty when the engine
+  /// has no name for it (the rPGP engine: RSA under 2048 bits, ElGamal).
+  QString algo_id;
+  unsigned key_length = 0;
+  bool other_caps = false;  ///< may sign, certify or authenticate
 };
 
 /**
@@ -55,6 +60,11 @@ struct EncryptKeyFacts {
   bool usable = false;  ///< the key can encrypt right now
   bool revoked = false;
   bool expired = false;
+  bool group = false;  ///< a key group rather than a key
+  /// Listed by the rPGP engine, which clears the capabilities of keys it
+  /// refuses: a DSA or short RSA primary (RFC 9580), an ElGamal or Brainpool
+  /// encryption subkey (it cannot encrypt to them).
+  bool rpgp = false;
   QDateTime expires;
   QList<EncryptSubkeyFacts> subkeys;  ///< includes the primary
 };
@@ -69,8 +79,9 @@ struct EncryptKeyFacts {
 auto GF_UI_EXPORT DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString;
 
 /**
- * @brief Read the facts off a checked entry. A key group always counts as
- * usable: its members are resolved later.
+ * @brief Read the facts off a checked entry. A key group is usable unless the
+ * key group repository disabled it (a member gone or not encryptable), which
+ * the engine would refuse.
  *
  * @param key a checked entry
  * @return EncryptKeyFacts

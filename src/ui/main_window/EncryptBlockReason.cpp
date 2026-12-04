@@ -57,13 +57,54 @@ auto FactsOf(const GpgSubKey& s_key) -> EncryptSubkeyFacts {
   facts.disabled = s_key.IsDisabled();
   facts.expired = s_key.IsExpired();
   facts.expires = s_key.ExpirationTime();
+  facts.algo_id = s_key.AlgoId();
+  facts.key_length = s_key.KeyLength();
+  facts.other_caps =
+      s_key.IsHasSignCap() || s_key.IsHasCertCap() || s_key.IsHasAuthCap();
   return facts;
+}
+
+/// What the rPGP engine refused about a key whose capabilities it cleared,
+/// or empty when that is not why it has none.
+auto RpgpRefusal(const EncryptKeyFacts& facts) -> QString {
+  if (!facts.rpgp || facts.subkeys.isEmpty()) return {};
+
+  // A DSA primary, or an RSA one under 2048 bits (which the engine does not
+  // even name), poisons the whole certificate.
+  const auto& primary = facts.subkeys.front();
+  if (primary.algo_id.startsWith(QStringLiteral("dsa")) ||
+      (primary.algo_id.isEmpty() && primary.key_length > 0 &&
+       primary.key_length < 2048)) {
+    return Tr("The key of %1 is DSA or RSA under 2048 bits, which this "
+              "engine refuses to use (RFC 9580).")
+        .arg(facts.label);
+  }
+
+  // A subkey left with no use at all was an encryption subkey of a kind the
+  // engine cannot encrypt to.
+  for (qsizetype i = 1; i < facts.subkeys.size(); ++i) {
+    const auto& s_key = facts.subkeys[i];
+    if (s_key.other_caps || s_key.revoked) continue;
+    if (s_key.algo_id.isEmpty() ||
+        s_key.algo_id.startsWith(QStringLiteral("brainpool"))) {
+      return Tr("The encryption subkey of %1 is ElGamal or Brainpool, which "
+                "this engine cannot encrypt to.")
+          .arg(facts.label);
+    }
+  }
+  return {};
 }
 
 }  // namespace
 
 auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
   if (facts.usable) return {};
+
+  if (facts.group) {
+    return Tr("The key group %1 holds a key that is missing or cannot be "
+              "encrypted to.")
+        .arg(facts.label);
+  }
 
   if (facts.revoked) {
     return Tr("The key of %1 has been revoked.").arg(facts.label);
@@ -87,6 +128,7 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
   }
 
   if (!any_encrypt) {
+    if (auto refusal = RpgpRefusal(facts); !refusal.isEmpty()) return refusal;
     return Tr("The key of %1 has no subkey that can encrypt.").arg(facts.label);
   }
 
@@ -106,12 +148,22 @@ auto CollectEncryptKeyFacts(const GpgAbstractKeyPtr& key) -> EncryptKeyFacts {
   if (key == nullptr) return facts;
 
   facts.label = Label(*key);
+  if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
+    // The repository disables a group when a member is gone or cannot be
+    // encrypted to; the engine then refuses the whole group.
+    facts.group = true;
+    facts.usable = !key->IsDisabled();
+    return facts;
+  }
+
   facts.usable = key->IsHasEncrCap();
   facts.revoked = key->IsRevoked();
   facts.expired = key->IsExpired();
   facts.expires = key->ExpirationTime();
 
   if (auto g_key = qSharedPointerDynamicCast<GpgKey>(key); g_key != nullptr) {
+    // GnuPG names its protocol; the rPGP engine has none to name.
+    facts.rpgp = g_key->Protocol().isEmpty();
     for (const auto& s_key : g_key->SubKeys()) {
       facts.subkeys.push_back(FactsOf(s_key));
     }

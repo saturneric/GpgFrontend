@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/gpg/GpgCoreTest.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
@@ -124,10 +125,87 @@ TEST(EncryptBlockReasonTest, RevokedSubkeyIsNotReportedAsExpired) {
   EXPECT_FALSE(text.contains("2024")) << text.toStdString();
 }
 
-TEST(EncryptBlockReasonTest, KeyGroupIsNeverBlocked) {
+// A key group was once always usable here, while the engine refused one
+// whose member is gone: the picker offered what could not be encrypted to.
+TEST_F(GpgCoreTest, AKeyGroupIsBlockedByAMissingMember) {
+  auto& groups = KeyGroupRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& keys = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto member = keys.GetPubkeyPtr("E87C6A2D8D95C818DE93B3AE6A2764F8298DEB29");
+  ASSERT_TRUE(member != nullptr);
+  ASSERT_TRUE(member->IsHasEncrCap());
+
+  GpgKeyGroup good("UI Good Team", {}, {}, {});
+  const auto good_id = good.ID();
+  groups.AddKeyGroup(good);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(good_id, member));
+
+  // The second member is not in the keyring at all.
+  GpgKeyGroup broken("UI Broken Team", {}, {},
+                     {member->ID(),
+                      QStringLiteral("00000000000000000000000000000000DEADBEEF")});
+  const auto broken_id = broken.ID();
+  groups.AddKeyGroup(broken);
+  ASSERT_TRUE(groups.KeyGroup(broken_id) != nullptr);
+
+  const auto good_facts = CollectEncryptKeyFacts(groups.KeyGroup(good_id));
+  EXPECT_TRUE(good_facts.group);
+  EXPECT_TRUE(good_facts.usable);
+  EXPECT_TRUE(DescribeEncryptBlock(good_facts).isEmpty());
+
+  const auto broken_facts = CollectEncryptKeyFacts(groups.KeyGroup(broken_id));
+  EXPECT_TRUE(broken_facts.group);
+  EXPECT_FALSE(broken_facts.usable);
+  EXPECT_EQ(DescribeEncryptBlock(broken_facts),
+            "The key group UI Broken Team holds a key that is missing or "
+            "cannot be encrypted to.");
+
+  groups.Remove(good_id);
+  groups.Remove(broken_id);
+}
+
+// A group the repository does not know cannot be checked, so it is not
+// offered as usable either.
+TEST(EncryptBlockReasonTest, ADetachedKeyGroupIsNotUsable) {
   auto group =
       QSharedPointer<GpgKeyGroup>::create("Team", "", "", QStringList{"A"});
-  EXPECT_TRUE(DescribeEncryptBlock(group).isEmpty());
+  EXPECT_FALSE(CollectEncryptKeyFacts(group).usable);
+  EXPECT_FALSE(DescribeEncryptBlock(group).isEmpty());
+}
+
+TEST(EncryptBlockReasonTest, WhatTheRpgpEngineRefusesIsNamed) {
+  // rPGP clears every capability of a certificate with a DSA or short RSA
+  // primary, and the encryption flag of an ElGamal or Brainpool subkey.
+  EncryptKeyFacts key;
+  key.label = "Old";
+  key.rpgp = true;
+  EncryptSubkeyFacts primary;
+  primary.algo_id = "dsa2048";
+  primary.key_length = 2048;
+  EncryptSubkeyFacts elgamal;
+  elgamal.key_length = 2048;  // no name: the engine has none for ElGamal
+  key.subkeys = {primary, elgamal};
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("DSA or RSA under 2048"))
+      << DescribeEncryptBlock(key).toStdString();
+
+  key.subkeys[0].algo_id.clear();
+  key.subkeys[0].key_length = 1024;  // RSA 1024, unnamed too
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("DSA or RSA under 2048"));
+
+  key.subkeys[0].algo_id = "ed25519";
+  key.subkeys[0].key_length = 255;
+  key.subkeys[0].other_caps = true;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("ElGamal or Brainpool"));
+  key.subkeys[1].algo_id = "brainpoolp256r1";
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("ElGamal or Brainpool"));
+
+  // A signing-only subkey is no refused encryption subkey.
+  key.subkeys[1].other_caps = true;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("no subkey that can"));
+
+  // GnuPG keeps the flags; its keys are never explained this way.
+  key.rpgp = false;
+  key.subkeys[1].other_caps = false;
+  EXPECT_TRUE(DescribeEncryptBlock(key).contains("no subkey that can"));
 }
 
 // The fixture key and its encryption subkey both expired on 2023-09-05.
