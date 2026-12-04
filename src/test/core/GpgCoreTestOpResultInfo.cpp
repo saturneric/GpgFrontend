@@ -36,6 +36,7 @@
 #include "core/function/result_analyse/GpgVerifyResultAnalyse.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgVerifyResult.h"
+#include "core/rpgp/RpgpCoreTest.h"
 
 namespace GpgFrontend::Test {
 
@@ -209,6 +210,64 @@ TEST(GpgOpResultInfoTest, AnalysedDecryptionsAreReleasedByTheirOwnOutcome) {
   info.Merge(verify.GetOpInfo());
   EXPECT_LT(info.status, 0) << "a bad signature is a failure to report";
   EXPECT_TRUE(info.OutputReleasable());
+}
+
+namespace {
+
+// A channel nobody opened: no key is found on it.
+constexpr int kUnusedChannel = 4099;
+
+// The rPGP fixture key, which the rPGP test keyring holds.
+constexpr auto kFixtureFpr = "3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497";
+
+auto RpgpSignature(GFSignatureStatus status) -> GFSignature {
+  GFSignature sig;
+  sig.issuer_fpr = QString::fromLatin1(kFixtureFpr);
+  sig.status = status;
+  sig.created_at = 1700000000U;
+  sig.pub_algo = QStringLiteral("EdDSA");
+  sig.hash_algo = QStringLiteral("SHA256");
+  return sig;
+}
+
+auto Verify(int channel, const GFSignature& sig)
+    -> std::unique_ptr<GpgVerifyResultAnalyse> {
+  GFVerifyResult result;
+  result.signatures.append(sig);
+  auto analyse = std::make_unique<GpgVerifyResultAnalyse>(
+      channel, GPG_ERR_NO_ERROR, GpgVerifyResult(result));
+  analyse->Analyse();
+  return analyse;
+}
+
+}  // namespace
+
+// Valid when made, the key expired since: trust has nothing to do with it,
+// yet the summary advised a higher trust level.
+TEST_F(RpgpCoreTest, AKeyExpiredSinceSigningIsNotATrustProblem) {
+  auto analyse = Verify(kRpgpChannelForUnitTest,
+                        RpgpSignature(GFSignatureStatus::kKEY_EXPIRED_SINCE));
+  const auto description = analyse->GetOpInfo().description;
+  EXPECT_GT(analyse->GetStatus(), 0) << description.toStdString();
+  EXPECT_TRUE(description.contains("expired since"))
+      << description.toStdString();
+  EXPECT_FALSE(description.contains("trust")) << description.toStdString();
+}
+
+// GnuPG reports an unknown public-key algorithm as an unsupported algorithm
+// too; only a hash known to be weak is blamed for it.
+TEST(GpgOpResultInfoTest, OnlyAWeakHashIsCalledWeak) {
+  auto other = Verify(kUnusedChannel,
+                      RpgpSignature(GFSignatureStatus::kWEAK_HASH));
+  EXPECT_LT(other->GetStatus(), 0);
+  EXPECT_FALSE(other->GetOpInfo().description.contains("weak"))
+      << other->GetOpInfo().description.toStdString();
+
+  auto weak = RpgpSignature(GFSignatureStatus::kWEAK_HASH);
+  weak.hash_algo = QStringLiteral("SHA1");
+  auto sha1 = Verify(kUnusedChannel, weak);
+  EXPECT_TRUE(sha1->GetOpInfo().description.contains("weak"))
+      << sha1->GetOpInfo().description.toStdString();
 }
 
 }  // namespace GpgFrontend::Test

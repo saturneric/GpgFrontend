@@ -32,6 +32,19 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/LocalizedUtils.h"
 
+namespace {
+
+/// Hash algorithms too weak to trust, by the names the engines give them.
+auto IsWeakHashAlgo(const QString& name) -> bool {
+  auto bare = name.toUpper();
+  bare.remove(QLatin1Char('-'));
+  return bare == QStringLiteral("MD5") || bare == QStringLiteral("SHA1") ||
+         bare == QStringLiteral("RIPEMD160") || bare == QStringLiteral("MD2") ||
+         bare == QStringLiteral("MD4");
+}
+
+}  // namespace
+
 GpgFrontend::GpgVerifyResultAnalyse::GpgVerifyResultAnalyse(
     int channel, GpgError error, GpgVerifyResult result)
     : GpgResultAnalyse(channel), error_(error), result_(result) {}
@@ -221,12 +234,20 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
           setStatus(-1);
           break;
         case GPG_ERR_UNSUPPORTED_ALGORITHM:
-          stream_ << tr("Weak Hash Algorithm") << Qt::endl;
-          stream_ << "  - "
-                  << tr("The signature relies on %1, a hash algorithm too "
-                        "weak to trust, so it is not accepted")
-                         .arg(sign.GetHashAlgo())
-                  << Qt::endl;
+          if (IsWeakHashAlgo(sign.GetHashAlgo())) {
+            stream_ << tr("Weak Hash Algorithm") << Qt::endl;
+            stream_ << "  - "
+                    << tr("The signature relies on %1, a hash algorithm too "
+                          "weak to trust, so it is not accepted")
+                           .arg(sign.GetHashAlgo())
+                    << Qt::endl;
+          } else {
+            stream_ << tr("Unsupported Algorithm") << Qt::endl;
+            stream_ << "  - "
+                    << tr("The signature uses an algorithm that cannot be "
+                          "checked here, so it is not accepted")
+                    << Qt::endl;
+          }
           if (!print_signer(stream_, GpgSignature(sign))) {
             setStatus(0);
           }
@@ -278,6 +299,9 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
   bool any_distrusted = false;
   // Whether a signature was refused for its weak hash algorithm.
   bool any_weak_hash = false;
+  // Whether a signature was refused for an algorithm that is not a known
+  // weak hash.
+  bool any_unsupported_algo = false;
 
   for (const auto& sign : signatures) {
     GpgVerifySigInfo sig_info;
@@ -355,12 +379,20 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
         any_not_authorized = true;
         break;
       case GPG_ERR_UNSUPPORTED_ALGORITHM:
-        // Refused for its hash, not because it does not match the data.
+        // Refused for its algorithm, not because it does not match the data.
+        // GnuPG reports an unknown public-key algorithm the same way, so
+        // only a hash known to be weak is blamed.
         sig_info.validity = GpgSigValidity::kINVALID;
-        sig_info.warnings
-            << tr("Signature relies on a weak hash algorithm (%1)")
-                   .arg(sign.GetHashAlgo());
-        any_weak_hash = true;
+        if (IsWeakHashAlgo(sign.GetHashAlgo())) {
+          sig_info.warnings
+              << tr("Signature relies on a weak hash algorithm (%1)")
+                     .arg(sign.GetHashAlgo());
+          any_weak_hash = true;
+        } else {
+          sig_info.warnings
+              << tr("Signature uses an algorithm that cannot be checked here");
+          any_unsupported_algo = true;
+        }
         break;
       case GPG_ERR_GENERAL:
         sig_info.validity = GpgSigValidity::kERROR;
@@ -410,6 +442,11 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
               : tr("The signature by %1 is fully valid and trusted. The data "
                    "has not been tampered with.")
                     .arg(uid);
+    } else if (any_validity(GpgSigValidity::kKEY_EXPIRED)) {
+      // Valid when it was made; trust has nothing to do with it.
+      op_info_.description =
+          tr("The signature was valid when it was made, but the signing key "
+             "has expired since.");
     } else {
       op_info_.description =
           tr("The signature is valid, but the signing key is not fully "
@@ -434,6 +471,10 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
       op_info_.description =
           tr("Verification failed. GnuPG marks the signing key as never "
              "valid, so the signature may be a forgery.");
+    } else if (any_unsupported_algo && !any_weak_hash && !any_bad_signature) {
+      op_info_.description =
+          tr("Verification failed. The signature uses an algorithm that "
+             "cannot be checked here.");
     } else if (any_weak_hash && !any_bad_signature) {
       op_info_.description =
           tr("Verification failed. The signature relies on a hash algorithm "
