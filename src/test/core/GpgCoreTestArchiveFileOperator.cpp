@@ -1083,4 +1083,77 @@ TEST(ArchiveZipTest, ACompressionBombIsRefusedByRatio) {
   EXPECT_NE(WalkWithPolicy(gz, generous), 0U);
 }
 
+
+namespace {
+
+/// Write @p bytes into @p ex from another thread, as gpg does when it decrypts
+/// into the extractor, and say whether every write returned. A writer left
+/// blocked on a full pipe is the hang these guard against.
+auto FeedFromAnotherThread(
+    const QSharedPointer<GpgFrontend::GFDataExchanger>& ex,
+    const QByteArray& bytes) -> std::shared_ptr<std::atomic<bool>> {
+  auto finished = std::make_shared<std::atomic<bool>>(false);
+  std::thread([ex, bytes, finished]() {
+    constexpr qsizetype kChunk = 64 * 1024;
+    for (qsizetype off = 0; off < bytes.size(); off += kChunk) {
+      const auto n = std::min(kChunk, bytes.size() - off);
+      if (ex->Write(reinterpret_cast<const std::byte*>(bytes.constData() + off),
+                    n) < 0) {
+        break;
+      }
+    }
+    ex->CloseWrite();
+    finished->store(true);
+  }).detach();
+  return finished;
+}
+
+auto WaitFor(const std::atomic<bool>& flag, int ms) -> bool {
+  for (int waited = 0; !flag.load() && waited < ms; ++waited) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return flag.load();
+}
+
+}  // namespace
+
+TEST(ArchiveFileOperatorTest, AFailedExtractionReleasesTheWriter) {
+  // Not an archive, and more than the pipe holds: the extractor gives up at
+  // once, and the writer must be told rather than left waiting for a reader.
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+  ASSERT_TRUE(QDir().mkpath(dest));
+
+  auto ex = GpgFrontend::CreateStandardGFDataExchanger();
+  const auto fed = FeedFromAnotherThread(ex, QByteArray(12 * 1024 * 1024, 'x'));
+
+  EXPECT_NE(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
+  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+}
+
+TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
+  // A complete archive and then more than the pipe holds: the extractor is
+  // done at the end marker, and the writer must still get to finish.
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+  ASSERT_TRUE(QDir().mkpath(dest));
+
+  QByteArray stream;
+  stream.append(TarHeader("a.txt", '0', 3));
+  stream.append(TarPad("abc"));
+  stream.append(TarEnd());
+  stream.append(QByteArray(12 * 1024 * 1024, '\0'));
+
+  auto ex = GpgFrontend::CreateStandardGFDataExchanger();
+  const auto fed = FeedFromAnotherThread(ex, stream);
+
+  EXPECT_EQ(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
+  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+  QFile a(dest + "/a.txt");
+  ASSERT_TRUE(a.open(QIODevice::ReadOnly));
+  EXPECT_EQ(a.readAll(), QByteArray("abc"));
+}
+
 }  // namespace GpgFrontend::Test
