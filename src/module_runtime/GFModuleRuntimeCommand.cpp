@@ -32,7 +32,9 @@
 #include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QPointer>
 #include <atomic>
+#include <memory>
 
 #include "GFModuleRuntimeBoot.h"
 #include "include/GFModule.h"
@@ -163,9 +165,23 @@ auto StateTrampoline(void* user, GFBufferView context_cbor) -> uint32_t {
 
 // ------------------------------------------------------------ invoking
 
+/// Deletes an anchor on its own thread, whichever thread lets go of it.
+struct DeleteLater {
+  void operator()(QObject* o) const {
+    if (o != nullptr) o->deleteLater();
+  }
+};
+
 struct Continuation {
   QPointer<QObject> receiver;
   bool has_receiver = false;
+  /// What a result is queued to, instead of the receiver itself. The result
+  /// arrives on a host thread, where the receiver may be destroyed between a
+  /// QPointer check and the post; the anchor lives in the receiver's thread
+  /// and is owned by this continuation, so it outlives every post to it, and
+  /// the receiver is then checked on its own thread, where that check cannot
+  /// race its destruction.
+  std::unique_ptr<QObject, DeleteLater> anchor;
   gf::cmd::CommandBus::RawFn fn;
   quint64 call_id = 0;
   /// Set by Cancel() and by deactivation. A result already queued to the
@@ -201,20 +217,33 @@ void DoneTrampoline(void* user, uint64_t call_id, int status,
 
   std::shared_ptr<Continuation> c;
   {
+    // One queued to a receiver stays owed until it runs: Cancel() and
+    // deactivation find it there and set `dropped`, which the queued call
+    // checks. Taking it out here meant neither could reach it.
     auto& owed = Owed();
     QMutexLocker locker(&owed.mutex);
-    c = owed.live.take(static_cast<Continuation*>(user));
+    const auto it = owed.live.constFind(static_cast<Continuation*>(user));
+    if (it == owed.live.constEnd()) return;
+    c = *it;
+    if (!c->has_receiver || c->receiver.isNull() || c->anchor == nullptr) {
+      owed.live.erase(it);
+    }
   }
-  if (c == nullptr || !c->fn) return;
+  if (!c->fn) return;
 
   if (!c->has_receiver) {
     c->fn(r);
     return;
   }
-  if (c->receiver.isNull()) return;  // the receiver is gone: so is interest
+  if (c->receiver.isNull() || c->anchor == nullptr) return;  // gone
   QMetaObject::invokeMethod(
-      c->receiver.data(),
+      c->anchor.get(),
       [c, r = std::move(r)]() {
+        {
+          auto& owed = Owed();
+          QMutexLocker locker(&owed.mutex);
+          owed.live.remove(c.get());
+        }
         if (c->dropped.load() || c->receiver.isNull()) return;
         c->fn(r);
       },
@@ -292,6 +321,11 @@ auto CommandBus::InvokeRaw(const char* id, QCborMap args,
     c = std::make_shared<Continuation>();
     c->receiver = receiver;
     c->has_receiver = receiver != nullptr;
+    if (receiver != nullptr) {
+      // Built here, on the caller's thread, where the receiver is alive.
+      c->anchor.reset(new QObject());
+      c->anchor->moveToThread(receiver->thread());
+    }
     c->fn = std::move(fn);
     QMutexLocker locker(&owed.mutex);
     owed.live.insert(c.get(), c);

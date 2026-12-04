@@ -133,7 +133,9 @@ auto HostApiIsUsable(const GFHostApi* host) -> bool {
   // it would be refused. Better to decline activation than to load a module
   // that can do nothing and cannot say why.
   return host->context != nullptr && host->buffer != nullptr &&
-         host->log != nullptr;
+         host->log != nullptr && host->app != nullptr &&
+         host->event != nullptr && host->bootstrap != nullptr &&
+         host->list != nullptr;
 }
 
 auto AdoptBootstrapInfo(const GFModuleBootstrapInfo* info,

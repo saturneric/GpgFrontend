@@ -222,6 +222,20 @@ auto MakeEvent(const QString& id, const QMap<QString, QByteArray>& params)
   return e;
 }
 
+/// An application object for the length of one test. Without one, posted
+/// events are never delivered on this thread, so a queued result could not
+/// be told apart from a dropped one.
+class ScopedApp {
+ public:
+  ScopedApp() : app_(argc_, argv_.data()) {}
+
+ private:
+  int argc_ = 1;
+  std::array<char, 5> name_{"test"};
+  std::array<char*, 2> argv_{name_.data(), nullptr};
+  QCoreApplication app_;
+};
+
 class ModuleRuntimeTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -359,6 +373,15 @@ TEST_F(ModuleRuntimeTest, AHostTableTooSmallIsRefused) {
   auto contextless = stubs::MakeHostApi(0);
   contextless.context = nullptr;
   EXPECT_NE(api->activate(&contextless, payload.Get()), 0);
+
+  // Activation calls the event and bootstrap groups without a further check,
+  // so a table missing one is refused rather than followed into a NULL.
+  auto eventless = stubs::MakeHostApi(0);
+  eventless.event = nullptr;
+  EXPECT_NE(api->activate(&eventless, payload.Get()), 0);
+  auto bootless = stubs::MakeHostApi(0);
+  bootless.bootstrap = nullptr;
+  EXPECT_NE(api->activate(&bootless, payload.Get()), 0);
 }
 
 // An older host passes nothing. The module still has to load, from the only
@@ -550,6 +573,54 @@ TEST_F(ModuleRuntimeTest, AnEventIsAnsweredAtMostOnce) {
 
   EXPECT_EQ(Rec().answers.size(), 1);
   EXPECT_FALSE(Rec().errors.isEmpty()) << "the extra answers must be reported";
+}
+
+// A handler that deferred can still be holding the answer when the module is
+// deactivated. The host has revoked the grant by then, so every allocation is
+// refused; the answer used to write its parameters through the NULL the
+// allocator returned.
+TEST_F(ModuleRuntimeTest, ALateDeferredAnswerAfterDeactivationIsDropped) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_last_result = GFEventResult::Deferred();
+  ASSERT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+  const auto answer = g_captured.Answer();
+
+  ASSERT_EQ(api->deactivate(), 0);
+  Rec().Reset();
+  Rec().revoked = true;
+
+  answer.Ok({{"late", "yes"}});
+  answer.Fail("too late as well");
+
+  EXPECT_TRUE(Rec().answers.isEmpty());
+  EXPECT_EQ(Rec().allocations, 0);
+  EXPECT_EQ(Rec().frees, 0);
+}
+
+// An allocation refused part way through building the answer: nothing is
+// sent, and the nodes already built are given back.
+TEST_F(ModuleRuntimeTest, AnAnswerThatCannotBeBuiltLeaksNothing) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_last_result = GFEventResult::Deferred();
+  ASSERT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+  const auto answer = g_captured.Answer();
+
+  Rec().Reset();
+  // One whole node (node, name, value), then a refusal on the second.
+  Rec().alloc_budget = 3;
+  answer.Ok({{"extra", "1"}});
+
+  EXPECT_TRUE(Rec().answers.isEmpty());
+  EXPECT_EQ(Rec().allocations, 3);
+  EXPECT_EQ(Rec().frees, Rec().allocations);
 }
 
 // ------------------------------------------------------------- ownership
@@ -829,6 +900,7 @@ TEST_F(ModuleRuntimeTest, AResultAlreadyQueuedToItsReceiverIsDroppedToo) {
   Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
   ASSERT_EQ(Api()->activate(&host_, payload.Get()), 0);
 
+  ScopedApp app;
   std::atomic<int> called{0};
   QObject receiver;
   ASSERT_TRUE(Commands()
@@ -844,8 +916,111 @@ TEST_F(ModuleRuntimeTest, AResultAlreadyQueuedToItsReceiverIsDroppedToo) {
   // ...when the module is deactivated.
   ASSERT_EQ(Api()->deactivate(), 0);
 
-  QCoreApplication::sendPostedEvents(&receiver);
+  QCoreApplication::sendPostedEvents();
   EXPECT_EQ(called.load(), 0);
+}
+
+// A provider can complete on any thread. The result is still delivered on the
+// receiver's thread, and the receiver is checked there, where the check
+// cannot race its destruction.
+TEST_F(ModuleRuntimeTest, AResultIsDeliveredOnTheReceiversThread) {
+  hooks_.commands = kCommands.data();
+  hooks_.commands_size = kCommands.size();
+  Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
+  ASSERT_EQ(Api()->activate(&host_, payload.Get()), 0);
+
+  ScopedApp app;
+  std::atomic<int> called{0};
+  QThread* ran_on = nullptr;
+  QObject receiver;
+  ASSERT_TRUE(Commands()
+                  .Invoke<Park>({}, &receiver,
+                                [&](const gf::cmd::Outcome<gf::cmd::Unit>&) {
+                                  ran_on = QThread::currentThread();
+                                  ++called;
+                                })
+                  .Ok());
+  ASSERT_TRUE(g_parked_reply.has_value());
+
+  auto reply = *g_parked_reply;
+  g_parked_reply.reset();
+  auto* provider = QThread::create([reply] { reply.Ok({}); });
+  provider->start();
+  ASSERT_TRUE(provider->wait(5000));
+  delete provider;
+  EXPECT_EQ(called.load(), 0) << "queued, not run on the provider's thread";
+
+  QCoreApplication::sendPostedEvents();
+  EXPECT_EQ(called.load(), 1);
+  EXPECT_EQ(ran_on, QThread::currentThread());
+}
+
+TEST_F(ModuleRuntimeTest, AResultForADestroyedReceiverIsDropped) {
+  hooks_.commands = kCommands.data();
+  hooks_.commands_size = kCommands.size();
+  Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
+  ASSERT_EQ(Api()->activate(&host_, payload.Get()), 0);
+
+  ScopedApp app;
+  std::atomic<int> called{0};
+  auto receiver = std::make_unique<QObject>();
+  ASSERT_TRUE(Commands()
+                  .Invoke<Park>(
+                      {}, receiver.get(),
+                      [&](const gf::cmd::Outcome<gf::cmd::Unit>&) { ++called; })
+                  .Ok());
+  ASSERT_TRUE(g_parked_reply.has_value());
+
+  // Delivered and queued, then the receiver goes before its thread runs it.
+  g_parked_reply->Ok({});
+  g_parked_reply.reset();
+  receiver.reset();
+
+  QCoreApplication::sendPostedEvents();
+  EXPECT_EQ(called.load(), 0);
+}
+
+namespace {
+
+auto FailingActivate() -> GFResult {
+  // A continuation set up during activation, still pending when it fails.
+  Commands().Invoke<Park>(
+      {}, nullptr,
+      [](const gf::cmd::Outcome<gf::cmd::Unit>&) { ++g_activate_calls; });
+  return GFResult::Fail("refusing on purpose");
+}
+
+}  // namespace
+
+// The host treats a refused activation as never having happened; the module
+// side has to as well, or a handler and a continuation from the attempt
+// would outlive it.
+TEST_F(ModuleRuntimeTest, AFailedActivationLeavesNothingBehind) {
+  hooks_.commands = kCommands.data();
+  hooks_.commands_size = kCommands.size();
+  hooks_.on_activate = &FailingActivate;
+  Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
+  ASSERT_NE(Api()->activate(&host_, payload.Get()), 0);
+  ASSERT_TRUE(g_parked_reply.has_value());
+
+  g_parked_reply->Ok({});
+  g_parked_reply.reset();
+  EXPECT_EQ(g_activate_calls, 0) << "the continuation was dropped";
+
+  Rec().Reset();
+  g_last_result = GFEventResult::Ok();
+  EXPECT_NE(Api()->execute(MakeEvent("ALPHA", {})), 0)
+      << "no handler survives a refused activation";
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "-1");
+}
+
+// A count with no table is no table: refused, never dereferenced.
+TEST_F(ModuleRuntimeTest, ACommandCountWithoutATableRefusesActivation) {
+  hooks_.commands = nullptr;
+  hooks_.commands_size = 2;
+  Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
+  EXPECT_NE(Api()->activate(&host_, payload.Get()), 0);
 }
 
 }  // namespace GpgFrontend::Test

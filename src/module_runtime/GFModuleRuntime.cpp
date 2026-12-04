@@ -141,14 +141,45 @@ void LoadEmbeddedScripts() {
   }
 }
 
+/**
+ * @brief Forget everything an activation or a deactivated module left on
+ *        this side: handlers, continuations, live widgets, views, editors.
+ *
+ * Shared by deactivation and by a refused activation, which the host treats
+ * as never having happened -- it withdraws the module's registrations -- so
+ * the module side must not keep answering for them either.
+ */
+void ForgetActivation() {
+  gf::runtime::DropContinuations();
+  gf::runtime::ForgetNativeWidgets();
+  gf::runtime::ForgetHtmlViews();
+}
+
 // ------------------------------------------------------------ trampolines
+
+auto ActivateSteps(const GFHostApi* host, void* reserved) -> int;
 
 auto RuntimeActivate(const GFHostApi* host, void* reserved) -> int {
   if (!gf::runtime::HostApiIsUsable(host)) {
-    LOG_ERROR("the host api table is missing or too small; refusing to load");
+    // Not LOG_ERROR: logging goes through the context this table would have
+    // provided, so with no usable table the message would be dropped.
+    qWarning(
+        "gf module runtime: the host api table is missing or "
+        "incomplete; refusing to load");
     return -1;
   }
 
+  const auto rc = ActivateSteps(host, reserved);
+  if (rc != 0) {
+    // A refused activation leaves nothing behind: no hook to dispatch to, no
+    // continuation or widget it set up on the way.
+    ForgetActivation();
+    gf::runtime::HookTable().clear();
+  }
+  return rc;
+}
+
+auto ActivateSteps(const GFHostApi* host, void* reserved) -> int {
   gf::runtime::PublishFacts(gf::runtime::AdoptBootstrapInfo(
       static_cast<const GFModuleBootstrapInfo*>(reserved), g_hooks->module_id,
       g_hooks->module_version, g_hooks->translation_context));
@@ -198,11 +229,15 @@ auto RuntimeActivate(const GFHostApi* host, void* reserved) -> int {
     return -1;
   }
   if (HooksCover(g_hooks, &GFModuleHooks::commands_size)) {
-    // And the other direction: a declared command nothing provides.
+    // And the other direction: a declared command nothing provides. A NULL
+    // table with a count is no table at all.
+    const auto* commands = g_hooks->commands;
     for (const auto& id : facts.commands) {
       bool bound = false;
-      for (size_t i = 0; i < g_hooks->commands_size; ++i) {
-        bound = bound || id == QString::fromUtf8(g_hooks->commands[i].id);
+      for (size_t i = 0; commands != nullptr && i < g_hooks->commands_size;
+           ++i) {
+        bound = bound || (commands[i].id != nullptr &&
+                          id == QString::fromUtf8(commands[i].id));
       }
       if (!bound) {
         LOG_ERROR(QString("module %1 declares command %2 but provides none")
@@ -250,11 +285,10 @@ auto RuntimeExecute(GFModuleEvent* raw) -> int {
 }
 
 auto RuntimeDeactivate() -> int {
-  // The Host withdraws the module's commands itself once this returns;
-  // anything still owed to the module is forgotten here, on its side.
-  gf::runtime::DropContinuations();
-  gf::runtime::ForgetNativeWidgets();
-  gf::runtime::ForgetHtmlViews();
+  // The Host has already closed the module's gate and withdrawn its commands
+  // and registrations before calling this; anything still owed to the module
+  // is forgotten here, on its side.
+  ForgetActivation();
   if (g_hooks != nullptr &&
       HooksCover(g_hooks, &GFModuleHooks::on_deactivate) &&
       g_hooks->on_deactivate != nullptr) {

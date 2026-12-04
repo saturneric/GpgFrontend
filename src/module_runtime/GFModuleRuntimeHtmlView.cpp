@@ -32,6 +32,7 @@
 #include <QHash>
 #include <QThread>
 #include <list>
+#include <memory>
 
 #include "GFModuleRuntimeBoot.h"
 #include "GFSDKHtmlView.h"
@@ -296,8 +297,20 @@ void ForgetHtmlViews() {
 
 void ResetHtmlRenderers() {
   // The previous activation's renderers. Their widgets were the Host's to
-  // destroy, and it did when it drained them; the objects can go now.
-  Registrations().clear();
+  // destroy, and it did when it drained them; the objects can go now -- on
+  // the GUI thread, which they belong to, not on the module runner this runs
+  // on. Taken out of the list here, so the new activation starts empty, and
+  // destroyed after whatever teardown the Host already queued there.
+  auto old = std::make_shared<std::list<Registration>>();
+  old->splice(old->end(), Registrations());
+  if (old->empty()) return;
+  auto destroy = [old]() { old->clear(); };
+  auto* app = QCoreApplication::instance();
+  if (app == nullptr || QThread::currentThread() == app->thread()) {
+    destroy();
+  } else {
+    QMetaObject::invokeMethod(app, destroy, Qt::QueuedConnection);
+  }
 }
 
 }  // namespace gf::runtime

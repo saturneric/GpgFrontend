@@ -50,6 +50,14 @@ struct Recorder {
   int allocations = 0;
   int frees = 0;
 
+  /// How many more allocations the fake host grants; -1 is no limit.
+  int alloc_budget = -1;
+  /// What a revoked grant looks like from the module: every allocation and
+  /// every answer is refused, as the real host refuses them at its gate.
+  bool revoked = false;
+  /// Answers refused because of @c revoked; not recorded in @c answers.
+  int refused_answers = 0;
+
   /// Calls that arrived on a thread other than the one that built the table.
   /// The point of the context is that they are served all the same.
   int calls_off_thread = 0;

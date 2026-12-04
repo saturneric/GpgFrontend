@@ -142,8 +142,18 @@ auto BufOutstanding(GFHostContextRef) -> size_t {
   return static_cast<size_t>(Rec().allocations - Rec().frees);
 }
 
+/// Whether the budget grants one more allocation, spending it if so.
+auto Grant() -> bool {
+  if (Rec().revoked) return false;
+  auto& budget = Rec().alloc_budget;
+  if (budget == 0) return false;
+  if (budget > 0) --budget;
+  return true;
+}
+
 auto MemAlloc(GFHostContextRef, int /*arena*/, uint32_t size) -> void* {
   Note();
+  if (!Grant()) return nullptr;
   Rec().allocations++;
   return std::malloc(size);
 }
@@ -161,7 +171,7 @@ void MemFree(GFHostContextRef, int /*arena*/, void* p) {
 
 auto MemStrDup(GFHostContextRef, int /*arena*/, const char* s) -> char* {
   Note();
-  if (s == nullptr) return nullptr;
+  if (s == nullptr || !Grant()) return nullptr;
   const auto n = std::strlen(s);
   auto* copy = static_cast<char*>(std::malloc(n + 1));
   std::memcpy(copy, s, n + 1);
@@ -222,6 +232,11 @@ auto EventSubscribe(GFHostContextRef ctx, const char* event_id) -> int {
 
 auto EventAnswer(GFHostContextRef, const GFModuleEventAnswer* answer) -> int {
   Note();
+  if (Rec().revoked) {
+    // Refused at the gate, as the real host refuses a revoked grant.
+    Rec().refused_answers++;
+    return -1;
+  }
   QMap<QString, QString> params;
   auto* node = answer == nullptr ? nullptr : answer->params;
   while (node != nullptr) {
