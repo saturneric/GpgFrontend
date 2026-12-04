@@ -451,13 +451,22 @@ auto AvailableRuntime(HMODULE loader) -> QString {
 }
 
 auto LoadWebView2Loader() -> HMODULE {
-  // Beside the binaries first -- that is where the build and the package put
-  // it -- then the normal search path.
+  // Beside the binaries, where the build and the package put it, named by
+  // its full path. Never through the default search order: that includes the
+  // working directory and PATH, where anyone able to drop a file would get
+  // their DLL loaded into this process.
   const auto beside =
-      QDir(QCoreApplication::applicationDirPath()).filePath(u"WebView2Loader.dll"_s);
-  auto* loader =
-      LoadLibraryW(reinterpret_cast<const wchar_t*>(beside.utf16()));
-  if (loader == nullptr) loader = LoadLibraryW(L"WebView2Loader.dll");
+      QDir::toNativeSeparators(QDir(QCoreApplication::applicationDirPath())
+                                   .filePath(u"WebView2Loader.dll"_s))
+          .toStdWString();
+  auto* loader = LoadLibraryExW(
+      beside.c_str(), nullptr,
+      LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (loader == nullptr) {
+    loader = LoadLibraryExW(
+        L"WebView2Loader.dll", nullptr,
+        LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  }
   return loader;
 }
 
