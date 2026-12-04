@@ -137,6 +137,7 @@ struct GF_CORE_EXPORT AppKeyPinAnswer {
     kQuit,      ///< the user backed out; startup stops
     kUsePin,    ///< try this PIN
     kResetKey,  ///< discard the key, already confirmed with the user
+    kRetry,     ///< ask again, not counted as a wrong PIN (a declined reset)
   };
 
   Action action = Action::kQuit;

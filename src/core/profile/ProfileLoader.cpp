@@ -576,13 +576,21 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
     // A fresh profile that opted into a PIN before a key existed: collect it
     // once and use it to seal the key about to be generated.
     request.creating = true;
-    const auto answer = delegate_->AskAppKeyPin(request);
-    if (answer.action != AppKeyPinAnswer::Action::kUsePin) {
-      delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
-      return false;
+    while (true) {
+      const auto answer = delegate_->AskAppKeyPin(request);
+      if (answer.action == AppKeyPinAnswer::Action::kRetry) continue;
+      if (answer.action != AppKeyPinAnswer::Action::kUsePin) {
+        delegate_->Report({ProfileLoadFailure::kCANCELLED, key_path});
+        return false;
+      }
+      // An empty PIN seals nothing: asked again, never taken.
+      if (answer.pin.Empty()) {
+        ++request.failures;
+        continue;
+      }
+      pin = answer.pin;
+      return true;
     }
-    pin = answer.pin;
-    return true;
   }
 
   auto on_disk =
@@ -621,8 +629,15 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
         }
         return true;
 
+      case AppKeyPinAnswer::Action::kRetry:
+        // A declined reset: asked again, and not counted as a wrong PIN.
+        continue;
+
       case AppKeyPinAnswer::Action::kUsePin:
-        if (ProfileSecureKeyManager::UnsealKey(answer.pin, {}, *on_disk)) {
+        // An empty PIN is never tried: with no secret there is nothing to
+        // decrypt with, and the sealed file must never stand in for the key.
+        if (!answer.pin.Empty() &&
+            ProfileSecureKeyManager::UnsealKey(answer.pin, {}, *on_disk)) {
           pin = answer.pin;
           return true;
         }

@@ -1873,4 +1873,75 @@ TEST(AppSecureKeyIdCompatTest, NoPinMeansNothingToRefile) {
   EXPECT_EQ(keys.RefileLegacyObjects(), 0);
 }
 
+// --- a sealed key is never taken as it stands
+// ---------------------------------
+
+/**
+ * With no secret at all, a sealed key file is not a key. It used to be handed
+ * back as it stood, so a declined reset (which answered with an empty PIN)
+ * opened the profile with the ciphertext as its root key.
+ */
+TEST(AppKeySealedPassThroughTest, NoSecretNeverOpensASealedKey) {
+  const auto key = SampleKey();
+  const GFBuffer wrap(QByteArray(32, '\x11'));
+
+  auto sealed = ProfileSecureKeyManager::SealKey({}, wrap, key);
+  ASSERT_TRUE(sealed.has_value());
+  ASSERT_TRUE(AESCryptoHelper::IsEncryptedBuffer(*sealed));
+
+  EXPECT_FALSE(ProfileSecureKeyManager::UnsealKey({}, {}, *sealed));
+
+  // A key stored in the clear still opens with nothing.
+  auto plain = ProfileSecureKeyManager::UnsealKey({}, {}, key);
+  ASSERT_TRUE(plain.has_value());
+  EXPECT_EQ(*plain, key);
+}
+
+/**
+ * The same refusal one level up: loading a sealed key file with no secret
+ * fails to decrypt rather than registering the ciphertext as the root key.
+ */
+TEST(AppKeySealedPassThroughTest, LoadingASealedKeyWithoutItsSecretFails) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  auto sealed = ProfileSecureKeyManager::SealKey(
+      {}, GFBuffer(QByteArray(32, '\x22')), SampleKey());
+  ASSERT_TRUE(sealed.has_value());
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, u"app.key"_s, *sealed));
+
+  ProfileSecureKeyManager keys(accessor);
+  EXPECT_EQ(keys.Load({}, {}, false).status,
+            ProfileKeyLoadStatus::kDECRYPT_FAILED);
+}
+
+/**
+ * A change of protection handed a key that is still sealed must refuse, and
+ * leave the file alone: sealing the ciphertext over app.key is how a declined
+ * reset followed by "Change PIN" lost the real key for good.
+ */
+TEST(AppKeySealedPassThroughTest, ASealedKeyIsNeverResealed) {
+  const auto key = SampleKey();
+  const GFBuffer pin("first-pin");
+  auto sealed = ProfileSecureKeyManager::SealKey(pin, {}, key);
+  ASSERT_TRUE(sealed.has_value());
+
+  ScopedKeyFile file(*sealed);
+  FakeSecretStore store;
+
+  const auto result = ProfileSecureKeyManager::ChangeProtection(
+      AppKeySinkForFile(file.Path()), &store, *sealed, AppKeyProtection::kPIN,
+      AppKeyProtection::kPIN, GFBuffer("second-pin"));
+
+  EXPECT_EQ(result.status, AppKeyProtectionStatus::kSEAL_FAILED);
+  EXPECT_EQ(file.Read(), *sealed);
+
+  auto still = ProfileSecureKeyManager::UnsealKey(pin, {}, file.Read());
+  ASSERT_TRUE(still.has_value());
+  EXPECT_EQ(*still, key);
+}
+
 }  // namespace GpgFrontend::Test

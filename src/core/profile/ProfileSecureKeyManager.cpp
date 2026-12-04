@@ -333,6 +333,13 @@ auto ProfileSecureKeyManager::ChangeProtection(
     return {AppKeyProtectionStatus::kSEAL_FAILED, key_path};
   }
 
+  // A key that is itself a sealed container is not a key: sealing it again
+  // would replace the only copy of the real one with something nothing opens.
+  if (AESCryptoHelper::IsEncryptedBuffer(plain_key)) {
+    LOG_E() << "refusing to re-protect an app secure key that is still sealed";
+    return {AppKeyProtectionStatus::kSEAL_FAILED, key_path};
+  }
+
   if (to == AppKeyProtection::kPIN && new_pin.Empty()) {
     return {AppKeyProtectionStatus::kBAD_PIN};
   }
@@ -515,6 +522,15 @@ auto ProfileSecureKeyManager::UnsealKey(const GFBuffer& pin,
     -> GFBufferOrNone {
   if (!wrap.Empty()) return GFBufferFactory::DecryptLite(wrap, stored);
   if (!pin.Empty()) return GFBufferFactory::Decrypt(pin, stored);
+
+  // No secret at all opens only a key that was stored in the clear. A sealed
+  // file handed back as it stands would become the root key itself: the
+  // ciphertext, readable by anyone holding the file, would then seal every new
+  // object, and a later change of protection would seal it over the real key.
+  if (AESCryptoHelper::IsEncryptedBuffer(stored)) {
+    LOG_W() << "refusing to open a sealed app secure key without its secret";
+    return {};
+  }
   return stored;
 }
 

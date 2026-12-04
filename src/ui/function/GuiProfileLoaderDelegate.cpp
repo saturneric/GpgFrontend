@@ -143,9 +143,9 @@ auto GuiProfileLoaderDelegate::AskAppKeyPin(const AppKeyPinRequest& request)
 
   if (code == AppKeyPinDialog::kResetRequested) {
     if (!ConfirmDestructiveReset(ProfileKeyResetReason::kPIN_FORGOTTEN)) {
-      // Backing out of the reset is not backing out of the unlock: report a
-      // failed attempt so the loader asks again.
-      return {AppKeyPinAnswer::Action::kUsePin, {}};
+      // Backing out of the reset is not backing out of the unlock: the loader
+      // asks again, without counting it as a wrong PIN.
+      return {AppKeyPinAnswer::Action::kRetry};
     }
     return {AppKeyPinAnswer::Action::kResetKey};
   }
