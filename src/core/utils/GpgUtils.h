@@ -106,17 +106,10 @@ auto GF_CORE_EXPORT SetExtensionOfOutputFileForArchive(const QString& path,
                                                        GpgOperation opera,
                                                        bool ascii) -> QString;
 
-/**
- * @brief Resolve and canonicalize a key database path relative to @p app_path.
- *
- * @param app_path base application directory
- * @param path raw path from configuration
- * @return canonical absolute path to the key database directory
- */
 /// Marks a key database path as relative to the profile that owns it. An
 /// explicit token rather than a plain relative path because the existing
 /// relative form is anchored to the executable directory, which is exactly what
-/// a relocatable profile cannot depend on — and redefining it would silently
+/// a relocatable profile cannot depend on, and redefining it would silently
 /// move every existing portable installation's keyring.
 constexpr auto kProfilePathToken = "@profile";
 
@@ -369,7 +362,9 @@ auto GF_CORE_EXPORT AssignKeyDatabaseIds(
  *
  * @param app_data_path the profile's data directory
  * @param name the database name as typed
- * @return the directory that name denotes, empty when either input is empty
+ * @return the directory that name denotes; empty when either input is empty,
+ * or the name is not one plain folder name: ".", "..", a separator, a control
+ * character, or a Windows device name (IsOSReservedFileName())
  */
 auto GF_CORE_EXPORT ManagedKeyDatabasePath(const QString& app_data_path,
                                            const QString& name) -> QString;
@@ -570,6 +565,15 @@ auto GF_CORE_EXPORT ReanchorKeyDatabasePath(const QString& stored_path,
                                             const QString& profile_root)
     -> QString;
 
+/**
+ * @brief Resolve and canonicalize a key database path relative to @p app_path,
+ * creating a missing directory where DecideKeyDatabasePathAction() allows it.
+ *
+ * @param app_path base application directory
+ * @param path raw path from configuration
+ * @return canonical absolute path to the key database directory, or empty
+ * when it is not (or could not be made) a usable directory
+ */
 auto GF_CORE_EXPORT GetCanonicalKeyDatabasePath(const QDir& app_path,
                                                 const QString& path) -> QString;
 
@@ -794,6 +798,19 @@ auto GF_CORE_EXPORT DecideKeyDatabasePathAction(bool exists_as_dir,
                                                 bool parent_exists,
                                                 bool inside_app_data)
     -> KeyDatabasePathAction;
+
+/**
+ * @brief Whether @p path is @p dir or lies under it, judged on the cleaned
+ * absolute paths, a whole segment at a time.
+ *
+ * "<dir>/../elsewhere" is not inside, and "<dir>-other" is not under "<dir>".
+ * Links are not resolved.
+ *
+ * @param path the path to judge
+ * @param dir the directory
+ */
+auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
+                                          const QString& dir) -> bool;
 
 /**
  * @brief Keep only the databases that resolved to a real directory, re-seeding
@@ -1082,6 +1099,19 @@ auto GF_CORE_EXPORT ChooseOpenPGPEngine(const QString& preferred,
                                         bool rpgp_supported) -> EngineChoice;
 
 /**
+ * @brief The engine a key database names that this build cannot open.
+ *
+ * @param backend_type the database's own backend, empty if it names none
+ * @param gnupg_supported GnuPG is usable in this build
+ * @param rpgp_supported rPGP is usable in this build
+ * @return the engine's display name, or empty when it names none or one that
+ * is usable
+ */
+auto GF_CORE_EXPORT MissingKeyDatabaseEngine(const QString& backend_type,
+                                             bool gnupg_supported,
+                                             bool rpgp_supported) -> QString;
+
+/**
  * @brief Pick the engine for one key database, from that database.
  *
  * The engine belongs to the database, not to the channel it lands in.
@@ -1106,19 +1136,6 @@ auto GF_CORE_EXPORT ChooseOpenPGPEngine(const QString& preferred,
  * @param rpgp_supported rPGP is usable in this build
  * @return the engine to open this database with, or a choice that is not ok
  */
-/**
- * @brief The engine a key database names that this build cannot open.
- *
- * @param backend_type the database's own backend, empty if it names none
- * @param gnupg_supported GnuPG is usable in this build
- * @param rpgp_supported rPGP is usable in this build
- * @return the engine's display name, or empty when it names none or one that
- * is usable
- */
-auto GF_CORE_EXPORT MissingKeyDatabaseEngine(const QString& backend_type,
-                                             bool gnupg_supported,
-                                             bool rpgp_supported) -> QString;
-
 auto GF_CORE_EXPORT ChooseKeyDatabaseEngine(const QString& backend_type,
                                             const QString& fallback_engine,
                                             bool gnupg_supported,

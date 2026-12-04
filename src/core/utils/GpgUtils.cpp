@@ -48,6 +48,7 @@
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace GpgFrontend {
 
@@ -761,6 +762,18 @@ auto DecideKeyDatabasePathAction(bool exists_as_dir, bool exists_as_file,
                          : KeyDatabasePathAction::kREJECT;
 }
 
+auto IsPathInsideDirectory(const QString& path, const QString& dir) -> bool {
+  if (path.isEmpty() || dir.isEmpty()) return false;
+  // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
+  // and neither is "<dir>-other".
+  const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
+  const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
+  if (clean_path == clean_dir) return true;
+  const auto prefix =
+      clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
+  return clean_path.startsWith(prefix);
+}
+
 auto IsProfileRelativeKeyDatabasePath(const QString& stored_path) -> bool {
   return stored_path == QLatin1StringView(kProfilePathToken) ||
          stored_path.startsWith(QLatin1StringView(kProfilePathToken) + '/');
@@ -879,7 +892,7 @@ auto GetCanonicalKeyDatabasePath(const QDir& app_path, const QString& path)
   const auto action = DecideKeyDatabasePathAction(
       info.exists() && info.isDir(), info.exists() && !info.isDir(),
       QFileInfo(info.absolutePath()).isDir(),
-      info.absoluteFilePath().startsWith(app_data_path));
+      IsPathInsideDirectory(info.absoluteFilePath(), app_data_path));
 
   switch (action) {
     case KeyDatabasePathAction::kUSE_AS_IS:
@@ -1073,48 +1086,75 @@ auto GF_CORE_EXPORT ConvertKey2GpgKeyIdList(int channel,
   return ret;
 }
 
+namespace {
+
+/// The keys @p keys name, groups expanded, each key and group visited once
+/// across the whole walk (@p seen): a group reached along several paths --
+/// nested groups sharing members -- is expanded once, not once per path,
+/// which made a layered group exponential.
+void CollectGpgKeys(int channel, const GpgAbstractKeyPtrList& keys,
+                    QSet<QString>& seen, GpgKeyPtrList& out) {
+  for (const auto& key : keys) {
+    if (key == nullptr || key->IsDisabled() || seen.contains(key->ID())) {
+      continue;
+    }
+    seen.insert(key->ID());
+
+    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
+      if (auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key)) {
+        out.push_back(gpg_key);
+      }
+    } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
+      auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
+      if (group == nullptr) continue;
+      CollectGpgKeys(
+          channel,
+          AbstractKeyRepository::GetInstance(channel).GetKeys(group->KeyIds()),
+          seen, out);
+    }
+  }
+}
+
+/// Whether @p keys holds an unusable key, each group looked into once
+/// (@p seen_groups).
+auto FindUnusableKey(int channel, const GpgAbstractKeyPtrList& keys,
+                     QSet<QString>& seen_groups) -> bool {
+  for (const auto& key : keys) {
+    if (key == nullptr || key->IsDisabled()) return true;
+    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) continue;
+    if (seen_groups.contains(key->ID())) continue;
+    seen_groups.insert(key->ID());
+
+    auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
+    if (group == nullptr) continue;
+
+    // A member missing from the repository is as unusable as a disabled one.
+    const auto key_ids = group->KeyIds();
+    const auto members =
+        AbstractKeyRepository::GetInstance(channel).GetKeys(key_ids);
+    if (members.size() != key_ids.size() ||
+        FindUnusableKey(channel, members, seen_groups)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 auto GF_CORE_EXPORT ConvertKey2GpgKeyList(int channel,
                                           const GpgAbstractKeyPtrList& keys)
     -> GpgKeyPtrList {
   GpgKeyPtrList recipients;
-
-  QSet<QString> s;
-  for (const auto& key : keys) {
-    if (key == nullptr || key->IsDisabled() || s.contains(key->ID())) continue;
-
-    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
-      recipients.push_back(qSharedPointerDynamicCast<GpgKey>(key));
-    } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      auto key_ids = qSharedPointerDynamicCast<GpgKeyGroup>(key)->KeyIds();
-      recipients += ConvertKey2GpgKeyList(
-          channel,
-          AbstractKeyRepository::GetInstance(channel).GetKeys(key_ids));
-    }
-
-    s.insert(key->ID());
-  }
-
-  assert(std::all_of(keys.begin(), keys.end(),
-                     [](const auto& key) { return key->IsGood(); }));
-
+  QSet<QString> seen;
+  CollectGpgKeys(channel, keys, seen, recipients);
   return recipients;
 }
 
 auto GF_CORE_EXPORT HasUnusableKey(int channel,
                                    const GpgAbstractKeyPtrList& keys) -> bool {
-  for (const auto& key : keys) {
-    if (key == nullptr || key->IsDisabled()) return true;
-    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) continue;
-
-    // A member missing from the repository is as unusable as a disabled one.
-    const auto key_ids = qSharedPointerDynamicCast<GpgKeyGroup>(key)->KeyIds();
-    const auto members =
-        AbstractKeyRepository::GetInstance(channel).GetKeys(key_ids);
-    if (members.size() != key_ids.size() || HasUnusableKey(channel, members)) {
-      return true;
-    }
-  }
-  return false;
+  QSet<QString> seen_groups;
+  return FindUnusableKey(channel, keys, seen_groups);
 }
 
 auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
@@ -1122,9 +1162,8 @@ auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
     -> QList<GpgKey> {
   QList<GpgKey> recipients;
 
-  auto g_keys = ConvertKey2GpgKeyList(channel, keys);
-  for (const auto& key : g_keys) {
-    recipients.push_back(*qSharedPointerDynamicCast<GpgKey>(key));
+  for (const auto& key : ConvertKey2GpgKeyList(channel, keys)) {
+    recipients.push_back(*key);
   }
 
   return recipients;
@@ -1541,6 +1580,20 @@ auto ManagedKeyDatabasePath(const QString& app_data_path, const QString& name)
     -> QString {
   const auto trimmed = name.trimmed();
   if (app_data_path.isEmpty() || trimmed.isEmpty()) return {};
+
+  // One plain folder name, never a path: "..", a separator or a control
+  // character would put the folder somewhere else (or nowhere), and a Windows
+  // device name is no folder at all.
+  const auto plain =
+      std::none_of(trimmed.cbegin(), trimmed.cend(), [](QChar c) {
+        return c == QLatin1Char('/') || c == QLatin1Char('\\') ||
+               c.category() == QChar::Other_Control;
+      });
+  if (!plain || trimmed == QLatin1String(".") ||
+      trimmed == QLatin1String("..") || IsOSReservedFileName(trimmed)) {
+    LOG_W() << "not a key database folder name:" << trimmed;
+    return {};
+  }
 
   return QDir::cleanPath(app_data_path + "/dbs/" + trimmed);
 }

@@ -1287,6 +1287,53 @@ TEST_P(GpgCoreEngineTest, KeyGroupsCanBeReadWhileTheyAreRefreshed) {
   for (auto it = ids.crbegin(); it != ids.crend(); ++it) groups.Remove(*it);
 }
 
+// Nested groups sharing members (a ladder of two groups per level, each
+// holding both groups of the level below) used to be expanded once per path:
+// the one key at the bottom came back 2^levels times, and the walk took as
+// long. Each group is now expanded once.
+TEST_P(GpgCoreEngineTest, ALadderOfSharedGroupsNamesItsKeyOnce) {
+  auto member = GenerateFullKey("ladder_member");
+  ASSERT_TRUE(member != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  constexpr int kLevels = 10;
+  QStringList created;
+  auto make = [&](const QString& name) {
+    GpgKeyGroup group(name, {}, {}, {});
+    groups.AddKeyGroup(group);
+    created.append(group.ID());
+    return group.ID();
+  };
+
+  std::array<QString, 2> below = {make("ladder 0a"), make("ladder 0b")};
+  for (const auto& id : below) ASSERT_TRUE(groups.AddKey2KeyGroup(id, member));
+  for (int level = 1; level < kLevels; ++level) {
+    const std::array<QString, 2> here = {
+        make(QString("ladder %1a").arg(level)),
+        make(QString("ladder %1b").arg(level))};
+    for (const auto& parent : here) {
+      for (const auto& child : below) {
+        auto child_group = groups.KeyGroup(child);
+        ASSERT_TRUE(child_group != nullptr);
+        ASSERT_TRUE(groups.AddKey2KeyGroup(parent, child_group));
+      }
+    }
+    below = here;
+  }
+
+  auto top = groups.KeyGroup(below[0]);
+  ASSERT_TRUE(top != nullptr);
+  const auto keys = ConvertKey2GpgKeyList(Channel(), {top, top});
+  ASSERT_EQ(keys.size(), 1);
+  EXPECT_EQ(keys.front()->ID(), member->ID());
+  EXPECT_FALSE(HasUnusableKey(Channel(), {top}));
+
+  for (auto it = created.rbegin(); it != created.rend(); ++it) {
+    groups.Remove(*it);
+  }
+  DeleteKey(member);
+}
+
 // What a key server returns for one key is imported only where it is that
 // key; anything else it sends along is left out and counted.
 TEST_P(GpgCoreEngineTest, AKeyServerAnswerKeepsOnlyTheRequestedKey) {
