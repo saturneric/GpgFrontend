@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <QNetworkProxy>
+
 namespace GpgFrontend::UI {
 
 /**
@@ -73,5 +75,23 @@ void GF_UI_EXPORT InitUITranslations();
  *
  */
 void GF_UI_EXPORT InitModulesTranslations();
+
+/**
+ * @brief The application proxy the stored network settings ask for.
+ *
+ * Pure. "System Default" asks the system for its proxy, which no single
+ * QNetworkProxy can say: that case is nullopt, and the caller turns on
+ * QNetworkProxyFactory::setUseSystemConfiguration() instead.
+ *
+ * @param enabled the proxy setting is on
+ * @param type "HTTP", "Socks5", or anything else for the system's own
+ * @return the proxy, or nullopt for the system configuration
+ */
+auto GF_UI_EXPORT ApplicationProxyFromSettings(bool enabled,
+                                               const QString& type,
+                                               const QString& host, int port,
+                                               const QString& username,
+                                               const QString& password)
+    -> std::optional<QNetworkProxy>;
 
 };  // namespace GpgFrontend::UI

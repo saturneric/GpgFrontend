@@ -45,6 +45,12 @@ class NetworkTab : public QWidget {
   explicit NetworkTab(QWidget* parent = nullptr);
 
   /**
+   * @brief Puts the stored proxy back if a connection check applied an
+   * unsaved one.
+   */
+  ~NetworkTab() override;
+
+  /**
    * @brief Set the Settings object
    *
    */
@@ -66,13 +72,25 @@ class NetworkTab : public QWidget {
 
  private:
   QSharedPointer<Ui_NetworkSettings> ui_;                           ///<
-  QNetworkProxy::ProxyType proxy_type_ = QNetworkProxy::HttpProxy;  ///<
+  bool session_proxy_unsaved_ = false;  ///< the session runs on the form
 
   /**
    * @brief
    *
    */
   void apply_proxy_settings();
+
+  /**
+   * @brief Applies a proxy to the whole application; nullopt means the
+   * system configuration.
+   */
+  static void apply_proxy(const std::optional<QNetworkProxy>& proxy);
+
+  /**
+   * @brief Re-applies the stored proxy when the session runs on an unsaved
+   * form.
+   */
+  void restore_stored_proxy();
 
   /**
    * @brief

@@ -43,11 +43,11 @@ class ProxyConnectionTestTask : public Thread::Task {
   Q_OBJECT
  public:
   /**
-   * @brief Construct a new Proxy Connection Test Thread object
+   * @brief Construct a task that tries to reach @p url through the current
+   * proxy settings.
    *
-   * @param url
-   * @param timeout
-   * @param parent
+   * @param url the address to reach
+   * @param timeout how long to wait, in milliseconds
    */
   explicit ProxyConnectionTestTask(QString url, int timeout);
 
@@ -59,11 +59,19 @@ class ProxyConnectionTestTask : public Thread::Task {
 
  signals:
   /**
-   * @brief
+   * @brief The test's answer as a word, "Reachable" or "Not Reachable".
+   *
+   * Kept for existing listeners; prefer SignalProxyConnectionTestDone(), which
+   * is not a string to compare.
    *
    * @param result
    */
   void SignalProxyConnectionTestResult(const QString& result);
+
+  /**
+   * @brief The test is done: whether the address answered with content.
+   */
+  void SignalProxyConnectionTestDone(bool reachable);
 
  private slots:
 
