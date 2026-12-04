@@ -141,7 +141,7 @@ fn analyze_encrypted_envelope(
         // before any decrypt call — to guarantee that unauthenticated plaintext
         // is never released to the caller. A refusal by policy: the packet is
         // well-formed, so it is neither invalid data nor a failed check.
-        if edata.tag() == Tag::SymEncryptedData {
+        if edata.tag().into_gfr()? == Tag::SymEncryptedData {
             set_last_error(
                 "refusing to decrypt a legacy Symmetrically Encrypted Data packet: it is not \
                  integrity-protected and is malleable (RFC 9580 §13.7)",
@@ -962,7 +962,7 @@ where
     // rPGP would read the inner packet's body as if it were data: once
     // compression is peeled the content must reach a Literal Data packet, or
     // the "plaintext" would be ciphertext.
-    let Some(header) = message.literal_data_header() else {
+    let Some(header) = message.literal_data_header().into_gfr()? else {
         set_last_error(text.not_literal);
         return Err(GfrStatus::ErrorUnsupportedFeature);
     };
@@ -2285,6 +2285,7 @@ mod decrypt_tests {
         let msg = Message::from_bytes(std::io::Cursor::new(out)).expect("parse");
         let name = msg
             .literal_data_header()
+            .expect("a readable message")
             .map(|h| String::from_utf8_lossy(h.file_name()).into_owned());
         assert_eq!(name.as_deref(), Some(""));
     }
@@ -2296,7 +2297,9 @@ mod decrypt_tests {
         let data = packets::literal(b'b', b"from-elsewhere.txt", 0, b"x");
         let msg = Message::from_bytes(std::io::Cursor::new(data)).expect("parse");
         assert_eq!(
-            msg.literal_data_header().map(|h| h.file_name().to_vec()),
+            msg.literal_data_header()
+                .expect("readable")
+                .map(|h| h.file_name().to_vec()),
             Some(b"from-elsewhere.txt".to_vec())
         );
     }
@@ -2437,9 +2440,10 @@ mod decrypt_tests {
         let long_key = SymmetricKeyAlgorithm::AES256.new_session_key(&mut rng);
         let alg = SymmetricKeyAlgorithm::AES128;
         let literal = packets::literal(b'b', b"", 0, b"mislabelled payload");
-        let pkesk =
-            PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &long_key, alg, subkey)
-                .expect("rPGP builds it");
+        let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v3(
+            &mut rng, &long_key, alg, subkey, false,
+        )
+        .expect("rPGP builds it");
         let seipd = SymEncryptedProtectedData::encrypt_seipdv1(
             &mut rng,
             SymmetricKeyAlgorithm::AES256,

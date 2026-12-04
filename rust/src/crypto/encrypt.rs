@@ -1413,7 +1413,7 @@ mod encrypt_tests {
             panic!("expected an encrypted message");
         };
         assert_ne!(
-            edata.tag(),
+            edata.tag().expect("readable"),
             Tag::SymEncryptedData,
             "an unauthenticated SED payload must never be produced"
         );

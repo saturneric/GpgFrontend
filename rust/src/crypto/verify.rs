@@ -275,7 +275,7 @@ pub fn verify_internal(
             // The signed content must reach a Literal Data packet: a signed
             // (or bare) encrypted message would otherwise be read out as its
             // ciphertext and presented as the signed data (RFC 9580 §10.3).
-            if msg.literal_data_header().is_none() {
+            if msg.literal_data_header().into_gfr()?.is_none() {
                 set_last_error(
                     "the message carries no literal data (an encrypted message is not signed content)",
                 );

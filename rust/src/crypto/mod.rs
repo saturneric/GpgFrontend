@@ -985,7 +985,7 @@ pub(crate) fn message_index_verdict(
 ) -> KeyVerdict {
     let is_document = match msg {
         Message::Signed { reader, .. } => {
-            reader.signature(index).is_some_and(signature_is_evaluable)
+            matches!(reader.signature(index), Ok(Some(sig)) if signature_is_evaluable(sig))
         }
         _ => false,
     };
@@ -1051,8 +1051,10 @@ pub(crate) fn is_document_signature(sig: &pgp::packet::Signature) -> bool {
 pub(crate) fn signature_entries_from_message(msg: &Message) -> Vec<SignatureResultInternal> {
     let mut entries = Vec::new();
     if let Message::Signed { reader, .. } = msg {
-        for i in 0..reader.num_signatures() {
-            if let Some(sig) = reader.signature(i) {
+        // A reader left in an error state yields no entries; the read that
+        // put it there has already failed the operation.
+        for i in 0..reader.num_signatures().unwrap_or(0) {
+            if let Ok(Some(sig)) = reader.signature(i) {
                 entries.push(sig_entry_from_packet(sig, GfrSignMode::Inline));
             }
         }
@@ -1340,12 +1342,13 @@ pub(crate) const MAX_COMPRESSION_LAYERS: u8 = 16;
 /// Whether `msg` still has a compression layer to peel: at the top, or as the
 /// body of a signed message (One-Pass Signed Message := OPS, OpenPGP Message,
 /// Signature, where the OpenPGP Message may be compressed; RFC 9580 §10.3).
-fn has_compressed_layer(msg: &Message) -> bool {
-    match msg {
+/// A reader left in an error state fails the operation.
+fn has_compressed_layer(msg: &Message) -> Result<bool, GfrStatus> {
+    Ok(match msg {
         Message::Compressed { .. } => true,
-        Message::Signed { reader, .. } => reader.get_ref().is_compressed(),
+        Message::Signed { reader, .. } => reader.get_ref().into_gfr()?.is_compressed(),
         _ => false,
-    }
+    })
 }
 
 /// Peel every compression layer of `msg`, refusing more than
@@ -1357,7 +1360,7 @@ pub(crate) fn peel_compression<'a>(
     mut on_error: impl FnMut(pgp::errors::Error) -> GfrStatus,
 ) -> Result<(Message<'a>, bool), GfrStatus> {
     let mut layers: u8 = 0;
-    while has_compressed_layer(&msg) {
+    while has_compressed_layer(&msg)? {
         layers += 1;
         if layers > MAX_COMPRESSION_LAYERS {
             set_last_error(
@@ -2264,7 +2267,9 @@ mod packet_syntax_tests {
         let data = packets::literal(b'b', b"report.pdf", 0, b"x");
         let msg = Message::from_bytes(std::io::Cursor::new(data)).expect("parse");
         assert_eq!(
-            msg.literal_data_header().map(|h| h.file_name().to_vec()),
+            msg.literal_data_header()
+                .expect("readable")
+                .map(|h| h.file_name().to_vec()),
             Some(b"report.pdf".to_vec())
         );
     }
@@ -2285,7 +2290,10 @@ mod packet_syntax_tests {
         for format in [b'b', b'u'] {
             let data = packets::literal(format, b"", 0, b"x");
             let msg = Message::from_bytes(std::io::Cursor::new(data)).expect("parse");
-            assert!(msg.literal_data_header().is_some(), "format {format}");
+            assert!(
+                msg.literal_data_header().expect("readable").is_some(),
+                "format {format}"
+            );
         }
     }
 }

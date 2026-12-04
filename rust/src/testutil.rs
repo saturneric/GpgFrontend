@@ -1874,9 +1874,14 @@ pub mod seipd {
             .expect("an encryption subkey");
         let mut rng = rand::thread_rng();
         let session_key = alg.new_session_key(&mut rng);
-        let pkesk =
-            PublicKeyEncryptedSessionKey::from_session_key_v3(&mut rng, &session_key, alg, subkey)
-                .expect("v3 PKESK");
+        let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v3(
+            &mut rng,
+            &session_key,
+            alg,
+            subkey,
+            false,
+        )
+        .expect("v3 PKESK");
         let seipd =
             SymEncryptedProtectedData::encrypt_seipdv1(&mut rng, alg, session_key.as_ref(), inner)
                 .expect("SEIPD v1");

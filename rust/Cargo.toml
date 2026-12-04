@@ -74,3 +74,10 @@ debug = "line-tables-only"
 [profile.test.package."*"]
 opt-level = 3
 debug = "line-tables-only"
+
+# The pgp crate from upstream main, pinned by commit. Release 0.21.1 parses
+# secret keys with S2K usage 255 (written by BouncyCastle, so by OpenKeychain)
+# as usage 254, and they never unlock (fixed upstream in 5d431d5d). Switch
+# back to a crates.io version once a release after 0.21.1 is out.
+[patch.crates-io]
+pgp = { git = "https://github.com/rpgp/rpgp", rev = "e333c03164389f68198277e2b55003e6379ea222" }

@@ -798,12 +798,16 @@ mod rfc9580_literal {
         let m = m
             .decrypt(&Password::empty(), &fixture.secret)
             .expect("decrypts");
-        let hdr = m.literal_data_header().expect("a literal").clone();
+        let hdr = m
+            .literal_data_header()
+            .expect("a readable message")
+            .expect("a literal")
+            .clone();
         (
             hdr.mode(),
             hdr.file_name().to_vec(),
             hdr.created().as_secs(),
-            m.packet_header().version(),
+            m.packet_header().expect("readable").version(),
         )
     }
 
