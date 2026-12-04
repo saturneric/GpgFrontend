@@ -40,6 +40,7 @@ using Shell::CanAdvanceKeyPackageImport;
 using Shell::DescribeKeyPackageImportError;
 using Shell::DescribeKeyPackageImportProblem;
 using Shell::DescribeKeyPackageImportSelection;
+using Shell::IsKeyPackagePlainKeyText;
 using Shell::KeyPackageImportChoice;
 using Shell::KeyPackageImportFile;
 using Shell::KeyPackageImportKey;
@@ -48,7 +49,10 @@ using Shell::KeyPackageImportKeyFileFor;
 using Shell::KeyPackageImportProblem;
 using Shell::KeyPackageImportProblems;
 using Shell::KeyPackageImportStep;
+using Shell::KeyPackagePick;
+using Shell::KeyPackagePickProblem;
 using Shell::ReadKeyPackagePlainKey;
+using Shell::SortKeyPackagePicks;
 
 auto Good(const QString& path, qint64 bytes) -> KeyPackageImportFile {
   return {path, true, true, bytes};
@@ -71,6 +75,19 @@ auto Found(bool has_secret, bool present, bool present_private)
   found.present = present;
   found.present_private = present_private;
   return found;
+}
+
+auto V2() -> KeyPackageInfo {
+  KeyPackageInfo info;
+  info.version = 2;
+  return info;
+}
+
+auto V3(KeyPackageProtection protection) -> KeyPackageInfo {
+  KeyPackageInfo info;
+  info.version = 3;
+  info.protection = protection;
+  return info;
 }
 
 }  // namespace
@@ -315,6 +332,82 @@ TEST(ShellKeyPackageImportRulesTest, APlainPackagesKeyIsLookedForBesideIt) {
   EXPECT_TRUE(Shell::KeyPackageImportPlainKeyFileFor({}).isEmpty());
 }
 
+TEST(ShellKeyPackageImportRulesTest, PicksAreToldApartByName) {
+  // A version 2 key file is the same container as a version 2 package: its
+  // name, not its header, says which it is.
+  const QList<KeyPackagePick> picks = {{"pkg.key", V2()}, {"pkg.gfpack", V2()}};
+  const auto sorted = SortKeyPackagePicks(picks);
+  EXPECT_EQ(sorted.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(sorted.package, 1);
+  EXPECT_EQ(sorted.key_file, 0);
+  EXPECT_EQ(sorted.plain_key, -1);
+}
+
+TEST(ShellKeyPackageImportRulesTest, APlainPackageTakesItsPlainKey) {
+  const QList<KeyPackagePick> picks = {
+      {"pkg.gfpack", V3(KeyPackageProtection::kPLAIN)}, {"pkg.gfkey", {}}};
+  const auto sorted = SortKeyPackagePicks(picks);
+  EXPECT_EQ(sorted.package, 0);
+  EXPECT_EQ(sorted.key_file, -1);
+  EXPECT_EQ(sorted.plain_key, 1);
+}
+
+TEST(ShellKeyPackageImportRulesTest, ARenamedFileIsToldByItsHeader) {
+  // A package under another name, and the one other file as its key file.
+  const QList<KeyPackagePick> picks = {
+      {"secret", {}}, {"backup.bin", V3(KeyPackageProtection::kPIN_FILE)}};
+  const auto sorted = SortKeyPackagePicks(picks);
+  EXPECT_EQ(sorted.package, 1);
+  EXPECT_EQ(sorted.key_file, 0);
+}
+
+TEST(ShellKeyPackageImportRulesTest, APackageAloneWaitsForItsKeyFile) {
+  const auto sorted = SortKeyPackagePicks(
+      {{"pkg.gfpack", V3(KeyPackageProtection::kPIN_FILE)}});
+  EXPECT_EQ(sorted.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(sorted.package, 0);
+  EXPECT_EQ(sorted.key_file, -1);
+}
+
+TEST(ShellKeyPackageImportRulesTest, AKeyFileAloneGoesWithTheChosenPackage) {
+  EXPECT_EQ(SortKeyPackagePicks({{"pkg.key", V2()}}).problem,
+            KeyPackagePickProblem::kNoPackage);
+
+  const auto sorted = SortKeyPackagePicks({{"pkg.key", V2()}}, V2());
+  EXPECT_EQ(sorted.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(sorted.package, -1);
+  EXPECT_EQ(sorted.key_file, 0);
+}
+
+TEST(ShellKeyPackageImportRulesTest, PicksThatCannotBeToldApartAreRefused) {
+  EXPECT_EQ(
+      SortKeyPackagePicks({{"a.gfpack", V2()}, {"b.gfpack", V2()}}).problem,
+      KeyPackagePickProblem::kSeveralPackages);
+  EXPECT_EQ(
+      SortKeyPackagePicks({{"a.gfpack", V2()}, {"a.key", {}}, {"b.key", {}}})
+          .problem,
+      KeyPackagePickProblem::kSeveralKeyFiles);
+  EXPECT_EQ(SortKeyPackagePicks({{"a.gfpack", V2()}, {"one", {}}, {"two", {}}})
+                .problem,
+            KeyPackagePickProblem::kSeveralKeyFiles);
+  // A key file named so wins over a file left over.
+  const auto named = SortKeyPackagePicks(
+      {{"a.gfpack", V2()}, {"notes.txt", {}}, {"a.key", {}}});
+  EXPECT_EQ(named.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(named.key_file, 2);
+}
+
+TEST(ShellKeyPackageImportRulesTest, APackageThatCannotBeReadNeedsNoKey) {
+  KeyPackageInfo too_new;
+  too_new.version = 9;
+  too_new.too_new = true;
+  const auto sorted =
+      SortKeyPackagePicks({{"pkg.gfpack", too_new}, {"pkg.key", {}}});
+  EXPECT_EQ(sorted.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(sorted.package, 0);
+  EXPECT_EQ(sorted.key_file, -1);
+}
+
 TEST(ShellKeyPackageImportRulesTest, APlainKeyIsReadWithoutItsWhiteSpace) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -332,6 +425,19 @@ TEST(ShellKeyPackageImportRulesTest, APlainKeyIsReadWithoutItsWhiteSpace) {
   file.write(QByteArray(Shell::kMaxKeyPackageKeyFileBytes + 1, 'a'));
   file.close();
   EXPECT_TRUE(ReadKeyPackagePlainKey(path).Empty());
+}
+
+TEST(ShellKeyPackageImportRulesTest, APlainKeysShapeIsCheckedBeforeOpening) {
+  const auto digits = QString(64, 'a');
+  EXPECT_TRUE(IsKeyPackagePlainKeyText("gfkp3:" + digits));
+  EXPECT_TRUE(IsKeyPackagePlainKeyText(" gfkp3:" + digits.toUpper() + "\n"));
+  // The bare digits are accepted too, as the engine accepts them.
+  EXPECT_TRUE(IsKeyPackagePlainKeyText(digits));
+
+  EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:abcd"));
+  EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + QString(64, 'g')));
+  EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + digits + "a"));
+  EXPECT_FALSE(IsKeyPackagePlainKeyText({}));
 }
 
 }  // namespace GpgFrontend::Test

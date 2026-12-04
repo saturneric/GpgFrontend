@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "GFShellExport.h"
 #include "core/function/KeyPackageOperator.h"
 
@@ -283,5 +285,66 @@ ResolveKeyPackageImportKeys(int channel, const QList<KeyPackageKey>& keys)
  * kMaxKeyPackageKeyFileBytes
  */
 auto GF_SHELL_EXPORT ReadKeyPackagePlainKey(const QString& path) -> GFBuffer;
+
+/**
+ * @brief Whether @p text has the shape of a plain package's key: "gfkp3:"
+ * (which may be left off) and 64 hex digits, white space around it ignored.
+ *
+ * The engine reads a key of another shape as no key at all, not as a wrong
+ * one; this tells a typing mistake apart before the package is opened.
+ *
+ * @param text what was typed
+ */
+auto GF_SHELL_EXPORT IsKeyPackagePlainKeyText(const QString& text) -> bool;
+
+/**
+ * @brief One file picked for an import: its name, and what its header says.
+ */
+struct KeyPackagePick {
+  QString name;
+  /// KeyPackageOperator::InspectKeyPackage() of it.
+  KeyPackageInfo info;
+};
+
+/**
+ * @brief Why picked files cannot be told apart.
+ */
+enum class KeyPackagePickProblem {
+  kNone,
+  kNoPackage,        ///< none of them is a key package, and none is chosen
+  kSeveralPackages,  ///< more than one key package was picked
+  kSeveralKeyFiles,  ///< which of the files opens the package is not clear
+};
+
+/**
+ * @brief Which of the picked files is which: indexes into the picks, -1 for
+ * none.
+ */
+struct KeyPackagePickResult {
+  int package = -1;
+  int key_file = -1;   ///< the PIN-sealed key file
+  int plain_key = -1;  ///< a plain package's key file
+  KeyPackagePickProblem problem = KeyPackagePickProblem::kNone;
+};
+
+/**
+ * @brief Tell apart the files picked together for one import: the package,
+ * and the key file that opens it.
+ *
+ * Where the files cannot be looked for beside each other (a phone's picker
+ * hands out documents, not folders), the person picks them together. A file
+ * is told by its extension first: a version 2 key file is the same kind of
+ * container as a version 2 package. A file with another name is a package
+ * when its header says so; one left over is the key the package needs.
+ *
+ * @param picks the files, in the order picked
+ * @param chosen the header of the package already chosen, when none of
+ * @p picks is one: they are then its key file
+ * @return which is which, or why that is not clear
+ */
+auto GF_SHELL_EXPORT
+SortKeyPackagePicks(const QList<KeyPackagePick>& picks,
+                    const std::optional<KeyPackageInfo>& chosen = std::nullopt)
+    -> KeyPackagePickResult;
 
 }  // namespace GpgFrontend::Shell

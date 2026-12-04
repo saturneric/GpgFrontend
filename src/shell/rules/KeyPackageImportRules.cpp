@@ -49,6 +49,11 @@ auto PackageBase(const QString& package_path) -> QString {
   return base;
 }
 
+/// Its header says it is a key package, readable here or not.
+auto IsPackage(const KeyPackageInfo& info) -> bool {
+  return info.version > 0 || info.too_new || info.damaged;
+}
+
 }  // namespace
 
 auto KeyPackageImportStepTitle(KeyPackageImportStep step) -> QString {
@@ -297,6 +302,74 @@ auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   GFBuffer secret(bytes.constData() + begin, static_cast<size_t>(end - begin));
   bytes.fill('\0');
   return secret;
+}
+
+auto IsKeyPackagePlainKeyText(const QString& text) -> bool {
+  // As the engine's parse_plain_key() reads it.
+  static const QRegularExpression kShape(
+      QStringLiteral("^(gfkp3:)?[0-9A-Fa-f]{64}$"));
+  return kShape.match(text.trimmed()).hasMatch();
+}
+
+auto SortKeyPackagePicks(const QList<KeyPackagePick>& picks,
+                         const std::optional<KeyPackageInfo>& chosen)
+    -> KeyPackagePickResult {
+  KeyPackagePickResult result;
+
+  QList<int> packages;
+  QList<int> key_files;
+  QList<int> plain_keys;
+  QList<int> others;
+  for (int i = 0; i < picks.size(); ++i) {
+    const auto& pick = picks.at(i);
+    // The name first: a version 2 key file is the same kind of container as
+    // a version 2 package, so its header alone would call it one.
+    if (pick.name.endsWith(kKeyPackageExtension, Qt::CaseInsensitive)) {
+      packages.append(i);
+    } else if (pick.name.endsWith(kKeyPackageKeyFileExtension,
+                                  Qt::CaseInsensitive)) {
+      key_files.append(i);
+    } else if (pick.name.endsWith(kKeyPackagePlainKeyExtension,
+                                  Qt::CaseInsensitive)) {
+      plain_keys.append(i);
+    } else if (IsPackage(pick.info)) {
+      packages.append(i);
+    } else {
+      others.append(i);
+    }
+  }
+
+  if (packages.size() > 1) {
+    result.problem = KeyPackagePickProblem::kSeveralPackages;
+    return result;
+  }
+
+  KeyPackageInfo info;
+  if (packages.size() == 1) {
+    result.package = packages.front();
+    info = picks.at(result.package).info;
+  } else if (chosen.has_value()) {
+    info = *chosen;
+  } else {
+    result.problem = KeyPackagePickProblem::kNoPackage;
+    return result;
+  }
+
+  // Nothing about a package this reader cannot read says what opens it.
+  if (info.too_new || info.damaged) return result;
+
+  // The key the package needs: one named so, or else the one file left over.
+  const auto needs_key_file = KeyPackageNeedsKeyFile(info);
+  const auto& named = needs_key_file ? key_files : plain_keys;
+  const auto& candidates = !named.isEmpty() ? named : others;
+  if (candidates.size() > 1) {
+    result.problem = KeyPackagePickProblem::kSeveralKeyFiles;
+    return result;
+  }
+  if (candidates.size() == 1) {
+    (needs_key_file ? result.key_file : result.plain_key) = candidates.front();
+  }
+  return result;
 }
 
 }  // namespace GpgFrontend::Shell
