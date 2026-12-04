@@ -36,10 +36,11 @@
 #include "ui/UISignalStation.h"
 #include "ui/function/DateTimeText.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/CopyableLabel.h"
 
 namespace {
-constexpr int kNoticeIconSize = 24;
+constexpr int kNoticeIconSize = 16;
 
 /// A v6 fingerprint takes two lines; a v4 one reserves the same height.
 constexpr int kFingerprintLines = 2;
@@ -208,25 +209,25 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   fingerprint_box_->setLayout(hbox_fp);
   mvbox->addWidget(fingerprint_box_);
-  mvbox->addStretch();
 
-  auto* exp_box = new QHBoxLayout();
-
+  // A plain line right under the fingerprint: a small icon and a sentence, no
+  // box. The space under it is the page's slack, so the line coming and going
+  // never resizes the dialog.
+  notice_frame_ = new QWidget();
   exp_label_ = new QLabel();
   icon_label_ = new QLabel();
-
-  // the notice is filled in later, partly from an asynchronous lookup. Keep the
-  // row's footprint constant so that showing a notice never resizes the dialog
-  // once it is on screen.
   icon_label_->setFixedSize(kNoticeIconSize, kNoticeIconSize);
-  exp_label_->setMinimumHeight(kNoticeIconSize);
   exp_label_->setWordWrap(true);
-  exp_label_->setAlignment(Qt::AlignCenter);
-  exp_box->addStretch();
-  exp_box->addWidget(icon_label_);
-  exp_box->addWidget(exp_label_);
-  exp_box->addStretch();
-  mvbox->addLayout(exp_box);
+  exp_label_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  exp_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  auto* exp_box = new QHBoxLayout(notice_frame_);
+  exp_box->setContentsMargins(4, 6, 4, 0);
+  exp_box->setSpacing(6);
+  exp_box->addWidget(icon_label_, 0, Qt::AlignTop);
+  exp_box->addWidget(exp_label_, 1);
+  notice_frame_->hide();
+  mvbox->addWidget(notice_frame_);
+  mvbox->addStretch();
   mvbox->setContentsMargins(0, 0, 0, 0);
 
   // when key database updated
@@ -325,17 +326,25 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   fingerprint_var_label_->SetValue(FingerprintDisplayText(key_->Fingerprint()),
                                    key_->Fingerprint());
 
-  slot_refresh_notice({}, {});
-
-  if (key_->IsExpired()) {
-    slot_refresh_notice(":/icons/warning.png",
-                        tr("Warning: The primary key has expired."));
-  } else if (key_->IsRevoked()) {
-    slot_refresh_notice(":/icons/warning.png",
-                        tr("Warning: The primary key has been revoked."));
+  // The worst first: a revoked key is finished, an expired one can be
+  // extended, and one without its primary secret here works as it should.
+  if (key_->IsRevoked()) {
+    slot_refresh_notice(":/icons/error.png",
+                        tr("This key has been revoked and must not be used "
+                           "any more."),
+                        DangerColor(palette()));
+  } else if (key_->IsExpired()) {
+    slot_refresh_notice(":/icons/warning.png", tr("This key has expired."),
+                        WarningColor(palette()));
   } else if (key_->IsPrivateKey() && !key_->IsHasMasterKey()) {
-    slot_refresh_notice(":/icons/warning.png",
-                        tr("Warning: The primary key is not exists."));
+    slot_refresh_notice(
+        ":/icons/info.png",
+        tr("The primary key's secret is not on this device. The subkeys can "
+           "still sign and decrypt, but this key cannot certify or be "
+           "changed."),
+        MutedTextColor(palette()));
+  } else {
+    slot_refresh_notice({}, {}, {});
   }
 }
 
@@ -351,17 +360,17 @@ void KeyPairDetailTab::slot_refresh_key() {
 }
 
 void KeyPairDetailTab::slot_refresh_notice(const QString& icon,
-                                           const QString& info) {
-  // both labels keep their space at all times, only their content changes, so
-  // that a notice arriving after the dialog is on screen cannot resize it.
-  if (icon.isEmpty()) {
-    icon_label_->clear();
-  } else {
-    QPixmap pixmap(icon);
-    icon_label_->setPixmap(
-        pixmap.scaled(kNoticeIconSize, kNoticeIconSize, Qt::KeepAspectRatio));
+                                           const QString& info,
+                                           const QColor& tone) {
+  if (info.isEmpty()) {
+    notice_frame_->hide();
+    return;
   }
 
+  icon_label_->setPixmap(
+      QIcon(icon).pixmap(QSize(kNoticeIconSize, kNoticeIconSize)));
   exp_label_->setText(info);
+  SetLabelTextColor(exp_label_, tone);
+  notice_frame_->show();
 }
 }  // namespace GpgFrontend::UI
