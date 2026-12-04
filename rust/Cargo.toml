@@ -79,5 +79,9 @@ debug = "line-tables-only"
 # secret keys with S2K usage 255 (written by BouncyCastle, so by OpenKeychain)
 # as usage 254, and they never unlock (fixed upstream in 5d431d5d). Switch
 # back to a crates.io version once a release after 0.21.1 is out.
+#
+# For now taken from a fork: upstream main (e333c03) plus one fix that lets a
+# v6 secret key carry a private S2K, the GnuPG stub a secret subkey export
+# writes for the primary. Go back to upstream once that fix is merged there.
 [patch.crates-io]
-pgp = { git = "https://github.com/rpgp/rpgp", rev = "e333c03164389f68198277e2b55003e6379ea222" }
+pgp = { git = "https://github.com/saturneric/rpgp", rev = "98cf208cbcfd9fa7bfe1bdde441ca3c5ba601dc8" }
