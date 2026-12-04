@@ -498,7 +498,7 @@ void KeyDatabasesTab::SetSettings() {
   slot_refresh_key_database_table();
 }
 
-void KeyDatabasesTab::ApplySettings() {
+auto KeyDatabasesTab::ApplySettings() -> bool {
   auto so = SettingsObject(kKeyDatabaseListObject);
   auto key_database_list = KeyDatabaseListSO(so);
 
@@ -509,12 +509,15 @@ void KeyDatabasesTab::ApplySettings() {
   model_.ApplyTo(key_database_list);
 
   // Written here because the selector lives here: it says how the built-in
-  // database is opened, and nothing else. Only when the user changed it.
-  if (model_.engine != loaded_engine_) {
+  // database is opened, and nothing else. Only when the user changed it, and
+  // only with the list: an engine saved for a list that was not would open
+  // the old list with it.
+  const auto write_engine = [this]() {
+    if (model_.engine == loaded_engine_) return;
     auto settings = GetSettings();
     SettingItems::kDefaultEngine.Write(settings, model_.engine);
     loaded_engine_ = model_.engine;
-  }
+  };
 
   // The stored list is protected from being overwritten when it could not be
   // read, which would otherwise make this -- the one screen that can repair a
@@ -532,14 +535,17 @@ void KeyDatabasesTab::ApplySettings() {
 
     if (ret != QMessageBox::Save) {
       LOG_I() << "user declined to replace the unreadable key database list";
-      return;
+      return false;
     }
 
     so.StoreOverridingUnreadable(key_database_list.ToJson());
-    return;
+    write_engine();
+    return true;
   }
 
   so.Store(key_database_list.ToJson());
+  write_engine();
+  return true;
 }
 
 void KeyDatabasesTab::contextMenuEvent(QContextMenuEvent* event) {
@@ -665,6 +671,21 @@ auto KeyDatabasesTab::OperationsLeftRunning() const -> QStringList {
     return nullptr;
   };
 
+  // The engine the entry will be opened with, which is what the channel
+  // records: for the built-in database that is the engine selector's choice,
+  // not the backend stored with it.
+  const auto gnupg = GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG);
+  const auto rpgp = GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP);
+  const auto engine_of = [&](const KeyDatabaseInfo& info) -> QString {
+    const auto choice =
+        (model_.builtin && &info == &*model_.builtin)
+            ? model_.BuiltInEngine(gnupg, rpgp)
+            : ChooseKeyDatabaseEngine(info.backend_type, model_.engine, gnupg,
+                                      rpgp);
+    if (!choice.ok) return {};
+    return choice.engine == OpenPGPEngine::kGNUPG ? u"gnupg"_s : u"rpgp"_s;
+  };
+
   QStringList lines;
   for (const auto& channel : ListRuntimeChannels()) {
     if (channel.operations <= 0) continue;
@@ -675,13 +696,9 @@ auto KeyDatabasesTab::OperationsLeftRunning() const -> QStringList {
         [&](const KeyDatabaseMove& m) {
           return m.database_id == channel.database_id;
         });
-    const bool kept =
-        info != nullptr && !moved &&
-        IsSameKeyDatabaseLocation(info->path, channel.path) &&
-        (info->backend_type.isEmpty() ? u"gnupg"_s
-                                      : info->backend_type.toLower()) ==
-            (channel.backend_type.isEmpty() ? u"gnupg"_s
-                                            : channel.backend_type.toLower());
+    const bool kept = info != nullptr && !moved &&
+                      IsSameKeyDatabaseLocation(info->path, channel.path) &&
+                      engine_of(*info) == channel.backend_type.toLower();
     if (kept) continue;
 
     lines.append(
@@ -1194,6 +1211,20 @@ void KeyDatabasesTab::slot_edit_key_database() {
             if (move_needed) record_move((*list)[row], path);
 
             auto& key_database = (*list)[row];
+
+            // Groups, categories and cached answers are filed under the id,
+            // so an external entry pointed at another folder is another
+            // database: kept under the old id, the old keyring's groups would
+            // show over the new one's keys.
+            if (!managed) {
+              const auto id =
+                  RepointedKeyDatabaseId(key_database, key_db_fs_path);
+              if (id != key_database.id) {
+                if (model_.choice_id == key_database.id) model_.choice_id = id;
+                key_database.id = id;
+              }
+            }
+
             key_database.name = name;
             key_database.backend_type = backend_type;
             key_database.path = key_db_fs_path;
@@ -1214,6 +1245,14 @@ void KeyDatabasesTab::slot_edit_key_database() {
           });
 
   dialog->show();
+}
+
+auto RepointedKeyDatabaseId(const KeyDatabaseInfo& before,
+                            const QString& new_path) -> QString {
+  if (before.id.isEmpty() || IsSameKeyDatabaseLocation(before.path, new_path)) {
+    return before.id;
+  }
+  return NewKeyDatabaseId();
 }
 
 void KeyDatabasesTab::slot_add_new_key_database() {

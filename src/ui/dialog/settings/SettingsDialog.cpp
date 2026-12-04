@@ -73,14 +73,17 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
   page_stack_ = new QStackedWidget(this);
 
-  general_tab_ = new GeneralTab();
-  appearance_tab_ = new AppearanceTab();
-  network_tab_ = new NetworkTab();
-  key_dbs_tab_ = new KeyDatabasesTab();
-  key_gen_tab_ = new KeyGenerationTab();
-  gnupg_tab_ = new GnuPGTab();
-  rpgp_tab_ = new RpgpTab();
-  advanced_tab_ = new AdvancedTab();
+  // Parented here: a page that is not offered (Network in a sandbox, an
+  // engine this build lacks) is never wrapped into the stack, and would
+  // otherwise outlive the dialog.
+  general_tab_ = new GeneralTab(this);
+  appearance_tab_ = new AppearanceTab(this);
+  network_tab_ = new NetworkTab(this);
+  key_dbs_tab_ = new KeyDatabasesTab(this);
+  key_gen_tab_ = new KeyGenerationTab(this);
+  gnupg_tab_ = new GnuPGTab(this);
+  rpgp_tab_ = new RpgpTab(this);
+  advanced_tab_ = new AdvancedTab(this);
 
   // Searching by page name alone only helps someone who already knows how the
   // pages are cut up. The keywords name the settings themselves, so typing what
@@ -171,6 +174,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     add_page(descriptor.page, descriptor.title,
              section_titles.value(descriptor.section_id, descriptor.section_id),
              descriptor.keywords);
+  }
+
+  // A page not offered stays out of sight; it is neither applied nor reloaded
+  // (see is_offered()).
+  for (auto* tab : std::initializer_list<QWidget*>{
+           general_tab_, appearance_tab_, network_tab_, key_dbs_tab_,
+           key_gen_tab_, gnupg_tab_, rpgp_tab_, advanced_tab_}) {
+    if (!is_offered(tab)) tab->hide();
   }
 
   // Sized once every row exists, so the sidebar is exactly as wide as its
@@ -462,6 +473,10 @@ auto SettingsDialog::confirm_restart() -> bool {
   return box.clickedButton() == save_button;
 }
 
+auto SettingsDialog::is_offered(QWidget* page) const -> bool {
+  return nav_row_of_page_.contains(page);
+}
+
 void SettingsDialog::revert_all_tabs() {
   suppress_restart_declaration_ = true;
 
@@ -469,11 +484,11 @@ void SettingsDialog::revert_all_tabs() {
   // whatever the user typed is dropped and nothing was ever written.
   general_tab_->SetSettings();
   appearance_tab_->SetSettings();
-  network_tab_->SetSettings();
+  if (is_offered(network_tab_)) network_tab_->SetSettings();
   key_dbs_tab_->SetSettings();
   key_gen_tab_->SetSettings();
-  gnupg_tab_->SetSettings();
-  rpgp_tab_->SetSettings();
+  if (is_offered(gnupg_tab_)) gnupg_tab_->SetSettings();
+  if (is_offered(rpgp_tab_)) rpgp_tab_->SetSettings();
   advanced_tab_->SetSettings();
 
   for (const auto& page : native_pages_) {
@@ -501,6 +516,12 @@ auto SettingsDialog::confirm_operations_left_running(
 }
 
 void SettingsDialog::SlotAccept() {
+  // Not twice: a second OK from inside one of the questions below, or a
+  // finished() arriving while one is up, would apply over the first.
+  if (accepting_) return;
+  accepting_ = true;
+  const auto accepting = qScopeGuard([this]() { accepting_ = false; });
+
   // A temporary profile does not outlive its process, and a deep restart is a
   // new process -- so applying would quietly destroy everything in it. Refused
   // before anything is written, for the same reason the question below is.
@@ -537,32 +558,47 @@ void SettingsDialog::SlotAccept() {
     if (!running.isEmpty() && !confirm_operations_left_running(running)) {
 #ifndef Q_OS_MACOS
       return;
+#else
+      // Already closing (see above): declining keeps everything as it was,
+      // the key database changes included.
+      revert_all_tabs();
 #endif
     }
   }
 
   // Noted before the renamed paths are saved: from then until each folder
   // has moved, the stored list names folders that are not there yet.
-  const auto moves = key_dbs_tab_->TakePendingMoves();
+  auto moves = key_dbs_tab_->TakePendingMoves();
   NotePendingKeyDatabaseMoves(moves);
+
+  // What the key databases in use were built from, put back should the new
+  // configuration not open (see ApplyKeyDatabaseChanges() below).
+  if ((runtime_apply_needed_ && restart_mode_ < kDeepRestartCode) ||
+      !moves.isEmpty()) {
+    MarkKeyDatabaseRestorePoint();
+  }
 
   general_tab_->ApplySettings();
   appearance_tab_->ApplySettings();
-  network_tab_->ApplySettings();
-  key_dbs_tab_->ApplySettings();
+  // Network settings are not offered in a sandbox, and are not applied there.
+  if (is_offered(network_tab_)) network_tab_->ApplySettings();
+
+  // A list the user declined to overwrite names no renamed folder, so none
+  // is moved.
+  if (!key_dbs_tab_->ApplySettings()) {
+    for (const auto& move : moves)
+      ForgetPendingKeyDatabaseMove(move.database_id);
+    moves.clear();
+  }
   key_gen_tab_->ApplySettings();
 
   // The GnuPG page declares a deep restart when edited but its ApplySettings()
   // was never wired up, so those changes were dropped on OK and the restart
   // applied nothing. Guarded like the tab itself, which is only shown when the
   // engine is supported.
-  if (GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
-    gnupg_tab_->ApplySettings();
-  }
+  if (is_offered(gnupg_tab_)) gnupg_tab_->ApplySettings();
 
-  if (GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP)) {
-    rpgp_tab_->ApplySettings();
-  }
+  if (is_offered(rpgp_tab_)) rpgp_tab_->ApplySettings();
 
   advanced_tab_->ApplySettings();
 
@@ -594,10 +630,10 @@ void SettingsDialog::SlotAccept() {
       {{"restart_required",
         GFBuffer{QString::number(restart_mode_ != kNonRestartCode ? 1 : 0)}}});
 
-  LOG_D() << "flushing qt event loop to ensure all pending events are "
-             "processed before applying the settings";
+  // Only what is already posted is delivered: a full processEvents() here let
+  // user input in, so OK could be pressed again, or the dialog closed, while
+  // this was still applying.
   QCoreApplication::sendPostedEvents(nullptr, 0);
-  QCoreApplication::processEvents(QEventLoop::AllEvents);
 
   if (restart_mode_ != kNonRestartCode) {
     emit SignalRestartNeeded(restart_mode_);

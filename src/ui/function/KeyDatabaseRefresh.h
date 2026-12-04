@@ -111,4 +111,15 @@ void GF_UI_EXPORT ApplyKeyDatabaseChanges(
  */
 auto GF_UI_EXPORT IsApplyingKeyDatabaseChanges() -> bool;
 
+/**
+ * @brief Remember the stored key database configuration as it is now, before
+ * it is changed and applied.
+ *
+ * When the ApplyKeyDatabaseChanges() that follows cannot open the new default
+ * database, the Runtime in use stays as it was, and so does this: it is
+ * stored again, so the next start does not fail on what would not open here.
+ * Marked while an apply runs, it is kept for the follow-up.
+ */
+void GF_UI_EXPORT MarkKeyDatabaseRestorePoint();
+
 }  // namespace GpgFrontend::UI

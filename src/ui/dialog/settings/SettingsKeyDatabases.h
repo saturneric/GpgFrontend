@@ -42,6 +42,20 @@ namespace GpgFrontend::UI {
 class KeyList;
 
 /**
+ * @brief The id an external key database keeps when its path is edited.
+ *
+ * Its own while the path still names the same folder; a new one once it
+ * names another, because what is filed under the id (groups, categories)
+ * belongs to the folder's keys. Pure.
+ *
+ * @param before the entry as it was
+ * @param new_path the path it is given
+ * @return the id to store with it
+ */
+auto GF_UI_EXPORT RepointedKeyDatabaseId(const KeyDatabaseInfo& before,
+                                         const QString& new_path) -> QString;
+
+/**
  * @brief
  *
  */
@@ -63,10 +77,12 @@ class KeyDatabasesTab : public QWidget {
   void SetSettings();
 
   /**
-   * @brief
+   * @brief Store the list and the built-in database's engine.
    *
+   * @return false when the stored list could not be read and the user chose
+   * not to replace it; then nothing was written, and no folder may be moved
    */
-  void ApplySettings();
+  auto ApplySettings() -> bool;
 
   /**
    * @brief The managed database folders a rename has to move, handed over to

@@ -35,6 +35,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
+#include "ui/function/UIStyle.h"
 
 //
 #include "ui_KeyDatabaseEditDialog.h"
@@ -93,8 +94,13 @@ void KeyDatabaseEditDialog::init_ui() {
   ui_->convert2RelativePathCheckBox->setChecked(
       GlobalSettingStation::GetInstance().IsProtableMode());
   ui_->keyDBNameLineEdit->setText(default_name_);
+  // A relative path is relative to the application's folder (portable mode
+  // stores it so), not to wherever the process was started: resolved against
+  // the working directory, a rename repointed the database there.
   if (!default_path_.isEmpty()) {
-    path_ = QFileInfo(default_path_).absoluteFilePath();
+    path_ =
+        QDir::cleanPath(QDir(GlobalSettingStation::GetInstance().GetAppDir())
+                            .absoluteFilePath(default_path_));
   }
 
   ui_->keyDBBackendTypeComboBox->clear();
@@ -149,15 +155,16 @@ void KeyDatabaseEditDialog::init_ui() {
 
   // Muted, but not italic: the hint is a full sentence the user is meant to
   // read, and a whole italic paragraph is harder to read than a plain one.
-  QRegularExpression safe_string_re(R"([a-zA-Z0-9\s\-_]+)");
+  SetLabelTextColor(ui_->modeHintLabel, MutedTextColor(palette()));
+
+  QRegularExpression safe_string_re(R"([a-zA-Z0-9 \-_]+)");
   auto* safe_validator = new QRegularExpressionValidator(safe_string_re, this);
   ui_->keyDBNameLineEdit->setValidator(safe_validator);
 
   // External modes only: let the user pick any existing folder themselves.
   connect(ui_->selectKeyDBButton, &QPushButton::clicked, this, [this](bool) {
     auto path = QFileDialog::getExistingDirectory(
-        this, tr("Open Directory"),
-        default_path_.isEmpty() ? QDir::homePath() : default_path_,
+        this, tr("Open Directory"), path_.isEmpty() ? QDir::homePath() : path_,
         QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
 
     if (path.trimmed().isEmpty()) return;
@@ -375,14 +382,24 @@ void KeyDatabaseEditDialog::slot_button_box_accepted() {
   // becomes a folder, and "Work" and "work" are one folder on Windows and on
   // macOS. Two entries agreeing only in case would name the same keyring while
   // looking like two.
-  for (const auto& info : key_database_infos_) {
-    if (default_name_.compare(name_, Qt::CaseInsensitive) == 0) break;
-    if (info.name.compare(name_, Qt::CaseInsensitive) == 0) {
-      slot_show_err_msg(tr("A key database with the name '%1' already exists. "
-                           "Please choose a different name.")
-                            .arg(name_));
-      return;
-    }
+  // The entry being edited may keep its own name. Another entry's name is
+  // taken whether it is matched as stored or as shown.
+  auto others = key_database_infos_;
+  if (is_editing() && channel_ >= 0 && channel_ < others.size()) {
+    others.removeAt(channel_);
+  }
+  const auto trimmed = name_.trimmed();
+  const bool taken = std::any_of(
+      others.cbegin(), others.cend(), [&trimmed](const KeyDatabaseInfo& info) {
+        return info.name.compare(trimmed, Qt::CaseInsensitive) == 0 ||
+               KeyDatabaseDisplayName(info.id, info.name)
+                       .compare(trimmed, Qt::CaseInsensitive) == 0;
+      });
+  if (taken) {
+    slot_show_err_msg(tr("A key database with the name '%1' already exists. "
+                         "Please choose a different name.")
+                          .arg(name_));
+    return;
   }
 
   if (ui_->convert2RelativePathCheckBox->isChecked() && !is_managed()) {
@@ -411,7 +428,7 @@ auto KeyDatabaseEditDialog::check_custom_gnupg_key_database_path(
 
 void KeyDatabaseEditDialog::slot_show_err_msg(const QString& error_msg) {
   ui_->errorLabel->setText(error_msg);
-  ui_->errorLabel->setStyleSheet("color: red;");
+  SetLabelTextColor(ui_->errorLabel, DangerColor(palette()));
   ui_->errorLabel->setHidden(false);
 }
 
