@@ -28,6 +28,8 @@
 
 #include "KeyImportExport.h"
 
+#include <optional>
+
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/rpgp/KeyImportExport.h"
 #include "core/model/GpgData.h"
@@ -156,12 +158,26 @@ auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_out;
   auto* r_ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
+
+  // A secret key the agent would not hand over (a wrong passphrase, a
+  // dismissed prompt) is left out, and gpgme still reports success: the user
+  // was told the backup was saved when it held no secret key at all.
+  std::optional<SkippedSecretKeyWatch> skipped;
+  if (secret) skipped.emplace(r_ctx);
+
   auto err = gpgme_op_export_keys(r_ctx, gpg_recipients.data(), mode, data_out);
+  if (gpgme_err_code(err) == GPG_ERR_NO_ERROR && skipped) {
+    err = skipped->Error();
+  }
   if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) {
     return {err, {}};
   }
 
-  return {err, data_out.Read2GFBuffer()};
+  auto buffer = data_out.Read2GFBuffer();
+  // Nothing written for a secret export: none of the keys has a secret part
+  // here. That is not a backup, and must not be saved as one.
+  if (secret && buffer.Empty()) return {GPG_ERR_NO_SECKEY, {}};
+  return {err, buffer};
 }
 
 auto ExportKeysAsyncGnuPGImpl(OpenPGPContext& ctx,
@@ -189,7 +205,12 @@ auto ExportAllKeysGnuPGImpl(OpenPGPContext& ctx,
   if (secret) {
     auto [sec_err, sec_buffer] =
         ExportKeysGnuPGImpl(ctx, keys, true, ascii, false, false);
-    if (gpgme_err_code(sec_err) != GPG_ERR_NO_ERROR) return sec_err;
+    // None of the keys having a secret part is the one refusal that leaves the
+    // public keys a complete answer. A secret key gpg skipped is not.
+    if (gpgme_err_code(sec_err) != GPG_ERR_NO_ERROR &&
+        gpgme_err_code(sec_err) != GPG_ERR_NO_SECKEY) {
+      return sec_err;
+    }
 
     buffer.Append(sec_buffer);
   }

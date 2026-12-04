@@ -27,6 +27,7 @@
  */
 
 #include "GpgCoreTest.h"
+#include "GpgFrontendTest.h"
 #include "core/GFConstants.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -188,6 +189,101 @@ TEST_F(GpgCoreTest, CoreExportSecretKeyProtectedTestA) {
           .ExportKey(gpg_key, true, true, false);
   EXPECT_NE(gpg_err_code(err), GPG_ERR_NO_ERROR);
   EXPECT_TRUE(gf_buffer.Empty());
+}
+
+TEST_F(GpgCoreTest, CoreExportSecretKeyProtectedTestB) {
+  ProtectedTestKey key;
+  ASSERT_FALSE(key.Fpr().isEmpty());
+
+  auto gpg_key = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest)
+                     .GetKeyPtr(key.Fpr(), false);
+  ASSERT_TRUE(gpg_key != nullptr);
+
+  {
+    const auto answer = key.AnswerWith(CancelingPassphraseCb);
+    auto [err, gf_buffer] =
+        KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+            .ExportKey(gpg_key, true, true, false);
+    EXPECT_NE(err, GPG_ERR_NO_ERROR);
+    EXPECT_TRUE(gf_buffer.Empty());
+  }
+
+  // Afterwards, since the agent keeps a passphrase it was given: with the
+  // right one the same export succeeds.
+  auto [err, gf_buffer] =
+      KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+          .ExportKey(gpg_key, true, true, false);
+  EXPECT_EQ(err, GPG_ERR_NO_ERROR);
+  EXPECT_FALSE(gf_buffer.Empty());
+}
+
+// The backup of every key: a secret key gpg left out must fail it, not leave
+// a file of public keys reported as a backup.
+TEST_F(GpgCoreTest, CoreExportAllKeysSecretProtectedTestA) {
+  ProtectedTestKey key;
+  ASSERT_FALSE(key.Fpr().isEmpty());
+
+  auto gpg_key = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest)
+                     .GetKeyPtr(key.Fpr(), false);
+  ASSERT_TRUE(gpg_key != nullptr);
+
+  const auto export_all = [&]() {
+    std::atomic<bool> done{false};
+    GpgError result = GPG_ERR_GENERAL;
+    GFBuffer buffer;
+    KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+        .ExportAllKeys(
+            {gpg_key}, true, true,
+            [&](GpgError err, const DataObjectPtr& data_object) {
+              result = err;
+              if (data_object != nullptr && data_object->Check<GFBuffer>()) {
+                buffer = ExtractParams<GFBuffer>(data_object, 0);
+              }
+              done = true;
+            });
+    WAIT_FOR_TRUE(done.load(), 30000);
+    return std::make_pair(result, buffer);
+  };
+
+  {
+    const auto answer = key.AnswerWith(WrongPassphraseCb);
+    const auto [err, buffer] = export_all();
+    EXPECT_NE(err, GPG_ERR_NO_ERROR);
+  }
+
+  // Afterwards, since the agent keeps a passphrase it was given.
+  const auto [ok_err, ok_buffer] = export_all();
+  EXPECT_EQ(ok_err, GPG_ERR_NO_ERROR);
+  EXPECT_FALSE(ok_buffer.Empty());
+}
+
+// A key without a secret part here has no secret key to export: nothing
+// written is a refusal, not an empty backup.
+TEST_F(GpgCoreTest, CoreExportSecretKeyOfPublicOnlyKeyTest) {
+  ProtectedTestKey key;
+  ASSERT_FALSE(key.Fpr().isEmpty());
+
+  auto& repo = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& opera = KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest);
+  auto full = repo.GetKeyPtr(key.Fpr(), false);
+  ASSERT_TRUE(full != nullptr);
+  auto [pub_err, public_part] = opera.ExportKey(full, false, true, false);
+  ASSERT_EQ(pub_err, GPG_ERR_NO_ERROR);
+
+  auto& g_ctx = GpgCtx(OpenPGPContext::GetInstance(kGpgChannelForUnitTest));
+  ASSERT_EQ(gpgme_err_code(gpgme_op_delete_ext(
+                g_ctx.DefaultContext(), static_cast<gpgme_key_t>(*full),
+                GPGME_DELETE_ALLOW_SECRET | GPGME_DELETE_FORCE)),
+            GPG_ERR_NO_ERROR);
+  repo.FlushKeyCache();
+  ASSERT_TRUE(opera.ImportKey(public_part) != nullptr);
+  repo.FlushKeyCache();
+
+  auto public_only = repo.GetKeyPtr(key.Fpr(), false);
+  ASSERT_TRUE(public_only != nullptr);
+  auto [err, buffer] = opera.ExportKey(public_only, true, true, false);
+  EXPECT_NE(err, GPG_ERR_NO_ERROR);
+  EXPECT_TRUE(buffer.Empty());
 }
 
 TEST_F(GpgCoreTest, CoreExportSubkeyTestA) {
