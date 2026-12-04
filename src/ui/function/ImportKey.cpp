@@ -34,39 +34,19 @@
 #include "core/model/GpgImportInformation.h"
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/IOUtils.h"
+#include "shell/rules/KeyBackupRules.h"
 #include "ui/UISignalStation.h"
+#include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
 #include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
 
-void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
-                bool rev_cert) {
-  using Info =
-      decltype(KeyImportExportOperation::GetInstance(channel).ImportKey(
-          in_buffer));
-  auto imported = std::make_shared<Info>();
-  const auto import = [=]() -> GFError {
-    *imported =
-        rev_cert ? KeyImportExportOperation::GetInstance(channel).ImportRevCert(
-                       in_buffer)
-                 : KeyImportExportOperation::GetInstance(channel).ImportKey(
-                       in_buffer);
-    return {};
-  };
-  // From a window, on the GPG runner behind a waiting dialog: a large keyring
-  // froze the window while the engine parsed it. A module's request (no
-  // parent, possibly off the GUI thread, under its engine lease) stays as it
-  // was.
-  if (parent != nullptr && QThread::currentThread() == qApp->thread()) {
-    GpgOperaHelper::RunOffGuiThread(
-        parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
-        channel, import);
-  } else {
-    import();
-  }
-  const auto info = *imported;
+namespace {
 
+/// The import's report, once the key list has reloaded.
+void ShowImportReport(QWidget* parent, int channel,
+                      const QSharedPointer<GpgImportInformation>& info) {
   // Deferred until the database has actually reloaded, and disconnected as soon
   // as it fires so a later refresh does not open the same dialog again. The
   // signal station is the context object because it outlives every caller --
@@ -88,12 +68,111 @@ void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
   emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 }
 
+/// Tries at the backup code before giving up, as at a key's passphrase.
+constexpr int kKeyBackupCodeTries = 3;
+
+/// Open an encrypted key backup (OpenKeychain's "Backup key") with the code
+/// the user types, and import the keys inside.
+void ImportKeyBackupFrom(QWidget* parent, int channel,
+                         const Shell::KeyBackup& backup,
+                         const GFBuffer& in_buffer) {
+  const auto prompt = Shell::KeyBackupCodePrompt(backup);
+  auto texts = DefaultSecretPromptTexts(SecretPromptSubject::kKeyPackage,
+                                        SecretPromptMode::kUNLOCK);
+  texts.window_title = prompt.title;
+  texts.subtitle = prompt.text;
+  texts.current_label =
+      QCoreApplication::translate("GpgFrontend::UI", "Backup code");
+  texts.reveal_label =
+      QCoreApplication::translate("GpgFrontend::UI", "Show code");
+
+  for (int attempt = 0; attempt < kKeyBackupCodeTries; ++attempt) {
+    AppKeyPinDialog dialog(SecretPromptMode::kUNLOCK, texts, parent);
+    if (attempt > 0) {
+      dialog.SetErrorText(
+          Shell::DescribeKeyBackupProblem(Shell::KeyBackupProblem::kWrongCode)
+              .text);
+    }
+    if (dialog.exec() != QDialog::Accepted) return;
+    const auto code = dialog.Pin();
+    dialog.Clear();
+    if (code.Empty()) return;
+
+    auto opened = std::make_shared<Shell::KeyBackupImport>();
+    GpgOperaHelper::RunOffGuiThread(
+        parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
+        channel, [=]() -> GFError {
+          *opened = Shell::ImportKeyBackup(channel, backup, in_buffer, code);
+          return {};
+        });
+
+    switch (opened->problem) {
+      case Shell::KeyBackupProblem::kNone:
+        ShowImportReport(parent, channel, opened->info);
+        return;
+      case Shell::KeyBackupProblem::kWrongCode:
+        continue;
+      case Shell::KeyBackupProblem::kNoKeys:
+        break;
+    }
+    const auto words = Shell::DescribeKeyBackupProblem(opened->problem);
+    QMessageBox::warning(parent, words.title, words.text);
+    return;
+  }
+
+  const auto words =
+      Shell::DescribeKeyBackupProblem(Shell::KeyBackupProblem::kWrongCode);
+  QMessageBox::warning(parent, words.title, words.text);
+}
+
+}  // namespace
+
+void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
+                bool rev_cert) {
+  const bool from_window =
+      parent != nullptr && QThread::currentThread() == qApp->thread();
+
+  // An encrypted key backup is opened with its code first. Only from a
+  // window: a module's request has nobody to type the code.
+  if (!rev_cert && from_window) {
+    if (const auto backup = Shell::ReadKeyBackup(in_buffer)) {
+      ImportKeyBackupFrom(parent, channel, *backup, in_buffer);
+      return;
+    }
+  }
+
+  using Info =
+      decltype(KeyImportExportOperation::GetInstance(channel).ImportKey(
+          in_buffer));
+  auto imported = std::make_shared<Info>();
+  const auto import = [=]() -> GFError {
+    *imported =
+        rev_cert ? KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+                       in_buffer)
+                 : KeyImportExportOperation::GetInstance(channel).ImportKey(
+                       in_buffer);
+    return {};
+  };
+  // From a window, on the GPG runner behind a waiting dialog: a large keyring
+  // froze the window while the engine parsed it. A module's request (no
+  // parent, possibly off the GUI thread, under its engine lease) stays as it
+  // was.
+  if (from_window) {
+    GpgOperaHelper::RunOffGuiThread(
+        parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
+        channel, import);
+  } else {
+    import();
+  }
+  ShowImportReport(parent, channel, *imported);
+}
+
 void ImportKeyFromFile(QWidget* parent, int channel) {
   auto file_name = QFileDialog::getOpenFileName(
       parent, QCoreApplication::translate("GpgFrontend::UI", "Open Key"),
       QString(),
       QCoreApplication::translate("GpgFrontend::UI", "Keyring files") +
-          " (*.asc *.gpg)");
+          " (*.asc *.gpg *.pgp)");
   if (file_name.isEmpty()) return;
 
   QFileInfo file_info(file_name);
