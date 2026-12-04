@@ -674,8 +674,37 @@ void FileTreeView::slot_create_popup_menu() {
   new_item_action_menu_->addAction(action_create_empty_file_);
   new_item_action_menu_->addAction(action_make_directory_);
 
+  // A folder's files one by one, the results in a folder beside it; the
+  // operations of the main window on a folder pack it into one archive.
+  each_file_inside_menu_ = new QMenu(tr("Each File Inside"), this);
+  each_file_inside_menu_->setToolTipsVisible(true);
+  each_file_inside_menu_->setToolTip(
+      tr("Work on every file in this folder and its subfolders, each on its "
+         "own. The results go to a new folder beside it."));
+  each_file_inside_menu_->setIcon(QIcon::fromTheme(u"folder"_s));
+  const QList<QPair<QString, GpgOperation>> folder_operations = {
+      {tr("Encrypt"), kENCRYPT},
+      {tr("Decrypt"), kDECRYPT},
+      {tr("Sign"), kSIGN},
+      {tr("Verify"), kVERIFY},
+      {tr("Encrypt and Sign"), kENCRYPT_SIGN},
+      {tr("Decrypt and Verify"), kDECRYPT_VERIFY},
+  };
+  for (const auto& [text, operation] : folder_operations) {
+    auto* action = each_file_inside_menu_->addAction(text);
+    connect(action, &QAction::triggered, this, [this, op = operation](bool) {
+      const auto paths = GetSelectedPaths();
+      if (paths.size() != 1 || !QFileInfo(paths.front()).isDir()) return;
+      emit UISignalStation::GetInstance()
+          -> SignalMainWindowFolderBatch(paths.front(), op);
+    });
+  }
+
   popup_menu_->addAction(action_open_file_);
   popup_menu_->addAction(action_open_with_system_default_application_);
+  popup_menu_->addSeparator();
+
+  popup_menu_->addMenu(each_file_inside_menu_);
   popup_menu_->addSeparator();
 
   popup_menu_->addMenu(new_item_action_menu_);
@@ -733,6 +762,7 @@ void FileTreeView::slot_show_custom_context_menu(const QPoint& point) {
                                     current_dir_info.isWritable();
 
   if (!has_target) {
+    each_file_inside_menu_->setEnabled(false);
     action_make_directory_->setEnabled(current_dir_writable);
     action_create_empty_file_->setEnabled(current_dir_writable);
     action_refresh_->setEnabled(true);
@@ -769,6 +799,9 @@ void FileTreeView::slot_show_custom_context_menu(const QPoint& point) {
 
   action_calculate_hash_->setEnabled(file_info.isFile() &&
                                      file_info.isReadable());
+
+  each_file_inside_menu_->setEnabled(
+      exactly_one_selection && file_info.isDir() && file_info.isReadable());
 
   popup_menu_->exec(GetMousePointGlobal(point));
 }

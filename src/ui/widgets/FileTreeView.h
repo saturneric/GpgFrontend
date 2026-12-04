@@ -455,6 +455,7 @@ class FileTreeView : public QTreeView {
 
   QMenu* popup_menu_;            ///< Main context menu.
   QMenu* new_item_action_menu_;  ///< Submenu for creating new items.
+  QMenu* each_file_inside_menu_ = nullptr;  ///< Folder batch operations.
 
   QAction* action_open_file_;    ///< Opens selected files inside GpgFrontend.
   QAction* action_rename_file_;  ///< Renames the selected item.

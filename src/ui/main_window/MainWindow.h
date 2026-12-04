@@ -36,6 +36,7 @@
 #include "core/utils/IOUtils.h"
 #include "shell/present/GpgOperaResult.h"
 #include "shell/present/InfoBoardReport.h"
+#include "shell/rules/FolderBatchRules.h"
 #include "ui/command/CodecStage.h"
 #include "ui/main_window/GeneralMainWindow.h"
 
@@ -238,14 +239,16 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   /**
    * @details Open dialog for encrypting file.
    */
-  void SlotFileEncrypt(const QStringList& paths, bool ascii);
+  void SlotFileEncrypt(const QStringList& paths, bool ascii,
+                       const QStringList& outputs = {});
 
   /**
    * @brief Decrypt the files or archives at @p paths.
    *
    * @param paths the files to decrypt
    */
-  void SlotFileDecrypt(const QStringList& paths);
+  void SlotFileDecrypt(const QStringList& paths,
+                       const QStringList& outputs = {});
 
   /**
    * @brief Make a detached signature for each file in @p paths.
@@ -253,14 +256,16 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * @param paths the files to sign
    * @param ascii write ASCII-armored signatures
    */
-  void SlotFileSign(const QStringList& paths, bool ascii);
+  void SlotFileSign(const QStringList& paths, bool ascii,
+                    const QStringList& outputs = {});
 
   /**
    * @brief Verify the signatures (or signed files) at @p paths.
    *
    * @param paths the signature or signed files
    */
-  void SlotFileVerify(const QStringList& paths);
+  void SlotFileVerify(const QStringList& paths,
+                      const QStringList& data_paths = {});
 
   /**
    * @brief Sign and encrypt the files or folders at @p paths.
@@ -268,14 +273,29 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * @param paths the files or folders
    * @param ascii write ASCII armor
    */
-  void SlotFileEncryptSign(const QStringList& paths, bool ascii);
+  void SlotFileEncryptSign(const QStringList& paths, bool ascii,
+                           const QStringList& outputs = {});
 
   /**
    * @brief Decrypt the files at @p paths and verify their signatures.
    *
    * @param paths the files to decrypt and verify
    */
-  void SlotFileDecryptVerify(const QStringList& paths);
+  void SlotFileDecryptVerify(const QStringList& paths,
+                             const QStringList& outputs = {});
+
+  /**
+   * @brief Do @p operation to each file inside @p folder, the results in a
+   * folder beside it that mirrors its tree.
+   *
+   * Looks through the folder off the GUI thread, asks once, then runs the
+   * files as one batch.
+   *
+   * @param folder the folder
+   * @param operation a GpgOperation: encrypt, decrypt, sign, verify, or one
+   * of the combined two
+   */
+  void SlotFolderBatch(const QString& folder, unsigned int operation);
 
   /**
    * @brief
@@ -906,14 +926,29 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * @return true
    * @return false
    */
-  auto check_write_file_paths_helper(const QStringList& paths) -> bool;
+  /**
+   * @brief Shows what a folder batch found and asks to start it.
+   *
+   * @param scan what the folder holds for the operation
+   * @param op the operation
+   * @return nothing when declined; otherwise whether outputs already there
+   * are replaced (true) or their files skipped (false)
+   */
+  auto confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
+                                   GpgOperation op) -> std::optional<bool>;
+
+  auto check_write_file_paths_helper(const QStringList& paths,
+                                     bool ask_to_replace = true) -> bool;
 
   /// Gives each input a staged output in @p contexts, archives in category 1
   /// and single files in 0. False, with the staging removed, when an output
   /// path cannot be written.
+  /// With @p outputs, input i goes to outputs[i], and what is there already
+  /// is replaced without asking: the caller asked once for all of them.
   auto stage_file_outputs(const QStringList& paths, GpgOperation op,
                           GpgOperaContextBasement& contexts,
-                          QList<SafeOutputPath>& safe_outputs) -> bool;
+                          QList<SafeOutputPath>& safe_outputs,
+                          const QStringList& outputs = {}) -> bool;
 
   /**
    * @brief Check that @p keys is not empty and every key passes

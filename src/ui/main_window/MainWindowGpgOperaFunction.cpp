@@ -285,19 +285,21 @@ auto MainWindow::check_read_file_paths_helper(const QStringList& paths)
   return true;
 }
 
-auto MainWindow::check_write_file_paths_helper(const QStringList& o_paths)
-    -> bool {
+auto MainWindow::check_write_file_paths_helper(const QStringList& o_paths,
+                                               bool ask_to_replace) -> bool {
   // Two inputs of one batch can map to one output ("a.gpg" and "a.asc"), and
   // the second used to replace the first while both were reported saved.
   const auto name_case = Platform::FileNameCaseSensitivity();
-  QStringList seen;
+  // A set: a folder batch has thousands of outputs.
+  QSet<QString> seen;
   QStringList duplicates;
   for (const auto& o_path : o_paths) {
-    const auto key = QDir::cleanPath(QFileInfo(o_path).absoluteFilePath());
-    if (seen.contains(key, name_case)) {
+    auto key = QDir::cleanPath(QFileInfo(o_path).absoluteFilePath());
+    if (name_case == Qt::CaseInsensitive) key = key.toCaseFolded();
+    if (seen.contains(key)) {
       if (!duplicates.contains(o_path)) duplicates.append(o_path);
     } else {
-      seen.append(key);
+      seen.insert(key);
     }
   }
   if (!duplicates.isEmpty()) {
@@ -313,7 +315,7 @@ auto MainWindow::check_write_file_paths_helper(const QStringList& o_paths)
     return false;
   }
 
-  for (const auto& o_path : o_paths) {
+  for (const auto& o_path : ask_to_replace ? o_paths : QStringList{}) {
     if (QFileInfo(o_path).isDir()) {
       auto out_folder_name =
           tr("The folder \"%1\" already exists.\n\n"
@@ -988,10 +990,12 @@ auto MainWindow::exec_decoded_decrypt_helper(
 
 auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
                                     GpgOperaContextBasement& contexts,
-                                    QList<SafeOutputPath>& safe_outputs)
-    -> bool {
+                                    QList<SafeOutputPath>& safe_outputs,
+                                    const QStringList& outputs) -> bool {
+  assert(outputs.isEmpty() || outputs.size() == paths.size());
   QStringList final_output_paths;
-  for (const auto& path : paths) {
+  for (qsizetype i = 0; i < paths.size(); ++i) {
+    const auto& path = paths.at(i);
     // Category 1 is the archive one: a folder to encrypt, or the encrypted
     // archive one became (.tar or .zip, then .gpg, .pgp or .asc, any case,
     // as the phone names them).
@@ -999,8 +1003,9 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     const bool archive =
         op == kDECRYPT ? IsOpenPGPArchiveFile(info) : info.isDir();
     const auto final_path =
-        archive ? SetExtensionOfOutputFileForArchive(path, op, contexts.ascii)
-                : SetExtensionOfOutputFile(path, op, contexts.ascii);
+        !outputs.isEmpty() ? outputs.at(i)
+        : archive ? SetExtensionOfOutputFileForArchive(path, op, contexts.ascii)
+                  : SetExtensionOfOutputFile(path, op, contexts.ascii);
     const auto temp_path =
         PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
 
@@ -1008,12 +1013,15 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     contexts.GetContextOutPath(archive ? 1 : 0).append(temp_path);
   }
 
-  if (check_write_file_paths_helper(final_output_paths)) return true;
+  if (check_write_file_paths_helper(final_output_paths, outputs.isEmpty())) {
+    return true;
+  }
   RemoveSafeOutputWorkDirs(safe_outputs);
   return false;
 }
 
-void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii) {
+void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii,
+                                 const QStringList& outputs) {
   // The keys come from this database: the operation runs on it, whatever
   // the key list shows by the time any prompt below has been answered.
   const int channel = m_key_list_->GetCurrentGpgContextChannel();
@@ -1025,7 +1033,8 @@ void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii) {
   if (!check_read_file_paths_helper(paths)) return;
 
   QList<SafeOutputPath> safe_outputs;
-  if (!stage_file_outputs(paths, kENCRYPT, *contexts.Base(), safe_outputs)) {
+  if (!stage_file_outputs(paths, kENCRYPT, *contexts.Base(), safe_outputs,
+                          outputs)) {
     return;
   }
 
@@ -1061,7 +1070,8 @@ void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii) {
   exec_file_operas_helper(tr("Encrypting"), contexts.Base(), safe_outputs);
 }
 
-void MainWindow::SlotFileDecrypt(const QStringList& paths) {
+void MainWindow::SlotFileDecrypt(const QStringList& paths,
+                                 const QStringList& outputs) {
   GpgOperaContextHolder contexts;
   contexts->may_ask_passphrase = true;
   contexts->ascii = true;
@@ -1069,7 +1079,8 @@ void MainWindow::SlotFileDecrypt(const QStringList& paths) {
   if (!check_read_file_paths_helper(paths)) return;
 
   QList<SafeOutputPath> safe_outputs;
-  if (!stage_file_outputs(paths, kDECRYPT, *contexts.Base(), safe_outputs)) {
+  if (!stage_file_outputs(paths, kDECRYPT, *contexts.Base(), safe_outputs,
+                          outputs)) {
     return;
   }
 
@@ -1084,7 +1095,8 @@ void MainWindow::SlotFileDecrypt(const QStringList& paths) {
   exec_file_operas_helper(tr("Decrypting"), contexts.Base(), safe_outputs);
 }
 
-void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
+void MainWindow::SlotFileSign(const QStringList& paths, bool ascii,
+                              const QStringList& outputs) {
   // The keys come from this database: the operation runs on it, whatever
   // the key list shows by the time any prompt below has been answered.
   const int channel = m_key_list_->GetCurrentGpgContextChannel();
@@ -1110,9 +1122,12 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
   QStringList final_output_paths;
   QList<SafeOutputPath> safe_outputs;
 
-  for (const auto& path : paths) {
+  for (qsizetype i = 0; i < paths.size(); ++i) {
+    const auto& path = paths.at(i);
     const auto final_path =
-        SetExtensionOfOutputFile(path, kSIGN, contexts->ascii);
+        outputs.isEmpty()
+            ? SetExtensionOfOutputFile(path, kSIGN, contexts->ascii)
+            : outputs.value(i);
     const auto temp_path =
         PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
 
@@ -1120,7 +1135,7 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
     contexts->GetContextOutPath(0).append(temp_path);
   }
 
-  if (!check_write_file_paths_helper(final_output_paths)) {
+  if (!check_write_file_paths_helper(final_output_paths, outputs.isEmpty())) {
     RemoveSafeOutputWorkDirs(safe_outputs);
     return;
   }
@@ -1137,12 +1152,19 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii) {
   exec_file_operas_helper(tr("Signing"), contexts.Base(), safe_outputs);
 }
 
-void MainWindow::SlotFileVerify(const QStringList& paths) {
+void MainWindow::SlotFileVerify(const QStringList& paths,
+                                const QStringList& data_paths) {
   GpgOperaContextHolder contexts;
 
   if (!check_read_file_paths_helper(paths)) return;
 
-  for (const auto& path : paths) {
+  // Already paired, by a folder batch: each signature with its data.
+  for (qsizetype i = 0; i < data_paths.size() && i < paths.size(); ++i) {
+    contexts->GetContextPath(0).append(paths.at(i));
+    contexts->GetContextOutPath(0).append(data_paths.at(i));
+  }
+
+  for (const auto& path : data_paths.isEmpty() ? paths : QStringList{}) {
     QFileInfo info(path);
 
     QString sign_file_path = path;
@@ -1209,7 +1231,8 @@ void MainWindow::SlotFileVerify(const QStringList& paths) {
   }
 }
 
-void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
+void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii,
+                                     const QStringList& outputs) {
   // The keys come from this database: the operation runs on it, whatever
   // the key list shows by the time any prompt below has been answered.
   const int channel = m_key_list_->GetCurrentGpgContextChannel();
@@ -1230,7 +1253,8 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
   if (!check_read_file_paths_helper(paths)) return;
 
   QList<SafeOutputPath> safe_outputs;
-  if (!stage_file_outputs(paths, kENCRYPT, *contexts.Base(), safe_outputs)) {
+  if (!stage_file_outputs(paths, kENCRYPT, *contexts.Base(), safe_outputs,
+                          outputs)) {
     return;
   }
 
@@ -1250,7 +1274,8 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii) {
                           safe_outputs);
 }
 
-void MainWindow::SlotFileDecryptVerify(const QStringList& paths) {
+void MainWindow::SlotFileDecryptVerify(const QStringList& paths,
+                                       const QStringList& outputs) {
   GpgOperaContextHolder contexts;
   contexts->may_ask_passphrase = true;
   contexts->ascii = true;
@@ -1258,7 +1283,8 @@ void MainWindow::SlotFileDecryptVerify(const QStringList& paths) {
   if (!check_read_file_paths_helper(paths)) return;
 
   QList<SafeOutputPath> safe_outputs;
-  if (!stage_file_outputs(paths, kDECRYPT, *contexts.Base(), safe_outputs)) {
+  if (!stage_file_outputs(paths, kDECRYPT, *contexts.Base(), safe_outputs,
+                          outputs)) {
     return;
   }
 
