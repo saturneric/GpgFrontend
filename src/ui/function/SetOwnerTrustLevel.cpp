@@ -30,11 +30,17 @@
 
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/utils/GpgUtils.h"
-
-//
 #include "ui/UISignalStation.h"
 
 namespace GpgFrontend::UI {
+
+auto OwnerTrustPreselection(const QList<int>& levels) -> int {
+  // The table's rule for a group: one level when all members agree. A mixed
+  // group used to land on Never, the level 2 stood in for "mixed".
+  const auto level = AggregateOwnerTrustRank(levels);
+  // The list is in level order, Undefined (1) to Ultimate (5).
+  return level >= 1 && level <= 5 ? level - 1 : 0;
+}
 
 SetOwnerTrustLevel::SetOwnerTrustLevel(QWidget* parent) : QWidget(parent) {}
 
@@ -48,31 +54,21 @@ auto SetOwnerTrustLevel::Exec(int channel, const GpgAbstractKeyPtr& key)
         << tr("Ultimate");
   bool ok;
 
-  auto owner_trust_level = 2;
-
+  QList<int> levels;
   if (key->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
-    auto* gpg_key = dynamic_cast<GpgKey*>(key.get());
-    owner_trust_level = gpg_key->OwnerTrustLevel();
-  }
-
-  if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-    const auto gpg_keys = ConvertKey2GpgKeyList(channel, {key});
-    for (const auto& gpg_key : gpg_keys) {
-      const auto key_trust_level = gpg_key->OwnerTrustLevel();
-      if (owner_trust_level == 2) owner_trust_level = key_trust_level;
-      if (owner_trust_level != key_trust_level) owner_trust_level = 2;
-      if (owner_trust_level == 2) break;
+    if (const auto* gpg_key = dynamic_cast<GpgKey*>(key.get());
+        gpg_key != nullptr) {
+      levels << gpg_key->OwnerTrustLevel();
+    }
+  } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
+    for (const auto& gpg_key : ConvertKey2GpgKeyList(channel, {key})) {
+      levels << gpg_key->OwnerTrustLevel();
     }
   }
 
-  // The list is in level order, Undefined (1) to Ultimate (5).
-  const int index = owner_trust_level >= 1 && owner_trust_level <= 5
-                        ? owner_trust_level - 1
-                        : 0;
-
-  QString item = QInputDialog::getItem(this, tr("Modify Owner Trust Level"),
-                                       tr("Trust for the Key Pair:"), items,
-                                       index, false, &ok);
+  QString item = QInputDialog::getItem(
+      this, tr("Modify Owner Trust Level"), tr("Trust for the Key Pair:"),
+      items, OwnerTrustPreselection(levels), false, &ok);
 
   if (ok && !item.isEmpty()) {
     const int trust_level = static_cast<int>(items.indexOf(item)) + 1;
