@@ -26,6 +26,8 @@
  *
  */
 
+#include <optional>
+
 #include "GpgCoreTest.h"
 #include "core/GFConstants.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -234,12 +236,21 @@ namespace {
 constexpr auto kCertifierKeyId = "8465C55B25C9B7D1";
 constexpr auto kTargetKeyId = "F2D8DFA5F109DE47";
 
-auto ImportCertifyTarget() -> GpgKeyPtr {
+auto ImportCertifyTarget(bool renew = true) -> GpgKeyPtr {
   GpgKeyRepository::GetInstance().FlushKeyCache();
   KeyImportExportOperation::GetInstance().ImportKey(
       GFBuffer(QString::fromLatin1(test_private_key_data)));
-  return GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
-      .GetKeyPtr(kTargetKeyId);
+  auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                 .GetKeyPtr(kTargetKeyId);
+  // The fixture's expiry has passed, and GnuPG certifies no expired key: its
+  // own secret is here, so it is made valid again first.
+  if (renew && key != nullptr && key->IsExpired()) {
+    KeyManagementOperation::GetInstance().SetExpire(key, {}, std::nullopt);
+    GpgKeyRepository::GetInstance().FlushKeyCache();
+    key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+              .GetKeyPtr(kTargetKeyId);
+  }
+  return key;
 }
 
 auto ReloadKey(const QString& key_id) -> GpgKeyPtr {
@@ -353,6 +364,24 @@ TEST_F(GpgCoreTest, CoreSignKeyAllUIDsTestA) {
     EXPECT_EQ(CertificationsBy(uid, kCertifierKeyId).size(), 1)
         << uid.GetUID().toStdString();
   }
+
+  DeleteCertifyTarget();
+}
+
+// GnuPG refuses to certify an expired key ("Key not changed") while gpgme
+// reports success; the refusal is told instead of a success that made
+// nothing.
+TEST_F(GpgCoreTest, CoreSignKeyRefusesAnExpiredKeyTestA) {
+  auto key = ImportCertifyTarget(false);
+  ASSERT_TRUE(key != nullptr);
+  if (!key->IsExpired()) {
+    DeleteCertifyTarget();
+    GTEST_SKIP() << "the fixture has not expired yet";
+  }
+
+  auto [err, _] = KeyManagementOperation::GetInstance().SignKeySync(
+      key, CertifierKeys(), key->UIDs()[1].GetUID(), std::nullopt);
+  EXPECT_EQ(gpg_err_code(err), GPG_ERR_KEY_EXPIRED);
 
   DeleteCertifyTarget();
 }
