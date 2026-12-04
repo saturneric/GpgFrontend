@@ -605,7 +605,11 @@ pub fn strip_armor_whitespace(text: &str) -> std::borrow::Cow<'_, str> {
         let ending = &line[content.len()..];
         let trimmed = content.trim();
         match state {
-            State::Cleartext if trimmed.starts_with("-----BEGIN PGP SIGNATURE-----") => {
+            // At the start of the line only: an indented one is signed text,
+            // which dash-escaping (RFC 9580 §7.1) leaves alone since it does
+            // not begin with a dash. Taken for the signature, it cut the
+            // text short and a valid signature read as bad.
+            State::Cleartext if content.starts_with("-----BEGIN PGP SIGNATURE-----") => {
                 state = State::Headers;
                 out.push_str(trimmed);
             }
@@ -707,6 +711,15 @@ mod tests {
     // The host's secure-free routines are stubbed once for the whole test
     // binary in `crate::testutil` -- they are `#[unsafe(no_mangle)]` global
     // symbols, so a second definition here would be a link error.
+
+    #[test]
+    fn an_indented_signature_header_in_clear_signed_text_stays_text() {
+        let text = "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n\
+                    quoted:\n  -----BEGIN PGP SIGNATURE-----\nmore text\n\
+                    -----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----\n";
+        let out = strip_armor_whitespace(text);
+        assert!(out.contains("  -----BEGIN PGP SIGNATURE-----\nmore text\n"));
+    }
 
     fn state() -> PassphraseStateInternal {
         PassphraseStateInternal {
