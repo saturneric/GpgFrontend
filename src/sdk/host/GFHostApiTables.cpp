@@ -1161,6 +1161,7 @@ void FillHostApiGroups(GFHostApi& table, uint32_t granted) {
   table.event = &kEventApi;
   table.bootstrap = &kBootstrapApi;
   table.list = &kListApi;
+  table.tls = &kTlsApi;
 
   table.gpg = (granted & GF_HOST_CAP_GPG) != 0 ? &kGpgApi : nullptr;
   table.pgp = (granted & GF_HOST_CAP_PGP) != 0 ? &kPgpApi : nullptr;

@@ -608,6 +608,16 @@ typedef struct GFHostHtmlProviderApi {
   int (*loaded)(GFHostContextRef ctx, uint64_t view, int ok);
 } GFHostHtmlProviderApi;
 
+/**
+ * @brief Server certificate verification by the system. Always granted.
+ * See GFSDKTls.h.
+ */
+typedef struct GFHostTlsApi {
+  size_t struct_size;
+  int (*verify_server_chain)(GFHostContextRef ctx, const GFBufferView* chain,
+                             size_t count, const char* host, int* out_verdict);
+} GFHostTlsApi;
+
 /* --- the table ----------------------------------------------------------- */
 
 /**
@@ -655,6 +665,16 @@ typedef struct GFHostApi {
 
   /* NULL unless "html.provider" was granted */
   const GFHostHtmlProviderApi* html_provider;
+
+  /* Groups of later Hosts that this one does not offer: always NULL. They
+   * hold the places those Hosts give them, so every group after them sits
+   * where a module built against a later SDK looks for it. */
+  const void* reserved_archive;
+  const void* reserved_web_editor;
+  const void* reserved_web_editor_provider;
+
+  /* always present */
+  const GFHostTlsApi* tls;
 } GFHostApi;
 
 #ifdef __cplusplus

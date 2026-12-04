@@ -57,6 +57,7 @@
 #include "GFSDKPgp.h"
 #include "GFSDKProcess.h"
 #include "GFSDKStorage.h"
+#include "GFSDKTls.h"
 #include "GFSDKTypes.h"
 #include "GFSDKUI.h"
 

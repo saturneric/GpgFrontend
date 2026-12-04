@@ -87,4 +87,7 @@ extern const GFHostNativeWidgetApi kNativeApi;
 extern const GFHostHtmlViewApi kHtmlViewApi;
 extern const GFHostHtmlProviderApi kHtmlProviderApi;
 
+/// The tls group, defined in GFHostTls.cpp.
+extern const GFHostTlsApi kTlsApi;
+
 }  // namespace gf_sdk_internal

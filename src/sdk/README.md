@@ -62,6 +62,7 @@ context even if reached another way.
 | `event`     | always                 | `subscribe`, `answer`                                                                         |
 | `bootstrap` | always                 | translator registration: runtime plumbing, not a permission                                   |
 | `list`      | always                 | the generic string list, which `gpg` and `storage` both produce                               |
+| `tls`       | always                 | ask the system's certificate verifier about a server's chain (GFSDKTls.h); Unavailable, meaning not trusted, where the Host has none |
 | `gpg`       | `"gpg"`                | operations, results, keys, key and recipient lists, analysis                                  |
 | `pgp`       | `"pgp"`                | packet-structure inspection; no keyring, no engine                                            |
 | `ui`        | `"ui"`                 | theme colors by role, the user file path                                                      |
