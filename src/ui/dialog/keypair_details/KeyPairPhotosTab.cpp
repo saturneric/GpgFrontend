@@ -30,6 +30,7 @@
 
 #include "core/utils/FilesystemUtils.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 #include "ui_KeyPairPhotosTab.h"
 
 namespace GpgFrontend::UI {
@@ -51,6 +52,7 @@ KeyPairPhotosTab::KeyPairPhotosTab(int channel, GpgKeyPtr key,
   ui_->setupUi(this);
 
   auto* table_widget = ui_->tableWidget;
+  UsePlainTableRows(table_widget);
   table_widget->setColumnCount(5);
   table_widget->setHorizontalHeaderLabels(
       {tr("Type"), tr("Flags"), tr("Date"), tr("Size"), tr("Thumbnail")});

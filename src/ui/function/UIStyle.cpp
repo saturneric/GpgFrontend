@@ -178,6 +178,26 @@ auto HumanSize(qint64 bytes) -> QString {
                                      QLocale::DataSizeTraditionalFormat);
 }
 
+void UsePlainTableRows(QTableView* table) {
+  // The same rules as the key list's: an item rule with a box is what makes
+  // Qt draw the items itself instead of handing them to the base style. No
+  // background on the table itself, which would rewrite its palette.
+  static const auto kSheet =
+      uR"(
+QTableView {
+  outline: 0;
+}
+
+QTableView::item {
+  padding: 2px 6px;
+  border: none;
+}
+)"_s;
+  table->setStyleSheet(kSheet);
+  table->setWordWrap(false);
+  table->setTextElideMode(Qt::ElideRight);
+}
+
 auto CreateDetailLabel(const QString& text, QWidget* parent) -> QLabel* {
   auto* label = new QLabel(text, parent);
   label->setWordWrap(true);

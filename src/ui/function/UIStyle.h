@@ -226,4 +226,17 @@ auto GF_UI_EXPORT CreateDialogHeader(const QString& icon, const QString& title,
                                      const QString& subtitle, QWidget* parent)
     -> QLayout*;
 
+/**
+ * @brief Draw a table's rows the way the key list draws them.
+ *
+ * The Windows 11 style draws every cell of a table as its own rounded block,
+ * so a selected row turns into a strip of separate tiles, and cuts their text
+ * short in columns sized to fit it. An item rule in a stylesheet makes Qt draw
+ * the items the plain way on every style: one highlight across the row, and
+ * the text in full.
+ *
+ * @param table the table; its own stylesheet is replaced
+ */
+void GF_UI_EXPORT UsePlainTableRows(QTableView* table);
+
 }  // namespace GpgFrontend::UI

@@ -40,6 +40,7 @@
 #include "ui/function/DateTimeText.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -123,6 +124,7 @@ KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
 
 void KeyPairUIDTab::create_uid_list() {
   uid_list_ = new QTableWidget(this);
+  UsePlainTableRows(uid_list_);
   uid_list_->setColumnCount(4);
   uid_list_->horizontalHeader()->setSectionResizeMode(
       QHeaderView::ResizeToContents);
@@ -147,6 +149,7 @@ void KeyPairUIDTab::create_uid_list() {
 
 void KeyPairUIDTab::create_sign_list() {
   sig_list_ = new QTableWidget(this);
+  UsePlainTableRows(sig_list_);
   sig_list_->setColumnCount(5);
   sig_list_->horizontalHeader()->setSectionResizeMode(
       QHeaderView::ResizeToContents);

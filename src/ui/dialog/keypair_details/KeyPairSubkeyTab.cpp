@@ -47,6 +47,7 @@
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/MoveKeyToCard.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/CopyableLabel.h"
 
 namespace {
@@ -309,6 +310,7 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
 
 void KeyPairSubkeyTab::create_subkey_list() {
   subkey_list_ = new QTableWidget(this);
+  UsePlainTableRows(subkey_list_);
 
   // Only what tells the keys apart; the rest is in the detail box below.
   subkey_list_->setColumnCount(4);
