@@ -66,6 +66,7 @@ auto InteratorCbFunc(void* handle, const char* status, const char* args, int fd)
   const auto args_s = QString::fromUtf8(args);
 
   LOG_D() << "gpg interation status: " << status_s << "args: " << args_s;
+  handel->NoteStatus(status_s);
 
   if (status_s == "KEY_CONSIDERED") {
     auto tokens = QString(args).split(' ');
@@ -221,8 +222,17 @@ auto DoInteractImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key, bool card_edit,
   // Measure real wall-clock elapsed, not poll iterations: a single gpgme_wait
   // (or a callback it invokes) can take a while, so counting iterations would
   // undercount and let the deadline slip well past timeout_ms.
+  //
+  // While gpg waits for a passphrase the clock stands still: the user is
+  // reading a prompt, in this process (inside the wait) or in the agent's
+  // pinentry. A budget that ran on cancelled revocations whose prompt the user
+  // took a while over. The backstop bounds even that.
   const auto start = std::chrono::steady_clock::now();
-  const auto deadline = start + std::chrono::milliseconds(timeout_ms);
+  const auto budget = std::chrono::milliseconds(timeout_ms);
+  const auto backstop = start + budget +
+                        std::chrono::milliseconds(
+                            GpgAutomatonHandler::kPassphrasePromptTimeoutMs);
+  auto deadline = start + budget;
   for (;;) {
     gpgme_error_t status = GPG_ERR_NO_ERROR;
     if (gpgme_wait(ctx, &status, 0) == ctx) {
@@ -231,7 +241,9 @@ auto DoInteractImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key, bool card_edit,
       return {status, handle->Success()};
     }
 
-    if (std::chrono::steady_clock::now() >= deadline) break;
+    const auto now = std::chrono::steady_clock::now();
+    if (handle->WaitingForPassphrase()) deadline = now + budget;
+    if (now >= deadline || now >= backstop) break;
 
     std::this_thread::sleep_for(
         std::chrono::milliseconds(kInteractPollIntervalMs));
@@ -314,6 +326,20 @@ auto GpgAutomatonHandler::DoCardInteract(
                         std::move(next_state_handler),
                         std::move(action_handler), GPGME_INTERACT_CARD,
                         kDefaultInteractTimeoutMs);
+}
+
+void GpgAutomatonHandler::AutomatonHandelStruct::NoteStatus(
+    const QString& status) {
+  // gpg announces a passphrase request, and the agent putting up its prompt,
+  // before it blocks on the answer; the next status line comes after it.
+  waiting_for_passphrase_ =
+      status == "NEED_PASSPHRASE" || status == "NEED_PASSPHRASE_SYM" ||
+      status == "NEED_PASSPHRASE_PIN" || status == "PINENTRY_LAUNCHED";
+}
+
+auto GpgAutomatonHandler::AutomatonHandelStruct::WaitingForPassphrase() const
+    -> bool {
+  return waiting_for_passphrase_;
 }
 
 auto GpgAutomatonHandler::AutomatonHandelStruct::NextState(QString gpg_status,
