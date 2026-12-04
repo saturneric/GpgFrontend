@@ -69,23 +69,26 @@ ADSKsPicker::ADSKsPicker(int channel, GpgKeyPtr key,
 
   connect(tree_view_, &KeyTreeView::SignalKeysChecked, this,
           [=](const GpgAbstractKeyPtrList& keys) {
-            confirm_button->setDisabled(keys.empty());
+            confirm_button->setDisabled(adding_ || keys.empty());
           });
 
   connect(confirm_button, &QPushButton::clicked, this, [=]() {
+    if (adding_) return;
     if (tree_view_->GetAllCheckedSubKey().isEmpty()) {
       QMessageBox::information(this, tr("No Subkeys Selected"),
                                tr("Please select at least one Subkey."));
 
       return;
     }
+    adding_ = true;
+    confirm_button->setDisabled(true);
     slot_add_adsk(tree_view_->GetAllCheckedSubKey());
   });
 
   connect(cancel_button, &QPushButton::clicked, this, &QDialog::reject);
 
   auto* main_layout = new QVBoxLayout();
-  auto* title_label = new QLabel(tr("Select ADSK(s)") + ": ");
+  auto* title_label = new QLabel(tr("Subkeys to add as ADSKs:"));
   main_layout->addWidget(title_label);
   main_layout->addWidget(tree_view_, 1);
 
@@ -147,7 +150,8 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
         if (ret < 0) {
           QMessageBox::critical(
               self, tr("Unknown Error"),
-              tr("Caught unknown error while exporting the key."));
+              tr("Caught unknown error while adding the subkeys as ADSKs."));
+          if (self != nullptr) self->close();
           return;
         }
 
@@ -161,7 +165,10 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
           }
           auto details = failed_info.join("\n\n");
 
+          // Deleted when exec() returns (it was never deleted at all); on
+          // the heap, so this picker going meanwhile cannot free it twice.
           auto* msg_box = new QMessageBox(self);
+          msg_box->setAttribute(Qt::WA_DeleteOnClose);
           msg_box->setIcon(QMessageBox::Warning);
           msg_box->setWindowTitle(err_sub_key_infos.size() == s_keys.size()
                                       ? tr("Failed")
@@ -176,10 +183,8 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
 
         emit UISignalStation::GetInstance()->SignalKeyDatabaseRefresh();
 
-        if (self != nullptr) {
-          self->accept();
-          self->close();
-        }
+        // accept() closes it (and so deletes it) and says finished once.
+        if (self != nullptr) self->accept();
       });
 
   Thread::TaskRunnerGetter::GetInstance()

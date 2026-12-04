@@ -63,7 +63,8 @@ class ADSKsPicker : public GeneralDialog {
 
  private:
   KeyTreeView* tree_view_;  ///<
-  bool accepted_ = false;
+  /// Adding is under way: a second Confirm would add the subkeys twice.
+  bool adding_ = false;
   int channel_;
   GpgKeyPtr key_;
 };
