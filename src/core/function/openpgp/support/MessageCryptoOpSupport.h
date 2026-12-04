@@ -52,6 +52,10 @@ GF_DEF_OP_SUPPORT_TRAITS(DecryptOpTag, "op_decrypt",
                          {OpenPGPEngine::kGNUPG, "2.2.0"},
                          {OpenPGPEngine::kRPGP, "0.1.0"});
 
+GF_DEF_OP_SUPPORT_TRAITS(DecryptSymmetricOpTag, "op_decrypt_symmetric",
+                         {OpenPGPEngine::kGNUPG, "2.2.0"},
+                         {OpenPGPEngine::kRPGP, "0.1.0"});
+
 GF_DEF_OP_SUPPORT_TRAITS(VerifyOpTag, "op_verify",
                          {OpenPGPEngine::kGNUPG, "2.2.0"},
                          {OpenPGPEngine::kRPGP, "0.1.0"});

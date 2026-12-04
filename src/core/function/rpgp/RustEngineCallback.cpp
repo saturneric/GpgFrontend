@@ -226,8 +226,8 @@ auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
       .should_confirm = state.should_confirm,
   };
 
-  // A passphrase given up front for this symmetric encryption answers its
-  // request for a new password, and nothing else.
+  // A passphrase given up front for this symmetric encryption or decryption
+  // answers its request for a new password, and nothing else.
   if (t_symmetric_passphrase != nullptr && !t_symmetric_passphrase->Empty() &&
       pp_state.fpr.isEmpty() && pp_state.ask_for_new) {
     return HandOutPassword(*t_symmetric_passphrase, out_pwd, out_status);

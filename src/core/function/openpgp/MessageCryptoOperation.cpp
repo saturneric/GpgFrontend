@@ -70,6 +70,12 @@ auto MessageCryptoOperation::DecryptSync(const GFBuffer& in_buffer)
   return RunRegisteredSync<DecryptOpTag>(ctx_, in_buffer);
 }
 
+auto MessageCryptoOperation::DecryptSymmetricSync(const GFBuffer& in_buffer,
+                                                  const GFBuffer& passphrase)
+    -> std::tuple<GFError, DataObjectPtr> {
+  return RunRegisteredSync<DecryptSymmetricOpTag>(ctx_, in_buffer, passphrase);
+}
+
 void MessageCryptoOperation::Verify(const GFBuffer& in_buffer,
                                     const GFBuffer& sig_buffer,
                                     const GFOperationCallback& cb) {

@@ -85,6 +85,17 @@ auto DecryptGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                       const DataObjectPtr& data_object) -> GpgError;
 
 /**
+ * @brief Decrypt a message encrypted only with a password, with @p passphrase
+ * given up front instead of asked for.
+ *
+ * gpg is asked through loopback once; a wrong passphrase fails the
+ * decryption without a second inquiry.
+ */
+auto DecryptSymmetricGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
+                               const GFBuffer& passphrase,
+                               const DataObjectPtr& data_object) -> GpgError;
+
+/**
  * @brief
  *
  * @param ctx_

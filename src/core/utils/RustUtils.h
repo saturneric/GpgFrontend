@@ -187,6 +187,15 @@ auto GF_CORE_EXPORT SniffRecipientKeyIds(const GFBuffer& in_buffer)
     -> QStringList;
 
 /**
+ * @brief Whether @p in_buffer is an encrypted message only a password opens.
+ *
+ * Armored or binary: one or more password (SKESK) packets and no public-key
+ * (PKESK) one, read with rPGP whichever engine is in use. Nothing is
+ * decrypted. False for anything else, and without the Rust engine.
+ */
+auto GF_CORE_EXPORT IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool;
+
+/**
  * @brief Describe the packet structure of an OpenPGP blob as JSON.
  *
  * Accepts anything: armored or binary, message, detached signature,

@@ -63,6 +63,11 @@ GF_DEF_OP_IMPL_TRAITS(DecryptOpTag, &DecryptRpgpImpl,
                       {OpenPGPEngine::kRPGP, &DecryptRpgpImpl},
                       GF_GNUPG_IMPL(&FromGnuPGImpl<&DecryptGnuPGImpl>::Call));
 
+GF_DEF_OP_IMPL_TRAITS(
+    DecryptSymmetricOpTag, &DecryptSymmetricRpgpImpl,
+    {OpenPGPEngine::kRPGP, &DecryptSymmetricRpgpImpl},
+    GF_GNUPG_IMPL(&FromGnuPGImpl<&DecryptSymmetricGnuPGImpl>::Call));
+
 GF_DEF_OP_IMPL_TRAITS(VerifyOpTag, &VerifyRpgpImpl,
                       {OpenPGPEngine::kRPGP, &VerifyRpgpImpl},
                       GF_GNUPG_IMPL(&FromGnuPGImpl<&VerifyGnuPGImpl>::Call));

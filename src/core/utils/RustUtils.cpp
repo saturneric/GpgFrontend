@@ -461,6 +461,22 @@ auto InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray {
 #endif
 }
 
+auto IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool {
+#ifndef HAS_RUST_SUPPORT
+  (void)in_buffer;
+  return false;
+#else
+  Rust::GfrBuffer buffer = {
+      reinterpret_cast<const uint8_t*>(in_buffer.Data()),
+      static_cast<uintptr_t>(in_buffer.Size()),
+  };
+
+  bool password_only = false;
+  auto err = Rust::gfr_crypto_is_password_only_message(buffer, &password_only);
+  return err == Rust::GfrStatus::Success && password_only;
+#endif
+}
+
 auto GetArmoredKeyBlocksForKeys(GFKeyDatabase& key_db,
                                 const QStringList& key_ids, bool secret)
     -> QList<GFBuffer> {

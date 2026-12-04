@@ -38,6 +38,35 @@ use std::{
     panic::catch_unwind,
 };
 
+/// Tell whether `in_data`, armored or binary, is an encrypted message only a
+/// password opens: one or more SKESK packets and no PKESK. Nothing is
+/// decrypted, and input that is not such a message sets `false`.
+///
+/// # Safety
+/// `out_password_only` must be non-null, and `in_data` must describe a
+/// readable buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_crypto_is_password_only_message(
+    in_data: crate::types::GfrBuffer,
+    out_password_only: *mut bool,
+) -> GfrStatus {
+    clear_last_error();
+    if out_password_only.is_null() {
+        return GfrStatus::ErrorInvalidInput;
+    }
+    let result = catch_unwind(|| {
+        let data = unsafe { in_data.as_slice() }.unwrap_or(&[]);
+        crypto::is_password_only_message(data)
+    });
+    match result {
+        Ok(password_only) => {
+            unsafe { *out_password_only = password_only };
+            GfrStatus::Success
+        }
+        Err(_) => GfrStatus::ErrorPanic,
+    }
+}
+
 /// Decrypt an in-memory ciphertext buffer.
 ///
 /// Secret keys and passphrases are fetched via the provided callbacks.

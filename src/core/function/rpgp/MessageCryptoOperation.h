@@ -60,6 +60,15 @@ auto DecryptRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                      const DataObjectPtr& data_object) -> GFError;
 
 /**
+ * @brief Decrypt a message encrypted only with a password, with @p passphrase
+ * given up front instead of asked for. Nothing else is asked for: any other
+ * passphrase request fails as declined.
+ */
+auto DecryptSymmetricRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
+                              const GFBuffer& passphrase,
+                              const DataObjectPtr& data_object) -> GFError;
+
+/**
  * @brief
  *
  * @param ctx

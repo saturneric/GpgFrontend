@@ -34,6 +34,7 @@
 #include "core/function/gpg/GpgData.h"
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
+#include "core/function/gpg/ScopedLoopbackPassphrase.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgSignResult.h"
@@ -137,6 +138,29 @@ auto DecryptGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
 
   auto err = CheckGpgError(
       gpgme_op_decrypt(g_ctx.DefaultContext(), data_in, data_out));
+  data_object->Swap({
+      DecryptResultOf(gpgme_op_decrypt_result(g_ctx.DefaultContext())),
+      data_out.Read2GFBuffer(),
+  });
+
+  return err;
+}
+
+auto DecryptSymmetricGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
+                               const GFBuffer& passphrase,
+                               const DataObjectPtr& data_object) -> GpgError {
+  auto& g_ctx = GpgCtx(ctx_);
+  GpgData data_in(in_buffer);
+  GpgData data_out;
+
+  GpgError err;
+  {
+    ScopedLoopbackPassphrase loopback(g_ctx.DefaultContext(), passphrase);
+    err = loopback.Ok()
+              ? CheckGpgError(gpgme_op_decrypt(g_ctx.DefaultContext(), data_in,
+                                               data_out))
+              : GPG_ERR_CANCELED;
+  }
   data_object->Swap({
       DecryptResultOf(gpgme_op_decrypt_result(g_ctx.DefaultContext())),
       data_out.Read2GFBuffer(),

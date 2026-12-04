@@ -1374,6 +1374,23 @@ pub fn decrypt_internal(
     })
 }
 
+/// True if `data`, armored or binary, is an encrypted message only a password
+/// opens: one or more SKESK packets and no PKESK (RFC 9580 §5.1, §5.3).
+/// Nothing is decrypted; anything that is not such a message is false.
+pub fn is_password_only_message(data: &[u8]) -> bool {
+    let is_armor = std::str::from_utf8(data)
+        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
+        .unwrap_or(false);
+    let normalized = crate::utils::normalized_armor(data);
+    let input = Cursor::new(&normalized[..]);
+    let parsed = if is_armor {
+        Message::from_armor(input).map(|(msg, _)| msg)
+    } else {
+        Message::from_reader(input).map(|(msg, _)| msg)
+    };
+    parsed.is_ok_and(|msg| matches!(analyze_encrypted_envelope(&msg), Ok((false, true, _))))
+}
+
 /// Decrypt and verify a combined encrypt+sign in-memory buffer.
 pub fn decrypt_and_verify_internal(
     channel: i32,
@@ -1471,6 +1488,25 @@ mod rfc9580_envelope_tests {
         let (_has_pkesk, has_skesk, recipients) = analyze_encrypted_envelope(&msg).unwrap();
         assert!(has_skesk);
         assert!(recipients.is_empty());
+    }
+
+    #[test]
+    fn only_a_password_message_is_password_only() {
+        assert!(is_password_only_message(ENC_SYM_V1));
+        assert!(!is_password_only_message(ENC_V1));
+        assert!(!is_password_only_message(ENC_MULTI));
+        assert!(!is_password_only_message(
+            crate::testutil::corpus::KEY1_SECRET.as_bytes()
+        ));
+        assert!(!is_password_only_message(b"not OpenPGP at all"));
+        assert!(!is_password_only_message(b""));
+    }
+
+    #[test]
+    fn an_openkeychain_backup_is_password_only() {
+        assert!(is_password_only_message(
+            crate::testutil::corpus::OKC_ECC_BACKUP.as_bytes()
+        ));
     }
 
     /// A refused session key (wrong cipher octet or length) found for one key

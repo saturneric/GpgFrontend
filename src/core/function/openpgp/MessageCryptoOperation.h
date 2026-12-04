@@ -145,6 +145,19 @@ class GF_CORE_EXPORT MessageCryptoOperation
       -> std::tuple<GFError, DataObjectPtr>;
 
   /**
+   * @brief Decrypt a message encrypted only with a password, with
+   * @p passphrase given up front (sync). Nothing is asked for: a wrong
+   * passphrase fails the decryption.
+   *
+   * @param in_buffer a password-only message (see IsPasswordOnlyMessage)
+   * @param passphrase the password it was encrypted with
+   * @return tuple of (GFError, DataObjectPtr) as DecryptSync
+   */
+  auto DecryptSymmetricSync(const GFBuffer& in_buffer,
+                            const GFBuffer& passphrase)
+      -> std::tuple<GFError, DataObjectPtr>;
+
+  /**
    * @brief Decrypt and verify a combined encrypted+signed message buffer
    * (async).
    *

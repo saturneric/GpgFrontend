@@ -33,6 +33,7 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
 #include "core/function/rpgp/KeyStorage.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #include "core/function/rpgp/ResultHandler.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgDecryptResult.h"
@@ -130,6 +131,17 @@ auto DecryptRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
       result.data,
   });
   return gf_err;
+}
+
+auto DecryptSymmetricRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
+                              const GFBuffer& passphrase,
+                              const DataObjectPtr& data_object) -> GFError {
+  // The password answers the engine's one request for it; a request for
+  // anything else (a key's passphrase) is declined rather than prompted.
+  const ScopedSymmetricPassphrase symmetric(passphrase);
+  const ScopedPassphraseSource nothing_else(
+      [](const PassphraseState&) -> std::optional<GFBuffer> { return {}; });
+  return DecryptRpgpImpl(ctx_, in_buffer, data_object);
 }
 
 namespace {
