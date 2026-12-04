@@ -44,6 +44,9 @@ using UI::KeysPickerBuiltinCategories;
 using UI::KeysPickerCategoryAccepts;
 using UI::MergePickedRecipients;
 using UI::OrderIdsBy;
+using UI::PickedKeyOwner;
+using UI::PickedKeySpec;
+using UI::PreferPickedSubkeys;
 
 /// A primary key with only the facts a category reads.
 class StubKey : public GpgAbstractKey {
@@ -241,6 +244,37 @@ TEST(KeysPickerMergeTest, AKeyNotConfirmedIsANewRecipient) {
   EXPECT_TRUE(merged.changed);
   EXPECT_EQ(FprsOf(merged.keys),
             (QStringList{QString(40, u'A'), QString(40, u'C')}));
+}
+
+TEST(KeysPickerSubkeyTest, ASubkeyTickedWithItsKeyIsTheOneUsed) {
+  // The key and its second subkey both ticked: only the subkey is used, and
+  // it is handed on pinned.
+  const auto picked =
+      PreferPickedSubkeys({TwoSubkeyKey(u'A', 0), TwoSubkeyKey(u'A', 2)});
+  ASSERT_EQ(picked.size(), 1);
+  EXPECT_EQ(PinnedOf(picked.front()), QString(39, u'A') + u"2"_s);
+  EXPECT_EQ(PickedKeyOwner(picked.front()), QString(40, u'A'));
+  EXPECT_EQ(PickedKeySpec(picked.front()), QString(39, u'A') + u"2!"_s);
+
+  // The same the other way round.
+  const auto reversed =
+      PreferPickedSubkeys({TwoSubkeyKey(u'A', 1), TwoSubkeyKey(u'A', 0)});
+  ASSERT_EQ(reversed.size(), 1);
+  EXPECT_EQ(PickedKeySpec(reversed.front()), QString(39, u'A') + u"1!"_s);
+}
+
+TEST(KeysPickerSubkeyTest, KeysAloneAndGroupsStayInTheOrderPicked) {
+  auto group = QSharedPointer<StubGroup>::create();
+  const auto picked =
+      PreferPickedSubkeys({TwoSubkeyKey(u'A', 0), group, TwoSubkeyKey(u'B', 1),
+                           TwoSubkeyKey(u'A', 0), TwoSubkeyKey(u'C')});
+  ASSERT_EQ(picked.size(), 4) << "a key ticked twice is used once";
+  EXPECT_EQ(PickedKeySpec(picked.at(0)), QString(40, u'A'));
+  EXPECT_EQ(picked.at(1), group);
+  EXPECT_TRUE(PickedKeyOwner(picked.at(1)).isEmpty());
+  EXPECT_TRUE(PickedKeySpec(picked.at(1)).isEmpty());
+  EXPECT_EQ(PickedKeySpec(picked.at(2)), QString(39, u'B') + u"1!"_s);
+  EXPECT_EQ(PickedKeySpec(picked.at(3)), QString(40, u'C'));
 }
 
 TEST(KeyCategoryRailTest, CustomIdsAreTheCatPrefixed) {

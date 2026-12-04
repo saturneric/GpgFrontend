@@ -28,6 +28,8 @@
 
 #include "KeysPicker.h"
 
+#include <variant>
+
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
@@ -64,6 +66,8 @@ constexpr auto kDefaultCategory = "default";
 struct PickOwner {
   QString fpr;
   bool whole_key = false;
+  /// The chosen subkey's fingerprint, when it is not the key itself.
+  QString part;
 };
 
 auto OwnerOfPick(const GpgAbstractKeyPtr& k) -> PickOwner {
@@ -73,7 +77,9 @@ auto OwnerOfPick(const GpgAbstractKeyPtr& k) -> PickOwner {
       s_key != nullptr) {
     const auto owner = s_key->Convert2GpgKey();
     if (owner == nullptr) return {};
-    return {owner->Fingerprint(), s_key->Fingerprint() == owner->Fingerprint()};
+    const bool whole = s_key->Fingerprint() == owner->Fingerprint();
+    return {owner->Fingerprint(), whole,
+            whole ? QString() : s_key->Fingerprint()};
   }
 
   if (k->KeyType() != GpgAbstractKeyType::kGPG_KEY) return {};
@@ -84,12 +90,63 @@ auto OwnerOfPick(const GpgAbstractKeyPtr& k) -> PickOwner {
   if (key == nullptr) return {k->Fingerprint(), true};
   for (const auto& s_key : key->SubKeys()) {
     if (!s_key.IsMarked()) continue;
-    return {key->Fingerprint(), s_key.Fingerprint() == key->Fingerprint()};
+    const bool whole = s_key.Fingerprint() == key->Fingerprint();
+    return {key->Fingerprint(), whole, whole ? QString() : s_key.Fingerprint()};
   }
-  return {key->Fingerprint(), true};
+  return {key->Fingerprint(), true, {}};
 }
 
 }  // namespace
+
+auto PreferPickedSubkeys(const GpgAbstractKeyPtrList& picked)
+    -> GpgAbstractKeyPtrList {
+  // In the order picked: a key by its fingerprint, anything else (a group)
+  // as it is.
+  QList<std::variant<QString, GpgAbstractKeyPtr>> order;
+  QHash<QString, GpgAbstractKeyPtrList> pinned;
+  QHash<QString, GpgAbstractKeyPtr> whole;
+  for (const auto& k : picked) {
+    if (k == nullptr) continue;
+    const auto owner = OwnerOfPick(k);
+    if (owner.fpr.isEmpty()) {
+      order.push_back(k);
+      continue;
+    }
+    if (!pinned.contains(owner.fpr) && !whole.contains(owner.fpr)) {
+      order.push_back(owner.fpr);
+    }
+    if (owner.whole_key) {
+      if (!whole.contains(owner.fpr)) whole.insert(owner.fpr, k);
+    } else {
+      pinned[owner.fpr].push_back(k);
+    }
+  }
+
+  GpgAbstractKeyPtrList ret;
+  for (const auto& slot : order) {
+    if (const auto* k = std::get_if<GpgAbstractKeyPtr>(&slot)) {
+      ret.push_back(*k);
+      continue;
+    }
+    const auto& fpr = std::get<QString>(slot);
+    if (pinned.contains(fpr)) {
+      ret.append(pinned.value(fpr));
+    } else {
+      ret.push_back(whole.value(fpr));
+    }
+  }
+  return ret;
+}
+
+auto PickedKeyOwner(const GpgAbstractKeyPtr& picked) -> QString {
+  return OwnerOfPick(picked).fpr;
+}
+
+auto PickedKeySpec(const GpgAbstractKeyPtr& picked) -> QString {
+  const auto owner = OwnerOfPick(picked);
+  if (owner.fpr.isEmpty()) return {};
+  return owner.whole_key ? owner.fpr : owner.part + QLatin1Char('!');
+}
 
 auto MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
                            const GpgAbstractKeyPtrList& asked,
@@ -318,24 +375,41 @@ auto KeysPicker::GetKeys() const -> GpgAbstractKeyPtrList {
 void KeysPicker::SetCheckedKeys(const GpgAbstractKeyPtrList& keys) {
   if (tree_view_ == nullptr || tree_view_->model() == nullptr) return;
 
-  QSet<QString> fprs;
+  // By key: the key itself, or the subkeys chosen in it.
+  QSet<QString> whole;
+  QHash<QString, QSet<QString>> parts;
   for (const auto& k : keys) {
-    if (k != nullptr && k->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
-      fprs.insert(k->Fingerprint());
+    const auto owner = OwnerOfPick(k);
+    if (owner.fpr.isEmpty()) continue;
+    if (owner.whole_key) {
+      whole.insert(owner.fpr);
+    } else {
+      parts[owner.fpr].insert(owner.part);
     }
   }
-  if (fprs.isEmpty()) return;
+  if (whole.isEmpty() && parts.isEmpty()) return;
 
-  // The primary key rows are the top level of the tree.
+  // The primary key rows are the top level of the tree, their subkeys the
+  // rows under them.
   auto* model = tree_view_->model();
   for (int row = 0; row < model->rowCount(); ++row) {
     const auto index = model->index(row, 0);
     const auto key = tree_view_->GetKeyByIndex(index);
-    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY ||
-        !fprs.contains(key->Fingerprint())) {
+    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
       continue;
     }
-    model->setData(index, Qt::Checked, Qt::CheckStateRole);
+    const auto fpr = key->Fingerprint();
+    if (whole.contains(fpr)) {
+      model->setData(index, Qt::Checked, Qt::CheckStateRole);
+    }
+    if (!parts.contains(fpr)) continue;
+    for (int child = 0; child < model->rowCount(index); ++child) {
+      const auto sub_index = model->index(child, 0, index);
+      const auto sub = tree_view_->GetKeyByIndex(sub_index);
+      if (sub != nullptr && parts.value(fpr).contains(sub->Fingerprint())) {
+        model->setData(sub_index, Qt::Checked, Qt::CheckStateRole);
+      }
+    }
   }
 }
 

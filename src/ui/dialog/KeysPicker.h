@@ -88,6 +88,27 @@ auto GF_UI_EXPORT MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
     -> PickedRecipients;
 
 /**
+ * @brief A picker's answer with one rule applied: a key ticked together with
+ * one of its own subkeys means that subkey, and only it is used.
+ *
+ * The same rule MergePickedRecipients() follows for Encrypt. One entry per
+ * key, in the order picked; a key with several subkeys ticked keeps them all.
+ */
+auto GF_UI_EXPORT PreferPickedSubkeys(const GpgAbstractKeyPtrList& picked)
+    -> GpgAbstractKeyPtrList;
+
+/// The primary fingerprint of the key a picked entry belongs to; empty for an
+/// entry that is not a key (a group).
+auto GF_UI_EXPORT PickedKeyOwner(const GpgAbstractKeyPtr& picked) -> QString;
+
+/**
+ * @brief What to hand an operation for a picked entry: the key's own
+ * fingerprint, or the chosen subkey's followed by `!`, which pins it. Empty
+ * for an entry that is not a key (a group).
+ */
+auto GF_UI_EXPORT PickedKeySpec(const GpgAbstractKeyPtr& picked) -> QString;
+
+/**
  * @brief Dialog to pick key(s) or a particular subkey for one purpose.
  *
  * Expanding a key lets the user pin a specific subkey; the chosen subkey is
@@ -130,7 +151,8 @@ class KeysPicker : public GeneralDialog {
   /// The checked keys and subkeys, each pinned with its `!` marker.
   [[nodiscard]] auto GetKeys() const -> GpgAbstractKeyPtrList;
 
-  /// Check the rows of these keys (primary keys only), as already chosen.
+  /// Check the rows of these keys, as already chosen: a key with a subkey
+  /// pinned (as GetKeys() gives it) checks that subkey's row.
   void SetCheckedKeys(const GpgAbstractKeyPtrList& keys);
 
  private slots:

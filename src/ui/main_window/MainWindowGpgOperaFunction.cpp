@@ -247,7 +247,8 @@ auto MainWindow::sign_operation_key_validate(
 
   if (picker->result() == QDialog::Rejected) return false;
 
-  contexts->singer_keys = picker->GetKeys();
+  // A key ticked with one of its subkeys means that subkey.
+  contexts->singer_keys = PreferPickedSubkeys(picker->GetKeys());
   return !contexts->singer_keys.isEmpty();
 }
 
