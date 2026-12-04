@@ -87,8 +87,10 @@ enum class PassphraseRequestStatus {
 /**
  * @brief Singleton service that prompts the user for a passphrase.
  *
- * Delegates to the UI layer via the OpenPGP context's passphrase callback.
- * One instance per channel; each channel has its own associated context.
+ * Asks the interface through CoreSignalStation::SignalNeedUserInputPassphrase
+ * and waits for SignalUserInputPassphraseReady carrying the same context. Two
+ * requests for the same unlock at once share one prompt. One instance per
+ * channel.
  */
 class GF_CORE_EXPORT PassphraseService
     : public SingletonFunctionObject<PassphraseService> {
@@ -107,14 +109,17 @@ class GF_CORE_EXPORT PassphraseService
   /**
    * @brief Prompt the user for a passphrase and return the entered value.
    *
-   * Blocks until the user provides input or cancels. Returns an empty string
-   * if the user cancels.
+   * Blocks until the user answers, the prompt times out, or ClosePrompts()
+   * runs. On a task runner it waits on a condition; on the GUI thread it runs
+   * a nested event loop so the prompt can be shown. A request that is not for
+   * a new passphrase must name the key (fpr), or it is refused at once.
    *
    * @param state request context (key fingerprint, retry flag, confirmation
    * flag, etc.)
    * @param out_status optional; receives why the request ended (provided,
    * cancelled, or failed) so callers can map a cancellation to the right error.
-   * @return passphrase entered by the user, or empty string on cancellation
+   * @return passphrase entered by the user, or empty on cancellation, timeout
+   * or refusal
    */
   auto RequestPassphrase(const PassphraseState& state,
                          PassphraseRequestStatus* out_status = nullptr)

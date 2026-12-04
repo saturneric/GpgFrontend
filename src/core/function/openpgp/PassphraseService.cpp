@@ -88,7 +88,26 @@ class PassphraseRequest {
     status_ = status;
     settled_ = true;
     settled_cv_.wakeAll();
+    // Posted under the lock: the loop is alive while it is registered, and
+    // WaitOnGuiThread unregisters it under this same lock before it goes.
+    if (gui_loop_ != nullptr) {
+      QMetaObject::invokeMethod(gui_loop_, &QEventLoop::quit,
+                                Qt::QueuedConnection);
+    }
     return true;
+  }
+
+  /**
+   * @brief Have the event loop a GUI-thread waiter runs quit when the request
+   * is settled, by whatever settles it.
+   *
+   * @param loop the waiter's loop, or nullptr to unregister it
+   * @return whether the request is settled already
+   */
+  auto WatchFromGuiLoop(QEventLoop* loop) -> bool {
+    QMutexLocker locker(&mutex_);
+    gui_loop_ = loop;
+    return settled_;
   }
 
   /**
@@ -134,6 +153,7 @@ class PassphraseRequest {
   QMutex mutex_;
   QWaitCondition settled_cv_;
   bool settled_ = false;
+  QEventLoop* gui_loop_ = nullptr;
   GFBuffer passphrase_;
   PassphraseRequestStatus status_ = PassphraseRequestStatus::kFailed;
 };
@@ -217,17 +237,12 @@ void WaitOnGuiThread(const PassphraseRequestPtr& request, int timeout_ms) {
   deadline.setSingleShot(true);
   QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
 
-  auto connection = QObject::connect(
-      CoreSignalStation::GetInstance(),
-      &CoreSignalStation::SignalUserInputPassphraseReady, &loop,
-      [&loop, request](const QSharedPointer<GpgPassphraseContext>&) {
-        if (request->IsSettled()) loop.quit();
-      });
-
+  // Woken by the request itself, not by the answer signal: ClosePrompts()
+  // settles a request without any prompt answering, and with no timeout this
+  // loop would then wait forever.
   if (timeout_ms > 0) deadline.start(timeout_ms);
-  if (!request->IsSettled()) loop.exec();
-
-  QObject::disconnect(connection);
+  if (!request->WatchFromGuiLoop(&loop)) loop.exec();
+  request->WatchFromGuiLoop(nullptr);
 }
 
 /**
@@ -347,7 +362,9 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
 
   GpgAbstractKeyPtr key = nullptr;
 
-  if (!state.ask_for_new && state.info.trimmed().isEmpty()) {
+  // Unlocking needs to say which key; only a new passphrase (a symmetric
+  // one) is asked for without one.
+  if (!state.ask_for_new && state.fpr.trimmed().isEmpty()) {
     LOG_W()
         << "Passphrase request with empty fingerprint and not asking for new "
            "passphrase. This may lead to incorrect key association.";
@@ -360,9 +377,8 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
   if (!t_state.fpr.isEmpty()) {
     key = AbstractKeyRepository::GetInstance(GetChannel()).GetKey(t_state.fpr);
     if (key == nullptr) {
-      LOG_W()
-          << "No key found for empty fingerprint. This may lead to incorrect "
-             "passphrase association.";
+      LOG_W() << "No key found for fingerprint" << t_state.fpr
+              << "; the prompt cannot name the key.";
     }
   }
 
