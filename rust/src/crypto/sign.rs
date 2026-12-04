@@ -1078,6 +1078,7 @@ mod sign_tests {
         );
         primary.has_passphrase = true;
         let locked = crate::keygen::create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],
@@ -1097,6 +1098,7 @@ mod sign_tests {
         );
         primary.has_passphrase = true;
         let locked = crate::keygen::create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],
@@ -1127,6 +1129,7 @@ mod sign_tests {
         );
         primary.has_passphrase = true;
         let locked = crate::keygen::create_key_internal(
+            0,
             "Locked <locked@example.test>",
             primary,
             &[],

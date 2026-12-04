@@ -134,13 +134,13 @@ auto GenerateKeyWithSubkeyRpgpImpl(
                   s_params->GetExpireTime().toSecsSinceEpoch());
 
     err = Rust::gfr_crypto_generate_key(
-        p_params->GetUserid().toUtf8().constData(), key_config,
-        s_key_configs.data(), s_key_configs.size(), FetchPasswordCallback,
-        &kg_result);
+        ctx.GetChannel(), p_params->GetUserid().toUtf8().constData(),
+        key_config, s_key_configs.data(), s_key_configs.size(),
+        FetchPasswordCallback, &kg_result);
   } else {
     err = Rust::gfr_crypto_generate_key(
-        p_params->GetUserid().toUtf8().constData(), key_config, nullptr, 0,
-        FetchPasswordCallback, &kg_result);
+        ctx.GetChannel(), p_params->GetUserid().toUtf8().constData(),
+        key_config, nullptr, 0, FetchPasswordCallback, &kg_result);
   }
 
   if (err != Rust::GfrStatus::Success) {
