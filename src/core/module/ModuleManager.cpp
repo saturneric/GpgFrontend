@@ -176,8 +176,11 @@ class ModuleManager::Impl {
               .arg(read.manifest.id);
       LOG_W() << "module manager refuses external module: " << package_path
               << ", reason: " << why;
-      RecordRefusal({package_path, origin, read.manifest.id, why,
-                     read.signer_public_key, false});
+      // Recorded without the id it claims: the id is not its own, and a
+      // refusal filed under it would read as the real module's -- in the
+      // register table and as a second Controller row with its name.
+      RecordRefusal(
+          {package_path, origin, {}, why, read.signer_public_key, false});
       return false;
     }
 
@@ -407,8 +410,12 @@ class ModuleManager::Impl {
     // to unload.
     auto module = SecureCreateSharedObject<Module>(std::move(module_library),
                                                    candidate.module_hash);
+    // From here the library's static initialisers have run, and a refused
+    // module is dropped WITHOUT being unmapped: a QStringLiteral or other
+    // static it handed the host while initialising would dangle otherwise
+    // (see kUnloadLibrariesAtShutdown in ModuleInit.cpp).
     if (!module->IsGood()) {
-      module->UnloadLibrary();
+      module->UnloadLibrary(false);
       return refuse(
           QString("%1, reason: it is not a usable module").arg(library_path));
     }
@@ -419,7 +426,7 @@ class ModuleManager::Impl {
     // the module list -- would key off the binary's word for it.
     if (module->GetModuleIdentifier() != manifest.id) {
       const auto said = module->GetModuleIdentifier();
-      module->UnloadLibrary();
+      module->UnloadLibrary(false);
       return refuse(QString("%1, reason: its manifest says %2 and the module "
                             "inside says %3")
                         .arg(package_path, manifest.id, said));
@@ -429,7 +436,7 @@ class ModuleManager::Impl {
     // decision is made on.
     if (module->GetModuleVersion() != manifest.version) {
       const auto said = module->GetModuleVersion();
-      module->UnloadLibrary();
+      module->UnloadLibrary(false);
       return refuse(
           QString("%1, reason: its manifest says version %2 and the module "
                   "inside says %3")
@@ -465,6 +472,17 @@ class ModuleManager::Impl {
           const auto counted = qScopeGuard([this, from_scan]() {
             if (from_scan) ++registered_modules_;
           });
+          // Asked here, in the task, not where it was posted: the load task
+          // that posted it was admitted, but this one can run after shutdown
+          // closed the gate -- after the shutdown task has deactivated and
+          // unregistered every module -- and would then register and activate
+          // a module nothing will ever tear down.
+          ModuleDispatchScope admission(GlobalModuleDispatchGate());
+          if (!admission.Entered()) {
+            LOG_D() << "module manager declines to register during shutdown:"
+                    << module->GetModuleIdentifier();
+            return kModuleUnloadingCode;
+          }
           if (!register_now(module, integrated)) return -1;
           publish_module(module->GetModuleIdentifier());
 
@@ -509,6 +527,7 @@ class ModuleManager::Impl {
     records_.clear();
     events_.clear();
     triggers_.clear();
+    sticky_fired_.clear();
     // Taken under the lock on purpose: nothing may re-register in between.
     // RemoveKV only emits a queued-to-the-model signal, it calls nobody back.
     grt_->RemoveKV(kGRTCoreNamespace, u"modules"_s);
@@ -590,6 +609,10 @@ class ModuleManager::Impl {
     QList<QPair<ModuleIdentifier, ModulePtr>> targets;
     {
       const QMutexLocker lock(&mutex_);
+      if (const auto* spec = FindModuleEventSpec(event_id);
+          spec != nullptr && (spec->flags & GF_EVENT_STICKY) != 0) {
+        sticky_fired_.insert(event_id);
+      }
       const auto it = events_.find(event_id);
       if (it != events_.end()) {
         for (const auto& listener : it->second) {
@@ -620,6 +643,14 @@ class ModuleManager::Impl {
       return;
     }
 
+    dispatch(event, targets);
+  }
+
+  /// Post @p event to each of @p targets, already registered as awaiting it.
+  void dispatch(const EventReference& event,
+                const QList<QPair<ModuleIdentifier, ModulePtr>>& targets) {
+    const auto event_id = event->GetIdentifier();
+    const auto trigger_id = event->GetTriggerIdentifier();
     for (const auto& [listener, module] : targets) {
       PostToRunner(
           QString("event/%1/module/exec/%2").arg(event_id, listener),
@@ -782,7 +813,14 @@ class ModuleManager::Impl {
   void RecordRefusal(ModuleRefusalRecord record) {
     // A descriptor too broken to name its module has nowhere to go in the
     // table; the Controller still lists it.
+    // Nor under a module that is registered: the refusal is about another
+    // package, and the live module's entry must not say it was refused.
+    auto live = false;
     if (!record.module_id.isEmpty()) {
+      const QMutexLocker lock(&mutex_);
+      live = find_locked(record.module_id) != nullptr;
+    }
+    if (!record.module_id.isEmpty() && !live) {
       grt_->PublishKV(kGRTCoreNamespace,
                       GRTModuleKey(record.module_id, "refusal"), record.reason);
     }
@@ -840,12 +878,14 @@ class ModuleManager::Impl {
   std::atomic<int> need_register_modules_ = -1;
   std::atomic<int> registered_modules_ = 0;
 
-  /// Guards records_, events_ and triggers_. Never held across a call into
-  /// module code or an event callback.
+  /// Guards records_, events_, triggers_ and sticky_fired_. Never held across a
+  /// call into module code or an event callback.
   QMutex mutex_;
   std::unordered_map<ModuleIdentifier, ModuleRecord> records_;
   std::map<EventIdentifier, QSet<ModuleIdentifier>> events_;
   std::map<EventTriggerIdentifier, Trigger> triggers_;
+  /// The GF_EVENT_STICKY events that have fired, replayed on activation.
+  QSet<EventIdentifier> sticky_fired_;
 
   /// Guards refusals_ alone. Phase one prepares modules concurrently, so
   /// every record below is written from a worker thread and read from the UI.
@@ -880,6 +920,26 @@ class ModuleManager::Impl {
   auto find_locked(const ModuleIdentifier& id) -> ModuleRecord* {
     const auto it = records_.find(id);
     return it == records_.end() ? nullptr : &it->second;
+  }
+
+  /**
+   * @brief Send a module that just became active the sticky events it
+   * subscribed to and missed: they fired before it was active.
+   *
+   * Posted, not run: the module's code is reached from a runner task, after
+   * this lock is gone.
+   */
+  void replay_sticky_locked(const ModuleIdentifier& id,
+                            const ModuleRecord& rec) {
+    for (const auto& event_id : rec.listening) {
+      if (!sticky_fired_.contains(event_id)) continue;
+      auto event = MakeEvent(event_id, {}, nullptr);
+      auto& trigger = triggers_[event->GetTriggerIdentifier()];
+      trigger.event = event;
+      trigger.awaiting.insert(id);
+      LOG_D() << "replaying event" << event_id << "to module" << id;
+      dispatch(event, {{id, rec.module}});
+    }
   }
 
   void drop_listeners_locked(const ModuleIdentifier& id, ModuleRecord& rec) {
@@ -945,6 +1005,15 @@ class ModuleManager::Impl {
     // Declared first, so it runs after every lock below has been released.
     const auto publish = qScopeGuard([&]() { publish_module(id); });
 
+    // Held for the whole activation: shutdown waits for it rather than
+    // tearing down beside it, and an activation queued behind the shutdown
+    // task never starts.
+    ModuleDispatchScope admission(GlobalModuleDispatchGate());
+    if (!admission.Entered()) {
+      LOG_D() << "module manager declines to activate during shutdown:" << id;
+      return false;
+    }
+
     ModulePtr module;
     {
       const QMutexLocker lock(&mutex_);
@@ -956,6 +1025,15 @@ class ModuleManager::Impl {
       if (rec->state == State::kACTIVE) return true;
       if (rec->state == State::kACTIVATING ||
           rec->state == State::kDEACTIVATING) {
+        return false;
+      }
+      // A deactivation that timed out waiting for calls inside the module
+      // skipped its hook and left them running. Opening the gate again would
+      // let new calls in beside those, into a module whose deactivate never
+      // ran. The gate's lock never takes this one, so nesting it is safe.
+      if (!ModuleEntryGate(id).WaitQuiescent(0)) {
+        LOG_W() << "refusing to activate module" << id
+                << ": calls from its previous activation are still inside it";
         return false;
       }
       rec->state = State::kACTIVATING;
@@ -972,6 +1050,7 @@ class ModuleManager::Impl {
     if (rc == 0) {
       rec->state = State::kACTIVE;
       LOG_D() << "activated module" << id;
+      replay_sticky_locked(id, *rec);
       return true;
     }
     // Whatever it subscribed to while it tried goes with it.
@@ -1288,8 +1367,8 @@ auto ModuleManager::IsEventListening(const EventIdentifier& event_id) -> bool {
   return p_->IsEventListening(event_id);
 }
 
-auto IsEventListening(const EventTriggerIdentifier& trigger_id) -> bool {
-  return ModuleManager::GetInstance().IsEventListening(trigger_id);
+auto IsEventListening(const EventIdentifier& event_id) -> bool {
+  return ModuleManager::GetInstance().IsEventListening(event_id);
 }
 
 }  // namespace GpgFrontend::Module

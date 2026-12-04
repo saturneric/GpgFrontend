@@ -91,6 +91,10 @@ enum class ModuleEventLayer { kCORE, kUI };
 #define GF_EVENT_DEFERRABLE (1U << 2)
 // Bit 3 was GF_EVENT_GUI_HANDLES: an event that lent a module Host GUI
 // objects. No event does any more, and the bit is not reused.
+/// A state that stays once reached ("the application has loaded"): a module
+/// that becomes active after it fired is sent it once when its activation
+/// completes. Only for events without parameters.
+#define GF_EVENT_STICKY (1U << 4)
 
 /**
  * @brief One event's contract.

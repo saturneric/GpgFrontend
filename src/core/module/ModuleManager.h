@@ -80,8 +80,9 @@ struct GF_CORE_EXPORT ModuleProvenance {
   /// Whether this came from a signed package the host verified.
   bool packaged = false;
 
-  /// The `*.gfmodule` it was verified from, or the loose library's path.
-  /// Never the ephemeral path an image was mapped through.
+  /// The `*.gfmodule` it was verified from -- every module the scan loads is
+  /// a signed package; only one built in-process (a test) falls back to its
+  /// library path. Never the ephemeral path an image was mapped through.
   QString source_package_path;
 
   /// The signed manifest, when there is one. Its presence is what divides a
@@ -579,12 +580,11 @@ auto RetrieveRTValueTypedOrDefault(const QString& namespace_,
 }
 
 /**
- * @brief Return whether any module is listening for the given event trigger.
+ * @brief Return whether any active module is subscribed to an event.
  *
- * @param trigger_id event trigger identifier
- * @return true if at least one module is subscribed
+ * @param event_id the event's identifier (not a trigger's)
+ * @return true if at least one active module is subscribed
  */
-auto GF_CORE_EXPORT IsEventListening(const EventTriggerIdentifier& trigger_id)
-    -> bool;
+auto GF_CORE_EXPORT IsEventListening(const EventIdentifier& event_id) -> bool;
 
 }  // namespace GpgFrontend::Module

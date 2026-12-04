@@ -55,8 +55,9 @@ constexpr auto kExtend = ModuleEventSemantics::kEXTEND;
 auto Catalog() -> const QList<ModuleEventSpec>& {
   static const QList<ModuleEventSpec> kCatalog = {
       // ---- lifecycle, core ------------------------------------------------
-      {"APPLICATION_LOADED", kCore, kObserve, 0,
-       "the application has finished starting; the main window exists"},
+      {"APPLICATION_LOADED", kCore, kObserve, GF_EVENT_STICKY,
+       "the application has finished starting; the main window exists (a "
+       "module activated later is sent it once on activation)"},
       {"KEY_DATABASE_REFRESH_DONE", kCore, kObserve, 0,
        "the key database finished reloading"},
       {"KEY_DATABASES_RELOADED", kCore, kObserve, 0,

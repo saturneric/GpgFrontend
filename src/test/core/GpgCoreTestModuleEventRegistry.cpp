@@ -33,6 +33,9 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <atomic>
+#include <thread>
+#include <vector>
 
 #include "GpgFrontendTest.h"
 #include "core/module/ModuleEventRegistry.h"
@@ -168,6 +171,25 @@ TEST(ModuleEventRegistryTest, ALiteralWinsOverAPatternItWouldFit) {
 // The small, deliberate list. If this grows, it grew because somebody added
 // a trigger site that reads a reply -- which is a decision, and this test is
 // where it gets noticed.
+// The pattern cache used to be filled lazily under no lock, while the
+// module runner and the GUI thread both look events up.
+TEST(ModuleEventRegistryTest, PatternLookupsAreSafeFromManyThreads) {
+  std::atomic<int> wrong{0};
+  std::vector<std::thread> threads;
+  threads.reserve(8);
+  for (int t = 0; t < 8; ++t) {
+    threads.emplace_back([&wrong, t] {
+      for (int i = 0; i < 200; ++i) {
+        const auto id = u"EDIT_TAB_TYPE_T%1X%2_OP_DECRYPT"_s.arg(t).arg(i);
+        if (!Module::IsKnownModuleEvent(id)) ++wrong;
+        if (Module::IsKnownModuleEvent(u"EDIT_TAB_TYPE_T%1"_s.arg(i))) ++wrong;
+      }
+    });
+  }
+  for (auto& thread : threads) thread.join();
+  EXPECT_EQ(wrong.load(), 0);
+}
+
 TEST(ModuleEventRegistryTest, TheExtensionPointsAreTheOnesThatChangeBehaviour) {
   QStringList extend;
   for (const auto& spec : Module::ModuleEventCatalog()) {
@@ -190,6 +212,20 @@ TEST(ModuleEventRegistryTest, TheExtensionPointsAreTheOnesThatChangeBehaviour) {
   EXPECT_FALSE(Module::IsModuleEventExtensionPoint("TAB_ACTIVATED"));
   EXPECT_FALSE(Module::IsModuleEventExtensionPoint("DOCUMENT_SAVED"));
   EXPECT_FALSE(Module::IsModuleEventExtensionPoint("MAIN_WINDOW_CLOSING"));
+}
+
+// A state that stays reached is replayed to a module activated after it
+// fired; anything with parameters is a one-off and never sticky.
+TEST(ModuleEventRegistryTest, OnlyTheLoadedStateIsSticky) {
+  QStringList sticky;
+  for (const auto& spec : Module::ModuleEventCatalog()) {
+    if ((spec.flags & GF_EVENT_STICKY) != 0) {
+      sticky.append(QString::fromLatin1(spec.id));
+      EXPECT_EQ(spec.semantics, Module::ModuleEventSemantics::kOBSERVE);
+      EXPECT_EQ(spec.flags & GF_EVENT_PATTERN, 0U);
+    }
+  }
+  EXPECT_EQ(sticky, QStringList{"APPLICATION_LOADED"});
 }
 
 // Every event the in-tree modules declare must be one the host fires.

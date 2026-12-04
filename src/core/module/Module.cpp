@@ -227,7 +227,7 @@ class Module::Impl {
     minted_ = false;
   }
 
-  auto UnloadLibrary() -> bool {
+  auto UnloadLibrary(bool unmap) -> bool {
     // Before the unmap, not after: the table has static storage inside the
     // image, so keeping it would leave every entry point dangling.
     api_ = nullptr;
@@ -245,7 +245,7 @@ class Module::Impl {
     // Pinned: everything is withdrawn and the gate is shut, but the image
     // stays mapped. QLibrary's destructor never unloads, so dropping the
     // handle without unload() is exactly that.
-    if (IsModuleLibraryPinned(identifier_)) {
+    if (!unmap || IsModuleLibraryPinned(identifier_)) {
       module_library_.reset();
       return false;
     }
@@ -430,7 +430,9 @@ auto Module::UnRegister() -> int { return p_->UnRegister(); }
 
 void Module::ReleaseGrant() { p_->ReleaseGrant(); }
 
-auto Module::UnloadLibrary() -> bool { return p_->UnloadLibrary(); }
+auto Module::UnloadLibrary(bool unmap) -> bool {
+  return p_->UnloadLibrary(unmap);
+}
 
 auto Module::GetModuleIdentifier() const -> ModuleIdentifier {
   return p_->GetModuleIdentifier();

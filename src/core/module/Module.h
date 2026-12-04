@@ -130,9 +130,12 @@ class GF_CORE_EXPORT Module {
    * Only valid once nothing can call into the module: the function table
    * lives inside the image. The module is inert afterwards.
    *
+   * @param unmap false keeps the image mapped for the life of the process:
+   *        for a library whose static initialisers have run, since any string
+   *        or object they handed the host would dangle once it is unmapped
    * @return true if a library was unloaded
    */
-  auto UnloadLibrary() -> bool;
+  auto UnloadLibrary(bool unmap = true) -> bool;
 
   [[nodiscard]] auto GetModuleIdentifier() const -> ModuleIdentifier;
 
