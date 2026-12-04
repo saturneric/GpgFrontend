@@ -12,6 +12,10 @@
         <file alias="key2.asc">../lfs/test/rpgp/key2.asc</file>
         <file alias="key3.asc">../lfs/test/rpgp/key3.asc</file>
     </qresource>
+    <qresource prefix="/test/openkeychain">
+        <file alias="okc_ecc_secret.asc">../lfs/test/openkeychain/okc_ecc_secret.asc</file>
+        <file alias="okc_ecc_backup.sec.pgp">../lfs/test/openkeychain/okc_ecc_backup.sec.pgp</file>
+    </qresource>
     <qresource prefix="/test/rpgp_aux_keys">
         <file alias="aux_v6.asc">../lfs/test/rpgp_aux_keys/aux_v6.asc</file>
         <file alias="aux_good.asc">../lfs/test/rpgp_aux_keys/aux_good.asc</file>

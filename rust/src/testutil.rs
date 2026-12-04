@@ -188,6 +188,31 @@ pub mod corpus {
     /// Every committed secret key in the corpus uses this passphrase.
     pub const CORPUS_PASSPHRASE: &[u8] = b"123456";
 
+    // --- OpenKeychain (BouncyCastle) ----------------------------------------
+    // See resource/lfs/test/openkeychain/MANIFEST.txt. Both secret packets
+    // use S2K usage 255.
+
+    /// The OpenKeychain key as gpg decrypted it from the backup: a public
+    /// key block, then a private key block.
+    pub const OKC_ECC_EXPORT: &str =
+        include_str!("../../resource/lfs/test/openkeychain/okc_ecc_secret.asc");
+    pub const OKC_PASSWORD: &[u8] = b"x9!@#^*_-+=,.?~";
+    /// OpenKeychain's "Backup key" file for the same key: an armored,
+    /// password-encrypted message with its `Passphrase-Format` headers.
+    pub const OKC_ECC_BACKUP: &str =
+        include_str!("../../resource/lfs/test/openkeychain/okc_ecc_backup.sec.pgp");
+    pub const OKC_BACKUP_CODE: &[u8] = b"5541-7236-3044-3393-3075-9707-6125-3434-7582";
+    pub const OKC_PRIMARY_FPR: &str = "B14CD7B024F3DD7F42CC40ABE0C6ED347454D8AB";
+    pub const OKC_SUBKEY_FPR: &str = "DB842FC7A36620BE628A864C1669FEA408C48F1A";
+
+    /// The private key block of [`OKC_ECC_EXPORT`].
+    pub fn okc_ecc_secret() -> &'static str {
+        let start = OKC_ECC_EXPORT
+            .find("-----BEGIN PGP PRIVATE KEY BLOCK-----")
+            .expect("the export holds a private key block");
+        &OKC_ECC_EXPORT[start..]
+    }
+
     // --- parse-once certificates -------------------------------------------
 
     fn public(block: &str) -> SignedPublicKey {
@@ -1042,6 +1067,24 @@ pub mod cb {
     ) -> i32 {
         PROMPT_COUNT.with(|c| c.set(c.get() + 1));
         provide(out_pwd, out_status, super::corpus::CORPUS_PASSPHRASE)
+    }
+
+    /// Supplies the OpenKeychain key's password, and [`CORRECT_PASSPHRASE`]
+    /// when a new one is asked for.
+    pub extern "C" fn pwd_okc(
+        _channel: i32,
+        state: GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut GfrPasswordFetchStatus,
+        _user_data: *mut c_void,
+    ) -> i32 {
+        PROMPT_COUNT.with(|c| c.set(c.get() + 1));
+        let pw = if state.ask_for_new {
+            CORRECT_PASSPHRASE.as_bytes()
+        } else {
+            super::corpus::OKC_PASSWORD
+        };
+        provide(out_pwd, out_status, pw)
     }
 
     /// Supplies a passphrase that will not unlock anything.

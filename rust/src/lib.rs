@@ -83,6 +83,8 @@ mod tar;
 
 #[cfg(test)]
 mod conformance_tests;
+#[cfg(test)]
+mod openkeychain_tests;
 /// Shared unit-test scaffolding: the committed RFC 9580 corpus, the Appendix A
 /// known-answer vectors, lazily generated key fixtures, packet builders and the
 /// host-symbol stubs. Compiled only for `cargo test`; see `testutil.rs`.

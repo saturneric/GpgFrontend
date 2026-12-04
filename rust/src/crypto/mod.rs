@@ -217,13 +217,16 @@ impl<'a> SelectedKey<'a> {
             return Ok(());
         }
         let unlocked = match self {
-            SelectedKey::Primary(k) => k.unlock(pwd, |_, _| Ok(())).is_ok_and(|r| r.is_ok()),
-            SelectedKey::Sub(k) => k.unlock(pwd, |_, _| Ok(())).is_ok_and(|r| r.is_ok()),
+            SelectedKey::Primary(k) => k.unlock(pwd, |_, _| Ok(())),
+            SelectedKey::Sub(k) => k.unlock(pwd, |_, _| Ok(())),
         };
-        if unlocked {
-            return Ok(());
-        }
         let fpr = self.fpr();
+        match unlocked {
+            Ok(Ok(())) => return Ok(()),
+            // What the engine said, which "bad passphrase" alone does not
+            // tell: a secret it cannot read fails every passphrase the same way.
+            Ok(Err(err)) | Err(err) => log::warn!("unlocking signing key {} failed: {}", fpr, err),
+        }
         crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
         set_last_error(&format!("the passphrase does not unlock signing key {fpr}"));
         Err(GfrStatus::ErrorBadPassphrase)

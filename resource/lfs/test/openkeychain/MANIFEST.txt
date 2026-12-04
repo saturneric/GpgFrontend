@@ -1,0 +1,24 @@
+OpenKeychain fixtures -- made by hand on an Android emulator, not by a script.
+
+OpenKeychain 6.0.4 (F-Droid, versionCode 60400), 2026-12-04, default key
+configuration ("Create my key"), password set in "Change key configuration"
+before the key was made.
+
+  User ID     Okc Tester <okc@example.test>
+  Primary     B14CD7B024F3DD7F42CC40ABE0C6ED347454D8AB  EdDSA (Ed25519, legacy)
+  Subkey      DB842FC7A36620BE628A864C1669FEA408C48F1A  ECDH (Curve25519, legacy)
+  Password    x9!@#^*_-+=,.?~
+
+Both secret packets use S2K usage 255 ("simple checksum": iterated and salted
+S2K, AES-256, SHA-256), which BouncyCastle writes when it sets a password on
+a key that had none.
+
+okc_ecc_backup.sec.pgp
+  "Backup key" > "Save backup": the key, encrypted with a password (one SKESK,
+  SEIPD v1) and armored with the headers "Passphrase-Format: numeric9x4" and
+  "Passphrase-Begin: 55".
+  Backup code 5541-7236-3044-3393-3075-9707-6125-3434-7582
+
+okc_ecc_secret.asc
+  The backup decrypted with gpg 2.4: a public key block followed by a
+  private key block, byte for byte as OpenKeychain wrote them.

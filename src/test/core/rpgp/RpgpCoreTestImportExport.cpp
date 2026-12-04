@@ -31,7 +31,11 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/PasswordFetcher.h"
+#include "core/model/GpgSignResult.h"
+#include "core/model/GpgVerifyResult.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 
@@ -671,6 +675,56 @@ TEST_F(RpgpCoreTest, ARevocationCertificateImportsLikeAKey) {
   auto revoked = repo.GetKeyPtr(kSecretFixtureFpr);
   ASSERT_TRUE(revoked != nullptr);
   EXPECT_TRUE(revoked->IsRevoked());
+}
+
+// OpenKeychain (BouncyCastle) protects its secret keys with S2K usage 255, a
+// 2-octet checksum. The engine read that as usage 254, so the right password
+// was refused as a bad passphrase and the key never signed or decrypted.
+TEST_F(RpgpCoreTest, AnOpenKeychainKeySignsWithItsPassword) {
+  constexpr auto kOkcFpr = "B14CD7B024F3DD7F42CC40ABE0C6ED347454D8AB";
+  struct RestoreFetcher {
+    ~RestoreFetcher() {
+      SetChannelPasswordFetcher(kRpgpChannelForUnitTest,
+                                [](const PassphraseState&) -> GFBuffer {
+                                  return GFBuffer(QString("123456"));
+                                });
+    }
+  } restore_fetcher;
+  SetChannelPasswordFetcher(kRpgpChannelForUnitTest,
+                            [](const PassphraseState&) -> GFBuffer {
+                              return GFBuffer(QString("x9!@#^*_-+=,.?~"));
+                            });
+
+  auto [ok, armored] =
+      ReadFileGFBuffer(":/test/openkeychain/okc_ecc_secret.asc");
+  ASSERT_TRUE(ok);
+  auto info = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .ImportKey(armored);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->secret_imported, 1);
+
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  repo.FlushKeyCache();
+  auto key = repo.GetKeyPtr(kOkcFpr);
+  ASSERT_TRUE(key != nullptr);
+
+  auto [err, signed_data] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .SignSync({key}, GFBuffer(QString("from OpenKeychain")),
+                    GpgSignMode::kNORMAL, true);
+  EXPECT_TRUE(err.Ok());
+  if (err.Ok()) {
+    auto [verify_err, verified] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .VerifySync(ExtractParams<GFBuffer>(signed_data, 1), GFBuffer());
+    ASSERT_TRUE(verify_err.Ok());
+    const auto result = ExtractParams<GpgVerifyResult>(verified, 0);
+    ASSERT_FALSE(result.GetSignature().empty());
+    EXPECT_EQ(result.GetSignature().at(0).GetFingerprint(), kOkcFpr);
+  }
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+  repo.FlushKeyCache();
 }
 
 }  // namespace GpgFrontend::Test

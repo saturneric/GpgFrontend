@@ -1891,8 +1891,17 @@ fn remove_password_with_retry<F>(
     mut remove: F,
 ) -> Result<(), GfrStatus>
 where
-    F: FnMut(&Password) -> bool,
+    F: FnMut(&Password) -> pgp::errors::Result<()>,
 {
+    // What the engine said, which "bad passphrase" alone does not tell: a
+    // secret it cannot read fails every passphrase the same way.
+    let mut remove = |pw: &Password| match remove(pw) {
+        Ok(()) => true,
+        Err(err) => {
+            log::warn!("unlocking key {} failed: {}", fpr, err);
+            false
+        }
+    };
     if let Some(pw) = initial {
         if remove(pw) {
             return Ok(());
@@ -1930,8 +1939,9 @@ pub(crate) fn require_unlocking_passphrase(
     if !matches!(key.secret_params(), SecretParams::Encrypted(_)) {
         return Ok(());
     }
-    if matches!(key.unlock(pwd, |_, _| Ok(())), Ok(Ok(()))) {
-        return Ok(());
+    match key.unlock(pwd, |_, _| Ok(())) {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(err)) | Err(err) => log::warn!("unlocking key {} failed: {}", fpr, err),
     }
     PASSWORD_CACHE.remove_by_fpr(fpr);
     crate::err::set_last_error("the passphrase does not unlock the secret key");
@@ -1985,7 +1995,7 @@ fn change_whole_key_password(
             "Unlock Primary Key to change password",
             old_pw.as_ref(),
             fetch_pwd_cb,
-            |pw| primary.remove_password(pw).is_ok(),
+            |pw| primary.remove_password(pw),
         )?;
     }
 
@@ -1999,7 +2009,7 @@ fn change_whole_key_password(
                 "Unlock Subkey to change password",
                 old_pw.as_ref(),
                 fetch_pwd_cb,
-                |pw| key.remove_password(pw).is_ok(),
+                |pw| key.remove_password(pw),
             )?;
         }
     }
@@ -2064,7 +2074,7 @@ fn change_single_key_password(
                 "Unlock Primary Key to change password",
                 Some(&old_pw),
                 fetch_pwd_cb,
-                |pw| primary.remove_password(pw).is_ok(),
+                |pw| primary.remove_password(pw),
             )?;
         }
 
@@ -2110,7 +2120,7 @@ fn change_single_key_password(
                 "Unlock Subkey to change password",
                 Some(&old_pw),
                 fetch_pwd_cb,
-                |pw| key.remove_password(pw).is_ok(),
+                |pw| key.remove_password(pw),
             )?;
         }
 
@@ -2208,7 +2218,7 @@ pub fn remove_key_password_internal(
             "Unlock Primary Key to export it without a passphrase",
             old_pw.as_ref(),
             fetch_pwd_cb,
-            |pw| primary.remove_password(pw).is_ok(),
+            |pw| primary.remove_password(pw),
         )?;
     }
     for subkey in secret_key.secret_subkeys.iter_mut() {
@@ -2221,7 +2231,7 @@ pub fn remove_key_password_internal(
                 "Unlock Subkey to export it without a passphrase",
                 old_pw.as_ref(),
                 fetch_pwd_cb,
-                |pw| key.remove_password(pw).is_ok(),
+                |pw| key.remove_password(pw),
             )?;
         }
     }
@@ -3430,6 +3440,38 @@ pub(crate) fn is_gnu_stub(params: &SecretParams) -> bool {
     )
 }
 
+/// True if `incoming` is the secret `stored` was before an earlier import
+/// mislabelled it: S2K usage 255 (2-octet checksum, RFC 9580 §5.5.3; what
+/// BouncyCastle, and so OpenKeychain, writes for a key given a passphrase
+/// after it was made) stored as usage 254 (SHA-1 checksum) over the very same
+/// cipher, S2K, IV and encrypted bytes. pgp 0.21.1 read 255 as 254 and wrote
+/// it back that way, and such a secret never unlocks.
+///
+/// Deviation from sq, whose stored secret always wins: here the incoming one
+/// replaces it. Nothing else can produce this pair, and the incoming packet
+/// only restores the usage octet that was lost.
+fn repairs_mislabelled_usage(stored: &SecretParams, incoming: &SecretParams) -> bool {
+    use pgp::types::S2kParams;
+    let (SecretParams::Encrypted(stored), SecretParams::Encrypted(incoming)) = (stored, incoming)
+    else {
+        return false;
+    };
+    match (
+        stored.string_to_key_params(),
+        incoming.string_to_key_params(),
+    ) {
+        (
+            S2kParams::Cfb { sym_alg, s2k, iv },
+            S2kParams::MalleableCfb {
+                sym_alg: in_alg,
+                s2k: in_s2k,
+                iv: in_iv,
+            },
+        ) => sym_alg == in_alg && s2k == in_s2k && iv == in_iv && stored.data() == incoming.data(),
+        _ => false,
+    }
+}
+
 /// A subkey of a certificate being merged, with or without its secret part.
 enum WorkSubkey {
     Public(SignedPublicSubKey),
@@ -3625,10 +3667,13 @@ impl WorkCert {
         let primary = &self.primary;
         let existing = &mut self.subkeys[pos];
         // A real incoming secret fills a subkey without one, or with only a
-        // stub; a stored real secret is never replaced, and a stub fills
+        // stub; a stored real secret is never replaced (unless the incoming
+        // one repairs it, see `repairs_mislabelled_usage`), and a stub fills
         // nothing.
         if let Some(key) = incoming_secret.filter(|k| !is_gnu_stub(k.secret_params())) {
-            if !existing.has_real_secret() {
+            let repairs = matches!(existing, WorkSubkey::Secret(stored)
+                if repairs_mislabelled_usage(stored.key.secret_params(), key.secret_params()));
+            if !existing.has_real_secret() || repairs {
                 let signatures = std::mem::take(existing.signatures_mut());
                 *existing = WorkSubkey::Secret(SignedSecretSubKey { key, signatures });
             }
@@ -4068,10 +4113,18 @@ impl WorkCert {
             .secret
             .as_ref()
             .is_some_and(|s| !is_gnu_stub(s.secret_params()));
+        let repairs = |secret: &pgp::packet::SecretKey| {
+            self.secret.as_ref().is_some_and(|stored| {
+                repairs_mislabelled_usage(stored.secret_params(), secret.secret_params())
+            })
+        };
         match other.secret {
             Some(secret) if !held && !is_gnu_stub(secret.secret_params()) => {
                 self.secret = Some(secret)
             }
+            // A secret an earlier import mislabelled (see
+            // `repairs_mislabelled_usage`) is replaced by the true one.
+            Some(secret) if repairs(&secret) => self.secret = Some(secret),
             Some(stub) if self.secret.is_none() => self.secret = Some(stub),
             _ => {}
         }
