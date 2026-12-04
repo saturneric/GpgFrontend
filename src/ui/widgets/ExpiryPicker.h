@@ -57,6 +57,16 @@ class GF_UI_EXPORT ExpiryPicker : public QWidget {
   /// @brief The choice as a stored validity.
   [[nodiscard]] auto Validity() const -> QString;
 
+  /**
+   * @brief The date "Custom date" starts at when chosen after @p previous.
+   *
+   * Where the list was, so switching to it changes nothing until the date is
+   * changed: the expiry @p previous gives, counted from @p now, or two years
+   * when it was "never" (no date to start from).
+   */
+  [[nodiscard]] static auto CustomStartFor(const QString& previous,
+                                           const QDateTime& now) -> QDateTime;
+
  signals:
   /**
    * @brief The user changed the choice.
@@ -66,6 +76,8 @@ class GF_UI_EXPORT ExpiryPicker : public QWidget {
  private:
   QComboBox* combo_;
   QDateTimeEdit* date_;
+  /// The list's choice before the current one, for CustomStartFor().
+  QString previous_choice_;
 
   void sync_date_visibility();
 };

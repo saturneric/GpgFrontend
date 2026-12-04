@@ -59,15 +59,17 @@ ExpiryPicker::ExpiryPicker(QWidget* parent)
 
   SetValidity(u"2y"_s);
 
+  previous_choice_ = combo_->currentData().toString();
+
   connect(combo_, &QComboBox::currentIndexChanged, this, [this]() {
-    if (combo_->currentData().toString() == kCustom) {
-      // Start the date where the list was, so switching to it changes nothing
-      // until the date is changed.
+    const auto choice = combo_->currentData().toString();
+    if (choice == kCustom && previous_choice_ != kCustom) {
+      // The field held its minimum (tomorrow) until now, which was what a
+      // switch to it used to keep: a one-day key.
       const QSignalBlocker blocker(date_);
-      if (date_->dateTime() <= CurrentDateTime()) {
-        date_->setDateTime(CurrentDateTime().addYears(2));
-      }
+      date_->setDateTime(CustomStartFor(previous_choice_, CurrentDateTime()));
     }
+    previous_choice_ = choice;
     sync_date_visibility();
     emit SignalChanged();
   });
@@ -95,7 +97,17 @@ void ExpiryPicker::SetValidity(const QString& validity) {
     combo_->setCurrentIndex(combo_->findData(kCustom));
     date_->setDateTime(ParseKeyGenValidity(validity, CurrentDateTime()));
   }
+  previous_choice_ = combo_->currentData().toString();
   sync_date_visibility();
+}
+
+auto ExpiryPicker::CustomStartFor(const QString& previous, const QDateTime& now)
+    -> QDateTime {
+  if (previous.isEmpty() || previous == kCustom ||
+      IsNeverExpiringValidity(previous)) {
+    return now.addYears(2);
+  }
+  return ParseKeyGenValidity(previous, now);
 }
 
 auto ExpiryPicker::NonExpired() const -> bool {
