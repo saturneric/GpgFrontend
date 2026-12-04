@@ -106,6 +106,7 @@ class FlowRow final : public StackingRow {
       Box()->addWidget(item, 0, Qt::AlignBaseline);
     }
     Box()->addStretch(1);
+    set_wrapping(false);
   }
 
  protected:
@@ -123,10 +124,21 @@ class FlowRow final : public StackingRow {
 
   void OnStackChanged(bool stacked) override {
     Box()->setSpacing(stacked ? 0 : spacing_);
+    set_wrapping(stacked);
   }
 
  private:
   int spacing_;
+
+  /// Side by side, each label takes its whole text on one line: a wrapping
+  /// label's size hint is a guess narrower than its text, so it would wrap
+  /// beside free space. The row is side by side only when that fits.
+  /// Stacked, each wraps within the panel.
+  void set_wrapping(bool wrap) {
+    for (auto* label : findChildren<QLabel*>(Qt::FindDirectChildrenOnly)) {
+      label->setWordWrap(wrap);
+    }
+  }
 };
 
 /// The footer: reference, hash and issue time side by side, stacked and

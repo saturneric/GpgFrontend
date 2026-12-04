@@ -244,13 +244,29 @@ class StackingRow : public QWidget {
 
   void resizeEvent(QResizeEvent* event) override {
     QWidget::resizeEvent(event);
+    restack(event->size().width());
+  }
+
+  auto event(QEvent* event) -> bool override {
+    // An item changed what it needs (a label got new text) on an unchanged
+    // width: decide again, or the row keeps the last report's layout.
+    if (event->type() == QEvent::LayoutRequest) restack(width());
+    return QWidget::event(event);
+  }
+
+ private:
+  int stack_below_;
+  QBoxLayout* box_;
+  bool stacked_ = false;
+
+  void restack(int width) {
     // Side by side only while every item fits at its own minimum.
     int needed = 0;
     const auto items = Items();
     for (auto* w : items) needed += ItemMinWidth(w, false);
     needed += SideBySideSpacing() * std::max<int>(0, items.size() - 1);
 
-    const bool stacked = event->size().width() < std::max(stack_below_, needed);
+    const bool stacked = width < std::max(stack_below_, needed);
     if (stacked == stacked_) return;
     stacked_ = stacked;
     box_->setDirection(stacked ? QBoxLayout::TopToBottom
@@ -258,11 +274,6 @@ class StackingRow : public QWidget {
     OnStackChanged(stacked);
     updateGeometry();
   }
-
- private:
-  int stack_below_;
-  QBoxLayout* box_;
-  bool stacked_ = false;
 
   [[nodiscard]] auto Items() const -> QList<QWidget*> {
     QList<QWidget*> items;
