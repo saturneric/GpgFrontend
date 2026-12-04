@@ -28,6 +28,9 @@ BottomSheet {
         importer.importFile(url)
     }
 
+    // A key package was asked for: its own sheet takes over.
+    signal keyPackageRequested()
+
     objectName: "importSheet"
     title: qsTr("Import keys")
     interactive: !importer.busy
@@ -47,20 +50,9 @@ BottomSheet {
             outcome.text = r.message
         } else if (r.considered === undefined) {
             outcome.text = qsTr("No key could be read from this.")
-        } else if (imported) {
-            // Keys counted once, a secret key with its public part; what a
-            // key already here gained is said apart.
-            const said = []
-            if (r.imported > 0) said.push(qsTr("Imported %n key(s).", "", r.imported))
-            if (r.updated > 0) said.push(qsTr("Updated %n key(s).", "", r.updated))
-            if (r.secretAdded > 0)
-                said.push(qsTr("Added the secret part of %n key(s).", "", r.secretAdded))
-            outcome.text = said.join(" ")
-            KeyListController.refresh()
-        } else if (r.unchanged > 0) {
-            outcome.text = qsTr("You already have these keys.")
         } else {
-            outcome.text = qsTr("No key was imported.")
+            outcome.text = Wording.importOutcome(r, imported)
+            if (imported) KeyListController.refresh()
         }
     }
 
@@ -118,6 +110,24 @@ BottomSheet {
         text: qsTr("From the clipboard")
         detail: qsTr("A key block you copied from somewhere else.")
         onClicked: sheet.importClipboard()
+    }
+
+    ListRow {
+        objectName: "importFromKeyPackage"
+        Layout.fillWidth: true
+        Layout.leftMargin: -Theme.sheetPad
+        Layout.rightMargin: -Theme.sheetPad
+        Layout.topMargin: -Theme.gapSmall
+        leftPadding: Theme.sheetPad
+        enabled: !importer.busy
+        symbol: "lock"
+        symbolColor: Material.accentColor
+        text: qsTr("From a key package")
+        detail: qsTr("A .gfpack file exported by GpgFrontend, with its key file.")
+        onClicked: {
+            sheet.close()
+            sheet.keyPackageRequested()
+        }
     }
 
     Label {

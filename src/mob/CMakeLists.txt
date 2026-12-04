@@ -133,6 +133,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/StoreLockedSheet.qml
     qml/components/PassphraseSheet.qml
     qml/components/ImportSheet.qml
+    qml/components/KeyPackageImportSheet.qml
     qml/components/OpenDialog.qml
     qml/components/GenerateSheet.qml
     qml/components/Icon.qml

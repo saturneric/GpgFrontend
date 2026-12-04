@@ -78,6 +78,7 @@ TEST(QmlRegistrationTest, EveryTypeOfTheModuleResolves) {
         property var filter: KeyFilterModel { onlySecret: true }
         property var crypto: TextCryptoController {}
         property var importer: KeyImportController {}
+        property var packages: KeyPackageImportController {}
         property var actions: OutputActions {}
         property var keyActions: KeyActionsController {}
         property var profiles: KeyGenProfilesController {}

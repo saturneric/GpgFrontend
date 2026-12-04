@@ -372,6 +372,11 @@ Page {
 
     ImportSheet {
         id: importSheet
+        onKeyPackageRequested: keyPackageSheet.begin()
+    }
+
+    KeyPackageImportSheet {
+        id: keyPackageSheet
     }
 
     GenerateSheet {

@@ -109,6 +109,12 @@ Item {
 
     ImportSheet {
         id: importer
+        property int packageAsked: 0
+        onKeyPackageRequested: packageAsked++
+    }
+
+    KeyPackageImportSheet {
+        id: packageSheet
     }
 
     // Buttons of each kind: one made primary, one that becomes primary.
@@ -454,6 +460,47 @@ Item {
             verify(outcome.text.indexOf("clipboard") >= 0)
             importer.close()
             tryVerify(() => !importer.visible)
+        }
+
+        // A key package: asked for from the Import keys sheet, which makes way
+        // for its own sheet; that one starts at its files, goes on only with
+        // a package it can read, and Back from its first step closes it.
+        function test_a_key_package_is_imported_step_by_step() {
+            function find(item, name) {
+                if (item.objectName === name) return item
+                for (let i = 0; i < item.children.length; ++i) {
+                    const found = find(item.children[i], name)
+                    if (found) return found
+                }
+                return null
+            }
+            importer.begin()
+            tryVerify(() => importer.opened)
+            const row = find(importer.contentItem, "importFromKeyPackage")
+            verify(row !== null && row.enabled)
+            row.clicked()
+            compare(importer.packageAsked, 1)
+            tryVerify(() => !importer.visible)
+
+            packageSheet.begin()
+            tryVerify(() => packageSheet.opened)
+            compare(packageSheet.step, 0)
+            const next = find(packageSheet.contentItem, "keyPackageNext")
+            verify(next.visible)
+            verify(!next.enabled)
+            // Its key file is asked for only once there is a package.
+            verify(!find(packageSheet.contentItem, "keyPackageKeyFile").visible)
+
+            // A package that cannot be read is named, and not gone on from.
+            packageSheet.beginWith(["file:///nonexistent/keys.gfpack"])
+            tryVerify(() => !packageSheet.busy)
+            const problem = find(packageSheet.contentItem, "keyPackageFilesProblem")
+            tryVerify(() => problem.visible && problem.text.length > 0)
+            verify(!next.enabled)
+            compare(find(packageSheet.contentItem, "keyPackageFile").detail, "keys.gfpack")
+
+            packageSheet.back()
+            tryVerify(() => !packageSheet.visible)
         }
 
         // A button whose kind changes looks as one made of that kind: a

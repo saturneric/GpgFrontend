@@ -98,6 +98,27 @@ QtObject {
         return card ? "ssb>" : secret ? "ssb" : "sub"
     }
 
+    // What a key import brought (KeyImportController.result, or the key
+    // package import's), as the Import keys sheet says it: its words keep
+    // that sheet's context. @p imported: something new came in.
+    function importOutcome(r, imported) {
+        if (imported) {
+            // Keys counted once, a secret key with its public part; what a
+            // key already here gained is said apart.
+            const said = []
+            if (r.imported > 0)
+                said.push(qsTranslate("ImportSheet", "Imported %n key(s).", "", r.imported))
+            if (r.updated > 0)
+                said.push(qsTranslate("ImportSheet", "Updated %n key(s).", "", r.updated))
+            if (r.secretAdded > 0)
+                said.push(qsTranslate("ImportSheet", "Added the secret part of %n key(s).",
+                                      "", r.secretAdded))
+            return said.join(" ")
+        }
+        if (r.unchanged > 0) return qsTranslate("ImportSheet", "You already have these keys.")
+        return qsTranslate("ImportSheet", "No key was imported.")
+    }
+
     // How many keys are chosen: "1 key selected", "3 keys selected"; a
     // plural, as memberCount's: languages count more forms than two.
     function selectedCount(count) {
