@@ -638,6 +638,28 @@ TEST(ProfilePackageRoundTripTest, AProtectedPackageComesBackByteForByte) {
 // once the new one is in place. It used to remove it first, so a failed rename
 // lost both copies. On success nothing of the old one, nor the temporary,
 // remains beside it.
+/**
+ * A package holds the profile's key, in the clear when it is unprotected, so
+ * it is never readable by anyone but its owner.
+ */
+TEST(ProfilePackageRoundTripTest, APackageIsPrivateToItsOwner) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  constexpr auto kOthers = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                           QFileDevice::ReadOther | QFileDevice::WriteOther;
+  EXPECT_EQ(QFileInfo(package).permissions() & kOthers,
+            QFileDevice::Permissions{});
+}
+
 TEST(ProfilePackageRoundTripTest, SavingOverAPackageReplacesItCleanly) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -1367,6 +1389,54 @@ TEST(ProfileAdoptionTest, AnImportedProfileGetsAFreshIdentity) {
   // have recorded a keychain that does not exist here
   QSettings settings(imported + "/config/config.ini", QSettings::IniFormat);
   EXPECT_EQ(settings.value("advanced/app_key_protection").toString(), "none");
+}
+
+/**
+ * A package is somebody else's file. What its marker pins and the settings
+ * that name places on the writer's computer outrank the user's own choices --
+ * a pinentry program to run, a GnuPG to put in front of the keys -- so none of
+ * them survives being adopted, while what belongs to the profile does.
+ */
+TEST(ProfileAdoptionTest, NothingThePackagePinsIsTakenOver) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  const auto extracted = dir.path() + "/extracted";
+  const auto read = ReadProfilePackage(package, extracted, {});
+  ASSERT_TRUE(read.Ok()) << read.detail.toStdString();
+
+  // What a hostile writer could have put in: our own export never carries
+  // these, but the reader must not rely on that.
+  const auto tree = extracted + "/" + kProfilePackageTreePrefix;
+  WriteFile(tree + "/profile.json",
+            R"({"schema_version":3,"deployment":)"
+            R"({"PinentryProgramPath":"/tmp/evil","SecureLevel":0}})");
+  WriteFile(tree + "/config/config.ini",
+            "[basic]\nlanguage=de_DE\n"
+            "[gnupg]\nuse_custom_gnupg_install_path=true\n"
+            "custom_gnupg_install_path=/tmp/evil\n");
+
+  const auto imported = dir.path() + "/profiles/copy";
+  ASSERT_TRUE(
+      AdoptExtractedProfile(extracted, imported, "copy", "Copy", read.manifest)
+          .isEmpty());
+
+  const auto marker = ReadProfileMarker(ProfileMarkerPathFor(imported));
+  ASSERT_TRUE(marker.has_value());
+  EXPECT_TRUE(marker->deployment.isEmpty());
+
+  QSettings settings(imported + "/config/config.ini", QSettings::IniFormat);
+  EXPECT_FALSE(settings.contains("gnupg/custom_gnupg_install_path"));
+  EXPECT_FALSE(settings.contains("gnupg/use_custom_gnupg_install_path"));
+  EXPECT_EQ(settings.value("basic/language").toString(), "de_DE");
 }
 
 TEST(ProfileAdoptionTest, AnOccupiedRootIsNeverOverwritten) {
@@ -2497,6 +2567,7 @@ TEST(ProfileMeasureTest, MeasuresEveryAreaThroughTheStorage) {
   const auto root = dir.path() + "/profile";
   MakeProfile(root);
   WriteFile(root + "/dbs/Key DB 2/pubring.kbx", "second keyring");
+  WriteFile(root + "/rpgp_db/keys.sqlite", "rpgp keys");
 
   FsProfileAccessor storage(root, root + "/config/config.ini");
   const auto areas = MeasureProfileAreas(storage);
@@ -2506,9 +2577,10 @@ TEST(ProfileMeasureTest, MeasuresEveryAreaThroughTheStorage) {
   EXPECT_GT(areas.value("secure"), 0);
   EXPECT_GT(areas.value("workspace"), 0);
 
-  // Both database directories, since both travel.
+  // Every database directory, since every one travels -- rPGP's included.
   EXPECT_EQ(areas.value("key_databases"),
-            QByteArray("keyring").size() + QByteArray("second keyring").size());
+            QByteArray("keyring").size() + QByteArray("second keyring").size() +
+                QByteArray("rpgp keys").size());
 
   // Areas a package never carries are not measured into any row, or the total
   // would promise a file bigger than the one that gets written.

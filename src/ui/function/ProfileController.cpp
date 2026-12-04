@@ -47,6 +47,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "core/utils/IOUtils.h"
 #include "platform/common/PlatformRelaunch.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/MetaListDialog.h"
@@ -173,9 +174,18 @@ void FinishImport(QWidget* parent, const QString& package_path,
     return;
   }
 
-  const auto error = AdoptExtractedProfile(
-      staging_dir, roots.profiles_root + "/" + id, id, name, result.manifest);
+  const auto root = roots.profiles_root + "/" + id;
+  const auto error =
+      AdoptExtractedProfile(staging_dir, root, id, name, result.manifest);
   if (!error.isEmpty()) {
+    // Half an import is not left where the profile list looks: entries are
+    // moved in name order, so a failure after profile.json went across would
+    // list a profile whose keyring or key never arrived. The folder was minted
+    // for this import alone, so nothing else is in it.
+    if (QFileInfo::exists(root) &&
+        !RemoveTreeWithoutFollowingLinks(root).isEmpty()) {
+      LOG_W() << "a failed import could not be cleaned up:" << root;
+    }
     QMessageBox::critical(parent, QObject::tr("Cannot Import Profile"), error,
                           QMessageBox::Ok);
     return;

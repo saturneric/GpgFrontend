@@ -293,6 +293,27 @@ TEST(ProfileLockTest, TheRunningProcessHoldsItsOwnProfile) {
   EXPECT_FALSE(ProfileLock::Probe(ProfileSession::Instance().Root()).Ok());
 }
 
+/**
+ * A held root is refused to everyone else for as long as it is held, which is
+ * what a probe that lets go at once cannot promise across a removal.
+ */
+TEST(ProfileLockTest, AHeldRootIsBusyUntilLetGo) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto root = dir.path() + "/p";
+  ASSERT_TRUE(QDir().mkpath(root));
+
+  {
+    const auto held = ProfileLock::Hold(root);
+    ASSERT_NE(held, nullptr);
+    EXPECT_EQ(ProfileLock::Hold(root), nullptr);
+  }
+  EXPECT_NE(ProfileLock::Hold(root), nullptr);
+
+  // The running profile is somebody's, so it is never held.
+  EXPECT_EQ(ProfileLock::Hold(ProfileSession::Instance().Root()), nullptr);
+}
+
 TEST(ProfileLockTest, PathIsInsideTheProfileRoot) {
   EXPECT_EQ(ProfileLock::PathFor("/p/work"), QString("/p/work/profile.lock"));
 }

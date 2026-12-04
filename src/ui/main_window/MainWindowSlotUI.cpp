@@ -302,7 +302,7 @@ void MainWindow::slot_export_profile() {
                                         : GetAppProfileSchemaVersion();
   request.manifest.min_reader_version = marker.min_reader_version > 0
                                             ? marker.min_reader_version
-                                            : GetAppProfileSchemaVersion();
+                                            : GetAppProfileMinReaderSchema();
   request.manifest.app_profile = GetAppProfileName();
   request.manifest.display_name = CurrentProfileDisplayName();
   request.manifest.profile_id = profile.Id();
