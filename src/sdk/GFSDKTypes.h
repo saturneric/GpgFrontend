@@ -531,7 +531,11 @@ typedef struct GFHtmlViewPolicy {
  */
 #define GF_HTML_PART_SCHEME "gfpart"
 
-/** One part of the message the document may show: an inline image. */
+/**
+ * One part of the message the document may show: an inline image. In an
+ * array every element's struct_size must be the same; the host steps the
+ * array by the first one's.
+ */
 typedef struct GFHtmlPart {
   size_t struct_size;
   const char* cid;  /**< Content-ID, with or without the angle brackets */

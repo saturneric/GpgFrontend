@@ -33,6 +33,8 @@
 
 #include "GFSDKTypes.h"
 #include "core/model/GFBuffer.h"
+#include "private/GFHostAttribution.h"
+#include "private/GFHostContext.h"
 
 /**
  * @file GFHostTransfer.h
@@ -51,6 +53,54 @@ namespace gf_sdk_internal {
 /// is stale or belongs to another module; the handle is gone on success.
 auto TakeBufferForTransfer(GFBufferRef buf, const char* what)
     -> std::optional<GpgFrontend::GFBuffer>;
+
+/// TakeBufferForTransfer(), where NULL -- nothing handed over -- is nullopt.
+inline auto TakeIfGiven(GFBufferRef buf, const char* what)
+    -> std::optional<GpgFrontend::GFBuffer> {
+  if (buf == nullptr) return std::nullopt;
+  return TakeBufferForTransfer(buf, what);
+}
+
+/**
+ * @brief Attribute this thread to @p ctx's module for a take made BEFORE the
+ *        gate.
+ *
+ * A transferred buffer is taken whatever happens next, so a refusal does not
+ * leak it -- which means before the gate, and the gate is what attributes a
+ * call. Unattributed, the registry checks no owner, and a module could hand
+ * over another module's handle and have it taken. A context that names no
+ * module (never minted) engages nothing, and nothing may be taken under it.
+ */
+class ScopedTransferOwner {
+ public:
+  explicit ScopedTransferOwner(GFHostContextRef ctx)
+      : owner_(ContextModuleId(ctx).toUtf8()) {
+    if (!owner_.isEmpty()) previous_ = GFSdkEnterModule(owner_.constData());
+  }
+
+  ~ScopedTransferOwner() {
+    if (!owner_.isEmpty()) GFSdkLeaveModule(previous_);
+  }
+
+  ScopedTransferOwner(const ScopedTransferOwner&) = delete;
+  auto operator=(const ScopedTransferOwner&) -> ScopedTransferOwner& = delete;
+
+  [[nodiscard]] auto Engaged() const -> bool { return !owner_.isEmpty(); }
+
+ private:
+  QByteArray owner_;
+  const char* previous_ = nullptr;
+};
+
+/// TakeIfGiven(), checked against @p ctx's module; see ScopedTransferOwner.
+inline auto TakeIfGivenFrom(GFHostContextRef ctx, GFBufferRef buf,
+                            const char* what)
+    -> std::optional<GpgFrontend::GFBuffer> {
+  if (buf == nullptr) return std::nullopt;
+  const ScopedTransferOwner owner(ctx);
+  if (!owner.Engaged()) return std::nullopt;
+  return TakeBufferForTransfer(buf, what);
+}
 
 /// A new handle owned by @p module_id, sharing @p buffer's storage.
 auto NewBufferFor(GpgFrontend::GFBuffer buffer, const QString& module_id,

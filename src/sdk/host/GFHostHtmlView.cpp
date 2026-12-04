@@ -36,6 +36,8 @@
 #include "private/GFHostEnter.h"
 #include "private/GFHostGate.h"
 #include "private/GFHostTransfer.h"
+#include "private/GFHostVersioned.h"
+#include "private/GFSDKPrivate.h"
 #include "ui/html/HtmlViewService.h"
 
 /**
@@ -96,12 +98,6 @@ constexpr uint32_t kProviderCaps =
 
 auto Text(const char* s) -> QString {
   return s == nullptr ? QString() : QString::fromUtf8(s);
-}
-
-/// Take a buffer the caller handed over; empty for none.
-auto Take(GFBufferRef ref, const char* what) -> std::optional<GFBuffer> {
-  if (ref == nullptr) return std::nullopt;
-  return gf_sdk_internal::TakeBufferForTransfer(ref, what);
 }
 
 /// Borrowed bytes, as a handle the module may read for one call.
@@ -211,12 +207,24 @@ auto Load(GFHostContextRef ctx, uint64_t view, GFBufferRef html_utf8,
   if (out_dropped != nullptr) *out_dropped = 0;
   // Every buffer is the Host's from here, whatever happens next: taken
   // before the gate, so a refusal does not leave them behind.
-  const auto html = Take(html_utf8, "html_view.load");
+  // Checked against the caller's own module, though the gate has not run.
+  const auto html =
+      gf_sdk_internal::TakeIfGivenFrom(ctx, html_utf8, "html_view.load");
   QList<HtmlViewPart> taken;
+  // Stepped by the caller's own struct_size, not this build's sizeof: an
+  // array from an SDK whose GFHtmlPart was shorter (or longer) has its
+  // elements that far apart, and indexing by sizeof read between them.
+  const auto stride = parts == nullptr ? size_t{0} : parts->struct_size;
+  if (parts != nullptr && stride < offsetof(GFHtmlPart, data) + sizeof(void*)) {
+    LOG_W() << "html_view.load: part struct_size" << stride << "is too small";
+    parts = nullptr;
+  }
   for (size_t i = 0; parts != nullptr && i < part_count; ++i) {
-    GFHtmlPart part{};
-    std::memcpy(&part, &parts[i], std::min(sizeof(part), parts[i].struct_size));
-    auto data = Take(part.data, "html_view.load.part");
+    const auto* element = reinterpret_cast<const GFHtmlPart*>(
+        reinterpret_cast<const char*>(parts) + (i * stride));
+    const auto part = gf_sdk_internal::CopyVersioned(*element);
+    auto data =
+        gf_sdk_internal::TakeIfGivenFrom(ctx, part.data, "html_view.load.part");
     if (!data.has_value()) continue;
     taken.append(
         HtmlViewPart{Text(part.cid), Text(part.mime), std::move(*data)});
