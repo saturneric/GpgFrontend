@@ -13572,6 +13572,15 @@ Do you want to continue?</source>
         <source>Search the open tabs and switch to one</source>
         <translation>Искать среди открытых вкладок и переключаться на нужную</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>Симметричное шифрование %n элемента одним паролем</numerusform>
+            <numerusform>Симметричное шифрование %n элементов одним паролем</numerusform>
+            <numerusform>Симметричное шифрование %n элементов одним паролем</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

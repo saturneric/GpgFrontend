@@ -13555,6 +13555,14 @@ Si la operación se completa con éxito, se reemplaza por la nueva carpeta y la 
         <source>Search the open tabs and switch to one</source>
         <translation>Buscar entre las pestañas abiertas y cambiar a una</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>Cifrado simétrico de %n elemento con una contraseña</numerusform>
+            <numerusform>Cifrado simétrico de %n elementos con una contraseña</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

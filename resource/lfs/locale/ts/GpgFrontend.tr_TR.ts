@@ -12497,6 +12497,13 @@ Devam etmek istiyor musunuz?</translation>
         <source>Search the open tabs and switch to one</source>
         <translation>Açık sekmelerde ara ve birine geç</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>%n öğenin tek parolayla simetrik şifrelenmesi</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

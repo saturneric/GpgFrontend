@@ -12964,6 +12964,15 @@ Czy chcesz kontynuować?</translation>
         <source>Search the open tabs and switch to one</source>
         <translation>Przeszukaj otwarte karty i przełącz się na jedną</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>Szyfrowanie symetryczne %n elementu jednym hasłem</numerusform>
+            <numerusform>Szyfrowanie symetryczne %n elementów jednym hasłem</numerusform>
+            <numerusform>Szyfrowanie symetryczne %n elementów jednym hasłem</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

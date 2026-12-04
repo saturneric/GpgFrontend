@@ -13495,6 +13495,13 @@ Do you want to continue?</source>
         <source>Search the open tabs and switch to one</source>
         <translation>搜索打开的标签页并切换到其中一个</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>使用一个密码对 %n 个项目进行对称加密</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

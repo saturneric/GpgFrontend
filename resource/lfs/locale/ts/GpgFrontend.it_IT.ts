@@ -13538,6 +13538,14 @@ Si desidera continuare?</translation>
         <source>Search the open tabs and switch to one</source>
         <translation>Cerca tra le schede aperte e passa a una</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowGpgOperaFunction.cpp" line="1019"/>
+        <source>Symmetric encryption of %n item(s) with one password</source>
+        <translation>
+            <numerusform>Cifratura simmetrica di %n elemento con una password</numerusform>
+            <numerusform>Cifratura simmetrica di %n elementi con una password</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
