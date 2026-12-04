@@ -72,7 +72,8 @@ class GF_CORE_EXPORT DataObjectOperator
    * @brief Decrypt and retrieve a JSON data object by logical key name.
    *
    * @param key logical name identifying the stored object
-   * @return decrypted JSON document, or empty if not found or decryption fails
+   * @return decrypted JSON document, or empty if not found, decryption fails
+   * or the content is not valid JSON
    */
   auto GetDataObject(const QString &key) -> std::optional<QJsonDocument>;
 
@@ -120,7 +121,9 @@ class GF_CORE_EXPORT DataObjectOperator
    * next start.
    *
    * @param key logical name identifying the stored object
-   * @return true if the object was deleted or did not exist, false on I/O error
+   * @return true if the object was deleted or did not exist; false on an I/O
+   * error, for an empty @p key, or when this session holds no key to name
+   * objects with
    */
   auto RemoveDataObj(const QString &key) -> bool;
 
@@ -135,7 +138,10 @@ class GF_CORE_EXPORT DataObjectOperator
    *
    * @param key logical name identifying the stored object
    * @return true if an object file exists for @p key, regardless of whether it
-   * can be decrypted
+   * can be decrypted. False also for an empty @p key and when this session
+   * holds no key: object names are derived from the profile's root key, so
+   * with another root key the same name points at a different file and an
+   * object made under the old key is not found.
    */
   auto HasDataObj(const QString &key) -> bool;
 
@@ -176,8 +182,9 @@ class GF_CORE_EXPORT DataObjectOperator
   /**
    * @brief Derive the binary storage reference for the given object name.
    *
-   * Computes HMAC-SHA256 of @p obj_name using the legacy key. If @p obj_name
-   * is empty, a cryptographically random reference is generated instead.
+   * Computes HMAC-SHA256 of @p obj_name under the profile's root key (l_key_).
+   * If @p obj_name is empty, a cryptographically random reference is
+   * generated instead, or none when no random data can be had.
    *
    * @param obj_name logical object name, or empty to generate a random
    * reference
