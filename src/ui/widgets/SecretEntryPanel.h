@@ -134,15 +134,25 @@ class GF_UI_EXPORT SecretEntryPanel : public QWidget {
   /**
    * @brief Wipe every field.
    *
-   * Each field is overwritten with filler of the same length before it is
-   * cleared, as the prompts this replaces already did by hand. Honest about
-   * what that achieves: QString is implicitly shared and Qt's own input
-   * machinery may already hold copies, so this narrows the window in which a
-   * secret sits in ordinary heap memory rather than closing it. That is also
+   * See ScrubField() for what that achieves and what it cannot. That is also
    * why Secret() hands the value straight into a GFBuffer, which is secure
    * storage and can actually be zeroed.
    */
   void Clear();
+
+  /**
+   * @brief Empty @p edit and zero the text it held, where it lay.
+   *
+   * The field is made to let go of its buffer first (setText(), which also
+   * drops its undo history), so the copy taken here is the last share of it
+   * and is overwritten in place. Honest about the limits: Qt's input
+   * machinery (an input method, a drag) may have made copies of its own,
+   * which nothing here can reach. Silent: no signal of @p edit is emitted.
+   *
+   * @return true when the text was overwritten in place, false when another
+   *         share of it remained somewhere (it is still released)
+   */
+  static auto ScrubField(QLineEdit* edit) -> bool;
 
   /// @brief Put the caret in the first field the user has to fill.
   void FocusFirstField();

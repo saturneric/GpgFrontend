@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "ui/widgets/SecretEntryPanel.h"
 #include "ui/widgets/SecretEntryState.h"
 
 namespace GpgFrontend::Test {
@@ -59,6 +60,44 @@ auto Choosing(int length, bool matches) -> SecretEntryInput {
 }
 
 }  // namespace
+
+// Clearing a secret field zeroes the field's own copy of the text, not only a
+// copy of it: the field lets go first, so the wipe lands where it lay.
+TEST(SecretEntryStateTest, ScrubbingAFieldZeroesItsOwnBuffer) {
+  QMetaObject::invokeMethod(
+      QCoreApplication::instance(),
+      [] {
+        for (const auto mode : {QLineEdit::Password, QLineEdit::Normal}) {
+          QLineEdit edit;
+          edit.setEchoMode(mode);
+          // Built at run time, as typed text is: a literal is static data,
+          // which no wipe can (or should) write to.
+          edit.setText(QString(u"correct horse "_s) + u"battery staple"_s);
+          int changes = 0;
+          QObject::connect(&edit, &QLineEdit::textChanged,
+                           [&changes]() { ++changes; });
+
+          EXPECT_TRUE(UI::SecretEntryPanel::ScrubField(&edit))
+              << "echo mode " << mode;
+          EXPECT_TRUE(edit.text().isEmpty());
+          EXPECT_FALSE(edit.isUndoAvailable());
+          EXPECT_EQ(changes, 0) << "silent";
+        }
+      },
+      Qt::BlockingQueuedConnection);
+}
+
+// A character outside the BMP is one character, not the two UTF-16 units it
+// is stored as, so it cannot fill a minimum length on its own.
+TEST(SecretEntryStateTest, LengthsCountCharactersNotUtf16Units) {
+  EXPECT_EQ(UI::SecretCharacterCount(QString()), 0);
+  EXPECT_EQ(UI::SecretCharacterCount(u"abc"_s), 3);
+  const auto emoji = QString::fromUcs4(U"\U0001F511\U0001F511\U0001F511x");
+  ASSERT_EQ(emoji.size(), 7);
+  EXPECT_EQ(UI::SecretCharacterCount(emoji), 4);
+  // A lone surrogate is still something typed.
+  EXPECT_EQ(UI::SecretCharacterCount(QString(QChar(0xD800))), 1);
+}
 
 TEST(SecretEntryStateTest, AnUntouchedFormIsNotYetAMistake) {
   // The message row carries a dimmed hint while it has nothing to correct.

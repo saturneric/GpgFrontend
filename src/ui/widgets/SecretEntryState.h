@@ -107,4 +107,13 @@ struct SecretEntryState {
 auto GF_UI_EXPORT EvaluateSecretEntry(const SecretEntryInput& input)
     -> SecretEntryState;
 
+/**
+ * @brief How many characters @p text is, for the lengths above.
+ *
+ * Characters, not UTF-16 units: a character outside the Basic Multilingual
+ * Plane (an emoji, say) is one character typed, and counted as two it would
+ * meet a minimum length with half the characters.
+ */
+auto GF_UI_EXPORT SecretCharacterCount(const QString& text) -> int;
+
 }  // namespace GpgFrontend::UI
