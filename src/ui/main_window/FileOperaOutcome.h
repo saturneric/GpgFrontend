@@ -58,6 +58,27 @@ auto GF_UI_EXPORT IsFileOperaSuccessful(const QList<GpgOperaResult>& results,
                                         qsizetype operation_count) -> bool;
 
 /**
+ * @brief Which staged outputs of a file batch are kept, each on its own.
+ *
+ * The phone's rule (Shell::KeepsFileOutput()): an output is kept when making
+ * it worked (GpgOpResultInfo::OutputReleasable()) and it is there, with
+ * something in it unless a decryption rightly wrote nothing; a staged folder
+ * (an archive extracted) may be empty. One failed file no longer discards the
+ * others. A batch with a result missing keeps nothing: that operation may
+ * still be writing.
+ *
+ * @param results the batch's results, their input_index set by
+ *        AssignFileBatchIdentity()
+ * @param operation_count how many operations the batch started
+ * @param staged_paths each input's staged output path, in batch order
+ * @return one answer per staged path
+ */
+auto GF_UI_EXPORT KeptFileOutputs(const QList<GpgOperaResult>& results,
+                                  qsizetype operation_count,
+                                  const QStringList& staged_paths)
+    -> QList<bool>;
+
+/**
  * @brief Give a file batch's results their batch identity.
  *
  * Each input is the output staged for it: a result's index in the batch is
@@ -95,6 +116,26 @@ void GF_UI_EXPORT RecordDiscardedOutputs(InfoBoardBatchContext& context,
  * @param removed DiscardSafeOutput()'s answer per staged path after a failed
  *        commit; empty when nothing was cleaned up
  */
+/**
+ * @brief Record what a batch did with each output, some kept and some not.
+ *
+ * The kept outputs were committed in batch order; one failing at
+ * @p failed_index stopped the commit, and the kept ones after it were not
+ * written. The others were discarded, as RecordDiscardedOutputs() says.
+ *
+ * @param results the batch's results; only read for outputs not kept
+ * @param kept KeptFileOutputs()'s answer, in batch order
+ * @param failed_index the batch index of the output whose commit failed; -1
+ *        when none did
+ * @param removed DiscardSafeOutput()'s answer per staged path, in batch order,
+ *        for every output that was cleaned up; empty when none was
+ */
+void GF_UI_EXPORT RecordBatchOutputs(
+    InfoBoardBatchContext& context, const QList<GpgOperaResult>& results,
+    const QList<bool>& kept, const QStringList& final_paths,
+    qsizetype failed_index, SafeOutputCommitStep failed_step,
+    const QStringList& staged_paths, const QList<bool>& removed);
+
 void GF_UI_EXPORT RecordCommittedOutputs(InfoBoardBatchContext& context,
                                          const QStringList& final_paths,
                                          qsizetype failed_index,

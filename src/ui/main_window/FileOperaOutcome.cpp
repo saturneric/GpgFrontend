@@ -30,6 +30,29 @@
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// What is known about a file operation's output once it ended.
+struct FileOutputFacts {
+  /// GpgOpResultInfo::OutputReleasable(): making the output worked, whatever
+  /// a signature checked on the way said.
+  bool releasable = false;
+  bool exists = false;  ///< the output file is there
+  qint64 size = 0;      ///< its size in bytes
+  /// Decrypting an empty file rightly writes nothing; encrypting or signing
+  /// always writes something.
+  bool may_be_empty = false;
+};
+
+/// Whether a file operation's output is kept and offered: decided by how
+/// making the output went, not by the operation's overall status.
+auto KeepsFileOutput(const FileOutputFacts& facts) -> bool {
+  if (!facts.releasable || !facts.exists) return false;
+  return facts.size > 0 || facts.may_be_empty;
+}
+
+}  // namespace
+
 auto IsFileOperaSuccessful(const QList<GpgOperaResult>& results,
                            qsizetype operation_count) -> bool {
   // A missing result is an operation that may still be writing its output.
@@ -39,6 +62,32 @@ auto IsFileOperaSuccessful(const QList<GpgOperaResult>& results,
                      [](const GpgOperaResult& result) -> bool {
                        return result.op_info.OutputReleasable();
                      });
+}
+
+auto KeptFileOutputs(const QList<GpgOperaResult>& results,
+                     qsizetype operation_count, const QStringList& staged_paths)
+    -> QList<bool> {
+  QList<bool> kept(staged_paths.size(), false);
+  // A missing result is an operation that may still be writing its output.
+  if (results.empty() || results.size() != operation_count) return kept;
+
+  for (const auto& result : results) {
+    const auto i = result.input_index;
+    if (i < 0 || i >= staged_paths.size()) continue;
+
+    const QFileInfo output(staged_paths.at(i));
+    const auto op = result.op_info.op;
+    kept[i] = KeepsFileOutput({
+        .releasable = result.op_info.OutputReleasable(),
+        .exists = output.exists(),
+        .size = output.isFile() ? output.size() : 0,
+        // An extracted folder, or a decryption of an empty file.
+        .may_be_empty =
+            output.isDir() || (op & (GpgOperation::kDECRYPT |
+                                     GpgOperation::kDECRYPT_VERIFY)) != 0,
+    });
+  }
+  return kept;
 }
 
 namespace {
@@ -53,6 +102,13 @@ auto CommitStepMessage(SafeOutputCommitStep step) -> QString {
       return QCoreApplication::translate(
           "GpgFrontend::UI::FileOperaOutcome",
           "The existing file could not be moved aside to be replaced.");
+    case SafeOutputCommitStep::kRESTORE_EXISTING:
+      return QCoreApplication::translate(
+          "GpgFrontend::UI::FileOperaOutcome",
+          "The output could not be moved into place, and the file it was to "
+          "replace could not be put back. That file is kept in the same "
+          "folder under a hidden name: its own name with a dot before it, "
+          "and \".gpgfrontend.backup.\" and a random suffix after it.");
     case SafeOutputCommitStep::kMOVE_INTO_PLACE:
     default:
       return QCoreApplication::translate(
@@ -111,13 +167,31 @@ void RecordDiscardedOutputs(InfoBoardBatchContext& context,
   }
 }
 
-void RecordCommittedOutputs(InfoBoardBatchContext& context,
-                            const QStringList& final_paths,
-                            qsizetype failed_index,
-                            SafeOutputCommitStep failed_step,
-                            const QStringList& staged_paths,
-                            const QList<bool>& removed) {
+void RecordBatchOutputs(InfoBoardBatchContext& context,
+                        const QList<GpgOperaResult>& results,
+                        const QList<bool>& kept, const QStringList& final_paths,
+                        qsizetype failed_index,
+                        SafeOutputCommitStep failed_step,
+                        const QStringList& staged_paths,
+                        const QList<bool>& removed) {
+  // The outputs not kept were discarded, whatever the commit did.
+  for (const auto& result : results) {
+    const auto i = result.input_index;
+    if (i < 0 || i >= kept.size() || kept.at(i)) continue;
+
+    if (i < removed.size() && !removed.at(i)) {
+      context.fates.insert(i, OutputFate::kDISCARD_FAILED);
+      context.output_errors[i].append(DiscardError(staged_paths.value(i)));
+    } else if (!result.op_info.OutputReleasable()) {
+      context.fates.insert(i, OutputFate::kNOT_PRODUCED);
+    } else {
+      context.fates.insert(i, OutputFate::kSTAGED_DISCARDED);
+    }
+  }
+
   for (int i = 0; i < final_paths.size(); ++i) {
+    if (i >= kept.size() || !kept.at(i)) continue;
+
     if (failed_index < 0 || i < failed_index) {
       context.fates.insert(i, OutputFate::kCOMMITTED);
       context.output_paths.insert(i, final_paths.at(i));
@@ -137,6 +211,17 @@ void RecordCommittedOutputs(InfoBoardBatchContext& context,
       context.output_errors[i].append(DiscardError(staged_paths.value(i)));
     }
   }
+}
+
+void RecordCommittedOutputs(InfoBoardBatchContext& context,
+                            const QStringList& final_paths,
+                            qsizetype failed_index,
+                            SafeOutputCommitStep failed_step,
+                            const QStringList& staged_paths,
+                            const QList<bool>& removed) {
+  RecordBatchOutputs(context, {}, QList<bool>(final_paths.size(), true),
+                     final_paths, failed_index, failed_step, staged_paths,
+                     removed);
 }
 
 }  // namespace GpgFrontend::UI
