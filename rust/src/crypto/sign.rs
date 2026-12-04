@@ -78,10 +78,11 @@ where
 
     let mut rng = thread_rng();
     let mut created_signatures = Vec::new();
+    // A clock before 1970 panicked here, reported as an internal error.
     let current_time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as u32;
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0);
 
     // Helper closure to record successful signatures
     let mut record_sig = |fpr: String, pub_algo: String| {
