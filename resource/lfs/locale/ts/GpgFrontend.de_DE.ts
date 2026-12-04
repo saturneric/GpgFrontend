@@ -2878,6 +2878,49 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::EncryptBlockReason</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="73"/>
+        <source>The key of %1 is DSA or RSA under 2048 bits, which this engine refuses to use (RFC 9580).</source>
+        <translation>Der Schlüssel von %1 ist ein DSA- oder RSA-Schlüssel mit weniger als 2048 Bit, den diese Engine nicht verwendet (RFC 9580).</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="87"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
+        <translation>Der Verschlüsselungs-Unterschlüssel von %1 ist ElGamal oder Brainpool, womit diese Engine nicht verschlüsseln kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="103"/>
+        <source>The key group %1 holds a key that is missing or cannot be encrypted to.</source>
+        <translation>Die Schlüsselgruppe %1 enthält einen Schlüssel, der fehlt oder mit dem nicht verschlüsselt werden kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="111"/>
+        <source>The key of %1 has been revoked.</source>
+        <translation>Der Schlüssel von %1 wurde widerrufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="117"/>
+        <source>The key of %1 expired on %2.</source>
+        <translation>Der Schlüssel von %1 ist am %2 abgelaufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="136"/>
+        <source>The key of %1 has no subkey that can encrypt.</source>
+        <translation>Der Schlüssel von %1 hat keinen Unterschlüssel, der verschlüsseln kann.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="145"/>
+        <source>The encryption subkey of %1 expired on %2.</source>
+        <translation>Der Verschlüsselungs-Unterschlüssel von %1 ist am %2 abgelaufen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="151"/>
+        <source>The encryption subkey of %1 has been revoked or disabled.</source>
+        <translation>Der Verschlüsselungs-Unterschlüssel von %1 wurde widerrufen oder deaktiviert.</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::EncryptionKeysPicker</name>
     <message>
         <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="171"/>

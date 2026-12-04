@@ -2874,6 +2874,49 @@ GpgFrontend 现在将尝试导入密钥。</translation>
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::EncryptBlockReason</name>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="73"/>
+        <source>The key of %1 is DSA or RSA under 2048 bits, which this engine refuses to use (RFC 9580).</source>
+        <translation>%1 的密钥是低于 2048 位的 DSA 或 RSA，本引擎拒绝使用（RFC 9580）。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="87"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
+        <translation>%1 的加密子密钥是 ElGamal 或 Brainpool，本引擎无法向其加密。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="103"/>
+        <source>The key group %1 holds a key that is missing or cannot be encrypted to.</source>
+        <translation>密钥组 %1 中包含一个缺失或无法用于加密的密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="111"/>
+        <source>The key of %1 has been revoked.</source>
+        <translation>%1 的密钥已被吊销。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="117"/>
+        <source>The key of %1 expired on %2.</source>
+        <translation>%1 的密钥已于 %2 过期。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="136"/>
+        <source>The key of %1 has no subkey that can encrypt.</source>
+        <translation>%1 的密钥没有可用于加密的子密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="145"/>
+        <source>The encryption subkey of %1 expired on %2.</source>
+        <translation>%1 的加密子密钥已于 %2 过期。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="151"/>
+        <source>The encryption subkey of %1 has been revoked or disabled.</source>
+        <translation>%1 的加密子密钥已被吊销或禁用。</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::EncryptionKeysPicker</name>
     <message>
         <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="171"/>

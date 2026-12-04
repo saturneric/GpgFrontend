@@ -35,11 +35,6 @@ namespace GpgFrontend::UI {
 
 namespace {
 
-auto Tr(const char* text) -> QString {
-  return QCoreApplication::translate("GpgFrontend::UI::EncryptBlockReason",
-                                     text);
-}
-
 // ISO dates read the same in every locale; "03-08-2026" does not.
 auto FormatDate(const QDateTime& time) -> QString {
   return time.date().toString(Qt::ISODate);
@@ -75,8 +70,10 @@ auto RpgpRefusal(const EncryptKeyFacts& facts) -> QString {
   if (primary.algo_id.startsWith(QStringLiteral("dsa")) ||
       (primary.algo_id.isEmpty() && primary.key_length > 0 &&
        primary.key_length < 2048)) {
-    return Tr("The key of %1 is DSA or RSA under 2048 bits, which this "
-              "engine refuses to use (RFC 9580).")
+    return QCoreApplication::translate(
+               "GpgFrontend::UI::EncryptBlockReason",
+               "The key of %1 is DSA or RSA under 2048 bits, which this "
+               "engine refuses to use (RFC 9580).")
         .arg(facts.label);
   }
 
@@ -87,8 +84,10 @@ auto RpgpRefusal(const EncryptKeyFacts& facts) -> QString {
     if (s_key.other_caps || s_key.revoked) continue;
     if (s_key.algo_id.isEmpty() ||
         s_key.algo_id.startsWith(QStringLiteral("brainpool"))) {
-      return Tr("The encryption subkey of %1 is ElGamal or Brainpool, which "
-                "this engine cannot encrypt to.")
+      return QCoreApplication::translate(
+                 "GpgFrontend::UI::EncryptBlockReason",
+                 "The encryption subkey of %1 is ElGamal or Brainpool, which "
+                 "this engine cannot encrypt to.")
           .arg(facts.label);
     }
   }
@@ -101,17 +100,22 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
   if (facts.usable) return {};
 
   if (facts.group) {
-    return Tr("The key group %1 holds a key that is missing or cannot be "
-              "encrypted to.")
+    return QCoreApplication::translate(
+               "GpgFrontend::UI::EncryptBlockReason",
+               "The key group %1 holds a key that is missing or cannot be "
+               "encrypted to.")
         .arg(facts.label);
   }
 
   if (facts.revoked) {
-    return Tr("The key of %1 has been revoked.").arg(facts.label);
+    return QCoreApplication::translate("GpgFrontend::UI::EncryptBlockReason",
+                                       "The key of %1 has been revoked.")
+        .arg(facts.label);
   }
 
   if (facts.expired) {
-    return Tr("The key of %1 expired on %2.")
+    return QCoreApplication::translate("GpgFrontend::UI::EncryptBlockReason",
+                                       "The key of %1 expired on %2.")
         .arg(facts.label, FormatDate(facts.expires));
   }
 
@@ -129,17 +133,24 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
 
   if (!any_encrypt) {
     if (auto refusal = RpgpRefusal(facts); !refusal.isEmpty()) return refusal;
-    return Tr("The key of %1 has no subkey that can encrypt.").arg(facts.label);
+    return QCoreApplication::translate(
+               "GpgFrontend::UI::EncryptBlockReason",
+               "The key of %1 has no subkey that can encrypt.")
+        .arg(facts.label);
   }
 
   // The most recent expiry is the one worth naming: it is the subkey the
   // owner would extend.
   if (latest_expired != nullptr) {
-    return Tr("The encryption subkey of %1 expired on %2.")
+    return QCoreApplication::translate(
+               "GpgFrontend::UI::EncryptBlockReason",
+               "The encryption subkey of %1 expired on %2.")
         .arg(facts.label, FormatDate(latest_expired->expires));
   }
 
-  return Tr("The encryption subkey of %1 has been revoked or disabled.")
+  return QCoreApplication::translate(
+             "GpgFrontend::UI::EncryptBlockReason",
+             "The encryption subkey of %1 has been revoked or disabled.")
       .arg(facts.label);
 }
 
