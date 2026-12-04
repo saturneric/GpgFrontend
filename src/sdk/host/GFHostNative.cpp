@@ -37,6 +37,7 @@
 #include "private/GFHostEnter.h"
 #include "private/GFHostGate.h"
 #include "private/GFHostTransfer.h"
+#include "private/GFHostVersioned.h"
 #include "private/GFSDKPrivate.h"
 #include "ui/lua/NativeInstances.h"
 #include "ui/lua/NativeWidgetRegistry.h"
