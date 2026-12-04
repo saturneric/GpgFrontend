@@ -48,7 +48,7 @@ pub(crate) const IN_MEMORY_SEIPDV1_LIMIT: usize = 1024 * 1024 * 1024;
 /// one byte of ciphertext may expand to before the stream is treated as a
 /// compression bomb. Real data, even all-zero disk images under ZLIB (~1032:1),
 /// stays far below it; a bomb is stopped long before it fills a disk.
-const STAGED_DECOMPRESSION_RATIO: u64 = 4096;
+const STAGED_DECOMPRESSION_RATIO: u64 = super::DECOMPRESSION_RATIO;
 
 /// Where decrypted plaintext goes. Callers choose this, never a raw rPGP read
 /// mode, so SEIPD v1 `Streaming` (plaintext released before the MDC check) can
@@ -56,8 +56,12 @@ const STAGED_DECOMPRESSION_RATIO: u64 = 4096;
 enum Sink {
     /// Collected in memory and returned only on success. SEIPD v1 is read in
     /// `CheckFirst` mode, authenticated before any plaintext is released, up
-    /// to `seipdv1_limit` bytes.
-    Memory { seipdv1_limit: usize },
+    /// to `seipdv1_limit` bytes. Decompressed output is bounded by
+    /// [`in_memory_decompression_cap`] of the ciphertext length.
+    Memory {
+        seipdv1_limit: usize,
+        ciphertext_len: u64,
+    },
     /// Written to a stage ([`StagedFile`] or an anonymous temp file) that the
     /// caller commits only on `Ok`. SEIPD v1 is streamed with no size limit;
     /// decompressed output is bounded by [`STAGED_DECOMPRESSION_RATIO`] times
@@ -68,7 +72,7 @@ enum Sink {
 impl Sink {
     fn seipdv1_mode(&self) -> Seipdv1ReadMode {
         match self {
-            Sink::Memory { seipdv1_limit } => Seipdv1ReadMode::CheckFirst {
+            Sink::Memory { seipdv1_limit, .. } => Seipdv1ReadMode::CheckFirst {
                 max_message_size: *seipdv1_limit,
             },
             Sink::Staged { .. } => Seipdv1ReadMode::Streaming,
@@ -77,17 +81,26 @@ impl Sink {
 
     fn decompression_cap(&self) -> u64 {
         match self {
-            Sink::Memory { .. } => MAX_DECOMPRESSED_OUTPUT_BYTES,
-            Sink::Staged { ciphertext_len } => MAX_DECOMPRESSED_OUTPUT_BYTES
-                .max(ciphertext_len.saturating_mul(STAGED_DECOMPRESSION_RATIO)),
+            Sink::Memory { ciphertext_len, .. } => in_memory_decompression_cap(*ciphertext_len),
+            Sink::Staged { ciphertext_len } => staged_decompression_cap(*ciphertext_len),
         }
     }
 }
 
-/// The in-memory sink every buffer API uses.
-const MEMORY_SINK: Sink = Sink::Memory {
-    seipdv1_limit: IN_MEMORY_SEIPDV1_LIMIT,
-};
+/// How far the decompressed content of a staged message of `input_len` bytes
+/// may grow (see [`Sink::Staged`]).
+pub(super) fn staged_decompression_cap(input_len: u64) -> u64 {
+    MAX_DECOMPRESSED_OUTPUT_BYTES.max(input_len.saturating_mul(STAGED_DECOMPRESSION_RATIO))
+}
+
+/// The in-memory sink every buffer API uses, for a ciphertext of
+/// `ciphertext_len` bytes.
+fn memory_sink(ciphertext_len: usize) -> Sink {
+    Sink::Memory {
+        seipdv1_limit: IN_MEMORY_SEIPDV1_LIMIT,
+        ciphertext_len: ciphertext_len as u64,
+    }
+}
 
 /// Records whether a write failed, so a full disk is reported as an output
 /// error rather than as a corrupt message.
@@ -1196,7 +1209,7 @@ pub fn decrypt_internal(
         fetch_pwd_cb,
         None, // fetch_pubkey_cb is not needed for decryption-only
         user_data,
-        MEMORY_SINK,
+        memory_sink(encrypted_data.len()),
     )?;
 
     Ok(DecryptResultInternal {
@@ -1240,7 +1253,7 @@ pub fn decrypt_and_verify_internal(
         fetch_pwd_cb,
         fetch_pubkey_cb,
         user_data,
-        MEMORY_SINK,
+        memory_sink(encrypted_data.len()),
     )?;
 
     Ok(DecryptAndVerifyResultInternal {
@@ -1921,6 +1934,7 @@ mod decrypt_tests {
         let (_, data) = v1_message(64 * 1024);
         let sink = Sink::Memory {
             seipdv1_limit: 1024,
+            ciphertext_len: data.len() as u64,
         };
         assert_eq!(
             stream_decrypt(&data, sink).err(),
@@ -2504,6 +2518,7 @@ mod seipd_file_tests {
             std::ptr::null_mut(),
             Sink::Memory {
                 seipdv1_limit: limit,
+                ciphertext_len: data.len() as u64,
             },
         )
         .map(|_| out)
@@ -2544,7 +2559,7 @@ mod seipd_file_tests {
     #[test]
     fn only_the_staged_sink_streams_seipd_v1() {
         assert_eq!(
-            MEMORY_SINK.seipdv1_mode(),
+            memory_sink(0).seipdv1_mode(),
             Seipdv1ReadMode::CheckFirst {
                 max_message_size: IN_MEMORY_SEIPDV1_LIMIT
             }
@@ -2558,8 +2573,14 @@ mod seipd_file_tests {
 
     #[test]
     fn the_staged_decompression_cap_scales_with_the_ciphertext() {
+        // In memory, the cap scales with the ciphertext too: a flat 4 GiB let
+        // a few kilobytes fill memory.
         assert_eq!(
-            MEMORY_SINK.decompression_cap(),
+            memory_sink(1024).decompression_cap(),
+            crate::crypto::MIN_IN_MEMORY_DECOMPRESSION
+        );
+        assert_eq!(
+            memory_sink(usize::MAX).decompression_cap(),
             MAX_DECOMPRESSED_OUTPUT_BYTES
         );
         // A 4.25 GiB GnuPG file must not hit the in-memory 4 GiB cap.

@@ -1341,12 +1341,32 @@ impl<R: Read> Read for LimitedReader<R> {
     }
 }
 
-/// Drain `reader` fully into a `Vec`, bounded by [`MAX_DECOMPRESSED_OUTPUT_BYTES`]
-/// so a compression bomb cannot exhaust memory (RFC 9580 §13.14). Reading a
-/// message body to the end is also a precondition for `verify_nested_explicit` /
-/// `num_signatures` on the inline-verify path.
-pub(crate) fn read_to_end_capped<R: Read>(reader: R) -> Result<Vec<u8>, GfrStatus> {
-    let mut limited = LimitedReader::new(reader, MAX_DECOMPRESSED_OUTPUT_BYTES);
+/// How many bytes one byte of compressed input may expand to in memory
+/// before it counts as a compression bomb. Real data, even zeros under ZLIB
+/// (about 1032:1), stays far below it.
+pub(crate) const DECOMPRESSION_RATIO: u64 = 4096;
+
+/// The least an in-memory message may expand to, whatever its size.
+pub(crate) const MIN_IN_MEMORY_DECOMPRESSION: u64 = 64 * 1024 * 1024;
+
+/// How far the content of an in-memory message of `input_len` bytes may grow
+/// when decompressed: [`DECOMPRESSION_RATIO`] times its size, at least
+/// [`MIN_IN_MEMORY_DECOMPRESSION`], at most [`MAX_DECOMPRESSED_OUTPUT_BYTES`].
+/// A flat 4 GiB let a message of a few kilobytes fill a growing `Vec` past
+/// any memory, and an allocation failure aborts the process uncaught.
+pub(crate) fn in_memory_decompression_cap(input_len: u64) -> u64 {
+    input_len
+        .saturating_mul(DECOMPRESSION_RATIO)
+        .clamp(MIN_IN_MEMORY_DECOMPRESSION, MAX_DECOMPRESSED_OUTPUT_BYTES)
+}
+
+/// Drain `reader` fully into a `Vec`, bounded by `limit` (see
+/// [`in_memory_decompression_cap`]) so a compression bomb cannot exhaust
+/// memory (RFC 9580 §13.14). Reading a message body to the end is also a
+/// precondition for `verify_nested_explicit` / `num_signatures` on the
+/// inline-verify path.
+pub(crate) fn read_to_end_capped<R: Read>(reader: R, limit: u64) -> Result<Vec<u8>, GfrStatus> {
+    let mut limited = LimitedReader::new(reader, limit);
     let mut buf = Vec::new();
     limited.read_to_end(&mut buf).map_err(|e| {
         set_last_error(&e.to_string());
@@ -2085,6 +2105,35 @@ mod packet_syntax_tests {
         assert_eq!(&*boxed, b"plaintext");
         let exact = crate::ffi::mem::into_wiped_boxed_slice(b"exact".to_vec());
         assert_eq!(&*exact, b"exact");
+    }
+
+    #[test]
+    fn the_in_memory_decompression_cap_scales_with_the_input() {
+        assert_eq!(in_memory_decompression_cap(0), MIN_IN_MEMORY_DECOMPRESSION);
+        assert_eq!(
+            in_memory_decompression_cap(1024),
+            MIN_IN_MEMORY_DECOMPRESSION
+        );
+        assert_eq!(
+            in_memory_decompression_cap(1 << 20),
+            (1 << 20) * DECOMPRESSION_RATIO
+        );
+        assert_eq!(
+            in_memory_decompression_cap(u64::MAX),
+            MAX_DECOMPRESSED_OUTPUT_BYTES
+        );
+
+        struct Endless;
+        impl Read for Endless {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                buf.fill(0);
+                Ok(buf.len())
+            }
+        }
+        assert_eq!(
+            read_to_end_capped(Endless, 64 * 1024).err(),
+            Some(GfrStatus::ErrorInvalidData)
+        );
     }
 
     #[test]
