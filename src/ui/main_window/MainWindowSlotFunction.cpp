@@ -572,7 +572,8 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
   // return when canceled
   if (picker->result() == QDialog::Rejected) return;
 
-  auto signer_keys = picker->GetKeys();
+  // A key ticked with one of its subkeys means that subkey.
+  auto signer_keys = PreferPickedSubkeys(picker->GetKeys());
   assert(std::all_of(signer_keys.begin(), signer_keys.end(),
                      [](const auto& key) { return key->IsGood(); }));
 
@@ -597,7 +598,7 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
 
   run_custom_op(event_id, tr("Encrypting and Signing"),
                 {{"body_data", *sec_buf_base64},
-                 {"sign_key", GFBuffer{signer_keys.front()->ID()}},
+                 {"sign_key", GFBuffer{PickedKeySpec(signer_keys.front())}},
                  {"encrypt_keys", GFBuffer{key_ids.join(';')}}},
                 apply_custom_op_data(page));
 }
