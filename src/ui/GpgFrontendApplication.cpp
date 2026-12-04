@@ -31,6 +31,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileOpenEvent>
+#include <QSessionManager>
 #include <QThread>
 
 #include "core/profile/ProfilePackage.h"
@@ -68,6 +69,29 @@ GpgFrontendApplication::GpgFrontendApplication(int &argc, char *argv[])
 
   // don't show icons in menus
   GpgFrontendApplication::setAttribute(Qt::AA_DontShowIconsInMenus);
+
+#ifndef QT_NO_SESSIONMANAGER
+  // The session is ending (logout, shutdown). Closing the windows the way the
+  // user would gives unsaved tabs, a profile opened from a file and a
+  // temporary profile their questions, and lets the process shut down in
+  // order instead of being killed with an extracted profile left on disk.
+  connect(this, &QGuiApplication::commitDataRequest, this,
+          [](QSessionManager &manager) {
+            if (!manager.allowsInteraction()) return;
+
+            bool refused = false;
+            for (auto *widget : QApplication::topLevelWidgets()) {
+              auto *window = qobject_cast<QMainWindow *>(widget);
+              if (window == nullptr || !window->isVisible()) continue;
+              if (!window->close()) {
+                refused = true;
+                break;
+              }
+            }
+            manager.release();
+            if (refused) manager.cancel();
+          });
+#endif
 }
 
 bool GpgFrontendApplication::notify(QObject *receiver, QEvent *event) {
