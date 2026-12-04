@@ -10940,6 +10940,24 @@ Klicken Sie in einem anderen Tab mit der rechten Maustaste auf einen Schlüssel 
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::KeysPicker</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="66"/>
+        <source>Default</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="74"/>
+        <source>Only Public Key</source>
+        <translation>Nur öffentlicher Schlüssel</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="78"/>
+        <source>Has Private Key</source>
+        <translation>Hat privaten Schlüssel</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::LogViewDialog</name>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="92"/>

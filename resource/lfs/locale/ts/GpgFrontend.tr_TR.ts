@@ -10219,6 +10219,24 @@ Başka bir sekmede bir anahtara sağ tıklayın ve onu buraya koymak için Kateg
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::KeysPicker</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="66"/>
+        <source>Default</source>
+        <translation>Varsayılan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="74"/>
+        <source>Only Public Key</source>
+        <translation>Yalnızca açık anahtar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="78"/>
+        <source>Has Private Key</source>
+        <translation>Gizli anahtarı var</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::LogViewDialog</name>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="92"/>

@@ -30,10 +30,34 @@
 
 #include "core/typedef/GpgTypedef.h"
 #include "ui/dialog/GeneralDialog.h"
+#include "ui/widgets/KeyCategoryRail.h"
 
 namespace GpgFrontend::UI {
 
 class KeyTreeView;
+
+/**
+ * @brief The built-in categories a key picker offers, as the Key ToolBox names
+ * them. Those that could never differ from all keys for the picker are left
+ * out: a signer is always a key of one's own, and no picker lists key groups.
+ *
+ * @param signing true for the signing picker
+ */
+auto GF_UI_EXPORT KeysPickerBuiltinCategories(bool signing)
+    -> QList<KeyCategoryEntry>;
+
+/**
+ * @brief Whether a key belongs in a picker's category.
+ *
+ * @param id the category: "default" (every key the picker offers), a built-in
+ * one, or a user-defined one ("cat:...")
+ * @param key the primary key
+ * @param members the key IDs filed under @p id, for a user-defined one
+ */
+auto GF_UI_EXPORT KeysPickerCategoryAccepts(const QString& id,
+                                            const GpgAbstractKey* key,
+                                            const QSet<QString>& members)
+    -> bool;
 
 /**
  * @brief What the encryption picker's answer makes of the recipients already
@@ -69,7 +93,8 @@ auto GF_UI_EXPORT MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
  * Expanding a key lets the user pin a specific subkey; the chosen subkey is
  * carried to the engine through the `<fpr>!` armor-block marker. What may be
  * picked, and every word shown, comes from the subclass, so its translations
- * stay its own.
+ * stay its own. The key categories are offered beside the keys, as in the Key
+ * ToolBox; what is checked stays checked across them.
  */
 class KeysPicker : public GeneralDialog {
   Q_OBJECT
@@ -95,11 +120,12 @@ class KeysPicker : public GeneralDialog {
    * @param row_filter whether a key or subkey row may be offered at all
    * @param key_filter whether a primary key qualifies; subkeys pass on
    * @p row_filter alone
+   * @param categories the built-in categories offered
    */
   KeysPicker(const QString& name, int channel,
              const GpgAbstractKeyPtrList& restrict_keys, const Texts& texts,
              const Filter& row_filter, const Filter& key_filter,
-             QWidget* parent);
+             const QList<KeyCategoryEntry>& categories, QWidget* parent);
 
   /// The checked keys and subkeys, each pinned with its `!` marker.
   [[nodiscard]] auto GetKeys() const -> GpgAbstractKeyPtrList;
@@ -110,13 +136,25 @@ class KeysPicker : public GeneralDialog {
  private slots:
   void update_confirm_button_state();
 
+  /// Show the keys of the category chosen in the rail.
+  void slot_category_changed(const QString& id);
+
+  /// Mark the categories holding checked keys.
+  void update_category_marks();
+
  protected:
   void showEvent(QShowEvent* event) override;
 
  private:
   int channel_;
+  /// Which keys may be offered at all, whatever the category.
+  Filter base_filter_;
   KeyTreeView* tree_view_;
+  KeyCategoryRail* rail_ = nullptr;
   QPushButton* confirm_btn_ = nullptr;
+
+  /// The key IDs filed under a user-defined category, empty for a built-in.
+  [[nodiscard]] auto category_members(const QString& id) const -> QSet<QString>;
 };
 
 /// Recipient key(s) or encryption subkey(s). Revoked subkeys are not offered.

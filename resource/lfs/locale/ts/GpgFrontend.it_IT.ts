@@ -10946,6 +10946,24 @@ Fai clic destro su una chiave in un&apos;altra scheda e usa Categoria per archiv
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::KeysPicker</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="66"/>
+        <source>Default</source>
+        <translation>Predefinito</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="74"/>
+        <source>Only Public Key</source>
+        <translation>Solo chiave pubblica</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="78"/>
+        <source>Has Private Key</source>
+        <translation>Ha una chiave privata</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::LogViewDialog</name>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="92"/>

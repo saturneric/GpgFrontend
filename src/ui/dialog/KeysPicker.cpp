@@ -28,7 +28,9 @@
 
 #include "KeysPicker.h"
 
+#include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgSubKey.h"
 #include "ui/function/KeyDatabaseRefresh.h"
@@ -50,6 +52,24 @@ auto CollectFingerprints(const GpgAbstractKeyPtrList& keys) -> QSet<QString> {
 auto IsKeyOrSubkey(const GpgAbstractKey* k) -> bool {
   return k->KeyType() == GpgAbstractKeyType::kGPG_KEY ||
          k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY;
+}
+
+/// The category showing every key the picker offers, as the Key ToolBox's
+/// first tab.
+constexpr auto kDefaultCategory = "default";
+
+/// The Key ToolBox's rule for the built-in categories a picker offers: a
+/// lapsed key is in neither.
+auto MatchesPickerBuiltinCategory(const QString& id, const GpgAbstractKey* key)
+    -> bool {
+  const auto lapsed = key->IsRevoked() || key->IsDisabled() || key->IsExpired();
+  if (id == QLatin1String("only_public_key")) {
+    return !key->IsPrivateKey() && !lapsed;
+  }
+  if (id == QLatin1String("has_private_key")) {
+    return key->IsPrivateKey() && !lapsed;
+  }
+  return false;
 }
 
 /// The fingerprint of the key a picked entry belongs to, and whether the
@@ -152,35 +172,81 @@ auto MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
   return ret;
 }
 
+auto KeysPickerBuiltinCategories(bool signing) -> QList<KeyCategoryEntry> {
+  QList<KeyCategoryEntry> entries{
+      {kDefaultCategory,
+       QCoreApplication::translate("GpgFrontend::UI::KeysPicker", "Default")}};
+
+  // Every signer has a private key: "Only Public Key" would always be empty
+  // and "Has Private Key" the same as the default.
+  if (signing) return entries;
+
+  entries << KeyCategoryEntry{"only_public_key",
+                              QCoreApplication::translate(
+                                  "GpgFrontend::UI::KeysPicker",
+                                  "Only Public Key")}
+          << KeyCategoryEntry{
+                 "has_private_key",
+                 QCoreApplication::translate("GpgFrontend::UI::KeysPicker",
+                                             "Has Private Key")};
+  return entries;
+}
+
+auto KeysPickerCategoryAccepts(const QString& id, const GpgAbstractKey* key,
+                               const QSet<QString>& members) -> bool {
+  if (key == nullptr) return false;
+  // The picker's own filter has already left out what cannot be used.
+  if (id.isEmpty() || id == QLatin1String(kDefaultCategory)) return true;
+  if (IsCustomCategoryId(id)) return members.contains(key->ID());
+  return MatchesPickerBuiltinCategory(id, key);
+}
+
 KeysPicker::KeysPicker(const QString& name, int channel,
                        const GpgAbstractKeyPtrList& restrict_keys,
                        const Texts& texts, const Filter& row_filter,
-                       const Filter& key_filter, QWidget* parent)
+                       const Filter& key_filter,
+                       const QList<KeyCategoryEntry>& categories,
+                       QWidget* parent)
     : GeneralDialog(name, parent),
       channel_(channel),
+      base_filter_([row_filter, key_filter,
+                    allowed = CollectFingerprints(restrict_keys)](
+                       const GpgAbstractKey* k) -> bool {
+        if (k == nullptr || !k->IsGood()) return false;
+        // Subkey rows are only reached when their primary key already
+        // passed this filter, so restricting at the primary level is
+        // enough.
+        if (k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+          return row_filter(k);
+        }
+        if (!key_filter(k)) return false;
+        return allowed.isEmpty() || allowed.contains(k->Fingerprint());
+      }),
       tree_view_(new KeyTreeView(
           channel,
           [row_filter](GpgAbstractKey* k) -> bool {
             return k != nullptr && IsKeyOrSubkey(k) && row_filter(k);
           },
-          [row_filter, key_filter,
-           allowed = CollectFingerprints(restrict_keys)](
-              const GpgAbstractKey* k) -> bool {
-            if (k == nullptr || !k->IsGood()) return false;
-            // Subkey rows are only reached when their primary key already
-            // passed this filter, so restricting at the primary level is
-            // enough.
-            if (k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
-              return row_filter(k);
-            }
-            if (!key_filter(k)) return false;
-            return allowed.isEmpty() || allowed.contains(k->Fingerprint());
-          })) {
+          base_filter_)),
+      rail_(new KeyCategoryRail(channel, this)) {
   // A reload of the key databases replaces the channel this works on; find
   // the database again, or say it is gone.
   KeepBoundToKeyDatabase(
       this, [this]() { return channel_; },
-      [this](int channel) { channel_ = channel; });
+      [this](int channel) {
+        channel_ = channel;
+        rail_->SetChannel(channel);
+      });
+
+  // The categories as the Key ToolBox shows and orders them. With nothing to
+  // switch between, there is no rail.
+  connect(rail_, &KeyCategoryRail::SignalCategoryChanged, this,
+          &KeysPicker::slot_category_changed);
+  rail_->SetBuiltinCategories(categories, SettingItems::kToolboxTabOrder.key);
+  rail_->setVisible(rail_->count() > 1);
+
+  // A category no key is in says so, rather than showing a blank list.
+  tree_view_->SetEmptyStateEnabled(true);
 
   setWindowTitle(texts.window_title);
   setModal(true);
@@ -223,6 +289,14 @@ KeysPicker::KeysPicker(const QString& name, int channel,
 
   connect(tree_view_, &KeyTreeView::SignalKeysChecked, this,
           &KeysPicker::update_confirm_button_state);
+  connect(tree_view_, &KeyTreeView::SignalKeysChecked, this,
+          &KeysPicker::update_category_marks);
+
+  auto* keys_layout = new QHBoxLayout();
+  keys_layout->setContentsMargins(0, 0, 0, 0);
+  keys_layout->setSpacing(4);
+  keys_layout->addWidget(rail_);
+  keys_layout->addWidget(tree_view_, 1);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(10, 10, 10, 10);
@@ -230,12 +304,13 @@ KeysPicker::KeysPicker(const QString& name, int channel,
 
   layout->addWidget(title_label);
   layout->addWidget(desc_label);
-  layout->addWidget(tree_view_, 1);
+  layout->addLayout(keys_layout, 1);
   layout->addWidget(button_box);
 
   setAttribute(Qt::WA_DeleteOnClose, false);
 
   update_confirm_button_state();
+  update_category_marks();
 }
 
 auto KeysPicker::GetKeys() const -> GpgAbstractKeyPtrList {
@@ -283,6 +358,60 @@ void KeysPicker::update_confirm_button_state() {
   confirm_btn_->setEnabled(!tree_view_->GetAllCheckedKeys().isEmpty());
 }
 
+auto KeysPicker::category_members(const QString& id) const -> QSet<QString> {
+  if (!IsCustomCategoryId(id)) return {};
+  const auto ids = KeyCategoryRepository::GetInstance(channel_).KeyIdsOf(id);
+  return {ids.begin(), ids.end()};
+}
+
+void KeysPicker::slot_category_changed(const QString& id) {
+  // Only the rows change: what is checked lives in the model, so keys checked
+  // in another category stay checked.
+  tree_view_->SetKeyFilter(
+      [base = base_filter_, id,
+       members = category_members(id)](const GpgAbstractKey* k) -> bool {
+        if (!base(k)) return false;
+        // A subkey row is reached only through its primary key, which the
+        // category already decided on.
+        if (k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) return true;
+        return KeysPickerCategoryAccepts(id, k, members);
+      });
+  tree_view_->expandAll();
+}
+
+void KeysPicker::update_category_marks() {
+  if (rail_ == nullptr || tree_view_ == nullptr) return;
+
+  // A checked subkey counts for the key it belongs to.
+  GpgAbstractKeyPtrList primaries;
+  for (const auto& k : tree_view_->GetAllCheckedKeys()) {
+    if (k == nullptr) continue;
+    if (k->KeyType() != GpgAbstractKeyType::kGPG_SUBKEY) {
+      primaries.push_back(k);
+      continue;
+    }
+    if (const auto* s = dynamic_cast<const GpgSubKey*>(k.get()); s != nullptr) {
+      if (auto primary = s->Convert2GpgKey(); primary != nullptr) {
+        primaries.push_back(primary);
+      }
+    }
+  }
+
+  QSet<QString> marked;
+  if (!primaries.isEmpty()) {
+    for (const auto& id : rail_->Ids()) {
+      const auto members = category_members(id);
+      for (const auto& k : primaries) {
+        if (KeysPickerCategoryAccepts(id, k.get(), members)) {
+          marked.insert(id);
+          break;
+        }
+      }
+    }
+  }
+  rail_->SetMarked(marked);
+}
+
 void KeysPicker::showEvent(QShowEvent* event) {
   GeneralDialog::showEvent(event);
   if (!isRectRestored()) movePosition2CenterOfParent();
@@ -302,7 +431,8 @@ EncryptionKeysPicker::EncryptionKeysPicker(
           [](const GpgAbstractKey* k) {
             return k->IsHasEncrCap() && !k->IsRevoked();
           },
-          [](const GpgAbstractKey* k) { return k->IsHasEncrCap(); }, parent) {}
+          [](const GpgAbstractKey* k) { return k->IsHasEncrCap(); },
+          KeysPickerBuiltinCategories(false), parent) {}
 
 SigningKeysPicker::SigningKeysPicker(int channel, QWidget* parent)
     : SigningKeysPicker(channel, {}, parent) {}
@@ -323,6 +453,6 @@ SigningKeysPicker::SigningKeysPicker(int channel,
           [](const GpgAbstractKey* k) {
             return k->IsPrivateKey() && k->IsHasSignCap();
           },
-          parent) {}
+          KeysPickerBuiltinCategories(true), parent) {}
 
 }  // namespace GpgFrontend::UI

@@ -10953,6 +10953,24 @@ Right-click a key in another tab and use Category to file it here.</source>
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::KeysPicker</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="66"/>
+        <source>Default</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="74"/>
+        <source>Only Public Key</source>
+        <translation>Только открытый ключ</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeysPicker.cpp" line="78"/>
+        <source>Has Private Key</source>
+        <translation>Имеет закрытый ключ</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::LogViewDialog</name>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="92"/>
