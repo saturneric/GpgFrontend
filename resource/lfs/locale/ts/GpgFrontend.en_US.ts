@@ -13685,6 +13685,11 @@ Would you like to fetch these keys from the key server?</source>
         <source>Has Private Key</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

@@ -16603,6 +16603,11 @@ Would you like to fetch these keys from the key server?</source>
         <source>Has Private Key</source>
         <translation>Имеет закрытый ключ</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Выбрать ключи</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

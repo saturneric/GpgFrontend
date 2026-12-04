@@ -16550,6 +16550,11 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <source>Has Private Key</source>
         <translation>Possède une clé privée</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Sélectionner les clés</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

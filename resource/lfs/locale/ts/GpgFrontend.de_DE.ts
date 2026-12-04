@@ -16549,6 +16549,11 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <source>Has Private Key</source>
         <translation>Hat privaten Schlüssel</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Schlüssel auswählen</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

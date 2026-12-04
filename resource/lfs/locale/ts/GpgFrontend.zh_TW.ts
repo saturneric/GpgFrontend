@@ -16243,6 +16243,11 @@ Would you like to fetch these keys from the key server?</source>
         <source>Has Private Key</source>
         <translation>擁有私密金鑰</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>選擇金鑰</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

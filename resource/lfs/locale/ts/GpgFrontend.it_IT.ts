@@ -16554,6 +16554,11 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <source>Has Private Key</source>
         <translation>Ha una chiave privata</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Seleziona chiavi</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

@@ -15498,6 +15498,11 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <source>Status Panel</source>
         <translation>Durum paneli</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Anahtarları seç</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

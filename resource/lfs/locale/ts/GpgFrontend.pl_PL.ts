@@ -15995,6 +15995,11 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
         <source>Has Private Key</source>
         <translation>Ma klucz prywatny</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Wybierz klucze</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

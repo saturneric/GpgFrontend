@@ -16571,6 +16571,11 @@ Faltan las siguientes huellas:
         <source>Has Private Key</source>
         <translation>Tiene Clave Privada</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="510"/>
+        <source>Select Keys</source>
+        <translation>Seleccionar claves</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
