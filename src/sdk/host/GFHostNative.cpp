@@ -285,6 +285,16 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
       return may;
     };
   }
+  if (ops.preferred_signer != nullptr) {
+    d.preferred_signer = [=](quint64 i) {
+      QString fpr;
+      EnterModule(m, [&] {
+        const auto b = Take(ops.preferred_signer(user, i));
+        if (b.has_value()) fpr = QString::fromUtf8(*b);
+      });
+      return fpr;
+    };
+  }
   if (ops.prepare_recovery != nullptr) {
     d.prepare_recovery = [=](quint64 i) {
       // A module that cannot be entered any more cannot hand anything over:

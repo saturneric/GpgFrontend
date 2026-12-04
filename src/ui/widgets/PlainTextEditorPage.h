@@ -294,6 +294,10 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    */
   [[nodiscard]] auto PrimaryViewSuggestedFileName() const -> QString;
 
+  /// The key the module's view would sign this document with (fingerprint,
+  /// or a subkey's followed by "!"), or empty when it has none to suggest.
+  [[nodiscard]] auto PrimaryViewPreferredSigner() const -> QString;
+
   /// A QFileDialog filter for this tab's content type, or empty for the
   /// host's default.
   [[nodiscard]] auto PrimaryViewFileTypeFilter() const -> QString;

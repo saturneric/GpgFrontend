@@ -164,6 +164,10 @@ class DocumentWidget : public NativeWidgetBase {
   /// asking. true: done, the tab is cached and not asked about; false (the
   /// default): the user is asked as for any close.
   virtual auto PrepareRecovery() -> bool { return false; }
+  /// The fingerprint of the key to sign this document with, or of a subkey
+  /// followed by "!" to sign with that subkey only, offered ticked in the
+  /// Host's signing-key picker. Empty (the default): none.
+  [[nodiscard]] virtual auto PreferredSigner() const -> QString { return {}; }
 
  protected:
   /// An edit happened; the tab now has unsaved changes.

@@ -963,6 +963,15 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   auto same_key_database_helper(int channel) -> bool;
 
   /**
+   * @brief The key a module's view says @p page would be signed with, when it
+   * names one that can sign in @p channel.
+   *
+   * @return that key alone, or an empty list
+   */
+  auto preferred_signer_helper(QWidget* page, int channel)
+      -> GpgAbstractKeyPtrList;
+
+  /**
    * @brief For the rPGP engine, let the user pin a specific encryption subkey
    * per recipient when a recipient exposes more than one usable (non-revoked)
    * encryption subkey. Mirrors the signing-key picker ambiguity gate.

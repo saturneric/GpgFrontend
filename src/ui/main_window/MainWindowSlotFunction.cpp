@@ -28,6 +28,7 @@
 
 #include "MainWindow.h"
 #include "core/function/GFBufferFactory.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/module/ModuleManager.h"
 #include "core/thread/TaskRunnerGetter.h"
@@ -50,6 +51,7 @@
 #include "ui/widgets/FindWidget.h"
 #include "ui/widgets/InfoBoardWidget.h"
 #include "ui/widgets/KeyList.h"
+#include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/TextEdit.h"
 
 namespace GpgFrontend::UI {
@@ -484,6 +486,22 @@ void MainWindow::SlotCustomVerify(const QString& type) {
       [this, page]() { edit_->ApplyVerificationToPage(page, {}); });
 }
 
+auto MainWindow::preferred_signer_helper(QWidget* page, int channel)
+    -> GpgAbstractKeyPtrList {
+  auto* editor = qobject_cast<PlainTextEditorPage*>(page);
+  if (editor == nullptr) return {};
+  // A key's fingerprint, or a subkey's followed by `!`, which finds its key
+  // with that subkey chosen, as the picker gives it.
+  const auto fpr = editor->PrimaryViewPreferredSigner();
+  if (fpr.isEmpty()) return {};
+  const auto key = AbstractKeyRepository::GetInstance(channel).GetKey(fpr);
+  if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY ||
+      !key->IsPrivateKey() || !key->IsHasSignCap()) {
+    return {};
+  }
+  return {key};
+}
+
 void MainWindow::SlotCustomEncrypt(const QString& type) {
   const auto event_id =
       QString("EDIT_TAB_TYPE_%1_OP_ENCRYPT").arg(type.toUpper());
@@ -525,7 +543,25 @@ void MainWindow::SlotCustomSign(const QString& type) {
                                    .arg(type));
   if (page == nullptr) return;
 
+  const int channel = m_key_list_->GetCurrentGpgContextChannel();
   auto keys = m_key_list_->GetCheckedKeys();
+  bool from_picker = false;
+
+  // The view knows which key this document is signed with -- the signing key
+  // of the account a mail goes out from -- so it is offered, ticked, in the
+  // picker, rather than whatever the Key ToolBox has ticked for encrypting.
+  if (const auto preferred = preferred_signer_helper(page, channel);
+      !preferred.isEmpty()) {
+    auto picker = QSharedPointer<SigningKeysPicker>(
+        new SigningKeysPicker(channel, this),
+        [](SigningKeysPicker* picker) { picker->deleteLater(); });
+    picker->SetCheckedKeys(preferred);
+    picker->exec();
+    if (picker->result() == QDialog::Rejected) return;
+    keys = PreferPickedSubkeys(picker->GetKeys());
+    from_picker = true;
+    if (!same_key_database_helper(channel)) return;
+  }
 
   if (keys.isEmpty()) {
     QMessageBox::warning(this, tr("No Key Selected"),
@@ -539,15 +575,19 @@ void MainWindow::SlotCustomSign(const QString& type) {
     return;
   }
 
-  auto key_ids =
-      ConvertKey2GpgKeyIdList(m_key_list_->GetCurrentGpgContextChannel(), keys);
+  // A picked subkey is pinned, as in Encrypt and Sign; a key ticked in the
+  // Key ToolBox may be a group, which stands for its member.
+  const auto sign_key = from_picker
+                            ? PickedKeySpec(keys.front())
+                            : ConvertKey2GpgKeyIdList(channel, keys).value(0);
+  if (sign_key.isEmpty()) return;
 
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
 
   run_custom_op(
       event_id, tr("Signing"),
-      {{"body_data", *sec_buf_base64}, {"sign_key", GFBuffer{key_ids.front()}}},
+      {{"body_data", *sec_buf_base64}, {"sign_key", GFBuffer{sign_key}}},
       apply_custom_op_data(page));
 }
 
@@ -572,6 +612,7 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
   auto picker = QSharedPointer<SigningKeysPicker>(
       new SigningKeysPicker(channel, this),
       [](SigningKeysPicker* picker) { picker->deleteLater(); });
+  picker->SetCheckedKeys(preferred_signer_helper(page, channel));
 
   picker->exec();
 

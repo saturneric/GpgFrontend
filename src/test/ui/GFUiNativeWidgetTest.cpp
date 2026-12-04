@@ -541,6 +541,57 @@ TEST(NativeWidgetTest, AModulePersistedViewOwnsDecryptItsTipAndSave) {
   GFNativeWidgetUnregister(owner(), "crypto_view");
 }
 
+namespace {
+
+GFSDKContext* g_signer_ctx = nullptr;
+
+auto SignerViewSigner(void*, uint64_t) -> GFBufferRef {
+  static constexpr std::string_view kFpr = "AA11BB22";
+  return GFBufferNewFromBytes(g_signer_ctx, kFpr.data(), kFpr.size());
+}
+
+}  // namespace
+
+// A mail view names the signing key of the account it is sent from, for the
+// Host's signing picker; a view without the hook names none. Neither has to
+// keep its own document: the e-mail page does not.
+TEST(NativeWidgetTest, AViewMayNameTheKeyToSignItWith) {
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  g_signer_ctx = owner();
+  static const GFDocumentWidgetOps kSignerOps = [] {
+    GFDocumentWidgetOps ops{};
+    ops.struct_size = sizeof(ops);
+    ops.load = &DocLoad;
+    ops.preferred_signer = &SignerViewSigner;
+    return ops;
+  }();
+  auto with = Spec("signer_view", GF_NATIVE_DOCUMENT);
+  with.document = &kSignerOps;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &with), 0);
+  auto without = Spec("plain_view", GF_NATIVE_DOCUMENT);
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &without), 0);
+
+  OnGui([&] {
+    auto* page = new UI::PlainTextEditorPage();
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".signer_view"));
+    EXPECT_EQ(page->PrimaryViewPreferredSigner(), u"AA11BB22"_s);
+    delete page;
+
+    page = new UI::PlainTextEditorPage();
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".plain_view"));
+    EXPECT_TRUE(page->PrimaryViewPreferredSigner().isEmpty());
+    delete page;
+
+    // A plain text tab has no view to ask.
+    page = new UI::PlainTextEditorPage();
+    EXPECT_TRUE(page->PrimaryViewPreferredSigner().isEmpty());
+    delete page;
+  });
+  GFNativeWidgetUnregister(owner(), "signer_view");
+  GFNativeWidgetUnregister(owner(), "plain_view");
+  g_signer_ctx = nullptr;
+}
+
 TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
   SdkTestContext other(kOther, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);

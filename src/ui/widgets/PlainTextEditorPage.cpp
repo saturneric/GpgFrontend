@@ -1050,6 +1050,13 @@ auto PlainTextEditorPage::AppendTextToPrimaryView(const QString &text) -> int {
   return e->document.append_text(native_instance_, text) ? 1 : 0;
 }
 
+auto PlainTextEditorPage::PrimaryViewPreferredSigner() const -> QString {
+  if (primary_view_.isNull()) return {};
+  const auto e = NativeInstances::Instance().Entry(native_instance_);
+  if (!e.has_value() || !e->document.preferred_signer) return {};
+  return e->document.preferred_signer(native_instance_);
+}
+
 auto PlainTextEditorPage::ApplyVerificationToPrimaryView(
     const QByteArray &payload) -> bool {
   if (primary_view_.isNull()) return false;

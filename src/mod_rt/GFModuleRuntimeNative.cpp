@@ -241,6 +241,12 @@ auto DocPrepareRecovery(void*, uint64_t i) -> int {
   auto* d = As<DocumentWidget>(i);
   return d != nullptr && d->PrepareRecovery() ? 0 : 1;
 }
+auto DocPreferredSigner(void*, uint64_t i) -> GFBufferRef {
+  auto* d = As<DocumentWidget>(i);
+  if (d == nullptr) return nullptr;
+  const auto fpr = d->PreferredSigner();
+  return fpr.isEmpty() ? nullptr : Buffer(fpr.toUtf8());
+}
 
 const GFDocumentWidgetOps kDocumentOps = {
     sizeof(GFDocumentWidgetOps),
@@ -266,6 +272,7 @@ const GFDocumentWidgetOps kDocumentOps = {
     &DocSaveAllowed,
     &DocCloseDecided,
     &DocPrepareRecovery,
+    &DocPreferredSigner,
 };
 
 // --- settings

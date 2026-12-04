@@ -79,6 +79,9 @@ struct GF_UI_EXPORT NativeDocumentOps {
   /// Quitting with Restore text editor pages on: bring what save gives up to
   /// date. true: done, the tab is cached instead of asked about.
   std::function<bool(quint64)> prepare_recovery;
+  /// The key (fingerprint, or a subkey's followed by "!") to tick in the
+  /// signing-key picker, or empty.
+  std::function<QString(quint64)> preferred_signer;
 };
 
 struct GF_UI_EXPORT NativeSettingsOps {

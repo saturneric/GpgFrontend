@@ -466,6 +466,12 @@ typedef struct GFDocumentWidgetOps {
    *  asking. 0: done, the Host caches it and lets the tab go without a
    *  question; non-zero: the Host asks as for any close. Absent: the same. */
   int (*prepare_recovery)(void* user, uint64_t instance);
+  /** The fingerprint of the key the document would be signed with (the
+   *  signing key of the account a mail is sent from, say), or of a subkey
+   *  followed by "!" to sign with that subkey only; NULL for none.
+   *  Sign and Encrypt and Sign open their signing-key picker with it
+   *  already ticked; the user still confirms. Absent: no preference. */
+  GFBufferRef (*preferred_signer)(void* user, uint64_t instance);
 } GFDocumentWidgetOps;
 
 /** Where a document view's own crypto operation put its output. */
