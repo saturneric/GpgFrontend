@@ -72,6 +72,7 @@ qt_add_library(gf_mob_lib STATIC
   files/KeptStore.cpp
   files/ShareRetentionStore.cpp
   files/FileOperations.cpp
+  files/ScratchFiles.cpp
   files/FileFilterModel.cpp
   files/FileWorkspace.cpp
   files/FolderArchive.cpp

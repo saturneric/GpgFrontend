@@ -33,7 +33,6 @@
 #include <QFile>
 #include <QPointer>
 #include <QStandardPaths>
-#include <QUuid>
 #include <limits>
 
 #include "core/GFConstants.h"
@@ -47,6 +46,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "files/FileOperations.h"
+#include "files/ScratchFiles.h"
 #include "files/StagingArea.h"
 #include "model/ChangeRelay.h"
 #include "shell/present/ProfileStatus.h"
@@ -71,31 +71,14 @@ auto ProfilesRoot() -> QString {
   return root.isEmpty() ? InstalledRoot() + "/profiles" : root;
 }
 
-auto ScratchDirectory() -> QString {
-  return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-         "/profile-packages";
-}
-
-/// Where packages are kept while they are written or read: never the
-/// profile's own folders, and gone once the work is done.
-auto ScratchFile(const QString& suffix) -> QString {
-  const auto dir = ScratchDirectory();
-  QDir().mkpath(dir);
-  return dir + "/" + QUuid::createUuid().toString(QUuid::WithoutBraces) +
-         suffix;
-}
-
-/// A package in the cache, removed once nothing holds it any more: the
-/// page that asked for it, or the work still writing or reading it. A page
+/// Where packages are kept while they are written or read (ScratchFiles.h):
+/// never the profile's own folders, and gone once the work is done. A page
 /// left half way leaves no package behind (one may hold a profile's keys).
-struct ScratchGuard {
-  QString path;
-  explicit ScratchGuard(QString file) : path(std::move(file)) {}
-  ScratchGuard(const ScratchGuard&) = delete;
-  auto operator=(const ScratchGuard&) -> ScratchGuard& = delete;
-  ~ScratchGuard() { QFile::remove(path); }
-};
-using Scratch = QSharedPointer<ScratchGuard>;
+constexpr auto kScratchKind = "profile-packages";
+
+auto ScratchFile(const QString& suffix) -> QString {
+  return Mobile::ScratchFile(QString::fromLatin1(kScratchKind), suffix);
+}
 
 /// Runs @p work on a worker (never the I/O runner, which the package code
 /// may not run on), then @p done here.
@@ -160,7 +143,7 @@ struct ProfilesController::Pending {
 };
 
 void ProfilesController::RemoveLeftPackages() {
-  QDir(ScratchDirectory()).removeRecursively();
+  RemoveScratchDirectory(QString::fromLatin1(kScratchKind));
 }
 
 ProfilesController::ProfilesController(QObject* parent) : QObject(parent) {
