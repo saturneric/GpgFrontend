@@ -81,12 +81,17 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
   key_box_->setObjectName(u"primaryKeyBox"_s);
   fingerprint_box_->setObjectName(u"fingerprintBox"_s);
 
+  // Plain text: a user ID is whatever the key's author wrote, and as rich
+  // text it could pose as another name or pull in a remote image.
   name_var_label_ = new QLabel();
+  name_var_label_->setTextFormat(Qt::PlainText);
   name_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   email_var_label_ = new QLabel();
+  email_var_label_->setTextFormat(Qt::PlainText);
   email_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
   comment_var_label_ = new QLabel();
+  comment_var_label_->setTextFormat(Qt::PlainText);
   comment_var_label_->setWordWrap(true);
   comment_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   key_id_var_label_ = new CopyableLabel();
@@ -353,7 +358,9 @@ void KeyPairDetailTab::slot_refresh_key() {
   auto refreshed_key =
       GpgKeyRepository::GetInstance(current_gpg_context_channel_)
           .GetKeyPtr(key_->ID());
-  assert(refreshed_key != nullptr);
+  // The key may have been deleted while its details are open; keep showing
+  // the last state rather than dereferencing nothing.
+  if (refreshed_key == nullptr || !refreshed_key->IsGood()) return;
 
   std::swap(this->key_, refreshed_key);
   this->slot_refresh_key_info();

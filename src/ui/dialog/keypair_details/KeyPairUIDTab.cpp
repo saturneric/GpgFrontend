@@ -323,7 +323,13 @@ void KeyPairUIDTab::slot_del_uid() {
   // GpgFrontend policy, not an OpenPGP rule: a version 4 key keeps its usage,
   // expiry and preferences in its UID self-signatures, so without any UID it
   // could no longer be used here. The engine refuses it as well.
-  if (buffered_uids_.size() <= 1 && m_key_->KeyVersion() == 4) {
+  // The repository knows the version under both engines; the key's own
+  // getter answers only for rPGP and read 0 under GnuPG, which let the last
+  // UID of a v4 key go.
+  const auto key_version =
+      GpgKeyRepository::GetInstance(current_gpg_context_channel_)
+          .GetKeyVersion(m_key_->Fingerprint());
+  if (buffered_uids_.size() <= 1 && key_version > 0 && key_version < 6) {
     QMessageBox::information(
         this, tr("Invalid Operation"),
         tr("This is the only UID of a version 4 key. OpenPGP allows a key "
@@ -383,6 +389,7 @@ void KeyPairUIDTab::slot_set_primary_uid() {
   if (target_uid.GetUID() == buffered_uids_.front().GetUID()) {
     return;
   }
+  if (target_uid.GetRevoked() || target_uid.GetInvalid()) return;
 
   QString keynames;
 
@@ -486,8 +493,11 @@ void KeyPairUIDTab::contextMenuEvent(QContextMenuEvent* event) {
 
   const auto& uid = get_selected_uid();
   const auto is_primary_uid = uid.GetUID() == buffered_uids_.front().GetUID();
-  set_primary_uid_act_->setDisabled(is_primary_uid);
-  rev_uid_act_->setDisabled(is_primary_uid);
+  // A revoked or invalid user ID is not made primary or revoked again (rPGP
+  // would add a second revocation); it can still be deleted.
+  const auto unusable_uid = uid.GetRevoked() || uid.GetInvalid();
+  set_primary_uid_act_->setDisabled(is_primary_uid || unusable_uid);
+  rev_uid_act_->setDisabled(is_primary_uid || unusable_uid);
   del_uid_act_->setDisabled(is_primary_uid);
   // gpg refuses to certify a revoked or invalid user ID.
   sign_uid_act_->setDisabled(uid.GetRevoked() || uid.GetInvalid());
