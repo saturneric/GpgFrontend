@@ -28,6 +28,7 @@
 
 #include "LuaState.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -110,6 +111,31 @@ void BudgetExhaustedImpl(lua_State* L, BindingOutcome& out) {
   out.nret = out.failed ? 0 : 1;
 }
 
+/// For the library wrappers: charge work done in C, where the count hook never
+/// runs, to this entry's budget. Answers false, charging nothing, when the
+/// work would not fit in what is left.
+void ChargeImpl(lua_State* L, BindingOutcome& out) {
+  lua_Number cost = 0;
+  const bool ok = Protected(
+      L,
+      [&cost](lua_State* S) -> int {
+        cost = lua_tonumber(S, 1);
+        return 0;
+      },
+      &out);
+  if (!ok) return;
+  auto* state = LuaState::Of(L);
+  const bool fits = state != nullptr && state->TryCharge(cost);
+  Protected(
+      L,
+      [fits](lua_State* S) -> int {
+        lua_pushboolean(S, fits ? 1 : 0);
+        return 1;
+      },
+      &out);
+  out.nret = out.failed ? 0 : 1;
+}
+
 /**
  * pcall and xpcall, made unable to swallow an exhausted budget. The count
  * hook raises an ordinary Lua error, and a script that wrapped its loop in
@@ -119,7 +145,8 @@ void BudgetExhaustedImpl(lua_State* L, BindingOutcome& out) {
  * the Host whatever the script does.
  */
 constexpr const char* kGuardedPcall = R"lua(
-local raw_pcall, raw_xpcall, exhausted = pcall, xpcall, ...
+local exhausted, charge = ...
+local raw_pcall, raw_xpcall = pcall, xpcall
 local pack, unpack, err = table.pack, table.unpack, error
 local function settle(r)
   if exhausted() then err("instruction budget exhausted", 0) end
@@ -132,6 +159,9 @@ xpcall = function(...) return settle(pack(raw_xpcall(...))) end
 -- instruction budget and hung the GUI thread, unload included. An object is
 -- only marked for finalization if __gc is there when the metatable is set.
 local raw_setmetatable, rawget, type = setmetatable, rawget, type
+local getmetatable, select = getmetatable, select
+local tointeger, ult, maxinteger = math.tointeger, math.ult, math.maxinteger
+local mtype = math.type
 setmetatable = function(t, mt)
   if type(mt) == "table" and rawget(mt, "__gc") ~= nil then
     err("__gc is not available", 2)
@@ -139,28 +169,211 @@ setmetatable = function(t, mt)
   return raw_setmetatable(t, mt)
 end
 
--- Pattern matching runs in C, where the budget is never checked, and patterns
--- like ".-.-.-x" are polynomial in the subject. Bounded rather than budgeted:
--- module UI scripts have no business matching large texts.
-local str = string
-local raw_gsub = str.gsub
-local kMaxSubject, kMaxPattern, kMaxRepeats = 64 * 1024, 128, 4
-local function check(subject, pattern)
-  if type(subject) == "string" and #subject > kMaxSubject then
-    err("string too long for pattern matching", 3)
+-- Library loops run in C, where the count hook never fires. Their work is
+-- charged to the budget up front, or the loop runs in Lua, where it counts.
+-- One instruction is charged per this many steps of C work.
+local kStepsPerInstruction = 64
+
+local function int_arg(v, i, fname)
+  local n = tointeger(v)
+  if n == nil then
+    err("bad argument #" .. i .. " to '" .. fname .. "' (number has no " ..
+        "integer representation)", 3)
   end
-  if type(pattern) == "string" then
-    if #pattern > kMaxPattern then err("pattern too long", 3) end
-    local _, repeats = raw_gsub(raw_gsub(pattern, "%%.", ""), "[%*%+%-%?]", "")
-    if repeats > kMaxRepeats then err("pattern too complex", 3) end
+  return n
+end
+
+local function length(t)
+  local n = #t
+  if mtype(n) ~= "integer" then err("object length is not an integer", 3) end
+  return n
+end
+
+-- table.insert, table.remove and table.sort on a table with a metatable: its
+-- __len can claim any length, and the C loops over it never end. A plain
+-- table's length is what it holds, so those still run in C.
+local tbl = table
+local raw_insert, raw_remove, raw_sort = tbl.insert, tbl.remove, tbl.sort
+tbl.insert = function(t, ...)
+  if type(t) ~= "table" or getmetatable(t) == nil then
+    return raw_insert(t, ...)
+  end
+  local nargs = select("#", ...)
+  local e = length(t) + 1
+  if nargs == 1 then
+    t[e] = ...
+    return
+  end
+  if nargs ~= 2 then err("wrong number of arguments to 'insert'", 2) end
+  local pos, v = ...
+  pos = int_arg(pos, 2, "insert")
+  if not ult(pos - 1, e) then
+    err("bad argument #2 to 'insert' (position out of bounds)", 2)
+  end
+  for i = e, pos + 1, -1 do t[i] = t[i - 1] end
+  t[pos] = v
+end
+tbl.remove = function(t, ...)
+  if type(t) ~= "table" or getmetatable(t) == nil then
+    return raw_remove(t, ...)
+  end
+  local size = length(t)
+  local pos = size
+  if select("#", ...) > 0 and (...) ~= nil then
+    pos = int_arg((...), 2, "remove")
+  end
+  if pos ~= size and ult(size, pos - 1) then
+    err("bad argument #2 to 'remove' (position out of bounds)", 2)
+  end
+  local result = t[pos]
+  while pos < size do
+    t[pos] = t[pos + 1]
+    pos = pos + 1
+  end
+  t[pos] = nil
+  return result
+end
+tbl.sort = function(t, comp)
+  if type(t) ~= "table" or getmetatable(t) == nil then
+    return raw_sort(t, comp)
+  end
+  local n = length(t)
+  if n >= 0x7fffffff then err("bad argument #1 to 'sort' (array too big)", 2) end
+  local copy = {}
+  for i = 1, n do copy[i] = t[i] end
+  raw_sort(raw_setmetatable(copy, { __len = function() return n end }), comp)
+  for i = 1, n do t[i] = copy[i] end
+end
+
+-- table.move takes its range from the caller, so even a plain table loops for
+-- as long as the range says: table.move({}, 1, math.maxinteger, 2) never
+-- returned. In Lua, every element counts.
+tbl.move = function(a1, f, e, t, a2)
+  f, e, t = int_arg(f, 2, "move"), int_arg(e, 3, "move"), int_arg(t, 4, "move")
+  local dest = a2
+  if dest == nil then dest = a1 end
+  if type(a1) ~= "table" then
+    err("bad argument #1 to 'move' (table expected, got " .. type(a1) .. ")", 2)
+  end
+  if type(dest) ~= "table" then
+    err("bad argument #5 to 'move' (table expected, got " .. type(dest) .. ")",
+        2)
+  end
+  if e >= f then
+    if not (f > 0 or e < maxinteger + f) then
+      err("bad argument #3 to 'move' (too many elements to move)", 2)
+    end
+    local n = e - f + 1
+    if not (t <= maxinteger - n + 1) then
+      err("bad argument #4 to 'move' (destination wrap around)", 2)
+    end
+    if t > e or t <= f or (a2 ~= nil and a1 ~= a2) then
+      for i = 0, n - 1 do dest[t + i] = a1[f + i] end
+    else
+      for i = n - 1, 0, -1 do dest[t + i] = a1[f + i] end
+    end
+  end
+  return dest
+end
+
+-- Pattern matching runs in C, and patterns like ".-.-.-x" are polynomial in
+-- the subject. Each call is charged its worst case before it runs: one factor
+-- of the subject length per unbounded repetition (and per %b or back
+-- reference), two per '?', and one more for every start position when the
+-- pattern is not anchored. A call that does not fit is refused.
+local str, tostring = string, tostring
+local sbyte = str.byte
+local kMaxSubject, kMaxPattern = 64 * 1024, 128
+
+-- One past the ']' closing the set that opens at p[i]; a '-' in there is a
+-- range, not a repetition.
+local function set_end(p, i, m)
+  local j = i + 1
+  if sbyte(p, j) == 94 then j = j + 1 end -- '^'
+  repeat
+    if j > m then return m + 1 end
+    local c = sbyte(p, j)
+    j = j + 1
+    if c == 37 and j <= m then j = j + 1 end -- '%x'
+  until sbyte(p, j) == 93 -- ']'
+  return j + 1
+end
+
+local function pattern_cost(n, p)
+  local m, i, work = #p, 1, 1.0
+  local anchored = sbyte(p, 1) == 94
+  if anchored then i = 2 end
+  while i <= m do
+    local c = sbyte(p, i)
+    if c == 37 then -- '%'
+      local d = sbyte(p, i + 1)
+      if d == 98 then -- %bxy scans
+        work = work * (n + 1)
+        i = i + 4
+      elseif d == 102 then -- %f[set]
+        i = set_end(p, i + 2, m)
+      else
+        if d ~= nil and d >= 49 and d <= 57 then work = work * (n + 1) end
+        i = i + 2
+      end
+    elseif c == 91 then -- '['
+      i = set_end(p, i, m)
+    elseif c == 42 or c == 43 or c == 45 then -- '*', '+', '-'
+      work = work * (n + 1)
+      i = i + 1
+    elseif c == 63 then -- '?'
+      work = work * 2
+      i = i + 1
+    else
+      i = i + 1
+    end
+  end
+  if not anchored then work = work * (n + 1) end
+  return work
+end
+
+local function check(subject, pattern, plain)
+  -- A number is matched as its string, and "1e-05" holds a repetition.
+  if type(subject) == "number" then subject = tostring(subject) end
+  if type(pattern) == "number" then pattern = tostring(pattern) end
+  local n = 0
+  if type(subject) == "string" then n = #subject end
+  if n > kMaxSubject then err("string too long for pattern matching", 3) end
+  if type(pattern) ~= "string" then return end
+  if #pattern > kMaxPattern then err("pattern too long", 3) end
+  local work
+  if plain then
+    work = (n + 1.0) * (#pattern + 1)
+  else
+    work = pattern_cost(n, pattern)
+  end
+  if not charge(work / kStepsPerInstruction) then
+    err("pattern too complex", 3)
   end
 end
-for _, name in ipairs({ "find", "match", "gmatch", "gsub" }) do
+local raw_find = str.find
+str.find = function(subject, pattern, init, plain, ...)
+  check(subject, pattern, plain)
+  return raw_find(subject, pattern, init, plain, ...)
+end
+for _, name in ipairs({ "match", "gmatch", "gsub" }) do
   local raw = str[name]
   str[name] = function(subject, pattern, ...)
-    check(subject, pattern)
+    check(subject, pattern, false)
     return raw(subject, pattern, ...)
   end
+end
+
+-- string.rep loops once per copy even when the copies are empty, so
+-- ("").rep("", math.maxinteger) never returned.
+local raw_rep = str.rep
+str.rep = function(s, n, ...)
+  local count = tointeger(n)
+  if count ~= nil and count > 0 and
+      not charge(count / kStepsPerInstruction) then
+    err("string.rep: too many repetitions", 2)
+  end
+  return raw_rep(s, n, ...)
 end
 )lua";
 
@@ -226,6 +439,16 @@ void LuaState::BudgetHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void LuaState::ArmBudget(long instructions) { budget_ = instructions; }
 
+auto LuaState::TryCharge(double instructions) -> bool {
+  // NaN fails both comparisons and is refused with everything else that is
+  // not a cost this entry can still pay.
+  if (!(instructions >= 0) || !(instructions < static_cast<double>(budget_))) {
+    return false;
+  }
+  budget_ -= static_cast<long>(std::ceil(instructions));
+  return true;
+}
+
 void LuaState::FailAllocationAfter(size_t n) {
   alloc_.count = 0;
   alloc_.fail_at = n;
@@ -270,7 +493,8 @@ auto LuaState::OpenSandbox() -> bool {
       return lua_error(L);
     }
     lua_pushcfunction(L, &LuaBinding<&BudgetExhaustedImpl>);
-    lua_call(L, 1, 0);
+    lua_pushcfunction(L, &LuaBinding<&ChargeImpl>);
+    lua_call(L, 2, 0);
     return 0;
   });
 }
