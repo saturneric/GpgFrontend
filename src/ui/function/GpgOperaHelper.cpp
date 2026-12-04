@@ -445,6 +445,9 @@ auto GpgOperaHelper::BuildSimpleGpgFileOperasHelper(
               CheckGpgError(err) == GPG_ERR_CANCELED ||
               CheckGpgError(err) == GPG_ERR_USER_1 || data_obj == nullptr ||
               !data_obj->Check<ResultType>()) {
+            // Named like a finished one: a verify of a combined file has its
+            // input in o_path, and the report listed it with no name.
+            const auto& source = path.isEmpty() ? o_path : path;
             QList<QPair<GpgOperation, QString>> details;
             if (data_obj != nullptr && data_obj->Check<ResultType>()) {
               auto result = ExtractParams<ResultType>(data_obj, 0);
@@ -455,9 +458,9 @@ auto GpgOperaHelper::BuildSimpleGpgFileOperasHelper(
             auto aborted = GpgOperaResult{
                 MakeAbortedOpInfo(AnalyseType::kOperation, err,
                                   DescribeOpenPGPEngine(channel), details),
-                QFileInfo(path).fileName()};
+                QFileInfo(source).fileName()};
             aborted.input_index = index;
-            aborted.source_path = path;
+            aborted.source_path = source;
             aborted.staged_output_path = o_path;
             opera_results.append(aborted);
             return;
@@ -514,6 +517,9 @@ auto GpgOperaHelper::BuildComplexGpgFileOperasHelper(
               CheckGpgError(err) == GPG_ERR_CANCELED ||
               CheckGpgError(err) == GPG_ERR_USER_1 || data_obj == nullptr ||
               !data_obj->Check<ResultTypeA, ResultTypeB>()) {
+            // Named like a finished one: a verify of a combined file has its
+            // input in o_path, and the report listed it with no name.
+            const auto& source = path.isEmpty() ? o_path : path;
             QList<QPair<GpgOperation, QString>> details;
             if (data_obj != nullptr &&
                 data_obj->Check<ResultTypeA, ResultTypeB>()) {
@@ -533,9 +539,9 @@ auto GpgOperaHelper::BuildComplexGpgFileOperasHelper(
                     CombineGpgOperations(AnalyseTypeA::kOperation,
                                          AnalyseTypeB::kOperation),
                     err, DescribeOpenPGPEngine(channel), details),
-                QFileInfo(path).fileName()};
+                QFileInfo(source).fileName()};
             aborted.input_index = index;
-            aborted.source_path = path;
+            aborted.source_path = source;
             aborted.staged_output_path = o_path;
             opera_results.append(aborted);
             return;
