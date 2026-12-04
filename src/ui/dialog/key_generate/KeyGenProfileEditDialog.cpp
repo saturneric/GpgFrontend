@@ -88,6 +88,9 @@ KeyGenProfileEditDialog::KeyGenProfileEditDialog(
 
   const auto expiry = IsOpSupported<SetExpireOpTag>(channel);
   primary_editor_->SetExpiryVisible(expiry);
+  // A profile keeps the algorithms and lifetimes, not the usage: a usage
+  // ticked here was never saved, so it is not offered.
+  primary_editor_->SetUsageVisible(false);
   primary_editor_->SetInfo(key_info_);
 
   auto* subkey = new QWidget(this);
@@ -96,6 +99,7 @@ KeyGenProfileEditDialog::KeyGenProfileEditDialog(
   subkey_layout->addWidget(subkey_check_);
   subkey_layout->addWidget(subkey_editor_);
   subkey_editor_->SetExpiryVisible(expiry);
+  subkey_editor_->SetUsageVisible(false);
   subkey_check_->setChecked(subkey_info_ != nullptr);
   subkey_editor_->SetInfo(subkey_info_);
   subkey_editor_->setVisible(subkey_info_ != nullptr);
