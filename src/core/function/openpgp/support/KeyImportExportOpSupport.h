@@ -65,6 +65,7 @@ GF_DEF_OP_SUPPORT_TRAITS(ExportAllKeysOpTag, "op_export_all_keys",
                          {OpenPGPEngine::kRPGP, "0.1.0"});
 
 GF_DEF_OP_SUPPORT_TRAITS(ExportSubkeyOpTag, "op_export_subkey",
-                         {OpenPGPEngine::kGNUPG, "2.2.0"});
+                         {OpenPGPEngine::kGNUPG, "2.2.0"},
+                         {OpenPGPEngine::kRPGP, "0.1.0"});
 
 }  // namespace GpgFrontend

@@ -69,7 +69,8 @@ GF_DEF_OP_IMPL_TRAITS(ExportAllKeysOpTag, &ExportAllKeysGnuPGImpl,
                       {OpenPGPEngine::kGNUPG, &ExportAllKeysGnuPGImpl},
                       {OpenPGPEngine::kRPGP, &ExportAllKeysRpgpImpl});
 
-GF_DEF_OP_IMPL_TRAITS(ExportSubkeyOpTag, &ExportSubkeyGnuPGImpl,
-                      {OpenPGPEngine::kGNUPG, &ExportSubkeyGnuPGImpl});
+GF_DEF_OP_IMPL_TRAITS(ExportSubkeyOpTag, &ExportSubkeysGnuPGImpl,
+                      {OpenPGPEngine::kGNUPG, &ExportSubkeysGnuPGImpl},
+                      {OpenPGPEngine::kRPGP, &ExportSubkeysRpgpImpl});
 
 }  // namespace GpgFrontend

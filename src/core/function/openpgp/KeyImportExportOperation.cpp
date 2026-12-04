@@ -70,9 +70,9 @@ void KeyImportExportOperation::ExportAllKeys(
   RunRegisteredAsync<ExportAllKeysOpTag>(ctx_, cb, keys, secret, ascii);
 }
 
-auto KeyImportExportOperation::ExportSubkey(const QString& fpr,
-                                            bool ascii) const
+auto KeyImportExportOperation::ExportSubkeys(const QStringList& subkey_fprs,
+                                             bool ascii) const
     -> std::tuple<GpgError, GFBuffer> {
-  return RunRegisteredForward<ExportSubkeyOpTag>(ctx_, fpr, ascii);
+  return RunRegisteredForward<ExportSubkeyOpTag>(ctx_, subkey_fprs, ascii);
 }
 }  // namespace GpgFrontend

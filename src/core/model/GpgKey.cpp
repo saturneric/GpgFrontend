@@ -226,7 +226,11 @@ auto GpgKey::IsDisabled() const -> bool {
 }
 
 auto GpgKey::IsHasMasterKey() const -> bool {
-  if (km_ref_ != nullptr) return km_ref_->has_secret;
+  // The primary key's own secret: a key whose primary is a stub (a secret
+  // subkey export) still has secret subkeys.
+  if (km_ref_ != nullptr) {
+    return km_ref_->has_secret && km_ref_->primary_has_secret;
+  }
   return key_ref_->subkeys->secret;
 }
 

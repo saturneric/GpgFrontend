@@ -115,8 +115,8 @@ void ExportKey::ExecSubkey(int channel, const GpgKeyPtr& key,
   }
   run_export(
       [=]() {
-        return KeyImportExportOperation::GetInstance(channel).ExportSubkey(
-            subkey_fpr, true);
+        return KeyImportExportOperation::GetInstance(channel).ExportSubkeys(
+            {subkey_fpr}, true);
       },
       ExportKeyFileName(key->Name(), key->Email(), subkey_id, "s_key"));
 }

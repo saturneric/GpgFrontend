@@ -32,6 +32,7 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/KeyStorage.h"
+#include "core/function/rpgp/ResultHandler.h"
 #include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
@@ -428,6 +429,51 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   }
 
   GFBuffer exported(reinterpret_cast<const char*>(out_data), out_len);
+  Rust::gfr_crypto_free_buffer(out_data, out_len);
+  return {GPG_ERR_NO_ERROR, exported};
+}
+
+auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
+                           bool ascii) -> std::tuple<GpgError, GFBuffer> {
+  auto key_db = ctx.KeyDatabase();
+  if (key_db == nullptr) {
+    LOG_E() << "key database is not initialized";
+    return {GPG_ERR_GENERAL, {}};
+  }
+
+  QList<QByteArray> fprs;
+  for (const auto& fpr : subkey_fprs) {
+    auto bare = fpr.endsWith("!") ? fpr.chopped(1) : fpr;
+    if (bare.isEmpty()) return {GPG_ERR_INV_ARG, {}};
+    fprs.append(bare.toUtf8());
+  }
+  if (fprs.isEmpty()) return {GPG_ERR_INV_ARG, {}};
+
+  // Looked up by the first subkey; the engine checks that every other one
+  // belongs to the same key.
+  auto blocks = key_db->GetKeyBlocks(QString::fromUtf8(fprs.front()));
+  if (!blocks || blocks->secret_key.Empty()) {
+    LOG_W() << "no secret key holds subkey" << fprs.front();
+    return {GPG_ERR_NO_SECKEY, {}};
+  }
+
+  std::vector<const char*> fpr_ptrs;
+  fpr_ptrs.reserve(fprs.size());
+  for (const auto& fpr : fprs) fpr_ptrs.push_back(fpr.constData());
+
+  const auto secret_block = blocks->secret_key.ConvertToQByteArray();
+  uint8_t* out_data = nullptr;
+  size_t out_len = 0;
+  auto err = Rust::gfr_export_secret_subkeys(secret_block.constData(),
+                                             fpr_ptrs.data(), fpr_ptrs.size(),
+                                             ascii, &out_data, &out_len);
+  if (err != Rust::GfrStatus::Success) {
+    TakeEngineErrorDetail(err, "gfr_export_secret_subkeys");
+    return {CommonEngineError(err), {}};
+  }
+
+  GFBuffer exported(QByteArray(reinterpret_cast<const char*>(out_data),
+                               static_cast<qsizetype>(out_len)));
   Rust::gfr_crypto_free_buffer(out_data, out_len);
   return {GPG_ERR_NO_ERROR, exported};
 }
