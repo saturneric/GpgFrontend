@@ -839,18 +839,29 @@ void PlainTextEditorPage::FlushPrimaryView() {
   // Guarded on both sides: this write raises contentsChanged, and without the
   // flag the handler would push the text straight back into the view, which
   // would mark it dirty again and flush again.
-  {
-    primary_view_syncing_ = true;
-    ui_->textPage->setPlainText(QString::fromUtf8(bytes));
-    primary_view_syncing_ = false;
-  }
-  source_generation_ = ui_->textPage->document()->revision();
-
+  //
   // setPlainText() CLEARS the modified flag, which would say this document
   // matches a file on disk. Re-asserted rather than restored: a flush only
   // happens when the view had edits the document did not have, so the document
-  // is modified afterwards whatever it was before.
-  ui_->textPage->document()->setModified(true);
+  // is modified afterwards whatever it was before. For a document that was
+  // already modified this happens inside the guard, because the flag only dips
+  // and comes back: to anyone watching modificationChanged it would look like
+  // the document had just become modified, once per flush rather than once per
+  // edit. For one that was clean it is a real change, and is let through.
+  auto *document = ui_->textPage->document();
+  const bool was_modified = document->isModified();
+  {
+    primary_view_syncing_ = true;
+    ui_->textPage->setPlainText(QString::fromUtf8(bytes));
+    if (was_modified) document->setModified(true);
+    primary_view_syncing_ = false;
+  }
+  source_generation_ = document->revision();
+  if (!was_modified) document->setModified(true);
+}
+
+auto PlainTextEditorPage::IsSyncingPrimaryView() const -> bool {
+  return primary_view_syncing_;
 }
 
 auto PlainTextEditorPage::PrimaryViewIsDirty() const -> bool {

@@ -201,6 +201,15 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void FlushPrimaryView();
 
   /**
+   * @brief Whether the document and the primary view are copying content
+   *        between them right now.
+   *
+   * The document's signals during that copy describe the copy, not an edit:
+   * listeners use this to ignore them.
+   */
+  [[nodiscard]] auto IsSyncingPrimaryView() const -> bool;
+
+  /**
    * @brief A name the mounted view suggests for saving this tab, if any.
    *
    * Only the view knows what its content is called -- a message has a subject,

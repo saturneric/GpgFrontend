@@ -278,6 +278,17 @@ TEST_F(TabCloseTest, ClosingTheActiveTabShowsTheOneUsedBeforeIt) {
   });
 }
 
+// The recovery snapshot waits for a pause in typing, but someone who never
+// pauses is still saved within the ceiling.
+TEST(TabRecoveryCacheTest, ASnapshotWaitsForAPauseButNotPastTheCeiling) {
+  using W = UI::TextEditTabWidget;
+  EXPECT_EQ(W::RecoveryCacheDelay(0), W::kRecoveryCacheIdleMs);
+  EXPECT_EQ(W::RecoveryCacheDelay(5000), W::kRecoveryCacheIdleMs);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs - 400), 400);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs), 0);
+  EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs + 9000), 0);
+}
+
 TEST_F(TabCloseTest, ACtrlTabSessionStepsOverATabClosedDuringIt) {
   OnGui([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
