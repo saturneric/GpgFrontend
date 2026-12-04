@@ -382,6 +382,10 @@ pub struct GfrKeyMetadataC {
     pub expires_at: u32,
     /// True if the secret component is available.
     pub has_secret: bool,
+    /// True if the primary key's own secret is available: false for a
+    /// public key and for a GnuPG primary stub, whose secret subkeys are
+    /// usable but which cannot certify.
+    pub primary_has_secret: bool,
     /// True if the key has been revoked.
     pub is_revoked: bool,
 

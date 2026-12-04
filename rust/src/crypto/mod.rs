@@ -359,7 +359,14 @@ where
 {
     let now = now_unix_secs() as u32;
     let primary = skey.primary_key.public_key();
+    // A GnuPG stub (`gpg --export-secret-subkeys`) holds no secret, so it can
+    // never sign: choosing it would end on a passphrase prompt nothing can
+    // answer.
+    let stub = |params: &pgp::types::SecretParams| crate::key::is_gnu_stub(params);
     let subkey_verdict = |subkey: &pgp::composed::SignedSecretSubKey| {
+        if stub(subkey.key.secret_params()) {
+            return KeyVerdict::NotAuthorized;
+        }
         crate::key::subkey_signing_verdict(
             primary,
             &skey.details,
@@ -368,7 +375,11 @@ where
             now,
         )
     };
-    let primary_verdict = crate::key::primary_signing_verdict(primary, &skey.details, now);
+    let primary_verdict = if stub(skey.primary_key.secret_params()) {
+        KeyVerdict::NotAuthorized
+    } else {
+        crate::key::primary_signing_verdict(primary, &skey.details, now)
+    };
 
     // ==========================================
     // EXACT MATCH MODE (!)
