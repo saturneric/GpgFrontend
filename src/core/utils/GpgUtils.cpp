@@ -122,37 +122,21 @@ auto ChopSuffixIfEndsWith(QString path, const QString& suffix)
   return path;
 }
 
+/// The folder an encrypted archive unpacks into: its name without the
+/// OpenPGP suffix and then the archive's own (.tar or .zip).
 auto RemoveKnownArchiveEncryptedSuffix(const QString& input_path) -> QString {
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".tar.gpg"_s)) {
-    return *out;
-  }
-
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".tar.asc"_s)) {
-    return *out;
-  }
-
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".tar.pgp"_s)) {
-    return *out;
-  }
-
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".gpg"_s)) {
-    if (out->endsWith(u".tar"_s, Qt::CaseInsensitive)) {
-      out->chop(u".tar"_s.size());
+  for (const auto& outer : {u".gpg"_s, u".pgp"_s, u".asc"_s}) {
+    auto out = ChopSuffixIfEndsWith(input_path, outer);
+    if (!out) continue;
+    for (const auto& inner : {u".tar"_s, u".zip"_s}) {
+      if (auto bare = ChopSuffixIfEndsWith(*out, inner)) {
+        out = bare;
+        break;
+      }
     }
-    return *out;
-  }
-
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".asc"_s)) {
-    if (out->endsWith(u".tar"_s, Qt::CaseInsensitive)) {
-      out->chop(u".tar"_s.size());
-    }
-    return *out;
-  }
-
-  if (auto out = ChopSuffixIfEndsWith(input_path, u".pgp"_s)) {
-    if (out->endsWith(u".tar"_s, Qt::CaseInsensitive)) {
-      out->chop(u".tar"_s.size());
-    }
+    // Nothing left of the name (".tar.gpg"): a folder of that name would be
+    // the one the archive is in.
+    if (QFileInfo(*out).fileName().isEmpty()) break;
     return *out;
   }
 
