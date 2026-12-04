@@ -33,7 +33,9 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QRegularExpression>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "core/module/ModuleCapability.h"
 #include "core/module/ModuleNamespace.h"
@@ -95,6 +97,13 @@ auto TakeInt(const QJsonObject& o, const QString& key, int& out, QString& error)
     return false;
   }
   const auto d = v.toDouble();
+  // In range before the cast: converting a double int cannot hold is
+  // undefined, and a signed field must not be able to reach that.
+  if (!(d >= static_cast<double>(std::numeric_limits<int>::min()) &&
+        d <= static_cast<double>(std::numeric_limits<int>::max()))) {
+    error = QString("\"%1\" is out of range").arg(key);
+    return false;
+  }
   if (d != static_cast<double>(static_cast<int>(d))) {
     error = QString("\"%1\" is not a whole number").arg(key);
     return false;
@@ -261,6 +270,12 @@ auto ParseModuleManifest(const QByteArray& bytes) -> ModuleManifestParseResult {
                 .arg(name, EnforceableCapabilityNames().join(", "),
                      AdvisoryCapabilityNames().join(", ")));
       }
+      // The signed statement names each capability once; a repeat is a
+      // manifest written by mistake, or written to look larger than it is.
+      if (m.capabilities.contains(name)) {
+        return Malformed(
+            QString("capability \"%1\" is declared twice").arg(name));
+      }
       m.capabilities.append(name);
     }
     // "ui.custom" extends "ui"; it is never implied. Refusing the lone form
@@ -301,6 +316,13 @@ auto ParseModuleManifest(const QByteArray& bytes) -> ModuleManifestParseResult {
         if (id != id.toUpper()) {
           return Malformed(
               QString("event id \"%1\" is not upper-case").arg(id));
+        }
+        // The shape the host dispatches on: an upper-case identifier. Upper
+        // case alone let through spaces, punctuation and a leading digit.
+        static const QRegularExpression kEventId(u"^[A-Z][A-Z0-9_]*$"_s);
+        if (!kEventId.match(id).hasMatch()) {
+          return Malformed(
+              QString("event id \"%1\" is not an identifier").arg(id));
         }
         if (m.events.contains(id)) {
           return Malformed(
@@ -537,6 +559,16 @@ auto ParseModuleManifest(const QByteArray& bytes) -> ModuleManifestParseResult {
         return Malformed(QString("the digest of \"%1\" is not 64 lower-case "
                                  "hexadecimal characters")
                              .arg(entry.path));
+      }
+      // One entry per path. A second declaration of a path made the count of
+      // declarations exceed the count of distinct members, which is exactly
+      // what the verifier's undeclared-member check keys on.
+      const auto duplicate =
+          std::any_of(m.resources.cbegin(), m.resources.cend(),
+                      [&entry](const auto& r) { return r.path == entry.path; });
+      if (duplicate) {
+        return Malformed(
+            QString("resource \"%1\" is declared twice").arg(entry.path));
       }
       m.resources.append(entry);
     }

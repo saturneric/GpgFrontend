@@ -62,8 +62,19 @@ auto Fail(const QString& reason) -> ModuleDescriptorBuildResult {
 /// particular non-ASCII is NOT escaped -- JCS serialises UTF-8.
 void AppendCanonicalString(const QString& s, QByteArray& out) {
   out.append('"');
-  for (const auto ch : s) {
+  for (qsizetype i = 0; i < s.size(); ++i) {
+    const auto ch = s.at(i);
     const auto u = ch.unicode();
+    // A character outside the BMP is two UTF-16 units, and must be encoded as
+    // ONE: either half alone converts to U+FFFD, which wrote every emoji and
+    // CJK Extension B character into a signed manifest as two replacement
+    // characters.
+    if (ch.isHighSurrogate() && i + 1 < s.size() &&
+        s.at(i + 1).isLowSurrogate()) {
+      out.append(QStringView(s).mid(i, 2).toUtf8());
+      ++i;
+      continue;
+    }
     switch (u) {
       case u'"':
         out.append("\\\"");
@@ -111,6 +122,10 @@ auto AppendCanonicalValue(const QJsonValue& value, QByteArray& out) -> bool {
       return true;
     case QJsonValue::Double: {
       const auto d = value.toDouble();
+      // In range before the cast: converting a double qint64 cannot hold is
+      // undefined, and JSON numbers here are integers no wider than 2^53.
+      constexpr double kExact = 9007199254740992.0;  // 2^53
+      if (!(d >= -kExact && d <= kExact)) return false;
       if (d != static_cast<double>(static_cast<qint64>(d))) return false;
       out.append(QByteArray::number(static_cast<qint64>(d)));
       return true;
