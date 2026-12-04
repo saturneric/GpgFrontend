@@ -288,11 +288,13 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
   const auto star_card =
       CreateStarCard(u"https://github.com/saturneric/GpgFrontend"_s);
 
-  const auto overview_card =
-      CreateLinkCard(u"https://gpgfrontend.bktus.com/overview/glance"_s);
-
+  // The order the manual's Getting Started gives: the basic ideas first, then
+  // where things are in the main window.
   const auto concepts_card = CreateLinkCard(
       u"https://gpgfrontend.bktus.com/guides/fundamental-concepts/"_s);
+
+  const auto interface_card = CreateLinkCard(
+      u"https://gpgfrontend.bktus.com/guides/understand-interface/"_s);
 
   auto* layout = new QVBoxLayout;
   layout->setContentsMargins(8, 8, 8, 8);
@@ -302,17 +304,17 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
   layout->addWidget(intro_label);
   layout->addSpacing(4);
   layout->addWidget(star_card.frame);
-  layout->addWidget(overview_card.frame);
   layout->addWidget(concepts_card.frame);
+  layout->addWidget(interface_card.frame);
   layout->addWidget(privacy_label);
   layout->addStretch();
 
   setLayout(layout);
 
   add_retranslator([this, brand, intro_label, privacy_label, star_card,
-                    overview_card, concepts_card]() {
+                    concepts_card, interface_card]() {
     setTitle(tr("Welcome to GpgFrontend"));
-    setSubTitle(tr("Let's get you started in just a moment."));
+    setSubTitle(tr("Pick your language. Then see where to start."));
 
     brand.tagline_label->setText(
         tr("A simple, privacy-focused OpenPGP tool for text, files, and "
@@ -322,27 +324,25 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
     lang_select_box_->setItemText(0, tr("System Default"));
 
     intro_label->setText(
-        tr("<b>GpgFrontend</b> helps you encrypt, decrypt, sign, and verify "
-           "messages and files with OpenPGP. This short wizard will point you "
-           "to the most useful places to start."));
+        tr("<b>GpgFrontend</b> encrypts, decrypts, signs and checks text and "
+           "files with OpenPGP. This window shows you where to start."));
 
     star_card.SetText(
         tr("Star GpgFrontend on GitHub"),
         tr("GpgFrontend is free and open source. A star helps more people "
            "discover it and keeps the project moving forward."));
 
-    overview_card.SetText(
-        tr("Open the overview page"),
-        tr("Get a quick tour of the main features and common workflows."));
-
     concepts_card.SetText(
-        tr("Fundamental concepts"),
-        tr("Understand public keys, private keys, encryption, signing, and "
-           "trust."));
+        tr("Fundamental Concepts"),
+        tr("New to OpenPGP? Read this first. It explains what a key is and how "
+           "encryption works, in plain words."));
+
+    interface_card.SetText(tr("The Main Window"),
+                           tr("Learn where things are in the main window."));
 
     privacy_label->setText(
-        tr("You can change update checking, key database, and appearance "
-           "settings later from the application settings."));
+        tr("Nothing in this window is permanent. You can change everything it "
+           "sets later in Settings."));
   });
 
   // Connected last: filling the box above already moved the current index, and
@@ -377,54 +377,66 @@ ChoosePage::ChoosePage(QWidget* parent) : WizardPage(parent) {
   layout->setContentsMargins(8, 8, 8, 8);
   layout->setSpacing(10);
 
+  // The quick links of the manual's Getting Started, in its order.
   const auto generate_card =
       CreateLinkCard(u"https://gpgfrontend.bktus.com/guides/generate-key/"_s);
-
-  const auto text_card = CreateLinkCard(
-      u"https://gpgfrontend.bktus.com/guides/text-operations/"_s);
 
   const auto file_card = CreateLinkCard(
       u"https://gpgfrontend.bktus.com/guides/file-operations/"_s);
 
-  const auto keypair_card = CreateLinkCard(
-      u"https://gpgfrontend.bktus.com/guides/view-keypair-info/"_s);
+  const auto text_card = CreateLinkCard(
+      u"https://gpgfrontend.bktus.com/guides/text-operations/"_s);
+
+  const auto import_export_card = CreateLinkCard(
+      u"https://gpgfrontend.bktus.com/guides/import-export-key-pair/"_s);
+
+  // Smart cards need GnuPG, and sandboxes leave the card controller out, so
+  // the guide is offered only where the Advanced menu offers the controller.
+  std::optional<LinkCard> smart_card_card;
+  if (!IsRunningInSandBox() &&
+      GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
+    smart_card_card =
+        CreateLinkCard(u"https://gpgfrontend.bktus.com/guides/smart-card/"_s);
+  }
 
   auto* hint_label = CreateMutedLabel();
 
   layout->addWidget(generate_card.frame);
-  layout->addWidget(text_card.frame);
   layout->addWidget(file_card.frame);
-  layout->addWidget(keypair_card.frame);
+  layout->addWidget(text_card.frame);
+  layout->addWidget(import_export_card.frame);
+  if (smart_card_card) layout->addWidget(smart_card_card->frame);
   layout->addSpacing(2);
   layout->addWidget(hint_label);
   layout->addStretch();
 
   setLayout(layout);
 
-  add_retranslator([this, generate_card, text_card, file_card, keypair_card,
-                    hint_label]() {
+  add_retranslator([this, generate_card, file_card, text_card,
+                    import_export_card, smart_card_card, hint_label]() {
     setTitle(tr("Choose a guide"));
-    setSubTitle(tr("Pick a topic if you want to learn the basics first."));
+    setSubTitle(tr("Pick a topic to learn the basics first."));
 
-    generate_card.SetText(tr("Generate a new Key Pair"),
-                          tr("Learn how to create your own key pairs."));
-
-    text_card.SetText(
-        tr("Text operations"),
-        tr("Learn how to encrypt, decrypt, sign, and verify text messages."));
+    generate_card.SetText(tr("Generate Your First Key Pair"),
+                          tr("Make the key you need to encrypt and sign."));
 
     file_card.SetText(
-        tr("File operations"),
-        tr("Learn how to encrypt, decrypt, sign, and verify files securely."));
+        tr("Encrypting Files"),
+        tr("Encrypt, decrypt, sign and check files and folders."));
 
-    keypair_card.SetText(
-        tr("View key pair information"),
-        tr("Learn how to inspect key details, user IDs, fingerprints, and key "
-           "capabilities."));
+    text_card.SetText(tr("Encrypting Text Messages"),
+                      tr("Encrypt, decrypt, sign and check text."));
 
-    hint_label->setText(
-        tr("You can also skip these guides and start using GpgFrontend "
-           "directly."));
+    import_export_card.SetText(
+        tr("Import/Export Keys"),
+        tr("Share your public key, and back up your keys."));
+
+    if (smart_card_card) {
+      smart_card_card->SetText(tr("Using Smart Cards (YubiKey, etc.)"),
+                               tr("Keep your private key on a hardware card."));
+    }
+
+    hint_label->setText(tr("You can skip this page."));
   });
 }
 
@@ -467,8 +479,8 @@ ConclusionPage::ConclusionPage(QWidget* parent) : WizardPage(parent) {
   add_retranslator([this, contact_card, issue_card]() {
     setTitle(tr("Ready to use"));
     setSubTitle(
-        tr("GpgFrontend is ready. You can adjust these options before "
-           "finishing."));
+        tr("GpgFrontend is ready. You can change these options before you "
+           "finish."));
 
     contact_card.SetText(
         tr("Contact and feedback"),
