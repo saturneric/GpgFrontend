@@ -106,6 +106,13 @@ GeneralTab::GeneralTab(QWidget* parent)
 
   ui_->asciiModeCheckBox->setText(tr("Use Binary Mode for File Operations"));
 
+  ui_->parallelFilesLabel->setText(tr("Files processed at the same time:"));
+  ui_->parallelFilesSpinBox->setSpecialValueText(tr("Auto"));
+  ui_->parallelFilesSpinBox->setToolTip(
+      tr("How many files of a batch are worked on at once. Auto uses about "
+         "half of this computer's processor cores; 1 works on one file at a "
+         "time. GnuPG decrypts and signs one file at a time."));
+
   ui_->expiringSoonLabel->setText(tr("Warn about keys expiring within:"));
   ui_->expiringSoonDaysSpinBox->setSuffix(tr(" days"));
 
@@ -254,6 +261,9 @@ void GeneralTab::SetSettings() {
   // Set both ways: a revert must be able to untick it again.
   ui_->asciiModeCheckBox->setChecked(non_ascii_at_file_operation);
 
+  ui_->parallelFilesSpinBox->setValue(
+      SettingItems::kParallelFileOperations.Read(settings));
+
   // Refilled rather than only reselected, so a revert cannot leave the box on a
   // language the settings no longer hold. Safe on both paths: the first call
   // comes from this tab's own constructor, before SettingsDialog connects
@@ -292,7 +302,8 @@ void GeneralTab::ApplySettings() {
       settings, ui_->modulePolicyComboBox->currentData().toString());
   SettingItems::kNonAsciiAtFileOperation.Write(
       settings, ui_->asciiModeCheckBox->isChecked());
-
+  SettingItems::kParallelFileOperations.Write(
+      settings, ui_->parallelFilesSpinBox->value());
 }
 
 }  // namespace GpgFrontend::UI
