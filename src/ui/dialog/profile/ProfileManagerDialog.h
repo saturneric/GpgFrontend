@@ -49,9 +49,9 @@ namespace GpgFrontend::UI {
  *
  * Creating and deleting live here too, because this is where the user is
  * already looking at the list. Classic and portable appear like anything else
- * but cannot be deleted: they exist whether or not the registry knows about
- * them, and there is no meaningful "remove" for a directory the application
- * resolves on its own.
+ * but cannot be deleted: they are not folders in the profiles directory but
+ * roots the application resolves on its own, and there is no meaningful
+ * "remove" for those.
  */
 class ProfileManagerDialog : public GeneralDialog {
   Q_OBJECT

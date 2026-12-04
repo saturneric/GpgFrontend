@@ -355,7 +355,11 @@ void ProfileManagerDialog::slot_delete() {
     return;
   }
 
-  if (QFileInfo::exists(ProfileLock::PathFor(entry->root))) {
+  // Taken rather than looked for: a crashed process leaves its lock file
+  // behind, and a profile nobody is using must not look open forever. Held
+  // until the folder is gone, so no window can open it in the meantime.
+  const auto held = ProfileLock::Hold(entry->root);
+  if (held == nullptr) {
     QMessageBox::warning(this, tr("Profile Is Open"),
                          tr("\"%1\" is open in another window. Close it first.")
                              .arg(entry->name),
@@ -363,21 +367,29 @@ void ProfileManagerDialog::slot_delete() {
     return;
   }
 
-  // The credential entry belongs to the profile and would otherwise be orphaned
-  // in the store forever, with no way left to tell what it protected.
-  if (auto* store = GetSystemSecretStore(); store != nullptr) {
-    const auto marker = ReadProfileMarker(ProfileMarkerPathFor(entry->root));
-    const auto account = DeriveAppKeyWrapAccount(
-        entry->kind, entry->id, QDir(entry->root).canonicalPath(),
-        marker.has_value() ? marker->profile_uuid : QString{});
-    if (!account.isEmpty()) store->Remove(account);
-  }
+  // Named while the marker that derives it is still there to read.
+  const auto marker = ReadProfileMarker(ProfileMarkerPathFor(entry->root));
+  const auto account = DeriveAppKeyWrapAccount(
+      entry->kind, entry->id, QDir(entry->root).canonicalPath(),
+      marker.has_value() ? marker->profile_uuid : QString{});
 
   if (!DeleteProfile(CurrentProfileRoots().profiles_root, entry->id)) {
+    // The credential entry stays: what is left of the profile may still need
+    // it to open.
     QMessageBox::critical(
         this, tr("Cannot Delete Profile"),
         tr("The profile folder could not be removed:") + "\n" + entry->root,
         QMessageBox::Ok);
+    reload();
+    return;
+  }
+
+  // Only once the profile is gone. The credential entry belongs to it and
+  // would otherwise be orphaned in the store forever, with no way left to tell
+  // what it protected.
+  if (auto* store = GetSystemSecretStore();
+      store != nullptr && !account.isEmpty()) {
+    store->Remove(account);
   }
 
   reload();

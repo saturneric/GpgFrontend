@@ -326,9 +326,18 @@ auto CurrentProfileRoots() -> ProfileRoots {
 
   // Only offer the portable entry where one actually exists. Listing it on an
   // installed copy would show a profile the user can never open.
+  // A path test, not a string test: "/media/usb/GF2" starts with
+  // "/media/usb/GF" too.
+  const auto portable = ResolvePortableDataPath();
+  const auto inside_portable = [&portable](const QString& path) {
+    if (portable.isEmpty() || path.isEmpty()) return false;
+    const auto root = QDir::cleanPath(portable);
+    const auto candidate = QDir::cleanPath(path);
+    return candidate == root || candidate.startsWith(root + "/");
+  };
   if (profile.Kind() == ProfileKind::kPORTABLE_ROOT ||
-      roots.profiles_root.startsWith(ResolvePortableDataPath())) {
-    roots.portable_root = ResolvePortableDataPath();
+      inside_portable(roots.profiles_root)) {
+    roots.portable_root = portable;
   }
   return roots;
 }
