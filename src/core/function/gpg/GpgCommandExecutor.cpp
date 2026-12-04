@@ -61,7 +61,7 @@ auto BuildTaskFromExecCtx(const GpgCommandExecutor::ExecuteContext &context)
     auto err = ExtractParams<QByteArray>(obj, 2);
     auto cb = ExtractParams<GpgCommandExecutorCallback>(obj, 3);
 
-    cb(code, out, err);
+    if (cb) cb(code, out, err);
   };
 
   Thread::Task::TaskRunnable runner =
@@ -106,7 +106,9 @@ auto BuildTaskFromExecCtx(const GpgCommandExecutor::ExecuteContext &context)
               << " \n========================";
     });
     QObject::connect(pcs, &QProcess::readyReadStandardOutput,
-                     [interact_func, pcs]() { interact_func(pcs); });
+                     [interact_func, pcs]() {
+                       if (interact_func) interact_func(pcs);
+                     });
     QObject::connect(
         pcs, &QProcess::errorOccurred, [=](QProcess::ProcessError error) {
           LOG_W() << "caught error while executing command: " << cmd
@@ -165,11 +167,12 @@ void GpgCommandExecutor::ExecuteSync(const ExecuteContext &context) {
     const Thread::DeliverCallbacksToThisThread here;
     task = BuildTaskFromExecCtx(context);
   }
-  QPointer<Thread::Task> p_t = task;
 
-  auto *looper = new QEventLoop();
-  QObject::connect(task, &Thread::Task::SignalTaskEnd, looper,
-                   &QEventLoop::quit);
+  // Queued: the task can end before exec() below starts, and a quit()
+  // delivered directly then would be lost, leaving exec() blocked forever.
+  QEventLoop looper;
+  QObject::connect(task, &Thread::Task::SignalTaskEnd, &looper,
+                   &QEventLoop::quit, Qt::QueuedConnection);
 
   Thread::TaskRunnerPtr target_task_runner = context.task_runner;
 
@@ -180,15 +183,11 @@ void GpgCommandExecutor::ExecuteSync(const ExecuteContext &context) {
   }
   target_task_runner->PostTask(task);
 
-  // to arvoid dead lock issue we need to check if current thread is the
-  // same as target thread. if it is, we can't call exec() because it will
-  // block the current thread.
+  // The task runs on another thread; this loop keeps the caller's references
+  // alive and receives the result callback until it is done.
   FLOG_D() << "blocking until gpg command " << context.cmd << context.arguments
            << " finish...";
-  // block until task finished
-  // this is to keep reference vaild until task finished
-  looper->exec();
-  looper->deleteLater();
+  looper.exec();
 }
 
 void GpgCommandExecutor::ExecuteConcurrentlyAsync(
@@ -317,16 +316,21 @@ auto PrepareExecuteSyncContext(
     -> std::tuple<int, QByteArray, QByteArray> {
   auto ctx = context;
 
-  int pcs_exit_code;
+  // Stays -1 when the task never reports, so a command that did not run is
+  // never read as one that succeeded.
+  int pcs_exit_code = -1;
   QByteArray pcs_stdout;
   QByteArray pcs_stderr;
 
-  // proxy
-  ctx.cb_func = [&](int exit_code, const QByteArray &out,
-                    const QByteArray &err) {
+  // Captures the result for the return value and still hands it to the
+  // caller's own callback, which used to be replaced here and never called.
+  ctx.cb_func = [&, caller_cb = context.cb_func](int exit_code,
+                                                 const QByteArray &out,
+                                                 const QByteArray &err) {
     pcs_exit_code = exit_code;
     pcs_stdout = out;
     pcs_stderr = err;
+    if (caller_cb) caller_cb(exit_code, out, err);
   };
 
   auto [ret, ctx2] = PrepareContext(ctx_, path, ctx);
@@ -335,13 +339,6 @@ auto PrepareExecuteSyncContext(
     return {pcs_exit_code, pcs_stdout, pcs_stderr};
   }
   return {-1, "invalid context", ""};
-}
-
-void PrepareExecuteAsyncContext(
-    const OpenPGPContext &ctx_, const QString &path,
-    const GpgCommandExecutor::ExecuteContext &context) {
-  auto [ret, ctx] = PrepareContext(ctx_, path, context);
-  GpgFrontend::GpgCommandExecutor::ExecuteConcurrentlyAsync({ctx});
 }
 
 auto GpgCommandExecutor::GpgExecuteSync(const ExecuteContext &context)
@@ -372,21 +369,4 @@ auto GpgCommandExecutor::GpgConfExecuteSync(const ExecuteContext &context)
       context);
 }
 
-void GpgCommandExecutor::GpgExecuteAsync(const ExecuteContext &context) {
-  if (!GPG_CTX_MIN_SUPPORT()) return;
-
-  PrepareExecuteAsyncContext(ctx_,
-                             Module::RetrieveRTValueTypedOrDefault<>(
-                                 "core", "gpgme.ctx.app_path", QString{}),
-                             context);
-}
-
-void GpgCommandExecutor::GpgConfExecuteAsync(const ExecuteContext &context) {
-  if (!GPG_CTX_MIN_SUPPORT()) return;
-
-  PrepareExecuteAsyncContext(ctx_,
-                             Module::RetrieveRTValueTypedOrDefault<>(
-                                 "core", "gpgme.ctx.gpgconf_path", QString{}),
-                             context);
-}
 }  // namespace GpgFrontend

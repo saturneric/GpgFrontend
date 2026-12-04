@@ -119,32 +119,24 @@ class GF_CORE_EXPORT GpgCommandExecutor
   static void ExecuteConcurrentlySync(const ExecuteContexts &);
 
   /**
-   * @brief
+   * @brief Run gpg with this channel's home directory and wait for it.
    *
+   * The context's callback, when set, is called with the result before this
+   * returns, on the calling thread.
+   *
+   * @return exit code (-1 when the command did not run or did not finish
+   * normally), standard output and standard error
    */
   auto GpgExecuteSync(const ExecuteContext &)
       -> std::tuple<int, QByteArray, QByteArray>;
 
   /**
-   * @brief
+   * @brief Run gpgconf with this channel's home directory and wait for it.
    *
+   * @see GpgExecuteSync()
    */
   auto GpgConfExecuteSync(const ExecuteContext &)
       -> std::tuple<int, QByteArray, QByteArray>;
-
-  /**
-   * @brief
-   *
-   * @param context
-   */
-  void GpgExecuteAsync(const ExecuteContext &);
-
-  /**
-   * @brief
-   *
-   * @param context
-   */
-  void GpgConfExecuteAsync(const ExecuteContext &);
 
  private:
   OpenPGPContext &ctx_ =
