@@ -42,6 +42,7 @@
 
 auto GFPgpInspectData(GFSDKContext* ctx, GFBufferView in, GFBufferRef* out)
     -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, pgp, "GFPgpInspectData", -1);
   return g->inspect(hctx, in, out);
 }

@@ -42,6 +42,7 @@
 
 auto GFStorageSettingGet(GFSDKContext* ctx, int scope, const char* key,
                          GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, storage, "GFStorageSettingGet", -1);
   if (!GF_SDK_GROUP_HAS(g, setting_get)) return -1;
   return g->setting_get(hctx, scope, key, out);
@@ -63,6 +64,7 @@ auto GFStorageSettingRemove(GFSDKContext* ctx, int scope, const char* key)
 
 auto GFStorageCacheGet(GFSDKContext* ctx, int store, const char* key,
                        GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, storage, "GFStorageCacheGet", -1);
   return g->cache_get(hctx, store, key, out);
 }
@@ -81,6 +83,7 @@ auto GFStorageCacheRemove(GFSDKContext* ctx, int store, const char* key)
 
 auto GFStorageStateGetText(GFSDKContext* ctx, const char* ns, const char* key,
                            GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, storage, "GFStorageStateGetText", -1);
   return g->state_get_text(hctx, ns, key, out);
 }
@@ -112,6 +115,7 @@ auto GFStorageStateGetInt(GFSDKContext* ctx, const char* ns, const char* key,
 
 auto GFStorageStateListChildren(GFSDKContext* ctx, const char* ns,
                                 const char* key, GFStringListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, storage, "GFStorageStateListChildren", -1);
   return g->state_list_children(hctx, ns, key, out);
 }

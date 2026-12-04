@@ -41,6 +41,7 @@ auto GFEditorTakeCurrentContent(GFSDKContext* ctx) -> GFBufferRef {
 }
 
 auto GFEditorCurrentDocument(GFSDKContext* ctx, GFBufferRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
   GF_SDK_REQUIRE(ctx, editor, "GFEditorCurrentDocument", -1);
   if (!GF_SDK_GROUP_HAS(g, current_document)) return -1;
   return g->current_document(hctx, out);

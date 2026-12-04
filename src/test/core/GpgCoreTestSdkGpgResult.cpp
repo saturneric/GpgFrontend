@@ -78,6 +78,59 @@ TEST(SdkGpgResultTest, ANullOutParameterIsRejectedRatherThanDereferenced) {
   EXPECT_LT(GFGpgEncrypt(Ctx(), 0, nullptr, 0, in.View(), 1, nullptr), 0);
 }
 
+// A refused analysis used to return without touching the struct, so a caller
+// freeing its parts freed whatever was on its stack; and the host wrote its
+// own struct_size and every field whatever room the caller had.
+TEST(SdkGpgResultTest, ARefusedAnalysisLeavesEveryPartNull) {
+  static SdkTestContext no_gpg("com.example.sdk.gpgresult.nogpg",
+                               GF_HOST_CAP_UI);
+  auto* garbage = reinterpret_cast<char*>(0x1);
+  GFGpgAnalysis a{sizeof(GFGpgAnalysis), garbage, garbage, garbage};
+  EXPECT_LT(
+      GFGpgAnalyseResult(no_gpg.get(), 0, GF_GPG_ANALYSE_ENCRYPT, 0,
+                         "no-such-capsule", GF_GPG_ANALYSE_WANT_REPORT, &a),
+      0);
+  EXPECT_EQ(a.report, nullptr);
+  EXPECT_EQ(a.cards, nullptr);
+  EXPECT_EQ(a.info_json, nullptr);
+
+  GFGpgAnalysis b{sizeof(GFGpgAnalysis), garbage, garbage, garbage};
+  EXPECT_LT(GFGpgAnalyseResult(Ctx(), 0, 99, 0, "no-such-capsule",
+                               GF_GPG_ANALYSE_WANT_REPORT, &b),
+            0);
+  EXPECT_EQ(b.report, nullptr);
+  EXPECT_EQ(b.cards, nullptr);
+  EXPECT_EQ(b.info_json, nullptr);
+
+  // An older, shorter struct is written no further than its own size.
+  struct Shorter {
+    GFGpgAnalysis head;
+    char* guard;
+  };
+  Shorter c{{offsetof(GFGpgAnalysis, cards), garbage, garbage, garbage},
+            garbage};
+  EXPECT_LT(GFGpgAnalyseResult(Ctx(), 0, 99, 0, "no-such-capsule",
+                               GF_GPG_ANALYSE_WANT_REPORT, &c.head),
+            0);
+  EXPECT_EQ(c.head.report, nullptr);
+  EXPECT_EQ(c.head.cards, garbage) << "beyond the caller's struct_size";
+  EXPECT_EQ(c.head.struct_size, offsetof(GFGpgAnalysis, cards));
+}
+
+TEST(SdkGpgResultTest, ARefusedPrimaryUidLeavesEveryPartNull) {
+  static SdkTestContext no_gpg("com.example.sdk.gpgresult.nogpg_uid",
+                               GF_HOST_CAP_UI);
+  auto* garbage = reinterpret_cast<GFBufferRef>(0x1);
+  GFBufferRef name = garbage;
+  GFBufferRef email = garbage;
+  GFBufferRef comment = garbage;
+  EXPECT_LT(
+      GFGpgKeyPrimaryUid(no_gpg.get(), 0, "0000", &name, &email, &comment), 0);
+  EXPECT_EQ(name, nullptr);
+  EXPECT_EQ(email, nullptr);
+  EXPECT_EQ(comment, nullptr);
+}
+
 // The contract that the old API broke by accident: a non-negative return
 // ALWAYS means there is an owned result to release, failures included.
 TEST(SdkGpgResultTest, ARejectedRequestStillHandsBackAnOwnedResult) {
