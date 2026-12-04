@@ -32,7 +32,44 @@
 
 #include "core/model/GFBuffer.h"
 
+namespace GpgFrontend {
+class GpgPassphraseContext;
+}
+
 namespace GpgFrontend::UI {
+
+/**
+ * @brief Shows passphrase prompts one after another, never two at once.
+ *
+ * Operations running at once can each ask for a passphrase. A second modal
+ * prompt stacked on the first hid which key each was for and took the first
+ * one's input. A request arriving while one is shown waits and is shown once
+ * that one closed; one the service closes before then is never shown.
+ *
+ * Used on one thread, the GUI's.
+ */
+class GF_UI_EXPORT SerialPromptQueue {
+ public:
+  /// Shows @p context and returns once it was answered or closed.
+  using ShowFn =
+      std::function<void(const QSharedPointer<GpgPassphraseContext>&)>;
+
+  explicit SerialPromptQueue(ShowFn show);
+
+  /// Shows @p context now, or after the prompts before it closed.
+  void Request(const QSharedPointer<GpgPassphraseContext>& context);
+
+  /// Forgets @p context if it is still waiting: the service closed it.
+  void Drop(const QSharedPointer<GpgPassphraseContext>& context);
+
+  /// How many requests wait behind the one shown.
+  [[nodiscard]] auto Waiting() const -> qsizetype;
+
+ private:
+  ShowFn show_;
+  QList<QSharedPointer<GpgPassphraseContext>> waiting_;
+  bool showing_ = false;
+};
 
 /**
  * @brief Subscribe the modal passphrase prompt the engine asks for.

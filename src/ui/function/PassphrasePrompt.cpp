@@ -41,11 +41,55 @@ namespace {
 
 bool g_handler_installed = false;
 
+void ShowPassphraseDialog(const QSharedPointer<GpgPassphraseContext>& c) {
+  // Parent to the modal dialog on top when there is one -- typically the
+  // (also modal) waiting dialog of a running operation. A sibling of it can
+  // end up below it in Qt's modal stack and then refuses input, which reads
+  // as a frozen prompt; a modal child always stays above.
+  QWidget* parent_widget = QApplication::activeModalWidget();
+  if (parent_widget == nullptr) parent_widget = QApplication::activeWindow();
+
+  PassphraseDialog dialog(c, parent_widget);
+
+  // Declining answers with nothing: an explicit cancellation, so the engine
+  // reports that rather than a generic failure.
+  std::optional<GFBuffer> answer;
+  if (dialog.exec() == QDialog::Accepted) answer = dialog.Passphrase();
+
+  dialog.Clear();  // Clear the passphrase from memory as soon as possible
+
+  AnswerPassphraseRequest(c, answer);
+}
+
 }  // namespace
+
+SerialPromptQueue::SerialPromptQueue(ShowFn show) : show_(std::move(show)) {}
+
+void SerialPromptQueue::Request(
+    const QSharedPointer<GpgPassphraseContext>& context) {
+  waiting_.append(context);
+  // The prompt shown now runs a modal loop, which delivers this request: it
+  // waits, and the loop below shows it once that prompt closed.
+  if (showing_) return;
+
+  showing_ = true;
+  while (!waiting_.isEmpty()) show_(waiting_.takeFirst());
+  showing_ = false;
+}
+
+void SerialPromptQueue::Drop(
+    const QSharedPointer<GpgPassphraseContext>& context) {
+  waiting_.removeAll(context);
+}
+
+auto SerialPromptQueue::Waiting() const -> qsizetype { return waiting_.size(); }
 
 void InstallPassphrasePromptHandler() {
   if (g_handler_installed) return;
   g_handler_installed = true;
+
+  // One prompt at a time: the operations of a batch run at once.
+  static SerialPromptQueue queue(ShowPassphraseDialog);
 
   QObject::connect(
       CoreSignalStation::GetInstance(),
@@ -66,25 +110,16 @@ void InstallPassphrasePromptHandler() {
           return;
         }
 
-        // Parent to the modal dialog on top when there is one -- typically the
-        // (also modal) waiting dialog of a running operation. A sibling of it
-        // can end up below it in Qt's modal stack and then refuses input, which
-        // reads as a frozen prompt; a modal child always stays above.
-        QWidget* parent_widget = QApplication::activeModalWidget();
-        if (parent_widget == nullptr)
-          parent_widget = QApplication::activeWindow();
-
-        PassphraseDialog dialog(c, parent_widget);
-
-        // Declining answers with nothing: an explicit cancellation, so the
-        // engine reports that rather than a generic failure.
-        std::optional<GFBuffer> answer;
-        if (dialog.exec() == QDialog::Accepted) answer = dialog.Passphrase();
-
-        dialog.Clear();  // Clear the passphrase from memory as soon as possible
-
-        AnswerPassphraseRequest(c, answer);
+        queue.Request(c);
       });
+
+  // A request the service gave up on while it waited is not shown later. One
+  // already shown closes itself (PassphraseDialog).
+  QObject::connect(
+      CoreSignalStation::GetInstance(),
+      &CoreSignalStation::SignalCloseUserInputPassphrase,
+      QApplication::instance(),
+      [](const QSharedPointer<GpgPassphraseContext>& c) { queue.Drop(c); });
 }
 
 auto PromptNewSymmetricPassphrase(int channel, const QString& info,
