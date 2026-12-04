@@ -164,10 +164,13 @@ auto sig_validity_to_status(GpgSigValidity validity) -> InfoBoardStatus {
   }
 }
 
-auto sig_validity_to_text(GpgSigValidity validity) -> QString {
+auto sig_validity_to_text(GpgSigValidity validity, bool trust_model)
+    -> QString {
   switch (validity) {
     case GpgSigValidity::kFULLY_VALID:
-      return QObject::tr("Fully Valid");
+      // Without a trust model (rPGP) nothing weighed who signed: valid, but
+      // not "fully".
+      return trust_model ? QObject::tr("Fully Valid") : QObject::tr("Valid");
     case GpgSigValidity::kVALID_WITH_ISSUES:
       return QObject::tr("Valid (with Issues)");
     case GpgSigValidity::kVALID_NOT_FULLY_TRUSTED:
@@ -240,7 +243,8 @@ auto convert_op_info_to_cards(const GpgOpResultInfo& info)
     sig_card.kind = InfoBoardCardKind::kSIGNATURE;
     // Say what the card is, then its verdict.
     sig_card.title =
-        QObject::tr("Signature · %1").arg(sig_validity_to_text(sig.validity));
+        QObject::tr("Signature · %1")
+            .arg(sig_validity_to_text(sig.validity, sig.trustModel));
     sig_card.status = sig.rejected ? kINFO_ERROR_CRITICAL
                                    : sig_validity_to_status(sig.validity);
     add_signer_fields(sig_card, sig.signer);

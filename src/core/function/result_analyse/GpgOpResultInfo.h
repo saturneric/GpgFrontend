@@ -38,8 +38,9 @@ namespace GpgFrontend {
 /**
  * @brief Validity level of a single verified signature.
  *
- * Derived from the GPGME summary bitmask and status error code during
- * GpgVerifyResultAnalyse::doAnalyse(), so UI code never needs gpgme.h.
+ * Derived from each signature's status and summary, as either engine
+ * (GnuPG or rPGP) reports them, during GpgVerifyResultAnalyse::doAnalyse(), so
+ * UI code never needs gpgme.h.
  */
 enum class GpgSigValidity : std::uint8_t {
   kFULLY_VALID,        ///< Cryptographically valid and key is fully trusted
