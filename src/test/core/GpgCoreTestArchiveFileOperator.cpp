@@ -1083,6 +1083,136 @@ TEST(ArchiveZipTest, ACompressionBombIsRefusedByRatio) {
   EXPECT_NE(WalkWithPolicy(gz, generous), 0U);
 }
 
+TEST(ArchiveZipTest, NamesOneFileSystemStoresAsOneFileCollide) {
+  // The same name in two Unicode normal forms is one file on macOS, and
+  // trailing periods are dropped by Windows; both are the case-collision split
+  // view arrived at by another route.
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  auto policy = GpgFrontend::ArchiveExtractPolicy::Permissive();
+  policy.reject_case_colliding_paths = true;
+
+  const auto nfc = QString::fromUtf8("caf\xc3\xa9.txt");
+  const auto nfd = QString::fromUtf8("cafe\xcc\x81.txt");
+  const auto forms = dir.path() + "/forms.zip";
+  ASSERT_TRUE(PackMembers({{nfc, QByteArray("one")}, {nfd, QByteArray("two")}},
+                          GpgFrontend::ArchiveFormat::kZIP, forms));
+  EXPECT_NE(WalkWithPolicy(forms, policy), 0U);
+
+  const auto dots = dir.path() + "/dots.zip";
+  ASSERT_TRUE(
+      PackMembers({{"name", QByteArray("one")}, {"name.", QByteArray("two")}},
+                  GpgFrontend::ArchiveFormat::kZIP, dots));
+  EXPECT_NE(WalkWithPolicy(dots, policy), 0U);
+  EXPECT_EQ(
+      WalkWithPolicy(dots, GpgFrontend::ArchiveExtractPolicy::Permissive()),
+      0U);
+}
+
+TEST(ArchiveZipTest, AnUndeliveredDeclaredSizeIsNotAllocatedUpFront) {
+  // The header's size is the sender's word. Without a limit it was allocated
+  // whole before a byte arrived: an entry declaring gigabytes and carrying a
+  // few was an allocation of gigabytes, or an abort when the secure tier
+  // refused it.
+  QByteArray tar;
+  tar.append(TarHeader("big.bin", '0', 07777777777LL));
+  tar.append(TarPad("short"));
+
+  QString reason;
+  const auto err = GpgFrontend::ArchiveFileOperator::ReadArchiveMembersSync(
+      tar, GpgFrontend::ArchiveExtractPolicy::Permissive(),
+      [](const QString&, const QByteArray&) { return true; }, &reason);
+  EXPECT_NE(err, 0U);
+}
+
+}  // namespace GpgFrontend::Test
+
+namespace GpgFrontend::Test {
+
+TEST(ArchiveEntryPathTest, RefusesNamesWindowsCannotStoreWhenAsked) {
+  QString out;
+  auto policy = ArchiveExtractPolicy::Permissive();
+  policy.reject_windows_unsafe_names = true;
+
+  for (const auto* name :
+       {"CON", "dir/nul.txt", "Lpt1.tar.gz", "COM9", "dot.", "space ", "dir./x",
+        "file:stream", "a<b", "q?", "star*", "pipe|", "quo\"te"}) {
+    EXPECT_EQ(ValidateArchiveEntryPath(QString::fromUtf8(name), policy, out),
+              ArchiveEntryVerdict::kREJECT_UNSAFE_NAME)
+        << name;
+  }
+
+  for (const auto* name :
+       {"CONSOLE.txt", "dir/nullable", "COM10", "a.b.c", "x y", "LPT"}) {
+    EXPECT_EQ(ValidateArchiveEntryPath(QString::fromUtf8(name), policy, out),
+              ArchiveEntryVerdict::kACCEPT)
+        << name;
+  }
+
+  // Not refused unless asked: each of these is an ordinary name elsewhere.
+  policy.reject_windows_unsafe_names = false;
+  EXPECT_EQ(ValidateArchiveEntryPath("file:stream", policy, out),
+            ArchiveEntryVerdict::kACCEPT);
+}
+
+// A folder someone sent may keep its links, but not one leading out of it:
+// committed into the user's directory, a link to ~/.ssh is a door the sender
+// chose.
+TEST(ArchiveFileOperatorTest, EscapingSymlinksAreRefusedWhenAsked) {
+  auto policy = ArchiveExtractPolicy::Permissive();
+  policy.allow_escaping_symlinks = false;
+
+  const QList<QPair<QByteArray, QByteArray>> refused = {
+      {"link", "/etc/passwd"},
+      {"link", "../outside"},
+      {"dir/link", "../../outside"},
+      {"dir/link", "sub/../.."},
+      {"dir/link", "..\\..\\outside"},
+      {"link", "C:/Windows"},
+      {"link", ""},
+  };
+  for (const auto& [name, target] : refused) {
+    QTemporaryDir temp_dir;
+    ASSERT_TRUE(temp_dir.isValid());
+    const auto dest = temp_dir.path() + "/dest";
+    ASSERT_TRUE(QDir().mkpath(dest));
+
+    QByteArray tar;
+    tar.append(TarHeader("dir/", '5', 0, {}, 0755));
+    tar.append(TarHeader(name, '2', 0, target));
+    tar.append(TarEnd());
+
+    EXPECT_NE(ExtractSync(ExchangerWith(tar), dest, policy), 0)
+        << name.constData() << " -> " << target.constData();
+    EXPECT_FALSE(QFileInfo(dest + "/" + name).isSymLink())
+        << name.constData() << " -> " << target.constData();
+  }
+
+  const QList<QPair<QByteArray, QByteArray>> kept = {
+      {"link", "a.txt"},
+      {"dir/link", "../a.txt"},
+      {"dir/link", "./sibling"},
+  };
+  for (const auto& [name, target] : kept) {
+    QTemporaryDir temp_dir;
+    ASSERT_TRUE(temp_dir.isValid());
+    const auto dest = temp_dir.path() + "/dest";
+    ASSERT_TRUE(QDir().mkpath(dest));
+
+    QByteArray tar;
+    tar.append(TarHeader("a.txt", '0', 3));
+    tar.append(TarPad("abc"));
+    tar.append(TarHeader("dir/", '5', 0, {}, 0755));
+    tar.append(TarHeader(name, '2', 0, target));
+    tar.append(TarEnd());
+
+    EXPECT_EQ(ExtractSync(ExchangerWith(tar), dest, policy), 0)
+        << name.constData() << " -> " << target.constData();
+    EXPECT_TRUE(QFileInfo(dest + "/" + name).isSymLink())
+        << name.constData() << " -> " << target.constData();
+  }
+}
 
 namespace {
 

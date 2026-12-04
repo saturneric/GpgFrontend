@@ -26,7 +26,10 @@
  *
  */
 
+#include <QTemporaryDir>
+
 #include "GpgCoreTest.h"
+#include "GpgFrontendTest.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/model/DataObject.h"
@@ -38,6 +41,54 @@
 #include "core/utils/IOUtils.h"
 
 namespace GpgFrontend::Test {
+
+// A folder someone encrypted may keep its links, but not one leading out of
+// it: decrypted into the user's directory, a link to their keys is a door the
+// sender chose.
+TEST_F(GpgCoreTest, CoreDecryptArchiveRefusesEscapingSymlinkTest) {
+#ifdef Q_OS_WINDOWS
+  GTEST_SKIP() << "symbolic links need a privilege on Windows";
+#endif
+  auto key = GpgKeyRepository::GetInstance().GetPubkeyPtr(
+      "E87C6A2D8D95C818DE93B3AE6A2764F8298DEB29");
+  ASSERT_TRUE(key != nullptr);
+  auto& opera = FileCryptoOperation::GetInstance();
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const QString src_dir = work_dir.path() + "/src";
+  ASSERT_TRUE(QDir().mkpath(src_dir));
+  {
+    QFile f(src_dir + "/note.txt");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("inside");
+  }
+  ASSERT_TRUE(QFile::link("/etc/hostname", src_dir + "/escape"));
+
+  const QString archive_path = work_dir.path() + "/src.tar.gpg";
+  std::atomic<bool> enc_done{false};
+  GpgError enc_err = GPG_ERR_GENERAL;
+  opera.EncryptDirectory({key}, src_dir, false, archive_path,
+                         [&](GpgError err, const DataObjectPtr&) {
+                           enc_err = err;
+                           enc_done = true;
+                         });
+  WAIT_FOR_TRUE(enc_done.load(), 10000);
+  ASSERT_EQ(CheckGpgError(enc_err), GPG_ERR_NO_ERROR);
+
+  const QString out_dir = work_dir.path() + "/out";
+  ASSERT_TRUE(QDir().mkpath(out_dir));
+  std::atomic<bool> dec_done{false};
+  GpgError dec_err = GPG_ERR_NO_ERROR;
+  opera.DecryptArchive(archive_path, out_dir,
+                       [&](GpgError err, const DataObjectPtr&) {
+                         dec_err = err;
+                         dec_done = true;
+                       });
+  WAIT_FOR_TRUE(dec_done.load(), 10000);
+  EXPECT_NE(CheckGpgError(dec_err), GPG_ERR_NO_ERROR);
+  EXPECT_FALSE(QFileInfo(out_dir + "/escape").isSymLink());
+}
 
 #ifdef Q_OS_LINUX
 // gpg's output reaches the file through a stdio buffer, and a full disk shows
