@@ -84,6 +84,7 @@ class GnuPGTab : public QWidget {
  private:
   QSharedPointer<Ui_GnuPGSettings> ui_;  ///<
   QString custom_gnupg_path_;
+  bool notify_path_problems_ = true;  ///< false while loading the settings
   QCheckBox* clear_password_cache_at_close_check_{};  ///< moved from GeneralTab
 
   /**

@@ -142,6 +142,10 @@ GeneralTab::GeneralTab(QWidget* parent)
 
   connect(ui_->langSelectBox, &QComboBox::currentIndexChanged, this,
           &GeneralTab::SignalRestartNeeded);
+  // Modules are discovered while the core starts, so a new policy only takes
+  // effect after a full restart.
+  connect(ui_->modulePolicyComboBox, &QComboBox::currentIndexChanged, this,
+          &GeneralTab::SignalDeepRestartNeeded);
 
   connect(ui_->clearAllDataObjectsButton, &QPushButton::clicked, this, [=]() {
     QMessageBox::StandardButton reply;
@@ -246,9 +250,8 @@ void GeneralTab::SetSettings() {
 
   auto non_ascii_at_file_operation =
       SettingItems::kNonAsciiAtFileOperation.Read(settings);
-  if (non_ascii_at_file_operation) {
-    ui_->asciiModeCheckBox->setCheckState(Qt::Checked);
-  }
+  // Set both ways: a revert must be able to untick it again.
+  ui_->asciiModeCheckBox->setChecked(non_ascii_at_file_operation);
 
   // Refilled rather than only reselected, so a revert cannot leave the box on a
   // language the settings no longer hold. Safe on both paths: the first call

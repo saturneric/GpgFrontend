@@ -28,11 +28,11 @@
 
 #include "SettingsGnuPG.h"
 
-#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/gpg/GpgAdvancedOperator.h"
 #include "core/function/gpg/GpgContext.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/CommonUtils.h"
@@ -266,6 +266,7 @@ void GnuPGTab::run_advanced_operation(
     const std::function<bool(GpgAdvancedOperator&)>& op,
     const QString& success_text, const QString& failure_text) {
   bool ret = true;
+  int reached = 0;
   for (const auto& info : GetGpgKeyDatabaseInfos()) {
     // The Runtime in use only: a replaced one's channels are on their way out.
     const auto channel = info.channel;
@@ -276,8 +277,17 @@ void GnuPGTab::run_advanced_operation(
         OpenPGPEngine::kGNUPG) {
       continue;
     }
+    reached++;
     ret = op(GpgAdvancedOperator::GetInstance(channel));
     if (!ret) break;
+  }
+
+  // Nothing ran: saying it worked would be false.
+  if (reached == 0) {
+    QMessageBox::information(
+        this, tr("Nothing To Do"),
+        tr("No open key database uses GnuPG, so there was nothing to do."));
+    return;
   }
 
   if (ret) {
@@ -317,6 +327,14 @@ void GnuPGTab::SetSettings() {
 
   custom_gnupg_path_ = SettingItems::kCustomGnuPGInstallPath.Read(settings);
 
+  // The box's signals are blocked above, so the button that follows it is
+  // set here too: it stayed disabled with a custom path in use.
+  ui_->useCustomGnuPGInstallPathButton->setDisabled(
+      !use_custom_gnupg_install_path);
+
+  // Loading (or reverting) never pops an error box: a stored path that went
+  // bad is reported when the user picks it again.
+  const QScopedValueRollback<bool> quiet(notify_path_problems_, false);
   slot_update_custom_gnupg_install_path_label(
       use_custom_gnupg_install_path ? Qt::Checked : Qt::Unchecked);
 }
@@ -379,6 +397,7 @@ auto GnuPGTab::check_custom_gnupg_path(const QString& path) -> bool {
 
   QFileInfo const dir_info(path);
   if (!dir_info.exists() || !dir_info.isReadable() || !dir_info.isDir()) {
+    if (!notify_path_problems_) return false;
     QMessageBox::critical(
         this, tr("Illegal GnuPG Path"),
         tr("Target GnuPG Path is not an exists readable directory."));
@@ -387,19 +406,21 @@ auto GnuPGTab::check_custom_gnupg_path(const QString& path) -> bool {
 
   QDir const dir(path);
   if (!dir.isAbsolute()) {
+    if (!notify_path_problems_) return false;
     QMessageBox::critical(this, tr("Illegal GnuPG Path"),
                           tr("Target GnuPG Path is not an absolute path."));
     return false;
   }
 
 #ifdef Q_OS_WINDOWS
-  QFileInfo const gpgconf_info(path + "/gpgconf.exe");
+  QFileInfo const gpgconf_info(dir.filePath(u"gpgconf.exe"_s));
 #else
-  QFileInfo const gpgconf_info(path + "/gpgconf");
+  QFileInfo const gpgconf_info(dir.filePath(u"gpgconf"_s));
 #endif
 
   if (!gpgconf_info.exists() || !gpgconf_info.isFile() ||
       !gpgconf_info.isExecutable()) {
+    if (!notify_path_problems_) return false;
     QMessageBox::critical(
         this, tr("Illegal GnuPG Path"),
         tr("Target GnuPG Path contains no \"gpgconf\" executable."));

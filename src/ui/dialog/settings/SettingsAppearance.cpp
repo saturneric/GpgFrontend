@@ -309,7 +309,10 @@ void AppearanceTab::SetSettings() {
   }
   ui_->textEditorTabSizeSpinBox->setValue(text_editor_tab_size);
 
-  // init available styles
+  // Refilled, not appended to: every revert added the styles once more. Its
+  // signals stay quiet, as loading is no change of the user's.
+  const QSignalBlocker theme_blocker(ui_->themeComboBox);
+  ui_->themeComboBox->clear();
   for (const auto& s : QStyleFactory::keys()) {
     ui_->themeComboBox->addItem(s.toLower());
   }
