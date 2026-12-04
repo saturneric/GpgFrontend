@@ -172,15 +172,15 @@ void LogViewDialog::init_ui() {
   connect(auto_refresh_timer_, &QTimer::timeout, this,
           &LogViewDialog::ReloadLogs);
   connect(filter_edit_, &QLineEdit::textChanged, this, [this]() -> void {
-    log_text_edit_->clear();
-    last_log_count_ = 0;
+    // Another filter is another view: filled anew.
+    last_shown_.reset();
     ReloadLogs();
   });
 
   setAttribute(Qt::WA_DeleteOnClose);
 }
 
-auto LogViewDialog::format_entry(const GFLogEntry& entry) -> QString {
+auto LogViewLine(const GFLogEntry& entry) -> QString {
   if (!entry.formatted_message.isEmpty()) return entry.formatted_message;
 
   const QString ts = entry.timestamp.isValid()
@@ -189,6 +189,34 @@ auto LogViewDialog::format_entry(const GFLogEntry& entry) -> QString {
 
   return QString("[%1] [%2] [%3] %4")
       .arg(ts, LogTypeToString(entry.type), entry.category, entry.raw_message);
+}
+
+auto LogEntriesAfter(const QList<GFLogEntry>& logs,
+                     const std::optional<LogViewMark>& mark) -> qsizetype {
+  if (!mark) return 0;
+  // From the newest: the mark is usually the last entry, and of two equal
+  // entries the newer one is the one that was seen last.
+  for (auto i = logs.size(); i > 0; --i) {
+    const auto& entry = logs.at(i - 1);
+    if (entry.timestamp == mark->timestamp &&
+        LogViewLine(entry) == mark->text) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+void LogViewDialog::append_entries(const QList<GFLogEntry>& logs,
+                                   qsizetype from, const QString& filter) {
+  for (auto i = from; i < logs.size(); ++i) {
+    const auto line = LogViewLine(logs.at(i));
+    if (filter.isEmpty() || line.contains(filter, Qt::CaseInsensitive)) {
+      log_text_edit_->appendPlainText(line);
+    }
+  }
+  if (!logs.isEmpty()) {
+    last_shown_ = LogViewMark{logs.last().timestamp, LogViewLine(logs.last())};
+  }
 }
 
 void LogViewDialog::ReloadLogs() {
@@ -203,29 +231,25 @@ void LogViewDialog::ReloadLogs() {
   const int h_value = h_bar->value();
   const bool has_selection = log_text_edit_->textCursor().hasSelection();
 
-  if (filter.isEmpty()) {
-    if (logs.size() == last_log_count_) {
-      update_status_label(logs.size());
-      return;
-    }
+  // Found by content, not by count: once the ring buffer is full its size
+  // stays the same while its entries move on. What Clear View hid stays
+  // hidden; a filtered view is extended too, not rebuilt every second, so a
+  // selection in it survives the auto refresh.
+  const auto visible_from = LogEntriesAfter(logs, cleared_at_);
+  const auto new_from = LogEntriesAfter(logs, last_shown_);
 
-    if (logs.size() < last_log_count_) {
-      log_text_edit_->clear();
-      last_log_count_ = 0;
-    }
+  if (last_shown_ && new_from == logs.size()) {
+    update_status_label(logs.size());
+    return;
+  }
 
-    for (qsizetype i = last_log_count_; i < logs.size(); ++i) {
-      log_text_edit_->appendPlainText(format_entry(logs[i]));
-    }
-    last_log_count_ = logs.size();
-  } else {
+  if (!last_shown_ || new_from == 0) {
+    // First fill, another filter, or the last shown entry has left the
+    // buffer: filled anew.
     log_text_edit_->clear();
-    for (const auto& entry : logs) {
-      const auto line = format_entry(entry);
-      if (line.contains(filter, Qt::CaseInsensitive)) {
-        log_text_edit_->appendPlainText(line);
-      }
-    }
+    append_entries(logs, visible_from, filter);
+  } else {
+    append_entries(logs, std::max(new_from, visible_from), filter);
   }
 
   // appending parks the cursor at the end of the last line; on the initial
@@ -288,7 +312,12 @@ void LogViewDialog::slot_save_to_file() {
 
 void LogViewDialog::slot_clear_view() {
   log_text_edit_->clear();
-  last_log_count_ = 0;
+  // Remembered, so the next refresh shows only what comes after.
+  const auto logs = lm_.Snapshot();
+  if (!logs.isEmpty()) {
+    cleared_at_ = LogViewMark{logs.last().timestamp, LogViewLine(logs.last())};
+  }
+  last_shown_ = cleared_at_;
 }
 
 void LogViewDialog::slot_auto_refresh_toggled(bool checked) {
