@@ -32,6 +32,7 @@
 
 namespace GpgFrontend::Test::Mobile {
 
+using GpgFrontend::Mobile::ClassifyFileHeadOf;
 using GpgFrontend::Mobile::ClassifyFileName;
 using GpgFrontend::Mobile::ClassifyText;
 using GpgFrontend::Mobile::TextOperationAllowed;
@@ -114,7 +115,21 @@ TEST(ContentKindTest, AFileIsWhatItsNameSays) {
   EXPECT_EQ(ClassifyFileName("photo.png"), "");
   EXPECT_EQ(ClassifyFileName("gpg"), "");
   EXPECT_EQ(ClassifyFileName("notes.gpg.txt"), "");
+  EXPECT_EQ(ClassifyFileName("KeyPackage_abcd.gfpack"), "key_package");
+  EXPECT_EQ(ClassifyFileName("KEYS.GFPACK"), "key_package");
+  // Its key files are not told apart from any other file.
+  EXPECT_EQ(ClassifyFileName("KeyPackage_abcd.key"), "");
   EXPECT_EQ(ClassifyFileName(""), "");
+}
+
+// A key package is sealed, not OpenPGP data: its bytes neither confirm nor
+// refute its name.
+TEST(ContentKindTest, AKeyPackageIsKnownByItsNameAlone) {
+  const QByteArray sealed("\x89GFKP\x00\x01binary", 14);
+  const auto kind = ClassifyFileHeadOf("keys.gfpack", sealed);
+  EXPECT_EQ(kind.kind, "key_package");
+  EXPECT_FALSE(kind.confirmed);
+  EXPECT_FALSE(kind.refuted);
 }
 
 }  // namespace GpgFrontend::Test::Mobile

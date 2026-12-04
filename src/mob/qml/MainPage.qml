@@ -128,6 +128,7 @@ Page {
             id: filesPage
             sheets: sheets
             onImportKeysRequested: file => importSheet.beginFile(file)
+            onImportKeyPackageRequested: files => keyPackageSheet.beginWith(files)
         }
 
         StackView {

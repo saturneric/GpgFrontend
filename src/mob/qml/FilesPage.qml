@@ -24,6 +24,8 @@ Page {
 
     // A key file in the list is to be imported (the Keys' import sheet).
     signal importKeysRequested(url file)
+    // A key package, with the key files beside it in the list.
+    signal importKeyPackageRequested(var files)
 
     // What the page last said in passing (a pop-up, not in the item tree).
     readonly property alias notice: notice
@@ -208,6 +210,30 @@ Page {
         }
         extractDialog.archiveId = id
         extractDialog.open()
+    }
+
+    // Import the keys in the file @p id: a key file at once; a key package
+    // through its own sheet, with the key file the export put beside it,
+    // when one so named is in the list (the picker cannot reach a file
+    // shared in from another app).
+    function importKeys(id) {
+        const url = files.readableUrl(id)
+        if (url.toString().length === 0) return
+        const entry = files.entry(id)
+        if (entry.content !== "key_package") {
+            page.importKeysRequested(url)
+            return
+        }
+        const urls = [url]
+        const base = entry.name.replace(/\.gfpack$/i, "")
+        for (const extension of [".key", ".gfkey"]) {
+            const ids = files.idsNamed(base + extension)
+            // Two of one name: which is meant is not known.
+            if (ids.length !== 1 || files.entry(ids[0]).available !== true) continue
+            const keyUrl = files.readableUrl(ids[0])
+            if (keyUrl.toString().length > 0) urls.push(keyUrl)
+        }
+        page.importKeyPackageRequested(urls)
     }
 
     function encrypt(ids) { request("encrypt", ids) }
@@ -1187,15 +1213,13 @@ Page {
         MenuItem {
             objectName: "rowImportKeys"
             text: qsTranslate("ImportSheet", "Import keys")
-            readonly property bool offered: rowMenu.file.content === "key"
+            readonly property bool offered: (rowMenu.file.content === "key"
+                                             || rowMenu.file.content === "key_package")
                                             && rowMenu.file.available === true
                                             && (rowMenu.file.activity || "").length === 0
             height: offered ? implicitHeight : 0
             visible: offered
-            onTriggered: {
-                const url = files.readableUrl(rowMenu.target)
-                if (url.toString().length > 0) page.importKeysRequested(url)
-            }
+            onTriggered: page.importKeys(rowMenu.target)
         }
 
         MenuItem {
@@ -1313,6 +1337,7 @@ Page {
         onPickAgainRequested: id => page.pickAgain(id)
         onExtractRequested: id => page.extract(id)
         onImportKeysRequested: url => page.importKeysRequested(url)
+        onImportKeyPackageRequested: id => page.importKeys(id)
         onResultRequested: id => { if (page.sheets) page.sheets.openStatus(id, true) }
     }
 

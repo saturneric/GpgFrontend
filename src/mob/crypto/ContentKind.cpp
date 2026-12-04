@@ -42,6 +42,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
 #include "shell/rules/FileNameRules.h"
+#include "shell/rules/KeyPackageImportRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -77,6 +78,10 @@ auto ClassifyFileName(const QString& name) -> QString {
   const QFileInfo info(name);
   if (IsOpenPGPSignatureFile(info)) return QStringLiteral("signature");
   if (IsOpenPGPMessageFile(info)) return QStringLiteral("message");
+  if (name.endsWith(QLatin1StringView(Shell::kKeyPackageExtension),
+                    Qt::CaseInsensitive)) {
+    return QStringLiteral("key_package");
+  }
   return {};
 }
 
@@ -127,6 +132,8 @@ auto ClassifyFileHeadOf(const QString& name, const QByteArray& head)
     -> FileKind {
   const auto by_name = ClassifyFileName(name);
   if (head.isEmpty()) return {by_name};
+  // Not OpenPGP data, but sealed: its name is all that says what it is.
+  if (by_name == QStringLiteral("key_package")) return {by_name};
 
   // Armored: its header says what it is, whatever it is called.
   const auto text_kind =

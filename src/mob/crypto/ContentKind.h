@@ -51,7 +51,8 @@ auto ClassifyText(const QString& text) -> QString;
 /**
  * @brief What a file is, by its name alone, as the desktop's file panel
  * tells: "message" for .gpg, .pgp and .asc (encrypted or signed data),
- * "signature" for .sig (a detached signature), empty for anything else.
+ * "signature" for .sig (a detached signature), "key_package" for .gfpack
+ * (keys exported as a key package), empty for anything else.
  *
  * Nothing is read: a label and a suggestion, never a gate, so every
  * operation stays offered whatever the name says.
@@ -60,7 +61,8 @@ auto ClassifyFileName(const QString& name) -> QString;
 
 /// What a file holds, and how that is known.
 struct FileKind {
-  /// "message" (encrypted or signed data), "signature", "key", or empty.
+  /// "message" (encrypted or signed data), "signature", "key",
+  /// "key_package" (by its name only), or empty.
   QString kind;
   /// Its bytes said so (an armor header, a first packet), not its name.
   bool confirmed = false;

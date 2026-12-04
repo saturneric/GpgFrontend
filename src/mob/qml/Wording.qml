@@ -26,6 +26,7 @@ QtObject {
         case "message": name = qsTr("OpenPGP message"); break
         case "signature": name = qsTr("OpenPGP signature"); break
         case "key": name = qsTr("OpenPGP key"); break
+        case "key_package": name = qsTr("Key package"); break
         case "armored": name = qsTr("ASCII-armored OpenPGP data"); break
         case "tar": name = qsTr("TAR archive"); break
         case "zip": name = qsTr("ZIP archive"); break

@@ -49,6 +49,8 @@ BottomSheet {
     // What the row's menu offers for what it holds, offered here as well.
     signal extractRequested(int id)
     signal importKeysRequested(url file)
+    // A key package: the page finds its key file beside it in the list.
+    signal importKeyPackageRequested(int id)
 
     // A TAR archive, offered to extract; read when the sheet opens.
     property bool isArchive: false
@@ -389,13 +391,18 @@ BottomSheet {
         Layout.leftMargin: -Theme.sheetPad
         Layout.rightMargin: -Theme.sheetPad
         leftPadding: Theme.sheetPad
-        visible: sheet.file.content === "key" && sheet.file.available === true
-                 && sheet.idle
+        visible: (sheet.file.content === "key" || sheet.file.content === "key_package")
+                 && sheet.file.available === true && sheet.idle
         text: qsTranslate("ImportSheet", "Import keys")
         icon.source: Theme.icon("key")
         onClicked: {
-            const url = sheet.workspace.readableUrl(sheet.fileId)
+            const id = sheet.fileId
             sheet.close()
+            if (sheet.file.content === "key_package") {
+                sheet.importKeyPackageRequested(id)
+                return
+            }
+            const url = sheet.workspace.readableUrl(id)
             if (url.toString().length > 0) sheet.importKeysRequested(url)
         }
     }
