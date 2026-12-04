@@ -2770,6 +2770,42 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
     </message>
 </context>
 <context>
+    <name>GpgFrontend::UI::EditorEmptyView</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="153"/>
+        <source>No open documents</source>
+        <translation>Açık belge yok</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="160"/>
+        <source>Start a new document or open one.</source>
+        <translation>Yeni bir belge başlatın veya bir belge açın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="205"/>
+        <source>New Text</source>
+        <translation>Yeni Metin</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="223"/>
+        <source>Open File...</source>
+        <translation>Dosya Aç...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorEmptyView.cpp" line="224"/>
+        <source>Open a file in a tab</source>
+        <translation>Bir dosyayı sekmede aç</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::EditorTabBar</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/EditorTabBar.cpp" line="140"/>
+        <source>Close</source>
+        <translation>Kapat</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::UI::EncryptBlockReason</name>
     <message>
         <location filename="../../../../src/ui/main_window/EncryptBlockReason.cpp" line="73"/>
@@ -9450,6 +9486,11 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
             <numerusform>%n anahtarda sahip güveni ayarlanamadı.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="1115"/>
+        <source>Modifying Owner Trust</source>
+        <translation>Sahip Güveni Değiştiriliyor</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -10221,6 +10262,118 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>The subkey has been successfully revoked.</source>
         <translation>Alt anahtar başarıyla iptal edildi.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="119"/>
+        <source>New Subkey...</source>
+        <translation>Yeni alt anahtar...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="123"/>
+        <source>Add ADSK(s)...</source>
+        <translation>ADSK ekle...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="126"/>
+        <source>Add</source>
+        <translation>Ekle</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="138"/>
+        <source>Actions for the selected keys</source>
+        <translation>Seçili anahtarlar için işlemler</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="146"/>
+        <source>Export...</source>
+        <translation>Dışa aktar...</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="474"/>
+        <source>%n Keys Selected</source>
+        <translation>
+            <numerusform>%n anahtar seçildi</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="563"/>
+        <source>Set Expiry...</source>
+        <translation>Sona ermeyi ayarla...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="567"/>
+        <source>Delete...</source>
+        <translation>Sil...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="571"/>
+        <source>Revoke...</source>
+        <translation>İptal et...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="711"/>
+        <source>Subkeys of a version 6 key cannot be exported without the primary key yet.</source>
+        <translation>Sürüm 6 bir anahtarın alt anahtarları henüz birincil anahtar olmadan dışa aktarılamaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="767"/>
+        <source>Export Subkeys</source>
+        <translation>Alt anahtarları dışa aktar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="769"/>
+        <source>Export the private subkey without the primary key?</source>
+        <translation>Gizli alt anahtar birincil anahtar olmadan dışa aktarılsın mı?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="770"/>
+        <source>Export %n private subkeys without the primary key?</source>
+        <translation>
+            <numerusform>%n gizli alt anahtar birincil anahtar olmadan dışa aktarılsın mı?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="774"/>
+        <source>The primary key&apos;s secret is left out: whoever holds the file can sign and decrypt with the exported subkeys, but cannot certify or change this key. Handle the file with care.</source>
+        <translation>Birincil anahtarın gizli kısmı dışarıda bırakılır: dosyayı elinde bulunduran herkes dışa aktarılan alt anahtarlarla imzalayabilir ve şifresini çözebilir; ancak bu anahtarı sertifikalandıramaz veya değiştiremez. Dosyayı dikkatli kullanın.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="811"/>
+        <source>&lt;h3&gt;You are about to delete %n subkeys:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;This action is irreversible. Please confirm.</source>
+        <translation>
+            <numerusform>&lt;h3&gt;%n alt anahtarı silmek üzeresiniz:&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Anahtar kimliği:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Bu işlem geri alınamaz. Lütfen onaylayın.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="830"/>
+        <source>Deleting Subkey</source>
+        <translation>Alt Anahtar Siliniyor</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="853"/>
+        <source>%n subkeys have been deleted.</source>
+        <translation>
+            <numerusform>%n alt anahtar silindi.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="924"/>
+        <source>&lt;h3&gt;Revoke Subkey Confirmation&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;KeyID:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Revoking these %n subkeys will make them permanently unusable. This action is &lt;b&gt;irreversible&lt;/b&gt;.&lt;br /&gt;Are you sure you want to revoke them?</source>
+        <translation>
+            <numerusform>&lt;h3&gt;Alt anahtar iptal onayı&lt;/h3&gt;&lt;br /&gt;&lt;b&gt;Anahtar kimliği:&lt;/b&gt; %1&lt;br /&gt;&lt;br /&gt;Bu %n alt anahtarı iptal etmek, onları kalıcı olarak kullanılamaz hale getirir. Bu işlem &lt;b&gt;geri alınamaz&lt;/b&gt;.&lt;br /&gt;Bunları iptal etmek istediğinizden emin misiniz?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="951"/>
+        <source>Revoking Subkey</source>
+        <translation>Alt Anahtar İptal Ediliyor</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="970"/>
+        <source>%n subkeys have been revoked.</source>
+        <translation>
+            <numerusform>%n alt anahtar iptal edildi.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>
@@ -10664,6 +10817,23 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.h" line="133"/>
         <source>Never Expires</source>
         <translation>Hiçbir zaman sona ermez</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="169"/>
+        <source>The %n selected subkeys can no longer sign or encrypt after this moment. You can extend them again later.</source>
+        <translation>
+            <numerusform>Seçilen %n alt anahtar bu andan sonra artık imzalayamaz veya şifreleyemez. Sürelerini daha sonra yeniden uzatabilirsiniz.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="252"/>
+        <source>The selected subkeys currently expire at different times.</source>
+        <translation>Seçilen alt anahtarlar şu anda farklı zamanlarda sona eriyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeySetExpireDateDialog.cpp" line="349"/>
+        <source>Updating Expiry</source>
+        <translation>Sona erme tarihi güncelleniyor</translation>
     </message>
 </context>
 <context>
@@ -12307,6 +12477,26 @@ Devam etmek istiyor musunuz?</translation>
         <source>From the module %1.</source>
         <translation>%1 modülünden.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="114"/>
+        <source>Close All Tabs</source>
+        <translation>Tüm Sekmeleri Kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="115"/>
+        <source>Close every tab</source>
+        <translation>Her sekmeyi kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="470"/>
+        <source>Show Open Tabs...</source>
+        <translation>Açık Sekmeleri Göster...</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="471"/>
+        <source>Search the open tabs and switch to one</source>
+        <translation>Açık sekmelerde ara ve birine geç</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -12926,6 +13116,19 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/settings/SettingsNetwork.cpp" line="161"/>
         <source>Is using your proxy settings to access the url. Note that this test operation will apply your proxy settings to the entire software.</source>
         <translation>URL&apos;ye erişmek için proxy ayarlarınız kullanılıyor. Bu test işleminin proxy ayarlarınızı tüm yazılıma uygulayacağını unutmayın.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::OpenTabsPopup</name>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="170"/>
+        <source>Search open tabs</source>
+        <translation>Açık sekmelerde ara</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/OpenTabsPopup.cpp" line="183"/>
+        <source>No open tabs match</source>
+        <translation>Eşleşen açık sekme yok</translation>
     </message>
 </context>
 <context>
@@ -14754,6 +14957,11 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <source>Not applicable</source>
         <translation>Uygulanamaz</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/controller/SmartCardControllerDialog.cpp" line="195"/>
+        <source>Restarting</source>
+        <translation>Yeniden başlatılıyor</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::StatusDockPresenter</name>
@@ -15429,6 +15637,51 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1196"/>
         <source>Root</source>
         <translation>Kök</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="175"/>
+        <source>Show Open Tabs</source>
+        <translation>Açık sekmeleri göster</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1333"/>
+        <source>Not saved to a file</source>
+        <translation>Dosyaya kaydedilmedi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1335"/>
+        <source>Unsaved changes</source>
+        <translation>Kaydedilmemiş değişiklikler</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1404"/>
+        <source>Close Others</source>
+        <translation>Diğerlerini kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1405"/>
+        <source>Close to the Right</source>
+        <translation>Sağdakileri kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1406"/>
+        <source>Close to the Left</source>
+        <translation>Soldakileri kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1407"/>
+        <source>Close Unmodified</source>
+        <translation>Değiştirilmemişleri kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1408"/>
+        <source>Close All</source>
+        <translation>Tümünü kapat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEditTabWidget.cpp" line="1413"/>
+        <source>Copy Name</source>
+        <translation>Adı kopyala</translation>
     </message>
 </context>
 <context>
