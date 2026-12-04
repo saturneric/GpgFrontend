@@ -317,9 +317,18 @@ auto GenerateKeyWithSubkeyGnuPGImpl(
   auto result = ExtractParams<GpgGenerateKeyResult>(data_object, 0);
   auto key = key_getter.GetKeyPtr(result.GetFingerprint());
   if (key == nullptr) {
+    // As above: the key exists, only the listing is behind.
+    key_getter.FlushKeyCache();
+    key = key_getter.GetKeyPtr(result.GetFingerprint());
+  }
+  if (key == nullptr) {
+    // The primary was made and is reported as such; only its subkey could not
+    // be added. A cancel here invited generating the whole key again.
     LOG_W() << "cannot get key which has been generated, fpr: "
             << result.GetFingerprint();
-    return GPG_ERR_CANCELED;
+    if (s_params == nullptr) return err;
+    data_object->Swap({result, GpgGenerateKeyResult{}});
+    return GPG_ERR_NOT_FOUND;
   }
 
   if (s_params == nullptr) return err;
