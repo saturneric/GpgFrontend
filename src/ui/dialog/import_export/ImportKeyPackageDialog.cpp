@@ -31,7 +31,6 @@
 #include <QFileDialog>
 
 #include "core/function/KeyPackageOperator.h"
-#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
@@ -394,11 +393,8 @@ auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
   choice.package = Inspect(package_path_);
   choice.key_file =
       Inspect(key_file_path_.isEmpty() ? sibling_key_file() : key_file_path_);
-  // A version newer than 3 that this reader still reads keeps its own number.
-  const auto plain = info_.IsVersion3OrLater() &&
-                     info_.protection == KeyPackageProtection::kPLAIN;
-  choice.needs_key_file = !info_.IsVersion3OrLater() ||
-                          info_.protection == KeyPackageProtection::kPIN_FILE;
+  choice.needs_key_file = KeyPackageNeedsKeyFile(info_);
+  const auto plain = !choice.needs_key_file;
   choice.package_too_new = info_.too_new;
   choice.package_damaged = info_.damaged;
   // A plain package opens with the key typed in, or with the key file the
@@ -600,21 +596,7 @@ void ImportKeyPackageDialog::start_open() {
   GFBuffer secret(plain_key_edit_->text().trimmed());
   if (with_secret && secret.Empty()) {
     if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
-      QFile file(path);
-      if (file.open(QIODevice::ReadOnly)) {
-        auto bytes = file.read(kMaxKeyPackageKeyFileBytes);
-        // Trimmed in place, so no second copy of the key is left behind.
-        const auto is_space = [](char c) {
-          return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-        };
-        qsizetype begin = 0;
-        qsizetype end = bytes.size();
-        while (begin < end && is_space(bytes.at(begin))) ++begin;
-        while (end > begin && is_space(bytes.at(end - 1))) --end;
-        secret = GFBuffer(bytes.constData() + begin,
-                          static_cast<size_t>(end - begin));
-        bytes.fill('\0');
-      }
+      secret = ReadKeyPackagePlainKey(path);
     }
   }
 
@@ -691,17 +673,7 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
 
   // What this key database already holds of each, so the table can say what
   // importing it would change.
-  auto& repository =
-      GpgKeyRepository::GetInstance(current_gpg_context_channel_);
-  found_.clear();
-  for (const auto& key : keys) {
-    KeyPackageImportKey found;
-    found.key = key;
-    const auto local = repository.GetKeyPtr(key.fpr);
-    found.present = local != nullptr && local->IsGood();
-    found.present_private = found.present && local->IsPrivateKey();
-    found_.append(found);
-  }
+  found_ = ResolveKeyPackageImportKeys(current_gpg_context_channel_, keys);
 
   key_data_ = key_data;
   opened_ = true;

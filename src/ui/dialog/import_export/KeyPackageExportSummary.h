@@ -29,15 +29,15 @@
 #pragma once
 
 #include "core/function/KeyPackageOperator.h"
+#include "shell/rules/KeyPackageImportRules.h"
 #include "ui/widgets/MetaListPanel.h"
 
 namespace GpgFrontend::UI {
 
-/// What a key package's files are called. The import dialog looks for the
-/// key file beside the package under the same name.
-inline constexpr auto kKeyPackageExtension = ".gfpack";
-inline constexpr auto kKeyPackageKeyFileExtension = ".key";
-inline constexpr auto kKeyPackagePlainKeyExtension = ".gfkey";
+/// What a key package's files are called, as the import looks for them.
+using Shell::kKeyPackageExtension;
+using Shell::kKeyPackageKeyFileExtension;
+using Shell::kKeyPackagePlainKeyExtension;
 
 /**
  * @brief A page of the key package wizard, in the order they come.
