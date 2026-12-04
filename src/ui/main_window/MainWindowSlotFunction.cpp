@@ -193,8 +193,14 @@ void MainWindow::slot_copy_default_uid_to_clipboard() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) return;
 
+  // A key whose user IDs were all dropped has none to copy.
+  const auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
+  if (gpg_key == nullptr) return;
+  const auto uids = gpg_key->UIDs();
+  if (uids.empty()) return;
+
   QClipboard* cb = QApplication::clipboard();
-  cb->setText(qSharedPointerDynamicCast<GpgKey>(key)->UIDs().front().GetUID());
+  cb->setText(uids.front().GetUID());
 }
 
 void MainWindow::slot_copy_key_id_to_clipboard() {
@@ -247,7 +253,7 @@ void MainWindow::slot_refresh_current_file_view() {
 void MainWindow::slot_import_key_from_edit() {
   if (edit_->TabCount() == 0 || edit_->CurPageTextEdit() == nullptr) return;
 
-  auto plain_text = edit_->CurPlainText().toUtf8();
+  auto plain_text = edit_->CurPlainTextForOperation().toUtf8();
   ImportKeys(this, m_key_list_->GetCurrentGpgContextChannel(),
              GFBuffer(plain_text));
 
@@ -256,8 +262,8 @@ void MainWindow::slot_import_key_from_edit() {
 
 void MainWindow::slot_verifying_unknown_signature_helper(
     const QStringList& fprs) {
-  // check if event is listened by any module
-  if (!Module::IsEventListening("REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT") ||
+  // Only offered when a module answers the request made below.
+  if (!Module::IsEventListening("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT") ||
       fprs.empty()) {
     return;
   }
@@ -284,11 +290,11 @@ void MainWindow::slot_verifying_unknown_signature_helper(
                             QMessageBox::Yes | QMessageBox::No);
 
   if (user_response == QMessageBox::Yes) {
-    if (Module::IsEventListening("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT")) {
-      const auto fpr_values = fpr_set.values();
+    // Every missing key is looked up, not only the first one listed.
+    for (const auto& fpr : fpr_set) {
       Module::TriggerEvent("REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT",
                            {
-                               {"fingerprint", GFBuffer(fpr_values.first())},
+                               {"fingerprint", GFBuffer(fpr)},
                            });
     }
 
@@ -481,21 +487,23 @@ void MainWindow::SlotCustomEncrypt(const QString& type) {
           .arg(type));
   if (page == nullptr) return;
 
-  auto keys = m_key_list_->GetCheckedKeys();
-  if (keys.isEmpty()) {
-    QMessageBox::warning(this, tr("No Key Selected"),
-                         tr("Please select a key for encryption."));
-    return;
-  }
+  const int channel = m_key_list_->GetCurrentGpgContextChannel();
+
+  // The same checks as the built-in Encrypt: a key that cannot encrypt is
+  // named and refused, not quietly left out of the recipients.
+  const auto keys = check_encrypt_keys_helper(m_key_list_->GetCheckedKeys());
+  if (keys.isEmpty()) return;
 
   if (!confirm_recipients_helper(keys)) return;
   if (!confirm_recipient_mix_helper(keys)) return;
 
-  auto key_ids =
-      ConvertKey2GpgKeyIdList(m_key_list_->GetCurrentGpgContextChannel(), keys);
+  auto key_ids = ConvertKey2GpgKeyIdList(channel, keys);
 
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
+
+  // The prompts above took time; the keys must still be from this database.
+  if (!same_key_database_helper(channel)) return;
 
   run_custom_op(event_id, tr("Encrypting"),
                 {{"body_data", *sec_buf_base64},
@@ -546,19 +554,17 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
                     .arg(type));
   if (page == nullptr) return;
 
-  auto keys = m_key_list_->GetCheckedKeys();
+  const int channel = m_key_list_->GetCurrentGpgContextChannel();
 
-  if (keys.isEmpty()) {
-    QMessageBox::warning(this, tr("No Key Selected"),
-                         tr("Please select a key for encrypting this document."));
-    return;
-  }
+  // The same checks as the built-in Encrypt and Sign.
+  const auto keys = check_encrypt_keys_helper(m_key_list_->GetCheckedKeys());
+  if (keys.isEmpty()) return;
 
   if (!confirm_recipients_helper(keys)) return;
   if (!confirm_recipient_mix_helper(keys)) return;
 
   auto picker = QSharedPointer<SigningKeysPicker>(
-      new SigningKeysPicker(m_key_list_->GetCurrentGpgContextChannel(), this),
+      new SigningKeysPicker(channel, this),
       [](SigningKeysPicker* picker) { picker->deleteLater(); });
 
   picker->exec();
@@ -582,11 +588,12 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
     return;
   }
 
-  auto key_ids =
-      ConvertKey2GpgKeyIdList(m_key_list_->GetCurrentGpgContextChannel(), keys);
+  auto key_ids = ConvertKey2GpgKeyIdList(channel, keys);
 
   auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
   if (!sec_buf_base64) return;
+
+  if (!same_key_database_helper(channel)) return;
 
   run_custom_op(event_id, tr("Encrypting and Signing"),
                 {{"body_data", *sec_buf_base64},

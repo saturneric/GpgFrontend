@@ -290,20 +290,33 @@ struct HostCommandHandlers {
     return Ok();
   }
 
-  static auto Message(const CommandContext&, const host::AppMessage::Args& a)
-      -> Outcome<Unit> {
+  static auto Message(const CommandContext& ctx,
+                      const host::AppMessage::Args& a) -> Outcome<Unit> {
     if (window.isNull()) return NoWindow();
+    auto icon = QMessageBox::Information;
     switch (a.severity) {
       case host::AppMessage::Severity::kWarning:
-        QMessageBox::warning(window, a.title, a.text);
+        icon = QMessageBox::Warning;
         break;
       case host::AppMessage::Severity::kError:
-        QMessageBox::critical(window, a.title, a.text);
+        icon = QMessageBox::Critical;
         break;
       default:
-        QMessageBox::information(window, a.title, a.text);
         break;
     }
+    // A module's words, shown as words: rich text from it would be markup the
+    // Host renders, links included. Said who it is from, and not waited on,
+    // so the command returns at once.
+    auto* box = new QMessageBox(icon, a.title, a.text, QMessageBox::Ok, window);
+    box->setTextFormat(Qt::PlainText);
+    if (!ctx.caller.isEmpty()) {
+      box->setInformativeText(
+          QCoreApplication::translate("GpgFrontend::UI::MainWindow",
+                                      "From the module %1.")
+              .arg(ctx.caller));
+    }
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
     return Ok();
   }
 };
