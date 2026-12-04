@@ -41,6 +41,7 @@ add_executable(gf_mob_tests
   KeyActionsTest.cpp
   KeyDatabasesTest.cpp
   KeyModelsTest.cpp
+  KeyPackageImportTest.cpp
   ResultPresenterTest.cpp
   MobileProfileLoaderDelegateTest.cpp
   MobileScaleTest.cpp

@@ -42,6 +42,7 @@ qt_add_library(gf_mob_lib STATIC
   model/KeyFilterModel.cpp
   model/KeyListController.cpp
   model/KeyImportController.cpp
+  model/KeyPackageImportController.cpp
   model/KeyActionsController.cpp
   model/ErrorWording.cpp
   model/KeyGenProfilesController.cpp

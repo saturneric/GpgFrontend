@@ -38,6 +38,7 @@
 #include "core/profile/ProfileSession.h"
 #include "files/FileOperations.h"
 #include "model/KeyCategoriesController.h"
+#include "model/KeyPackageImportController.h"
 #include "model/OtherAppsController.h"
 #include "model/ProfilesController.h"
 #include "openpgpapi/ApiApps.h"
@@ -162,6 +163,7 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
   retention.Cleanup(QDateTime::currentDateTimeUtc());
   // Nothing of an earlier run is still writing or reading one.
   ProfilesController::RemoveLeftPackages();
+  KeyPackageImportController::RemoveLeftFiles();
   QObject::connect(&lifecycle, &AppLifecycle::SignalResumed, [this]() {
     retention.Cleanup(QDateTime::currentDateTimeUtc());
   });
