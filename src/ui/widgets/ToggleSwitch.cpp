@@ -76,8 +76,10 @@ auto ToggleSwitch::sizeHint() const -> QSize {
 }
 
 auto ToggleSwitch::track_rect() const -> QRectF {
-  return {static_cast<qreal>(width() - kTrackWidth - 2),
-          (height() - kTrackHeight) / 2.0, kTrackWidth, kTrackHeight};
+  // At the trailing edge: the right, or the left in a right-to-left layout.
+  const auto left =
+      isRightToLeft() ? 2.0 : static_cast<qreal>(width() - kTrackWidth - 2);
+  return {left, (height() - kTrackHeight) / 2.0, kTrackWidth, kTrackHeight};
 }
 
 void ToggleSwitch::paintEvent(QPaintEvent*) {
@@ -87,10 +89,13 @@ void ToggleSwitch::paintEvent(QPaintEvent*) {
   const auto pal = palette();
   const auto enabled = isEnabled();
 
-  // The label, left; muted when the switch cannot be used.
+  // The label, at the leading edge; muted when the switch cannot be used.
+  // QPainter does not mirror for a right-to-left layout, so it is done here.
+  const bool rtl = isRightToLeft();
   p.setPen(enabled ? pal.color(QPalette::WindowText) : MutedTextColor(pal));
-  p.drawText(QRect(0, 0, width() - kTrackWidth - kGap, height()),
-             Qt::AlignLeft | Qt::AlignVCenter, text());
+  p.drawText(QRect(rtl ? kTrackWidth + kGap : 0, 0,
+                   width() - kTrackWidth - kGap, height()),
+             (rtl ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, text());
 
   // The track: the accent colour when on, a hairline grey when off, blended
   // as the knob travels so the change reads as one motion.
@@ -114,8 +119,10 @@ void ToggleSwitch::paintEvent(QPaintEvent*) {
   // The knob.
   constexpr qreal kInset = 2;
   const auto knob = kTrackHeight - (2 * kInset);
-  const auto x = track.left() + kInset +
-                 ((track.width() - knob - (2 * kInset)) * position_);
+  // Off at the leading end of the track, on at the trailing end.
+  const auto travel = (track.width() - knob - (2 * kInset)) * position_;
+  const auto x = rtl ? track.right() - kInset - knob - travel
+                     : track.left() + kInset + travel;
   p.setBrush(enabled ? QColor(Qt::white) : pal.color(QPalette::Button));
   p.drawEllipse(QRectF(x, track.top() + kInset, knob, knob));
 
