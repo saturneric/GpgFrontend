@@ -43,6 +43,9 @@ std::atomic<GpgFrontend::SingletonStorageCollection*> global_pointer{nullptr};
 std::mutex global_lock;
 /// Set by Destroy(): an instance asked for later is a resurrection.
 std::atomic<bool> global_destroyed{false};
+/// The instance Abandon() took out of global_instance: still reachable, so
+/// it is not a leak to a checker, but owned by nothing that runs at exit.
+GpgFrontend::SingletonStorageCollection* abandoned_instance = nullptr;
 }  // namespace
 
 namespace GpgFrontend {
@@ -90,6 +93,7 @@ auto GpgFrontend::SingletonStorageCollection::GetInstance()
   }
 
   std::lock_guard<std::mutex> lock(global_lock);
+  if (abandoned_instance != nullptr) return abandoned_instance;
   if (global_instance == nullptr) {
     if (global_destroyed.load()) {
       LOG_W() << "the singleton storage was asked for after it was destroyed; "
@@ -104,8 +108,23 @@ auto GpgFrontend::SingletonStorageCollection::GetInstance()
   return global_instance.get();
 }
 
+void SingletonStorageCollection::Abandon() {
+  std::lock_guard<std::mutex> lock(global_lock);
+  if (global_instance == nullptr) return;
+  abandoned_instance = global_instance.release();
+}
+
+auto SingletonStorageCollection::IsAbandoned() -> bool {
+  std::lock_guard<std::mutex> lock(global_lock);
+  return abandoned_instance != nullptr;
+}
+
 void SingletonStorageCollection::Destroy() {
   std::lock_guard<std::mutex> lock(global_lock);
+  // Taken back to be freed like any other.
+  if (abandoned_instance != nullptr) {
+    global_instance.reset(std::exchange(abandoned_instance, nullptr));
+  }
   LOG_D()
       << "global singleton storage collection is about to destroy, address: "
       << static_cast<void*>(global_instance.get());
