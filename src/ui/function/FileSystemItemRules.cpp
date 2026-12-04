@@ -31,6 +31,8 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include "core/utils/FilesystemUtils.h"
+
 namespace GpgFrontend::UI {
 
 namespace {
@@ -54,15 +56,9 @@ auto NormalizedAbsolutePath(const QString& path) -> QString {
 }  // namespace
 
 auto IsOSReservedName(const QString& name) -> bool {
-  static const QSet<QString> kReservedNames = {
-      "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
-      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
-      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-  };
-
-  // baseName(), not completeBaseName(): Windows reads a device name up to the
-  // first period, so "NUL.tar.gz" is the NUL device just as much as "NUL" is.
-  return kReservedNames.contains(QFileInfo(name).baseName().toUpper());
+  // The core's rule, which the key database names follow too: "NUL.tar.gz"
+  // and "Con " are devices on Windows just as much as "NUL" is.
+  return IsOSReservedFileName(name);
 }
 
 auto ValidateFileSystemItemName(const QString& name,
