@@ -31,6 +31,7 @@
 #include "core/profile/ProfileSession.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/ProfileController.h"
+#include "ui/widgets/TextEdit.h"
 
 namespace GpgFrontend::UI {
 
@@ -66,6 +67,16 @@ void RestartApplication(int code) {
   } else {
     QCoreApplication::exit(code);
   }
+}
+
+auto MaybeSaveOpenDocuments() -> bool {
+  for (auto* widget : QApplication::topLevelWidgets()) {
+    auto* window = qobject_cast<QMainWindow*>(widget);
+    if (window == nullptr) continue;
+    auto* edit = qobject_cast<TextEdit*>(window->centralWidget());
+    if (edit != nullptr && !edit->MaybeSaveAnyTab()) return false;
+  }
+  return true;
 }
 
 void InstallRestartHandler() {

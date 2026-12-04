@@ -44,4 +44,14 @@ void GF_UI_EXPORT RestartApplication(int code);
  */
 void GF_UI_EXPORT InstallRestartHandler();
 
+/**
+ * @brief Give every main window's unsaved tabs their save prompt.
+ *
+ * For a restart asked for from outside the main window (a module), which
+ * would otherwise leave without one.
+ *
+ * @return false when the user cancelled
+ */
+auto GF_UI_EXPORT MaybeSaveOpenDocuments() -> bool;
+
 }  // namespace GpgFrontend::UI
