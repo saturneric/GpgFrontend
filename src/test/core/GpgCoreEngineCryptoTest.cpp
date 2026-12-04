@@ -34,6 +34,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <atomic>
+#include <thread>
 
 #ifndef Q_OS_WINDOWS
 #include <unistd.h>
@@ -43,6 +45,7 @@
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
@@ -1170,6 +1173,118 @@ TEST_P(GpgCoreEngineTest, ASubkeyIdFindsItsKeyPairOnAWarmCache) {
   EXPECT_TRUE(repo.GetKeyPtr(nobody) == nullptr);
 
   DeleteKey(key);
+}
+
+// Adding a group under an id that is already there replaces it. It used to
+// overwrite the map entry and free the old node while the group holding it
+// still pointed at it.
+TEST_P(GpgCoreEngineTest, AKeyGroupAddedAgainReplacesTheOldOneSafely) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+
+  GpgKeyGroup child("replaced child", {}, {}, {});
+  const auto child_id = child.ID();
+  groups.AddKeyGroup(child);
+  GpgKeyGroup parent("holding parent", {}, {}, {});
+  const auto parent_id = parent.ID();
+  groups.AddKeyGroup(parent);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(parent_id, groups.KeyGroup(child_id)));
+
+  auto again = GpgKeyGroup(*groups.KeyGroup(child_id));
+  again.SetName("replaced child v2");
+  groups.AddKeyGroup(again);
+
+  ASSERT_TRUE(groups.KeyGroup(child_id) != nullptr);
+  EXPECT_EQ(groups.KeyGroup(child_id)->Name(), QString("replaced child v2"));
+  EXPECT_EQ(groups.ParentsOf(child_id), QStringList{parent_id});
+  EXPECT_TRUE(groups.Contains(parent_id, child_id));
+  // Walks the parent's children: the freed node would be read here.
+  EXPECT_TRUE(groups.FlushCache());
+  EXPECT_TRUE(groups.IsAncestorOf(parent_id, child_id));
+
+  EXPECT_TRUE(groups.Remove(parent_id));
+  EXPECT_TRUE(groups.Remove(child_id));
+}
+
+// Groups nested as a ladder of diamonds: every level holds both groups of the
+// level below, so the paths to the bottom double per level. Checking and
+// nesting walked every path; they now visit each group once.
+TEST_P(GpgCoreEngineTest, ADiamondLadderOfKeyGroupsIsCheckedQuickly) {
+  auto member = GenerateFullKey("diamond_member");
+  ASSERT_TRUE(member != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  constexpr int kLevels = 24;
+
+  QStringList all;
+  QStringList below;
+  QElapsedTimer clock;
+  clock.start();
+  for (int level = 0; level < kLevels; ++level) {
+    QStringList current;
+    for (int side = 0; side < 2; ++side) {
+      GpgKeyGroup group(QString("diamond %1 %2").arg(level).arg(side), {}, {},
+                        {});
+      groups.AddKeyGroup(group);
+      current.push_back(group.ID());
+      if (below.isEmpty()) {
+        ASSERT_TRUE(groups.AddKey2KeyGroup(group.ID(), member));
+      }
+      for (const auto& id : below) {
+        ASSERT_TRUE(groups.AddKey2KeyGroup(group.ID(), groups.KeyGroup(id)));
+      }
+    }
+    all.append(current);
+    below = current;
+  }
+
+  EXPECT_TRUE(groups.FlushCache());
+  EXPECT_FALSE(groups.IsKeyGroupDisabled(below.front()));
+  // The top (last level built) cannot be nested under the bottom (the first,
+  // holding the key): that would make a ring.
+  EXPECT_FALSE(groups.CanAddKeyToKeyGroup(all.front(), below.front()));
+  EXPECT_FALSE(
+      groups.AddKey2KeyGroup(all.front(), groups.KeyGroup(below.front())));
+  // 2^24 paths at the old cost; a few seconds is generous for the new one.
+  EXPECT_LT(clock.elapsed(), 30000);
+
+  for (auto it = all.crbegin(); it != all.crend(); ++it) groups.Remove(*it);
+  DeleteKey(member);
+}
+
+// The groups are read on the interface thread while a refresh rebuilds them on
+// a task runner.
+TEST_P(GpgCoreEngineTest, KeyGroupsCanBeReadWhileTheyAreRefreshed) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  QStringList ids;
+  for (int i = 0; i < 4; ++i) {
+    GpgKeyGroup group(QString("concurrent group %1").arg(i), {}, {}, {});
+    groups.AddKeyGroup(group);
+    if (!ids.isEmpty()) {
+      ASSERT_TRUE(
+          groups.AddKey2KeyGroup(group.ID(), groups.KeyGroup(ids.back())));
+    }
+    ids.push_back(group.ID());
+  }
+
+  std::atomic<bool> stop = false;
+  std::thread refresher([&groups, &stop]() {
+    for (int i = 0; i < 40 && !stop; ++i) groups.FlushCache();
+    stop = true;
+  });
+
+  int reads = 0;
+  while (!stop) {
+    for (const auto& group : groups.Fetch()) {
+      if (group == nullptr) continue;
+      (void)groups.IsKeyGroupDisabled(group->ID());
+      (void)groups.ParentsOf(group->ID());
+    }
+    ++reads;
+  }
+  refresher.join();
+  EXPECT_GT(reads, 0);
+
+  for (auto it = ids.crbegin(); it != ids.crend(); ++it) groups.Remove(*it);
 }
 
 // What a key server returns for one key is imported only where it is that
