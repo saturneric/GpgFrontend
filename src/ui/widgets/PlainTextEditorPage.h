@@ -54,7 +54,7 @@ namespace GpgFrontend::UI {
  * font for each platform, and lightly formats OpenPGP cleartext signature
  * headers after loading.
  */
-class PlainTextEditorPage : public QWidget {
+class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   Q_OBJECT
 
  public:
