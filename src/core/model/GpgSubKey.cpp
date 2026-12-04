@@ -204,7 +204,11 @@ auto GpgSubKey::IsGood() const -> bool {
 }
 
 auto GpgSubKey::Convert2GpgKey() const -> QSharedPointer<GpgKey> {
-  return SecureCreateSharedObject<GpgKey>(key_ref_);
+  // A subkey of the built-in engine has no gpgme key: its key pair is the
+  // metadata it came from.
+  if (km_ref_ != nullptr) return SecureCreateSharedObject<GpgKey>(*km_ref_);
+  if (key_ref_ != nullptr) return SecureCreateSharedObject<GpgKey>(key_ref_);
+  return nullptr;
 }
 
 auto GpgSubKey::Name() const -> QString {

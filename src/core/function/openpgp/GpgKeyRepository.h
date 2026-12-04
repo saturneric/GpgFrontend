@@ -71,6 +71,10 @@ class GF_CORE_EXPORT GpgKeyRepository
    * @brief Look up a GPG key by key ID or fingerprint and return a shared
    * pointer.
    *
+   * A subkey's ID or fingerprint names the key pair carrying it, warm cache
+   * or cold. With the cache, an ID the engine did not know a moment ago is
+   * not asked for again for a few seconds, and never past a FlushKeyCache().
+   *
    * @param key_id key ID or fingerprint string
    * @param use_cache if true, serve from cache when available
    * @return shared pointer to the GpgKey, or nullptr if not found
@@ -79,8 +83,11 @@ class GF_CORE_EXPORT GpgKeyRepository
       -> QSharedPointer<GpgKey>;
 
   /**
-   * @brief Look up a public key (no secret material) by key ID or fingerprint.
+   * @brief Look up a public key by key ID or fingerprint.
    *
+   * Without the cache the engine is asked for the public key only. The cached
+   * key is the same object GetKey() returns and still says whether a secret
+   * part exists.
    * @param key_id key ID or fingerprint string
    * @param use_cache if true, serve from cache when available
    * @return GpgKey value representing the public key, or invalid if not found
@@ -131,10 +138,14 @@ class GF_CORE_EXPORT GpgKeyRepository
   auto Fetch() -> QList<QSharedPointer<GpgKey>>;
 
   /**
-   * @brief Flush the key cache, forcing the next lookup to reload from the
-   * database.
+   * @brief Read the keyring into the cache again.
    *
-   * @return true if the cache was flushed successfully
+   * The new listing replaces the cached one in a single step. When the engine
+   * fails to list, the previous cache is kept as it was. An empty keyring
+   * counts as read: Fetch() does not list it again until the next flush.
+   *
+   * @return true if the keyring was listed; false if the listing failed and
+   * the previous cache was kept
    */
   auto FlushKeyCache() -> bool;
 
