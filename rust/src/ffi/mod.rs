@@ -148,6 +148,11 @@ pub extern "C" fn gfr_set_operation_cancelled(channel: i32, cancelled: bool) {
 /// 0 to mean "no cap beyond the sliding window".
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_set_password_cache_ttl(ttl_secs: u64, max_ttl_secs: u64) {
+    set_cache_ttl(&crate::cache::PASSWORD_CACHE, ttl_secs, max_ttl_secs);
+}
+
+/// [`gfr_set_password_cache_ttl`] on `cache`.
+fn set_cache_ttl(cache: &crate::cache::PasswordCache, ttl_secs: u64, max_ttl_secs: u64) {
     if ttl_secs == 0 {
         return;
     }
@@ -156,7 +161,7 @@ pub extern "C" fn gfr_set_password_cache_ttl(ttl_secs: u64, max_ttl_secs: u64) {
     } else {
         max_ttl_secs
     };
-    crate::cache::PASSWORD_CACHE.set_ttl(
+    cache.set_ttl(
         std::time::Duration::from_secs(ttl_secs),
         std::time::Duration::from_secs(max_secs),
     );
@@ -187,6 +192,20 @@ pub extern "C" fn gfr_set_argon2_s2k_params(t: u8, p: u8, m_enc: u8) {
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_clear_password_cache() {
     crate::cache::PASSWORD_CACHE.clear();
+}
+
+/// Drop every passphrase cached for one key database resource, named as it
+/// was given to [`gfr_set_channel_cache_scope`]: the database was deleted.
+/// The string is borrowed, not taken; a null one does nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_clear_password_cache_scope(scope: *const c_char) {
+    if scope.is_null() {
+        return;
+    }
+    // SAFETY: the caller passes a valid NUL-terminated string.
+    if let Ok(scope) = unsafe { std::ffi::CStr::from_ptr(scope) }.to_str() {
+        crate::cache::PASSWORD_CACHE.remove_scope(scope);
+    }
 }
 
 /// Record which key database resource `channel` opens, for the passphrase cache.
@@ -234,6 +253,7 @@ mod ffi_mod_tests {
     use super::*;
     use crate::types::GfrStatus;
     use std::ffi::CStr;
+    use std::time::Duration;
 
     fn take_string(ptr: *mut c_char) -> String {
         assert!(!ptr.is_null(), "the entry point must return a string");
@@ -342,18 +362,65 @@ mod ffi_mod_tests {
         gfr_init_logger();
     }
 
+    // The TTL tests run on a cache of their own: the global one is shared
+    // with every other test running in parallel, and these used to change it
+    // and assert nothing.
+
+    fn local_cache() -> crate::cache::PasswordCache {
+        crate::cache::PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200))
+    }
+
     #[test]
     fn the_password_cache_ttl_can_be_reconfigured() {
-        // Restore gpg-agent-like defaults afterwards so this does not disturb
-        // other tests sharing the global cache.
-        gfr_set_password_cache_ttl(120, 1200);
-        gfr_set_password_cache_ttl(600, 7200);
+        let c = local_cache();
+        set_cache_ttl(&c, 120, 1200);
+        assert_eq!(
+            c.windows(),
+            (Duration::from_secs(120), Duration::from_secs(1200))
+        );
     }
 
     #[test]
     fn a_cache_ttl_longer_than_its_cap_is_clamped_not_rejected() {
-        gfr_set_password_cache_ttl(900, 30);
-        gfr_set_password_cache_ttl(600, 7200);
+        let c = local_cache();
+        set_cache_ttl(&c, 900, 30);
+        assert_eq!(
+            c.windows(),
+            (Duration::from_secs(900), Duration::from_secs(900))
+        );
+    }
+
+    #[test]
+    fn a_zero_cache_ttl_leaves_the_windows_alone_and_a_zero_cap_means_none() {
+        let c = local_cache();
+        set_cache_ttl(&c, 0, 30);
+        assert_eq!(
+            c.windows(),
+            (Duration::from_secs(600), Duration::from_secs(7200))
+        );
+        set_cache_ttl(&c, 300, 0);
+        assert_eq!(
+            c.windows(),
+            (Duration::from_secs(300), Duration::from_secs(300))
+        );
+    }
+
+    #[test]
+    fn a_huge_cache_ttl_keeps_the_cache_working() {
+        // The setting is cast to 64 bits on the C++ side; `Instant + ttl`
+        // overflowed and panicked under the cache lock.
+        let c = local_cache();
+        set_cache_ttl(&c, u64::MAX, u64::MAX);
+        let key = crate::cache::PasswordCacheKey {
+            scope: "huge-ttl".into(),
+            fpr: "AABB".into(),
+            info: "DECRYPTION".into(),
+        };
+        c.put(key.clone(), b"kept".to_vec());
+        assert_eq!(
+            c.get(&key).as_deref().map(Vec::as_slice),
+            Some(&b"kept"[..])
+        );
     }
 
     #[test]

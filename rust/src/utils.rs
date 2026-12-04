@@ -222,7 +222,7 @@ pub fn fetch_password_with_cache(
             if let Some(cache) = cache {
                 if let Some(pwd) = cache.get(&key) {
                     log::debug!("Password cache hit");
-                    return Ok(Zeroizing::new(pwd));
+                    return Ok(pwd);
                 }
             }
 
@@ -1604,7 +1604,7 @@ mod utils_tests {
 
         assert_eq!(got.as_slice(), b"hunter2", "must ignore the cached value");
         assert_eq!(
-            cache.get(&key).as_deref(),
+            cache.get(&key).as_deref().map(Vec::as_slice),
             Some(&b"cached"[..]),
             "and must not overwrite it either"
         );
@@ -1633,7 +1633,7 @@ mod utils_tests {
 
         assert_eq!(got.as_slice(), b"hunter2");
         assert_eq!(
-            cache.get(&key).as_deref(),
+            cache.get(&key).as_deref().map(Vec::as_slice),
             Some(&b"hunter2"[..]),
             "the fresh value replaces the stale one"
         );
@@ -1681,7 +1681,10 @@ mod utils_tests {
             fpr: "ABCDEF12".to_string(),
             info: "DECRYPTION".to_string(),
         };
-        assert_eq!(cache.get(&key).as_deref(), Some(&b"hunter2"[..]));
+        assert_eq!(
+            cache.get(&key).as_deref().map(Vec::as_slice),
+            Some(&b"hunter2"[..])
+        );
     }
 
     #[test]
