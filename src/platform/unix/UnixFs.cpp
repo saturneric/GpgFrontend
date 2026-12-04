@@ -34,11 +34,19 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <QDir>
 #include <QFile>
 
 #include "core/profile/ProfileStoragePlan.h"
 
 namespace GpgFrontend::Platform {
+
+auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // Nothing here holds a file against a rename. QDir::rename moves files and
+  // directories alike and, unlike QFile::rename, never falls back to a copy.
+  return QDir().rename(from, to);
+}
 
 auto StatRegularFile(const QString &path) -> RegularFileStamp {
   RegularFileStamp stamp;

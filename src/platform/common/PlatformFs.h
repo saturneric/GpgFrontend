@@ -61,6 +61,18 @@ auto GF_CORE_EXPORT StatRegularFile(const QString &path) -> RegularFileStamp;
 auto GF_CORE_EXPORT NearestExistingAncestor(const QString &path) -> QString;
 
 /**
+ * @brief Rename the file or directory @p from to @p to, replacing nothing.
+ *
+ * Retried for a moment where another process may hold either file open
+ * without sharing it -- on Windows, a virus scanner or the search indexer
+ * that opened a file just written. Elsewhere a single QDir::rename().
+ *
+ * @return whether the file was renamed
+ */
+auto GF_CORE_EXPORT RenameFileRetryingWhileBusy(const QString &from,
+                                                const QString &to) -> bool;
+
+/**
  * @brief Keep a directory out of the desktop search index and system backups.
  *
  * Best effort: the platform's own markers only, so nothing here fails. A no-op
