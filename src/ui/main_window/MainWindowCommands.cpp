@@ -29,10 +29,12 @@
 #include <QMessageBox>
 
 #include "MainWindow.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/module/ModuleNamespace.h"
 #include "core/utils/GpgUtils.h"
 #include "sdk/GFSDKHostCommands.hpp"
 #include "ui/command/CommandRegistry.h"
+#include "ui/dialog/KeysPicker.h"
 #include "ui/function/FileTypeUtils.h"
 #include "ui/function/ImportKey.h"
 #include "ui/lua/LuaMounts.h"
@@ -326,6 +328,66 @@ struct HostCommandHandlers {
     return R::Success(result);
   }
 
+  /// Answered when the picker closes. Parented on whatever is in front --
+  /// the Settings dialog, say -- so it is never opened behind a modal one.
+  static void PickKeys(const CommandContext&, host::KeysPick::Args a,
+                       gf::cmd::Reply<host::KeysPick::Result> reply) {
+    if (window.isNull()) {
+      reply.Fail(GF_CMD_E_UNAVAILABLE, u"the main window is gone"_s);
+      return;
+    }
+    const int channel =
+        a.channel >= 0 ? static_cast<int>(a.channel)
+                       : window->m_key_list_->GetCurrentGpgContextChannel();
+    auto& repository = AbstractKeyRepository::GetInstance(channel);
+    const auto offer = repository.GetKeys(a.offer);
+    if (!a.offer.isEmpty() && offer.isEmpty()) {
+      reply.Fail(GF_CMD_E_BAD_ARGS, u"none of the offered keys exist"_s);
+      return;
+    }
+
+    QWidget* parent = QApplication::activeModalWidget();
+    if (parent == nullptr) parent = QApplication::activeWindow();
+    if (parent == nullptr) parent = window;
+    KeysPicker* picker = nullptr;
+    if (a.sign) {
+      picker = new SigningKeysPicker(channel, offer, parent);
+    } else {
+      picker = new EncryptionKeysPicker(channel, offer, parent);
+    }
+    picker->SetCheckedKeys(repository.GetKeys(a.checked));
+
+    QObject::connect(
+        picker, &QDialog::finished, picker, [picker, channel, reply](int code) {
+          host::KeysPick::Result result;
+          result.picked = code == QDialog::Accepted;
+          if (result.picked) {
+            const auto add = [&result](const QString& fpr, const QString& use) {
+              if (fpr.isEmpty() || use.isEmpty()) return;
+              if (result.use.contains(use)) return;
+              result.fingerprints.append(fpr);
+              result.use.append(use);
+            };
+            for (const auto& k : PreferPickedSubkeys(picker->GetKeys())) {
+              const auto owner = PickedKeyOwner(k);
+              if (!owner.isEmpty()) {
+                add(owner, PickedKeySpec(k));
+                continue;
+              }
+              // A group: its members, each as a whole key.
+              for (const auto& key : ConvertKey2GpgKeyList(channel, {k})) {
+                if (key != nullptr) {
+                  add(key->Fingerprint(), key->Fingerprint());
+                }
+              }
+            }
+          }
+          reply.Ok(result);
+          picker->deleteLater();
+        });
+    picker->open();
+  }
+
   static auto Message(const CommandContext& ctx,
                       const host::AppMessage::Args& a) -> Outcome<Unit> {
     if (window.isNull()) return NoWindow();
@@ -444,6 +506,8 @@ void MainWindow::register_host_commands() {
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Checked Keys"));
   reg(gf::cmd::Bind<host::KeysSetChecked, &H::SetCheckedKeys>(),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Check Keys"));
+  reg(gf::cmd::Bind<host::KeysPick, &H::PickKeys>(),
+      QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Select Keys"));
   reg(gf::cmd::Bind<host::AppMessage, &H::Message>(),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Message"));
 }

@@ -315,6 +315,45 @@ struct KeysSetChecked {
   };
 };
 
+/// Let the user choose keys in the Host's own key picker.
+///
+/// The encryption picker, or the signing picker (secret keys that can sign)
+/// when @p sign is true. Answered when the user closes it, so a module never
+/// has to build a key list of its own.
+struct KeysPick {
+  static constexpr Meta kMeta{"org.gpgfrontend.keys.pick",
+                              "Select Keys",
+                              "",
+                              "",
+                              GF_HOST_CAP_GPG,
+                              kNeedsGuiThread};
+  struct Args {
+    qint64 channel = -1;  ///< -1: whatever the Key ToolBox shows
+    bool sign = false;    ///< true: the signing picker
+    QStringList offer;    ///< only these keys; empty: every key that fits
+    QStringList checked;  ///< ticked when the picker opens
+    static constexpr auto Fields() {
+      return std::make_tuple(F("channel", &Args::channel),
+                             F("sign", &Args::sign), F("offer", &Args::offer),
+                             F("checked", &Args::checked));
+    }
+  };
+  /// A key ticked together with one of its own subkeys means that subkey;
+  /// a group stands for its members.
+  struct Result {
+    bool picked = false;       ///< false: the user cancelled
+    QStringList fingerprints;  ///< the primary keys, as KeysSetChecked takes
+    /// Per entry of fingerprints, what to hand an operation: that key's
+    /// fingerprint, or the chosen subkey's followed by `!`, which pins it.
+    QStringList use;
+    static constexpr auto Fields() {
+      return std::make_tuple(F("picked", &Result::picked),
+                             F("fingerprints", &Result::fingerprints),
+                             F("use", &Result::use));
+    }
+  };
+};
+
 struct KeysOpenManager {
   static constexpr Meta kMeta{"org.gpgfrontend.keys.open_manager",
                               "Key Management",

@@ -280,6 +280,7 @@ Host commands (types in `GFSDKHostCommands.hpp`, titles in `src/ui`):
 | `org.gpgfrontend.keys.open_manager`                                                     |                                                     |
 | `org.gpgfrontend.keys.checked`                                                          | → `channel, keys: [KeyRef]` (groups expanded)       |
 | `org.gpgfrontend.keys.set_checked`                                                      | `channel, fingerprints` → `applied, checked`        |
+| `org.gpgfrontend.keys.pick`                                                             | `channel, sign, offer, checked` → `picked, fingerprints, use` |
 | `org.gpgfrontend.view.open`                                                             | `view: ViewRef`, the caller's own mount only        |
 | `org.gpgfrontend.app.open_settings`                                                     |                                                     |
 | `org.gpgfrontend.app.message`                                                           | `severity, title, text`                             |

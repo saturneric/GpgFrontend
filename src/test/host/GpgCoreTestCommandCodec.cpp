@@ -281,6 +281,39 @@ TEST(CommandCodecTest, CheckedKeysTravelWithTheirKeyDatabase) {
   EXPECT_TRUE(out.keys[0].has_secret);
 }
 
+// The e-mail page offers only the keys of one address and gets back what the
+// user chose, or that they cancelled.
+TEST(CommandCodecTest, AKeyPickCarriesItsOfferAndItsAnswer) {
+  gf::cmd::EncodeState st;
+  gf::cmd::host::KeysPick::Args in;
+  in.channel = 4;
+  in.sign = true;
+  in.offer = {u"AA11"_s, u"BB22"_s};
+  in.checked = {u"BB22"_s};
+  const auto encoded = gf::cmd::EncodeMap(in, st);
+  gf::cmd::host::KeysPick::Args args;
+  QString error;
+  ASSERT_TRUE(gf::cmd::DecodeMap(encoded, {}, args, &error))
+      << error.toStdString();
+  EXPECT_EQ(args.channel, 4);
+  EXPECT_TRUE(args.sign);
+  EXPECT_EQ(args.offer, (QStringList{u"AA11"_s, u"BB22"_s}));
+  EXPECT_EQ(args.checked, (QStringList{u"BB22"_s}));
+
+  gf::cmd::host::KeysPick::Result picked;
+  picked.picked = true;
+  picked.fingerprints = {u"AA11"_s, u"BB22"_s};
+  picked.use = {u"AA11"_s, u"CC33!"_s};
+  gf::cmd::host::KeysPick::Result out;
+  ASSERT_TRUE(
+      gf::cmd::DecodeMap(gf::cmd::EncodeMap(picked, st), {}, out, &error))
+      << error.toStdString();
+  EXPECT_TRUE(out.picked);
+  EXPECT_EQ(out.fingerprints, (QStringList{u"AA11"_s, u"BB22"_s}));
+  EXPECT_EQ(out.use, (QStringList{u"AA11"_s, u"CC33!"_s}))
+      << "a chosen subkey reaches the module pinned";
+}
+
 TEST(CommandCodecTest, TheDescriptorIsDerivedFromTheType) {
   const auto d = gf::cmd::Describe<Echo>();
   EXPECT_EQ(d.value(u"id"_s).toString(), "com.example.codec.echo");
