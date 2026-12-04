@@ -95,15 +95,19 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
   static const int kInitialRTN = -99;
 
   /**
-   * @brief RAII handle for a Task that allows deferred start or cancellation.
+   * @brief Handle to a registered Task, to start it later or drop it unstarted.
+   *
+   * Not RAII: a task registered and neither started nor cancelled is never
+   * freed. Use it on the thread that registered the task; the task itself
+   * lives on its runner's thread and deletes itself there once it ended.
    */
   class TaskHandler {
    public:
     /**
      * @brief Wrap the given raw task pointer.
      *
-     * @param task raw pointer to the task; must outlive the handler unless
-     *             HoldOnLifeCycle(true) is set
+     * @param task the task, or nullptr for a refused operation (Start and
+     *             Cancel then do nothing)
      */
     explicit TaskHandler(Task* task);
 
@@ -113,7 +117,11 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
     void Start();
 
     /**
-     * @brief Cancel the task before it starts, if possible.
+     * @brief Drop the task if it has not started: it is deleted without
+     * running and its callback is never called.
+     *
+     * Does nothing once the task started, even if Start() only queued it; a
+     * started task always ends through its callback.
      */
     void Cancel();
 
@@ -151,8 +159,9 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
    * @param runnable function executed on the runner thread
    * @param name human-readable name
    * @param data data object passed to the runnable and callback
-   * @param callback function invoked on the construction thread after
-   * completion
+   * @param callback function invoked after completion on the application's
+   * thread, or on the constructing thread while it holds a
+   * DeliverCallbacksToThisThread
    */
   explicit Task(TaskRunnable runnable, QString name, DataObjectPtr data,
                 TaskCallback callback);
@@ -174,29 +183,35 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
   [[nodiscard]] auto GetFullID() const -> QString;
 
   /**
-   * @brief Control whether QRunnable auto-deletes the task after execution.
+   * @brief Choose who ends the task.
    *
-   * Call with @p hold_on = true when the task's lifetime must extend beyond
-   * the QRunnable::run() call (e.g. for event-loop-based chunked work).
+   * By default the task ends (callback, then deletion) as soon as Run()
+   * returns. With @p hold_on = true it stays alive after Run() returns and
+   * must emit SignalTaskShouldEnd itself on every path, failures included
+   * (e.g. for event-loop-based chunked work); only a Run() that throws is
+   * still ended for it.
    *
-   * @param hold_on if true, disables auto-deletion; if false, enables it
+   * @param hold_on true when the task emits SignalTaskShouldEnd itself
    */
   void HoldOnLifeCycle(bool hold_on);
 
   /**
    * @brief Execute the task's work; may be overridden by subclasses.
    *
-   * The default implementation calls the TaskRunnable if one was supplied.
-   * Subclasses that override this should call setRTN() with the result.
+   * Runs on the runner thread. The default implementation calls the
+   * TaskRunnable if one was supplied.
    *
-   * @return return code stored as the task's result (0 = success)
+   * @return return code passed to the callback (0 = success) when the task
+   * does not hold its life cycle; a task that does passes its own code with
+   * SignalTaskShouldEnd
    */
   virtual auto Run() -> int;
 
   /**
    * @brief Return the return code produced by the most recent Run() call.
    *
-   * Returns kInitialRTN if Run() has not yet been called.
+   * Returns kInitialRTN until the task ended; read it on the thread the
+   * callback runs on.
    *
    * @return task return code
    */
@@ -204,15 +219,16 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
 
  public slots:
   /**
-   * @brief Exception-safe entry point that invokes Run() and handles cleanup.
+   * @brief Ask the task to run: queued to its own thread through SignalRun,
+   * where Run() is called once, exceptions caught.
    *
-   * Called by the TaskRunner; should not be overridden by subclasses.
+   * A second call, or a call after TaskHandler::Cancel(), does nothing.
    */
   void SafelyRun();
 
  signals:
   /**
-   * @brief Emitted when the task begins executing on the runner thread.
+   * @brief Emitted by SafelyRun() to start the task on its own thread.
    */
   void SignalRun();
 
@@ -239,8 +255,9 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
 
  private slots:
   /**
-   * @brief QRunnable-level execution slot; catches all exceptions and emits
-   * SignalTaskShouldEnd.
+   * @brief Runs Run() once on the task's thread, catching all exceptions,
+   * then emits SignalTaskShouldEnd unless the task holds its life cycle (and
+   * Run() did not throw).
    */
   void slot_exception_safe_run() noexcept;
 
@@ -248,7 +265,8 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
   class Impl;
   SecureUniquePtr<Impl> p_;
 
-  // QRunnable::run() override — invokes SafelyRun() via the event loop.
+  // QRunnable::run() override; calls SafelyRun(), so Run() still happens on
+  // the task's own thread, through its event loop.
   void run() override;
 };
 }  // namespace GpgFrontend::Thread

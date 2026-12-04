@@ -28,9 +28,9 @@
 
 #include "core/thread/FileReadTask.h"
 
-namespace GpgFrontend::UI {
+namespace GpgFrontend::Thread {
 
-constexpr size_t kBufferSize = 8192;
+constexpr qint64 kBufferSize = 8192;
 
 FileReadTask::FileReadTask(QString path)
     : Task("file_read_task"), read_file_path_(std::move(path)) {
@@ -40,37 +40,56 @@ FileReadTask::FileReadTask(QString path)
 }
 
 auto FileReadTask::Run() -> int {
-  if (QFileInfo(read_file_path_).isFile()) {
-    target_file_.setFileName(read_file_path_);
-    target_file_.open(QIODevice::ReadOnly);
-
-    if (!(target_file_.isOpen() && target_file_.isReadable())) {
-      FLOG_W("file not open or not readable");
-      if (target_file_.isOpen()) target_file_.close();
-      return -1;
-    }
-
-    slot_read_bytes();
-  } else {
-    emit SignalFileBytesReadEnd();
+  if (!QFileInfo(read_file_path_).isFile()) {
+    finish(true);
+    return 0;
   }
+
+  target_file_.setFileName(read_file_path_);
+  if (!target_file_.open(QIODevice::ReadOnly) || !target_file_.isReadable()) {
+    FLOG_W("file not open or not readable");
+    finish(false);
+    return -1;
+  }
+
+  slot_read_bytes();
   return 0;
 }
 
 void FileReadTask::slot_read_bytes() {
-  QByteArray read_buffer;
-  if (!target_file_.atEnd()) read_buffer = target_file_.read(kBufferSize);
+  if (finished_) return;
 
-  if (!read_buffer.isEmpty()) {
-    emit SignalFileBytesRead(std::move(read_buffer));
-  } else {
-    emit SignalFileBytesReadEnd();
-    emit SignalTaskShouldEnd(0);
+  if (target_file_.atEnd()) {
+    finish(true);
+    return;
   }
+
+  QByteArray read_buffer = target_file_.read(kBufferSize);
+  // Not at the end, yet nothing came: the read failed.
+  if (read_buffer.isEmpty()) {
+    LOG_W() << "file read failed:" << target_file_.errorString();
+    finish(false);
+    return;
+  }
+
+  emit SignalFileBytesRead(std::move(read_buffer));
+}
+
+void FileReadTask::finish(bool ok) {
+  if (finished_) return;
+  finished_ = true;
+
+  if (target_file_.isOpen()) target_file_.close();
+  if (ok) {
+    emit SignalFileBytesReadEnd();
+  } else {
+    emit SignalFileReadFailed();
+  }
+  emit SignalTaskShouldEnd(ok ? 0 : -1);
 }
 
 FileReadTask::~FileReadTask() {
   if (target_file_.isOpen()) target_file_.close();
 }
 
-}  // namespace GpgFrontend::UI
+}  // namespace GpgFrontend::Thread

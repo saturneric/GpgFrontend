@@ -41,19 +41,16 @@ TaskRunnerGetter::TaskRunnerGetter(int)
 auto TaskRunnerGetter::GetTaskRunner(TaskRunnerType runner_type)
     -> TaskRunnerPtr {
   std::lock_guard<std::mutex> lock_guard(task_runners_map_lock_);
-  while (true) {
-    auto it = task_runners_.find(runner_type);
-    if (it != task_runners_.end()) {
-      return it->second;
-    }
+  auto it = task_runners_.find(runner_type);
+  if (it != task_runners_.end()) return it->second;
 
-    auto runner = GpgFrontend::SecureCreateSharedObject<TaskRunner>();
-    task_runners_[runner_type] = runner;
-    runner->Start();
-  }
+  auto runner = GpgFrontend::SecureCreateSharedObject<TaskRunner>();
+  task_runners_[runner_type] = runner;
+  runner->Start();
+  return runner;
 }
 
-auto TaskRunnerGetter::StopAllTeakRunner(int timeout_ms) -> bool {
+auto TaskRunnerGetter::StopAllTaskRunner(int timeout_ms) -> bool {
   // Copied under the lock and stopped outside it: a task finishing up may
   // still ask for a runner, and would wait on this lock while the stop waits
   // on it.
@@ -63,7 +60,10 @@ auto TaskRunnerGetter::StopAllTeakRunner(int timeout_ms) -> bool {
     runners = task_runners_;
   }
 
-  const QDeadlineTimer deadline(timeout_ms);
+  // A negative timeout waits for as long as it takes; remainingTime() then
+  // stays -1, which Stop() reads the same way.
+  const auto deadline = timeout_ms < 0 ? QDeadlineTimer(QDeadlineTimer::Forever)
+                                       : QDeadlineTimer(timeout_ms);
   bool all_stopped = true;
   for (const auto& [key, value] : runners) {
     LOG_D() << "Stopping task runner: " << static_cast<int>(key);
