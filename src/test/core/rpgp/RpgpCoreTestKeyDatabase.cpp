@@ -267,4 +267,117 @@ TEST(RpgpKeyDatabaseTest, ExclusiveUnitsDoNotLoseUpdates) {
             kThreads * kIncrements);
 }
 
+// GetKeyMetadata() did not read is_disabled, so a disabled key looked enabled
+// when looked up on its own, and the primary listed as the first subkey was
+// never revoked, whatever the key was.
+TEST(RpgpKeyDatabaseTest, ALookupCarriesDisabledAndRevokedToThePrimary) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+  auto key = FakeKey(kRealKey, "real");
+  key.metadata.is_revoked = true;
+  ASSERT_TRUE(scratch.db->SaveKey(key.metadata, key.blocks));
+  ASSERT_TRUE(scratch.db->DisableKey(kRealKey));
+
+  const auto meta = scratch.db->GetKeyMetadata(kRealKey);
+  ASSERT_TRUE(meta.has_value());
+  EXPECT_TRUE(meta->is_disabled);
+  EXPECT_TRUE(meta->is_revoked);
+  ASSERT_FALSE(meta->subkeys.isEmpty());
+  EXPECT_TRUE(meta->subkeys.front().is_revoked) << "the primary";
+
+  const auto list = scratch.db->GetMetadataList();
+  ASSERT_EQ(list.size(), 1);
+  EXPECT_TRUE(list.front().is_disabled);
+  EXPECT_TRUE(list.front().subkeys.front().is_revoked);
+}
+
+// Two keys sharing a 64-bit key ID: whichever row came first answered a
+// lookup by it. The one holding a secret answers now, whatever the order.
+TEST(RpgpKeyDatabaseTest, AKeyIdSharedByTwoKeysNamesTheOneWithASecret) {
+  for (const bool secret_first : {true, false}) {
+    ScratchKeyDatabase scratch;
+    ASSERT_TRUE(scratch.initialized);
+    const QString shared_id = "CAFECAFECAFECAFE";
+    auto own = FakeKey(kRealKey, "own");
+    own.metadata.key_id = shared_id;
+    own.metadata.has_secret = true;
+    own.blocks.secret_key = GFBuffer(QString("secret"));
+    auto other = FakeKey(kSquatter, "other");
+    other.metadata.key_id = shared_id;
+    if (secret_first) {
+      ASSERT_TRUE(scratch.db->SaveKey(own.metadata, own.blocks));
+      ASSERT_TRUE(scratch.db->SaveKey(other.metadata, other.blocks));
+    } else {
+      ASSERT_TRUE(scratch.db->SaveKey(other.metadata, other.blocks));
+      ASSERT_TRUE(scratch.db->SaveKey(own.metadata, own.blocks));
+    }
+    EXPECT_EQ(scratch.db->ResolvePrimaryFpr(shared_id), kRealKey);
+    // A whole fingerprint always names its own key.
+    EXPECT_EQ(scratch.db->ResolvePrimaryFpr(kSquatter), kSquatter);
+  }
+}
+
+// A migration step and the version it reaches commit together: one that
+// fails leaves the database at the version before, with nothing of the step
+// kept, and it migrates once the cause is gone.
+TEST(RpgpKeyDatabaseTest, AFailedMigrationKeepsTheVersionBefore) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+  auto key = WithSubkey(FakeKey(kRealKey, "real"), kSharedSubkey);
+  ASSERT_TRUE(scratch.db->SaveKey(key.metadata, key.blocks));
+  scratch.db.reset();
+
+  const auto file = scratch.home.canonicalPath() + "/gf_keydb.sqlite";
+  const auto run = [&](const QString& name, const QStringList& steps) {
+    QStringList rows;
+    {
+      auto sql = QSqlDatabase::addDatabase("QSQLITE", name);
+      sql.setDatabaseName(file);
+      EXPECT_TRUE(sql.open());
+      QSqlQuery query(sql);
+      for (const auto& step : steps) {
+        EXPECT_TRUE(query.exec(step)) << query.lastError().text().toStdString();
+        while (query.next()) rows.append(query.value(0).toString());
+      }
+      query.finish();
+      sql.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    return rows;
+  };
+
+  // Back to version 3's single-column subkey table, and a table in the way
+  // of the rebuild to version 4.
+  run("v3-blocked",
+      {"CREATE TABLE subkey_v3 (fpr TEXT PRIMARY KEY COLLATE NOCASE, "
+       "parent_fpr TEXT NOT NULL COLLATE NOCASE, key_id TEXT NOT NULL "
+       "COLLATE NOCASE, algo INTEGER, key_ver INTEGER NOT NULL DEFAULT 0, "
+       "created_at INTEGER, expires_at INTEGER DEFAULT 0, key_length INTEGER "
+       "DEFAULT 0, has_secret INTEGER DEFAULT 0, is_revoked INTEGER DEFAULT "
+       "0, can_sign INTEGER DEFAULT 0, can_encrypt INTEGER DEFAULT 0, "
+       "can_auth INTEGER DEFAULT 0, can_certify INTEGER DEFAULT 0)",
+       "INSERT INTO subkey_v3 SELECT fpr, parent_fpr, key_id, algo, key_ver, "
+       "created_at, expires_at, key_length, has_secret, is_revoked, "
+       "can_sign, can_encrypt, can_auth, can_certify FROM subkey_metadata",
+       "DROP TABLE subkey_metadata",
+       "ALTER TABLE subkey_v3 RENAME TO subkey_metadata",
+       "PRAGMA user_version = 3",
+       "CREATE TABLE subkey_metadata_v4 (blocker INTEGER)"});
+
+  scratch.db.emplace();
+  EXPECT_FALSE(scratch.db->Init(scratch.home.canonicalPath()));
+  scratch.db.reset();
+
+  EXPECT_EQ(run("v3-after", {"PRAGMA user_version"}), QStringList({"3"}));
+  EXPECT_EQ(run("v3-rows", {"SELECT parent_fpr FROM subkey_metadata"}),
+            QStringList({kRealKey}))
+      << "the subkey rows are kept";
+
+  run("v3-unblock", {"DROP TABLE subkey_metadata_v4"});
+  scratch.db.emplace();
+  ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 4);
+  EXPECT_EQ(scratch.db->ResolvePrimaryFpr(kSharedSubkey), kRealKey);
+}
+
 }  // namespace GpgFrontend::Test

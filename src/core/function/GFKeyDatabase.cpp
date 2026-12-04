@@ -53,8 +53,11 @@ auto PrimaryKeyAsSubKey(const GFKeyMetadata& meta) -> GFSubKeyMetadata {
   sub.can_auth = meta.can_auth;
   sub.can_certify = meta.can_certify;
   sub.key_length = meta.key_length;
-  sub.is_revoked = false;  // primary key itself is not revoked, even if all
-                           // its user IDs are revoked
+  // The key's own revocation is its primary key's: GnuPG lists the primary
+  // as the first subkey with it, and a revoked key's primary must not read as
+  // usable. (is_revoked is the primary key's own revocation, not that of its
+  // User IDs.)
+  sub.is_revoked = meta.is_revoked;
   return sub;
 }
 }  // namespace
@@ -469,8 +472,9 @@ auto GFKeyDatabase::GetKeyMetadata(const QString& identifier)
   // FPR
   QSqlQuery query(db_);
   query.prepare(R"(
-    SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, key_length,
-           can_sign, can_encrypt, can_auth, can_certify, update_time, key_ver, expires_at
+    SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, is_disabled,
+           key_length, can_sign, can_encrypt, can_auth, can_certify, update_time,
+           key_ver, expires_at
     FROM key_metadata WHERE fpr = :fpr
   )");
   // Bind the resolved fingerprint, not the original identifier!
@@ -484,16 +488,17 @@ auto GFKeyDatabase::GetKeyMetadata(const QString& identifier)
     meta.created_at = query.value(3).toLongLong();
     meta.has_secret = query.value(4).toBool();
     meta.is_revoked = query.value(5).toBool();
-    meta.key_length = static_cast<unsigned int>(query.value(6).toUInt());
-    meta.can_sign = query.value(7).toBool();
-    meta.can_encrypt = query.value(8).toBool();
-    meta.can_auth = query.value(9).toBool();
-    meta.can_certify = query.value(10).toBool();
+    meta.is_disabled = query.value(6).toBool();
+    meta.key_length = static_cast<unsigned int>(query.value(7).toUInt());
+    meta.can_sign = query.value(8).toBool();
+    meta.can_encrypt = query.value(9).toBool();
+    meta.can_auth = query.value(10).toBool();
+    meta.can_certify = query.value(11).toBool();
     meta.update_time =
-        QDateTime::fromString(query.value(11).toString(), Qt::ISODate)
+        QDateTime::fromString(query.value(12).toString(), Qt::ISODate)
             .toSecsSinceEpoch();
-    meta.key_ver = query.value(12).toInt();
-    meta.expires_at = query.value(13).toLongLong();
+    meta.key_ver = query.value(13).toInt();
+    meta.expires_at = query.value(14).toLongLong();
 
     // Load user IDs
     meta.user_ids = load_user_ids_for_parent(meta.fpr);
@@ -670,11 +675,23 @@ auto GFKeyDatabase::ResolvePrimaryFpr(const QString& identifier) -> QString {
 
   QSqlQuery query(db_);
 
-  // 2. First, check if it's already a Primary Key (FPR or Key ID)
-  query.prepare("SELECT fpr FROM key_metadata WHERE fpr = :id OR key_id = :id");
+  // 2. First, check if it's already a Primary Key: by its fingerprint, which
+  // is exact, then by its key ID. A key ID anyone can collide with names
+  // the certificate holding a secret first, then the oldest; without an
+  // order, whichever row came first answered, an attacker's key as likely as
+  // the user's own.
+  query.prepare("SELECT fpr FROM key_metadata WHERE fpr = :id");
   query.bindValue(":id", clean_id);
   if (query.exec() && query.next()) {
     return query.value(0).toString();  // Return itself
+  }
+
+  query.prepare(
+      "SELECT fpr FROM key_metadata WHERE key_id = :id "
+      "ORDER BY has_secret DESC, created_at ASC, fpr ASC");
+  query.bindValue(":id", clean_id);
+  if (query.exec() && query.next()) {
+    return query.value(0).toString();
   }
 
   // 3. If not found, check if it's a Subkey. If yes, return its parent's FPR.
@@ -790,13 +807,32 @@ auto GFKeyDatabase::ensure_schema() -> bool {
     return false;
   }
 
+  // Each step and the version it reaches commit together, so a crash part
+  // way leaves the database at the version before, which the next start
+  // migrates again. Committed separately, tables made without the version
+  // set read as a non-empty database of version 0 that nothing could open.
+  const auto step = [this](const std::function<bool()>& migrate,
+                           int reached) -> bool {
+    if (!db_.transaction()) {
+      LOG_E() << "cannot begin a schema migration:" << db_.lastError().text();
+      return false;
+    }
+    if (!migrate() || !set_schema_version(reached)) {
+      db_.rollback();
+      return false;
+    }
+    if (!db_.commit()) {
+      LOG_E() << "cannot commit a schema migration:" << db_.lastError().text();
+      db_.rollback();
+      return false;
+    }
+    return true;
+  };
+
   if (version == 0) {
     if (is_database_empty()) {
       LOG_I() << "empty database detected, creating schema v1";
-      if (!create_schema_latest()) {
-        return false;
-      }
-      if (!set_schema_version(1)) {
+      if (!step([this]() { return create_schema_latest(); }, 1)) {
         return false;
       }
       version = 1;
@@ -806,30 +842,15 @@ auto GFKeyDatabase::ensure_schema() -> bool {
   while (version < kCurrentSchemaVersion) {
     switch (version) {
       case 1:
-        if (!migrate_v1_to_v2()) {
-          return false;
-        }
-        if (!set_schema_version(2)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v1_to_v2(); }, 2)) return false;
         version = 2;
         break;
       case 2:
-        if (!migrate_v2_to_v3()) {
-          return false;
-        }
-        if (!set_schema_version(3)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v2_to_v3(); }, 3)) return false;
         version = 3;
         break;
       case 3:
-        if (!migrate_v3_to_v4()) {
-          return false;
-        }
-        if (!set_schema_version(4)) {
-          return false;
-        }
+        if (!step([this]() { return migrate_v3_to_v4(); }, 4)) return false;
         version = 4;
         break;
       default:
@@ -956,7 +977,7 @@ auto GFKeyDatabase::migrate_v3_to_v4() -> bool {
     // A subkey's fingerprint was the whole key, so the first certificate to
     // claim a subkey owned it: the real certificate could not be imported
     // after a squatter's, and a lookup by the subkey found the squatter.
-    if (!db_.transaction()) return false;
+    // Runs inside ensure_schema()'s transaction.
     const QStringList steps = {
         R"(CREATE TABLE subkey_metadata_v4 (
           fpr TEXT NOT NULL COLLATE NOCASE,
@@ -991,11 +1012,9 @@ auto GFKeyDatabase::migrate_v3_to_v4() -> bool {
       if (!query.exec(step)) {
         LOG_E() << "failed to rebuild subkey_metadata:"
                 << query.lastError().text();
-        db_.rollback();
         return false;
       }
     }
-    if (!db_.commit()) return false;
   }
 
   // Lookups by a subkey no longer hit the primary key's index.
