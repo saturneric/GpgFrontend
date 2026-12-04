@@ -1835,127 +1835,136 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
   auto& repo = GpgKeyRepository::GetInstance(Channel());
   auto& io = KeyImportExportOperation::GetInstance(Channel());
 
-  // v4: the rPGP engine exports no v6 primary stub yet.
-  auto p_info = QSharedPointer<KeyGenerateInfo>::create();
-  p_info->SetName("engine_test_subkey_export");
-  p_info->SetEmail("engine_test@gpgfrontend.bktus.com");
-  p_info->SetAlgo(PickPrimaryAlgo());
-  p_info->SetKeyVersion(4);
-  p_info->SetNonExpired(true);
-  p_info->SetNonPassPhrase(true);
-  auto e_info = QSharedPointer<KeyGenerateInfo>::create(true);
-  e_info->SetAlgo(PickEncryptionSubAlgo());
-  e_info->SetNonExpired(true);
-  e_info->SetNonPassPhrase(true);
-  auto [gen_err, gen_data] =
-      generation.GenerateKeyWithSubkeySync(p_info, e_info);
-  ASSERT_TRUE(gen_err.Ok());
-  const auto fpr =
-      ExtractParams<GpgGenerateKeyResult>(gen_data, 0).GetFingerprint();
-  repo.FlushKeyCache();
-  auto key = repo.GetKeyPtr(fpr);
-  ASSERT_TRUE(key != nullptr);
-
-  auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
-  s_info->SetAlgo(PickPrimaryAlgo());
-  s_info->SetAllowSign(true);
-  s_info->SetAllowEncr(false);
-  s_info->SetNonExpired(true);
-  s_info->SetNonPassPhrase(true);
-  auto [sub_err, sub_data] = generation.GenerateSubkeySync(key, s_info);
-  ASSERT_TRUE(sub_err.Ok());
-  repo.FlushKeyCache();
-  key = repo.GetKeyPtr(fpr);
-  ASSERT_TRUE(key != nullptr);
-
-  QString enc_fpr;
-  QString sign_fpr;
-  const auto subkeys = key->SubKeys();
-  ASSERT_EQ(subkeys.size(), 3);
-  for (const auto& sub : subkeys.mid(1)) {
-    (sub.IsHasEncrCap() ? enc_fpr : sign_fpr) = sub.Fingerprint();
-  }
-  ASSERT_FALSE(enc_fpr.isEmpty());
-  ASSERT_FALSE(sign_fpr.isEmpty());
-
-  auto [none_err, none] = io.ExportSubkeys({}, true);
-  EXPECT_FALSE(none_err.Ok());
-  EXPECT_TRUE(none.Empty());
-
-  // All exported before the key is deleted, then each imported on its own.
-  QList<std::pair<QStringList, GFBuffer>> exports;
-  for (const auto& wanted :
-       {QStringList{enc_fpr}, QStringList{sign_fpr, enc_fpr}}) {
-    auto [err, exported] = io.ExportSubkeys(wanted, true);
-    ASSERT_TRUE(err.Ok()) << wanted.join(' ').toStdString();
-    EXPECT_TRUE(exported.ConvertToQByteArray().startsWith(
-        "-----BEGIN PGP PRIVATE KEY BLOCK-----"));
-    exports.append({wanted, exported});
-  }
-
-  // Imported back where the whole key is held, an export changes nothing:
-  // its primary stub is no secret and replaces none, and the subkeys it left
-  // out are not deletions.
-  auto [before_err, full_before] = io.ExportKey(key, true, true, false);
-  ASSERT_TRUE(before_err.Ok());
-  for (const auto& [wanted, exported] : exports) {
-    auto info = io.ImportKey(exported);
-    ASSERT_TRUE(info != nullptr) << wanted.join(' ').toStdString();
-  }
-  repo.FlushKeyCache();
-  key = repo.GetKeyPtr(fpr);
-  ASSERT_TRUE(key != nullptr);
-  EXPECT_TRUE(key->IsHasMasterKey()) << "the primary secret stays";
-  for (const auto& sub : key->SubKeys()) {
-    EXPECT_TRUE(sub.IsSecretKey()) << sub.ID().toStdString();
-  }
-  auto [after_err, full_after] = io.ExportKey(key, true, true, false);
-  ASSERT_TRUE(after_err.Ok());
-  EXPECT_EQ(full_after.ConvertToQByteArray(),
-            full_before.ConvertToQByteArray());
-
-  for (const auto& [wanted, exported] : exports) {
-    SCOPED_TRACE(wanted.join(' ').toStdString());
-    DeleteKey(key);
+  const auto export_subkeys_of = [&](int key_version) {
+    SCOPED_TRACE("v" + std::to_string(key_version));
+    auto p_info = QSharedPointer<KeyGenerateInfo>::create();
+    p_info->SetName("engine_test_subkey_export");
+    p_info->SetEmail("engine_test@gpgfrontend.bktus.com");
+    p_info->SetAlgo(PickPrimaryAlgo());
+    p_info->SetKeyVersion(key_version);
+    p_info->SetNonExpired(true);
+    p_info->SetNonPassPhrase(true);
+    auto e_info = QSharedPointer<KeyGenerateInfo>::create(true);
+    e_info->SetAlgo(PickEncryptionSubAlgo());
+    e_info->SetNonExpired(true);
+    e_info->SetNonPassPhrase(true);
+    auto [gen_err, gen_data] =
+        generation.GenerateKeyWithSubkeySync(p_info, e_info);
+    ASSERT_TRUE(gen_err.Ok());
+    const auto fpr =
+        ExtractParams<GpgGenerateKeyResult>(gen_data, 0).GetFingerprint();
     repo.FlushKeyCache();
-    auto info = io.ImportKey(exported);
-    ASSERT_TRUE(info != nullptr);
-    EXPECT_EQ(info->secret_imported, 1);
+    auto key = repo.GetKeyPtr(fpr);
+    ASSERT_TRUE(key != nullptr);
+    // The GnuPG engine reports no key version; only rPGP makes the v6 key.
+    if (key_version == 6) ASSERT_EQ(key->KeyVersion(), 6);
+
+    auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
+    s_info->SetAlgo(PickPrimaryAlgo());
+    s_info->SetAllowSign(true);
+    s_info->SetAllowEncr(false);
+    s_info->SetNonExpired(true);
+    s_info->SetNonPassPhrase(true);
+    auto [sub_err, sub_data] = generation.GenerateSubkeySync(key, s_info);
+    ASSERT_TRUE(sub_err.Ok());
     repo.FlushKeyCache();
     key = repo.GetKeyPtr(fpr);
     ASSERT_TRUE(key != nullptr);
 
-    EXPECT_TRUE(key->IsPrivateKey());
-    EXPECT_FALSE(key->IsHasMasterKey()) << "the primary is a stub";
-    QStringList held;
+    QString enc_fpr;
+    QString sign_fpr;
+    const auto subkeys = key->SubKeys();
+    ASSERT_EQ(subkeys.size(), 3);
+    for (const auto& sub : subkeys.mid(1)) {
+      (sub.IsHasEncrCap() ? enc_fpr : sign_fpr) = sub.Fingerprint();
+    }
+    ASSERT_FALSE(enc_fpr.isEmpty());
+    ASSERT_FALSE(sign_fpr.isEmpty());
+
+    auto [none_err, none] = io.ExportSubkeys({}, true);
+    EXPECT_FALSE(none_err.Ok());
+    EXPECT_TRUE(none.Empty());
+
+    // All exported before the key is deleted, then each imported on its own.
+    QList<std::pair<QStringList, GFBuffer>> exports;
+    for (const auto& wanted :
+         {QStringList{enc_fpr}, QStringList{sign_fpr, enc_fpr}}) {
+      auto [err, exported] = io.ExportSubkeys(wanted, true);
+      ASSERT_TRUE(err.Ok()) << wanted.join(' ').toStdString();
+      EXPECT_TRUE(exported.ConvertToQByteArray().startsWith(
+          "-----BEGIN PGP PRIVATE KEY BLOCK-----"));
+      exports.append({wanted, exported});
+    }
+
+    // Imported back where the whole key is held, an export changes nothing:
+    // its primary stub is no secret and replaces none, and the subkeys it left
+    // out are not deletions.
+    auto [before_err, full_before] = io.ExportKey(key, true, true, false);
+    ASSERT_TRUE(before_err.Ok());
+    for (const auto& [wanted, exported] : exports) {
+      auto info = io.ImportKey(exported);
+      ASSERT_TRUE(info != nullptr) << wanted.join(' ').toStdString();
+    }
+    repo.FlushKeyCache();
+    key = repo.GetKeyPtr(fpr);
+    ASSERT_TRUE(key != nullptr);
+    EXPECT_TRUE(key->IsHasMasterKey()) << "the primary secret stays";
     for (const auto& sub : key->SubKeys()) {
-      if (sub.IsSecretKey()) held << sub.Fingerprint();
+      EXPECT_TRUE(sub.IsSecretKey()) << sub.ID().toStdString();
     }
-    auto sorted = wanted;
-    sorted.sort();
-    held.sort();
-    EXPECT_EQ(held, sorted);
+    auto [after_err, full_after] = io.ExportKey(key, true, true, false);
+    ASSERT_TRUE(after_err.Ok());
+    EXPECT_EQ(full_after.ConvertToQByteArray(),
+              full_before.ConvertToQByteArray());
 
-    // The signing subkey signs without the primary secret.
-    if (wanted.contains(sign_fpr)) {
-      const auto text = GFBuffer(QString("signed by a subkey alone"));
-      auto [sign_err, signed_data] =
-          MessageCryptoOperation::GetInstance(Channel()).SignSync(
-              {key}, text, GpgSignMode::kDETACH, true);
-      ASSERT_TRUE(sign_err.Ok());
-      auto signature = ExtractParams<GFBuffer>(signed_data, 1);
-      auto [verify_err, verified] =
-          MessageCryptoOperation::GetInstance(Channel()).VerifySync(text,
-                                                                    signature);
-      ASSERT_TRUE(verify_err.Ok());
-      auto verify_result = ExtractParams<GpgVerifyResult>(verified, 0);
-      ASSERT_FALSE(verify_result.GetSignature().empty());
-      EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
-                sign_fpr.toUpper());
+    for (const auto& [wanted, exported] : exports) {
+      SCOPED_TRACE(wanted.join(' ').toStdString());
+      DeleteKey(key);
+      repo.FlushKeyCache();
+      auto info = io.ImportKey(exported);
+      ASSERT_TRUE(info != nullptr);
+      EXPECT_EQ(info->secret_imported, 1);
+      repo.FlushKeyCache();
+      key = repo.GetKeyPtr(fpr);
+      ASSERT_TRUE(key != nullptr);
+
+      EXPECT_TRUE(key->IsPrivateKey());
+      EXPECT_FALSE(key->IsHasMasterKey()) << "the primary is a stub";
+      QStringList held;
+      for (const auto& sub : key->SubKeys()) {
+        if (sub.IsSecretKey()) held << sub.Fingerprint();
+      }
+      auto sorted = wanted;
+      sorted.sort();
+      held.sort();
+      EXPECT_EQ(held, sorted);
+
+      // The signing subkey signs without the primary secret.
+      if (wanted.contains(sign_fpr)) {
+        const auto text = GFBuffer(QString("signed by a subkey alone"));
+        auto [sign_err, signed_data] =
+            MessageCryptoOperation::GetInstance(Channel()).SignSync(
+                {key}, text, GpgSignMode::kDETACH, true);
+        ASSERT_TRUE(sign_err.Ok());
+        auto signature = ExtractParams<GFBuffer>(signed_data, 1);
+        auto [verify_err, verified] =
+            MessageCryptoOperation::GetInstance(Channel()).VerifySync(
+                text, signature);
+        ASSERT_TRUE(verify_err.Ok());
+        auto verify_result = ExtractParams<GpgVerifyResult>(verified, 0);
+        ASSERT_FALSE(verify_result.GetSignature().empty());
+        EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+                  sign_fpr.toUpper());
+      }
     }
-  }
 
-  DeleteKey(key);
+    DeleteKey(key);
+  };
+
+  export_subkeys_of(4);
+  // GnuPG 2.4 has no v6 keys; the rPGP engine writes a v6 key's primary stub
+  // in RFC 9580's v6 layout.
+  if (GetParam().engine == OpenPGPEngine::kRPGP) export_subkeys_of(6);
 }
 
 }  // namespace GpgFrontend::Test

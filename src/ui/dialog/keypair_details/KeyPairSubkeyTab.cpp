@@ -688,13 +688,8 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   const bool editable = key_->IsPrivateKey() && key_->IsHasMasterKey();
   const bool one = selected.size() == 1;
 
-  // No v6 primary stub is read everywhere yet (see export_secret_subkeys in
-  // the rPGP engine), so that engine refuses to write one.
-  const bool export_blocked =
-      engine_ == OpenPGPEngine::kRPGP && key_->KeyVersion() == 6;
   const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&
-                          only_subkeys && !export_blocked &&
-                          all([](const GpgSubKey& s_key) {
+                          only_subkeys && all([](const GpgSubKey& s_key) {
                             return s_key.IsSecretKey() && !s_key.IsADSK();
                           });
   const bool can_edit_expire =
@@ -724,10 +719,6 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   if (!export_subkey_supported_) {
     export_note = tr(
         "Exporting subkeys is not supported by the current OpenPGP backend.");
-  } else if (export_blocked) {
-    export_note =
-        tr("Subkeys of a version 6 key cannot be exported without the primary "
-           "key yet.");
   }
   export_subkey_button_->setEnabled(can_export);
   export_subkey_button_->setToolTip(export_note);

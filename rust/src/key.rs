@@ -1508,23 +1508,30 @@ fn armor_key_packets(
     Ok(armored_output)
 }
 
-/// The secret part GnuPG writes for a v4 key whose secret is not exported: a
+/// The secret part of a key of `version` whose secret is not exported: a
 /// "gnu-dummy" stub, S2K specifier 101 (RFC 9580 §3.7.1, private/experimental
 /// range) with the "GNU" extension in mode 1, no IV and no key material.
-/// Serialized as usage 255, cipher 0, `65 00 'GNU' 01`: byte for byte what
-/// `gpg --export-secret-subkeys` writes, which GnuPG, Sequoia and rPGP read.
-fn gnu_dummy_secret_params() -> SecretParams {
+///
+/// A v4 key's is serialized as usage 255, cipher 0, `65 00 'GNU' 01`: byte for
+/// byte what `gpg --export-secret-subkeys` writes, which GnuPG, Sequoia and
+/// rPGP read. RFC 9580 forbids usage 255 for v6 keys, so a v6 key's is usage
+/// 254 in the v6 layout, with its length octets: `FE 08 00 06 65 00 'GNU' 01`.
+/// Sequoia and rPGP read that; GnuPG 2.5 reads only a layout of its own.
+fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::types::{EncryptedSecretParams, S2kParams, StringToKey};
 
-    let params = S2kParams::MalleableCfb {
-        sym_alg: SymmetricKeyAlgorithm::Plaintext,
-        s2k: StringToKey::Private {
-            typ: 101,
-            // Hash octet 0 (as GnuPG writes it), "GNU", mode 1 (gnu-dummy).
-            unknown: (&[0, b'G', b'N', b'U', 1][..]).into(),
-        },
-        iv: Default::default(),
+    let sym_alg = SymmetricKeyAlgorithm::Plaintext;
+    let s2k = StringToKey::Private {
+        typ: 101,
+        // Hash octet 0 (as GnuPG writes it), "GNU", mode 1 (gnu-dummy).
+        unknown: (&[0, b'G', b'N', b'U', 1][..]).into(),
+    };
+    let iv = Default::default();
+    let params = if version == KeyVersion::V6 {
+        S2kParams::Cfb { sym_alg, s2k, iv }
+    } else {
+        S2kParams::MalleableCfb { sym_alg, s2k, iv }
     };
     SecretParams::Encrypted(EncryptedSecretParams::new(Default::default(), params))
 }
@@ -1580,11 +1587,9 @@ fn strip_non_exportable_details(details: &mut SignedKeyDetails) {
 /// this key or names the primary, or a named subkey's secret is not held here
 /// (public only, or itself a stub).
 ///
-/// v4 keys only; a v6 key is `ErrorUnsupportedFeature`. No v6 stub is read by
-/// everyone: RFC 9580's v6 layout (usage 254, with the S2K length octets) is
-/// what Sequoia reads, but rPGP 0.21 can neither write nor read a private S2K
-/// there, and GnuPG 2.5 reads only its own layout (usage 255, which RFC 9580
-/// forbids for v6), which Sequoia rejects.
+/// A v6 key's primary stub is written in RFC 9580's v6 layout, which Sequoia
+/// and rPGP read; GnuPG 2.5 reads only its own (usage 255, which RFC 9580
+/// forbids for v6), so it cannot import a v6 export.
 pub fn export_secret_subkeys(
     block: &str,
     subkey_fprs: &[&str],
@@ -1602,12 +1607,6 @@ pub fn export_secret_subkeys(
         log::error!("Failed to parse secret key block: {e}");
         GfrStatus::ErrorInvalidInput
     })?;
-    if key.primary_key.version() == KeyVersion::V6 {
-        crate::err::set_last_error(
-            "a v6 key's secret subkeys cannot be exported without its primary yet",
-        );
-        return Err(GfrStatus::ErrorUnsupportedFeature);
-    }
     let fpr_of = |k: &dyn KeyDetails| k.fingerprint().to_string().to_uppercase();
 
     if wanted.contains(&fpr_of(&key.primary_key)) {
@@ -1629,8 +1628,8 @@ pub fn export_secret_subkeys(
 
     let public = key.primary_key.public_key().clone();
     let version = public.version();
-    key.primary_key =
-        pgp::packet::SecretKey::new(public, gnu_dummy_secret_params()).map_err(|e| {
+    key.primary_key = pgp::packet::SecretKey::new(public, gnu_dummy_secret_params(version))
+        .map_err(|e| {
             log::error!("Failed to build the primary key stub: {e}");
             GfrStatus::ErrorInternal
         })?;
@@ -8707,7 +8706,7 @@ mod key_tests {
 
     #[test]
     fn a_subkey_export_stubs_the_primary_and_leaves_other_subkeys_out() {
-        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256, &*keys::V6_SIGN] {
             let out = subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
             assert_eq!(out.fingerprint(), key.secret.fingerprint());
             assert!(is_gnu_stub(out.primary_key.secret_params()));
@@ -8784,9 +8783,11 @@ mod key_tests {
         // A subkey that is itself a stub has no secret to hand out.
         let mut stubbed = key.secret.clone();
         let sub = &mut stubbed.secret_subkeys[1];
-        sub.key =
-            pgp::packet::SecretSubkey::new(sub.key.public_key().clone(), gnu_dummy_secret_params())
-                .unwrap();
+        sub.key = pgp::packet::SecretSubkey::new(
+            sub.key.public_key().clone(),
+            gnu_dummy_secret_params(KeyVersion::V4),
+        )
+        .unwrap();
         let block = stubbed
             .to_armored_string(key_armor_opts(KeyVersion::V4))
             .unwrap();
@@ -8803,6 +8804,7 @@ mod key_tests {
             &*keys::V4_SIGN,
             &*keys::V4_NISTP256,
             &*keys::V4_SIGN_GNUPG24,
+            &*keys::V6_SIGN,
         ] {
             for block in [key.secret_armored.clone(), protected(key, "pw")] {
                 let stored = canonicalize_key_block_internal(&block).unwrap().secret;
@@ -8824,23 +8826,37 @@ mod key_tests {
     }
 
     #[test]
-    fn a_v6_subkey_export_is_refused_until_its_stub_is_readable() {
-        // RFC 9580's v6 stub layout is the one Sequoia reads, and rPGP 0.21
-        // cannot write or read a private S2K in it; GnuPG 2.5's own layout is
-        // one RFC 9580 forbids and Sequoia rejects. Nothing half-readable is
-        // handed out.
+    fn a_v6_primary_stub_is_written_in_the_rfc_9580_layout() {
+        // RFC 9580 forbids usage 255 for v6 keys: usage 254, then the octet
+        // count of the parameters, cipher 0, the S2K's length octet, S2K 101,
+        // hash 0, "GNU", mode 1; no IV and no key material.
+        let stub = [0xfe, 0x08, 0x00, 0x06, 0x65, 0x00, b'G', b'N', b'U', 0x01].as_slice();
         let key = &keys::V6_SIGN;
-        assert_eq!(
-            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).err(),
-            Some(GfrStatus::ErrorUnsupportedFeature)
-        );
+        let binary =
+            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], false).unwrap();
+        let packets = raw_packets(&binary);
+        let (tag, body) = &packets[0];
+        assert_eq!(*tag, 5, "a secret-key packet first");
+        let public_len = key.secret.primary_key.public_key().write_len();
+        assert_eq!(&body[public_len..], stub);
+
+        // Stored on import as a key whose primary secret is not held.
+        let armored =
+            export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
+        let stored = canonicalize_key_block_internal(std::str::from_utf8(&armored).unwrap())
+            .unwrap()
+            .secret;
+        let sk = parse_secret(&stored);
+        assert!(is_gnu_stub(sk.primary_key.secret_params()));
+        assert_eq!(sk.secret_subkeys.len(), 1);
+        assert!(!meta_of(&stored).primary_has_secret);
     }
 
     #[test]
     fn a_protected_subkey_is_exported_as_it_is_stored() {
         // Nothing is unlocked: the subkey packet keeps its protection, and its
         // bytes are those of the stored key.
-        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256, &*keys::V6_SIGN] {
             let block = protected(key, "pw");
             let stored = raw_packets(&parse_secret(&block).to_bytes().unwrap());
             let out = export_secret_subkeys(&block, &[key.enc_subkey_fpr()], false).unwrap();
@@ -8915,7 +8931,7 @@ mod key_tests {
             assert!(meta_of(&key.secret_armored).primary_has_secret);
             assert!(!meta_of(&key.public_armored).primary_has_secret);
         }
-        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256, &*keys::V6_SIGN] {
             let out =
                 export_secret_subkeys(&key.secret_armored, &[key.enc_subkey_fpr()], true).unwrap();
             let meta = meta_of(std::str::from_utf8(&out).unwrap());
@@ -8934,19 +8950,20 @@ mod key_tests {
     #[test]
     fn a_primary_stub_never_signs() {
         use crate::crypto::{SelectedKey, with_signing_key};
-        let key = &keys::V4_SIGN;
-        // The primary may sign, but here only its stub is held.
-        let enc_only = subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
         let pick = |sk: &SignedSecretKey, target: Option<&str>| {
             with_signing_key(sk, target, |k| Ok(matches!(k, SelectedKey::Sub(_))))
         };
-        assert_eq!(pick(&enc_only, None), Err(GfrStatus::ErrorUnusableKey));
-        assert_eq!(
-            pick(&enc_only, Some(&key.primary_fpr)),
-            Err(GfrStatus::ErrorUnusableKey)
-        );
-        let sign_only = subkey_export(&key.secret_armored, &[key.sign_subkey_fpr()]);
-        assert_eq!(pick(&sign_only, None), Ok(true), "the signing subkey");
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            // The primary may sign, but here only its stub is held.
+            let enc_only = subkey_export(&key.secret_armored, &[key.enc_subkey_fpr()]);
+            assert_eq!(pick(&enc_only, None), Err(GfrStatus::ErrorUnusableKey));
+            assert_eq!(
+                pick(&enc_only, Some(&key.primary_fpr)),
+                Err(GfrStatus::ErrorUnusableKey)
+            );
+            let sign_only = subkey_export(&key.secret_armored, &[key.sign_subkey_fpr()]);
+            assert_eq!(pick(&sign_only, None), Ok(true), "the signing subkey");
+        }
     }
 
     #[test]
@@ -8954,7 +8971,7 @@ mod key_tests {
         // A wildcard recipient matches every key, the stub too: asking for the
         // stub's passphrase, and failing on it, hid the subkey that decrypts.
         use crate::testutil::cb;
-        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256] {
+        for key in [&*keys::V4_SIGN, &*keys::V4_NISTP256, &*keys::V6_SIGN] {
             let mut sealed = Vec::new();
             crate::crypto::encrypt_and_sign_stream_hiding_internal(
                 0,
@@ -9168,6 +9185,7 @@ mod key_tests {
             &*keys::V4_SIGN,
             &*keys::V4_NISTP256,
             &*keys::V4_SIGN_GNUPG24,
+            &*keys::V6_SIGN,
         ] {
             // The stub parses as Sequoia's private S2K 101, and nothing fails.
             let enc_only =
