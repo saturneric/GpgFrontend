@@ -48,4 +48,22 @@ TEST(OpDispatchTest, AnUnsupportedOperationNeverReadsAsSuccess) {
   EXPECT_FALSE(NotSupportedResult<bool>());
 }
 
+// An operation that answers through a callback (the folder operations) used
+// to return nothing when refused, and its caller waited for an answer forever.
+TEST(OpDispatchTest, AnUnsupportedOperationAnswersItsCallback) {
+  int calls = 0;
+  GpgError seen = GPG_ERR_NO_ERROR;
+  const GpgOperationCallback cb = [&](GpgError err, const DataObjectPtr&) {
+    ++calls;
+    seen = err;
+  };
+  AnswerCallbacksNotSupported(QString("in"), true, cb, 3);
+  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(seen, GPG_ERR_NOT_SUPPORTED);
+
+  // No callback, or an empty one: nothing to answer.
+  AnswerCallbacksNotSupported(QString("in"), GpgOperationCallback{});
+  EXPECT_EQ(calls, 1);
+}
+
 }  // namespace GpgFrontend::Test
