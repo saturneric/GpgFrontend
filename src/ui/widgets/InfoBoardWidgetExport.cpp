@@ -125,7 +125,9 @@ void InfoBoardWidget::export_doc_as_png(const QString& file_path) {
 void InfoBoardWidget::slot_save() {
   if (doc_scroll_ != nullptr && doc_scroll_->isVisible() &&
       doc_frame_ != nullptr) {
-    const QString suggested = u"GpgFrontend_%1"_s.arg(
+    // Suggested with its suffix, so the dialog's own "replace it?" question
+    // is about the file that is really written.
+    const QString suggested = u"GpgFrontend_%1.png"_s.arg(
         current_report_.ref_id.isEmpty() ? u"Document"_s
                                          : current_report_.ref_id);
     QString file_path =
@@ -133,7 +135,18 @@ void InfoBoardWidget::slot_save() {
                                      tr("PNG Image (*.png);;All Files (*)"));
     if (file_path.isEmpty()) return;
     if (!file_path.endsWith(u".png"_s, Qt::CaseInsensitive)) {
+      // A name typed without the suffix: the file written is another one
+      // than the dialog asked about, so replacing it is asked here.
       file_path += u".png"_s;
+      if (QFileInfo::exists(file_path)) {
+        QMessageBox ask(QMessageBox::Question, tr("Replace File"),
+                        tr("\"%1\" already exists. Replace it?")
+                            .arg(QFileInfo(file_path).fileName()),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        ask.setTextFormat(Qt::PlainText);
+        ask.setDefaultButton(QMessageBox::No);
+        if (ask.exec() != QMessageBox::Yes) return;
+      }
     }
     export_doc_as_png(file_path);
     return;
@@ -147,16 +160,16 @@ void InfoBoardWidget::slot_save() {
                                    tr("Text Files (*.txt);;All Files (*)"));
   if (file_path.isEmpty()) return;
 
-  QFile file(file_path);
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate |
-                 QIODevice::Text)) {
+  // Written whole or not at all, and a failed write is reported like a file
+  // that could not be opened: it used to pass silently.
+  QSaveFile file(file_path);
+  const auto bytes = text.toUtf8();
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text) ||
+      file.write(bytes) != bytes.size() || !file.commit()) {
     QMessageBox::warning(this, tr("Unable to Save"),
                          tr("The file could not be saved. Please check the "
                             "path and permissions."));
-    return;
   }
-  file.write(text.toUtf8());
-  file.close();
 }
 
 }  // namespace GpgFrontend::UI
