@@ -113,14 +113,21 @@ auto GpgSignResult::Signatures() -> QList<GpgSignature> {
     sig.issuer_fpr = signature->fpr != nullptr ? signature->fpr : "";
     sig.status = GFSignatureStatus::kVALID;
 
-    if ((signature->type & GPGME_SIG_MODE_NORMAL) != 0) {
-      sig.sig_type = "Normal";
-    } else if ((signature->type & GPGME_SIG_MODE_CLEAR) != 0) {
-      sig.sig_type = "Clear";
-    } else if ((signature->type & GPGME_SIG_MODE_DETACH) != 0) {
-      sig.sig_type = "Detach";
-    } else {
-      sig.sig_type = "Unknown";
+    // A value, not a set of bits: NORMAL is 0, so testing it as a bit never
+    // matched and every normal signature was called "Unknown".
+    switch (signature->type) {
+      case GPGME_SIG_MODE_NORMAL:
+        sig.sig_type = "Normal";
+        break;
+      case GPGME_SIG_MODE_CLEAR:
+        sig.sig_type = "Clear";
+        break;
+      case GPGME_SIG_MODE_DETACH:
+        sig.sig_type = "Detach";
+        break;
+      default:
+        sig.sig_type = "Unknown";
+        break;
     }
 
     signatures.push_back(GpgSignature{sig});
