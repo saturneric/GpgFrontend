@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/gpg/GpgCoreTest.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgKeyTableModel.h"
@@ -60,15 +61,62 @@ TEST(RecipientConfirmTest, KeyIdIsGroupedInFours) {
   EXPECT_EQ(UI::FormatKeyIdForDisplay(""), "");
 }
 
+// A channel nobody opened: no key or group is found on it.
+constexpr int kUnusedChannel = 4099;
+
+// Members the key database does not hold are not encrypted to, so they are
+// not counted either.
 TEST(RecipientConfirmTest, ListsAKeyGroupByNameAndSize) {
   auto group = QSharedPointer<GpgKeyGroup>::create(
       "Team", "team@example.com", "", QStringList{"A", "B", "C"});
 
-  const auto html = BuildRecipientConfirmHtml({group}, Qt::gray);
+  const auto html =
+      BuildRecipientConfirmHtml(kUnusedChannel, {group}, Qt::gray);
 
   EXPECT_TRUE(html.contains("<b>Team</b>")) << html.toStdString();
-  EXPECT_TRUE(html.contains("3")) << html.toStdString();
+  EXPECT_TRUE(html.contains("0 key")) << html.toStdString();
   EXPECT_EQ(html.count("<tr>"), 1);
+}
+
+// A group inside a group counts as the keys it holds, not as one entry.
+TEST_F(GpgCoreTest, RecipientConfirmCountsTheKeysOfANestedGroup) {
+  auto model = AbstractKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                   .GetGpgKeyTableModel();
+  ASSERT_TRUE(model != nullptr);
+  GpgAbstractKeyPtrList keys;
+  for (const auto& key : model->GetAllKeys()) {
+    // A group holding a key that cannot encrypt is disabled, and comes to
+    // no keys at all.
+    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEY ||
+        !key->IsHasEncrCap()) {
+      continue;
+    }
+    keys.append(key);
+    if (keys.size() == 2) break;
+  }
+  ASSERT_EQ(keys.size(), 2);
+
+  auto& groups = KeyGroupRepository::GetInstance(kGpgFrontendDefaultChannel);
+  GpgKeyGroup inner("confirm inner", {}, {}, {});
+  const auto inner_id = inner.ID();
+  groups.AddKeyGroup(inner);
+  GpgKeyGroup outer("confirm outer", {}, {}, {});
+  const auto outer_id = outer.ID();
+  groups.AddKeyGroup(outer);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(inner_id, keys.at(0)));
+  ASSERT_TRUE(groups.AddKey2KeyGroup(inner_id, keys.at(1)));
+  ASSERT_TRUE(groups.AddKey2KeyGroup(outer_id, groups.KeyGroup(inner_id)));
+
+  auto stored = groups.KeyGroup(outer_id);
+  ASSERT_TRUE(stored != nullptr);
+  ASSERT_EQ(stored->KeyIds().size(), 1);
+  const auto html =
+      BuildRecipientConfirmHtml(kGpgFrontendDefaultChannel, {stored}, Qt::gray);
+
+  EXPECT_TRUE(html.contains("2 key")) << html.toStdString();
+
+  EXPECT_TRUE(groups.Remove(outer_id));
+  EXPECT_TRUE(groups.Remove(inner_id));
 }
 
 // Names and emails come from keys anyone can hand you; they must not be able
@@ -77,7 +125,8 @@ TEST(RecipientConfirmTest, EscapesUserSuppliedText) {
   auto group = QSharedPointer<GpgKeyGroup>::create("<img src=x>", "", "",
                                                    QStringList{"A"});
 
-  const auto html = BuildRecipientConfirmHtml({group}, Qt::gray);
+  const auto html =
+      BuildRecipientConfirmHtml(kUnusedChannel, {group}, Qt::gray);
 
   EXPECT_FALSE(html.contains("<img")) << html.toStdString();
   EXPECT_TRUE(html.contains("&lt;img src=x&gt;")) << html.toStdString();
@@ -96,7 +145,8 @@ TEST_F(GpgCoreTest, RecipientConfirmHtmlListsEveryKeyById) {
   }
   ASSERT_EQ(keys.size(), 2);
 
-  const auto html = BuildRecipientConfirmHtml(keys, Qt::gray);
+  const auto html =
+      BuildRecipientConfirmHtml(kGpgFrontendDefaultChannel, keys, Qt::gray);
 
   EXPECT_EQ(html.count("<tr>"), 2) << html.toStdString();
   for (const auto& key : keys) {

@@ -420,7 +420,8 @@ auto MainWindow::confirm_recipients_helper(const GpgAbstractKeyPtrList& keys)
                        tr("Each recipient will be able to see the key IDs of "
                           "all the others.")));
   box.setInformativeText(BuildRecipientConfirmHtml(
-      keys, box.palette().color(QPalette::PlaceholderText)));
+      m_key_list_->GetCurrentGpgContextChannel(), keys,
+      box.palette().color(QPalette::PlaceholderText)));
 
   auto* encrypt = box.addButton(tr("Encrypt"), QMessageBox::AcceptRole);
   auto* cancel = box.addButton(QMessageBox::Cancel);

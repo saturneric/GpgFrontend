@@ -28,7 +28,7 @@
 
 #include "ui/main_window/RecipientConfirm.h"
 
-#include "core/model/GpgKeyGroup.h"
+#include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend::UI {
 
@@ -43,7 +43,7 @@ auto FormatKeyIdForDisplay(const QString& id) -> QString {
   return groups.join(' ');
 }
 
-auto BuildRecipientConfirmHtml(const GpgAbstractKeyPtrList& keys,
+auto BuildRecipientConfirmHtml(int channel, const GpgAbstractKeyPtrList& keys,
                                const QColor& muted) -> QString {
   const auto muted_style = QString("color:%1;").arg(muted.name());
 
@@ -54,8 +54,9 @@ auto BuildRecipientConfirmHtml(const GpgAbstractKeyPtrList& keys,
     QString detail;
     QString id;
     if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
-      const int members = group != nullptr ? group->KeyIds().size() : 0;
+      // The keys it comes to, not its entries: an entry may be a group.
+      const int members =
+          static_cast<int>(ConvertKey2GpgKeyList(channel, {key}).size());
       detail =
           QCoreApplication::translate("GpgFrontend::UI::RecipientConfirm",
                                       "Key group, %n key(s)", nullptr, members);
