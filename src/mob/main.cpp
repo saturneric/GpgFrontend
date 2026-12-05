@@ -88,6 +88,15 @@ auto main(int argc, char* argv[]) -> int {
   // attaches to it or reads it, and no crash writes it to a core file.
   HardenProcess();
 
+#ifdef Q_OS_ANDROID
+  // No code made in memory: the QML engine's JIT and the regular expression
+  // JIT both write machine code into memory they then execute, which
+  // GrapheneOS reports (and can refuse) as dynamic code loading. The QML is
+  // compiled ahead of time, and the interpreter runs it.
+  qputenv("QV4_FORCE_INTERPRETER", "1");
+  qputenv("QT_ENABLE_REGEXP_JIT", "0");
+#endif
+
   QGuiApplication app(argc, argv);
   // Ended by the system (removed from Recents): main() returns, and the
   // process with it.
