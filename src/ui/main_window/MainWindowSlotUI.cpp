@@ -696,12 +696,9 @@ void MainWindow::SlotGeneralEncrypt(bool) {
     page->ModuleEncryptRequested();
     return;
   }
-  dispatch_general_op(
-      [this](FilePage* p) {
-        SlotFileEncrypt(p->GetSelected(), p->IsASCIIMode());
-      },
-      [this]() { SlotEncrypt(); },
-      [this](const QString& type) { SlotCustomEncrypt(type); });
+  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kENCRYPT); },
+                      [this]() { SlotEncrypt(); },
+                      [this](const QString& type) { SlotCustomEncrypt(type); });
 }
 
 void MainWindow::SlotGeneralDecrypt(bool) {
@@ -711,37 +708,33 @@ void MainWindow::SlotGeneralDecrypt(bool) {
     page->ModuleDecryptRequested();
     return;
   }
-  dispatch_general_op(
-      [this](FilePage* p) { SlotFileDecrypt(p->GetSelected()); },
-      [this]() { SlotDecrypt(); },
-      [this](const QString& type) { SlotCustomDecrypt(type); });
+  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kDECRYPT); },
+                      [this]() { SlotDecrypt(); },
+                      [this](const QString& type) { SlotCustomDecrypt(type); });
 }
 
 void MainWindow::SlotGeneralSign(bool) {
-  dispatch_general_op(
-      [this](FilePage* p) { SlotFileSign(p->GetSelected(), p->IsASCIIMode()); },
-      [this]() { SlotSign(); },
-      [this](const QString& type) { SlotCustomSign(type); });
+  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kSIGN); },
+                      [this]() { SlotSign(); },
+                      [this](const QString& type) { SlotCustomSign(type); });
 }
 
 void MainWindow::SlotGeneralVerify(bool) {
-  dispatch_general_op([this](FilePage* p) { SlotFileVerify(p->GetSelected()); },
+  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kVERIFY); },
                       [this]() { SlotVerify(); },
                       [this](const QString& type) { SlotCustomVerify(type); });
 }
 
 void MainWindow::SlotGeneralEncryptSign(bool) {
   dispatch_general_op(
-      [this](FilePage* p) {
-        SlotFileEncryptSign(p->GetSelected(), p->IsASCIIMode());
-      },
+      [this](FilePage* p) { run_file_selection(p, kENCRYPT_SIGN); },
       [this]() { SlotEncryptSign(); },
       [this](const QString& type) { SlotCustomEncryptSign(type); });
 }
 
 void MainWindow::SlotGeneralDecryptVerify(bool) {
   dispatch_general_op(
-      [this](FilePage* p) { SlotFileDecryptVerify(p->GetSelected()); },
+      [this](FilePage* p) { run_file_selection(p, kDECRYPT_VERIFY); },
       [this]() { SlotDecryptVerify(); },
       [this](const QString& type) { SlotCustomDecryptVerify(type); });
 }

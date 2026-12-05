@@ -285,19 +285,6 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
                              const QStringList& outputs = {});
 
   /**
-   * @brief Do @p operation to each file inside @p folder, the results in a
-   * folder beside it that mirrors its tree.
-   *
-   * Looks through the folder off the GUI thread, asks once, then runs the
-   * files as one batch.
-   *
-   * @param folder the folder
-   * @param operation a GpgOperation: encrypt, decrypt, sign, verify, or one
-   * of the combined two
-   */
-  void SlotFolderBatch(const QString& folder, unsigned int operation);
-
-  /**
    * @brief
    *
    */
@@ -920,23 +907,52 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   auto check_read_file_paths_helper(const QStringList& paths) -> bool;
 
   /**
+   * @brief Runs @p op on what @p page has selected, as the menu bar asks.
+   *
+   * A folder is worked on file by file for every operation but encrypting,
+   * which packs it into one archive unless the page encrypts folders file by
+   * file (FilePage::IsEachFileInside()).
+   *
+   * @param page the file page
+   * @param op encrypt, decrypt, sign, verify, or one of the combined two
+   */
+  void run_file_selection(FilePage* page, GpgOperation op);
+
+  /**
+   * @brief Does @p op to each file of @p paths, folders with all the files
+   * inside them, as one batch.
+   *
+   * Looks through the selection off the GUI thread, asks once, then runs the
+   * files, each result beside its file.
+   *
+   * @param paths the chosen files and folders
+   * @param op encrypt, decrypt, sign, verify, or one of the combined two
+   * @param ascii armored output when encrypting or signing
+   */
+  void exec_selection_batch_helper(const QStringList& paths, GpgOperation op,
+                                   bool ascii);
+
+  /**
+   * @brief Shows what a folder batch found and asks to start it.
+   *
+   * @param scan what the selection holds for the operation
+   * @param op the operation
+   * @param where where the results of files found in a folder go
+   * @return nothing when declined; otherwise whether outputs already there
+   * are replaced (true) or their files skipped (false)
+   */
+  auto confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
+                                   GpgOperation op,
+                                   Shell::FolderBatchOutput where)
+      -> std::optional<bool>;
+
+  /**
    * @brief
    *
    * @param paths
    * @return true
    * @return false
    */
-  /**
-   * @brief Shows what a folder batch found and asks to start it.
-   *
-   * @param scan what the folder holds for the operation
-   * @param op the operation
-   * @return nothing when declined; otherwise whether outputs already there
-   * are replaced (true) or their files skipped (false)
-   */
-  auto confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
-                                   GpgOperation op) -> std::optional<bool>;
-
   auto check_write_file_paths_helper(const QStringList& paths,
                                      bool ask_to_replace = true) -> bool;
 

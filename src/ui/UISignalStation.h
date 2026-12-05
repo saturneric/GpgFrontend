@@ -113,12 +113,6 @@ class GF_UI_EXPORT UISignalStation : public QObject {
   void SignalMainWindowOpenFile(QString);
 
   /**
-   * @brief Asks the main window to do @p operation (a GpgOperation) to each
-   * file inside @p folder.
-   */
-  void SignalMainWindowFolderBatch(QString folder, unsigned int operation);
-
-  /**
    * @brief
    *
    */

@@ -138,49 +138,92 @@ auto FolderBatchSignedFolderOf(const QString& folder) -> QString {
   return QFileInfo(signed_folder).isDir() ? signed_folder : QString();
 }
 
+auto FolderBatchOperationAllowed(FileOperation op,
+                                 const QList<FileOperand>& operands) -> bool {
+  if (operands.isEmpty()) return false;
+
+  QList<FileOperand> others;
+  for (const auto& operand : operands) {
+    if (!operand.is_dir) others.append(operand);
+  }
+  return others.isEmpty() || FileOperationAllowed(op, others);
+}
+
 namespace {
 
-/// One scan in progress: what it looks for and what it found so far.
-class FolderScanner {
+/// One selection's scan in progress: what it looks for and what it found so
+/// far.
+class SelectionScanner {
  public:
-  FolderScanner(const QString& folder, GpgOperation op, bool ascii,
-                qsizetype limit, const std::function<bool()>& cancelled)
-      : op_(op), ascii_(ascii), limit_(limit), cancelled_(cancelled) {
-    scan_.folder = Clean(folder);
-    scan_.output_root = FolderBatchOutputRoot(scan_.folder, op);
-    root_ = QDir(scan_.folder);
-    output_root_ = QDir(scan_.output_root);
-    if (op == kVERIFY) signed_folder_ = FolderBatchSignedFolderOf(scan_.folder);
-  }
+  SelectionScanner(GpgOperation op, bool ascii, FolderBatchOutput where,
+                   qsizetype limit, const std::function<bool()>& cancelled)
+      : op_(op),
+        ascii_(ascii),
+        where_(where),
+        limit_(limit),
+        cancelled_(cancelled) {}
 
-  auto Run() -> FolderBatchScan {
-    if (op_ != kVERIFY && scan_.output_root.isEmpty()) return scan_;
-
-    // Folder by folder, each in name order, its subfolders after its files:
-    // the same folder lists the same.
-    QStringList folders{scan_.folder};
-    while (!folders.isEmpty()) {
-      QStringList subfolders;
-      if (!list_folder(QDir(folders.takeFirst()), &subfolders)) break;
-      folders = subfolders + folders;
+  auto Run(const QStringList& paths) -> FolderBatchScan {
+    for (const auto& path : paths) {
+      const QFileInfo info(Clean(path));
+      if (!(info.isDir() ? scan_folder(info.absoluteFilePath())
+                         : add_chosen_file(info))) {
+        break;
+      }
     }
     return scan_;
   }
 
  private:
+  /// The folder chosen that a file found inside it belongs to.
+  struct Root {
+    QDir dir;
+    QString output_root;    ///< in kMirror; empty for results beside
+    QString signed_folder;  ///< for verifying in a "(signatures)" folder
+  };
+
   GpgOperation op_;
   bool ascii_;
+  FolderBatchOutput where_;
   qsizetype limit_;
   const std::function<bool()>& cancelled_;
   FolderBatchScan scan_;
-  QDir root_;
-  QDir output_root_;
-  QString signed_folder_;
+  QSet<QString> inputs_;
   qsizetype seen_ = 0;
 
+  /// Lists a chosen folder and its subfolders; false once the scan is to
+  /// stop.
+  auto scan_folder(const QString& folder) -> bool {
+    Root root;
+    root.dir = QDir(folder);
+    if (where_ == FolderBatchOutput::kMirror && op_ != kVERIFY) {
+      root.output_root = FolderBatchOutputRoot(folder, op_);
+      if (root.output_root.isEmpty()) {
+        scan_.no_output_root = folder;
+        return false;
+      }
+      scan_.output_roots.append(root.output_root);
+    }
+    if (op_ == kVERIFY) root.signed_folder = FolderBatchSignedFolderOf(folder);
+    scan_.folders.append(folder);
+
+    // Folder by folder, each in name order, its subfolders after its files:
+    // the same folder lists the same.
+    QStringList folders{folder};
+    while (!folders.isEmpty()) {
+      QStringList subfolders;
+      if (!list_folder(root, QDir(folders.takeFirst()), &subfolders)) {
+        return false;
+      }
+      folders = subfolders + folders;
+    }
+    return true;
+  }
+
   /// Lists one folder's files; false once the scan is to stop.
-  auto list_folder(const QDir& dir, QStringList* subfolders) -> bool {
-    const auto relative = root_.relativeFilePath(dir.absolutePath());
+  auto list_folder(const Root& root, const QDir& dir, QStringList* subfolders)
+      -> bool {
+    const auto relative = root.dir.relativeFilePath(dir.absolutePath());
     const auto entries = dir.entryInfoList(
         QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
         QDir::Name | QDir::DirsLast);
@@ -192,26 +235,46 @@ class FolderScanner {
       }
       if (skipped(info)) continue;
       if (info.isDir()) {
-        // An output folder inside what is worked on is never read back.
-        if (scan_.output_root.isEmpty() ||
-            Clean(info.absoluteFilePath()) != scan_.output_root) {
-          subfolders->append(info.absoluteFilePath());
-        }
+        subfolders->append(info.absoluteFilePath());
         continue;
       }
-
-      auto item = item_for(info, dir, relative);
-      if (!item) {
-        scan_.skipped_other++;
-        continue;
-      }
-      if (scan_.items.size() >= limit_) {
-        scan_.truncated = true;
-        return false;
-      }
-      scan_.total_bytes += item->size;
-      scan_.items.append(*item);
+      if (!add(item_for(info, dir, relative, root))) return false;
     }
+    return true;
+  }
+
+  /// A file chosen itself: taken as it is, its result beside it.
+  auto add_chosen_file(const QFileInfo& info) -> bool {
+    if (!info.isFile()) {
+      scan_.skipped_other++;
+      return true;
+    }
+    if (!info.isReadable()) {
+      scan_.skipped_unreadable++;
+      return true;
+    }
+    Root beside;
+    beside.dir = info.absoluteDir();
+    if (op_ == kVERIFY) {
+      beside.signed_folder = FolderBatchSignedFolderOf(info.absolutePath());
+    }
+    return add(item_for(info, info.absoluteDir(), u"."_s, beside));
+  }
+
+  /// Lists @p item unless it is none or listed already; false at the limit.
+  auto add(const std::optional<FolderBatchItem>& item) -> bool {
+    if (!item) {
+      scan_.skipped_other++;
+      return true;
+    }
+    if (inputs_.contains(item->input)) return true;
+    if (scan_.items.size() >= limit_) {
+      scan_.truncated = true;
+      return false;
+    }
+    inputs_.insert(item->input);
+    scan_.total_bytes += item->size;
+    scan_.items.append(*item);
     return true;
   }
 
@@ -237,40 +300,45 @@ class FolderScanner {
     return false;
   }
 
-  /// The item for a readable file, if the operation takes it.
-  auto item_for(const QFileInfo& info, const QDir& dir,
-                const QString& relative) const
-      -> std::optional<FolderBatchItem> {
+  /// The item for a readable file in @p dir, at @p relative under @p root,
+  /// if the operation takes it.
+  auto item_for(const QFileInfo& info, const QDir& dir, const QString& relative,
+                const Root& root) const -> std::optional<FolderBatchItem> {
     FolderBatchItem item;
-    item.input = info.absoluteFilePath();
+    item.input = Clean(info.absoluteFilePath());
     item.size = info.size();
 
     if (op_ == kVERIFY) {
-      item.output = data_of(info, dir, relative);
+      item.output = data_of(info, dir, relative, root);
       if (item.output.isEmpty()) return std::nullopt;
       return item;
     }
 
     if (!Takes(op_, info)) return std::nullopt;
-    item.output = Clean(QDir(output_root_.absoluteFilePath(relative))
-                            .absoluteFilePath(OutputName(info, op_, ascii_)));
+    const auto name = OutputName(info, op_, ascii_);
+    item.output =
+        root.output_root.isEmpty()
+            ? Clean(dir.absoluteFilePath(name))
+            : Clean(QDir(QDir(root.output_root).absoluteFilePath(relative))
+                        .absoluteFilePath(name));
     item.output_exists = QFileInfo::exists(item.output);
     return item;
   }
 
   /// The data file the signature @p info is of: beside it, or at the same
   /// place in the folder a "(signatures)" folder is of. Empty for none.
-  [[nodiscard]] auto data_of(const QFileInfo& info, const QDir& dir,
-                             const QString& relative) const -> QString {
+  [[nodiscard]] static auto data_of(const QFileInfo& info, const QDir& dir,
+                                    const QString& relative, const Root& root)
+      -> QString {
     const auto match = MatchVerifyFile(info.fileName());
     if (match.role != VerifyFileRole::kSignature) return {};
 
     for (const auto& name : match.partner_names) {
       const auto beside = dir.absoluteFilePath(name);
-      if (QFileInfo(beside).isFile()) return beside;
-      if (signed_folder_.isEmpty()) continue;
+      if (QFileInfo(beside).isFile()) return Clean(beside);
+      if (root.signed_folder.isEmpty()) continue;
       const auto there =
-          Clean(QDir(QDir(signed_folder_).absoluteFilePath(relative))
+          Clean(QDir(QDir(root.signed_folder).absoluteFilePath(relative))
                     .absoluteFilePath(name));
       if (QFileInfo(there).isFile()) return there;
     }
@@ -280,10 +348,11 @@ class FolderScanner {
 
 }  // namespace
 
-auto ScanFolderForBatch(const QString& folder, GpgOperation op, bool ascii,
-                        qsizetype limit, const std::function<bool()>& cancelled)
+auto ScanSelectionForBatch(const QStringList& paths, GpgOperation op,
+                           bool ascii, FolderBatchOutput where, qsizetype limit,
+                           const std::function<bool()>& cancelled)
     -> FolderBatchScan {
-  return FolderScanner(folder, op, ascii, limit, cancelled).Run();
+  return SelectionScanner(op, ascii, where, limit, cancelled).Run(paths);
 }
 
 }  // namespace GpgFrontend::Shell

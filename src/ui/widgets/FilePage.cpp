@@ -32,6 +32,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/profile/ProfileSession.h"
 #include "shell/rules/FileOperationRules.h"
+#include "shell/rules/FolderBatchRules.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/FileTypeUtils.h"
 #include "ui/main_window/MainWindow.h"
@@ -178,6 +179,16 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
   connect(switch_asc_mode_act, &QAction::triggered, this,
           [=](bool on) { ascii_mode_ = on; });
   option_popup_menu_->addAction(switch_asc_mode_act);
+
+  auto* each_file_inside_act =
+      new QAction(tr("Encrypt Folders File by File"), this);
+  each_file_inside_act->setToolTip(
+      tr("Encrypt each file inside a chosen folder on its own instead of "
+         "packing the folder into one archive."));
+  each_file_inside_act->setCheckable(true);
+  connect(each_file_inside_act, &QAction::triggered, this,
+          [=](bool on) { each_file_inside_ = on; });
+  option_popup_menu_->addAction(each_file_inside_act);
 
   ui_->optionsButton->setMenu(option_popup_menu_);
 
@@ -354,7 +365,8 @@ void FilePage::update_main_basic_opera_menu(const QStringList& selected_paths) {
     infos.append(QFileInfo(path));
   }
 
-  // The phone's Files page applies the same rule.
+  // The phone's Files page applies the same rule, but for folders: a
+  // folder here is worked on file by file.
   QList<Shell::FileOperand> operands;
   for (const auto& info : infos) {
     operands.append({.name = info.fileName(),
@@ -362,7 +374,7 @@ void FilePage::update_main_basic_opera_menu(const QStringList& selected_paths) {
                      .is_dir = info.isDir()});
   }
   const auto allowed = [&operands](Shell::FileOperation op) {
-    return Shell::FileOperationAllowed(op, operands);
+    return Shell::FolderBatchOperationAllowed(op, operands);
   };
 
   if (allowed(Shell::FileOperation::kEncrypt)) {
@@ -389,6 +401,8 @@ auto FilePage::IsBatchMode() const -> bool {
 }
 
 auto FilePage::IsASCIIMode() const -> bool { return ascii_mode_; }
+
+auto FilePage::IsEachFileInside() const -> bool { return each_file_inside_; }
 
 [[nodiscard]] auto FilePage::GetCurrentPath() const -> QString {
   return ui_->treeView->GetCurrentPath();

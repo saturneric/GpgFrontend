@@ -99,6 +99,16 @@ class FilePage : public QWidget {
   [[nodiscard]] auto IsASCIIMode() const -> bool;
 
   /**
+   * @brief Returns whether encrypting a folder works on each file inside it.
+   *
+   * Off, encrypting a folder packs it into one archive. Decrypting, signing
+   * and verifying always work on each file inside a folder.
+   *
+   * @return true if folders are encrypted file by file, otherwise false.
+   */
+  [[nodiscard]] auto IsEachFileInside() const -> bool;
+
+  /**
    * @brief Returns the current directory shown by the file tree view.
    *
    * @return Current absolute directory path.
@@ -167,6 +177,7 @@ class FilePage : public QWidget {
   QMenu* harddisk_popup_menu_{};  ///< Mounted-volume popup menu.
 
   bool ascii_mode_;  ///< Whether ASCII armored output is enabled.
+  bool each_file_inside_ = false;  ///< Folders are encrypted file by file.
 
   int selected_count_ = 0;  ///< Size of the last reported selection.
 

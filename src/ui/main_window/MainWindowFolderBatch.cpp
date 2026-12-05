@@ -33,14 +33,13 @@
 #include "core/utils/MemoryUtils.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/widgets/FilePage.h"
-#include "ui/widgets/TextEdit.h"
 
 namespace GpgFrontend::UI {
 
 namespace {
 
-/// The most files one folder batch takes. Past it, the person picks a
-/// smaller folder or a command line tool.
+/// The most files one folder batch takes. Past it, the person picks fewer
+/// files or a command line tool.
 constexpr qsizetype kFolderBatchLimit = 100000;
 
 /// Removes the folders in @p created that stayed empty, deepest first.
@@ -52,60 +51,131 @@ void RemoveEmptyCreatedFolders(QStringList created) {
   for (const auto& folder : created) QDir().rmdir(folder);
 }
 
+/// How many items of @p scan were chosen themselves, not found in a folder.
+auto ChosenFileCount(const Shell::FolderBatchScan& scan) -> int {
+  return static_cast<int>(std::count_if(
+      scan.items.cbegin(), scan.items.cend(), [&scan](const auto& item) {
+        return std::none_of(scan.folders.cbegin(), scan.folders.cend(),
+                            [&item](const QString& folder) {
+                              return item.input.startsWith(folder + u'/');
+                            });
+      }));
+}
+
+/// What @p scan passed over, one part per kind, for the confirmation.
+auto LeftOutParts(const Shell::FolderBatchScan& scan, GpgOperation op)
+    -> QStringList {
+  QStringList left_out;
+  if (scan.skipped_other > 0) {
+    const int n = scan.skipped_other;
+    left_out.append(
+        op == kVERIFY
+            ? MainWindow::tr("%n without a signature or data file", nullptr, n)
+            : MainWindow::tr("%n this operation does not take", nullptr, n));
+  }
+  if (scan.skipped_hidden > 0) {
+    const int n = scan.skipped_hidden;
+    left_out.append(MainWindow::tr("%n hidden", nullptr, n));
+  }
+  if (scan.skipped_links > 0) {
+    const int n = scan.skipped_links;
+    left_out.append(MainWindow::tr("%n link(s)", nullptr, n));
+  }
+  if (scan.skipped_unreadable > 0) {
+    const int n = scan.skipped_unreadable;
+    left_out.append(MainWindow::tr("%n unreadable", nullptr, n));
+  }
+  return left_out;
+}
+
 }  // namespace
 
-void MainWindow::SlotFolderBatch(const QString& folder,
-                                 unsigned int operation) {
-  const auto op = static_cast<GpgOperation>(operation);
-  auto* file_page = edit_->CurFilePage();
-  const bool ascii =
-      file_page != nullptr
-          ? file_page->IsASCIIMode()
-          : !SettingItems::kNonAsciiAtFileOperation.Read(GetSettings());
+void MainWindow::run_file_selection(FilePage* page, GpgOperation op) {
+  const auto paths = page->GetSelected();
+  const bool ascii = page->IsASCIIMode();
+
+  // Encrypting a folder packs it into one archive unless the page says
+  // otherwise; the other operations have nothing else to do with a folder.
+  const bool encrypts = op == kENCRYPT || op == kENCRYPT_SIGN;
+  const bool has_folder =
+      std::any_of(paths.cbegin(), paths.cend(),
+                  [](const QString& path) { return QFileInfo(path).isDir(); });
+  if (has_folder && (!encrypts || page->IsEachFileInside())) {
+    exec_selection_batch_helper(paths, op, ascii);
+    return;
+  }
+
+  switch (op) {
+    case kENCRYPT:
+      SlotFileEncrypt(paths, ascii);
+      break;
+    case kENCRYPT_SIGN:
+      SlotFileEncryptSign(paths, ascii);
+      break;
+    case kDECRYPT:
+      SlotFileDecrypt(paths);
+      break;
+    case kDECRYPT_VERIFY:
+      SlotFileDecryptVerify(paths);
+      break;
+    case kSIGN:
+      SlotFileSign(paths, ascii);
+      break;
+    case kVERIFY:
+      SlotFileVerify(paths);
+      break;
+    default:
+      break;
+  }
+}
+
+void MainWindow::exec_selection_batch_helper(const QStringList& paths,
+                                             GpgOperation op, bool ascii) {
+  const auto where = Shell::FolderBatchOutput::kBeside;
 
   // Off the GUI thread: a folder of many thousands of files takes a while
   // to list.
   auto scan = SecureCreateSharedObject<Shell::FolderBatchScan>();
+  auto listed = SecureCreateSharedObject<bool>(false);
   const QList<OperaWaitingCb> operas = {[=](const OperaWaitingHd& hd) {
     RunOperaAsync(
         [=](const DataObjectPtr&) -> GFOperaStatus {
-          *scan =
-              Shell::ScanFolderForBatch(folder, op, ascii, kFolderBatchLimit);
+          *scan = Shell::ScanSelectionForBatch(paths, op, ascii, where,
+                                               kFolderBatchLimit);
+          *listed = true;
           return 0;
         },
         [hd](GFOperaStatus, const DataObjectPtr&) { hd(); },
-        u"ScanFolderForBatch"_s);
+        u"ScanSelectionForBatch"_s);
   }};
-  GpgOperaHelper::WaitForMultipleOperas(this, tr("Looking Through the Folder"),
+  GpgOperaHelper::WaitForMultipleOperas(this, tr("Looking Through the Folders"),
                                         operas);
   // Another batch was running, and this one did not start.
-  if (scan->folder.isEmpty()) return;
+  if (!*listed) return;
 
   if (scan->truncated) {
     const auto limit = QLocale().toString(kFolderBatchLimit);
-    QMessageBox::critical(
-        this, tr("Too Many Files"),
-        tr("The folder \"%1\" holds more than %2 files. Choose a smaller "
-           "folder.")
-            .arg(QFileInfo(folder).fileName(), limit));
+    QMessageBox::critical(this, tr("Too Many Files"),
+                          tr("The selection holds more than %1 files. Choose "
+                             "fewer files or folders.")
+                              .arg(limit));
     return;
   }
-  if (op != kVERIFY && scan->output_root.isEmpty()) {
+  if (!scan->no_output_root.isEmpty()) {
     QMessageBox::critical(this, tr("Error"),
                           tr("There is no folder beside \"%1\" to put the "
                              "results in.")
-                              .arg(folder));
+                              .arg(scan->no_output_root));
     return;
   }
   if (scan->items.isEmpty()) {
     QMessageBox::information(
         this, tr("Nothing to Do"),
-        tr("The folder \"%1\" holds no file this operation takes.")
-            .arg(QFileInfo(folder).fileName()));
+        tr("The selection holds no file this operation takes."));
     return;
   }
 
-  const auto replace = confirm_folder_batch_helper(*scan, op);
+  const auto replace = confirm_folder_batch_helper(*scan, op, where);
   if (!replace) return;
 
   QStringList inputs;
@@ -117,13 +187,12 @@ void MainWindow::SlotFolderBatch(const QString& folder,
   }
   if (inputs.isEmpty()) {
     QMessageBox::information(this, tr("Nothing to Do"),
-                             tr("Every file already has its result in \"%1\".")
-                                 .arg(scan->output_root));
+                             tr("Every file already has its result."));
     return;
   }
 
-  // The output folder mirrors the tree: its folders are made first, and the
-  // ones that stayed empty go again after.
+  // A mirrored output folder has its folders made first, and the ones that
+  // stayed empty go again after. Results beside their files need none.
   QStringList created;
   if (op != kVERIFY) {
     QSet<QString> parents;
@@ -175,7 +244,8 @@ void MainWindow::SlotFolderBatch(const QString& folder,
 }
 
 auto MainWindow::confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
-                                             GpgOperation op)
+                                             GpgOperation op,
+                                             Shell::FolderBatchOutput where)
     -> std::optional<bool> {
   QString title;
   switch (op) {
@@ -209,33 +279,14 @@ auto MainWindow::confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
   const int count = static_cast<int>(scan.items.size());
   const auto size = QLocale().formattedDataSize(scan.total_bytes);
   auto* found = new QLabel(
-      (op == kVERIFY ? tr("%n signature(s) with their data files, in \"%1\".",
-                          nullptr, count)
-                     : tr("%n file(s), %2, in \"%1\".", nullptr, count))
-          .arg(QFileInfo(scan.folder).fileName(), size),
+      op == kVERIFY
+          ? tr("%n signature(s) with their data files.", nullptr, count)
+          : tr("%n file(s), %1.", nullptr, count).arg(size),
       &dialog);
   found->setWordWrap(true);
   layout->addWidget(found);
 
-  QStringList left_out;
-  if (scan.skipped_other > 0) {
-    const int n = scan.skipped_other;
-    left_out.append(op == kVERIFY
-                        ? tr("%n without a signature or data file", nullptr, n)
-                        : tr("%n this operation does not take", nullptr, n));
-  }
-  if (scan.skipped_hidden > 0) {
-    const int n = scan.skipped_hidden;
-    left_out.append(tr("%n hidden", nullptr, n));
-  }
-  if (scan.skipped_links > 0) {
-    const int n = scan.skipped_links;
-    left_out.append(tr("%n link(s)", nullptr, n));
-  }
-  if (scan.skipped_unreadable > 0) {
-    const int n = scan.skipped_unreadable;
-    left_out.append(tr("%n unreadable", nullptr, n));
-  }
+  const auto left_out = LeftOutParts(scan, op);
   if (!left_out.isEmpty()) {
     auto* skipped =
         new QLabel(tr("Left out: %1.").arg(left_out.join(u", "_s)), &dialog);
@@ -245,22 +296,41 @@ auto MainWindow::confirm_folder_batch_helper(const Shell::FolderBatchScan& scan,
 
   QRadioButton* skip_existing = nullptr;
   if (op != kVERIFY) {
-    auto* where = new QLabel(
-        tr("The results go to \"%1\". The files in \"%2\" are not changed.")
-            .arg(QDir::toNativeSeparators(scan.output_root),
-                 QFileInfo(scan.folder).fileName()),
-        &dialog);
-    where->setWordWrap(true);
-    where->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(where);
+    QString text;
+    if (where == Shell::FolderBatchOutput::kBeside ||
+        scan.output_roots.isEmpty()) {
+      text = tr("Each result is saved beside its original.");
+    } else if (scan.output_roots.size() == 1) {
+      text = tr("The results go to \"%1\".")
+                 .arg(QDir::toNativeSeparators(scan.output_roots.front()));
+    } else {
+      constexpr qsizetype kShown = 5;
+      QStringList names;
+      for (const auto& root : scan.output_roots.mid(0, kShown)) {
+        names.append(u"\"%1\""_s.arg(QDir::toNativeSeparators(root)));
+      }
+      const int more = static_cast<int>(scan.output_roots.size() - kShown);
+      if (more > 0) names.append(tr("and %n more", nullptr, more));
+      text = tr("The results go to a new folder beside each folder: %1.")
+                 .arg(names.join(u", "_s));
+    }
+    if (where == Shell::FolderBatchOutput::kMirror &&
+        ChosenFileCount(scan) > 0) {
+      text +=
+          u' ' + tr("Files chosen on their own get their results beside them.");
+    }
+    auto* where_label = new QLabel(
+        text + u' ' + tr("The original files are not changed."), &dialog);
+    where_label->setWordWrap(true);
+    where_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(where_label);
 
     const int existing = static_cast<int>(
         std::count_if(scan.items.cbegin(), scan.items.cend(),
                       [](const auto& item) { return item.output_exists; }));
     if (existing > 0) {
       auto* box = new QGroupBox(
-          tr("%n file(s) already have a result there.", nullptr, existing),
-          &dialog);
+          tr("%n file(s) already have a result.", nullptr, existing), &dialog);
       auto* box_layout = new QVBoxLayout(box);
       skip_existing = new QRadioButton(tr("Skip them"), box);
       auto* replace_existing =

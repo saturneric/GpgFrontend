@@ -154,9 +154,6 @@ void MainWindow::Init() noexcept {
     connect(UISignalStation::GetInstance(),
             &UISignalStation::SignalMainWindowOpenFile, this,
             &MainWindow::SlotOpenFile);
-    connect(UISignalStation::GetInstance(),
-            &UISignalStation::SignalMainWindowFolderBatch, this,
-            &MainWindow::SlotFolderBatch);
 
     // Launch Services reuses a running instance rather than starting a second
     // one, so a double-clicked package reaches this process as an event instead
