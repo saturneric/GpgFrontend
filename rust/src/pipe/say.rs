@@ -283,7 +283,11 @@ fn civil_utc(unix: u32) -> Civil {
 
 #[cfg(unix)]
 fn civil_local(unix: u32) -> Option<Civil> {
-    let t: libc::time_t = libc::time_t::from(unix);
+    // time_t is 32 bits where glibc keeps the old ABI on 32-bit targets
+    // (armv7, i686); a time after 2038 does not fit there and is shown in
+    // UTC instead. Elsewhere the conversion cannot fail.
+    #[allow(clippy::unnecessary_fallible_conversions)]
+    let t = libc::time_t::try_from(unix).ok()?;
     // SAFETY: localtime_r writes into the tm it is given and nothing else.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
