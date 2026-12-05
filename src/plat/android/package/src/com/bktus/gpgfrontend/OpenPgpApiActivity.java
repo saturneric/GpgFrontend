@@ -7,6 +7,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.WindowManager;
 
 import java.lang.ref.WeakReference;
@@ -47,6 +49,15 @@ public final class OpenPgpApiActivity extends Activity {
     private static WeakReference<OpenPgpApiActivity> host = new WeakReference<>(null);
     private static int lastUnlock;
     private static int waitingUnlock;
+    /**
+     * Those waiting for a key to be unlocked, each for a call of its caller,
+     * which may call again at once (a mail application decrypting two
+     * messages): one prompt asks for them all, over the one in front, and
+     * its answer ends them all. On Android's main thread.
+     */
+    private static final List<OpenPgpApiActivity> unlocking = new ArrayList<>();
+    /** The key the prompt up asks for, while one is up. */
+    private static String unlockingFpr;
 
     private Intent data;
     private AlertDialog dialog;
@@ -73,15 +84,21 @@ public final class OpenPgpApiActivity extends Activity {
         return activity != null && !activity.isFinishing() ? activity : null;
     }
 
-    /** The native side's answer to nativeUnlock(): held, or not. */
+    /**
+     * The native side's answer to nativeUnlock(): held, or not. Each caller
+     * waiting asks again: a key unlocked for one is held for the others, and
+     * one that needs another key is asked for it then.
+     */
     static void unlocked(int request, boolean ok) {
-        final OpenPgpApiActivity activity = host.get();
-        if (activity == null || request != waitingUnlock) return;
-        activity.runOnUiThread(() -> {
-            if (ok) {
-                activity.finishWith(activity.data);
-            } else {
-                activity.cancel();
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (request != waitingUnlock) return;
+            unlockingFpr = null;
+            for (OpenPgpApiActivity activity : new ArrayList<>(unlocking)) {
+                if (ok) {
+                    activity.finishWith(activity.data);
+                } else {
+                    activity.cancel();
+                }
             }
         });
     }
@@ -98,7 +115,6 @@ public final class OpenPgpApiActivity extends Activity {
             cancel();
             return;
         }
-        host = new WeakReference<>(this);
 
         switch (started.getIntExtra(EXTRA_MODE, 0)) {
             case OpenPgpApiService.INTERACTION_START:
@@ -128,6 +144,13 @@ public final class OpenPgpApiActivity extends Activity {
         // Back from GpgFrontend without it opening: the caller is told no,
         // and may ask again.
         if (leftToStart && !OpenPgpApiService.isServing()) cancel();
+        // In front: the prompt shows over this one, the others being under
+        // it. Android may create one under another after it, as the one in
+        // front lets it be seen.
+        if (unlocking.contains(this) && !done) {
+            host = new WeakReference<>(this);
+            SecretPromptDialog.moveTo(this);
+        }
     }
 
     @Override
@@ -140,7 +163,19 @@ public final class OpenPgpApiActivity extends Activity {
     protected void onDestroy() {
         if (started != null) OpenPgpApiService.forgetWhenServing(started);
         if (dialog != null) dialog.dismiss();
-        if (host.get() == this) host = new WeakReference<>(null);
+        if (unlocking.remove(this)) {
+            // The prompt goes with it; another still waiting shows it again
+            // once in front (onResume()).
+            final OpenPgpApiActivity next =
+                    unlocking.isEmpty() ? null : unlocking.get(unlocking.size() - 1);
+            if (next != null) {
+                SecretPromptDialog.moveTo(next);
+            } else {
+                SecretPromptDialog.dropOver(this);
+                unlockingFpr = null;
+            }
+            if (host.get() == this) host = new WeakReference<>(next);
+        }
         super.onDestroy();
     }
 
@@ -233,9 +268,14 @@ public final class OpenPgpApiActivity extends Activity {
             cancel();
             return;
         }
+        unlocking.add(this);
+        host = new WeakReference<>(this);
+        // Asked for already: the prompt up answers this one too.
+        if (fpr.equals(unlockingFpr)) return;
+        unlockingFpr = fpr;
         waitingUnlock = ++lastUnlock;
-        // The native side asks over this activity (host()) and answers with
-        // unlocked().
+        // The native side asks over the one in front (host()) and answers
+        // with unlocked().
         final String caller = started.getStringExtra(EXTRA_CALLER_LABEL);
         final Intent data = dataOf(started);
         final String action = data != null ? data.getAction() : null;

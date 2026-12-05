@@ -79,6 +79,9 @@ public final class SecretPromptDialog {
     private static EditText currentRepeat;
     private static int currentRequest;
     private static boolean answered;
+    /** What the dialog up shows over, and its texts: to show it again. */
+    private static Activity currentActivity;
+    private static String[] currentTexts;
 
     private SecretPromptDialog() {}
 
@@ -89,8 +92,35 @@ public final class SecretPromptDialog {
     public static void show(Activity activity, int request, String[] texts) {
         activity.runOnUiThread(() -> {
             dismissNow();
+            // Gone meanwhile: nothing to show over, and nobody to ask.
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                onSecretPromptAnswered(request, null, false);
+                return;
+            }
             build(activity, request, texts);
         });
+    }
+
+    /**
+     * Show the dialog up over @p activity instead, which came in front of the
+     * one it shows over: under another window, it takes no input. What was
+     * typed is not carried over. On Android's main thread.
+     */
+    static void moveTo(Activity activity) {
+        if (current == null || currentActivity == activity) return;
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        final int request = currentRequest;
+        final String[] texts = currentTexts;
+        dismissNow();
+        build(activity, request, texts);
+    }
+
+    /**
+     * Take the dialog away, unanswered, if it shows over @p activity, which
+     * is going away. On Android's main thread.
+     */
+    static void dropOver(Activity activity) {
+        if (current != null && currentActivity == activity) dismissNow();
     }
 
     /** Empty the field: what was typed does not outlive a trip away. */
@@ -115,6 +145,8 @@ public final class SecretPromptDialog {
         current = null;
         currentField = null;
         currentRepeat = null;
+        currentActivity = null;
+        currentTexts = null;
     }
 
     private static void build(Activity activity, int request, String[] texts) {
@@ -301,6 +333,8 @@ public final class SecretPromptDialog {
         currentField = field;
         currentRepeat = repeat;
         currentRequest = request;
+        currentActivity = activity;
+        currentTexts = texts;
         answered = false;
         dialog.show();
 
@@ -478,6 +512,8 @@ public final class SecretPromptDialog {
         current = null;
         currentField = null;
         currentRepeat = null;
+        currentActivity = null;
+        currentTexts = null;
         try {
             onSecretPromptAnswered(request, secret, remember);
         } finally {
