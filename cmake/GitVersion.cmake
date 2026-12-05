@@ -87,8 +87,9 @@ function(_gf_version_ref source_dir out)
 endfunction()
 
 # The position of a version among all others, as one integer: the Android
-# versionCode and the macOS CFBundleVersion. Both stores only accept a build
-# that is greater than the last, so this must order as SemVer does.
+# versionCode, and with 10^12 added the macOS CFBundleVersion. Both stores only
+# accept a build that is greater than the last, so this must order as SemVer
+# does.
 #
 #   1 000 000 000 + major * 10^8 + minor * 10^6 + patch * 10^4 + stage
 #
@@ -98,8 +99,14 @@ endfunction()
 #        final            -> 9000
 #
 # The leading 10^9 keeps it above the configure-time timestamps
-# (%y%j%H%M, about 2.6 * 10^8) earlier builds were uploaded with. The ceiling
-# of 2 100 000 000 is reached at major 11.
+# (%y%j%H%M, about 2.6 * 10^8) earlier Android builds were uploaded with. The
+# ceiling of 2 100 000 000 (Android's largest versionCode) is reached at
+# major 11.
+#
+# Earlier macOS bundles were uploaded with %Y%m%d%H%M (about 2.0 * 10^11),
+# which no versionCode can exceed, so Apple gets its own number: this one plus
+# 10^12 (GF_VERSION_APPLE_BUILD_NUMBER). App Store Connect compares
+# CFBundleVersion as integers, and 13 digits fit its 18 characters.
 function(_gf_version_build_number major minor patch pre out)
   set(_stage 9000)
   if(pre MATCHES "^alpha\\.([0-9]+)$")
@@ -232,6 +239,7 @@ macro(_gf_version_publish version commit source tag)
 
   _gf_version_build_number(${_gfv_major} ${_gfv_minor} ${_gfv_patch}
     "${_gfv_pre}" _gfv_number)
+  math(EXPR _gfv_apple_number "1000000000000 + ${_gfv_number}")
 
   # "+" is legal SemVer but not in an object key, a URL path segment without
   # escaping, or some package names. Build metadata never decides precedence,
@@ -248,6 +256,7 @@ macro(_gf_version_publish version commit source tag)
   set(GF_VERSION_SERIES "${_gfv_major}.${_gfv_minor}" PARENT_SCOPE)
   set(GF_VERSION_FILESAFE "${_gfv_filesafe}" PARENT_SCOPE)
   set(GF_VERSION_BUILD_NUMBER "${_gfv_number}" PARENT_SCOPE)
+  set(GF_VERSION_APPLE_BUILD_NUMBER "${_gfv_apple_number}" PARENT_SCOPE)
   set(GF_VERSION_COMMIT "${commit}" PARENT_SCOPE)
   set(GF_VERSION_SOURCE "${source}" PARENT_SCOPE)
   set(GF_VERSION_TAG "${tag}" PARENT_SCOPE)
@@ -394,6 +403,7 @@ if(CMAKE_SCRIPT_MODE_FILE AND CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST
     series GF_VERSION_SERIES
     filesafe GF_VERSION_FILESAFE
     build_number GF_VERSION_BUILD_NUMBER
+    apple_build_number GF_VERSION_APPLE_BUILD_NUMBER
     commit GF_VERSION_COMMIT
     tag GF_VERSION_TAG
     ref GF_VERSION_REF
@@ -418,7 +428,8 @@ if(CMAKE_SCRIPT_MODE_FILE AND CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST
     list(GET _gf_fields ${_gf_i} _gf_key)
     list(GET _gf_fields ${_gf_j} _gf_var)
     if(_gf_key STREQUAL "major" OR _gf_key STREQUAL "minor"
-       OR _gf_key STREQUAL "patch" OR _gf_key STREQUAL "build_number")
+       OR _gf_key STREQUAL "patch" OR _gf_key STREQUAL "build_number"
+       OR _gf_key STREQUAL "apple_build_number")
       string(JSON _gf_json SET "${_gf_json}" "${_gf_key}" "${${_gf_var}}")
     else()
       string(JSON _gf_json SET "${_gf_json}" "${_gf_key}" "\"${${_gf_var}}\"")

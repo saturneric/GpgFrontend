@@ -81,6 +81,7 @@ class GitVersionTest(unittest.TestCase):
         self.assertEqual(v["version"], "2.3.0")
         self.assertEqual(v["tag"], "v2.3.0")
         self.assertEqual(v["build_number"], 1_203_009_000)
+        self.assertEqual(v["apple_build_number"], 1_001_203_009_000)
         self.assertEqual(v["filesafe"], "2.3.0")
 
     def test_prerelease_tag(self):
@@ -157,11 +158,20 @@ class GitVersionTest(unittest.TestCase):
         self.assertEqual(parsed, sorted(parsed))
         self.assertEqual(len(set(parsed)), len(parsed))
         # ... and the build numbers keep it.
-        numbers = [self.derive(defines=[f"-DGPGFRONTEND_VERSION_OVERRIDE={v}"])
-                   ["build_number"] for v in order]
+        derived = [self.derive(defines=[f"-DGPGFRONTEND_VERSION_OVERRIDE={v}"])
+                   for v in order]
+        numbers = [v["build_number"] for v in derived]
         self.assertEqual(numbers, sorted(numbers))
         self.assertEqual(len(set(numbers)), len(numbers))
-        self.assertGreater(numbers[0], 263_000_000)  # last timestamp scheme
+        self.assertGreater(numbers[0], 263_000_000)  # last %y%j%H%M code
+        self.assertLessEqual(numbers[-1], 2_100_000_000)  # Android's ceiling
+        apple = [v["apple_build_number"] for v in derived]
+        self.assertEqual(apple, sorted(apple))
+        self.assertEqual(len(set(apple)), len(apple))
+        # Above the %Y%m%d%H%M timestamps macOS bundles were uploaded with,
+        # and within App Store Connect's 18 characters.
+        self.assertGreater(apple[0], 299_912_312_359)
+        self.assertLessEqual(len(str(apple[-1])), 18)
 
     def test_nightly_tag_is_ignored(self):
         self.commit()

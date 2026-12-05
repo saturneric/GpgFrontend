@@ -148,10 +148,11 @@ if(XCODE_BUILD)
   add_executable(${APP_NAME} MACOSX_BUNDLE ${GPGFRONTEND_MACOS_ICON} ${APP_SOURCE} ${RESOURCE_FILES})
 
   # set bundle properties
-  # The same build number the Android package gets, derived from the version
-  # (cmake/GitVersion.cmake): it orders as SemVer does, so App Store Connect
-  # and a later Sparkle feed see every newer build as greater.
-  set(MACOSX_APP_BUILD_NUMBER "${GF_VERSION_BUILD_NUMBER}")
+  # Derived from the version (cmake/GitVersion.cmake): it orders as SemVer
+  # does, so App Store Connect and a later Sparkle feed see every newer build
+  # as greater. It is the Android build number plus 10^12, which keeps it above
+  # the %Y%m%d%H%M timestamps earlier bundles were uploaded with.
+  set(MACOSX_APP_BUILD_NUMBER "${GF_VERSION_APPLE_BUILD_NUMBER}")
   set(MACOSX_APP_BUNDLE_ID "com.bktus.gpgfrontend")
 
   if(APPLE_SANDBOX)
