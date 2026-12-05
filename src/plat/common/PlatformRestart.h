@@ -50,4 +50,17 @@ auto RestartApplication() -> bool;
 /// such thing (a desktop window), and the caller closes instead.
 auto SendToBackground() -> bool;
 
+/**
+ * @brief Quit the application's event loop when the system ends its screen
+ * for good, so that main() returns and the process ends.
+ *
+ * On Android, the activity is destroyed when its task is removed from
+ * Recents, and Qt then waits for main() to return. Its event loop keeps
+ * running in the background (for the OpenPGP API), so nothing else quits it:
+ * the process would stay, not drawing and serving no call, for as long as a
+ * mail application stays bound to it. Call once, after the application
+ * object exists; nothing elsewhere.
+ */
+void QuitWhenScreenEnds();
+
 }  // namespace GpgFrontend

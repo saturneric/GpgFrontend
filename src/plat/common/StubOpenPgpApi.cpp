@@ -35,7 +35,9 @@ namespace GpgFrontend {
 
 auto HasOpenPgpApi() -> bool { return false; }
 
-void ServeOpenPgpApi(std::optional<OpenPgpApiHooks> /*hooks*/) {}
+auto ServeOpenPgpApi(std::optional<OpenPgpApiHooks> /*hooks*/) -> bool {
+  return true;
+}
 
 }  // namespace GpgFrontend
 

@@ -38,6 +38,8 @@
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <array>
+#include <chrono>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 
@@ -48,13 +50,46 @@ namespace {
 constexpr auto kService = "com/bktus/gpgfrontend/OpenPgpApiService";
 constexpr auto kActivity = "com/bktus/gpgfrontend/OpenPgpApiActivity";
 
+/// How long stopping waits for the calls being served.
+constexpr auto kCallsEndWait = std::chrono::seconds(10);
+
 std::mutex g_hooks_mutex;
+std::condition_variable g_calls_ended;
 std::shared_ptr<const OpenPgpApiHooks> g_hooks;
+/// Calls being served with g_hooks (Call below).
+int g_calls = 0;
 
 auto Hooks() -> std::shared_ptr<const OpenPgpApiHooks> {
   const std::lock_guard<std::mutex> lock(g_hooks_mutex);
   return g_hooks;
 }
+
+/// One call served with the hooks, counted while it runs: stopping waits for
+/// it, as the hooks refer to what is torn down after.
+class Call {
+ public:
+  Call() {
+    const std::lock_guard<std::mutex> lock(g_hooks_mutex);
+    hooks_ = g_hooks;
+    if (hooks_ != nullptr) ++g_calls;
+  }
+  ~Call() {
+    if (hooks_ == nullptr) return;
+    hooks_.reset();
+    const std::lock_guard<std::mutex> lock(g_hooks_mutex);
+    if (--g_calls == 0) g_calls_ended.notify_all();
+  }
+
+  Call(const Call&) = delete;
+  auto operator=(const Call&) -> Call& = delete;
+
+  [[nodiscard]] auto Hooks() const -> const OpenPgpApiHooks* {
+    return hooks_.get();
+  }
+
+ private:
+  std::shared_ptr<const OpenPgpApiHooks> hooks_;
+};
 
 /// @p value as a QString: UTF-16 as Java holds it, not JNI's modified UTF-8.
 auto FromJava(JNIEnv* env, jstring value) -> QString {
@@ -329,7 +364,8 @@ void WriteReply(CallFields& fields, const OpenPgpApiReply& reply) {
 void JNICALL NativeExecute(JNIEnv* env, jclass, jobject object) {
   CallFields fields(env, object);
   OpenPgpApiReply reply;
-  if (const auto hooks = Hooks(); hooks != nullptr && hooks->execute) {
+  const Call call;
+  if (const auto* hooks = call.Hooks(); hooks != nullptr && hooks->execute) {
     reply = hooks->execute(ReadCall(fields));
   } else {
     // Stopped serving meanwhile: GpgFrontend is to be opened again.
@@ -397,7 +433,7 @@ void RegisterNatives() {
 
 auto HasOpenPgpApi() -> bool { return true; }
 
-void ServeOpenPgpApi(std::optional<OpenPgpApiHooks> hooks) {
+auto ServeOpenPgpApi(std::optional<OpenPgpApiHooks> hooks) -> bool {
   const bool serving = hooks.has_value();
   if (serving) RegisterNatives();
   {
@@ -408,6 +444,12 @@ void ServeOpenPgpApi(std::optional<OpenPgpApiHooks> hooks) {
   }
   QJniObject::callStaticMethod<void>(kService, "setServing", "(Z)V",
                                      serving ? JNI_TRUE : JNI_FALSE);
+  if (serving) return true;
+
+  // No call starts with the hooks from here on; those running end first.
+  std::unique_lock<std::mutex> lock(g_hooks_mutex);
+  return g_calls_ended.wait_for(lock, kCallsEndWait,
+                                []() { return g_calls == 0; });
 }
 
 }  // namespace GpgFrontend

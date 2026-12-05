@@ -51,6 +51,8 @@ auto RestartApplication() -> bool {
 
 auto SendToBackground() -> bool { return false; }
 
+void QuitWhenScreenEnds() {}
+
 }  // namespace GpgFrontend
 
 #endif

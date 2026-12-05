@@ -51,6 +51,7 @@
 #include "core/GFCoreLog.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "plat/common/PlatformHardening.h"
+#include "plat/common/PlatformRestart.h"
 
 #ifdef Q_OS_ANDROID
 #include <sys/system_properties.h>
@@ -88,6 +89,9 @@ auto main(int argc, char* argv[]) -> int {
   HardenProcess();
 
   QGuiApplication app(argc, argv);
+  // Ended by the system (removed from Recents): main() returns, and the
+  // process with it.
+  QuitWhenScreenEnds();
   // The desktop's names: the same profile layout, the same GF_PROFILE.
   SetApplicationIdentity();
   InitResources();

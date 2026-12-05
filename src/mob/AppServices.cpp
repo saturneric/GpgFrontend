@@ -236,13 +236,15 @@ AppServices::~AppServices() {
 
 auto AppServices::Shutdown(int timeout_ms) -> bool {
   // No call is served from now on; one that comes opens GpgFrontend again.
-  ServeOpenPgpApi(std::nullopt);
+  // One still running uses this object: if it does not end, the process is
+  // abandoned rather than this object destroyed under it.
+  const bool calls_ended = ServeOpenPgpApi(std::nullopt);
   api.Passphrases().Clear();
   operations.Close();
   passphrases.Close();
   // Decrypted text copied a moment ago does not outlive the application.
   ExpireSensitiveCopy(true);
-  return startup.Shutdown(timeout_ms);
+  return startup.Shutdown(timeout_ms) && calls_ended;
 }
 
 }  // namespace GpgFrontend::Mobile

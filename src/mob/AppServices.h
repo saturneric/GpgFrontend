@@ -69,6 +69,10 @@ class AppServices {
    * asked or asked from now on, then StartupController::Shutdown(): an
    * operation waiting at a prompt ends, none starts after it, and the core
    * can stop.
+   *
+   * @return false when the core did not stop in time, or another
+   * application's call still runs with this object: it must not be destroyed
+   * then, and the process is abandoned instead
    */
   auto Shutdown(int timeout_ms = 5000) -> bool;
 

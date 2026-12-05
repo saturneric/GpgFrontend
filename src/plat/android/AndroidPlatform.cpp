@@ -44,6 +44,7 @@
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <array>
+#include <mutex>
 #include <utility>
 
 namespace GpgFrontend {
@@ -51,6 +52,7 @@ namespace GpgFrontend {
 namespace {
 
 constexpr auto kBridge = "com/bktus/gpgfrontend/PlatformBridge";
+constexpr auto kActivity = "com/bktus/gpgfrontend/GpgFrontendActivity";
 
 auto Activity() -> QJniObject {
   return QJniObject(QNativeInterface::QAndroidApplication::context());
@@ -102,6 +104,17 @@ void JNICALL OnDocumentsPicked(JNIEnv* env, jclass, jobjectArray uris) {
         if (picked) picked(urls);
       },
       Qt::QueuedConnection);
+}
+
+/// GpgFrontendActivity is being destroyed for good: on Android's main thread,
+/// which Qt then holds until main() returns. exit(), not quit(): quit() asks
+/// the window to close first, and the window refuses on a phone (Back takes
+/// the application to the background instead).
+void JNICALL OnScreenEnded(JNIEnv*, jclass) {
+  auto* app = QCoreApplication::instance();
+  if (app == nullptr) return;
+  QMetaObject::invokeMethod(
+      app, []() { QCoreApplication::exit(0); }, Qt::QueuedConnection);
 }
 
 void RegisterNatives() {
@@ -424,6 +437,18 @@ auto RestartApplication() -> bool {
   return QJniObject::callStaticMethod<jboolean>(
              kBridge, "restart", "(Landroid/content/Context;)Z",
              Activity().object()) != JNI_FALSE;
+}
+
+void QuitWhenScreenEnds() {
+  static std::once_flag once;
+  std::call_once(once, []() {
+    QJniEnvironment env;
+    std::array<JNINativeMethod, 1> methods{{
+        {"nativeQuit", "()V", reinterpret_cast<void*>(OnScreenEnded)},
+    }};
+    env.registerNativeMethods(kActivity, methods.data(),
+                              static_cast<int>(methods.size()));
+  });
 }
 
 }  // namespace GpgFrontend

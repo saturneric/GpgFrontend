@@ -211,8 +211,16 @@ struct OpenPgpApiHooks {
 /// Whether this platform offers the API at all.
 auto HasOpenPgpApi() -> bool;
 
-/// Serve calls with @p hooks from now on; none stops serving, and a call is
-/// then answered by opening GpgFrontend. On the interface thread.
-void ServeOpenPgpApi(std::optional<OpenPgpApiHooks> hooks);
+/**
+ * @brief Serve calls with @p hooks from now on; none stops serving, and a call
+ * is then answered by opening GpgFrontend. On the interface thread.
+ *
+ * Stopping waits a while for the calls still being served, which hold the
+ * hooks, to end.
+ *
+ * @return false when a call still runs after that wait: the hooks may still
+ * be used, and what they refer to must not be destroyed
+ */
+auto ServeOpenPgpApi(std::optional<OpenPgpApiHooks> hooks) -> bool;
 
 }  // namespace GpgFrontend

@@ -34,6 +34,12 @@ public class GpgFrontendActivity extends QtActivity {
     /** Going back to a mail application once calls are served. */
     private Runnable returning;
 
+    /**
+     * Quit the application's event loop (QuitWhenScreenEnds() in
+     * PlatformRestart.h registers it once the application runs).
+     */
+    private static native void nativeQuit();
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Before Qt's loader reads them.
@@ -59,6 +65,24 @@ public class GpgFrontendActivity extends QtActivity {
             returnForApi(getIntent());
             take(getIntent());
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        // Ended for good (removed from Recents), not recreated: Qt's
+        // onDestroy() waits for main() to return before it ends the process.
+        // The event loop keeps running in the background
+        // (android.app.background_running), so Qt does not quit it: it is
+        // quit here, or the process stays alive without drawing, for as long
+        // as a mail application stays bound to OpenPgpApiService.
+        if (!isChangingConfigurations()) {
+            try {
+                nativeQuit();
+            } catch (UnsatisfiedLinkError e) {
+                // The application never got as far as running.
+            }
+        }
+        super.onDestroy();
     }
 
     @Override
