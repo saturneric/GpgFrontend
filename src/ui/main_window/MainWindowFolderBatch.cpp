@@ -131,7 +131,9 @@ void MainWindow::run_file_selection(FilePage* page, GpgOperation op) {
 
 void MainWindow::exec_selection_batch_helper(const QStringList& paths,
                                              GpgOperation op, bool ascii) {
-  const auto where = Shell::FolderBatchOutput::kBeside;
+  const auto where = SettingItems::kFolderBatchResults.Read(GetSettings()) == 1
+                         ? Shell::FolderBatchOutput::kMirror
+                         : Shell::FolderBatchOutput::kBeside;
 
   // Off the GUI thread: a folder of many thousands of files takes a while
   // to list.

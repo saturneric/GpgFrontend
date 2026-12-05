@@ -132,6 +132,17 @@ inline constexpr IntSetting kParallelFileOperations{
      .inheritable = true},
     0};
 
+/// Where a batch puts the results of the files it found inside a folder: 0
+/// beside each file, 1 in a new folder beside the folder that mirrors its
+/// tree. A file chosen itself always has its result beside it.
+inline constexpr IntSetting kFolderBatchResults{
+    {.key = "general/folder_batch_results",
+     .group = kBEHAVIOUR,
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
+                                "Results of a folder's files"),
+     .inheritable = true},
+    0};
+
 inline constexpr BoolSetting kForbidAllGnuPGConnection{
     {.key = "network/forbid_all_gnupg_connection",
      .group = kENGINE,
@@ -642,7 +653,7 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 67> kAll = {
+inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
@@ -650,6 +661,7 @@ inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kKillAllGnuPGDaemonAtClose,
     &kNonAsciiAtFileOperation,
     &kParallelFileOperations,
+    &kFolderBatchResults,
     &kForbidAllGnuPGConnection,
     &kClearGpgPasswordCache,
     &kPasswordCacheTtl,

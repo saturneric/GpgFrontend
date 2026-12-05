@@ -113,6 +113,16 @@ GeneralTab::GeneralTab(QWidget* parent)
          "half of this computer's processor cores; 1 works on one file at a "
          "time. GnuPG decrypts and signs one file at a time."));
 
+  ui_->folderResultsLabel->setText(tr("Results of a folder's files:"));
+  ui_->folderResultsComboBox->addItem(tr("Beside Each File"), 0);
+  ui_->folderResultsComboBox->addItem(tr("In a New Folder Beside the Folder"),
+                                      1);
+  ui_->folderResultsComboBox->setToolTip(
+      tr("Where the results go when you decrypt, sign or verify a folder, or "
+         "encrypt it file by file. A new folder beside it is named after what "
+         "was done, such as \"Photos (encrypted)\". A file you chose itself "
+         "always gets its result beside it."));
+
   ui_->expiringSoonLabel->setText(tr("Warn about keys expiring within:"));
   ui_->expiringSoonDaysSpinBox->setSuffix(tr(" days"));
 
@@ -263,6 +273,9 @@ void GeneralTab::SetSettings() {
 
   ui_->parallelFilesSpinBox->setValue(
       SettingItems::kParallelFileOperations.Read(settings));
+  ui_->folderResultsComboBox->setCurrentIndex(
+      std::max(0, ui_->folderResultsComboBox->findData(
+                      SettingItems::kFolderBatchResults.Read(settings))));
 
   // Refilled rather than only reselected, so a revert cannot leave the box on a
   // language the settings no longer hold. Safe on both paths: the first call
@@ -304,6 +317,8 @@ void GeneralTab::ApplySettings() {
       settings, ui_->asciiModeCheckBox->isChecked());
   SettingItems::kParallelFileOperations.Write(
       settings, ui_->parallelFilesSpinBox->value());
+  SettingItems::kFolderBatchResults.Write(
+      settings, ui_->folderResultsComboBox->currentData().toInt());
 }
 
 }  // namespace GpgFrontend::UI

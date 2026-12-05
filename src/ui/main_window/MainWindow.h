@@ -923,7 +923,8 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * inside them, as one batch.
    *
    * Looks through the selection off the GUI thread, asks once, then runs the
-   * files, each result beside its file.
+   * files. Results go beside their files, or in a folder beside each folder
+   * (SettingItems::kFolderBatchResults).
    *
    * @param paths the chosen files and folders
    * @param op encrypt, decrypt, sign, verify, or one of the combined two
