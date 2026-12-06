@@ -859,7 +859,7 @@ mod rfc9580_policy_tests {
 
 /// Current wall-clock time as seconds since the Unix epoch (0 if the clock is
 /// before the epoch, which cannot happen in practice).
-fn now_unix_secs() -> u64 {
+pub(crate) fn now_unix_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

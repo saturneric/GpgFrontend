@@ -1754,4 +1754,118 @@ mod rfc9580_signature_validity {
         );
         assert!(res.is_err(), "no signature to report");
     }
+
+    /// `fx`'s public certificate with its signing subkey bound afresh, the
+    /// binding embedding `backsigs` in that order. Each is `(by_subkey,
+    /// expiry)`: a Primary Key Binding (0x19) made by the subkey, or a fake
+    /// one made by the primary, optionally expiring `expiry` seconds after
+    /// the subkey's creation.
+    fn cert_with_backsigs(fx: &keys::Fixture, backsigs: &[(bool, Option<u32>)]) -> String {
+        let mut sk = fx.secret.clone();
+        let idx = sign_subkey_index(fx);
+        let primary = sk.primary_key.clone();
+        let sub = sk.secret_subkeys[idx].key.clone();
+        let created = sub.created_at();
+        let mut embedded = Vec::new();
+        for &(by_subkey, expiry) in backsigs {
+            let mut hashed =
+                vec![Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap()];
+            if let Some(secs) = expiry {
+                hashed.push(
+                    Subpacket::regular(SubpacketData::SignatureExpirationTime(
+                        Duration::from_secs(secs),
+                    ))
+                    .unwrap(),
+                );
+            }
+            let back = if by_subkey {
+                let mut cfg =
+                    SignatureConfig::from_key(rand::thread_rng(), &sub, SignatureType::KeyBinding)
+                        .unwrap();
+                cfg.hashed_subpackets = hashed;
+                cfg.sign_primary_key_binding(
+                    &sub,
+                    sub.public_key(),
+                    &Password::empty(),
+                    primary.public_key(),
+                )
+            } else {
+                let mut cfg = SignatureConfig::from_key(
+                    rand::thread_rng(),
+                    &primary,
+                    SignatureType::KeyBinding,
+                )
+                .unwrap();
+                cfg.hashed_subpackets = hashed;
+                cfg.sign_primary_key_binding(
+                    &primary,
+                    primary.public_key(),
+                    &Password::empty(),
+                    primary.public_key(),
+                )
+            }
+            .unwrap();
+            embedded.push(
+                Subpacket::regular(SubpacketData::EmbeddedSignature(Box::new(back))).unwrap(),
+            );
+        }
+        let mut flags = pgp::packet::KeyFlags::default();
+        flags.set_sign(true);
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), &primary, SignatureType::SubkeyBinding)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(primary.fingerprint())).unwrap(),
+            Subpacket::regular(SubpacketData::KeyFlags(flags)).unwrap(),
+        ];
+        cfg.hashed_subpackets.extend(embedded);
+        let binding = cfg
+            .sign_subkey_binding(
+                &primary,
+                primary.public_key(),
+                &Password::empty(),
+                sub.public_key(),
+            )
+            .unwrap();
+        sk.secret_subkeys[idx].signatures = vec![binding];
+        public_armored(&sk)
+    }
+
+    /// A signature by `fx`'s signing subkey, made a minute after the
+    /// subkey: the fixtures are minted when the tests start, and the
+    /// signature must come after a back-signature that expires a second
+    /// after the subkey.
+    fn subkey_sig(fx: &keys::Fixture) -> Vec<u8> {
+        let sub = &fx.secret.secret_subkeys[sign_subkey_index(fx)].key;
+        let created = Timestamp::from_secs(sub.created_at().as_secs() + 60);
+        sig_by(sub, created, Vec::new())
+    }
+
+    #[test]
+    fn a_rebound_subkey_with_a_good_backsig_signs() {
+        // Control for the two below.
+        let fx = &keys::V4_SIGN;
+        let cert = cert_with_backsigs(fx, &[(true, None)]);
+        let res = verify(DATA, &subkey_sig(fx), GfrSignMode::Detached, &cert).expect("verify");
+        ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+    }
+
+    #[test]
+    fn a_backsig_expired_before_the_signature_does_not_bind() {
+        // §5.2.3.18 and §10.1.5: the back-signature had expired when the
+        // subkey signed, so the subkey was no longer bound for signing.
+        let fx = &keys::V4_SIGN;
+        let cert = cert_with_backsigs(fx, &[(true, Some(1))]);
+        let res = verify(DATA, &subkey_sig(fx), GfrSignMode::Detached, &cert).expect("verify");
+        ta::none_valid(&res.signatures);
+    }
+
+    #[test]
+    fn a_fake_backsig_before_the_real_one_does_not_hide_it() {
+        let fx = &keys::V4_SIGN;
+        let cert = cert_with_backsigs(fx, &[(false, None), (true, None)]);
+        let res = verify(DATA, &subkey_sig(fx), GfrSignMode::Detached, &cert).expect("verify");
+        ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+    }
 }

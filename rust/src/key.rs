@@ -528,16 +528,34 @@ fn has_key_flags(sig: &Signature) -> bool {
 /// Binding signature (0x19) a signing subkey needs (RFC 9580 §5.2.1.8,
 /// §10.1.5), and it verifies: without it anyone could bind another holder's
 /// signing key to their own certificate and claim its signatures.
+///
+/// Every embedded signature is tried, from either area, so a bogus one
+/// placed first cannot hide the real one. The back-signature must be in
+/// force at `t`: not expired (§5.2.3.18) and free of critical subpackets GF
+/// does not act on (§5.2.3.7).
 fn binding_has_valid_backsig(
     primary: &PublicKey,
     subkey: &PublicSubkey,
     binding: &Signature,
+    t: u32,
 ) -> bool {
-    binding.embedded_signature().is_some_and(|back| {
-        matches!(back.typ(), Some(SignatureType::KeyBinding))
-            && certification_hash_acceptable(back)
-            && back.verify_primary_key_binding(subkey, primary).is_ok()
-    })
+    let Some(config) = binding.config() else {
+        return false;
+    };
+    config
+        .hashed_subpackets()
+        .chain(config.unhashed_subpackets())
+        .filter_map(|p| match &p.data {
+            SubpacketData::EmbeddedSignature(back) => Some(&**back),
+            _ => None,
+        })
+        .any(|back| {
+            matches!(back.typ(), Some(SignatureType::KeyBinding))
+                && certification_hash_acceptable(back)
+                && !crate::crypto::has_critical_unsupported_subpacket(back)
+                && sig_alive_at(back, t)
+                && back.verify_primary_key_binding(subkey, primary).is_ok()
+        })
 }
 
 /// The listed capabilities of `subkey`, bound by `binding`: as
@@ -555,7 +573,8 @@ fn subkey_capabilities(
         subkey.public_params(),
         primary.public_params(),
     );
-    let sign = sign && binding.is_some_and(|b| binding_has_valid_backsig(primary, subkey, b));
+    let now = crate::crypto::now_unix_secs() as u32;
+    let sign = sign && binding.is_some_and(|b| binding_has_valid_backsig(primary, subkey, b, now));
     let adsk = binding.is_some_and(|b| has_key_flags(b) && b.key_flags().adsk());
     ((sign, encrypt, auth, certify), adsk)
 }
@@ -784,7 +803,7 @@ pub(crate) fn subkey_signing_verdict(
     if !flags_allow_signing(Some(binding), subkey.algorithm()) {
         return KeyVerdict::NotAuthorized;
     }
-    if !binding_has_valid_backsig(primary, subkey, binding) {
+    if !binding_has_valid_backsig(primary, subkey, binding, t) {
         return KeyVerdict::NotAuthorized;
     }
     let expires = expiry_of(Some(binding), subkey.created_at().as_secs());
