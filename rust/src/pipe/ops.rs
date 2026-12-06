@@ -1509,9 +1509,20 @@ fn sign(
         })
     })?;
 
+    // One BEGIN_SIGNING for the whole run, naming every hash, as gpg does.
+    let mut hashes: Vec<u8> = Vec::new();
     for sig in &result.signatures {
         let hash = hash_algo_id(&sig.hash_algo);
-        status.push(format!("BEGIN_SIGNING H{hash}"));
+        if !hashes.contains(&hash) {
+            hashes.push(hash);
+        }
+    }
+    if !hashes.is_empty() {
+        let list: Vec<String> = hashes.iter().map(|h| format!("H{h}")).collect();
+        status.push(format!("BEGIN_SIGNING {}", list.join(" ")));
+    }
+    for sig in &result.signatures {
+        let hash = hash_algo_id(&sig.hash_algo);
         status.push(format!(
             "SIG_CREATED {sig_type} {} {hash} {class} {} {}",
             pk_algo_id(&sig.pub_algo),
