@@ -425,6 +425,7 @@ fn pkesk_session_key_with(
     // inner one the session-key decryption.
     let mut last_err = None;
     let mut refused: Option<String> = None;
+    let mut not_for_encryption: Option<String> = None;
     for esk in esks {
         let Esk::PublicKeyEncryptedSessionKey(pkesk) = esk else {
             continue;
@@ -437,15 +438,26 @@ fn pkesk_session_key_with(
         let Ok(values) = pkesk.values() else {
             continue;
         };
+        // RFC 9580 §5.2.3.29: a component whose self-signature does not
+        // mark it for encryption is not used to decrypt, so a message
+        // encrypted to a signing or authentication key is refused.
         let mut candidates: Vec<&dyn DecryptionKey> = Vec::new();
         if pkesk.match_identity(skey.primary_key.public_key())
             && held(skey.primary_key.secret_params())
         {
-            candidates.push(&skey.primary_key);
+            if crate::key::secret_component_may_decrypt(skey, None) {
+                candidates.push(&skey.primary_key);
+            } else {
+                not_for_encryption = Some(skey.primary_key.fingerprint().to_string());
+            }
         }
         for subkey in &skey.secret_subkeys {
             if pkesk.match_identity(subkey.public_key()) && held(subkey.key.secret_params()) {
-                candidates.push(&subkey.key);
+                if crate::key::secret_component_may_decrypt(skey, Some(subkey)) {
+                    candidates.push(&subkey.key);
+                } else {
+                    not_for_encryption = Some(subkey.key.fingerprint().to_string());
+                }
             }
         }
         for key in candidates {
@@ -478,6 +490,13 @@ fn pkesk_session_key_with(
     }
     match last_err {
         Some(e) => Err(e).record_err(GfrStatus::ErrorDecryptionFailed),
+        None if not_for_encryption.is_some() => {
+            set_last_error(&format!(
+                "the message is encrypted to key {}, which is not marked for encryption",
+                not_for_encryption.unwrap_or_default()
+            ));
+            Err(GfrStatus::ErrorNoKey)
+        }
         None => {
             set_last_error("the secret key does not match any session-key packet of this message");
             Err(GfrStatus::ErrorNoKey)

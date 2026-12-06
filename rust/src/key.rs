@@ -583,6 +583,39 @@ fn subkey_capabilities(
     ((sign, encrypt, auth, certify), adsk)
 }
 
+/// Whether the primary key (`subkey: None`) or subkey `subkey` of the secret
+/// key `key` may decrypt: its self-signature grants an encryption flag (RFC
+/// 9580 §5.2.3.29), or, without Key Flags, its algorithm can encrypt. Expiry
+/// and revocation are not asked: a retired key still opens what was
+/// encrypted to it. A key whose primary the engine may not verify with (RSA
+/// under 2048 bits, DSA) is not judged: its self-signatures cannot be
+/// checked, and RFC 9580 §12.4 still lets such a key decrypt.
+pub(crate) fn secret_component_may_decrypt(
+    key: &pgp::composed::SignedSecretKey,
+    subkey: Option<&pgp::composed::SignedSecretSubKey>,
+) -> bool {
+    let primary = key.primary_key.public_key();
+    if key_forbidden(primary.public_params()) {
+        return true;
+    }
+    let caps = match subkey {
+        None => extract_capabilities(
+            primary_sig_in_force(primary, &key.details, None),
+            primary.algorithm(),
+            true,
+        ),
+        Some(sub) => {
+            let public = sub.key.public_key();
+            extract_capabilities(
+                subkey_binding_signature(primary, public, &sub.signatures),
+                public.algorithm(),
+                false,
+            )
+        }
+    };
+    caps.1
+}
+
 /// Absolute expiration time (Unix epoch, seconds) set by the governing
 /// self-signature `sig` of a component created at `created_at`; `0` means
 /// never. The Key Expiration Time is a duration from creation, and its absence
