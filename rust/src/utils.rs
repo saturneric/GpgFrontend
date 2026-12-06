@@ -98,6 +98,20 @@ pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
     header.checked_add(body)
 }
 
+/// `packets` past any Marker and Padding packets in front: RFC 9580 says
+/// both MUST be ignored (§5.8, §5.14), so they must not decide what a
+/// message is when its kind is told by its first packet.
+pub(crate) fn past_filler_packets(packets: &[u8]) -> &[u8] {
+    let mut rest = packets;
+    while matches!(crate::keypack::first_packet_tag(rest), Some(10 | 21)) {
+        match packet_len(rest).and_then(|n| rest.get(n..)) {
+            Some(next) => rest = next,
+            None => break,
+        }
+    }
+    rest
+}
+
 /// Armor options for engine output that may hold v6 material: no headers and
 /// **no CRC24 footer**.
 ///
@@ -2259,5 +2273,31 @@ mod packet_framing_tests {
         // The caller judges the length against what it holds.
         let cut = packets::declared_len_larger_than_body(11, 100, b"short");
         assert_eq!(packet_len(&cut), Some(6 + 100));
+    }
+
+    #[test]
+    fn marker_and_padding_packets_in_front_are_passed() {
+        let literal = packets::literal(b'b', b"", 0, b"data");
+        let mut message = packets::marker_packet();
+        message.extend(packets::padding_packet(40));
+        message.extend(packets::marker_packet());
+        message.extend(&literal);
+        assert_eq!(past_filler_packets(&message), &literal[..]);
+        assert_eq!(past_filler_packets(&literal), &literal[..]);
+    }
+
+    #[test]
+    fn filler_after_the_first_packet_stays() {
+        let mut message = packets::literal(b'b', b"", 0, b"data");
+        message.extend(packets::padding_packet(4));
+        assert_eq!(past_filler_packets(&message), &message[..]);
+    }
+
+    #[test]
+    fn a_cut_filler_packet_is_where_passing_stops() {
+        let cut = packets::declared_len_larger_than_body(21, 50, b"pad");
+        assert_eq!(past_filler_packets(&cut), &cut[..]);
+        let only = packets::padding_packet(3);
+        assert!(past_filler_packets(&only).is_empty());
     }
 }

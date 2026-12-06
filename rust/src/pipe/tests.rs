@@ -3241,6 +3241,58 @@ mod message_shape {
             .collect()
     }
 
+    /// OPS, Literal, Signature by V4, uncompressed: its literal data can be
+    /// seen in the bytes.
+    fn binary_signed(data: &[u8]) -> Vec<u8> {
+        crate::crypto::sign_internal(
+            0,
+            "",
+            data,
+            &[&V4_SIGN.secret_armored],
+            None,
+            crate::types::GfrSignMode::Inline,
+            false,
+        )
+        .expect("sign")
+        .data
+    }
+
+    #[test]
+    fn armor_inside_a_binary_message_is_its_data() {
+        // A binary signed message whose content is another, clear-signed
+        // message: the content is the armored text, verbatim, not the text
+        // inside it.
+        let f = Fixture::new();
+        let inner = f.run(&["--clearsign"], b"inner text\n").stdout.bytes();
+        let outer = f.file("outer.gpg", &binary_signed(&inner));
+        let content = f.dir.path().join("content");
+        let out = f.run(&["--verify", "-o", content.to_str().unwrap(), &outer], b"");
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(std::fs::read(&content).unwrap(), inner);
+    }
+
+    #[test]
+    fn marker_and_padding_packets_in_front_are_ignored() {
+        // RFC 9580 §5.8, §5.14: both MUST be ignored.
+        let f = Fixture::new();
+        let mut filler = packets::marker_packet();
+        filler.extend(packets::padding_packet(32));
+
+        let mut message = filler.clone();
+        message.extend(binary_signed(b"padded\n"));
+        let signed = f.file("padded.gpg", &message);
+        let content = f.dir.path().join("content");
+        let out = f.run(&["--verify", "-o", content.to_str().unwrap(), &signed], b"");
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert_eq!(std::fs::read(&content).unwrap(), b"padded\n");
+
+        let mut detached = filler;
+        detached.extend(f.run(&["-b"], PAYLOAD).stdout.bytes());
+        let sig = f.file("padded.sig", &detached);
+        let out = f.run(&["--verify", &sig, "-"], PAYLOAD);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+    }
+
     #[test]
     fn a_message_without_a_signature_gives_no_content() {
         let f = Fixture::new();

@@ -633,7 +633,20 @@ fn head_of(file: &mut File) -> std::io::Result<Head> {
             invalid: String::new(),
         });
     }
-    let Some(at) = armor_start(&raw) else {
+    // Input that starts as OpenPGP packets is binary, whatever its literal
+    // data holds: an armor line inside it is data, not a message to verify
+    // in its place. Only input that does not start with a readable packet
+    // is searched for armor (text before it, as in a mail, is skipped).
+    // A first packet longer than the head cannot be parsed from it; its tag
+    // has to do.
+    let binary = kind_of_packets(&raw) != Kind::NotOpenPgp
+        && (!whole
+            || !matches!(
+                pgp::packet::PacketParser::new(std::io::Cursor::new(&raw)).next(),
+                Some(Err(_)) | None
+            ));
+    let armor = if binary { None } else { armor_start(&raw) };
+    let Some(at) = armor else {
         let (kind, invalid) = checked(kind_of_packets(&raw), &raw, whole);
         return Ok(Head {
             kind,
@@ -690,8 +703,13 @@ fn invalid_packet(head: &Head, io: &mut Io, status: &mut Status) {
     status.push("NODATA 3");
 }
 
-/// What a message is by its first packet (RFC 9580 §5).
+/// What a message is by its first packet (RFC 9580 §5), Marker and Padding
+/// packets aside.
 fn kind_of_packets(packets: &[u8]) -> Kind {
+    if packets.first().is_none_or(|b| b & 0x80 == 0) {
+        return Kind::NotOpenPgp;
+    }
+    let packets = crate::utils::past_filler_packets(packets);
     if packets.first().is_none_or(|b| b & 0x80 == 0) {
         return Kind::NotOpenPgp;
     }
@@ -705,11 +723,19 @@ fn kind_of_packets(packets: &[u8]) -> Kind {
     }
 }
 
-/// Whether `packets` are only signatures: a detached signature.
+/// Whether `packets` are only signatures (and the Marker and Padding
+/// packets RFC 9580 says to ignore): a detached signature.
 fn is_detached_signature(packets: &[u8]) -> bool {
     use pgp::packet::{Packet, PacketParser};
-    let mut parsed = PacketParser::new(std::io::Cursor::new(packets)).peekable();
-    parsed.peek().is_some() && parsed.all(|p| matches!(p, Ok(Packet::Signature(_))))
+    let mut signatures = 0;
+    for packet in PacketParser::new(std::io::Cursor::new(packets)) {
+        match packet {
+            Ok(Packet::Signature(_)) => signatures += 1,
+            Ok(Packet::Marker(_) | Packet::Padding(_)) => {}
+            _ => return false,
+        }
+    }
+    signatures > 0
 }
 
 /// The input from where its armor begins, so the engine never sees the text
