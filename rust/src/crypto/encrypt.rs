@@ -51,10 +51,9 @@ pub const ARGON2_S2K_HIGH_MEMORY: (u8, u8, u8) = (1, 4, 21);
 /// (64 MiB), for machines that cannot spare 2 GiB. This is also what rPGP
 /// itself picks when locking a v6 secret key.
 ///
-/// Test-only: the profile is chosen on the C++ side, which sends the octets
-/// through [`gfr_set_argon2_s2k_params`](crate::ffi::gfr_set_argon2_s2k_params),
-/// so the engine never selects this triple itself.
-#[cfg(test)]
+/// The desktop chooses its profile on the C++ side, which sends the octets
+/// through [`gfr_set_argon2_s2k_params`](crate::ffi::gfr_set_argon2_s2k_params);
+/// gfpipe, run by other programs and often several at once, uses this one.
 pub(crate) const ARGON2_S2K_LOW_MEMORY: (u8, u8, u8) = (3, 4, 16);
 
 /// The Argon2id S2K parameters used when encrypting with a passphrase.

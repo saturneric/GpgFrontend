@@ -2260,12 +2260,17 @@ fn encrypt(
     Ok(())
 }
 
-/// `-c`: encryption with the passphrase given on the command line, in the
-/// form gpg 2.2 and 2.4 write and read: an iterated and salted S2K (RFC 9580
-/// §3.7.1.3) and a SEIPD v1 container, where the engine's own passphrase
-/// encryption uses Argon2 and SEIPD v2 that only RFC 9580 readers open.
+/// `-c`: encryption with the passphrase given on the command line, as RFC
+/// 9580 recommends it: an Argon2 S2K (§3.7.2) in a v6 SKESK, and a SEIPD v2
+/// container (§13.4, §13.7) with AES-256 and OCB, made by the engine's own
+/// passphrase encryption. A reader of RFC 4880 only, such as gpg 2.4, cannot
+/// open it. Argon2 uses RFC 9106's second recommended parameters (64 MiB),
+/// which reading the message needs as well.
 fn symmetric(args: &Args, io: &mut Io, status: &mut Status) -> Result<(), PipeError> {
-    use pgp::composed::MessageBuilder;
+    /// RFC 9580 §3.7.1: the S2K specifier type of Argon2.
+    const S2K_ARGON2: u8 = 4;
+    /// RFC 9580 §9.6: OCB.
+    const AEAD_OCB: u8 = 2;
 
     let Some(passphrase) = PASSPHRASE.with(|p| p.borrow().clone()) else {
         return Err(PipeError::error(
@@ -2274,14 +2279,9 @@ fn symmetric(args: &Args, io: &mut Io, status: &mut Status) -> Result<(), PipeEr
         ));
     };
     let what = label(args, 0);
-    let mut rng = rand::thread_rng();
-    let s2k = StringToKey::new_default(&mut rng);
-    status.push(format!(
-        "NEED_PASSPHRASE_SYM {} {} {}",
-        u8::from(SymmetricKeyAlgorithm::AES256),
-        s2k.id(),
-        s2k_hash_id(&s2k)
-    ));
+    let cipher = u8::from(SymmetricKeyAlgorithm::AES256);
+    // Argon2 hashes with no digest algorithm of its own: 0.
+    status.push(format!("NEED_PASSPHRASE_SYM {cipher} {S2K_ARGON2} 0"));
     // As gpg: an empty passphrase protects nothing and is refused.
     if passphrase.is_empty() {
         status.push("MISSING_PASSPHRASE");
@@ -2295,32 +2295,22 @@ fn symmetric(args: &Args, io: &mut Io, status: &mut Status) -> Result<(), PipeEr
             code::gpg(code::INV_PASSPHRASE),
         ));
     }
-    let failed = |e: pgp::errors::Error| {
-        Op::Symmetric.error(&what, &e.to_string(), code::gpg(code::GENERAL))
-    };
 
     let data = input(args, 0, Op::Symmetric, io)?;
     let out = target(args, beside_input(args, extension(args, false)));
-    status.push(format!(
-        "BEGIN_ENCRYPTION 2 {}",
-        u8::from(SymmetricKeyAlgorithm::AES256)
-    ));
+    status.push(format!("BEGIN_ENCRYPTION 0 {cipher} {AEAD_OCB}"));
+    let (t, p, m_enc) = crate::crypto::ARGON2_S2K_LOW_MEMORY;
+    crate::crypto::set_argon2_s2k_params(t, p, m_enc);
     with_output(args, io, out, Op::Symmetric, &what, |mut sink| {
-        let out = sink.writer();
-        let mut builder = MessageBuilder::from_reader("", data);
-        builder.partial_chunk_size(512 * 1024).map_err(failed)?;
-        let mut sealed = builder.seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
-        let password = crate::utils::password_from_zeroizing_bytes(passphrase);
-        sealed
-            .encrypt_with_password(s2k, &password)
-            .map_err(failed)?;
-        if args.armor {
-            sealed
-                .to_armored_writer(&mut rng, crate::utils::armor_opts_for(true), out)
-                .map_err(failed)
-        } else {
-            sealed.to_writer(&mut rng, out).map_err(failed)
-        }
+        crate::crypto::encrypt_stream_with_password_internal(
+            CHANNEL,
+            "",
+            data,
+            sink.writer(),
+            Some(pipe_password),
+            args.armor,
+        )
+        .map_err(|_| Op::Symmetric.error(&what, &super::engine_detail(), code::gpg(code::GENERAL)))
     })?;
     status.push("END_ENCRYPTION");
     Ok(())

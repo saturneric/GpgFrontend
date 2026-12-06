@@ -1401,19 +1401,12 @@ mod gpg_interop {
     }
 
     #[test]
-    fn passphrase_messages_cross_both_ways() {
+    /// gpg's passphrase messages open in gfpipe. The other way does not: gfpipe
+    /// writes RFC 9580's v6 SKESK with Argon2 and a SEIPD v2, which gpg 2.4
+    /// cannot read.
+    fn passphrase_messages_from_gpg_open() {
         let Some((f, gpg)) = setup() else { return };
         let data = f.file("secret.txt", b"shared");
-        assert_eq!(
-            f.run(&["-c", "--passphrase", "both ways", &data], b"").code,
-            0
-        );
-        let plain = gpg_ok(
-            &gpg.gpg(["--passphrase", "both ways", "-d", &format!("{data}.gpg")]),
-            "gpg -d",
-        );
-        assert_eq!(plain, b"shared");
-
         let from_gpg = f.dir.path().join("gpg.gpg");
         gpg_ok(
             &gpg.gpg([
@@ -2447,7 +2440,7 @@ mod as_gpg {
         let out = f.run(&["--status-fd=2", "-c", "--passphrase", ""], b"empty");
         assert_eq!(out.code, 2);
         let err = out.stderr.text();
-        assert!(err.contains("[GNUPG:] NEED_PASSPHRASE_SYM 9 3 "));
+        assert!(err.contains("[GNUPG:] NEED_PASSPHRASE_SYM 9 4 0\n"));
         assert!(err.contains("[GNUPG:] MISSING_PASSPHRASE\n"));
         assert!(err.contains("gfpipe: error creating passphrase: Invalid passphrase\n"));
         assert!(err.contains("[GNUPG:] FAILURE symencrypt 33554463\n"));
@@ -2464,7 +2457,7 @@ mod as_gpg {
         assert_eq!(out.code, 2);
         let err = out.stderr.text();
         assert!(err.contains("[GNUPG:] MISSING_PASSPHRASE\n"));
-        assert!(err.contains("gfpipe: AES256.CFB encrypted data\n"));
+        assert!(err.contains("gfpipe: AES256.OCB encrypted data\n"));
         assert!(err.contains("gfpipe: encrypted with 1 passphrase\n"));
         assert!(err.contains("decryption failed: Bad session key"));
     }
