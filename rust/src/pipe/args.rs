@@ -145,6 +145,8 @@ pub struct Args {
     /// `--textmode` (`-t`): signatures are text signatures (0x01), made
     /// over the text with CRLF line ends, so they survive line-end changes.
     pub textmode: bool,
+    /// `--max-output`: the most plaintext a decryption may write.
+    pub max_output: Option<u64>,
 }
 
 impl Args {
@@ -350,7 +352,7 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--verify-options", Kind::NoOpValue),
     ("--export-options", Kind::NoOpValue),
     ("--compliance", Kind::NoOpValue),
-    ("--max-output", Kind::NoOpValue),
+    ("--max-output", Kind::Value),
     ("--agent-program", Kind::NoOpValue),
     ("--dirmngr-program", Kind::NoOpValue),
     // Refused: key management, and secrets leaving the package.
@@ -617,6 +619,15 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--help" => flags.help = true,
                 "--textmode" => args.textmode = true,
                 "--no-textmode" => args.textmode = false,
+                "--max-output" => {
+                    let v = value()?;
+                    let n = v
+                        .to_str()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .ok_or_else(|| ParseError::InvalidValue(name.to_string()))?;
+                    // gpg takes 0 as no limit.
+                    args.max_output = (n != 0).then_some(n);
+                }
                 "--armor" | "--armour" => args.armor = true,
                 "--no-armor" | "--no-armour" => args.armor = false,
                 "--yes" => args.yes = true,

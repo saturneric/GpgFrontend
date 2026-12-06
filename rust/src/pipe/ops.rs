@@ -1869,14 +1869,41 @@ fn signed_file_of(sig: &OsStr) -> Option<OsString> {
         .map(OsString::from)
 }
 
-/// A writer that counts what passes through it, for PLAINTEXT_LENGTH.
+/// A writer that counts what passes through it, for PLAINTEXT_LENGTH, and
+/// refuses to write past `limit` (`--max-output`).
 struct Counting<'a> {
     inner: &'a mut (dyn Write + Send + Sync),
     written: u64,
+    limit: Option<u64>,
+    exceeded: bool,
+}
+
+impl<'a> Counting<'a> {
+    fn new(inner: &'a mut (dyn Write + Send + Sync), limit: Option<u64>) -> Self {
+        Self {
+            inner,
+            written: 0,
+            limit,
+            exceeded: false,
+        }
+    }
+}
+
+/// What gfpipe says when a plaintext is larger than `--max-output`.
+fn max_output_exceeded(limit: u64) -> PipeError {
+    PipeError::error(format!(
+        "decryption failed: the plaintext is larger than --max-output ({limit} bytes)"
+    ))
 }
 
 impl Write for Counting<'_> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Some(limit) = self.limit {
+            if self.written.saturating_add(buf.len() as u64) > limit {
+                self.exceeded = true;
+                return Err(std::io::Error::other("the plaintext exceeds --max-output"));
+            }
+        }
         let n = self.inner.write(buf)?;
         self.written += n as u64;
         Ok(n)
@@ -2344,15 +2371,15 @@ fn open_message(
         let (_, pack) = package.get()?;
         let clear = head.kind == Kind::ClearSigned;
         let (signatures, length) = with_output(args, io, out, op, "", |mut sink| {
-            let mut counted = Counting {
-                inner: sink.writer(),
-                written: 0,
-            };
-            let signatures =
-                verify_message(file, len, clear, &mut counted, Some(pack)).map_err(|e| {
-                    status.push("NODATA 2");
-                    op.error("", &engine_error(e), code::gpg(code::BAD_DATA))
-                })?;
+            let mut counted = Counting::new(sink.writer(), args.max_output);
+            let signatures = verify_message(file, len, clear, &mut counted, Some(pack));
+            if counted.exceeded {
+                return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
+            }
+            let signatures = signatures.map_err(|e| {
+                status.push("NODATA 2");
+                op.error("", &engine_error(e), code::gpg(code::BAD_DATA))
+            })?;
             Ok((signatures, counted.written))
         })?;
         plaintext(status, b'b', 0, "", length);
@@ -2564,16 +2591,16 @@ fn open_message(
             )
             .map_err(|e| failed(e, status))?;
             let length = stage.stream_position().unwrap_or(0);
+            if let Some(limit) = args.max_output.filter(|&limit| length > limit) {
+                return Err(max_output_exceeded(limit));
+            }
             Ok((result, length))
         }
         Sink::Stream(out) => {
             if status_with_data {
                 begin(status);
             }
-            let mut counted = Counting {
-                inner: out,
-                written: 0,
-            };
+            let mut counted = Counting::new(out, args.max_output);
             let result = crate::crypto::decrypt_and_verify_stream_staged_internal(
                 CHANNEL,
                 file,
@@ -2584,8 +2611,11 @@ fn open_message(
                 Some(pipe_password),
                 Some(fetch_public),
                 pack_ptr(pack),
-            )
-            .map_err(|e| failed(e, status))?;
+            );
+            if counted.exceeded {
+                return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
+            }
+            let result = result.map_err(|e| failed(e, status))?;
             Ok((result, counted.written))
         }
     })?;
