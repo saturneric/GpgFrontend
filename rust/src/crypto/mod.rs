@@ -1016,10 +1016,12 @@ pub(crate) fn message_index_verdict(
     created_at: u32,
 ) -> KeyVerdict {
     let sig = match msg {
-        Message::Signed { reader, .. } => match reader.signature(index) {
-            Ok(Some(sig)) if signature_is_evaluable(sig) => Some(sig),
-            _ => None,
-        },
+        Message::Signed { reader, .. } if !encloses_signed_message(msg, index) => {
+            match reader.signature(index) {
+                Ok(Some(sig)) if signature_is_evaluable(sig) => Some(sig),
+                _ => None,
+            }
+        }
         _ => None,
     };
     let Some(sig) = sig else {
@@ -1120,10 +1122,42 @@ where
     entries.retain(|_| known.next().unwrap_or(true));
 }
 
+/// RFC 9580 §5.4, §10.3: a one-pass signature whose nested octet is 1 and
+/// that another one-pass signature follows encloses a signed message (as
+/// Sequoia notarizes one). RFC 9580 does not say what such a signature is
+/// computed over, so it is checked neither as good nor as bad. rPGP's
+/// `OnePassSignature::is_nested` is true for the octet 0: another one-pass
+/// signature over the same data follows.
+pub(crate) fn encloses_signed_message(msg: &Message, index: usize) -> bool {
+    use pgp::composed::FullSignaturePacket;
+    let Message::Signed { reader, .. } = msg else {
+        return false;
+    };
+    let Ok(Some(all)) = reader.signatures() else {
+        return false;
+    };
+    match all.get(index) {
+        Some(FullSignaturePacket::Ops { ops, .. }) => {
+            !ops.is_nested()
+                && all[index + 1..]
+                    .iter()
+                    .any(|s| matches!(s, FullSignaturePacket::Ops { .. }))
+        }
+        _ => false,
+    }
+}
+
 /// Settle the entries [`signature_entries_from_message`] built from `msg`,
-/// once [`attribute_entries`] judged them: those of an unknown version are
-/// dropped ([`drop_unknown_versions`]).
+/// once [`attribute_entries`] judged them: a signature that encloses a
+/// signed message ([`encloses_signed_message`]) cannot be checked, rather
+/// than bad, and those of an unknown version are dropped
+/// ([`drop_unknown_versions`]).
 pub(crate) fn settle_message_entries(entries: &mut Vec<SignatureResultInternal>, msg: &Message) {
+    for (i, entry) in entries.iter_mut().enumerate() {
+        if entry.status == GfrSignatureStatus::BadSignature && encloses_signed_message(msg, i) {
+            entry.status = GfrSignatureStatus::UnknownError;
+        }
+    }
     if let Message::Signed { reader, .. } = msg {
         let known: Vec<bool> = (0..entries.len())
             .map(|i| !matches!(reader.signature(i), Ok(Some(sig)) if !is_known_version(sig)))
