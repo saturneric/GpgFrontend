@@ -1043,6 +1043,37 @@ pub(crate) fn is_document_signature(sig: &pgp::packet::Signature) -> bool {
     matches!(sig.typ(), Some(SignatureType::Binary | SignatureType::Text))
 }
 
+/// RFC 9580 §5.2.5: a signature packet of an unknown version "MUST be
+/// ignored". rPGP reads one as a packet without a configuration.
+pub(crate) fn is_known_version(sig: &pgp::packet::Signature) -> bool {
+    sig.config().is_some()
+}
+
+/// Drop the entries of signatures of an unknown version: they vouch for
+/// nothing, so they are neither reported as an unknown signer nor counted.
+/// `known` says, entry by entry, whether its packet's version is known
+/// ([`is_known_version`]). Called after [`attribute_entries`], which goes by
+/// packet index; such an entry names no issuer, so attribution left it alone.
+pub(crate) fn drop_unknown_versions<I>(entries: &mut Vec<SignatureResultInternal>, known: I)
+where
+    I: IntoIterator<Item = bool>,
+{
+    let mut known = known.into_iter();
+    entries.retain(|_| known.next().unwrap_or(true));
+}
+
+/// Settle the entries [`signature_entries_from_message`] built from `msg`,
+/// once [`attribute_entries`] judged them: those of an unknown version are
+/// dropped ([`drop_unknown_versions`]).
+pub(crate) fn settle_message_entries(entries: &mut Vec<SignatureResultInternal>, msg: &Message) {
+    if let Message::Signed { reader, .. } = msg {
+        let known: Vec<bool> = (0..entries.len())
+            .map(|i| !matches!(reader.signature(i), Ok(Some(sig)) if !is_known_version(sig)))
+            .collect();
+        drop_unknown_versions(entries, known);
+    }
+}
+
 /// Build one `NoKey` result entry per signature packet carried by a parsed
 /// one-pass [`Message`], in packet order, via [`sig_entry_from_packet`] (which
 /// applies the Issuer Fingerprint→Key ID fallback and records per-packet hash /
@@ -1212,6 +1243,8 @@ pub(crate) fn parse_all_signature_packets(data: &[u8]) -> Vec<pgp::packet::Signa
 /// report one at all. Only the framing is judged: a whole packet whose
 /// content cannot be used (an unknown version, hash or algorithm) is
 /// skipped as before, since it MUST NOT spoil the others (RFC 9580 §5.2.5).
+/// A packet of an unknown version is left out ([`is_known_version`]), so a
+/// file that holds nothing else carries no signature.
 /// An armored file is judged by its armor (several blocks, one per signer,
 /// are a detached signature file GF itself once wrote).
 pub(crate) fn detached_signature_packets(
@@ -1239,7 +1272,8 @@ pub(crate) fn detached_signature_packets(
             }
         }
     }
-    let packets = parse_all_signature_packets(data);
+    let mut packets = parse_all_signature_packets(data);
+    packets.retain(is_known_version);
     if packets.is_empty() {
         return Err(GfrStatus::ErrorInvalidInput);
     }

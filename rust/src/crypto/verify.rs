@@ -307,7 +307,6 @@ pub fn verify_internal(
             // invisible until the body is decompressed; it also lets
             // sig_entry_from_packet apply the issuer Key ID fallback (B1).
             let mut signatures = signature_entries_from_message(&msg);
-            unsigned_is_no_verified_content(&signatures)?;
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
@@ -316,6 +315,8 @@ pub fn verify_internal(
             attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
                 message_index_verdict(&msg, i, cert, t)
             });
+            settle_message_entries(&mut signatures, &msg);
+            unsigned_is_no_verified_content(&signatures)?;
 
             Ok(VerifyResultInternal {
                 data: clear_data,
@@ -357,6 +358,7 @@ pub fn verify_internal(
             attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
                 signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t)
             });
+            drop_unknown_versions(&mut signatures, sig_packets.iter().map(is_known_version));
 
             // What was signed, not the re-armored message (RFC 9580 §7.1).
             let clear_data = signed_text.into_bytes();

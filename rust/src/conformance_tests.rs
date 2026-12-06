@@ -1672,6 +1672,7 @@ mod rfc9580_armor_whitespace {
 mod rfc9580_signature_validity {
     use super::*;
     use crate::testutil::assert as ta;
+    use crate::testutil::packets;
     use crate::types::{GfrSignMode, GfrSignatureStatus};
     use pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
     use pgp::ser::Serialize;
@@ -1705,6 +1706,11 @@ mod rfc9580_signature_validity {
         Packet::from(sig).to_bytes().unwrap()
     }
 
+    /// A signature packet of version 23, which no implementation knows.
+    fn unknown_version_sig() -> Vec<u8> {
+        packets::packet(2, &[23, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06])
+    }
+
     #[test]
     fn a_signature_expiration_time_of_zero_never_expires() {
         // §5.2.3.18: "If this is not present or has a value of zero, it never
@@ -1718,5 +1724,34 @@ mod rfc9580_signature_validity {
         let sig = sig_by(sub, Timestamp::now(), vec![zero]);
         let res = verify(DATA, &sig, GfrSignMode::Detached, &fx.public_armored).expect("verify");
         ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+    }
+
+    #[test]
+    fn a_signature_of_unknown_version_is_ignored() {
+        // §5.2.5: a signature of an unknown version MUST be ignored, and must
+        // not spoil a good one next to it, in either order.
+        let fx = &keys::V4_SIGN;
+        let good = gf_detached(fx, DATA, false);
+        for blob in [
+            [good.clone(), unknown_version_sig()].concat(),
+            [unknown_version_sig(), good.clone()].concat(),
+        ] {
+            let res =
+                verify(DATA, &blob, GfrSignMode::Detached, &fx.public_armored).expect("verify");
+            ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+            assert!(res.is_verified);
+        }
+    }
+
+    #[test]
+    fn a_file_of_only_unknown_versions_carries_no_signature() {
+        let fx = &keys::V4_SIGN;
+        let res = verify(
+            DATA,
+            &unknown_version_sig(),
+            GfrSignMode::Detached,
+            &fx.public_armored,
+        );
+        assert!(res.is_err(), "no signature to report");
     }
 }

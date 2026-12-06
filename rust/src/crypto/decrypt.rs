@@ -1032,6 +1032,7 @@ where
         attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
             message_index_verdict(&message, i, cert, t)
         });
+        settle_message_entries(&mut signatures, &message);
     }
 
     Ok(MessageContent {
