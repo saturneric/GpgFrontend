@@ -1649,6 +1649,28 @@ impl OpenPackage {
         primaries.iter().map(|c| self.entry(c)).collect()
     }
 
+    /// Every key one of whose components has the key ID or fingerprint `id`
+    /// (hex), in writing order: two keys may carry the same subkey, and only
+    /// one of them may have bound it. Empty for anything else.
+    pub fn keys_with_component(&self, id: &str) -> Result<Vec<KeyEntry>, GfrStatus> {
+        let kind = match id.len() {
+            16 => KIND_KEY_ID,
+            40 | 64 => KIND_FPR,
+            _ => return Ok(Vec::new()),
+        };
+        let Ok(id) = hex::decode(id) else {
+            return Ok(Vec::new());
+        };
+        let mut components: Vec<Component> = Vec::new();
+        for node in self.find_nodes(kind, &id)? {
+            let c = Component::decode(&node);
+            if !components.iter().any(|k| k.same_key(&c)) {
+                components.push(c);
+            }
+        }
+        components.iter().map(|c| self.entry(c)).collect()
+    }
+
     /// Find a key by fingerprint, key ID (either may have a `0x` prefix and a
     /// trailing `!`), e-mail address, `Name <email>`, or part of a user ID.
     /// Everything but a user ID part is one walk down the index.

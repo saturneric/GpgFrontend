@@ -1370,9 +1370,48 @@ fn shape_of(entry: &KeyEntry, component: &Component, fpr: &str) -> Shape {
 
 // ----------------------------------------------------- engine key callbacks
 
-/// Hands the engine the public certificate the issuer `id` belongs to.
+/// Hands the engine the public certificates the issuer `id` belongs to, in
+/// one block: a subkey can be on two keys (copied onto a key that never bound
+/// it), and the engine judges the signature by each.
 extern "C" fn fetch_public(id: *const c_char, user_data: *mut c_void) -> *mut c_char {
-    lookup(id, user_data, |_, entry| armored_public(&entry.public_key))
+    if id.is_null() || user_data.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: as in `lookup`.
+    let pack = unsafe { &*(user_data as *const OpenPackage) };
+    let Ok(id) = (unsafe { CStr::from_ptr(id) }).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let entries = pack.keys_with_component(id).unwrap_or_default();
+    let block = match entries.as_slice() {
+        [] => None,
+        [entry] => armored_public(&entry.public_key),
+        many => {
+            let keys: Vec<SignedPublicKey> = many
+                .iter()
+                .filter_map(|entry| SignedPublicKey::from_bytes(entry.public_key.as_slice()).ok())
+                .collect();
+            let v4_only = keys
+                .iter()
+                .all(|key| crate::utils::is_v4_era(key.primary_key.version()));
+            let opts = crate::utils::armor_opts_for(v4_only);
+            let mut armored = Vec::new();
+            pgp::armor::write(
+                &keys,
+                pgp::armor::BlockType::PublicKey,
+                &mut armored,
+                opts.headers,
+                opts.include_checksum,
+            )
+            .ok()
+            .and_then(|()| String::from_utf8(armored).ok())
+            .map(Zeroizing::new)
+        }
+    };
+    block
+        .and_then(|block| CString::new(block.as_str()).ok())
+        // Freed by the engine through gfc_secure_free_cstr.
+        .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 
 /// Hands the engine the secret key the key ID `id` belongs to. For a hidden
