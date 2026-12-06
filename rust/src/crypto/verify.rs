@@ -179,11 +179,27 @@ where
             GfrStatus::ErrorInvalidData
         },
     )?;
+    unsigned_is_no_verified_content(&content.signatures)?;
 
     Ok(VerifyStreamResultInternal {
         is_verified: content.is_verified,
         signatures: content.signatures,
     })
+}
+
+/// A message without a single signature has no signed content to give
+/// back: its literal data is unsigned text, and a caller that writes out
+/// "the verified content" must not be handed it (an unsigned literal in a
+/// compressed packet before the real one-pass signed message would
+/// otherwise pass as that message's content).
+fn unsigned_is_no_verified_content(
+    signatures: &[SignatureResultInternal],
+) -> Result<(), GfrStatus> {
+    if signatures.is_empty() {
+        set_last_error("the message carries no signature");
+        return Err(GfrStatus::ErrorNoData);
+    }
+    Ok(())
 }
 
 /// [`verify_inline_stream_internal`] into a writer that cannot take anything
@@ -294,6 +310,7 @@ pub fn verify_internal(
             // invisible until the body is decompressed; it also lets
             // sig_entry_from_packet apply the issuer Key ID fallback (B1).
             let mut signatures = signature_entries_from_message(&msg);
+            unsigned_is_no_verified_content(&signatures)?;
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
@@ -2588,5 +2605,89 @@ mod inline_stream_tests {
         peak.assert_below(256 << 20, input_len);
         assert!(res.is_verified);
         seipd::assert_file_is_payload(&out_path, LEN, SEED);
+    }
+}
+
+#[cfg(test)]
+mod unsigned_content_tests {
+    //! A message without a signature has no verified content: neither
+    //! verifier hands its literal data back as if it were signed.
+
+    use super::*;
+    use crate::testutil::{cb, keys, packets};
+
+    fn signed() -> Vec<u8> {
+        crate::crypto::sign_internal(
+            0,
+            "",
+            b"signed text\n",
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::Inline,
+            false,
+        )
+        .expect("sign")
+        .data
+    }
+
+    fn streamed(message: &[u8]) -> (Result<VerifyStreamResultInternal, GfrStatus>, Vec<u8>) {
+        cb::set_pubkey_answer(&keys::V4_SIGN.public_armored);
+        let mut out = Vec::new();
+        let res = verify_inline_stream_staged_internal(
+            0,
+            Cursor::new(message),
+            message.len() as u64,
+            &mut out,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        );
+        (res, out)
+    }
+
+    fn in_memory(message: &[u8]) -> Result<VerifyResultInternal, GfrStatus> {
+        cb::set_pubkey_answer(&keys::V4_SIGN.public_armored);
+        verify_internal(
+            message,
+            &[],
+            GfrSignMode::Inline,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+    }
+
+    #[test]
+    fn literal_data_alone_is_no_signed_content() {
+        let literal = packets::literal(b'b', b"", 0, b"unsigned text\n");
+        for message in [
+            literal.clone(),
+            packets::compressed_zlib(&literal),
+            packets::nested_compressed(2, &literal),
+        ] {
+            let (res, out) = streamed(&message);
+            assert_eq!(res.err(), Some(GfrStatus::ErrorNoData));
+            assert!(out.is_empty(), "unsigned text was handed out");
+            assert_eq!(in_memory(&message).err(), Some(GfrStatus::ErrorNoData));
+        }
+    }
+
+    #[test]
+    fn unsigned_text_in_front_of_a_signed_message_is_not_its_content() {
+        let mut message =
+            packets::nested_compressed(2, &packets::literal(b'b', b"", 0, b"unsigned text\n"));
+        message.extend(signed());
+        let (res, out) = streamed(&message);
+        assert!(res.is_err());
+        assert!(
+            !out.windows(8).any(|w| w == b"unsigned"),
+            "unsigned text was handed out"
+        );
+        assert!(in_memory(&message).is_err());
+    }
+
+    #[test]
+    fn a_signed_message_still_gives_its_content() {
+        let (res, out) = streamed(&signed());
+        assert!(res.expect("verifies").is_verified);
+        assert_eq!(out, b"signed text\n");
     }
 }

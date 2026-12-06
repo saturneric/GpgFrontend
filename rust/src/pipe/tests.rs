@@ -3227,3 +3227,46 @@ mod key_store {
         assert_eq!(system.calls("terminal"), 0);
     }
 }
+
+mod message_shape {
+    //! What a message is, told from its packets, and what gfpipe makes of
+    //! it.
+
+    use super::*;
+    use crate::testutil::packets;
+
+    fn statuses(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter_map(|l| l.strip_prefix("[GNUPG:] "))
+            .collect()
+    }
+
+    #[test]
+    fn a_message_without_a_signature_gives_no_content() {
+        let f = Fixture::new();
+        let literal = packets::literal(b'b', b"", 0, b"unsigned text\n");
+        for (name, message) in [
+            ("literal.gpg", literal.clone()),
+            ("compressed.gpg", packets::nested_compressed(2, &literal)),
+        ] {
+            let input = f.file(name, &message);
+            let content = f.dir.path().join(format!("{name}.out"));
+            let out = f.run(
+                &[
+                    "--status-fd=2",
+                    "--verify",
+                    "-o",
+                    content.to_str().unwrap(),
+                    &input,
+                ],
+                b"",
+            );
+            let err = out.stderr.text();
+            assert_eq!(out.code, 2, "{err}");
+            assert!(statuses(&err).contains(&"NODATA 3"), "{err}");
+            assert!(err.contains("no signature found"), "{err}");
+            assert!(!statuses(&err).iter().any(|l| l.starts_with("GOODSIG")));
+            assert!(!content.exists(), "unsigned text reached -o");
+        }
+    }
+}

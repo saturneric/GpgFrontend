@@ -1852,6 +1852,12 @@ fn verify(
                 let (file, len) = from_armor(file, len, &head, Op::Verify)?;
                 let clear = head.kind == Kind::ClearSigned;
                 let unreadable = |e: GfrStatus, status: &mut Status| {
+                    // The engine gives no content of a message without a
+                    // signature (and so nothing reaches -o): gpg's words.
+                    if e == GfrStatus::ErrorNoData {
+                        status.push("NODATA 3");
+                        return PipeError::error("no signature found");
+                    }
                     status.push("NODATA 4");
                     Op::Verify.error("", &engine_error(e), code::gpg(code::BAD_DATA))
                 };
