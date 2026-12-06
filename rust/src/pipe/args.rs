@@ -142,6 +142,9 @@ pub struct Args {
     /// File arguments, in order; `-` is standard input. Key patterns for a
     /// listing or an export.
     pub inputs: Vec<OsString>,
+    /// `--textmode` (`-t`): signatures are text signatures (0x01), made
+    /// over the text with CRLF line ends, so they survive line-end changes.
+    pub textmode: bool,
 }
 
 impl Args {
@@ -304,8 +307,8 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--exit-on-status-write-error", Kind::NoOp),
     ("--utf8-strings", Kind::NoOp),
     ("--no-utf8-strings", Kind::NoOp),
-    ("--textmode", Kind::NoOp),
-    ("--no-textmode", Kind::NoOp),
+    ("--textmode", Kind::Flag),
+    ("--no-textmode", Kind::Flag),
     ("--emit-version", Kind::NoOp),
     ("--no-emit-version", Kind::NoOp),
     ("--no-comments", Kind::NoOp),
@@ -612,6 +615,8 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--version" => flags.version = true,
                 "--list-config" => flags.list_config = true,
                 "--help" => flags.help = true,
+                "--textmode" => args.textmode = true,
+                "--no-textmode" => args.textmode = false,
                 "--armor" | "--armour" => args.armor = true,
                 "--no-armor" | "--no-armour" => args.armor = false,
                 "--yes" => args.yes = true,
@@ -700,7 +705,7 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 'a' => args.armor = true,
                 'q' => args.quiet = true,
                 'v' => args.verbose = true,
-                't' => {}
+                't' => args.textmode = true,
                 'z' => {
                     value()?;
                 }

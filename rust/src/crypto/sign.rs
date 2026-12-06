@@ -48,7 +48,7 @@ pub fn sign_stream_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     secret_key_blocks: &[&str],
     fetch_cb: Option<GfrPasswordFetchCb>,
     mode: GfrSignMode,
@@ -58,6 +58,41 @@ where
     R: Read + Send + Sync,
     W: Write + Send + Sync,
 {
+    sign_stream_text_internal(
+        channel,
+        name,
+        input_stream,
+        output_stream,
+        secret_key_blocks,
+        fetch_cb,
+        mode,
+        ascii_armor,
+        false,
+    )
+}
+
+/// [`sign_stream_internal`], with `text` asking for text signatures (0x01,
+/// RFC 9580 §5.2.1.2) in Detached mode: made over the input with its line
+/// ends as CRLF, they hold over the text whatever its line ends become (as
+/// gpg's `--textmode`). Clear-text signatures are always text signatures;
+/// Inline ones stay binary.
+#[allow(clippy::too_many_arguments)]
+pub fn sign_stream_text_internal<R, W>(
+    channel: i32,
+    name: &str,
+    input_stream: R,
+    mut output_stream: W,
+    secret_key_blocks: &[&str],
+    fetch_cb: Option<GfrPasswordFetchCb>,
+    mode: GfrSignMode,
+    ascii_armor: bool,
+    text: bool,
+) -> Result<SignStreamResultInternal, GfrStatus>
+where
+    R: Read + Send + Sync,
+    W: Write + Send + Sync,
+{
+    let text = text && mode == GfrSignMode::Detached;
     if secret_key_blocks.is_empty() {
         return Err(GfrStatus::ErrorInvalidInput);
     }
@@ -94,7 +129,7 @@ where
             pub_algo,
             hash_algo: "SHA512".to_string(), // rpgp uses SHA512 by default in our builder
             sig_type: mode,
-            sig_class: u8::from(mode == GfrSignMode::ClearText),
+            sig_class: u8::from(mode == GfrSignMode::ClearText || text),
             sig_digest: Vec::new(),
             other_issuers: Vec::new(),
         });
@@ -305,12 +340,14 @@ where
             // Every signer's key is chosen, its passphrase asked for and its
             // hasher made before the input is read, so one pass over the
             // input feeds them all, however many there are.
-            let mut pending = prepare_signers(
-                &parsed_keys,
-                SignatureType::Binary,
-                &mut rng,
-                &fetch_pwd_for_key,
-            )?;
+            let typ = if text {
+                SignatureType::Text
+            } else {
+                SignatureType::Binary
+            };
+            let mut pending = prepare_signers(&parsed_keys, typ, &mut rng, &fetch_pwd_for_key)?;
+            // A text signature's hasher (rPGP's `SignatureConfig::into_hasher`)
+            // hashes every line end as CRLF itself.
             let mut hashers = HasherFanOut(pending.iter_mut().map(|p| &mut p.hasher).collect());
             std::io::copy(&mut input_stream, &mut hashers).record_err_with(|| {
                 crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)

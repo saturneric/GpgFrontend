@@ -1516,6 +1516,8 @@ fn sign(
     let blocks: Vec<&str> = signers.iter().map(|(b, _)| b.as_str()).collect();
     let (mode, sig_type, class) = match kind {
         SignKind::Inline => (GfrSignMode::Inline, 'S', "00"),
+        // --textmode: a text signature, which holds over CRLF line ends.
+        SignKind::Detached if args.textmode => (GfrSignMode::Detached, 'D', "01"),
         SignKind::Detached => (GfrSignMode::Detached, 'D', "00"),
         SignKind::Clear => (GfrSignMode::ClearText, 'C', "01"),
     };
@@ -1530,7 +1532,7 @@ fn sign(
     let data = input(args, 0, Op::Sign, io)?;
     let out = target(args, beside_input(args, ext));
     let result = with_output(args, io, out, Op::Sign, &what, |mut sink| {
-        crate::crypto::sign_stream_internal(
+        crate::crypto::sign_stream_text_internal(
             CHANNEL,
             "",
             data,
@@ -1539,6 +1541,7 @@ fn sign(
             Some(pipe_password),
             mode,
             armor,
+            args.textmode,
         )
         .map_err(|e| {
             if e == GfrStatus::ErrorBadPassphrase {
