@@ -66,6 +66,8 @@ pub enum Command {
     /// No command, only files: gpg guesses from what the data is.
     Default,
     Version,
+    /// `--list-config`: what python-gnupg reads gpg's version from.
+    ListConfig,
     Help,
 }
 
@@ -239,6 +241,7 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--list-secret-keys", Kind::Flag),
     ("--export", Kind::Flag),
     ("--version", Kind::Flag),
+    ("--list-config", Kind::Flag),
     ("--help", Kind::Flag),
     // Flags.
     ("--armor", Kind::Flag),
@@ -472,6 +475,7 @@ struct Flags {
     list_secret: bool,
     export: bool,
     version: bool,
+    list_config: bool,
     help: bool,
     passphrase: bool,
     /// `--fingerprint`: a listing of public keys, or with `-K` of secret ones.
@@ -606,6 +610,7 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
                 "--list-secret-keys" => flags.list_secret = true,
                 "--export" => flags.export = true,
                 "--version" => flags.version = true,
+                "--list-config" => flags.list_config = true,
                 "--help" => flags.help = true,
                 "--armor" | "--armour" => args.armor = true,
                 "--no-armor" | "--no-armour" => args.armor = false,
@@ -752,6 +757,9 @@ fn resolve(f: &Flags, has_files: bool) -> Result<Command, ParseError> {
     }
     if f.version {
         return Ok(Command::Version);
+    }
+    if f.list_config {
+        return Ok(Command::ListConfig);
     }
     let signing = f.sign || f.detach || f.clear;
     // `--fingerprint` lists the keys `-K` names, or else the public ones:

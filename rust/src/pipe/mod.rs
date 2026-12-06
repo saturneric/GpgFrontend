@@ -429,6 +429,10 @@ fn dispatch(
             let _ = io.stdout.write_all(version_text(&host.version).as_bytes());
             Ok(())
         }
+        Command::ListConfig => {
+            let _ = io.stdout.write_all(list_config_text().as_bytes());
+            Ok(())
+        }
         _ => {
             if command == Command::Default {
                 say::line(
@@ -476,21 +480,50 @@ fn unlock_policy(parsed: &args::Args, host: &Host) -> unlock::Policy {
     }
 }
 
-/// What `--version` says.
+/// The gpg release whose command line and status lines gfpipe follows: the
+/// version tools that check gpg's are told.
+pub const GPG_COMPATIBLE_VERSION: &str = "2.4.0";
+
+/// What `--list-config` says, in gpg's colon form: the version python-gnupg
+/// and others read, and the algorithms (RFC 9580 IDs) gfpipe uses.
+pub fn list_config_text() -> String {
+    format!(
+        "cfg:version:{GPG_COMPATIBLE_VERSION}\n\
+         cfg:pubkey:1;18;19;22;25;26;27;28\n\
+         cfg:pubkeyname:RSA;ECDH;ECDSA;EDDSA;X25519;X448;Ed25519;Ed448\n\
+         cfg:cipher:7;8;9;10;11;12;13\n\
+         cfg:ciphername:AES;AES192;AES256;TWOFISH;CAMELLIA128;CAMELLIA192;CAMELLIA256\n\
+         cfg:digest:8;9;10;11;12;14\n\
+         cfg:digestname:SHA256;SHA384;SHA512;SHA224;SHA3-256;SHA3-512\n\
+         cfg:compress:0;1;2;3\n\
+         cfg:compressname:Uncompressed;ZIP;ZLIB;BZIP2\n"
+    )
+}
+
+/// What `--version` says. Started as `gpg` (standing in for it), the first
+/// line is in gpg's form, "gpg (GnuPG ...) X.Y.Z", which tools such as
+/// maven-gpg-plugin read the version from.
 pub fn version_text(version: &str) -> String {
     // rPGP by its minor release, the part that says what it can read.
     let rpgp: Vec<&str> = pgp::VERSION.split('.').take(2).collect();
-    format!(
-        "gfpipe (GpgFrontend) {version}\n\
+    let program = say::program();
+    let banner = if program.starts_with("gpg") {
+        format!("{program} (GnuPG compatible; gfpipe {version}) {GPG_COMPATIBLE_VERSION}\n")
+    } else {
+        String::new()
+    };
+    banner
+        + &format!(
+            "gfpipe (GpgFrontend) {version}\n\
          Signs, verifies, encrypts and decrypts with keys from a GpgFrontend key package.\n\
          Built for scripts and batch jobs: starts fast, no agent, no daemon.\n\
          Read-only: keys are managed in GpgFrontend.\n\
          \n\
          Key package format: v{}\n\
          OpenPGP engine: rPGP {}\n",
-        keypack::FORMAT_VERSION,
-        rpgp.join(".")
-    )
+            keypack::FORMAT_VERSION,
+            rpgp.join(".")
+        )
 }
 
 /// Where the package is: `--keypack`, then `GFPIPE_KEYPACK`, then the only

@@ -85,7 +85,7 @@ pub fn run(
         Command::Export => export(args, package, io, status),
         Command::Default => default_action(args, package, io, status),
         Command::Passphrase(action) => passphrase(action, args, package, io, host),
-        Command::Version | Command::Help => Ok(()),
+        Command::Version | Command::ListConfig | Command::Help => Ok(()),
     };
     PASSPHRASE.with(|p| *p.borrow_mut() = None);
     result
