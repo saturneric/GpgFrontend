@@ -1643,6 +1643,22 @@ fn report(
             validsig(status);
             Verdict::Good
         }
+        // Only a soft revocation (superseded or retired) comes after a
+        // signature it leaves valid: RFC 9580 §5.2.3.31, "old signatures are
+        // still valid". A hard one makes every signature KeyRevoked.
+        GfrSignatureStatus::KeyRevokedSince => {
+            sig_id(status);
+            status.push(format!("GOODSIG {key_id} {uid_field}"));
+            from("Good signature", stderr);
+            validsig(status);
+            status.push("KEYREVOKED");
+            say::line(
+                stderr,
+                "Note: This key has since been retired or superseded by its owner.",
+            );
+            say::line(stderr, "      Signatures made before that remain valid.");
+            Verdict::Good
+        }
         GfrSignatureStatus::KeyExpiredSince => {
             sig_id(status);
             status.push(format!("EXPKEYSIG {key_id} {uid_field}"));
@@ -1654,7 +1670,7 @@ fn report(
             say::line(stderr, "Note: This key has expired!");
             Verdict::Good
         }
-        GfrSignatureStatus::KeyRevoked | GfrSignatureStatus::KeyRevokedSince => {
+        GfrSignatureStatus::KeyRevoked => {
             status.push(format!("REVKEYSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
