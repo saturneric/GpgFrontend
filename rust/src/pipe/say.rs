@@ -68,9 +68,52 @@ pub fn line(w: &mut dyn Write, message: impl std::fmt::Display) {
     let _ = writeln!(w, "{}: {message}", program());
 }
 
-/// A file name as gpg quotes it.
+/// A file name as gpg quotes it, with [`printable`] text.
 pub fn quote(name: &OsStr) -> String {
-    format!("'{}'", name.to_string_lossy())
+    format!("'{}'", printable(&name.to_string_lossy()))
+}
+
+/// Text an attacker may control (a user ID, a file name, a name given on the
+/// command line) as one field of a status line: '%' and every control
+/// character percent-escaped, as gnupg doc/DETAILS has it, so the field can
+/// neither end its line nor start another.
+pub fn status_field(text: &str) -> String {
+    escape_status(text, false)
+}
+
+/// [`status_field`] that also escapes spaces, for a field that ends a line
+/// but may not hold one: the file name in PLAINTEXT.
+pub fn status_field_no_spaces(text: &str) -> String {
+    escape_status(text, true)
+}
+
+fn escape_status(text: &str, spaces: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '%' || c.is_ascii_control() || (spaces && c == ' ') {
+            out.push_str(&format!("%{:02X}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Text an attacker may control, as gfpipe shows it to a person: control
+/// characters (terminal escapes, CR, LF) and the characters that reorder
+/// text on screen (bidirectional overrides and isolates) as `\x{..}`, as
+/// gpg escapes them, so a user ID cannot rewrite what the terminal shows.
+pub fn printable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let reorders = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        if c.is_control() || reorders {
+            out.push_str(&format!("\\x{{{:x}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// What an I/O error says, without Rust's " (os error N)".
@@ -342,6 +385,20 @@ pub fn grouped_fingerprint(hex: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn status_fields_cannot_break_their_line() {
+        use super::{status_field, status_field_no_spaces};
+        assert_eq!(status_field("a\nb\rc\0d"), "a%0Ab%0Dc%00d");
+        assert_eq!(status_field("Fifty % <f@x>"), "Fifty %25 <f@x>");
+        assert_eq!(status_field_no_spaces("50% off.txt"), "50%25%20off.txt");
+    }
+
+    #[test]
+    fn text_for_a_person_carries_no_control_or_reordering_characters() {
+        let shown = super::printable("M \u{1b}[2J\rok\u{202e}live");
+        assert_eq!(shown, "M \\x{1b}[2J\\x{d}ok\\x{202e}live");
+    }
+
     use super::*;
 
     #[test]

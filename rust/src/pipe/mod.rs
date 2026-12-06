@@ -216,8 +216,16 @@ pub struct Status {
 }
 
 impl Status {
+    /// One status line. Its fields are escaped where they are made
+    /// ([`say::status_field`]); as a last guard a CR, LF or NUL that still
+    /// reached here is escaped too, so no text can end the line early.
     pub fn push(&mut self, line: impl AsRef<str>) {
-        let text = format!("[GNUPG:] {}\n", line.as_ref());
+        let line = line
+            .as_ref()
+            .replace('\r', "%0D")
+            .replace('\n', "%0A")
+            .replace('\0', "%00");
+        let text = format!("[GNUPG:] {line}\n");
         for sink in &mut self.sinks {
             let _ = sink.write_all(text.as_bytes());
             let _ = sink.flush();

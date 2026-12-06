@@ -1137,7 +1137,10 @@ fn signers(
     for (i, name) in names.iter().enumerate() {
         // gpg skips a name given twice, and a key already chosen, and goes on.
         if names[..i].contains(name) {
-            say::line(&mut *io.stderr, format!("skipped \"{name}\": duplicated"));
+            say::line(
+                &mut *io.stderr,
+                format!("skipped \"{}\": duplicated", say::printable(name)),
+            );
             continue;
         }
         let (reason, code) = match pick(pack, name, CAP_SIGN, true)? {
@@ -1163,10 +1166,14 @@ fn signers(
             }
             Err(Refusal::Ambiguous) => ("2", code::AMBIGUOUS_NAME),
         };
-        status.push(format!("INV_SGNR {reason} {name}"));
+        status.push(format!("INV_SGNR {reason} {}", say::status_field(name)));
         say::line(
             &mut *io.stderr,
-            format!("skipped \"{name}\": {}", code::reason(code)),
+            format!(
+                "skipped \"{}\": {}",
+                say::printable(name),
+                code::reason(code)
+            ),
         );
         return Err(Op::Sign.error("", code::reason(code), code));
     }
@@ -1555,7 +1562,9 @@ fn report(
             (key_id, issuer.clone(), Vec::new(), false, 0)
         }
     };
+    // The user ID as a status field, and as a person sees it.
     let uid = user_ids.first().cloned().unwrap_or_default();
+    let uid_field = say::status_field(&uid);
     let pk = pk_algo_id(&sig.pub_algo);
     let hash = hash_algo_id(&sig.hash_algo);
     let class = if sig.sig_type == GfrSignMode::ClearText {
@@ -1587,9 +1596,15 @@ fn report(
     };
     let word = say::validity_word(revoked, expired, own);
     let from = |status_word: &str, stderr: &mut dyn Write| {
-        say::line(stderr, format!("{status_word} from \"{uid}\" {word}"));
+        say::line(
+            stderr,
+            format!("{status_word} from \"{}\" {word}", say::printable(&uid)),
+        );
         for other in user_ids.iter().skip(1) {
-            say::line(stderr, format!("                aka \"{other}\" {word}"));
+            say::line(
+                stderr,
+                format!("                aka \"{}\" {word}", say::printable(other)),
+            );
         }
     };
     let validsig = |status: &mut Status| {
@@ -1608,13 +1623,13 @@ fn report(
 
     match sig.status {
         GfrSignatureStatus::Valid => {
-            status.push(format!("GOODSIG {key_id} {uid}"));
+            status.push(format!("GOODSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
             Verdict::Good
         }
         GfrSignatureStatus::KeyExpiredSince => {
-            status.push(format!("EXPKEYSIG {key_id} {uid}"));
+            status.push(format!("EXPKEYSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
             if expires != 0 {
@@ -1624,7 +1639,7 @@ fn report(
             Verdict::Good
         }
         GfrSignatureStatus::KeyRevoked | GfrSignatureStatus::KeyRevokedSince => {
-            status.push(format!("REVKEYSIG {key_id} {uid}"));
+            status.push(format!("REVKEYSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
             say::line(stderr, "WARNING: This key has been revoked by its owner!");
@@ -1636,7 +1651,7 @@ fn report(
             Verdict::Bad
         }
         GfrSignatureStatus::SignatureExpired => {
-            status.push(format!("EXPSIG {key_id} {uid}"));
+            status.push(format!("EXPSIG {key_id} {uid_field}"));
             from("Expired signature", stderr);
             validsig(status);
             say::line(
@@ -1661,7 +1676,7 @@ fn report(
             Verdict::NoKey
         }
         other => {
-            status.push(format!("BADSIG {key_id} {uid}"));
+            status.push(format!("BADSIG {key_id} {uid_field}"));
             from("BAD signature", stderr);
             let why = match other {
                 GfrSignatureStatus::KeyExpired => {
@@ -1778,7 +1793,7 @@ impl Write for Counting<'_> {
 /// gpg's lines for the literal data of a message: its name is not known
 /// here, its length is what was written.
 fn plaintext(status: &mut Status, filename: &str, length: u64) {
-    let name = filename.replace('%', "%25").replace(' ', "%20");
+    let name = say::status_field_no_spaces(filename);
     status.push(format!("PLAINTEXT 62 0 {name}").trim_end());
     status.push(format!("PLAINTEXT_LENGTH {length}"));
 }
@@ -2004,7 +2019,10 @@ fn encrypt(
                     if !args.quiet {
                         say::line(
                             &mut *io.stderr,
-                            format!("{name}: skipped: public key already present"),
+                            format!(
+                                "{}: skipped: public key already present",
+                                say::printable(name)
+                            ),
                         );
                     }
                 } else {
@@ -2023,9 +2041,9 @@ fn encrypt(
         };
         say::line(
             &mut *io.stderr,
-            format!("{name}: skipped: {}", code::reason(code)),
+            format!("{}: skipped: {}", say::printable(name), code::reason(code)),
         );
-        status.push(format!("INV_RECP {reason} {name}"));
+        status.push(format!("INV_RECP {reason} {}", say::status_field(name)));
         return Err(Op::Encrypt.error(&what, code::reason(code), code));
     }
 
