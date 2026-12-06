@@ -1707,6 +1707,18 @@ fn report(
             say::line(stderr, "Can't check signature: No public key");
             Verdict::NoKey
         }
+        // The key is there, but the signature cannot be checked: its key's
+        // algorithm is one gfpipe cannot check with, or it encloses a signed
+        // message, which RFC 9580 does not say how to check. gpg's ERRSIG
+        // reason 4, and not a sign of tampering.
+        GfrSignatureStatus::UnknownError => {
+            status.push(format!(
+                "ERRSIG {key_id} {pk} {hash} {class} {} 4 {primary}",
+                sig.created_at
+            ));
+            say::line(stderr, "Can't check signature: Not supported");
+            Verdict::NoKey
+        }
         other => {
             status.push(format!("BADSIG {key_id} {uid_field}"));
             from("BAD signature", stderr);
