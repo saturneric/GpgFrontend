@@ -678,10 +678,19 @@ fn head_of(file: &mut File) -> std::io::Result<Head> {
         }
         _ => checked(kind_of_packets(&packets), &packets, whole),
     };
+    // A clear-text signed message starts at its header line (RFC 9580
+    // §7.1). Text before it is not part of what was signed, and passed over
+    // it could be read as signed: it is kept, and the message refused.
+    let leading_text = !raw[..at].iter().all(u8::is_ascii_whitespace);
+    let armor_at = if kind == Kind::ClearSigned && leading_text {
+        0
+    } else {
+        at as u64
+    };
     Ok(Head {
         kind,
         armored: true,
-        armor_at: at as u64,
+        armor_at,
         packets,
         invalid,
     })

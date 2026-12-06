@@ -2215,7 +2215,7 @@ mod as_gpg {
     }
 
     #[test]
-    fn text_before_the_armor_is_skipped_as_gpg_skips_it() {
+    fn text_before_an_armored_message_is_skipped_but_not_before_signed_text() {
         let f = Fixture::new();
         let mut mail = b"Hi,\r\n\r\nhere it is:\r\n\r\n".to_vec();
         mail.extend(sealed_to_v4(&f, b"inside a mail"));
@@ -2223,10 +2223,16 @@ mod as_gpg {
         assert_eq!(out.code, 0, "{}", out.stderr.text());
         assert_eq!(out.stdout.bytes(), b"inside a mail");
 
+        // RFC 9580 §7.1: a clear-text signed message starts at its header
+        // line; text before it could be taken as signed, so it is refused.
         let signed = f.run(&["--clearsign"], b"signed in a mail\n");
         let mut mail = b"Forwarded:\n\n".to_vec();
         mail.extend(signed.stdout.bytes());
         let out = f.run(&["--verify"], &mail);
+        assert_ne!(out.code, 0, "{}", out.stderr.text());
+        let mut blank = b"\n \n".to_vec();
+        blank.extend(signed.stdout.bytes());
+        let out = f.run(&["--verify"], &blank);
         assert_eq!(out.code, 0, "{}", out.stderr.text());
     }
 
