@@ -505,6 +505,24 @@ pub fn cert_contains_issuer(cert: &SignedPublicKey, issuer_hex: &str) -> bool {
     })
 }
 
+/// True if the key of `cert` that `issuer_hex` names has an algorithm the
+/// engine cannot verify with ([`crate::key::engine_can_verify_with`]).
+fn issuer_key_unverifiable(cert: &SignedPublicKey, issuer_hex: &str) -> bool {
+    let named = |fpr: String, kid: String| key_identifier_matches(&fpr, &kid, issuer_hex);
+    if named(
+        cert.primary_key.fingerprint().to_string(),
+        cert.primary_key.legacy_key_id().to_string(),
+    ) {
+        return !crate::key::engine_can_verify_with(cert.primary_key.public_params());
+    }
+    cert.public_subkeys.iter().any(|sk| {
+        named(
+            sk.key.fingerprint().to_string(),
+            sk.key.legacy_key_id().to_string(),
+        ) && !crate::key::engine_can_verify_with(sk.key.public_params())
+    })
+}
+
 pub fn algo_to_string_simple(algo: pgp::crypto::public_key::PublicKeyAlgorithm) -> String {
     // Uses the derived Debug trait to get the variant name as a String
     format!("{:?}", algo)
@@ -956,6 +974,17 @@ pub(crate) fn attribute_entries<F>(
             .max()
             .unwrap_or(KeyVerdict::NoMatch);
         apply_signature_gate(entry, best, is_verified);
+        // A signature the engine cannot check at all (the issuer's key has an
+        // algorithm or curve rPGP does not implement, such as Brainpool) says
+        // nothing about the data: reported as not checkable, not as bad.
+        if entry.status == GfrSignatureStatus::BadSignature
+            && best == KeyVerdict::NoMatch
+            && matching
+                .iter()
+                .all(|cert| issuer_key_unverifiable(cert, &entry.fpr))
+        {
+            entry.status = GfrSignatureStatus::UnknownError;
+        }
 
         // Valid as of its creation time, which the signer chose. Whether the
         // key is still good is a separate fact, reported as GnuPG does: a key

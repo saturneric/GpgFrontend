@@ -3265,7 +3265,7 @@ enum Verdict {
 }
 
 /// True if rPGP can verify a signature made by a key with `params`.
-fn engine_can_verify_with(params: &PublicParams) -> bool {
+pub(crate) fn engine_can_verify_with(params: &PublicParams) -> bool {
     use pgp::types::{EcdsaPublicParams, EddsaLegacyPublicParams};
     match params {
         PublicParams::RSA(_)
