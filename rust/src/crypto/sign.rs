@@ -94,6 +94,7 @@ where
             pub_algo,
             hash_algo: "SHA512".to_string(), // rpgp uses SHA512 by default in our builder
             sig_type: mode,
+            other_issuers: Vec::new(),
         });
     };
 

@@ -151,6 +151,10 @@ pub struct SignatureResultInternal {
     pub pub_algo: String,
     pub hash_algo: String,
     pub sig_type: GfrSignMode,
+    /// The other issuers the signature names (its further Issuer Key IDs or
+    /// Fingerprints, unauthenticated as they are), tried in order when no
+    /// certificate has `fpr`: a bogus first Issuer must not hide the real one.
+    pub other_issuers: Vec<String>,
 }
 
 /// Result of a combined in-memory encrypt-and-sign operation.
@@ -561,6 +565,7 @@ mod rfc9580_policy_tests {
             pub_algo: "ED25519".to_string(),
             hash_algo: "SHA512".to_string(),
             sig_type: GfrSignMode::Inline,
+            other_issuers: Vec::new(),
         }
     }
 
@@ -959,6 +964,20 @@ pub(crate) fn attribute_entries<F>(
     F: FnMut(usize, &SignedPublicKey, u32) -> KeyVerdict,
 {
     for (i, entry) in entries.iter_mut().enumerate() {
+        // The first issuer the signature names that a certificate has: a
+        // bogus Issuer before the real one only costs a lookup.
+        if !certs
+            .iter()
+            .any(|cert| cert_contains_issuer(cert, &entry.fpr))
+        {
+            if let Some(id) = entry
+                .other_issuers
+                .iter()
+                .find(|id| certs.iter().any(|cert| cert_contains_issuer(cert, id)))
+            {
+                entry.fpr = id.clone();
+            }
+        }
         let matching: Vec<&SignedPublicKey> = certs
             .iter()
             .filter(|cert| cert_contains_issuer(cert, &entry.fpr))
@@ -1279,18 +1298,27 @@ pub(crate) fn sig_entry_from_packet(
     sig: &pgp::packet::Signature,
     mode: GfrSignMode,
 ) -> SignatureResultInternal {
-    let fpr = sig
+    // Fingerprints first, then key IDs, each identifier once.
+    let mut issuers: Vec<String> = Vec::new();
+    for id in sig
         .issuer_fingerprint()
         .into_iter()
-        .next()
         .map(|issuer| issuer.to_string())
-        .or_else(|| {
+        .chain(
             sig.issuer_key_id()
                 .into_iter()
-                .next()
-                .map(|issuer| issuer.to_string())
-        })
-        .unwrap_or_default();
+                .map(|issuer| issuer.to_string()),
+        )
+    {
+        if !issuers.iter().any(|known| known.eq_ignore_ascii_case(&id)) {
+            issuers.push(id);
+        }
+    }
+    let fpr = if issuers.is_empty() {
+        String::new()
+    } else {
+        issuers.remove(0)
+    };
 
     let (hash_algo, pub_algo) = match sig.config() {
         Some(config) => (
@@ -1308,6 +1336,7 @@ pub(crate) fn sig_entry_from_packet(
         pub_algo,
         hash_algo,
         sig_type: mode,
+        other_issuers: issuers,
     }
 }
 
@@ -1642,22 +1671,39 @@ fn fetch_certs_for_signatures(
     // copy, a hash of the whole signed file each time.
     let mut certs: Vec<SignedPublicKey> = Vec::new();
     if let Some(cb) = fetch_pubkey_cb {
-        for sig in signatures {
-            if certs
-                .iter()
-                .any(|cert| cert_contains_issuer(cert, &sig.fpr))
-            {
+        // Each issuer the signature names, the first one first, until one
+        // brings a certificate.
+        let ids = signatures.iter().flat_map(|sig| {
+            std::iter::once(&sig.fpr)
+                .chain(&sig.other_issuers)
+                .enumerate()
+        });
+        let mut found_for_sig = false;
+        for (nth, id) in ids {
+            if nth == 0 {
+                found_for_sig = false;
+            }
+            if found_for_sig || id.is_empty() {
                 continue;
             }
-            let c_fpr = std::ffi::CString::new(sig.fpr.clone()).unwrap_or_default();
+            if certs.iter().any(|cert| cert_contains_issuer(cert, id)) {
+                found_for_sig = true;
+                continue;
+            }
+            let c_fpr = std::ffi::CString::new(id.clone()).unwrap_or_default();
             let c_key_block = cb(c_fpr.as_ptr(), user_data);
 
             if !c_key_block.is_null() {
                 if let Ok(key_str) = unsafe { std::ffi::CStr::from_ptr(c_key_block) }.to_str() {
-                    if let Ok((cert, _)) = SignedPublicKey::from_string(key_str) {
-                        let fpr = cert.primary_key.fingerprint();
-                        if !certs.iter().any(|c| c.primary_key.fingerprint() == fpr) {
-                            certs.push(cert);
+                    // Every certificate of the block: a subkey copied onto a
+                    // key that never bound it puts the issuer on two keys.
+                    if let Ok((many, _)) = SignedPublicKey::from_string_many(key_str) {
+                        for cert in many.flatten() {
+                            found_for_sig = true;
+                            let fpr = cert.primary_key.fingerprint();
+                            if !certs.iter().any(|c| c.primary_key.fingerprint() == fpr) {
+                                certs.push(cert);
+                            }
                         }
                     }
                 }
