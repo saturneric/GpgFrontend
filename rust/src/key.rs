@@ -134,12 +134,16 @@ pub(crate) fn is_user_id_revoked(primary: &PublicKey, user: &SignedUser) -> bool
 }
 
 /// True if `user` carries a valid certification revocation (0x30) made at or
-/// before `at` (`None`: at any time). A User ID revoked later was still
-/// certified when an earlier signature was made.
+/// before `at` (`None`: at any time) and still in force then (`None`: now).
+/// A User ID revoked later was still certified when an earlier signature was
+/// made, and one whose revocation has passed its Signature Expiration Time
+/// (RFC 9580 §5.2.3.18) is certified again.
 fn user_id_revoked_at(primary: &PublicKey, user: &SignedUser, at: Option<u32>) -> bool {
+    let t = at.unwrap_or_else(|| pgp::types::Timestamp::now().as_secs());
     user.signatures.iter().any(|sig| {
         matches!(sig.typ(), Some(SignatureType::CertRevocation))
             && at.is_none_or(|t| created_secs(sig) <= t)
+            && sig_alive_at(sig, t)
             && sig
                 .verify_certification(primary, Tag::UserId, &user.id)
                 .is_ok()
