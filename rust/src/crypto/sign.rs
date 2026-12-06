@@ -212,7 +212,19 @@ where
                 };
                 version == KeyVersion::V6
             });
-            let mut output = std::io::BufWriter::new(&mut output_stream);
+            // The text is refused (not UTF-8) only when a line of it is
+            // reached, after the armor header and the lines before it went
+            // out: everything is written to an anonymous file first and
+            // reaches `output_stream` only once the message is complete, so
+            // a refusal leaves the caller's output untouched (a pipe or a
+            // terminal cannot take bytes back).
+            let mut stage = tempfile::tempfile().map_err(|e| {
+                set_last_error(&format!(
+                    "cannot create a temporary file for the signed text: {e}"
+                ));
+                GfrStatus::ErrorIo
+            })?;
+            let mut output = std::io::BufWriter::new(&mut stage);
             output
                 .write_all(if all_v6 {
                     b"-----BEGIN PGP SIGNED MESSAGE-----\n\n" as &[u8]
@@ -268,6 +280,10 @@ where
             .map_err(|_| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorArmorFailed))?;
             output.flush().map_err(write_failed)?;
             drop(output);
+            stage
+                .seek(std::io::SeekFrom::Start(0))
+                .and_then(|_| std::io::copy(&mut stage, &mut output_stream))
+                .map_err(write_failed)?;
             output_stream.flush().map_err(write_failed)?;
 
             Ok(SignStreamResultInternal {
@@ -1735,5 +1751,47 @@ mod sign_interop_tests {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+}
+
+#[cfg(test)]
+mod cleartext_refusal_tests {
+    //! A clear-signed message is refused when its text is not UTF-8; the
+    //! refusal must leave the caller's output as it was.
+
+    use super::*;
+    use crate::testutil::keys;
+
+    fn clear_sign(text: &[u8]) -> (Result<SignStreamResultInternal, GfrStatus>, Vec<u8>) {
+        let mut out = Vec::new();
+        let res = sign_stream_internal(
+            0,
+            "",
+            text,
+            &mut out,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::ClearText,
+            true,
+        );
+        (res, out)
+    }
+
+    #[test]
+    fn text_that_is_not_utf8_leaves_no_output() {
+        // The bad line comes after others that were already signed.
+        let (res, out) = clear_sign(b"first line\nsecond line\n\xff\xfe third\n");
+        assert_eq!(res.err(), Some(GfrStatus::ErrorInvalidInput));
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    }
+
+    #[test]
+    fn utf8_text_is_clear_signed() {
+        let (res, out) = clear_sign("first line\nzweite Zeile: \u{fc}\n".as_bytes());
+        assert!(res.is_ok());
+        let text = String::from_utf8(out).expect("cleartext is text");
+        assert!(text.starts_with("-----BEGIN PGP SIGNED MESSAGE-----\n"));
+        assert!(text.contains("zweite Zeile: \u{fc}\n"));
+        assert!(text.trim_end().ends_with("-----END PGP SIGNATURE-----"));
     }
 }
