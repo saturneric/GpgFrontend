@@ -986,18 +986,25 @@ pub(crate) fn message_index_verdict(
     cert: &SignedPublicKey,
     created_at: u32,
 ) -> KeyVerdict {
-    let is_document = match msg {
-        Message::Signed { reader, .. } => {
-            matches!(reader.signature(index), Ok(Some(sig)) if signature_is_evaluable(sig))
-        }
-        _ => false,
+    let sig = match msg {
+        Message::Signed { reader, .. } => match reader.signature(index) {
+            Ok(Some(sig)) if signature_is_evaluable(sig) => Some(sig),
+            _ => None,
+        },
+        _ => None,
     };
-    cert_verdict(cert, created_at, |key| {
-        is_document
-            && match key {
-                None => msg.verify_nested_explicit(index, cert).is_ok(),
-                Some(sk) => msg.verify_nested_explicit(index, sk).is_ok(),
-            }
+    let Some(sig) = sig else {
+        return cert_verdict(cert, created_at, |_| false);
+    };
+    cert_verdict(cert, created_at, |key| match key {
+        None => {
+            !ecdsa_hash_too_short(sig, cert.primary_key.public_params())
+                && msg.verify_nested_explicit(index, cert).is_ok()
+        }
+        Some(sk) => {
+            !ecdsa_hash_too_short(sig, sk.key.public_params())
+                && msg.verify_nested_explicit(index, sk).is_ok()
+        }
     })
 }
 
@@ -1008,6 +1015,28 @@ pub(crate) fn message_index_verdict(
 /// would vouch for every document starting with the same byte.
 pub(crate) fn signature_is_evaluable(sig: &pgp::packet::Signature) -> bool {
     is_document_signature(sig) && !has_critical_unsupported_subpacket(sig)
+}
+
+/// RFC 9580 §5.2.3.2: an ECDSA signature's hash must be at least as large as
+/// the curve's field ("fsize"), except that P-521 needs a 512-bit one. rPGP's
+/// `ecdsa::verify` has this check, but compares the field size in octets
+/// (`EcdsaPublicParams::secret_key_length`) with the digest size in bits, so
+/// it never refuses: a P-384 signature over SHA2-256 verifies. Drop this
+/// once rPGP compares like with like.
+pub(crate) fn ecdsa_hash_too_short(
+    sig: &pgp::packet::Signature,
+    params: &pgp::types::PublicParams,
+) -> bool {
+    let pgp::types::PublicParams::ECDSA(ecdsa) = params else {
+        return false;
+    };
+    let Some(field) = ecdsa.secret_key_length() else {
+        return false;
+    };
+    let needed = field.min(64);
+    sig.hash_alg()
+        .and_then(|h| h.digest_size())
+        .is_some_and(|size| size < needed)
 }
 
 /// RFC 9580 §5.2.3.7: "If a subpacket is encountered that is marked critical
@@ -1349,8 +1378,14 @@ pub(crate) fn signature_verdict(
     cert_verdict(cert, created_at, |key| {
         signature_is_evaluable(sig)
             && match key {
-                None => sig.verify(&cert.primary_key, data).is_ok(),
-                Some(sk) => sig.verify(&sk.key, data).is_ok(),
+                None => {
+                    !ecdsa_hash_too_short(sig, cert.primary_key.public_params())
+                        && sig.verify(&cert.primary_key, data).is_ok()
+                }
+                Some(sk) => {
+                    !ecdsa_hash_too_short(sig, sk.key.public_params())
+                        && sig.verify(&sk.key, data).is_ok()
+                }
             }
     })
 }
@@ -1368,7 +1403,11 @@ pub(crate) fn signature_verdict_stream<R: Read + Seek>(
     io_failed: &std::cell::Cell<bool>,
 ) -> KeyVerdict {
     cert_verdict(cert, created_at, |key| {
-        if !signature_is_evaluable(sig) {
+        let params = match key {
+            None => cert.primary_key.public_params(),
+            Some(sk) => sk.key.public_params(),
+        };
+        if !signature_is_evaluable(sig) || ecdsa_hash_too_short(sig, params) {
             return false;
         }
         if stream.seek(SeekFrom::Start(0)).is_err() {
