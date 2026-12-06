@@ -714,8 +714,23 @@ fn write_package_with(
     }
 
     let mut prepared: Vec<Prepared> = Vec::with_capacity(keys.len());
+    // A key the engine cannot read (a curve or algorithm rPGP lacks) is left
+    // out, so one such key does not keep the others of a keyring from being
+    // packaged; a package still needs one key it can read.
+    let mut first_unreadable = None;
     for input in keys {
-        let key = prepare(input)?;
+        let key = match prepare(input) {
+            Ok(key) => key,
+            Err(GfrStatus::ErrorInvalidData) if is_key_block(input) && keys.len() > 1 => {
+                log::warn!(
+                    "left out a key the engine cannot read: {}",
+                    crate::err::last_error()
+                );
+                first_unreadable.get_or_insert_with(crate::err::last_error);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         if prepared
             .iter()
             .any(|p| p.entry.fingerprint == key.entry.fingerprint)
@@ -726,6 +741,10 @@ fn write_package_with(
             );
         }
         prepared.push(key);
+    }
+    if prepared.is_empty() {
+        let why = first_unreadable.unwrap_or_default();
+        return fail(GfrStatus::ErrorInvalidData, &why);
     }
     let secrets_unprotected = prepared.iter().any(|p| p.unprotected);
     let key_count = u32::try_from(prepared.len()).map_err(|_| GfrStatus::ErrorInvalidInput)?;
@@ -954,6 +973,14 @@ pub fn has_unprotected_secret(key: &SignedSecretKey) -> bool {
             .secret_subkeys
             .iter()
             .any(|s| !s.key.secret_params().is_encrypted())
+}
+
+/// Whether `input` starts with a public or secret key packet.
+fn is_key_block(input: &[u8]) -> bool {
+    matches!(
+        first_packet_tag(input),
+        Some(TAG_SECRET_KEY | TAG_PUBLIC_KEY)
+    )
 }
 
 fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {

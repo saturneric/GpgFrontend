@@ -102,8 +102,7 @@ pub fn install_panic_message_hook() {
     });
 }
 
-/// The current thread's pending error message, for tests.
-#[cfg(test)]
+/// The current thread's pending error message, left pending.
 pub(crate) fn last_error() -> String {
     LAST_ERROR.with(|e| e.borrow().clone())
 }
