@@ -2138,9 +2138,24 @@ fn encrypt(
             Some(pipe_password),
             args.armor,
         )
-        .map_err(|e| match signers.first() {
-            Some((_, entry)) if e == GfrStatus::ErrorUnusableKey => cannot_sign(entry, e),
-            _ => Op::Encrypt.error(&what, &engine_error(e), code::gpg(code::GENERAL)),
+        .map_err(|e| {
+            // Recipients the engine refused (revoked, expired): gpg names
+            // each in an INV_RECP line, reason 0.
+            let rejected = crate::crypto::take_rejected_recipients();
+            if !rejected.is_empty() {
+                for r in &rejected {
+                    status.push(format!("INV_RECP 0 {}", r.fpr.to_uppercase()));
+                }
+                return Op::Encrypt.error(
+                    &what,
+                    code::reason(code::UNUSABLE_PUBKEY),
+                    code::UNUSABLE_PUBKEY,
+                );
+            }
+            match signers.first() {
+                Some((_, entry)) if e == GfrStatus::ErrorUnusableKey => cannot_sign(entry, e),
+                _ => Op::Encrypt.error(&what, &engine_error(e), code::gpg(code::GENERAL)),
+            }
         })?;
         // A recipient the engine refused fails the run; a written file is
         // removed with it.
