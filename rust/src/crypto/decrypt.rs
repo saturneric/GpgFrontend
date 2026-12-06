@@ -931,6 +931,8 @@ where
 
     Ok(DecryptAndVerifyStreamResultInternal {
         filename: content.filename,
+        literal_format: content.literal_format,
+        literal_date: content.literal_date,
         sym_algo,
         cipher_warning,
         recipients,
@@ -943,6 +945,9 @@ where
 pub(super) struct MessageContent {
     /// From the Literal Data packet (may be empty).
     pub(super) filename: String,
+    /// The Literal Data packet's format octet and date.
+    pub(super) literal_format: u8,
+    pub(super) literal_date: u32,
     pub(super) is_verified: bool,
     pub(super) signatures: Vec<SignatureResultInternal>,
 }
@@ -1007,6 +1012,8 @@ where
     // The file name, from the Literal Data packet wherever it sits (it is
     // under the signature layer of a signed message).
     let filename = String::from_utf8_lossy(header.file_name()).to_string();
+    let literal_format = u8::from(header.mode());
+    let literal_date = header.created().as_secs();
 
     // The bulk transfer and the main cancellation checkpoint: the
     // `CancellableReader` deep in `message` aborts the read once a cancel is
@@ -1056,6 +1063,8 @@ where
 
     Ok(MessageContent {
         filename,
+        literal_format,
+        literal_date,
         is_verified,
         signatures,
     })

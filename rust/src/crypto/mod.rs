@@ -151,6 +151,12 @@ pub struct SignatureResultInternal {
     pub pub_algo: String,
     pub hash_algo: String,
     pub sig_type: GfrSignMode,
+    /// The signature type octet (RFC 9580 §5.2.1): 0x00 binary, 0x01 text.
+    pub sig_class: u8,
+    /// SHA-256 of the signature packet's body: tells one signature from
+    /// another made by the same key in the same second (empty for the
+    /// signatures an operation made).
+    pub sig_digest: Vec<u8>,
     /// The other issuers the signature names (its further Issuer Key IDs or
     /// Fingerprints, unauthenticated as they are), tried in order when no
     /// certificate has `fpr`: a bogus first Issuer must not hide the real one.
@@ -270,6 +276,10 @@ pub struct EncryptAndSignStreamResultInternal {
 pub struct DecryptAndVerifyStreamResultInternal {
     /// Filename embedded in the OpenPGP literal data packet (may be empty).
     pub filename: String,
+    /// The literal data packet's format octet (RFC 9580 §5.9: b'b', b't',
+    /// b'u', b'm') and its date (Unix seconds, 0 if none).
+    pub literal_format: u8,
+    pub literal_date: u32,
     /// Cipher and mode protecting the payload, in gpgme's `symkey_algo` form
     /// ("AES256.OCB"; a SEIPD v1 is "<cipher>.CFB"), or empty if unknown.
     pub sym_algo: String,
@@ -565,6 +575,8 @@ mod rfc9580_policy_tests {
             pub_algo: "ED25519".to_string(),
             hash_algo: "SHA512".to_string(),
             sig_type: GfrSignMode::Inline,
+            sig_class: 0,
+            sig_digest: Vec::new(),
             other_issuers: Vec::new(),
         }
     }
@@ -1336,8 +1348,19 @@ pub(crate) fn sig_entry_from_packet(
         pub_algo,
         hash_algo,
         sig_type: mode,
+        sig_class: sig.typ().map_or(0, u8::from),
+        sig_digest: signature_digest(sig),
         other_issuers: issuers,
     }
+}
+
+/// SHA-256 of `sig`'s packet body, for [`SignatureResultInternal::sig_digest`].
+fn signature_digest(sig: &pgp::packet::Signature) -> Vec<u8> {
+    use pgp::ser::Serialize;
+    sig.to_bytes()
+        .ok()
+        .and_then(|body| pgp::crypto::hash::HashAlgorithm::Sha256.digest(&body).ok())
+        .unwrap_or_default()
 }
 
 /// Parse every OpenPGP Signature packet from a (possibly armored) buffer.

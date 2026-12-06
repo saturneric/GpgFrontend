@@ -931,6 +931,7 @@ version = "0.3.2"
 dependencies = [
  "anyhow",
  "argon2",
+ "base64",
  "blake2",
  "cbindgen",
  "chacha20poly1305",

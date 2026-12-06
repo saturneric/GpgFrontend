@@ -36,6 +36,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD_NO_PAD;
 use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::{KeyDetails, StringToKey};
@@ -1542,11 +1544,14 @@ fn report(
 ) -> Verdict {
     let found = pack.and_then(|p| p.find(&sig.fpr).ok().flatten());
     let issuer = sig.fpr.to_uppercase();
-    let (key_id, primary, user_ids, own, expires) = match &found {
+    // `signer` is the fingerprint of the key that made the signature, also
+    // when the signature names it only by its key ID.
+    let (key_id, signer, primary, user_ids, own, expires) = match &found {
         Some(f) => {
             let id = hex::decode(&sig.fpr).unwrap_or_default();
             (
                 f.entry.component_key_id_hex(&id),
+                f.entry.component_fpr_hex(&id),
                 f.entry.fpr_hex(),
                 f.entry.user_ids.clone(),
                 f.component.has_secret,
@@ -1557,9 +1562,11 @@ fn report(
             let key_id = match issuer.len() {
                 40 => issuer[24..].to_string(),
                 64 => issuer[..16].to_string(),
+                // gpg's key ID for a signature that names no issuer.
+                0 => "0000000000000000".to_string(),
                 _ => issuer.clone(),
             };
-            (key_id, issuer.clone(), Vec::new(), false, 0)
+            (key_id, issuer.clone(), issuer.clone(), Vec::new(), false, 0)
         }
     };
     // The user ID as a status field, and as a person sees it.
@@ -1567,11 +1574,7 @@ fn report(
     let uid_field = say::status_field(&uid);
     let pk = pk_algo_id(&sig.pub_algo);
     let hash = hash_algo_id(&sig.hash_algo);
-    let class = if sig.sig_type == GfrSignMode::ClearText {
-        "01"
-    } else {
-        "00"
-    };
+    let class = format!("{:02x}", sig.sig_class);
 
     status.push("NEWSIG");
     say::line(
@@ -1607,10 +1610,21 @@ fn report(
             );
         }
     };
+    // gpg's SIG_ID, written for a good signature before GOODSIG.
+    let sig_id = |status: &mut Status| {
+        if !sig.sig_digest.is_empty() {
+            status.push(format!(
+                "SIG_ID {} {} {}",
+                STANDARD_NO_PAD.encode(&sig.sig_digest[..20.min(sig.sig_digest.len())]),
+                date_of(sig.created_at),
+                sig.created_at
+            ));
+        }
+    };
     let validsig = |status: &mut Status| {
-        let version = if sig.fpr.len() == 64 { 6 } else { 4 };
+        let version = if signer.len() == 64 { 6 } else { 4 };
         status.push(format!(
-            "VALIDSIG {issuer} {} {} {} {version} 0 {pk} {hash} {class} {primary}",
+            "VALIDSIG {signer} {} {} {} {version} 0 {pk} {hash} {class} {primary}",
             date_of(sig.created_at),
             sig.created_at,
             sig.expires_at
@@ -1623,12 +1637,14 @@ fn report(
 
     match sig.status {
         GfrSignatureStatus::Valid => {
+            sig_id(status);
             status.push(format!("GOODSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
             Verdict::Good
         }
         GfrSignatureStatus::KeyExpiredSince => {
+            sig_id(status);
             status.push(format!("EXPKEYSIG {key_id} {uid_field}"));
             from("Good signature", stderr);
             validsig(status);
@@ -1790,11 +1806,12 @@ impl Write for Counting<'_> {
     }
 }
 
-/// gpg's lines for the literal data of a message: its name is not known
-/// here, its length is what was written.
-fn plaintext(status: &mut Status, filename: &str, length: u64) {
+/// gpg's lines for the literal data of a message: its format octet in hex
+/// and date (b'b' and 0 when not known), its name, and the length of what
+/// was written.
+fn plaintext(status: &mut Status, format: u8, date: u32, filename: &str, length: u64) {
     let name = say::status_field_no_spaces(filename);
-    status.push(format!("PLAINTEXT 62 0 {name}").trim_end());
+    status.push(format!("PLAINTEXT {format:02X} {date} {name}").trim_end());
     status.push(format!("PLAINTEXT_LENGTH {length}"));
 }
 
@@ -2242,7 +2259,7 @@ fn open_message(
                 })?;
             Ok((signatures, counted.written))
         })?;
-        plaintext(status, "", length);
+        plaintext(status, b'b', 0, "", length);
         return report_all(&signatures, Some(pack), status, io);
     }
 
@@ -2478,7 +2495,13 @@ fn open_message(
             status.push(format!("DECRYPTION_INFO {info}"));
         }
     }
-    plaintext(status, &result.filename, length);
+    plaintext(
+        status,
+        result.literal_format,
+        result.literal_date,
+        &result.filename,
+        length,
+    );
     let verdict = report_all(&result.signatures, pack, status, io);
     status.push("DECRYPTION_OKAY");
     status.push("GOODMDC");

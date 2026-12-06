@@ -94,6 +94,8 @@ where
             pub_algo,
             hash_algo: "SHA512".to_string(), // rpgp uses SHA512 by default in our builder
             sig_type: mode,
+            sig_class: u8::from(mode == GfrSignMode::ClearText),
+            sig_digest: Vec::new(),
             other_issuers: Vec::new(),
         });
     };

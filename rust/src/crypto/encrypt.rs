@@ -886,6 +886,8 @@ where
                     pub_algo: algo_str,
                     hash_algo: "SHA512".to_string(),
                     sig_type: GfrSignMode::Inline,
+                    sig_class: 0,
+                    sig_digest: Vec::new(),
                     other_issuers: Vec::new(),
                 });
                 at_least_one_signer = true;
