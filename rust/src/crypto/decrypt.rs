@@ -610,6 +610,25 @@ fn cipher_warnings(
     warnings.join("; ")
 }
 
+/// The cipher and mode a passphrase packet says its message is protected
+/// with, in the form of [`container_description`]: "AES256.EAX" for a v6
+/// (or LibrePGP v5) SKESK, which names its AEAD mode, "AES128.CFB" for a v4
+/// one, which protects a SEIPD v1. Known before the passphrase is tried.
+pub(crate) fn skesk_container(skesk: &pgp::packet::SymKeyEncryptedSessionKey) -> String {
+    use pgp::packet::SymKeyEncryptedSessionKey as Skesk;
+    let cipher = skesk
+        .sym_algorithm()
+        .map(|alg| format!("{alg:?}").to_uppercase())
+        .unwrap_or_default();
+    let mode = match skesk {
+        Skesk::V5 { aead, .. } | Skesk::V6 { aead, .. } => {
+            format!("{:?}", pgp::crypto::aead::AeadAlgorithm::from(aead)).to_uppercase()
+        }
+        _ => "CFB".to_string(),
+    };
+    format!("{cipher}.{mode}")
+}
+
 /// The cipher and mode protecting `parsed`'s payload, in gpgme's
 /// `symkey_algo` form: "AES256.OCB" for a SEIPD v2, "AES256.CFB" for a
 /// SEIPD v1 (whose cipher only the session key names). Empty if unknown.
@@ -4228,5 +4247,56 @@ mod mixed_esk_interop_tests {
             PAYLOAD
         );
         assert_eq!(decrypt(&msg, None, cb::pwd_correct), PAYLOAD);
+    }
+}
+
+#[cfg(test)]
+mod skesk_container_tests {
+    //! [`skesk_container`]: the cipher and mode a passphrase packet names,
+    //! read before any passphrase is tried.
+
+    use super::*;
+    use crate::testutil::rfc9580;
+
+    fn first_skesk(message: &[u8]) -> pgp::packet::SymKeyEncryptedSessionKey {
+        let packets = crate::crypto::dearmor_all(message);
+        pgp::packet::PacketParser::new(std::io::Cursor::new(packets.as_ref()))
+            .find_map(|p| match p {
+                Ok(pgp::packet::Packet::SymKeyEncryptedSessionKey(s)) => Some(s),
+                _ => None,
+            })
+            .expect("a passphrase packet")
+    }
+
+    #[test]
+    fn a_v6_packet_names_its_aead_mode() {
+        // RFC 9580 A.9, A.10, A.11: the same cipher in all three modes.
+        for (vector, want) in [
+            (rfc9580::A9_EAX_SKESK, "AES128.EAX"),
+            (rfc9580::A10_OCB_SKESK, "AES128.OCB"),
+            (rfc9580::A11_GCM_SKESK, "AES128.GCM"),
+        ] {
+            assert_eq!(skesk_container(&first_skesk(vector.as_bytes())), want);
+        }
+    }
+
+    #[test]
+    fn a_v4_packet_protects_a_cfb_container() {
+        // What gfpipe -c writes, so that gpg 2.4 reads it: a v4 packet in
+        // front of a SEIPD v1.
+        use pgp::composed::MessageBuilder;
+        use pgp::crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm};
+        use pgp::types::{Password, StringToKey};
+        let mut rng = rand::thread_rng();
+        let mut builder = MessageBuilder::from_bytes("", b"data".to_vec())
+            .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+        builder
+            .encrypt_with_password(s2k, &Password::from("pw"))
+            .expect("v4 SKESK");
+        let sealed = builder.to_vec(&mut rng).expect("write");
+        let skesk = first_skesk(&sealed);
+        assert_eq!(skesk.version(), pgp::types::SkeskVersion::V4);
+        assert_eq!(skesk_container(&skesk), "AES256.CFB");
     }
 }

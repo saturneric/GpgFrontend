@@ -2683,15 +2683,18 @@ fn passphrase_packets(packets: &[u8]) -> Vec<PassphrasePacket> {
             Packet::SymKeyEncryptedSessionKey(skesk) => {
                 let cipher = skesk.sym_algorithm().map_or(0, u8::from);
                 let (mode, hash) = skesk.s2k().map_or((0, 0), |s| (s.id(), s2k_hash_id(s)));
-                // A v4 packet protects a v1 SEIPD (CFB); a v6 one an AEAD
-                // container.
-                let mode_name = match skesk.version() {
-                    pgp::types::SkeskVersion::V4 => "CFB",
-                    _ => "OCB",
-                };
                 Some(PassphrasePacket {
                     status: format!("{cipher} {mode} {hash}"),
-                    cipher: format!("{}.{mode_name}", cipher_name(cipher)),
+                    // gpg's spelling of the cipher; the mode the packet
+                    // names, as the engine reads it.
+                    cipher: format!(
+                        "{}.{}",
+                        cipher_name(cipher),
+                        crate::crypto::skesk_container(&skesk)
+                            .rsplit('.')
+                            .next()
+                            .unwrap_or("CFB")
+                    ),
                 })
             }
             _ => None,

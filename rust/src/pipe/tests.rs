@@ -3233,7 +3233,7 @@ mod message_shape {
     //! it.
 
     use super::*;
-    use crate::testutil::packets;
+    use crate::testutil::{packets, rfc9580};
 
     fn statuses(text: &str) -> Vec<&str> {
         text.lines()
@@ -3335,5 +3335,43 @@ mod message_shape {
             !statuses(&err).iter().any(|l| l.starts_with("GOODSIG")),
             "{err}"
         );
+    }
+
+    #[test]
+    fn a_passphrase_message_reports_the_aead_mode_it_names() {
+        // RFC 9580 A.9 (EAX) and A.11 (GCM); OCB is only one of three.
+        let f = Fixture::new();
+        for (vector, info, said) in [
+            (
+                rfc9580::A9_EAX_SKESK,
+                "DECRYPTION_INFO 0 7 1",
+                ".EAX encrypted data",
+            ),
+            (
+                rfc9580::A10_OCB_SKESK,
+                "DECRYPTION_INFO 0 7 2",
+                ".OCB encrypted data",
+            ),
+            (
+                rfc9580::A11_GCM_SKESK,
+                "DECRYPTION_INFO 0 7 3",
+                ".GCM encrypted data",
+            ),
+        ] {
+            let out = f.run(
+                &["--status-fd=2", "-d", "--passphrase", "password"],
+                vector.as_bytes(),
+            );
+            let err = out.stderr.text();
+            assert_eq!(out.code, 0, "{err}");
+            assert_eq!(out.stdout.bytes(), rfc9580::A_PLAINTEXT_HELLO);
+            assert!(statuses(&err).contains(&info), "{err}");
+            assert!(err.contains(said), "{err}");
+            let infos = statuses(&err)
+                .into_iter()
+                .filter(|l| l.starts_with("DECRYPTION_INFO "))
+                .collect::<Vec<_>>();
+            assert!(infos.iter().all(|l| *l == info), "{err}");
+        }
     }
 }
