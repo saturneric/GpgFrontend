@@ -1664,3 +1664,59 @@ mod rfc9580_armor_whitespace {
         ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
     }
 }
+
+// ---------------------------------------------------------------------------
+// RFC 9580 §5.2.3.18 / §5.2.5 / §10.1.5 What a signature is judged by
+// ---------------------------------------------------------------------------
+
+mod rfc9580_signature_validity {
+    use super::*;
+    use crate::testutil::assert as ta;
+    use crate::types::{GfrSignMode, GfrSignatureStatus};
+    use pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
+    use pgp::ser::Serialize;
+    use pgp::types::{Duration, KeyDetails, Password, Timestamp};
+
+    const DATA: &[u8] = b"judged data";
+
+    /// The index of `fx`'s first signing subkey.
+    fn sign_subkey_index(fx: &keys::Fixture) -> usize {
+        fx.secret
+            .secret_subkeys
+            .iter()
+            .position(|s| s.key.fingerprint().to_string().to_uppercase() == fx.sign_subkey_fpr())
+            .expect("signing subkey")
+    }
+
+    /// A detached binary signature over `DATA` made by `key` at `created`,
+    /// with `extra` added to its hashed area.
+    fn sig_by<K>(key: &K, created: Timestamp, extra: Vec<Subpacket>) -> Vec<u8>
+    where
+        K: pgp::types::SigningKey + KeyDetails,
+    {
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), key, SignatureType::Binary).unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint())).unwrap(),
+        ];
+        cfg.hashed_subpackets.extend(extra);
+        let sig = cfg.sign(key, &Password::empty(), DATA).unwrap();
+        Packet::from(sig).to_bytes().unwrap()
+    }
+
+    #[test]
+    fn a_signature_expiration_time_of_zero_never_expires() {
+        // §5.2.3.18: "If this is not present or has a value of zero, it never
+        // expires."
+        let fx = &keys::V4_SIGN;
+        let sub = &fx.secret.secret_subkeys[sign_subkey_index(fx)].key;
+        let zero = Subpacket::regular(SubpacketData::SignatureExpirationTime(Duration::from_secs(
+            0,
+        )))
+        .unwrap();
+        let sig = sig_by(sub, Timestamp::now(), vec![zero]);
+        let res = verify(DATA, &sig, GfrSignMode::Detached, &fx.public_armored).expect("verify");
+        ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+    }
+}

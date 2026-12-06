@@ -1130,12 +1130,15 @@ pub fn signature_result_expired(sig: &SignatureResultInternal) -> bool {
     (sig.expires_at as u64) < now
 }
 
-/// Absolute Unix expiry (seconds) for a signature, or 0 when it carries no
-/// Signature Expiration Time subpacket. Used to populate
+/// Absolute Unix expiry (seconds) for a signature, or 0 when it never
+/// expires: it carries no Signature Expiration Time subpacket, or one of 0
+/// (RFC 9580 §5.2.3.18). Used to populate
 /// [`SignatureResultInternal::expires_at`] at sniff time.
 pub fn signature_absolute_expiry(sig: &pgp::packet::Signature) -> u32 {
     match (sig.created(), sig.signature_expiration_time()) {
-        (Some(created), Some(dur)) => created.as_secs().saturating_add(dur.as_secs() as u32),
+        (Some(created), Some(dur)) if dur.as_secs() != 0 => {
+            created.as_secs().saturating_add(dur.as_secs())
+        }
         _ => 0,
     }
 }
