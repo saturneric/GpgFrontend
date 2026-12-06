@@ -1202,6 +1202,47 @@ pub(crate) fn parse_all_signature_packets(data: &[u8]) -> Vec<pgp::packet::Signa
         .collect()
 }
 
+/// The signature packets of a detached signature file, or an error when a
+/// binary file is not a sequence of whole packets: bytes that are no packet
+/// header, or a packet its header says is longer than what is left. gpg
+/// reports a good signature in such a file and still fails; GF does not
+/// report one at all. Only the framing is judged: a whole packet whose
+/// content cannot be used (an unknown version, hash or algorithm) is
+/// skipped as before, since it MUST NOT spoil the others (RFC 9580 §5.2.5).
+/// An armored file is judged by its armor (several blocks, one per signer,
+/// are a detached signature file GF itself once wrote).
+pub(crate) fn detached_signature_packets(
+    data: &[u8],
+) -> Result<Vec<pgp::packet::Signature>, GfrStatus> {
+    if let Some(start) = data.iter().position(|b| !b.is_ascii_whitespace()) {
+        let mut rest = &data[start..];
+        if rest[0] & 0x80 != 0 {
+            // Signature packets have a definite length: no partial lengths.
+            while let Some(&first) = rest.first() {
+                if first & 0x80 == 0 && rest.iter().all(u8::is_ascii_whitespace) {
+                    break;
+                }
+                match crate::utils::packet_len(rest).filter(|&n| n <= rest.len()) {
+                    Some(n) => rest = &rest[n..],
+                    None => {
+                        set_last_error(&format!(
+                            "invalid packet in the signature at byte {} (ctb={:02x})",
+                            data.len() - rest.len(),
+                            first
+                        ));
+                        return Err(GfrStatus::ErrorInvalidData);
+                    }
+                }
+            }
+        }
+    }
+    let packets = parse_all_signature_packets(data);
+    if packets.is_empty() {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(packets)
+}
+
 /// The binary packets of `data`: every armor block decoded and concatenated
 /// in input order, or `data` itself when it holds no decodable armor. A file
 /// may carry several blocks (concatenated .asc files, or one block per signer
@@ -2799,5 +2840,118 @@ mod attribution_tests {
                 std::panic::catch_unwind(|| get_signature_issuers_internal(vector).is_ok());
             assert!(outcome.is_ok());
         }
+    }
+}
+
+#[cfg(test)]
+mod detached_framing_tests {
+    //! [`detached_signature_packets`]: a binary detached signature file must
+    //! be whole packets; what a whole packet holds is judged as before.
+
+    use super::*;
+    use crate::testutil::{keys, packets};
+
+    fn detached(data: &[u8]) -> Vec<u8> {
+        sign_internal(
+            0,
+            "",
+            data,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::Detached,
+            false,
+        )
+        .expect("sign")
+        .data
+    }
+
+    fn with(sig: &[u8], tail: &[u8]) -> Vec<u8> {
+        let mut v = sig.to_vec();
+        v.extend_from_slice(tail);
+        v
+    }
+
+    #[test]
+    fn whole_signature_packets_are_read() {
+        let sig = detached(b"data");
+        assert_eq!(detached_signature_packets(&sig).map(|p| p.len()), Ok(1));
+        let two = with(&sig, &detached(b"data"));
+        assert_eq!(detached_signature_packets(&two).map(|p| p.len()), Ok(2));
+    }
+
+    #[test]
+    fn trailing_whitespace_is_not_junk() {
+        let sig = detached(b"data");
+        let padded = with(&sig, b"\r\n \t\n");
+        assert_eq!(detached_signature_packets(&padded).map(|p| p.len()), Ok(1));
+    }
+
+    #[test]
+    fn bytes_that_are_no_packet_are_refused() {
+        // gpg says "Good signature" over such a file and still fails.
+        let sig = detached(b"data");
+        for tail in [&b"junk"[..], b"\xff\xff", b"\n junk", b"\x00"] {
+            assert_eq!(
+                detached_signature_packets(&with(&sig, tail)).err(),
+                Some(GfrStatus::ErrorInvalidData),
+                "{tail:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_packet_is_refused() {
+        let sig = detached(b"data");
+        assert_eq!(
+            detached_signature_packets(&sig[..sig.len() - 1]).err(),
+            Some(GfrStatus::ErrorInvalidData)
+        );
+        let next = detached(b"data");
+        assert_eq!(
+            detached_signature_packets(&with(&sig, &next[..2])).err(),
+            Some(GfrStatus::ErrorInvalidData)
+        );
+    }
+
+    #[test]
+    fn a_whole_packet_that_cannot_be_used_does_not_spoil_the_others() {
+        // RFC 9580 §5.2.5: an unknown packet, or a signature of an unknown
+        // version, is skipped, not a reason to refuse the file.
+        let sig = detached(b"data");
+        let unknown = packets::unknown_packet(60, b"opaque");
+        let future = packets::packet(2, &[99, 0x00, 1, 8, 0, 0, 0, 0]);
+        for extra in [unknown, future] {
+            let file = with(&extra, &sig);
+            let read = detached_signature_packets(&file).expect("the good one is read");
+            assert!(!read.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_without_a_signature_is_no_signature() {
+        assert_eq!(
+            detached_signature_packets(b"").err(),
+            Some(GfrStatus::ErrorInvalidInput)
+        );
+        assert_eq!(
+            detached_signature_packets(&packets::marker_packet()).err(),
+            Some(GfrStatus::ErrorInvalidInput)
+        );
+    }
+
+    #[test]
+    fn an_armored_signature_is_judged_by_its_armor() {
+        let armored = sign_internal(
+            0,
+            "",
+            b"data",
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::Detached,
+            true,
+        )
+        .expect("sign")
+        .data;
+        assert_eq!(detached_signature_packets(&armored).map(|p| p.len()), Ok(1));
     }
 }

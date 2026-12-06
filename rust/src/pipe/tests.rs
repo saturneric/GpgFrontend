@@ -3269,4 +3269,19 @@ mod message_shape {
             assert!(!content.exists(), "unsigned text reached -o");
         }
     }
+
+    #[test]
+    fn junk_after_a_detached_signature_is_refused() {
+        let f = Fixture::new();
+        let mut sig = f.run(&["-b"], PAYLOAD).stdout.bytes();
+        sig.extend_from_slice(b"\xff\xff junk");
+        let sig = f.file("junk.sig", &sig);
+        let out = f.run(&["--status-fd=2", "--verify", &sig, "-"], PAYLOAD);
+        let err = out.stderr.text();
+        assert_ne!(out.code, 0, "{err}");
+        assert!(
+            !statuses(&err).iter().any(|l| l.starts_with("GOODSIG")),
+            "{err}"
+        );
+    }
 }

@@ -59,6 +59,45 @@ use std::{
     ptr::null_mut,
 };
 
+/// The length of the packet `packets` starts with, header included, when
+/// its header gives one: not for a partial or an indeterminate length.
+pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
+    let ctb = *packets.first()?;
+    if ctb & 0x80 == 0 {
+        return None;
+    }
+    let (header, body): (usize, usize) = if ctb & 0x40 != 0 {
+        // New format (RFC 9580 §4.2.1).
+        match *packets.get(1)? {
+            n @ 0..=191 => (2, n as usize),
+            n @ 192..=223 => (
+                3,
+                ((n as usize - 192) << 8) + *packets.get(2)? as usize + 192,
+            ),
+            255 => {
+                let b = packets.get(2..6)?;
+                (6, u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+            }
+            _ => return None,
+        }
+    } else {
+        // Legacy format (RFC 9580 §4.2.2).
+        match ctb & 0x03 {
+            0 => (2, *packets.get(1)? as usize),
+            1 => (
+                3,
+                u16::from_be_bytes([*packets.get(1)?, *packets.get(2)?]) as usize,
+            ),
+            2 => {
+                let b = packets.get(1..5)?;
+                (5, u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+            }
+            _ => return None,
+        }
+    };
+    header.checked_add(body)
+}
+
 /// Armor options for engine output that may hold v6 material: no headers and
 /// **no CRC24 footer**.
 ///
@@ -2165,5 +2204,60 @@ mod armor_whitespace_reader_tests {
         want.extend_from_slice(&long);
         want.extend_from_slice(b"\nab\n");
         assert_eq!(out, want);
+    }
+}
+
+#[cfg(test)]
+mod packet_framing_tests {
+    //! Packet framing read from the header alone, for both header formats
+    //! (RFC 9580 §4.2).
+
+    use super::*;
+    use crate::testutil::packets;
+
+    #[test]
+    fn a_new_format_header_gives_its_whole_length() {
+        for (len, octets) in [
+            (0, 1),
+            (191, 1),
+            (192, 2),
+            (8383, 2),
+            (8384, 5),
+            (70_000, 5),
+        ] {
+            let header = packets::new_hdr_forced(11, len, octets);
+            assert_eq!(
+                packet_len(&header),
+                Some(header.len() + len as usize),
+                "{len} in {octets} octets"
+            );
+        }
+    }
+
+    #[test]
+    fn a_legacy_header_gives_its_whole_length() {
+        for (len_type, len) in [(0, 200), (1, 1000), (2, 100_000)] {
+            let header = packets::old_hdr(2, len_type, len);
+            assert_eq!(packet_len(&header), Some(header.len() + len as usize));
+        }
+    }
+
+    #[test]
+    fn no_length_is_given_where_the_header_has_none() {
+        // Not a packet, a cut header, a partial length, an indeterminate one.
+        assert_eq!(packet_len(b""), None);
+        assert_eq!(packet_len(b"junk"), None);
+        assert_eq!(packet_len(&[0xC2]), None);
+        assert_eq!(packet_len(&[0xC2, 0xFF, 0x00]), None);
+        assert_eq!(packet_len(&[0xCB, 0xE0]), None);
+        assert_eq!(packet_len(&[0x8B]), None);
+        assert_eq!(packet_len(&[0x8B, 0x00]), None);
+    }
+
+    #[test]
+    fn a_length_longer_than_what_is_left_is_still_the_headers() {
+        // The caller judges the length against what it holds.
+        let cut = packets::declared_len_larger_than_body(11, 100, b"short");
+        assert_eq!(packet_len(&cut), Some(6 + 100));
     }
 }

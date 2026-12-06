@@ -51,10 +51,7 @@ where
     // 1. Parse every detached signature packet. A detached blob may legitimately
     //    carry several signature packets (multiple signers over the same data);
     //    attribution is per packet, exactly as on the in-memory detached path.
-    let sig_packets = parse_all_signature_packets(sig_data);
-    if sig_packets.is_empty() {
-        return Err(GfrStatus::ErrorInvalidInput);
-    }
+    let sig_packets = super::detached_signature_packets(sig_data)?;
 
     // 2. Build one result entry per packet (issuer fpr/key-id + metadata) so the
     //    signer certs can be fetched before any hashing.
@@ -381,10 +378,7 @@ pub fn verify_internal(
             // A detached blob may carry several signature packets (multiple
             // signers). Parse them all and verify each independently — the same
             // per-index attribution as the cleartext path.
-            let sig_packets = parse_all_signature_packets(sig_data);
-            if sig_packets.is_empty() {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
+            let sig_packets = super::detached_signature_packets(sig_data)?;
 
             let mut signatures: Vec<SignatureResultInternal> = sig_packets
                 .iter()
