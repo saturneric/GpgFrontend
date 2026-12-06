@@ -297,6 +297,10 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--no-encrypt-to", Kind::Flag),
     ("--no-default-recipient", Kind::Flag),
     ("--always-trust", Kind::NoOp),
+    // Without --keyring it only drops the default keyring: gfpipe has none.
+    ("--no-default-keyring", Kind::NoOp),
+    ("--auto-check-trustdb", Kind::NoOp),
+    ("--no-auto-check-trustdb", Kind::NoOp),
     ("--no-auto-key-locate", Kind::NoOp),
     ("--no-auto-key-retrieve", Kind::NoOp),
     ("--auto-key-retrieve", Kind::NoOp),
@@ -353,6 +357,7 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--export-options", Kind::NoOpValue),
     ("--compliance", Kind::NoOpValue),
     ("--max-output", Kind::Value),
+    ("--trusted-key", Kind::NoOpValue),
     ("--agent-program", Kind::NoOpValue),
     ("--dirmngr-program", Kind::NoOpValue),
     // Refused: key management, and secrets leaving the package.
@@ -407,7 +412,6 @@ const OPTIONS: &[(&str, Kind)] = &[
     ("--keyring", Kind::OtherKeyring),
     ("--secret-keyring", Kind::OtherKeyring),
     ("--primary-keyring", Kind::OtherKeyring),
-    ("--no-default-keyring", Kind::OtherKeyring),
     ("--options", Kind::OtherKeyring),
 ];
 
@@ -1333,12 +1337,14 @@ mod tests {
                 Some(ParseError::KeyManagement(opt.to_string()))
             );
         }
-        for opt in ["--homedir", "--keyring", "--no-default-keyring"] {
+        for opt in ["--homedir", "--keyring"] {
             assert_eq!(
                 p(&[opt, "x", "-s"]).err(),
                 Some(ParseError::OtherKeyring(opt.to_string()))
             );
         }
+        // Alone it names no other keys: sops passes it with every call.
+        assert!(p(&["--no-default-keyring", "-s"]).is_ok());
         assert!(
             ParseError::OtherKeyring("--homedir".into())
                 .to_string()
