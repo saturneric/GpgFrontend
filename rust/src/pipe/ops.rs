@@ -2401,7 +2401,6 @@ fn open_message(
         return Err(PipeError::error(""));
     }
 
-    status.push("BEGIN_DECRYPTION");
     // gpg names the container of a passphrase message once it derived the
     // key, before the data shows whether the passphrase was right.
     let early_info = if recipients.is_empty() {
@@ -2409,10 +2408,25 @@ fn open_message(
     } else {
         None
     };
-    if let Some(info) = &early_info {
-        status.push(format!("DECRYPTION_INFO {info}"));
-    }
+    // BEGIN_DECRYPTION comes once the session key is known: after
+    // DECRYPTION_KEY, as gpg writes them, or before DECRYPTION_FAILED. When
+    // the status lines share standard output with a plaintext streamed as it
+    // is decrypted, the key is reported only after the data: there it comes
+    // first, so it still precedes the data.
+    let status_with_data =
+        matches!(out, Target::Stdout) && args.status_fd == Some(1) && args.status_file.is_none();
+    let begun = std::cell::Cell::new(false);
+    let begin = |status: &mut Status| {
+        if begun.replace(true) {
+            return;
+        }
+        status.push("BEGIN_DECRYPTION");
+        if let Some(info) = &early_info {
+            status.push(format!("DECRYPTION_INFO {info}"));
+        }
+    };
     let failed = |e: GfrStatus, status: &mut Status| {
+        begin(status);
         // The engine's detail says when data that failed its check may only
         // have been opened with a wrong password (a v4 passphrase packet
         // cannot confirm one).
@@ -2496,6 +2510,9 @@ fn open_message(
             Ok((result, length))
         }
         Sink::Stream(out) => {
+            if status_with_data {
+                begin(status);
+            }
             let mut counted = Counting {
                 inner: out,
                 written: 0,
@@ -2529,6 +2546,7 @@ fn open_message(
             f.entry.fpr_hex()
         ));
     }
+    begin(status);
     if early_info.is_none() {
         if let Some(info) = decryption_info(&result.sym_algo) {
             status.push(format!("DECRYPTION_INFO {info}"));
