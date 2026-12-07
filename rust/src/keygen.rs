@@ -51,7 +51,7 @@ use pgp::{
         SignedSecretKey, SignedSecretSubKey, SubkeyParamsBuilder,
     },
     crypto::{aead::AeadAlgorithm, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    packet::{KeyFlags, PubKeyInner, PublicSubkey, SecretSubkey},
+    packet::{KeyFlags, PublicSubkey, SecretSubkey},
     types::{CompressionAlgorithm, KeyDetails, KeyVersion, Password, Timestamp},
 };
 use rand::thread_rng;
@@ -513,8 +513,7 @@ pub fn add_subkey_internal(
 
     let (public_params, secret_params) = sub_k_type.generate(&mut rng).into_gfr()?;
 
-    // Assemble the inner public key part
-    let pub_inner = PubKeyInner::new(
+    let public_subkey = PublicSubkey::new(
         secret_key.version(), // Use the same version as the primary key
         sub_k_type.to_alg(),
         Timestamp::now(),
@@ -522,8 +521,6 @@ pub fn add_subkey_internal(
         public_params,
     )
     .into_gfr()?;
-
-    let public_subkey = PublicSubkey::from_inner(pub_inner).into_gfr()?;
     let mut raw_subkey = SecretSubkey::new(public_subkey, secret_params).into_gfr()?;
 
     // 4. Setup KeyFlags for the new subkey

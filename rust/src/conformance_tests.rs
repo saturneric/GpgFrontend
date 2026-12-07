@@ -245,7 +245,7 @@ fn rebind_subkey(
     expiry_secs: Option<u32>,
 ) {
     use pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
-    use pgp::types::{Duration, KeyDetails, Password};
+    use pgp::types::{KeyDetails, Password};
     let primary = sk.primary_key.clone();
     let sub = &mut sk.secret_subkeys[idx];
     let created = sub.key.created_at();
@@ -259,8 +259,10 @@ fn rebind_subkey(
     ];
     if let Some(secs) = expiry_secs {
         cfg.hashed_subpackets.push(
-            Subpacket::regular(SubpacketData::KeyExpirationTime(Duration::from_secs(secs)))
-                .unwrap(),
+            Subpacket::regular(SubpacketData::KeyExpirationTime(
+                crate::testutil::packets::expiration(secs),
+            ))
+            .unwrap(),
         );
     }
     let sig = cfg
@@ -618,7 +620,7 @@ mod rfc9580_ecdh_v6_kdf {
     use pgp::crypto::hash::HashAlgorithm;
     use pgp::crypto::public_key::PublicKeyAlgorithm;
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
-    use pgp::packet::{PubKeyInner, PublicSubkey};
+    use pgp::packet::PublicSubkey;
     use pgp::types::{EcdhPublicParams, KeyDetails, KeyVersion, PublicParams};
 
     /// `V6_SIGN` with its encryption subkey replaced by a v6 ECDH P-256 key
@@ -642,7 +644,7 @@ mod rfc9580_ecdh_v6_kdf {
             PublicParams::ECDH(EcdhPublicParams::P256 { p, .. }) => *p,
             other => panic!("donor is not ECDH P-256: {other:?}"),
         };
-        let inner = PubKeyInner::new(
+        let subkey = PublicSubkey::new(
             version,
             PublicKeyAlgorithm::ECDH,
             pgp::types::Timestamp::now(),
@@ -653,8 +655,7 @@ mod rfc9580_ecdh_v6_kdf {
                 alg_sym: kek,
             }),
         )
-        .expect("ECDH key");
-        let subkey = PublicSubkey::from_inner(inner).expect("subkey");
+        .expect("ECDH subkey");
 
         let sk = &owner.secret;
         let primary = &sk.primary_key;
@@ -1676,7 +1677,7 @@ mod rfc9580_signature_validity {
     use crate::types::{GfrSignMode, GfrSignatureStatus};
     use pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
     use pgp::ser::Serialize;
-    use pgp::types::{Duration, KeyDetails, Password, Timestamp};
+    use pgp::types::{ExpirationDuration, KeyDetails, Password, Timestamp};
 
     const DATA: &[u8] = b"judged data";
 
@@ -1717,9 +1718,9 @@ mod rfc9580_signature_validity {
         // expires."
         let fx = &keys::V4_SIGN;
         let sub = &fx.secret.secret_subkeys[sign_subkey_index(fx)].key;
-        let zero = Subpacket::regular(SubpacketData::SignatureExpirationTime(Duration::from_secs(
-            0,
-        )))
+        let zero = Subpacket::regular(SubpacketData::SignatureExpirationTime(
+            ExpirationDuration::NoExpiration,
+        ))
         .unwrap();
         let sig = sig_by(sub, Timestamp::now(), vec![zero]);
         let res = verify(DATA, &sig, GfrSignMode::Detached, &fx.public_armored).expect("verify");
@@ -1773,7 +1774,7 @@ mod rfc9580_signature_validity {
             if let Some(secs) = expiry {
                 hashed.push(
                     Subpacket::regular(SubpacketData::SignatureExpirationTime(
-                        Duration::from_secs(secs),
+                        packets::expiration(secs),
                     ))
                     .unwrap(),
                 );

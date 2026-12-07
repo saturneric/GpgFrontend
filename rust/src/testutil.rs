@@ -1442,6 +1442,15 @@ pub mod packets {
         v
     }
 
+    /// The payload of a Key or Signature Expiration Time subpacket
+    /// (§5.2.3.13, §5.2.3.18) for `secs` seconds; 0 is "never expires".
+    pub fn expiration(secs: u32) -> pgp::types::ExpirationDuration {
+        std::num::NonZero::new(secs).map_or(
+            pgp::types::ExpirationDuration::NoExpiration,
+            pgp::types::ExpirationDuration::from_secs,
+        )
+    }
+
     /// A Marker packet (§5.8): the three octets spelling "PGP". MUST be
     /// ignored when received.
     pub fn marker_packet() -> Vec<u8> {

@@ -1289,10 +1289,11 @@ pub fn signature_result_expired(sig: &SignatureResultInternal) -> bool {
 /// (RFC 9580 §5.2.3.18). Used to populate
 /// [`SignatureResultInternal::expires_at`] at sniff time.
 pub fn signature_absolute_expiry(sig: &pgp::packet::Signature) -> u32 {
-    match (sig.created(), sig.signature_expiration_time()) {
-        (Some(created), Some(dur)) if dur.as_secs() != 0 => {
-            created.as_secs().saturating_add(dur.as_secs())
-        }
+    let duration = sig
+        .signature_expiration_time()
+        .and_then(pgp::types::ExpirationDuration::as_secs);
+    match (sig.created(), duration) {
+        (Some(created), Some(secs)) => created.as_secs().saturating_add(secs),
         _ => 0,
     }
 }

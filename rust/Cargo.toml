@@ -29,7 +29,7 @@ base64 = "0.22.1"
 env_logger = "0.11.10"
 log = "0.4.29"
 once_cell = "1.21.4"
-pgp = { version = "0.21.1", features = ["pqc"] }
+pgp = { version = "0.22.0", features = ["pqc"] }
 rand = "0.8"
 rsa = "0.9.10"
 serde = { version = "1.0", features = ["derive"] }
@@ -76,14 +76,10 @@ debug = "line-tables-only"
 opt-level = 3
 debug = "line-tables-only"
 
-# The pgp crate from upstream main, pinned by commit. Release 0.21.1 parses
-# secret keys with S2K usage 255 (written by BouncyCastle, so by OpenKeychain)
-# as usage 254, and they never unlock (fixed upstream in 5d431d5d). Switch
-# back to a crates.io version once a release after 0.21.1 is out.
-#
-# Taken from our own fork: upstream main (e333c03) plus one small fix that
-# lets a v6 secret key carry a private S2K, the stub GpgFrontend stores for a
-# primary whose secret it does not hold. Carry that commit along when moving
-# to a newer upstream.
+# The pgp crate from our own fork, pinned by commit: release 0.22.0 plus one
+# small fix that lets a v6 secret key carry a private S2K, the stub GpgFrontend
+# stores for a primary whose secret it does not hold (branch
+# v6-private-s2k-0.22). Carry that commit along when moving to a newer
+# upstream, and switch back to plain crates.io once a release includes it.
 [patch.crates-io]
-pgp = { git = "https://github.com/saturneric/rpgp", rev = "7cd74a6af8c5caa3bc72f8db480bcf5a4d1af938" }
+pgp = { git = "https://github.com/saturneric/rpgp", rev = "8932dde0a2cd3f9d7cc97ca6cdc00c410e3a1909" }

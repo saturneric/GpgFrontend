@@ -53,8 +53,8 @@ use pgp::packet::{
     Subpacket, SubpacketData,
 };
 use pgp::types::{
-    Duration, EcdhPublicParams, KeyDetails, KeyVersion, Password, PublicParams, SecretParams,
-    SignedUser, Tag,
+    EcdhPublicParams, ExpirationDuration, KeyDetails, KeyVersion, Password, PublicParams,
+    SecretParams, SignedUser, Tag,
 };
 use pgp::{
     composed::{Deserializable, SignedPublicKey, SignedSecretKey},
@@ -371,10 +371,9 @@ fn sig_in_force<'a>(sigs: Vec<&'a Signature>, at: Option<u32>) -> Option<&'a Sig
 /// False once `sig`'s Signature Expiration Time (§5.2.3.18) has passed at
 /// `t`. Zero or absent means it never expires.
 fn sig_alive_at(sig: &Signature, t: u32) -> bool {
-    match sig.signature_expiration_time().map(|d| d.as_secs()) {
-        Some(secs) if secs != 0 => created_secs(sig).saturating_add(secs) > t,
-        _ => true,
-    }
+    sig.signature_expiration_time()
+        .and_then(ExpirationDuration::as_secs)
+        .is_none_or(|secs| created_secs(sig).saturating_add(secs) > t)
 }
 
 /// The self-signature that speaks for the primary key at `at` (`None`: now),
@@ -622,10 +621,9 @@ pub(crate) fn secret_component_may_decrypt(
 /// or a zero value means the key never expires (RFC 9580 §5.2.3.13) — even if
 /// an older, superseded self-signature set one.
 fn expiry_of(sig: Option<&Signature>, created_at: u32) -> u32 {
-    match sig.and_then(|sig| sig.key_expiration_time()) {
-        Some(dur) if dur.as_secs() != 0 => created_at.saturating_add(dur.as_secs()),
-        _ => 0,
-    }
+    sig.and_then(Signature::key_expiration_time)
+        .and_then(ExpirationDuration::as_secs)
+        .map_or(0, |secs| created_at.saturating_add(secs))
 }
 
 /// True if `signatures` contains a cryptographically valid subkey-revocation
@@ -2382,27 +2380,25 @@ pub fn remove_key_password_internal(
 /// Convert an absolute expiration time into the OpenPGP duration-from-creation
 /// form used by the `KeyExpirationTime` subpacket.
 ///
-/// `expiration_epoch_secs == 0` means "never expires" and yields `None`. An
-/// expiration at or before the component's creation time is rejected as
-/// `ErrorInvalidInput`, as is one so far in the future it overflows the 4-octet
-/// duration field.
+/// `expiration_epoch_secs == 0` means "never expires". An expiration at or
+/// before the component's creation time is rejected as `ErrorInvalidInput`, as
+/// is one so far in the future it overflows the 4-octet duration field.
 fn expiration_duration(
     created_at: u32,
     expiration_epoch_secs: u64,
-) -> Result<Option<Duration>, GfrStatus> {
+) -> Result<ExpirationDuration, GfrStatus> {
     if expiration_epoch_secs == 0 {
-        return Ok(None);
+        return Ok(ExpirationDuration::NoExpiration);
     }
 
-    let created = u64::from(created_at);
-    if expiration_epoch_secs <= created {
-        return Err(GfrStatus::ErrorInvalidInput);
-    }
+    let secs = expiration_epoch_secs
+        .checked_sub(u64::from(created_at))
+        .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let secs =
-        u32::try_from(expiration_epoch_secs - created).map_err(|_| GfrStatus::ErrorInvalidInput)?;
-
-    Ok(Some(Duration::from_secs(secs)))
+    // Refuses a zero duration (expiry at the creation time) and one past the
+    // 4-octet field.
+    ExpirationDuration::try_from(std::time::Duration::from_secs(secs))
+        .map_err(|_| GfrStatus::ErrorInvalidInput)
 }
 
 /// Clone a template self-signature's config and rewrite it to carry `duration`
@@ -2412,8 +2408,8 @@ fn expiration_duration(
 /// embedded primary-key-binding back-signature (on signing subkeys) all survive
 /// because the whole config — including its signature type and version — is
 /// cloned from the existing signature. Only the issuer fingerprint, signature
-/// creation time, and key expiration are refreshed. A `None` duration drops the
-/// expiration entirely ("never expires").
+/// creation time, and key expiration are refreshed. `NoExpiration` drops the
+/// expiration subpacket entirely ("never expires").
 ///
 /// The template's own Signature Expiration Time (§5.2.3.18) is dropped too:
 /// the user is setting the key's validity window, and a copied one would end
@@ -2422,7 +2418,7 @@ fn build_expiration_sig_config(
     template: &Signature,
     primary: &PublicKey,
     default_hash: pgp::crypto::hash::HashAlgorithm,
-    duration: Option<Duration>,
+    duration: ExpirationDuration,
 ) -> Result<SignatureConfig, GfrStatus> {
     let mut cfg = template.config().cloned().ok_or(GfrStatus::ErrorInternal)?;
     refresh_reissued_config(&mut cfg, default_hash)?;
@@ -2449,9 +2445,9 @@ fn build_expiration_sig_config(
         ))
         .map_err(|_| GfrStatus::ErrorInternal)?,
     );
-    if let Some(dur) = duration {
+    if duration != ExpirationDuration::NoExpiration {
         cfg.hashed_subpackets.push(
-            Subpacket::regular(SubpacketData::KeyExpirationTime(dur))
+            Subpacket::regular(SubpacketData::KeyExpirationTime(duration))
                 .map_err(|_| GfrStatus::ErrorInternal)?,
         );
     }
@@ -2467,7 +2463,7 @@ fn build_expiration_sig_config(
 /// usable self-signature is rejected as `ErrorInvalidData`.
 fn update_primary_expiration(
     secret_key: &mut SignedSecretKey,
-    duration: Option<Duration>,
+    duration: ExpirationDuration,
     pwd: &Password,
 ) -> Result<(), GfrStatus> {
     let pk = secret_key.primary_key.public_key();
@@ -2550,7 +2546,7 @@ fn subkey_entry_mut<'a>(
 fn update_subkey_expiration(
     secret_key: &mut SignedSecretKey,
     target_fpr: &str,
-    duration: Option<Duration>,
+    duration: ExpirationDuration,
     pwd: &Password,
 ) -> Result<(), GfrStatus> {
     let pk = secret_key.primary_key.public_key();
@@ -5345,8 +5341,10 @@ mod key_tests {
         ];
         if let Some(secs) = ket {
             cfg.hashed_subpackets.push(
-                Subpacket::regular(SubpacketData::KeyExpirationTime(Duration::from_secs(secs)))
-                    .unwrap(),
+                Subpacket::regular(SubpacketData::KeyExpirationTime(
+                    crate::testutil::packets::expiration(secs),
+                ))
+                .unwrap(),
             );
         }
         let user = &mut cert.details.users[0];
@@ -5727,7 +5725,7 @@ mod key_tests {
         revoke: bool,
     ) -> Signature {
         use pgp::packet::KeyFlags;
-        use pgp::types::{Duration, Password, Timestamp};
+        use pgp::types::{Password, Timestamp};
         let primary = &sk.primary_key;
         let typ = if revoke {
             SignatureType::CertRevocation
@@ -5751,9 +5749,9 @@ mod key_tests {
         }
         if let Some(secs) = sig_expiry {
             cfg.hashed_subpackets.push(
-                Subpacket::regular(SubpacketData::SignatureExpirationTime(Duration::from_secs(
-                    secs,
-                )))
+                Subpacket::regular(SubpacketData::SignatureExpirationTime(
+                    crate::testutil::packets::expiration(secs),
+                ))
                 .unwrap(),
             );
         }
@@ -5992,7 +5990,7 @@ mod key_tests {
     fn a_self_signature_with_a_critical_subpacket_gf_does_not_understand_is_ignored() {
         // RFC 9580 §5.2.3.7 (round four, sibling of R3-11): a self-signature
         // "in error" must not govern the key, here by imposing an expiry.
-        use pgp::types::{Duration, Password, Timestamp};
+        use pgp::types::{Password, Timestamp};
         let fixture = &keys::V4_SIGN;
         let created = fixture.secret.primary_key.created_at().as_secs();
         let sk = with_uid_sigs(fixture, |sk| {
@@ -6008,8 +6006,10 @@ mod key_tests {
                 Subpacket::regular(SubpacketData::IssuerFingerprint(primary.fingerprint()))
                     .unwrap(),
                 Subpacket::regular(SubpacketData::KeyFlags(flags(true, false))).unwrap(),
-                Subpacket::regular(SubpacketData::KeyExpirationTime(Duration::from_secs(100)))
-                    .unwrap(),
+                Subpacket::regular(SubpacketData::KeyExpirationTime(
+                    crate::testutil::packets::expiration(100),
+                ))
+                .unwrap(),
                 Subpacket::critical(SubpacketData::Notation(pgp::packet::Notation {
                     readable: true,
                     name: "must-understand@example.test".into(),
@@ -6465,13 +6465,13 @@ mod key_tests {
         );
         // The older one also expired the key after a year.
         {
-            use pgp::types::{Duration, Password, Timestamp};
+            use pgp::types::{Password, Timestamp};
             let primary = &sk.primary_key;
             let mut cfg = old.config().unwrap().clone();
             cfg.hashed_subpackets.push(
-                Subpacket::regular(SubpacketData::KeyExpirationTime(Duration::from_secs(
-                    365 * 86_400,
-                )))
+                Subpacket::regular(SubpacketData::KeyExpirationTime(
+                    ExpirationDuration::from_days(std::num::NonZero::new(365).unwrap()),
+                ))
                 .unwrap(),
             );
             cfg.hashed_subpackets
@@ -6852,7 +6852,10 @@ mod key_tests {
     #[test]
     fn an_expiry_duration_of_zero_means_never() {
         // §5.2.3.13 again, at the arithmetic level.
-        assert_eq!(expiration_duration(1_700_000_000, 0), Ok(None));
+        assert_eq!(
+            expiration_duration(1_700_000_000, 0),
+            Ok(ExpirationDuration::NoExpiration)
+        );
     }
 
     #[test]
@@ -6878,7 +6881,7 @@ mod key_tests {
     fn an_expiry_one_second_after_creation_is_accepted() {
         assert!(matches!(
             expiration_duration(1_700_000_000, 1_700_000_001),
-            Ok(Some(_))
+            Ok(ExpirationDuration::Expiring { .. })
         ));
     }
 
@@ -8194,9 +8197,9 @@ mod key_tests {
         cfg.hashed_subpackets = vec![
             creation(created + 11),
             issued_by(primary.fingerprint()),
-            Subpacket::regular(SubpacketData::SignatureExpirationTime(Duration::from_secs(
-                1,
-            )))
+            Subpacket::regular(SubpacketData::SignatureExpirationTime(
+                crate::testutil::packets::expiration(1),
+            ))
             .unwrap(),
         ];
         cfg.unhashed_subpackets.clear();
