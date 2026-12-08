@@ -28,7 +28,11 @@
 
 #include "ui/function/FileSystemItemRules.h"
 
+#include <QCborArray>
+#include <QCborMap>
+#include <QCborValue>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 
 #include "core/utils/FilesystemUtils.h"
@@ -204,6 +208,90 @@ auto CopyIntoDirectory(const QString& source, const QString& target_dir,
         CopyIntoDirectory(entry.absoluteFilePath(), target, errors, depth + 1);
   }
   return all_ok;
+}
+
+auto DecodeNamedFiles(const QByteArray& payload) -> QList<NamedFile> {
+  QList<NamedFile> files;
+  const auto value = QCborValue::fromCbor(payload);
+  if (!value.isArray()) return files;
+  for (const auto& entry : value.toArray()) {
+    if (!entry.isMap()) continue;
+    const auto map = entry.toMap();
+    const auto name = map.value(QStringLiteral("name"));
+    const auto data = map.value(QStringLiteral("data"));
+    if (!name.isString() || !data.isByteArray()) continue;
+    files.append({name.toString(), data.toByteArray()});
+  }
+  return files;
+}
+
+auto SanitizedFileName(const QString& name) -> QString {
+  static const QString kForbidden = QStringLiteral("/\\:*?\"<>|");
+  QString out;
+  out.reserve(name.size());
+  for (const auto c : name) {
+    out.append(c.unicode() < 0x20 || c.unicode() == 0x7f ||
+                       kForbidden.contains(c)
+                   ? QChar(u'_')
+                   : c);
+  }
+  out = out.trimmed();
+  while (out.endsWith(u'.') || out.endsWith(u' ')) out.chop(1);
+  if (out.isEmpty() || out == QStringLiteral(".") ||
+      out == QStringLiteral("..")) {
+    return QStringLiteral("untitled");
+  }
+  if (IsOSReservedName(out)) out.prepend(u'_');
+  return out;
+}
+
+auto FreeFileName(const QString& dir, const QString& name) -> QString {
+  const QDir target(dir);
+  if (!QFileInfo::exists(target.filePath(name))) return name;
+  const QFileInfo info(name);
+  const auto base = info.completeBaseName();
+  const auto suffix = info.suffix();
+  for (int n = 2; n < 10000; ++n) {
+    auto candidate = QStringLiteral("%1 (%2)").arg(base).arg(n);
+    if (!suffix.isEmpty()) candidate += u'.' + suffix;
+    if (!QFileInfo::exists(target.filePath(candidate))) return candidate;
+  }
+  return {};
+}
+
+auto WriteNamedFile(const NamedFile& file, const QString& target_dir,
+                    QStringList& errors) -> QString {
+  const auto wanted = SanitizedFileName(file.name);
+  const auto unable = [&errors](const QString& name) {
+    errors.append(QCoreApplication::translate("GpgFrontend::UI::FileTreeView",
+                                              "Unable to write \"%1\".")
+                      .arg(name));
+  };
+  // Created only where nothing is: a file that appears between looking for
+  // a free name and writing is never replaced; the next free name is taken.
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    const auto name = FreeFileName(target_dir, wanted);
+    if (name.isEmpty()) break;
+    const auto path = QDir(target_dir).absoluteFilePath(name);
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+      if (QFileInfo::exists(path)) continue;
+      unable(name);
+      return {};
+    }
+    if (out.write(file.data) != file.data.size() || !out.flush()) {
+      out.remove();
+      unable(name);
+      return {};
+    }
+    out.close();
+    return path;
+  }
+  errors.append(
+      QCoreApplication::translate("GpgFrontend::UI::FileTreeView",
+                                  "\"%1\" already exists in the target folder.")
+          .arg(wanted));
+  return {};
 }
 
 }  // namespace GpgFrontend::UI

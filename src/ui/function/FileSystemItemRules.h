@@ -139,4 +139,46 @@ auto GF_UI_EXPORT CopyIntoDirectory(const QString& source,
                                     const QString& target_dir,
                                     QStringList& errors, int depth = 0) -> bool;
 
+/// One file a drag carries by content: see GF_UI_MIME_NAMED_FILES.
+struct NamedFile {
+  QString name;
+  QByteArray data;
+};
+
+/**
+ * @brief Reads a GF_UI_MIME_NAMED_FILES payload.
+ *
+ * An entry that is not a map with a text name and byte data is left out;
+ * so is everything, when the payload is not a CBOR array.
+ */
+auto GF_UI_EXPORT DecodeNamedFiles(const QByteArray& payload)
+    -> QList<NamedFile>;
+
+/**
+ * @brief A name from somewhere else, made usable as one file name.
+ *
+ * Path separators, control characters and the characters Windows refuses
+ * become "_", trailing dots and spaces go, and a name left empty, a dot
+ * name or a Windows device name gets a stand-in. On every platform: the
+ * file may be copied to Windows later.
+ */
+auto GF_UI_EXPORT SanitizedFileName(const QString& name) -> QString;
+
+/**
+ * @brief @p name, or "name (2).ext" and so on: the first free in @p dir.
+ */
+auto GF_UI_EXPORT FreeFileName(const QString& dir, const QString& name)
+    -> QString;
+
+/**
+ * @brief Writes @p file into @p target_dir under a free, sanitized name.
+ *
+ * Never replaces anything. A problem is appended to @p errors.
+ *
+ * @return the path written, or empty
+ */
+auto GF_UI_EXPORT WriteNamedFile(const NamedFile& file,
+                                 const QString& target_dir, QStringList& errors)
+    -> QString;
+
 }  // namespace GpgFrontend::UI

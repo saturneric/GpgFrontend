@@ -530,6 +530,8 @@ class FileTreeView : public QTreeView {
    * @param paths Paths to select after refresh.
    */
   void refresh_current_path_and_select_paths(const QStringList& paths);
+  /// A drop of files carried by content (GF_UI_MIME_NAMED_FILES).
+  void drop_named_files(QDropEvent* event);
 };
 
 }  // namespace GpgFrontend::UI

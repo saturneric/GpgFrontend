@@ -30,6 +30,7 @@
 
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/IOUtils.h"
+#include "sdk/GFSDKUI.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/FileSystemItemNameDialog.h"
 #include "ui/function/FileSystemItemRules.h"
@@ -927,7 +928,23 @@ auto FileTreeView::current_target_directory_path() const -> QString {
   return info.absolutePath();
 }
 
+namespace {
+
+/// Files carried by content, from a drag started in this application: a
+/// message dragged out of the Mailbox, say. From anywhere else, nothing.
+auto CarriesNamedFiles(const QDropEvent* event) -> bool {
+  return event->source() != nullptr &&
+         event->mimeData()->hasFormat(QStringLiteral(GF_UI_MIME_NAMED_FILES));
+}
+
+}  // namespace
+
 void FileTreeView::dragEnterEvent(QDragEnterEvent* event) {
+  if (CarriesNamedFiles(event)) {
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    return;
+  }
   if (!event->mimeData()->hasUrls()) {
     event->ignore();
     return;
@@ -943,7 +960,7 @@ void FileTreeView::dragEnterEvent(QDragEnterEvent* event) {
 }
 
 void FileTreeView::dragMoveEvent(QDragMoveEvent* event) {
-  if (!event->mimeData()->hasUrls()) {
+  if (!event->mimeData()->hasUrls() && !CarriesNamedFiles(event)) {
     event->ignore();
     return;
   }
@@ -1029,6 +1046,10 @@ auto FileTreeView::move_path_to_directory(const QString& source_path,
 }
 
 void FileTreeView::dropEvent(QDropEvent* event) {
+  if (!event->mimeData()->hasUrls() && CarriesNamedFiles(event)) {
+    drop_named_files(event);
+    return;
+  }
   if (!event->mimeData()->hasUrls()) {
     event->ignore();
     return;
@@ -1208,6 +1229,45 @@ void FileTreeView::dropEvent(QDropEvent* event) {
         this, tr("Move Partially Completed"),
         tr("Some items could not be moved. Please check permissions or "
            "whether the target is on another volume."));
+  }
+}
+
+void FileTreeView::drop_named_files(QDropEvent* event) {
+  const auto target_dir =
+      get_drop_target_directory(event->position().toPoint());
+  const QFileInfo target_info(target_dir);
+  if (target_dir.isEmpty() || !target_info.isDir() ||
+      !target_info.isWritable()) {
+    QMessageBox::warning(this, tr("Copy Failed"),
+                         tr("The target folder is not writable."));
+    event->ignore();
+    return;
+  }
+
+  const auto files = DecodeNamedFiles(
+      event->mimeData()->data(QStringLiteral(GF_UI_MIME_NAMED_FILES)));
+  if (files.isEmpty()) {
+    event->ignore();
+    return;
+  }
+
+  // Dropped on purpose, and nothing is replaced: a taken name gets a number.
+  QStringList written;
+  QStringList errors;
+  for (const auto& file : files) {
+    const auto path = WriteNamedFile(file, target_dir, errors);
+    if (!path.isEmpty()) written.append(path);
+  }
+  if (!errors.isEmpty()) {
+    WarnAboutFiles(this, tr("Copy Partially Completed"),
+                   errors.join(QChar::LineFeed));
+  }
+
+  refresh_current_path_and_select_paths(written);
+  event->setDropAction(Qt::CopyAction);
+  event->accept();
+  if (!written.isEmpty()) {
+    NotifyStatus(tr("Saved %n file(s).", "", static_cast<int>(written.size())));
   }
 }
 

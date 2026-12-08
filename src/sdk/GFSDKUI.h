@@ -48,6 +48,18 @@
  * which the Host places in containers of its own.
  */
 
+/**
+ * @brief Drag-and-drop format for files a module offers by content.
+ *
+ * For a drag out of a module's page, such as a message dragged from the
+ * Mailbox, whose bytes are in memory and in no file. The payload is a CBOR
+ * array of maps: {"name": text, "data": bytes}; the name is a file name, not
+ * a path. The File Page takes it only from a drag started inside this
+ * application, and writes each entry into the folder it is dropped on under
+ * a name that is free there. Nothing is written anywhere else.
+ */
+#define GF_UI_MIME_NAMED_FILES "application/x-gpgfrontend-named-files"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

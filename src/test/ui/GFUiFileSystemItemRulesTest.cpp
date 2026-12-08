@@ -28,6 +28,12 @@
 
 #include <gtest/gtest.h>
 
+#include <QCborArray>
+#include <QCborMap>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+
 #include "GpgFrontendTest.h"
 #include "ui/function/FileSystemItemRules.h"
 
@@ -194,5 +200,64 @@ TEST(FileSystemItemRulesTest, CopyIntoDirectorySkipsLinksAndKeepsGoing) {
   EXPECT_EQ(errors.size(), 1);
 }
 #endif
+
+// --- Files a drag carries by content (GF_UI_MIME_NAMED_FILES) -------------
+
+TEST(FileSystemItemRulesTest, NamedFilesAreReadFromTheirCborArray) {
+  QCborArray array;
+  array.append(QCborMap{{QStringLiteral("name"), QStringLiteral("a.eml")},
+                        {QStringLiteral("data"), QByteArray("one")}});
+  // Not the shape asked for: left out.
+  array.append(QCborMap{{QStringLiteral("name"), 3},
+                        {QStringLiteral("data"), QByteArray("two")}});
+  array.append(QStringLiteral("not a map"));
+
+  const auto files = UI::DecodeNamedFiles(array.toCborValue().toCbor());
+
+  ASSERT_EQ(files.size(), 1);
+  EXPECT_EQ(files.front().name, QStringLiteral("a.eml"));
+  EXPECT_EQ(files.front().data, QByteArray("one"));
+  EXPECT_TRUE(UI::DecodeNamedFiles("garbage").isEmpty());
+}
+
+TEST(FileSystemItemRulesTest, ANamedFileNeverNamesAPath) {
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("../../etc/passwd")),
+            QStringLiteral(".._.._etc_passwd"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("a\\b:c?.eml")),
+            QStringLiteral("a_b_c_.eml"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("line\nbreak")),
+            QStringLiteral("line_break"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("..")),
+            QStringLiteral("untitled"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("  ")),
+            QStringLiteral("untitled"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("trailing. ")),
+            QStringLiteral("trailing"));
+  EXPECT_EQ(UI::SanitizedFileName(QStringLiteral("CON.eml")),
+            QStringLiteral("_CON.eml"));
+}
+
+TEST(FileSystemItemRulesTest, ADroppedFileNeverReplacesOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  {
+    QFile existing(QDir(dir.path()).filePath(QStringLiteral("Hello.eml")));
+    ASSERT_TRUE(existing.open(QIODevice::WriteOnly));
+    existing.write("kept");
+  }
+
+  QStringList errors;
+  const auto path = UI::WriteNamedFile(
+      {QStringLiteral("Hello.eml"), QByteArray("new")}, dir.path(), errors);
+
+  EXPECT_TRUE(errors.isEmpty());
+  EXPECT_EQ(QFileInfo(path).fileName(), QStringLiteral("Hello (2).eml"));
+  QFile written(path);
+  ASSERT_TRUE(written.open(QIODevice::ReadOnly));
+  EXPECT_EQ(written.readAll(), QByteArray("new"));
+  QFile kept(QDir(dir.path()).filePath(QStringLiteral("Hello.eml")));
+  ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
+  EXPECT_EQ(kept.readAll(), QByteArray("kept"));
+}
 
 }  // namespace GpgFrontend::Test

@@ -552,6 +552,11 @@ Editing rich text is not this interface, and will not become flags on it.
   part of `GFModule.h`.
 - **Current document.** `GFEditorCurrentDocument`: id, type, title, path,
   modified. Never the content.
+- **Dragging files out.** A module widget that drags files it holds in
+  memory uses the `GF_UI_MIME_NAMED_FILES` format (`GFSDKUI.h`): a CBOR array
+  of `{"name", "data"}` maps. The File Page accepts it only from a drag
+  started in the application, and writes each file under a sanitised name
+  that is free in the folder it is dropped on; nothing is replaced.
 
 A module's `path` and `saved` for `document.open` are ignored: a module
 cannot bind a tab to a file, so what it opens is a new, unsaved document and
