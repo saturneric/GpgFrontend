@@ -122,6 +122,8 @@ auto GFGpgSign(int channel, const char* const* key_ids, size_t key_ids_size,
 auto GFGpgEncrypt(int channel, const char* const* key_ids, size_t key_ids_size,
                   GFBufferView in, int ascii, GFGpgResultRef* out) -> int;
 auto GFGpgDecrypt(int channel, GFBufferView in, GFGpgResultRef* out) -> int;
+auto GFGpgDecryptVerify(int channel, GFBufferView in, GFGpgResultRef* out)
+    -> int;
 auto GFGpgVerify(int channel, GFBufferView in, GFBufferView signature,
                  GFGpgResultRef* out) -> int;
 auto GFGpgEncryptSymmetric(int channel, GFBufferView in, int ascii,
@@ -133,6 +135,7 @@ auto GFGpgResultData(GFGpgResultRef r) -> GFBufferView;
 auto GFGpgResultCapsuleId(GFGpgResultRef r) -> const char*;
 auto GFGpgResultErrorString(GFGpgResultRef r) -> const char*;
 auto GFGpgResultHashAlgo(GFGpgResultRef r) -> const char*;
+auto GFGpgResultVerifyCapsuleId(GFGpgResultRef r) -> const char*;
 auto GFGpgResultTakeData(GFGpgResultRef r) -> GFBufferRef;
 void GFGpgResultRelease(GFGpgResultRef r);
 

@@ -358,6 +358,11 @@ typedef struct GFHostGpgApi {
    *  See GFGpgSniffSigners. */
   int (*sniff_signers)(GFHostContextRef ctx, int channel, GFBufferView in,
                        GFGpgRecipientListRef* out);
+
+  /** Decrypt and verify the signature inside, in one engine call. See
+   *  GFGpgDecryptVerify. */
+  int (*decrypt_verify)(GFHostContextRef ctx, int channel, GFBufferView in,
+                        GFGpgResultRef* out);
 } GFHostGpgApi;
 
 /**

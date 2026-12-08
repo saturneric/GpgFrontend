@@ -359,6 +359,13 @@ auto GpgDecrypt(GFHostContextRef ctx, int channel, GFBufferView in,
   return GFGpgDecrypt(channel, in, out);
 }
 
+auto GpgDecryptVerify(GFHostContextRef ctx, int channel, GFBufferView in,
+                      GFGpgResultRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
+  GATE(ctx, GF_HOST_CAP_GPG, "gpg.decrypt_verify", -1);
+  return GFGpgDecryptVerify(channel, in, out);
+}
+
 auto GpgVerify(GFHostContextRef ctx, int channel, GFBufferView in,
                GFBufferView signature, GFGpgResultRef* out) -> int {
   if (out != nullptr) *out = nullptr;
@@ -392,6 +399,8 @@ auto GpgResultText(GFHostContextRef ctx, GFGpgResultRef r, int field) -> const
       return GFGpgResultErrorString(r);
     case GF_GPG_RESULT_TEXT_HASH_ALGO:
       return GFGpgResultHashAlgo(r);
+    case GF_GPG_RESULT_TEXT_VERIFY_CAPSULE_ID:
+      return GFGpgResultVerifyCapsuleId(r);
     default:
       LOG_W() << "gpg.result_text: unknown field" << field;
       return "";
@@ -687,6 +696,7 @@ const GFHostGpgApi kGpgApi = {
     &GpgEncryptSymmetric,
     &GpgImportKeysMatching,
     &GpgSniffSigners,
+    &GpgDecryptVerify,
 };
 
 /* --- list ---------------------------------------------------------------- */

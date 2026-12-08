@@ -121,6 +121,9 @@ typedef enum GFGpgResultTextField {
   GF_GPG_RESULT_TEXT_CAPSULE_ID = 0,
   GF_GPG_RESULT_TEXT_ERROR_STRING = 1,
   GF_GPG_RESULT_TEXT_HASH_ALGO = 2,
+  /** The verify half of a GFGpgDecryptVerify result, for
+   *  GF_GPG_ANALYSE_VERIFY; "" for every other operation. */
+  GF_GPG_RESULT_TEXT_VERIFY_CAPSULE_ID = 3,
 } GFGpgResultTextField;
 
 /** Which operation an analysis is describing. */

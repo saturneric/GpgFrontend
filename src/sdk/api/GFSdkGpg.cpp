@@ -82,6 +82,14 @@ auto GFGpgDecrypt(GFSDKContext* ctx, int channel, GFBufferView in,
   return g->decrypt(hctx, channel, in, out);
 }
 
+auto GFGpgDecryptVerify(GFSDKContext* ctx, int channel, GFBufferView in,
+                        GFGpgResultRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
+  GF_SDK_REQUIRE(ctx, gpg, "GFGpgDecryptVerify", -1);
+  if (!GF_SDK_GROUP_HAS(g, decrypt_verify)) return -1;
+  return g->decrypt_verify(hctx, channel, in, out);
+}
+
 auto GFGpgVerify(GFSDKContext* ctx, int channel, GFBufferView in,
                  GFBufferView signature, GFGpgResultRef* out) -> int {
   gf_sdk_api::ClearOut(out);

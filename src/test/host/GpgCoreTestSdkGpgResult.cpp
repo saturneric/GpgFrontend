@@ -35,6 +35,7 @@
 #include "core/GpgCoreEngineTest.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/GpgUtils.h"
 #include "host/SdkTestContext.h"
@@ -478,6 +479,49 @@ auto AnalyseCapsule(int channel, int operation, uint32_t err,
 }
 
 }  // namespace
+
+// Signed, then encrypted, as one OpenPGP message: only a decrypt that also
+// verifies sees the signature. The decrypt's capsule and the verify's are
+// both handed back, and the plaintext with them.
+TEST_P(GpgCoreEngineTest, SdkDecryptVerifyChecksTheSignatureInsideIt) {
+  auto key = GenerateFullKey("sdk_decrypt_verify");
+  ASSERT_TRUE(key != nullptr);
+
+  const auto text = QByteArray("signed inside the encryption");
+  auto [err, data] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSignSync(
+          {key}, {key}, GFBuffer(text), true);
+  ASSERT_TRUE(err.Ok());
+  auto cipher = GFBuf::Copy(
+      Ctx(), ExtractParams<GFBuffer>(data, 2).ConvertToQByteArray());
+
+  GFGpgResult r(Ctx());
+  ASSERT_EQ(GFGpgDecryptVerify(Ctx(), Channel(), cipher.View(), r.Out()),
+            GF_GPG_OK);
+  EXPECT_EQ(r.DataCopy(), text);
+  const auto decrypt_capsule = r.CapsuleId().toUtf8();
+  const auto verify_capsule = r.VerifyCapsuleId().toUtf8();
+  ASSERT_FALSE(decrypt_capsule.isEmpty());
+  ASSERT_FALSE(verify_capsule.isEmpty());
+  EXPECT_NE(decrypt_capsule, verify_capsule);
+
+  const auto [verify_rc, verify_info] = AnalyseCapsule(
+      Channel(), GF_GPG_ANALYSE_VERIFY, r.Error(), verify_capsule);
+  EXPECT_GE(verify_rc, 0);
+  EXPECT_TRUE(verify_info.contains(key->Fingerprint().toUtf8()))
+      << verify_info.toStdString();
+  EXPECT_GE(AnalyseCapsule(Channel(), GF_GPG_ANALYSE_DECRYPT, r.Error(),
+                           decrypt_capsule)
+                .first,
+            0);
+
+  // Every other operation's result has no verify half.
+  GFGpgResult plain(Ctx());
+  GFGpgDecrypt(Ctx(), Channel(), cipher.View(), plain.Out());
+  EXPECT_TRUE(plain.VerifyCapsuleId().isEmpty());
+
+  DeleteKey(key);
+}
 
 // A decrypt the engine refused still explains itself: the result it
 // produced -- who the message was for -- is kept for analysis, as the

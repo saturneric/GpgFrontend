@@ -123,6 +123,10 @@ class GFGpgResult {
   [[nodiscard]] auto HashAlgo() const -> QString {
     return Text(GF_GPG_RESULT_TEXT_HASH_ALGO);
   }
+  /// The verify half of a GFGpgDecryptVerify result; empty otherwise.
+  [[nodiscard]] auto VerifyCapsuleId() const -> QString {
+    return Text(GF_GPG_RESULT_TEXT_VERIFY_CAPSULE_ID);
+  }
 
   /// One text field of the result, by @ref GFGpgResultTextField.
   [[nodiscard]] auto Text(int field) const -> QString {

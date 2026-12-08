@@ -64,7 +64,7 @@ context even if reached another way.
 | `list`      | always                 | the generic string list, which `gpg` and `storage` both produce                               |
 | `archive`   | always                 | ZIP in memory (GFSDKArchive.h): write entries, read them under the Host's extraction policy   |
 | `tls`       | always                 | ask the system's certificate verifier about a server's chain (GFSDKTls.h); Unavailable, meaning not trusted, where the Host has none |
-| `gpg`       | `"gpg"`                | operations, results, keys, key and recipient lists, analysis; `GFGpgEncryptSymmetric` (a passphrase the Host asks for) |
+| `gpg`       | `"gpg"`                | operations, results, keys, key and recipient lists, analysis; `GFGpgEncryptSymmetric` (a passphrase the Host asks for); `GFGpgDecryptVerify` (a signature inside the encryption) |
 | `pgp`       | `"pgp"`                | packet-structure inspection; no keyring, no engine                                            |
 | `ui`        | `"ui"`                 | theme colors by role, the user file path                                                      |
 | `command`   | `"ui"`                 | register, invoke, cancel and describe typed commands                                          |

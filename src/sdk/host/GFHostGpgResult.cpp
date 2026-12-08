@@ -79,6 +79,8 @@ struct GFGpgResultImpl {
   QByteArray capsule_id;
   QByteArray error_string;
   QByteArray hash_algo;
+  /// The verify half of a decrypt-and-verify; empty for every other op.
+  QByteArray verify_capsule_id;
 };
 
 namespace gf_host {
@@ -209,6 +211,31 @@ auto InputOf(GFBufferView in, const char* what)
 constexpr auto kUnreadableInput =
     "an input buffer is stale or belongs to another module";
 
+/// Keeps @p model for GFGpgAnalyse() under a new capsule id, owned by the
+/// calling module and within its cap; returns the id.
+auto RegisterCapsule(std::any model) -> QByteArray {
+  auto id = QUuid::createUuid().toString().toUtf8();
+  const auto owner = gf_sdk_internal::CurrentModuleId();
+  auto& index = Capsules();
+  const QMutexLocker lock(&index.mutex);
+  index.by_id.insert(id, Capsule{owner, std::move(model), index.next_serial++});
+
+  // The cap: this module's oldest unanalysed capsule goes first.
+  QByteArray oldest;
+  quint64 oldest_serial = 0;
+  int held = 0;
+  for (auto it = index.by_id.cbegin(); it != index.by_id.cend(); ++it) {
+    if (it->owner != owner) continue;
+    ++held;
+    if (oldest.isEmpty() || it->serial < oldest_serial) {
+      oldest = it.key();
+      oldest_serial = it->serial;
+    }
+  }
+  if (held > kMaxCapsulesPerModule) index.by_id.remove(oldest);
+  return id;
+}
+
 /// Fill the success fields shared by every operation.
 template <typename ResultT>
 void Finish(GFGpgResultImpl* impl, const ResultT& result,
@@ -216,28 +243,7 @@ void Finish(GFGpgResultImpl* impl, const ResultT& result,
             const GpgFrontend::GFError& error) {
   impl->status = GF_GPG_OK;
   impl->gpgme_error = GpgFrontend::GnuPGErrorValueOf(error);
-  impl->capsule_id = QUuid::createUuid().toString().toUtf8();
-  {
-    const auto owner = gf_sdk_internal::CurrentModuleId();
-    auto& index = Capsules();
-    const QMutexLocker lock(&index.mutex);
-    index.by_id.insert(impl->capsule_id,
-                       Capsule{owner, std::any(result), index.next_serial++});
-
-    // The cap: this module's oldest unanalysed capsule goes first.
-    QByteArray oldest;
-    quint64 oldest_serial = 0;
-    int held = 0;
-    for (auto it = index.by_id.cbegin(); it != index.by_id.cend(); ++it) {
-      if (it->owner != owner) continue;
-      ++held;
-      if (oldest.isEmpty() || it->serial < oldest_serial) {
-        oldest = it.key();
-        oldest_serial = it->serial;
-      }
-    }
-    if (held > kMaxCapsulesPerModule) index.by_id.remove(oldest);
-  }
+  impl->capsule_id = RegisterCapsule(std::any(result));
   impl->error_string = GpgFrontend::DescribeGFError(error).second.toUtf8();
   impl->data = GFBufferNewFromBytes(out_buffer.Data(), out_buffer.Size());
 }
@@ -451,6 +457,40 @@ auto GFGpgDecrypt(int channel, GFBufferView in, GFGpgResultRef* out) -> int {
       });
 }
 
+auto GFGpgDecryptVerify(int channel, GFBufferView in, GFGpgResultRef* out)
+    -> int {
+  std::optional<GpgFrontend::GFBuffer> input;
+  return RunOperation(
+      channel, "GFGpgDecryptVerify", out,
+      [&]() -> const char* {
+        input = InputOf(in, "GFGpgDecryptVerify");
+        return input.has_value() ? nullptr : kUnreadableInput;
+      },
+      [&] {
+        return GpgFrontend::MessageCryptoOperation::GetInstance(channel)
+            .DecryptVerifySync(*input);
+      },
+      [](GFGpgResultImpl* impl, const GpgFrontend::DataObjectPtr& data_object,
+         const GpgFrontend::GFError& error) {
+        // [decrypt result, verify result, plaintext]: the result is the
+        // decrypt's, and the verify's model goes under a capsule of its own.
+        Finish(
+            impl,
+            GpgFrontend::ExtractParams<GpgFrontend::GpgDecryptResult>(
+                data_object, 0),
+            GpgFrontend::ExtractParams<GpgFrontend::GFBuffer>(data_object, 2),
+            error);
+        impl->verify_capsule_id = RegisterCapsule(
+            std::any(GpgFrontend::ExtractParams<GpgFrontend::GpgVerifyResult>(
+                data_object, 1)));
+      },
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<
+            true, GpgFrontend::GpgDecryptResult, GpgFrontend::GpgVerifyResult>(
+            data);
+      });
+}
+
 auto GFGpgVerify(int channel, GFBufferView in, GFBufferView signature,
                  GFGpgResultRef* out) -> int {
   std::optional<GpgFrontend::GFBuffer> input;
@@ -512,6 +552,11 @@ auto GFGpgResultErrorString(GFGpgResultRef r) -> const char* {
 auto GFGpgResultHashAlgo(GFGpgResultRef r) -> const char* {
   auto* impl = ResolveLive(r, "GFGpgResultHashAlgo");
   return impl == nullptr ? "" : impl->hash_algo.constData();
+}
+
+auto GFGpgResultVerifyCapsuleId(GFGpgResultRef r) -> const char* {
+  auto* impl = ResolveLive(r, "GFGpgResultVerifyCapsuleId");
+  return impl == nullptr ? "" : impl->verify_capsule_id.constData();
 }
 
 auto GFGpgResultTakeData(GFGpgResultRef r) -> GFBufferRef {

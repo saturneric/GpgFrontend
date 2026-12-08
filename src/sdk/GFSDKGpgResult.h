@@ -80,6 +80,21 @@ int GFGpgDecrypt(GFSDKContext* ctx, int channel, GFBufferView in,
                  GFGpgResultRef* out);
 
 /**
+ * @brief Decrypt @p in and verify a signature inside the encryption.
+ *
+ * One engine call, as a message signed and then encrypted (RFC 3156 section
+ * 6.2) needs: decrypting alone leaves that signature unchecked. The result is
+ * the decrypt's, with its capsule; the verify's capsule is the text field
+ * GF_GPG_RESULT_TEXT_VERIFY_CAPSULE_ID, analysed with GF_GPG_ANALYSE_VERIFY.
+ * A plaintext that carries no signature still decrypts: its verify analysis
+ * then finds none.
+ *
+ * Returns -1 on a Host too old to offer it.
+ */
+int GFGpgDecryptVerify(GFSDKContext* ctx, int channel, GFBufferView in,
+                       GFGpgResultRef* out);
+
+/**
  * @brief Verify @p in against @p signature.
  *
  * Pass NULL for @p signature to verify an inline or clearsigned message.
