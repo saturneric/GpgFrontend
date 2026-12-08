@@ -113,6 +113,11 @@ class GF_UI_EXPORT LuaPlacements {
   /// `has_key_group`.
   static auto KeyListContext(KeyList* list) -> UiContext;
 
+  /// The context a file browser's menu sees for the items in @p paths: the
+  /// one readable regular file among them, or no file for a folder, several
+  /// items, or one that is gone.
+  static auto FileContext(const QStringList& paths) -> UiContext;
+
   /// Tell every module's script that @p event happened on @p page.
   static void Notify(const QString& event, PlainTextEditorPage* page);
 };

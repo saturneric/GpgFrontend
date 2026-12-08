@@ -68,6 +68,7 @@ enum class HandleKind : uint32_t {
   kKEY_REF,
   kCALL,
   kBLOB,
+  kFILE,  // the last: LuaApi::Install gives each kind up to it a metatable
 };
 
 constexpr uint32_t kHandleMagic = 0x47464C48;  // "GFLH"

@@ -224,6 +224,20 @@ struct KeyRef {
   }
 };
 
+/// A file the user pointed at in the Host's file browser.
+///
+/// Only ever a regular file the user chose, at the moment they chose it: a
+/// handler that reads it must expect it to have changed or gone since.
+struct FileRef {
+  QString path;     ///< absolute
+  qint64 size = 0;  ///< in bytes, when the context was built
+
+  static constexpr auto Fields() {
+    return std::make_tuple(F("path", &FileRef::path),
+                           F("size", &FileRef::size));
+  }
+};
+
 /// A module view mounted by the module's UI script, by its full id.
 struct ViewRef {
   QString id;
@@ -582,6 +596,8 @@ struct CommandContext {
   std::optional<DocumentRef> document;
   bool has_selection = false;
   std::optional<KeyRef> key;
+  /// The file of a file browser anchor; absent everywhere else.
+  std::optional<FileRef> file;
   qint64 call_id = 0;
 
   /// Not serialized: set by whichever side runs the handler.
@@ -598,6 +614,7 @@ struct CommandContext {
                            F("document", &CommandContext::document),
                            F("has_selection", &CommandContext::has_selection),
                            F("key", &CommandContext::key),
+                           F("file", &CommandContext::file),
                            F("call_id", &CommandContext::call_id));
   }
 };

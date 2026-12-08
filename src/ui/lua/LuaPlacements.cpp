@@ -494,6 +494,17 @@ void LuaPlacements::BuildButtons(const QString& anchor, QBoxLayout* layout,
   }
 }
 
+auto LuaPlacements::FileContext(const QStringList& paths) -> UiContext {
+  UiContext ctx;
+  // One regular file, or nothing: a folder, or several items at once, is
+  // not what a file action works on.
+  if (paths.size() != 1) return ctx;
+  const QFileInfo info(paths.front());
+  if (!info.isFile() || !info.isReadable()) return ctx;
+  ctx.file = UiFile{info.absoluteFilePath(), info.fileName(), info.size()};
+  return ctx;
+}
+
 auto LuaPlacements::EditorContext(TextEdit* edit) -> UiContext {
   return PageContext(edit == nullptr ? nullptr : edit->CurTextPage());
 }

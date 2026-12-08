@@ -31,6 +31,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QTemporaryDir>
 #include <atomic>
 #include <functional>
 
@@ -257,6 +258,27 @@ auto DoMaybe(const gf::cmd::CommandContext&, const Maybe::Args&)
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
+/// Offered for a file only, the way a file browser action is, and enabled
+/// for a non-empty one; remembers which path it ran on.
+struct FileAction {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.example.luat.file", "File", "", "", 0, 0};
+  using Args = gf::cmd::Unit;
+  using Result = gf::cmd::Unit;
+  static auto State(const gf::cmd::CommandContext& ctx) -> uint32_t {
+    if (!ctx.file.has_value()) return 0U;
+    return GF_CMD_STATE_VISIBLE |
+           (ctx.file->size > 0 ? GF_CMD_STATE_ENABLED : 0U);
+  }
+};
+
+QString g_file_ran_on;
+auto DoFileAction(const gf::cmd::CommandContext& ctx, const gf::cmd::Unit&)
+    -> gf::cmd::Outcome<gf::cmd::Unit> {
+  g_file_ran_on = ctx.file.has_value() ? ctx.file->path : QString();
+  return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
+}
+
 template <typename C, auto H>
 void RegisterTestCommand() {
   const auto b = gf::cmd::Bind<C, H>();
@@ -284,6 +306,7 @@ class LuaApiTest : public ::testing::Test {
     RegisterTestCommand<Reenter, &DoReenter>();
     RegisterTestCommand<Count, &DoCount>();
     RegisterTestCommand<Maybe, &DoMaybe>();
+    RegisterTestCommand<FileAction, &DoFileAction>();
 
     CommandProvider liar;
     liar.id = "com.example.luat.liar";
@@ -981,6 +1004,73 @@ TEST_F(LuaApiTest, TriggerReevaluatesAgainstTheContextOfNow) {
   EXPECT_EQ(g_echo_last.load(), 99);
 }
 
+// A file browser action learns which file it is about: its command from the
+// context, the script only its name and size.
+TEST_F(LuaApiTest, AFileActionSeesTheFileItIsAbout) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+ui.action { id = "f", anchor = ui.anchor("file.context"),
+  command = commands.get("com.example.luat.file") }
+ui.action { id = "s", anchor = ui.anchor("file.context"),
+  command = commands.get("com.example.luat.count"),
+  update = function(ctx)
+    if not ctx.file then return { visible = false } end
+    return { enabled = ctx.file.name == "message.gpg" and ctx.file.size == 582
+                       and ctx.file.path == nil }
+  end }
+)lua"));
+  const auto command = QString(kModule) + ".f";
+  const auto script = QString(kModule) + ".s";
+
+  // A folder, or several items: no file, and nothing offered.
+  EXPECT_FALSE(rt->Evaluate(command, UiContext{}).visible);
+  EXPECT_FALSE(rt->Evaluate(script, UiContext{}).visible);
+
+  UiContext file;
+  file.file = UI::Lua::UiFile{"/data/message.gpg", "message.gpg", 582};
+  auto st = rt->Evaluate(command, file);
+  EXPECT_TRUE(st.visible);
+  EXPECT_TRUE(st.enabled);
+  st = rt->Evaluate(script, file);
+  ASSERT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+  EXPECT_TRUE(st.enabled) << "name and size, never the path";
+
+  UiContext empty;
+  empty.file = UI::Lua::UiFile{"/data/empty.gpg", "empty.gpg", 0};
+  st = rt->Evaluate(command, empty);
+  EXPECT_TRUE(st.visible);
+  EXPECT_FALSE(st.enabled);
+
+  g_file_ran_on.clear();
+  EXPECT_EQ(rt->Trigger(command, file), GF_CMD_OK);
+  EXPECT_EQ(g_file_ran_on, QString("/data/message.gpg"));
+}
+
+// The file browser's menu is about one readable regular file, or no file.
+TEST(LuaPlacementsTest, AFileContextIsOneReadableRegularFile) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("message.gpg");
+  {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    ASSERT_EQ(f.write("0123456789"), 10);
+  }
+
+  const auto one = UI::Lua::LuaPlacements::FileContext({path});
+  ASSERT_TRUE(one.file.has_value());
+  EXPECT_EQ(one.file->path, QFileInfo(path).absoluteFilePath());
+  EXPECT_EQ(one.file->name, QString("message.gpg"));
+  EXPECT_EQ(one.file->size, 10);
+
+  // A folder, several items, nothing, and a file that is gone: no file.
+  EXPECT_FALSE(UI::Lua::LuaPlacements::FileContext({dir.path()}).file);
+  EXPECT_FALSE(UI::Lua::LuaPlacements::FileContext({path, path}).file);
+  EXPECT_FALSE(UI::Lua::LuaPlacements::FileContext({}).file);
+  EXPECT_FALSE(
+      UI::Lua::LuaPlacements::FileContext({dir.filePath("gone.gpg")}).file);
+}
+
 // ------------------------------------------------------------ invoking
 
 TEST_F(LuaApiTest, AContinuationGetsASchemaCheckedResult) {
@@ -1304,18 +1394,20 @@ TEST_F(LuaApiTest, TheAnchorCatalogIsStable) {
        {"main.menu.file.workspace", "main.menu.advanced", "main.menu.help",
         "main.menu.import_key", "main.menu.operations", "editor.context",
         "key.details.actions", "key.list.context",
-        "key.manager.menu.operations", "settings", "editor", "dialog",
-        "page"}) {
+        "key.manager.menu.operations", "file.context", "settings", "editor",
+        "dialog", "page"}) {
     EXPECT_NE(UI::Lua::FindAnchor(id), nullptr) << id;
     EXPECT_TRUE(reference.contains(QLatin1StringView(id))) << id;
   }
   EXPECT_EQ(UI::Lua::FindAnchor("main_menu.help"), nullptr);
-  EXPECT_EQ(UI::Lua::kAnchorCatalogVersion, 3);
+  EXPECT_EQ(UI::Lua::kAnchorCatalogVersion, 4);
   EXPECT_TRUE(reference.contains(
       "key.list.context | menu | context: key, keys | modules: many | since "
       "2"));
   EXPECT_TRUE(reference.contains(
       "page | page | context: none | modules: many | since 3"));
+  EXPECT_TRUE(reference.contains(
+      "file.context | menu | context: file | modules: many | since 4"));
   EXPECT_TRUE(UI::Lua::LuaApiReference().contains("ui.action"));
 }
 

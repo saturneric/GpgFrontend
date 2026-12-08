@@ -34,7 +34,7 @@ namespace GpgFrontend::UI::Lua {
 
 namespace {
 
-constexpr std::array<AnchorSpec, 13> kAnchors{{
+constexpr std::array<AnchorSpec, 14> kAnchors{{
     {"main.menu.file.workspace", AnchorKind::kMENU, kCTX_DOCUMENT, true, 1, 0,
      "File > Workspace: things that open a new workspace or document"},
     {"main.menu.advanced", AnchorKind::kMENU, kCTX_DOCUMENT, true, 1, 0,
@@ -55,6 +55,8 @@ constexpr std::array<AnchorSpec, 13> kAnchors{{
     {"key.manager.menu.operations", AnchorKind::kMENU, kCTX_KEY | kCTX_KEYS,
      true, 2, 0,
      "Key Management > Operations; ctx.keys as for key.list.context"},
+    {"file.context", AnchorKind::kMENU, kCTX_FILE, true, 4, 0,
+     "the file browser's context menu; ctx.file: the one file it is about"},
     {"settings", AnchorKind::kSETTINGS, kCTX_NONE, true, 1, 0,
      "a page in the Settings dialog; ui.anchor.settings{section=...}"},
     {"editor", AnchorKind::kEDITOR, kCTX_DOCUMENT, false, 1, 0,
@@ -109,6 +111,7 @@ auto AnchorCatalogReference() -> QString {
     if ((a.context & kCTX_SELECTION) != 0) ctx << "selection";
     if ((a.context & kCTX_KEY) != 0) ctx << "key";
     if ((a.context & kCTX_KEYS) != 0) ctx << "keys";
+    if ((a.context & kCTX_FILE) != 0) ctx << "file";
     lines << QString("%1 | %2 | context: %3 | modules: %4 | since %5%6")
                  .arg(QLatin1StringView(a.id),
                       QLatin1StringView(KindName(a.kind)),

@@ -30,6 +30,10 @@
 
 namespace GpgFrontend::UI {
 
+namespace Lua {
+struct UiContext;
+}  // namespace Lua
+
 /**
  * @brief File-system tree view used by the file operation page.
  *
@@ -425,6 +429,25 @@ class FileTreeView : public QTreeView {
   void slot_adjust_column_widths();
 
  private:
+  /**
+   * @brief What a module action on the context menu is about: the one
+   * readable file selected, or no file at all.
+   *
+   * While the menu is open, the items it was opened on: a row removed under
+   * the open menu moves the selection to its neighbour, which the user never
+   * pointed at.
+   */
+  auto file_context() -> Lua::UiContext;
+
+  /**
+   * @brief Show the context menu at @p point, keeping the items it is about
+   * in popup_paths_ while it is open.
+   */
+  void exec_popup_menu(const QPoint& point);
+
+  /// The selected items when the context menu opened; empty when it is not.
+  std::optional<QStringList> popup_paths_;
+
   QFileSystemModel* dir_model_;  ///< File-system model backing the tree view.
   QString current_path_;         ///< Current root directory path.
   QStringList selected_paths_;   ///< Cached selected absolute paths.

@@ -368,7 +368,7 @@ auto LuaApi::Install(LuaModuleRuntime& rt, QString* error) -> bool {
       rt.state_->L(),
       [custom, &prelude_ok](lua_State* L) -> int {
         for (int k = static_cast<int>(HandleKind::kCOMMAND);
-             k <= static_cast<int>(HandleKind::kBLOB); ++k) {
+             k <= static_cast<int>(HandleKind::kFILE); ++k) {
           luaL_newmetatable(L, HandleTypeName(static_cast<HandleKind>(k)));
           lua_pushcfunction(L, &LuaBinding<&LuaApi::Index>);
           lua_setfield(L, -2, "__index");
@@ -1291,6 +1291,11 @@ void LuaApi::Index(lua_State* L, BindingOutcome& out) {
           return 1;
         });
       }
+      if (*key == "file") {
+        if (!rt->ctx_->file) return ReturnNil(L, out);
+        return ReturnHandle(L, out, HandleKind::kFILE, rt->state_tag_, 0,
+                            rt->epoch_);
+      }
       if (*key == "has_selection") {
         return fn(&LuaBinding<&LuaApi::ContextHasSelection>);
       }
@@ -1308,6 +1313,22 @@ void LuaApi::Index(lua_State* L, BindingOutcome& out) {
         return fn(&LuaBinding<&LuaApi::DocumentHasOpenPgp>);
       }
       if (*key == "ref") return fn(&LuaBinding<&LuaApi::MakeRef>);
+      return ReturnNil(L, out);
+    }
+
+    case HandleKind::kFILE: {
+      // Its name and size, enough to decide whether to offer an action. The
+      // path goes to the command in its context, never through the script.
+      if (!live || !rt->ctx_->file) return ReturnNil(L, out);
+      const auto& f = *rt->ctx_->file;
+      if (*key == "name") return ReturnString(L, out, f.name);
+      if (*key == "size") {
+        const auto size = static_cast<lua_Integer>(f.size);
+        return Return(L, out, [size](lua_State* S) -> int {
+          lua_pushinteger(S, size);
+          return 1;
+        });
+      }
       return ReturnNil(L, out);
     }
 
@@ -1450,13 +1471,14 @@ theme.color(role) -> 0xAARRGGBB
 
 handle lifetimes
   Command Anchor Mount NativeWidget NativeFactory  until the module unloads
-  Context Document Key                             one call only
+  Context Document Key File                        one call only
   DocumentRef KeyRef                               until the module unloads
   Call                                             until it completes or is cancelled
   Blob                                             until used as an argument
-Context: .document .key .keys :has_selection() :has_key_group()
+Context: .document .key .keys .file :has_selection() :has_key_group()
 Document: .type .modified :has_openpgp() :ref()
 Key: .fingerprint .key_id .has_secret .channel :ref()
+File: .name .size
 )"_s;
 }
 

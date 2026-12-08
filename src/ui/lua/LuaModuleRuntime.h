@@ -53,6 +53,14 @@ struct UiDocument {
   std::function<bool()> has_openpgp;
 };
 
+/// The file a context describes: one regular file the user pointed at in the
+/// file browser. Never its content.
+struct UiFile {
+  QString path;  ///< absolute
+  QString name;  ///< the last path component
+  qint64 size = 0;
+};
+
 /// The situation one entry into Lua sees. Built by the Host, per entry.
 struct UiContext {
   std::optional<UiDocument> document;
@@ -64,6 +72,7 @@ struct UiContext {
   /// The keys acted on include a key group, which `keys` leaves out: an
   /// action that works key by key should not offer itself then.
   bool has_key_group = false;
+  std::optional<UiFile> file;
 };
 
 /// The key a gf.Key handle names: id 0 is ctx.key, id n is ctx.keys[n - 1].

@@ -281,6 +281,31 @@ TEST(CommandCodecTest, CheckedKeysTravelWithTheirKeyDatabase) {
   EXPECT_TRUE(out.keys[0].has_secret);
 }
 
+// A file browser action's context names the file; a context built before
+// there were files, without the field, still reads.
+TEST(CommandCodecTest, AContextCarriesTheFileItIsAbout) {
+  gf::cmd::CommandContext in;
+  in.caller = u"com.example.mod"_s;
+  in.file = gf::cmd::FileRef{u"/data/message.gpg"_s, 582};
+  gf::cmd::EncodeState st;
+  auto encoded = gf::cmd::EncodeMap(in, st);
+
+  gf::cmd::CommandContext out;
+  QString error;
+  ASSERT_TRUE(gf::cmd::DecodeMap(encoded, {}, out, &error))
+      << error.toStdString();
+  ASSERT_TRUE(out.file.has_value());
+  EXPECT_EQ(out.file->path, u"/data/message.gpg"_s);
+  EXPECT_EQ(out.file->size, 582);
+
+  encoded.remove(u"file"_s);
+  gf::cmd::CommandContext older;
+  ASSERT_TRUE(gf::cmd::DecodeMap(encoded, {}, older, &error))
+      << error.toStdString();
+  EXPECT_FALSE(older.file.has_value());
+  EXPECT_EQ(older.caller, u"com.example.mod"_s);
+}
+
 // The e-mail page offers only the keys of one address and gets back what the
 // user chose, or that they cancelled.
 TEST(CommandCodecTest, AKeyPickCarriesItsOfferAndItsAnswer) {

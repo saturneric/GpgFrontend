@@ -68,6 +68,7 @@ enum AnchorContext : uint32_t {
   kCTX_SELECTION = 1U << 1,  ///< ctx:has_selection()
   kCTX_KEY = 1U << 2,        ///< ctx.key
   kCTX_KEYS = 1U << 3,       ///< ctx.keys
+  kCTX_FILE = 1U << 4,       ///< ctx.file
 };
 
 struct AnchorSpec {
@@ -81,7 +82,7 @@ struct AnchorSpec {
 };
 
 /// The catalog version this Host implements.
-constexpr int kAnchorCatalogVersion = 3;
+constexpr int kAnchorCatalogVersion = 4;
 
 /// The anchor named @p id, or nullptr when there is none.
 auto GF_UI_EXPORT FindAnchor(const QString& id) -> const AnchorSpec*;

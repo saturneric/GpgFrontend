@@ -126,6 +126,9 @@ auto LuaModuleRuntime::CommandContextFor(const UiContext& ctx) const
   }
   c.has_selection = ctx.has_selection;
   c.key = ctx.key;
+  if (ctx.file.has_value()) {
+    c.file = gf::cmd::FileRef{ctx.file->path, ctx.file->size};
+  }
   return c;
 }
 

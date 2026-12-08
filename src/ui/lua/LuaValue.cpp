@@ -188,6 +188,8 @@ auto HandleTypeName(HandleKind kind) -> const char* {
       return "gf.Call";
     case HandleKind::kBLOB:
       return "gf.Blob";
+    case HandleKind::kFILE:
+      return "gf.File";
   }
   return "gf.Unknown";
 }

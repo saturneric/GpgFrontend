@@ -36,6 +36,7 @@
 #include "ui/function/FileSystemItemRules.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/UIStyle.h"
+#include "ui/lua/LuaPlacements.h"
 #include "ui/widgets/FileTreeItemDelegate.h"
 
 namespace GpgFrontend::UI {
@@ -690,6 +691,23 @@ void FileTreeView::slot_create_popup_menu() {
   popup_menu_->addAction(action_refresh_);
   popup_menu_->addAction(action_compress_files_);
   popup_menu_->addAction(action_calculate_hash_);
+
+  // What modules offer for a file, after the Host's own entries. Asked when
+  // the menu opens, by which time the right-clicked row is the selection.
+  Lua::LuaPlacements::AttachMenu(u"file.context"_s, popup_menu_,
+                                 [this]() { return file_context(); });
+}
+
+auto FileTreeView::file_context() -> Lua::UiContext {
+  return Lua::LuaPlacements::FileContext(
+      popup_paths_.has_value() ? *popup_paths_ : GetSelectedPaths());
+}
+
+void FileTreeView::exec_popup_menu(const QPoint& point) {
+  // A chosen entry runs before exec() returns, so it still sees these.
+  popup_paths_ = GetSelectedPaths();
+  popup_menu_->exec(GetMousePointGlobal(point));
+  popup_paths_.reset();
 }
 
 void FileTreeView::slot_show_custom_context_menu(const QPoint& point) {
@@ -737,7 +755,7 @@ void FileTreeView::slot_show_custom_context_menu(const QPoint& point) {
     action_make_directory_->setEnabled(current_dir_writable);
     action_create_empty_file_->setEnabled(current_dir_writable);
     action_refresh_->setEnabled(true);
-    popup_menu_->exec(GetMousePointGlobal(point));
+    exec_popup_menu(point);
     return;
   }
 
@@ -771,7 +789,7 @@ void FileTreeView::slot_show_custom_context_menu(const QPoint& point) {
   action_calculate_hash_->setEnabled(file_info.isFile() &&
                                      file_info.isReadable());
 
-  popup_menu_->exec(GetMousePointGlobal(point));
+  exec_popup_menu(point);
 }
 
 void FileTreeView::slot_calculate_hash() {
