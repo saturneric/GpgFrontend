@@ -76,10 +76,12 @@ debug = "line-tables-only"
 opt-level = 3
 debug = "line-tables-only"
 
-# The pgp crate from our own fork, pinned by commit: release 0.22.0 plus one
-# small fix that lets a v6 secret key carry a private S2K, the stub GpgFrontend
-# stores for a primary whose secret it does not hold (branch
-# v6-private-s2k-0.22). Carry that commit along when moving to a newer
-# upstream, and switch back to plain crates.io once a release includes it.
+# The pgp crate from our own fork, pinned by commit: release 0.22.0 plus two
+# small fixes (branch v6-private-s2k-0.22). One lets a v6 secret key carry a
+# private S2K, the stub GpgFrontend stores for a primary whose secret it does
+# not hold. The other checks an unprotected key's checksum over the octets as
+# read, so a GnuPG key whose MPI keeps a leading zero loads (rpgp issue 901).
+# Carry both along when moving to a newer upstream, and switch back to plain
+# crates.io once a release includes them.
 [patch.crates-io]
-pgp = { git = "https://github.com/saturneric/rpgp", rev = "8932dde0a2cd3f9d7cc97ca6cdc00c410e3a1909" }
+pgp = { git = "https://github.com/saturneric/rpgp", rev = "56accd946b7b9b57eb83204b0f03a99cd26537dc" }

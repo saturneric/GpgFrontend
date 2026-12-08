@@ -1102,6 +1102,34 @@ fn an_unprotected_key_needs_no_passphrase() {
     );
 }
 
+/// An unprotected key from GnuPG whose secret is a 256-bit MPI with a zero
+/// first octet; see `resource/lfs/test/gnupg_unprotected/MANIFEST.txt`.
+const GNUPG_EDDSA_ZERO_OCTET: &str =
+    include_str!("../../../resource/lfs/test/gnupg_unprotected/eddsa_zero_octet.sec.asc");
+const GNUPG_EDDSA_ZERO_OCTET_FPR: &str = "8D87155D5279FDA428E725BF6E04B6CAA973A79D";
+
+#[test]
+fn an_unprotected_gnupg_key_with_a_zero_octet_is_read() {
+    let meta = crate::key::extract_metadata_many_internal(GNUPG_EDDSA_ZERO_OCTET)
+        .expect("listed, as an import lists it");
+    assert_eq!(meta.len(), 1);
+    assert_eq!(
+        meta[0].fpr.to_uppercase(),
+        GNUPG_EDDSA_ZERO_OCTET_FPR,
+        "the key a package import would show"
+    );
+
+    let open = crate::key::remove_key_password_internal(0, &binary(GNUPG_EDDSA_ZERO_OCTET), None)
+        .expect("nothing to unlock, and nothing refused");
+    let key = SignedSecretKey::from_bytes(&open[..]).unwrap();
+    assert_eq!(
+        key.primary_key.fingerprint().as_bytes(),
+        fpr_bytes(GNUPG_EDDSA_ZERO_OCTET_FPR).as_slice()
+    );
+    let pack = open_plain(&write(&[open.to_vec()], ProtectionRequest::Plain).unwrap());
+    assert!(pack.header.secrets_unprotected);
+}
+
 /// The packages `scripts/bench_gfpipe.sh` measures gfpipe with: for each
 /// count in `GF_BENCH_KEYS` (default `10,1000,10000`), `<count>/default.gfpack`
 /// and its `default.gfkey` under `GF_BENCH_DIR`. Key 0 carries its secret and

@@ -1,0 +1,13 @@
+GnuPG fixtures -- made by hand with GnuPG 2.4.7, not by a script.
+
+eddsa_zero_octet.sec.asc
+  gpg --quick-gen-key 'Alice Example <alice@example.org>' ed25519 default never
+  with an empty passphrase, then gpg --armor --export-secret-keys.
+
+  Primary     8D87155D5279FDA428E725BF6E04B6CAA973A79D  EdDSA (Ed25519, legacy)
+  Passphrase  none (S2K usage 0)
+
+  The secret scalar's first octet is zero, and GnuPG writes it as an MPI of
+  256 bits anyway; its checksum covers those octets. A reader that
+  normalizes the MPI before checking the sum rejects the key. Keys were made
+  until one had a zero first octet (about one in 256).
