@@ -31,10 +31,10 @@
 # Every timestamp is pinned to 2025-02-01 12:00 UTC, before the default clock
 # (2026-01-15), the same day as the text fixtures:
 #
-#   signed-contract.eml   PGP/MIME (RFC 3156) message from Alice to Bob,
+#   signed-release.eml    PGP/MIME (RFC 3156) message from Alice to Bob,
 #                         signed by Alice. Alice holds the only secret key in
 #                         the built-in database, so she is the one who signs.
-#   draft-contract.eml    the same message, unsigned: a draft in the editor
+#   draft-release.eml     the same message, unsigned: a draft in the editor
 #   newsletter.eml        an HTML-only message, for the HTML preview notice
 #
 # Usage:  bash scripts/shot/gen_email_fixtures.sh   (needs gpg)
@@ -66,15 +66,19 @@ crlf() { sed 's/$/\r/'; }
 headers() {
   printf 'From: Alice Example <alice@example.com>\n'
   printf 'To: Bob Example <bob@example.com>\n'
-  printf 'Subject: Signed contract\n'
+  printf 'Subject: The new GpgFrontend release\n'
   printf 'Date: %s\n' "$DATE"
   printf 'Message-ID: <%s@example.com>\n' "$1"
   printf 'MIME-Version: 1.0\n'
 }
 
 body() {
-  printf 'Hello Bob,\n\nplease find the signed contract terms below.\n\n'
-  printf 'Term: 12 months, starting 1 March 2025.\n\nAlice\n'
+  printf 'Hello Bob,\n\n'
+  printf 'the new GpgFrontend release is ready. I signed this mail with my\n'
+  printf 'key, so you can see that it really comes from me.\n\n'
+  printf 'The installers and their signatures are on the download page.\n'
+  printf 'Please check them with GpgFrontend before you update.\n\n'
+  printf 'Alice\n'
 }
 
 # The signed entity: the first part, up to but not including the CRLF that
@@ -91,7 +95,7 @@ gpg --homedir "$H" --batch --yes --quiet --pinentry-mode loopback \
   --armor --detach-sign --output "$WORK/part.asc" "$WORK/part"
 
 {
-  headers signed-contract-20250201 | crlf
+  headers signed-release-20250201 | crlf
   printf 'Content-Type: multipart/signed; micalg=pgp-sha256;\r\n'
   printf ' protocol="application/pgp-signature"; boundary="%s"\r\n\r\n' \
     "$BOUNDARY"
@@ -102,26 +106,26 @@ gpg --homedir "$H" --batch --yes --quiet --pinentry-mode loopback \
   printf 'Content-Description: OpenPGP digital signature\r\n\r\n'
   crlf <"$WORK/part.asc"
   printf '\r\n--%s--\r\n' "$BOUNDARY"
-} >"$OUT_DIR/signed-contract.eml"
+} >"$OUT_DIR/signed-release.eml"
 
 {
-  headers draft-contract-20250201
+  headers draft-release-20250201
   printf 'Content-Type: text/plain; charset=utf-8\n'
   printf 'Content-Transfer-Encoding: 7bit\n\n'
   body
-} | crlf >"$OUT_DIR/draft-contract.eml"
+} | crlf >"$OUT_DIR/draft-release.eml"
 
 {
-  printf 'From: Example News <news@example.org>\n'
+  printf 'From: GpgFrontend News <news@example.org>\n'
   printf 'To: Bob Example <bob@example.com>\n'
-  printf 'Subject: Example News for February\n'
+  printf 'Subject: GpgFrontend News for February\n'
   printf 'Date: %s\n' "$DATE"
   printf 'Message-ID: <news-20250201@example.org>\n'
   printf 'MIME-Version: 1.0\n'
   printf 'Content-Type: text/html; charset=utf-8\n'
   printf 'Content-Transfer-Encoding: 7bit\n\n'
-  printf '<html><body>\n<h1>Example News</h1>\n'
-  printf '<p>Welcome to the February issue.</p>\n'
+  printf '<html><body>\n<h1>GpgFrontend News</h1>\n'
+  printf '<p>What is new in GpgFrontend this month.</p>\n'
   printf '<p><a href="https://example.org/news">Read it online</a></p>\n'
   printf '</body></html>\n'
 } | crlf >"$OUT_DIR/newsletter.eml"

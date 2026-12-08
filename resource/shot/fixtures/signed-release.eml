@@ -1,0 +1,43 @@
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: The new GpgFrontend release
+Date: Sat, 01 Feb 2025 12:00:00 +0000
+Message-ID: <signed-release-20250201@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="gf-demo-signed"
+
+--gf-demo-signed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello Bob,
+
+the new GpgFrontend release is ready. I signed this mail with my
+key, so you can see that it really comes from me.
+
+The installers and their signatures are on the download page.
+Please check them with GpgFrontend before you update.
+
+Alice
+
+--gf-demo-signed
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+
+-----BEGIN PGP SIGNATURE-----
+
+iQHGBAABCAAwFiEEnydVHmbNwPMOqdyBBzMK4yMG+xYFAmeeDMASHGFsaWNlQGV4
+YW1wbGUuY29tAAoJEAczCuMjBvsWP1sL/2KbLY1vVxTKLFHIdGG13zTEzMqgRWen
+gKd+QxZxsMBlkUN7KwP5I8d/MY3Ouol/krmwgeuK6Qkk49XT9jCpMcDszBjM71dX
+bewYrHi8z7is180xYBeOU+ypEGjyiysOJ5pz0mFodp0qSsGK0H59OG2DZBcm68Mt
+0dB5DIOha64NsLfqu+mwbf0KYD5flNyv8lNEnlwU17XnJ49HVKNExs1Z/L9eDPzf
+bNaJIkJjJzNHCeg2eCFqF5ZXY1X4QufG5Te/9R+371bi5WAGPb5RUSt20JkVr7Wh
+F4g4SH1B3ELpkvsMAD7ahn4QUSp36nCqjHJWIfobDXJzSrss1gWA7c8ffJryqCGi
+DCGBNyOEuU0vP5tCX+9PZZKvwHloIe3E6ZA31/wjPFRgrt6nv2qG6+lsNhXzLBh/
+EIUWD82vL8Pzq9pc2paK3fGeRrxOE+hdtJ5mYhrLdn3SsA+kI3ohcJ3Fo/DrQdWP
+kZ7TDC5WSbTzFRZwQ+56Eu/OnK2erO0Amg==
+=QNXX
+-----END PGP SIGNATURE-----
+
+--gf-demo-signed--

@@ -1,0 +1,18 @@
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: The new GpgFrontend release
+Date: Sat, 01 Feb 2025 12:00:00 +0000
+Message-ID: <draft-release-20250201@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello Bob,
+
+the new GpgFrontend release is ready. I signed this mail with my
+key, so you can see that it really comes from me.
+
+The installers and their signatures are on the download page.
+Please check them with GpgFrontend before you update.
+
+Alice

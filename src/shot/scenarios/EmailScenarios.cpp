@@ -164,7 +164,7 @@ auto BadgeEntry(QToolButton* badge, int index) -> QAction* {
  */
 auto OpenVerified(ScenarioContext& ctx)
     -> std::tuple<MainWindow*, QWidget*, QToolButton*> {
-  auto [window, view] = OpenEmail(ctx, u"signed-contract.eml"_s, true);
+  auto [window, view] = OpenEmail(ctx, u"signed-release.eml"_s, true);
   auto* badge = view != nullptr ? SecurityBadge(ctx, view) : nullptr;
   // Verify Signature leads the menu of a signed message.
   auto* verify = badge != nullptr ? BadgeEntry(badge, 0) : nullptr;
@@ -222,7 +222,7 @@ auto SignatureDetailsScenario(ScenarioContext& ctx) -> bool {
  * @brief A draft in the Mail Editor, its security menu open at Sign.
  */
 auto EditorSecurityMenuScenario(ScenarioContext& ctx) -> bool {
-  auto [window, view] = OpenEmail(ctx, u"draft-contract.eml"_s, false);
+  auto [window, view] = OpenEmail(ctx, u"draft-release.eml"_s, false);
   auto* badge = view != nullptr ? SecurityBadge(ctx, view) : nullptr;
   auto* sign = badge != nullptr ? BadgeEntry(badge, 0) : nullptr;
   if (!ShowButtonMenu(ctx, badge, badge != nullptr ? badge->menu() : nullptr,
