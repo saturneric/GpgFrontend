@@ -121,7 +121,7 @@ auto SeedDemoProfiles(ScenarioContext& ctx) -> bool {
 auto OpenFromAction(ScenarioContext& ctx, const QString& action_name,
                     const char* class_name) -> QWidget* {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
   auto* action = window->findChild<QAction*>(action_name);
   if (action == nullptr) {

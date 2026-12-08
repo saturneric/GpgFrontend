@@ -63,7 +63,7 @@ using UI::TextEdit;
 
 auto MainWindowScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* table = KeyTable(window);
@@ -100,7 +100,7 @@ auto MainWindowScenario(ScenarioContext& ctx) -> bool {
 
 auto KeyGenerateDialogScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* action = window->findChild<QAction*>(u"generate_key_pair"_s);
@@ -213,7 +213,7 @@ auto DecryptVerifyResultScenario(ScenarioContext& ctx) -> bool {
  */
 auto MenuPopupScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* bar = window->menuBar();
@@ -294,7 +294,7 @@ auto MenuPopupScenario(ScenarioContext& ctx) -> bool {
  */
 auto KeyGroupsScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* categories = window->findChild<QListWidget*>(u"KeyCategoryList"_s);
@@ -344,7 +344,7 @@ auto KeyGroupsScenario(ScenarioContext& ctx) -> bool {
  */
 auto KeyDatabaseMenuScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* button = window->findChild<QToolButton*>(u"switchContextButton"_s);
@@ -394,7 +394,7 @@ auto KeyDatabaseMenuScenario(ScenarioContext& ctx) -> bool {
  */
 auto SettingsKeyDatabasesScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   const auto [dialog, page] =

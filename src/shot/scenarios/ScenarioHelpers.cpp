@@ -66,8 +66,25 @@ constexpr double kStatusPanelShare = 0.30;
 
 }  // namespace
 
-auto ContractText() -> QString {
-  return u"Hello Bob,\n\nplease find the signed contract below.\n\nAlice\n"_s;
+auto LetterText() -> QString {
+  // Alice to Bob, wrapped short as a mail or terminal would be.
+  return u"Hello Bob,\n"
+         u"\n"
+         u"from today our team sends every file and message with GpgFrontend.\n"
+         u"It runs on Windows, macOS and Linux, and it is free software, so\n"
+         u"everyone can install it without asking for a licence.\n"
+         u"\n"
+         u"To get started, please:\n"
+         u"\n"
+         u"  1. import my public key from the key package I sent you;\n"
+         u"  2. check its fingerprint with me on the phone;\n"
+         u"  3. create your own key pair with New Keypair in the toolbar.\n"
+         u"\n"
+         u"Once that is done, encrypt what you send me to my key and sign it\n"
+         u"with yours. GpgFrontend checks my signatures for you.\n"
+         u"\n"
+         u"Best regards,\n"
+         u"Alice\n"_s;
 }
 
 auto KeyTable(UI::MainWindow* window) -> QTableView* {
@@ -228,7 +245,7 @@ auto SelectKeyRow(ScenarioContext& ctx, QTableView* table, const char* email)
 
 auto OpenKeyMgmt(ScenarioContext& ctx, QSize size) -> QWidget* {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
 
   auto* action = window->findChild<QAction*>(u"open_key_management"_s);
@@ -444,7 +461,7 @@ auto SwitchKeyDatabase(ScenarioContext& ctx, UI::MainWindow* window,
 auto OpenKeyDetails(ScenarioContext& ctx, const char* email,
                     const QString& database) -> QWidget* {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
   if (!database.isEmpty() &&
       !SwitchKeyDatabase(ctx, window, database, QString::fromLatin1(email))) {

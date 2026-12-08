@@ -202,7 +202,7 @@ auto WorkKeyPairScenario(ScenarioContext& ctx) -> bool {
 /// The main window on the Work database.
 auto OpenWorkWindow(ScenarioContext& ctx) -> MainWindow* {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"note.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"note.txt"_s, LetterText());
   if (window == nullptr ||
       !SwitchKeyDatabase(ctx, window, kWorkDatabase, kWorkOnlyEmail)) {
     return nullptr;
@@ -242,7 +242,7 @@ auto WorkEncryptScenario(ScenarioContext& ctx) -> bool {
  */
 auto ImportMenuScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"note.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"note.txt"_s, LetterText());
   if (window == nullptr) return false;
   auto* button = window->findChild<QToolButton*>(u"importKeyButton"_s);
   auto* entry = window->findChild<QAction*>(u"import_key_from_file"_s);
@@ -425,7 +425,7 @@ auto KeyPackageExportProtectionScenario(ScenarioContext& ctx) -> bool {
  */
 auto SearchDemoKeyServer(ScenarioContext& ctx, QSize backdrop) -> QWidget* {
   if (!UseDemoKeyServer(ctx)) return nullptr;
-  auto* window = OpenMainWindow(ctx, backdrop, u"note.txt"_s, ContractText());
+  auto* window = OpenMainWindow(ctx, backdrop, u"note.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
 
   // Key Server is the Import Key entry the Host did not add itself.
@@ -566,7 +566,7 @@ auto KeyServerOperationsScenario(ScenarioContext& ctx) -> bool {
 
 auto AboutBuildInfoScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"note.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"note.txt"_s, LetterText());
   if (window == nullptr) return false;
   auto* action = window->findChild<QAction*>(u"about"_s);
   if (action == nullptr) {

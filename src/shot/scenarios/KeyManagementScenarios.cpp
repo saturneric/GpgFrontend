@@ -79,7 +79,7 @@ auto KeyMgmtCheckedScenario(ScenarioContext& ctx) -> bool {
  * @brief The main window with Alice and Bob ticked, ready for a new group.
  */
 auto OpenWithCheckedKeys(ScenarioContext& ctx, QSize size) -> MainWindow* {
-  auto* window = OpenMainWindow(ctx, size, u"contract.txt"_s, ContractText());
+  auto* window = OpenMainWindow(ctx, size, u"letter.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
   auto* table = KeyTable(window);
   if (!CheckKeyRow(ctx, table, kAliceEmail) ||
@@ -158,7 +158,7 @@ auto KeyGroupCreateScenario(ScenarioContext& ctx) -> bool {
  */
 auto KeyGroupManageScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* categories = window->findChild<QListWidget*>(u"KeyCategoryList"_s);
@@ -406,7 +406,7 @@ auto KeyCategoryNewScenario(ScenarioContext& ctx) -> bool {
  */
 auto RecycleBinScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
   auto [dialog, page] =
       OpenSettingsPage(ctx, window, "GpgFrontend::UI::KeyDatabasesTab");

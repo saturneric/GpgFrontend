@@ -114,7 +114,7 @@ auto OpenEmail(ScenarioContext& ctx, const QString& name, bool saved)
   }
   // Behind a dialog-only capture, the backdrop size.
   const auto size = ctx.GetSize().isValid() ? ctx.GetSize() : kBackdropSize;
-  auto* window = OpenMainWindow(ctx, size, u"note.txt"_s, ContractText());
+  auto* window = OpenMainWindow(ctx, size, u"note.txt"_s, LetterText());
   auto* edit = window != nullptr ? window->findChild<UI::TextEdit*>() : nullptr;
   if (edit == nullptr) return {};
   edit->OpenDocument(u"email"_s, name, saved ? file.fileName() : QString(),
@@ -255,7 +255,7 @@ auto HtmlNoticeScenario(ScenarioContext& ctx) -> bool {
 auto AccountsPageScenario(ScenarioContext& ctx) -> bool {
   SeedMailAccounts();
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"note.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"note.txt"_s, LetterText());
   if (window == nullptr) return false;
   auto [dialog, page] =
       OpenSettingsPage(ctx, window, "EMailAccountSettingsPage");

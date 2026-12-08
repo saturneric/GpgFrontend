@@ -79,7 +79,7 @@ inline constexpr auto kUIDTab = "GpgFrontend::UI::KeyPairUIDTab";
 inline constexpr auto kKeychainTab = "GpgFrontend::UI::KeyPairSubkeyTab";
 inline constexpr auto kOperationsTab = "GpgFrontend::UI::KeyPairOperaTab";
 
-auto ContractText() -> QString;
+auto LetterText() -> QString;
 
 /// The main window's key table, on its default tab.
 auto KeyTable(UI::MainWindow* window) -> QTableView*;

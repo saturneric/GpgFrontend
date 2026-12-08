@@ -234,7 +234,7 @@ auto KeyMgmtScenario(ScenarioContext& ctx) -> bool {
  */
 auto KeyContextMenuScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
 
   auto* table = KeyTable(window);

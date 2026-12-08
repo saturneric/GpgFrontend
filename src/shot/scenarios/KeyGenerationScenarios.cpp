@@ -69,7 +69,7 @@ auto ForwardButton(QWizard* wizard) -> QAbstractButton* {
  */
 auto OpenKeyGenerateWizard(ScenarioContext& ctx) -> QWizard* {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
   auto* action = window->findChild<QAction*>(u"generate_key_pair"_s);
   if (action == nullptr || !action->isEnabled()) {
@@ -186,7 +186,7 @@ auto ExpertScenario(ScenarioContext& ctx) -> bool {
  */
 auto QuickGenerateMenuScenario(ScenarioContext& ctx) -> bool {
   auto* window =
-      OpenMainWindow(ctx, ctx.GetSize(), u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, ctx.GetSize(), u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
   auto* button = window->findChild<QToolButton*>(u"generateKeyButton"_s);
   auto* entry = window->findChild<QAction*>(u"quick_generate_key"_s);

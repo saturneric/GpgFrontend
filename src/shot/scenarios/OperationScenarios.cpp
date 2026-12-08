@@ -58,7 +58,23 @@ using UI::InfoBoardWidget;
 using UI::MainWindow;
 
 const auto kMeetingNote =
-    u"Hello Bob,\n\nthe meeting moved to Thursday at 10:00.\n\nAlice\n"_s;
+    u"Hello Bob,\n"
+    u"\n"
+    u"the meeting moved to Thursday at 10:00, in room 3B. We will prepare\n"
+    u"the next GpgFrontend release and go through the open items from the\n"
+    u"security review.\n"
+    u"\n"
+    u"Agenda:\n"
+    u"\n"
+    u"  10:00  Release notes and remaining blockers\n"
+    u"  10:30  Translations and the new key package wizard\n"
+    u"  11:00  Signing the release with the project key\n"
+    u"\n"
+    u"Please bring your laptop with GpgFrontend set up, so we can verify\n"
+    u"the signed release together afterwards.\n"
+    u"\n"
+    u"See you there,\n"
+    u"Alice\n"_s;
 
 /// When the demo files were last written: shown in the file panel.
 auto DemoFileTime() -> QDateTime {
@@ -183,7 +199,7 @@ auto SymEncryptButtonScenario(ScenarioContext& ctx) -> bool {
 auto SettingsCheckBox(ScenarioContext& ctx, const char* page_class,
                       const QString& box_name) -> bool {
   auto* window =
-      OpenMainWindow(ctx, kBackdropSize, u"contract.txt"_s, ContractText());
+      OpenMainWindow(ctx, kBackdropSize, u"letter.txt"_s, LetterText());
   if (window == nullptr) return false;
   const auto [dialog, page] = OpenSettingsPage(ctx, window, page_class);
   if (page == nullptr) return false;
