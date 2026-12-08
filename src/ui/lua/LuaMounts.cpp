@@ -309,6 +309,10 @@ void NativePageTab::OnSubjectChanged() {
   emit SignalCryptoOperationsChanged();
 }
 
+void NativePageTab::OnTitleNote(const QString& note) {
+  emit SignalTitleNoteChanged(note);
+}
+
 void NativePageTab::OnClose() { emit SignalCloseRequested(); }
 
 void NativePageTab::OnWithdrawn() {

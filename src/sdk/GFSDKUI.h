@@ -143,6 +143,10 @@ int GFNativePageOpsChanged(GFSDKContext* ctx, uint64_t instance);
 int GFNativePageSubjectChanged(GFSDKContext* ctx, uint64_t instance);
 /** Close a page's tab. */
 int GFNativePageClose(GFSDKContext* ctx, uint64_t instance);
+/** A short note after the page's tab title, as "Mailbox (3)" shows an unread
+ *  count; NULL or empty: none. UTF-8. */
+int GFNativePageTitleNote(GFSDKContext* ctx, uint64_t instance,
+                          const char* note);
 
 /**
  * @brief A file size as the rest of the application writes it. PURE.

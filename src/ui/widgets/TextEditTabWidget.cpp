@@ -587,6 +587,13 @@ auto TextEditTabWidget::OpenModulePage(const QString& module,
           [this, page]() {
             if (page == currentWidget()) emit SignalCurrentPageSubjectChanged();
           });
+  // "Mailbox (3)": shown, never part of the title a session stores.
+  connect(page, &Lua::NativePageTab::SignalTitleNoteChanged, this,
+          [this, page](const QString& note) {
+            if (page->property("title_note").toString() == note) return;
+            page->setProperty("title_note", note);
+            RefreshTabLabels();
+          });
   // Queued: the module asks from inside its own code, which must not be
   // deleted under it.
   connect(
@@ -1545,6 +1552,10 @@ void TextEditTabWidget::RefreshTabLabels() {
     auto label = titles[i];
     if (!suffixes[i].isEmpty()) {
       label += u" · "_s + QDir::toNativeSeparators(suffixes[i]);
+    }
+    if (const auto note = page->property("title_note").toString();
+        !note.isEmpty()) {
+      label += u" (%1)"_s.arg(note);
     }
     label.replace(u'&', u"&&"_s);
     if (tabText(i) != label) setTabText(i, label);

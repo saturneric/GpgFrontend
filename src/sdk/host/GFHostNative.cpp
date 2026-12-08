@@ -665,6 +665,18 @@ auto PageClose(GFHostContextRef ctx, uint64_t instance) -> int {
                 [](auto* c) { c->OnClose(); });
 }
 
+auto PageTitleNote(GFHostContextRef ctx, uint64_t instance, const char* note)
+    -> int {
+  NATIVE_GATE("native.page_title_note");
+  // A note, not a second title: one short line.
+  constexpr qsizetype kMaxNote = 32;
+  auto text =
+      note != nullptr ? QString::fromUtf8(note).simplified() : QString();
+  if (text.size() > kMaxNote) text = text.left(kMaxNote);
+  return Notify(ctx, instance, NativeWidgetKind::kPAGE,
+                [text](auto* c) { c->OnTitleNote(text); });
+}
+
 }  // namespace
 
 namespace gf_sdk_internal {
@@ -684,6 +696,7 @@ const GFHostNativeWidgetApi kNativeApi = {
     &PageOpsChanged,
     &PageSubjectChanged,
     &PageClose,
+    &PageTitleNote,
 };
 
 }  // namespace gf_sdk_internal

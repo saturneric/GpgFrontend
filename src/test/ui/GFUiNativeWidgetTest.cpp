@@ -730,6 +730,7 @@ struct PageSignals {
   int ops_changed = 0;
   int subject_changed = 0;
   int close_requested = 0;
+  QStringList notes;
 };
 
 void Watch(UI::Lua::NativePageTab* tab, PageSignals& s) {
@@ -739,6 +740,8 @@ void Watch(UI::Lua::NativePageTab* tab, PageSignals& s) {
                    [&s] { ++s.subject_changed; });
   QObject::connect(tab, &UI::Lua::NativePageTab::SignalCloseRequested, tab,
                    [&s] { ++s.close_requested; });
+  QObject::connect(tab, &UI::Lua::NativePageTab::SignalTitleNoteChanged, tab,
+                   [&s](const QString& note) { s.notes.append(note); });
 }
 
 }  // namespace
@@ -855,10 +858,25 @@ TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
   OnGui([&] {
     EXPECT_NE(GFNativePageSubjectChanged(other(), id), 0);
     EXPECT_NE(GFNativePageClose(other(), id), 0);
+    EXPECT_NE(GFNativePageTitleNote(other(), id, "3"), 0);
     EXPECT_NE(GFNativeDialogClose(owner(), id), 0) << "not a dialog";
     EXPECT_NE(GFNativeDocumentOpsChanged(owner(), id), 0) << "not a document";
   });
   EXPECT_EQ(seen.subject_changed + seen.ops_changed + seen.close_requested, 0);
+  EXPECT_TRUE(seen.notes.isEmpty());
+
+  // A note after the title: one short line, or none.
+  OnGui([&] {
+    EXPECT_EQ(GFNativePageTitleNote(owner(), id, " 3\n "), 0);
+    EXPECT_EQ(GFNativePageTitleNote(owner(), id, nullptr), 0);
+    EXPECT_EQ(
+        GFNativePageTitleNote(owner(), id, QByteArray(100, 'x').constData()),
+        0);
+  });
+  ASSERT_EQ(seen.notes.size(), 3);
+  EXPECT_EQ(seen.notes.at(0), QStringLiteral("3"));
+  EXPECT_TRUE(seen.notes.at(1).isEmpty());
+  EXPECT_EQ(seen.notes.at(2).size(), 32) << "a note, not a second title";
 
   OnGui([&] {
     EXPECT_EQ(GFNativePageOpsChanged(owner(), id), 0);

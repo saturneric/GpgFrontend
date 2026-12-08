@@ -158,3 +158,10 @@ auto GFNativePageClose(GFSDKContext* ctx, uint64_t instance) -> int {
   if (!GF_SDK_GROUP_HAS(g, page_close)) return -1;
   return g->page_close(hctx, instance);
 }
+
+auto GFNativePageTitleNote(GFSDKContext* ctx, uint64_t instance,
+                           const char* note) -> int {
+  GF_SDK_REQUIRE(ctx, native, "GFNativePageTitleNote", -1);
+  if (!GF_SDK_GROUP_HAS(g, page_title_note)) return -1;
+  return g->page_title_note(hctx, instance, note);
+}

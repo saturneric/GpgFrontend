@@ -60,6 +60,8 @@ class GF_UI_EXPORT NativeContainer {
   virtual void OnClose() {}
   /// A page shows another crypto subject, or none.
   virtual void OnSubjectChanged() {}
+  /// A page's note after its tab title; empty: none.
+  virtual void OnTitleNote(const QString& /*note*/) {}
 
   /**
    * @brief The module that owns this container's widget was withdrawn.

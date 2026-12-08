@@ -160,6 +160,7 @@ class GF_UI_EXPORT NativePageTab : public QWidget, public NativeContainer {
 
   void OnOpsChanged() override;
   void OnSubjectChanged() override;
+  void OnTitleNote(const QString& note) override;
   void OnClose() override;
   void OnWithdrawn() override;
 
@@ -170,6 +171,8 @@ class GF_UI_EXPORT NativePageTab : public QWidget, public NativeContainer {
   void SignalSubjectChanged();
   /// The module asked for the tab to close, or is gone.
   void SignalCloseRequested();
+  /// The note after the tab's title changed; empty: none.
+  void SignalTitleNoteChanged(const QString& note);
 
  private:
   [[nodiscard]] auto entry() const -> std::optional<NativeWidgetEntry>;

@@ -272,6 +272,8 @@ class PageWidget : public NativeWidgetBase {
   void NotifySubjectChanged();
   /// Close the page's tab.
   void ClosePage();
+  /// A short note after the tab's title, "Mailbox (3)"; empty: none.
+  void SetTitleNote(const QString& note);
 };
 
 /// Presentation, as untranslated source strings (GTrC::Noop). The Host

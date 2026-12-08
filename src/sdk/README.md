@@ -459,7 +459,7 @@ Four typed protocols, and no generic request or query:
 | `gf::ui::DocumentWidget` | `Load`, `Save`, `IsDirty`, `CryptoOperations`, `ApplyVerification`, `AppendText`, `AttachPublicKey`, `ApplyFont`, `PrepareSave`, `SourceLockReason`, `WipeContent`; with `persistence = "module"`: `OpenPath`, `SaveRequested`, `CloseRequested`, `FindRequested`, `EncryptRequested`, `DecryptRequested`, `CryptoOperationTip`, `SaveAllowed`, `CloseDecided`, `PrepareRecovery` | modified, show source, run a crypto op, ops changed, saved |
 | `gf::ui::SettingsWidget` | `LoadSettings`, `ApplySettings`                                                                                                                                    | restart needed                                      |
 | `gf::ui::DialogWidget`   | `Opened`, `CloseRequested`                                                                                                                                         | close                                               |
-| `gf::ui::PageWidget`     | `Opened`, `CloseRequested`, `WipeContent`, `CryptoOperations`, `CryptoSubject`, `ApplyOutput`, `ApplyVerification`, `CryptoOperationTip`, `CryptoRequested`        | ops changed, subject changed, close                 |
+| `gf::ui::PageWidget`     | `Opened`, `CloseRequested`, `WipeContent`, `CryptoOperations`, `CryptoSubject`, `ApplyOutput`, `ApplyVerification`, `CryptoOperationTip`, `CryptoRequested`        | ops changed, subject changed, close, title note     |
 
 `RegisterNativeWidget` makes one instance; `RegisterNativeWidgetFactory` one
 per mount (every document tab needs its own). The widget pointer goes module

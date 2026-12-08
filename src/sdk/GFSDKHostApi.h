@@ -607,6 +607,10 @@ typedef struct GFHostNativeWidgetApi {
   int (*page_subject_changed)(GFHostContextRef ctx, uint64_t instance);
   /** Close the page's tab. */
   int (*page_close)(GFHostContextRef ctx, uint64_t instance);
+  /** A short note the page's tab shows after its title, "Mailbox (3)";
+   *  NULL or empty: none. UTF-8. (appended) */
+  int (*page_title_note)(GFHostContextRef ctx, uint64_t instance,
+                         const char* note);
 } GFHostNativeWidgetApi;
 
 /**

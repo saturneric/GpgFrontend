@@ -423,6 +423,10 @@ void PageWidget::NotifySubjectChanged() {
 void PageWidget::ClosePage() {
   GFNativePageClose(gf::runtime::SdkContext(), Instance());
 }
+void PageWidget::SetTitleNote(const QString& note) {
+  GFNativePageTitleNote(gf::runtime::SdkContext(), Instance(),
+                        note.toUtf8().constData());
+}
 
 namespace detail {
 
