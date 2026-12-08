@@ -246,8 +246,10 @@ void RegisterKeyGenerationScenarios(QList<Scenario>& scenarios) {
                     with_wizard, false, true, ProtectionScenario});
   scenarios.append({u"key-generate-review"_s, QSize(), CaptureMode::kDIALOG,
                     with_wizard, false, true, ReviewScenario});
-  scenarios.append({u"key-generate-expert"_s, QSize(), CaptureMode::kDIALOG,
-                    with_wizard, false, true, ExpertScenario});
+  // Tall enough for every expert option at once.
+  scenarios.append({u"key-generate-expert"_s, QSize(520, 620),
+                    CaptureMode::kDIALOG, with_wizard, false, true,
+                    ExpertScenario});
   scenarios.append({u"quick-generate-menu"_s,
                     kMainWindowSize,
                     CaptureMode::kCOMPOSITE,

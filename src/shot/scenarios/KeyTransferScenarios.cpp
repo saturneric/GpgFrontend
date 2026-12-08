@@ -331,6 +331,13 @@ auto KeyPackageExport(ScenarioContext& ctx, int step, bool gfpipe = false)
     ctx.Fail(kEXIT_USAGE, u"key-package-fields-missing"_s);
     return false;
   }
+  // Alice's private key goes along, so the PIN step is part of the wizard.
+  auto* include_private = dialog->findChild<QCheckBox*>(u"includePrivateBox"_s);
+  if (include_private == nullptr || !include_private->isEnabled()) {
+    ctx.Fail(kEXIT_USAGE, u"include-private-missing"_s);
+    return false;
+  }
+  include_private->setChecked(true);
 
   if (step >= 1) {
     if (!AdvanceWizard(ctx, wizard, 1)) return false;

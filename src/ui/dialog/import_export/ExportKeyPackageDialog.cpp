@@ -207,6 +207,7 @@ void ExportKeyPackageDialog::build_keys_page(Preset preset) {
   initial.with_private = with_private_;
 
   include_private_box_ = new QCheckBox(tr("Include private keys"), page);
+  include_private_box_->setObjectName(u"includePrivateBox"_s);
   include_private_box_->setEnabled(CanIncludePrivateKeys(initial));
   include_private_box_->setChecked(preset.include_private &&
                                    include_private_box_->isEnabled());
