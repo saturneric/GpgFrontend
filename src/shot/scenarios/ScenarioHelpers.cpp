@@ -479,6 +479,16 @@ auto ShowButtonMenu(ScenarioContext& ctx, QAbstractButton* button, QMenu* menu,
     return false;
   }
   menu->setActiveAction(entry);
+  // QMenu ignores a disabled or hidden entry here (unless the style allows
+  // a disabled one), and the wait for it would only time out.
+  if (menu->activeAction() != entry) {
+    ctx.Fail(kEXIT_USAGE, u"button-menu-entry-inactive"_s,
+             u"%1 enabled=%2 visible=%3 in-menu=%4"_s.arg(
+                 entry->text(), entry->isEnabled() ? u"1"_s : u"0"_s,
+                 entry->isVisible() ? u"1"_s : u"0"_s,
+                 menu->actions().contains(entry) ? u"1"_s : u"0"_s));
+    return false;
+  }
   return true;
 }
 

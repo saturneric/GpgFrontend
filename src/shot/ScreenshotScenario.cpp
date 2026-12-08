@@ -130,7 +130,31 @@ auto ScenarioContext::WaitSettled(QWidget* target,
                        }) &&
            !WaitingDialogVisible() && (!predicate || predicate());
   };
-  if (!WaitUntil({}, settled, {}, label)) return false;
+  // On a timeout, which of the conditions above still failed.
+  const auto unsettled = [&]() {
+    QStringList why;
+    if (!target->isVisible()) why << u"hidden"_s;
+    if (!IsExposed(target)) why << u"not-exposed"_s;
+    if (!IsLaidOut(target)) why << u"not-laid-out"_s;
+    if (IsAnimating(target)) why << u"animating"_s;
+    for (qsizetype i = 0; i < popups_.size(); ++i) {
+      const auto& popup = popups_.at(i);
+      const auto name = u"popup%1"_s.arg(i + 1);
+      if (popup.isNull()) {
+        why << name + u"-gone"_s;
+      } else if (!popup->isVisible()) {
+        why << name + u"-hidden"_s;
+      } else if (!IsExposed(popup)) {
+        why << name + u"-not-exposed"_s;
+      } else if (IsAnimating(popup)) {
+        why << name + u"-animating"_s;
+      }
+    }
+    if (WaitingDialogVisible()) why << u"waiting-dialog"_s;
+    if (predicate && !predicate()) why << u"condition"_s;
+    return why.join(u',');
+  };
+  if (!WaitUntil({}, settled, {}, label, unsettled)) return false;
 
   // Layout, deferred updates and icon loading can still change pixels after
   // every flag above reads ready. The frame is done when it stops changing.
