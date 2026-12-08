@@ -468,6 +468,18 @@ auto ShowButtonMenu(ScenarioContext& ctx, QAbstractButton* button, QMenu* menu,
     ctx.Fail(kEXIT_USAGE, u"button-menu-missing"_s);
     return false;
   }
+  // From an active window only: a window that becomes active later closes
+  // the open popup (on macOS a freshly shown dialog did, after the menu).
+  auto* window = button->window();
+  if (!ctx.WaitUntil(
+          {},
+          [&]() {
+            if (!window->isActiveWindow()) window->activateWindow();
+            return window->isActiveWindow();
+          },
+          {}, u"button-menu-window-active"_s)) {
+    return false;
+  }
   // popup() rather than showMenu(): the latter runs a nested event loop.
   if (!ctx.WaitUntil(
           [&]() {
