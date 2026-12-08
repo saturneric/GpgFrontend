@@ -160,12 +160,15 @@ class PointerBlocker : public QObject {
 /**
  * @brief Lets a window grow past the screen.
  *
- * Windows keeps a resizable window no larger than the screen unless the
- * window names a maximum size of its own, which Qt then hands to
- * WM_GETMINMAXINFO. A CI runner's screen is far smaller than a 2x capture,
- * so every window gets an explicit maximum no capture reaches, before it is
- * first shown (Polish) or, for one already on screen, before it is resized.
- * Install it on the application.
+ * A CI runner's screen is far smaller than a 2x capture. Windows keeps a
+ * resizable window no larger than the screen unless the window names a
+ * maximum size of its own, which Qt then hands to WM_GETMINMAXINFO, so every
+ * window gets an explicit maximum no capture reaches, before it is first
+ * shown (Polish) or, for one already on screen, before it is resized. Cocoa
+ * fits a titled window's height into the screen when it is ordered front and
+ * leaves a borderless one alone, so on macOS every window loses its native
+ * frame once it is created (Show comes before it is ordered front); the
+ * caption is drawn, never grabbed. Install it on the application.
  */
 class WindowSizeUnclamp : public QObject {
  public:

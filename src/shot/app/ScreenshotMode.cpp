@@ -935,7 +935,7 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
       HardExit(run, {kEXIT_UNEXPECTED_MODAL, "unexpected-window", detail});
     });
     app->installEventFilter(&guard);
-#if defined(Q_OS_WINDOWS)
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
     WindowSizeUnclamp unclamp;
     for (auto* w : QApplication::topLevelWidgets()) WindowSizeUnclamp::Apply(w);
     app->installEventFilter(&unclamp);

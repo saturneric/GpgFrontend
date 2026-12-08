@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QWindow>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -479,6 +480,16 @@ void WindowSizeUnclamp::Apply(QWidget* window) {
   if (window->maximumSize() == QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX)) {
     window->setMaximumSize(kUnclampedMaximum);
   }
+#if defined(Q_OS_MACOS)
+  // On the native window, which Qt restyles in place: changing the widget's
+  // flags would recreate a window that is being shown. Popups and tooltips
+  // are borderless already.
+  auto* handle = window->windowHandle();
+  if (handle != nullptr && (handle->flags() & Qt::Popup) != Qt::Popup &&
+      !handle->flags().testFlag(Qt::FramelessWindowHint)) {
+    handle->setFlags(handle->flags() | Qt::FramelessWindowHint);
+  }
+#endif
 }
 
 auto GeometryJson(const Capture& capture, const QString& scenario)
