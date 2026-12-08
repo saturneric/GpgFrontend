@@ -1,6 +1,6 @@
 # GpgFrontend Privacy Policy
 
-Effective date: 2026-12-03
+Effective date: 2026-12-07
 
 ## 1. About This Policy
 
@@ -153,15 +153,19 @@ you are responsible for having the right to do so.
 
 - Servers: only the IMAP and SMTP servers of the accounts you add.
 - Data sent: your login credentials; the messages you send, including all
-  recipients; a copy of each sent message to your Sent folder; search terms
-  you enter; and your computer's host name in the SMTP greeting, as is usual
-  for mail programs.
+  recipients; a copy of each sent message to your Sent folder; the drafts
+  you save to your Drafts folder, each replacing the copy saved before it;
+  search terms you enter; whether a message is read, flagged or answered,
+  when you read or answer a message or change these marks in the Mailbox; and
+  your computer's host name in the SMTP greeting, as is usual for mail
+  programs.
 - Account setup: for providers not built into GpgFrontend, the domain of
   your e-mail address, and the usual server names under it (such as
   imap.example.org), are looked up in DNS to find its servers. You are told
   before this happens.
-- When: only while you test an account, open a mailbox, refresh it, or send
-  mail. There is no background polling.
+- When: only while you test an account, have the Mailbox open, refresh it,
+  save a draft, or send mail. While the Mailbox is open, it checks the server for new mail
+  every few minutes. Nothing is checked while it is closed.
 
 Encrypted connections (TLS) are required for every mail server except one on
 your own computer.
