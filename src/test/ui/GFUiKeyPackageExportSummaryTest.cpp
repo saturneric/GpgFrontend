@@ -35,6 +35,7 @@ namespace GpgFrontend::Test {
 
 namespace {
 
+using UI::BuildKeyPackageExportDoneNotes;
 using UI::BuildKeyPackageExportDoneRows;
 using UI::BuildKeyPackageKeyRows;
 using UI::BuildKeyPackageReviewRows;
@@ -46,6 +47,7 @@ using UI::CountKeyPackageV5Keys;
 using UI::DescribeKeyPackageContentLimits;
 using UI::DescribeKeyPackageContents;
 using UI::DescribeKeyPackageExportProblem;
+using UI::DescribeKeyPackageLeftOutKeys;
 using UI::DescribeKeyPackageProtection;
 using UI::DescribeKeyPackageScriptsUnavailable;
 using UI::KeyPackageExportChoice;
@@ -428,6 +430,8 @@ TEST(KeyPackageExportSummaryTest, TheTableHasOneHeadingPerColumn) {
   // Name, email, key ID and what is exported: enough to tell two keys with
   // the same name apart before anything is written.
   EXPECT_EQ(KeyPackageKeyColumns().size(), 4);
+  // Shown before anything is written, so not "Exported".
+  EXPECT_EQ(KeyPackageKeyColumns().last(), "Included");
 }
 
 TEST(KeyPackageExportSummaryTest, TheContentsLineCountsBoth) {
@@ -511,6 +515,64 @@ TEST(KeyPackageExportSummaryTest, TheDoneRowsNameTheFolderAndItsFiles) {
     EXPECT_EQ(row.danger, row.caption == "Key file")
         << row.caption.toStdString();
   }
+}
+
+TEST(KeyPackageExportSummaryTest, TheDoneNotesKeepTheCommandApart) {
+  KeyPackageExportFiles files;
+  files.folder = "/t/KeyPackage_x";
+  files.package = "/t/KeyPackage_x/KeyPackage_x.gfpack";
+  files.key = "/t/KeyPackage_x/KeyPackage_x.key";
+
+  // A PIN: where the folder goes, no command, nothing to warn about.
+  const auto pin = BuildKeyPackageExportDoneNotes(files, false);
+  EXPECT_TRUE(pin.usage.contains("Tell the PIN another way"));
+  EXPECT_TRUE(pin.git_command.isEmpty());
+  EXPECT_TRUE(pin.caution.isEmpty());
+
+  // A plain key without gfpipe: the key is what gets copied.
+  files.key = "/t/KeyPackage_x/KeyPackage_x.gfkey";
+  const auto plain = BuildKeyPackageExportDoneNotes(files, true);
+  EXPECT_TRUE(plain.usage.contains("GFPIPE_KEY"));
+  EXPECT_TRUE(plain.git_command.isEmpty());
+  EXPECT_FALSE(plain.caution.isEmpty());
+
+  // With gfpipe, the command is whole and on its own, never in the usage.
+  files.gfpipe = "/t/KeyPackage_x/gfpipe";
+  const auto scripts = BuildKeyPackageExportDoneNotes(files, true);
+  EXPECT_EQ(scripts.git_command,
+            QString("git config --global gpg.program \"%1\"")
+                .arg(QDir::toNativeSeparators(files.gfpipe)));
+  EXPECT_FALSE(scripts.usage.contains("git config"));
+  EXPECT_TRUE(scripts.usage.contains("To sign with git"));
+  EXPECT_FALSE(scripts.caution.isEmpty());
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysAloneNeedNoCaution) {
+  KeyPackageExportFiles files;
+  files.folder = "/t/KeyPackage_x";
+  files.package = "/t/KeyPackage_x/KeyPackage_x.gfpack";
+
+  const auto shared = BuildKeyPackageExportDoneNotes(files, false);
+  EXPECT_TRUE(shared.usage.contains("public keys only"));
+  EXPECT_TRUE(shared.git_command.isEmpty());
+  EXPECT_TRUE(shared.caution.isEmpty());
+
+  // gfpipe only checks and encrypts with them, which git can still use.
+  files.gfpipe = "/t/KeyPackage_x/gfpipe";
+  const auto checking = BuildKeyPackageExportDoneNotes(files, true);
+  EXPECT_TRUE(checking.usage.contains("public keys only"));
+  EXPECT_TRUE(checking.usage.contains("To check signed commits"));
+  EXPECT_FALSE(checking.git_command.isEmpty());
+  EXPECT_TRUE(checking.caution.isEmpty());
+}
+
+TEST(KeyPackageExportSummaryTest, KeysLeftOutAreCounted) {
+  EXPECT_TRUE(DescribeKeyPackageLeftOutKeys(0).isEmpty());
+  EXPECT_TRUE(DescribeKeyPackageLeftOutKeys(-1).isEmpty());
+  EXPECT_EQ(DescribeKeyPackageLeftOutKeys(1),
+            "1 key could not be read, so it was left out of the package.");
+  EXPECT_EQ(DescribeKeyPackageLeftOutKeys(3),
+            "3 keys could not be read, so they were left out of the package.");
 }
 
 TEST(KeyPackageExportSummaryTest, TheMechanismNamesTheRealCipher) {

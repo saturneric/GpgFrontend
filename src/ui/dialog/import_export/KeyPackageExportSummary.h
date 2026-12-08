@@ -425,6 +425,38 @@ auto GF_UI_EXPORT BuildKeyPackageExportDoneRows(
     const KeyPackageExportFiles& files, bool plain) -> QList<MetaListRow>;
 
 /**
+ * @brief What the "exported" dialog says under its rows, in three parts so
+ * the command can be shown and copied on its own and the warning is not lost
+ * in a paragraph.
+ */
+struct KeyPackageExportDoneNotes {
+  QString usage;        ///< what to do next; quiet
+  QString git_command;  ///< for git, when gfpipe is in the folder; else empty
+  QString caution;      ///< who can use the keys; empty when nobody else can
+};
+
+/**
+ * @brief The notes for what was written.
+ *
+ * @param files what was written; empty paths were not
+ * @param plain whether the key file is a plain key rather than a PIN-sealed
+ * one
+ * @return the notes, each translated
+ */
+auto GF_UI_EXPORT
+BuildKeyPackageExportDoneNotes(const KeyPackageExportFiles& files, bool plain)
+    -> KeyPackageExportDoneNotes;
+
+/**
+ * @brief Says that keys were left out of a written package because they
+ * could not be read.
+ *
+ * @param left_out how many were left out
+ * @return translated sentence, or empty when none was
+ */
+auto GF_UI_EXPORT DescribeKeyPackageLeftOutKeys(int left_out) -> QString;
+
+/**
  * @brief How the package is sealed, as one sentence for the curious.
  *
  * @param choice what has been chosen

@@ -129,6 +129,9 @@ struct KeyPackageV3Written {
   /// The plain key file was written, but its file system would not make it
   /// owner-only (FAT, say): anyone who can read that folder can open it.
   bool key_not_owner_only = false;
+  /// Keys the engine could not read, so the package was written without
+  /// them.
+  int left_out = 0;
 };
 
 /// The version of the keys gfpipe cannot use: LibrePGP's version 5.

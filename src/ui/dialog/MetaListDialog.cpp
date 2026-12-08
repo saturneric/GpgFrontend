@@ -28,7 +28,9 @@
 
 #include "ui/dialog/MetaListDialog.h"
 
+#include "ui/function/AppearanceFont.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/CopyableLabel.h"
 
 namespace GpgFrontend::UI {
 
@@ -78,6 +80,42 @@ void MetaListDialog::AddNote(const QString& text, bool danger) {
       note, danger ? DangerColor(palette()) : MutedTextColor(note->palette()));
 
   layout_->insertWidget(layout_->count() - 1, note);
+}
+
+void MetaListDialog::AddCommand(const QString& lead, const QString& command) {
+  if (command.isEmpty()) {
+    AddNote(lead);
+    return;
+  }
+
+  // One block, so the sentence stays with its command rather than a whole
+  // section's spacing away from it.
+  auto* block = new QWidget(this);
+  auto* block_layout = new QVBoxLayout(block);
+  block_layout->setContentsMargins(0, 0, 0, 0);
+  block_layout->setSpacing(6);
+
+  auto* note = new QLabel(lead, block);
+  note->setWordWrap(true);
+  SetLabelTextColor(note, MutedTextColor(note->palette()));
+  block_layout->addWidget(note);
+
+  // A path has no spaces to wrap at; a break may follow any separator. Only
+  // what is shown carries the breaks: the copy is the command as it is.
+  auto shown = command;
+  shown.replace(u'/', u"/\u200B"_s);
+  shown.replace(u'\\', u"\\\u200B"_s);
+
+  auto* value = new CopyableLabel(block);
+  value->SetValue(shown, command);
+  value->setWordWrap(true);
+  value->setFont(DefaultMonospaceFont());
+  value->setFrameShape(QFrame::StyledPanel);
+  value->setMargin(6);
+  value->setAccessibleName(command);
+  block_layout->addWidget(value);
+
+  layout_->insertWidget(layout_->count() - 1, block);
 }
 
 auto MetaListDialog::AddButton(const QString& text,

@@ -300,7 +300,7 @@ auto DescribeKeyPackageContentLimits(const KeyPackageExportChoice& choice)
 
 auto KeyPackageKeyColumns() -> QStringList {
   return {QObject::tr("Name"), QObject::tr("Email"), QObject::tr("Key ID"),
-          QObject::tr("Exported")};
+          QObject::tr("Included")};
 }
 
 auto BuildKeyPackageKeyRows(const QList<KeyPackageKeyEntry>& keys,
@@ -429,6 +429,60 @@ auto BuildKeyPackageExportDoneRows(const KeyPackageExportFiles& files,
                  .path = true});
   }
   return rows;
+}
+
+auto BuildKeyPackageExportDoneNotes(const KeyPackageExportFiles& files,
+                                    bool plain) -> KeyPackageExportDoneNotes {
+  KeyPackageExportDoneNotes notes;
+  const auto with_gfpipe = !files.gfpipe.isEmpty();
+  // Public keys only: no key file, and nothing in the folder is secret.
+  const auto public_only = files.key.isEmpty();
+
+  if (with_gfpipe) {
+    notes.git_command = u"git config --global gpg.program \"%1\""_s.arg(
+        QDir::toNativeSeparators(files.gfpipe));
+  }
+  // Said on its own line: with a plain key, the folder is all it takes.
+  if (!public_only && (plain || with_gfpipe)) {
+    notes.caution =
+        QObject::tr("Anyone who can read this folder can use your keys.");
+  }
+
+  if (public_only && with_gfpipe) {
+    notes.usage = QObject::tr(
+        "Run gfpipe from this folder as you would run gpg, to check "
+        "signatures and encrypt. The folder holds public keys only. To check "
+        "signed commits with git, run:");
+  } else if (public_only) {
+    notes.usage = QObject::tr(
+        "The package holds public keys only. Share it as it is: it opens "
+        "without a PIN.");
+  } else if (with_gfpipe) {
+    notes.usage = QObject::tr(
+        "Run gfpipe from this folder as you would run gpg. To sign with git, "
+        "run:");
+  } else if (plain) {
+    notes.usage = QObject::tr(
+        "For a CI secret or the GFPIPE_KEY variable, copy the key.");
+  } else {
+    notes.usage = QObject::tr(
+        "Move the folder to the other device, or send the package and its key "
+        "file separately. Tell the PIN another way. Delete the folder once the "
+        "keys are imported.");
+  }
+  return notes;
+}
+
+auto DescribeKeyPackageLeftOutKeys(int left_out) -> QString {
+  if (left_out <= 0) return {};
+  return left_out == 1
+             ? QObject::tr(
+                   "1 key could not be read, so it was left out of the "
+                   "package.")
+             : QObject::tr(
+                   "%1 keys could not be read, so they were left out of the "
+                   "package.")
+                   .arg(left_out);
 }
 
 auto DescribeKeyPackageProtection(const KeyPackageExportChoice& choice)

@@ -190,7 +190,7 @@ void ExportKeyPackageDialog::build_keys_page(Preset preset) {
   auto* page = add_page(KeyPackageExportStep::kKeys);
   auto* layout = PageLayout(page);
   AddLead(layout,
-          tr("Check which keys go into the package, and whether their private "
+          tr("These keys go into the package. Choose whether their private "
              "keys go with them."),
           page);
 
@@ -198,19 +198,13 @@ void ExportKeyPackageDialog::build_keys_page(Preset preset) {
   contents_summary_->setWordWrap(true);
   layout->addWidget(contents_summary_);
 
-  // Two independent questions. The first narrows the set of keys; the second
-  // decides what of each key is written. Neither is offered where it could
-  // only empty the set or change nothing.
+  // Two independent questions. The first decides what of each key is
+  // written, and is the one most people answer; the second narrows the set
+  // of keys. Neither is offered where it could only empty the set or change
+  // nothing.
   KeyPackageExportChoice initial;
   initial.selected = static_cast<int>(entries_.size());
   initial.with_private = with_private_;
-
-  only_private_box_ =
-      new QCheckBox(tr("Only export keys with a private key"), page);
-  only_private_box_->setEnabled(CanFilterToPrivateKeys(initial));
-  only_private_box_->setChecked(preset.only_with_private &&
-                                only_private_box_->isEnabled());
-  layout->addWidget(only_private_box_);
 
   include_private_box_ = new QCheckBox(tr("Include private keys"), page);
   include_private_box_->setEnabled(CanIncludePrivateKeys(initial));
@@ -229,6 +223,13 @@ void ExportKeyPackageDialog::build_keys_page(Preset preset) {
   private_note_label_->hide();
   include_private_box_->setAccessibleDescription(private_note_label_->text());
   layout->addWidget(private_note_label_);
+
+  only_private_box_ =
+      new QCheckBox(tr("Only export keys with a private key"), page);
+  only_private_box_->setEnabled(CanFilterToPrivateKeys(initial));
+  only_private_box_->setChecked(preset.only_with_private &&
+                                only_private_box_->isEnabled());
+  layout->addWidget(only_private_box_);
 
   limits_label_ =
       CreateDetailLabel(DescribeKeyPackageContentLimits(initial), page);
@@ -498,10 +499,10 @@ void ExportKeyPackageDialog::slot_page_changed(int id) {
 
     switch (static_cast<KeyPackageExportStep>(id)) {
       case KeyPackageExportStep::kKeys:
-        if (only_private_box_->isEnabled()) {
-          only_private_box_->setFocus();
-        } else if (include_private_box_->isEnabled()) {
+        if (include_private_box_->isEnabled()) {
           include_private_box_->setFocus();
+        } else if (only_private_box_->isEnabled()) {
+          only_private_box_->setFocus();
         }
         break;
       case KeyPackageExportStep::kPurpose:
@@ -511,6 +512,10 @@ void ExportKeyPackageDialog::slot_page_changed(int id) {
         if (!entry_->Acceptable()) entry_->FocusFirstField();
         break;
       case KeyPackageExportStep::kSave:
+        // Rows measured while the page was hidden come out too short, which
+        // hides the last ones. Measured again now that it shows.
+        review_->SetRows(BuildKeyPackageReviewRows(choice(), export_files()));
+        RefitPages();
         if (auto* finish = button(QWizard::FinishButton);
             finish != nullptr && finish->isEnabled()) {
           finish->setFocus();
@@ -644,14 +649,16 @@ void ExportKeyPackageDialog::slot_state_changed() {
       current.protection == KeyPackageProtection::kPLAIN
           ? tr("Protect the package with a key anyway")
           : tr("Protect the package with a PIN anyway"));
+  // What git and scripts need shows only once they are chosen, and the
+  // passphrase only while there is one to remove: greyed-out options are
+  // read as choices all the same.
   const auto plain = current.protection == KeyPackageProtection::kPLAIN;
-  scripts_options_->setEnabled(plain);
-  scripts_options_->setVisible(scripts_allowed);
+  scripts_options_->setVisible(scripts_allowed && plain);
   scripts_radio_->setEnabled(scripts_allowed);
   scripts_unavailable_label_->setText(
       DescribeKeyPackageScriptsUnavailable(current));
   scripts_unavailable_label_->setVisible(!scripts_allowed);
-  remove_passphrase_box_->setEnabled(KeyPackageIncludesPrivate(current));
+  remove_passphrase_box_->setVisible(KeyPackageIncludesPrivate(current));
   remove_passphrase_warning_->setVisible(KeyPackageRemovesPassphrase(current));
 
   // Save
@@ -673,6 +680,10 @@ void ExportKeyPackageDialog::slot_state_changed() {
   mechanism_label_->setText(DescribeKeyPackageProtection(current));
 
   for (auto* page : pages_) emit page->completeChanged();
+
+  // A note, a warning or a row that appeared needs room, or the page squeezes
+  // what is under it.
+  if (isVisible()) RefitPages();
 }
 
 void ExportKeyPackageDialog::start_export() {
@@ -721,6 +732,7 @@ void ExportKeyPackageDialog::start_export() {
     GFBuffer plain_key;
     KeyPackageExportFiles files;
     bool key_not_owner_only = false;
+    int left_out = 0;
   };
   auto outcome = QSharedPointer<Outcome>::create();
   outcome->files = files;
@@ -764,6 +776,7 @@ void ExportKeyPackageDialog::start_export() {
                 outcome->plain_key = written.plain_key;
                 outcome->files.gfpipe = written.gfpipe_path;
                 outcome->key_not_owner_only = written.key_not_owner_only;
+                outcome->left_out = written.left_out;
                 op_hd();
               });
         });
@@ -771,6 +784,7 @@ void ExportKeyPackageDialog::start_export() {
 
   if (self == nullptr) return;
   if (outcome->key_not_owner_only) readable_by_others_ = true;
+  left_out_ = outcome->left_out;
   finish_export(outcome->reported && outcome->success, outcome->error,
                 outcome->plain_key, outcome->files);
 }
@@ -789,9 +803,10 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
     QMessageBox box(QMessageBox::Critical, tr("Export Failed"),
                     tr("The key package could not be written."),
                     QMessageBox::Ok, this);
+    // True whatever went wrong: the details say what it was.
     box.setInformativeText(
-        tr("Check that the folder you chose still exists and can be written "
-           "to, then try again. Your choices are kept."));
+        tr("Nothing was saved. Show Details says what went wrong. Your "
+           "choices are kept, so you can try again."));
     if (!error.isEmpty()) box.setDetailedText(error);
     box.exec();
     return;
@@ -813,32 +828,15 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
   const auto subtitle = with_gfpipe
                             ? tr("gfpipe is ready to use in the new folder.")
                             : tr("Everything is saved in a new folder.");
-  const auto git_command = u"git config --global gpg.program \"%1\""_s.arg(
-      QDir::toNativeSeparators(files.gfpipe));
-  const auto note =
-      public_only && with_gfpipe
-          ? tr("Run gfpipe from this folder as you would run gpg, to check "
-               "signatures and encrypt. To check signed commits with git: %1. "
-               "The folder holds public keys only.")
-                .arg(git_command)
-      : public_only
-          ? tr("The package holds public keys only. Share it as it is: it "
-               "opens without a PIN.")
-      : with_gfpipe
-          ? tr("Run gfpipe from this folder as you would run gpg. To sign "
-               "with git: %1. Anyone who can read this folder can use your "
-               "keys.")
-                .arg(git_command)
-      : plain
-          ? tr("Anyone who can read this folder can use your keys. For a CI "
-               "secret or the GFPIPE_KEY variable, copy the key.")
-          : tr("Move the folder to the other device, or send the package and "
-               "its key file separately. Tell the PIN another way. Delete the "
-               "folder once the keys are imported.");
+  const auto notes = BuildKeyPackageExportDoneNotes(files, plain);
   const auto rows = BuildKeyPackageExportDoneRows(files, plain);
 
   // What the user must know about the result beyond the usual.
   QStringList warnings;
+  if (const auto left_out = DescribeKeyPackageLeftOutKeys(left_out_);
+      !left_out.isEmpty()) {
+    warnings << left_out;
+  }
   // Only the key file says so when the package has a PIN: without its key
   // file and PIN the folder opens nothing.
   if (readable_by_others_ && !public_only && (plain || with_gfpipe)) {
@@ -863,7 +861,8 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
     for (;;) {
       MetaListDialog done(title, subtitle, owner);
       done.AddSection({}, rows);
-      done.AddNote(note, plain);
+      done.AddCommand(notes.usage, notes.git_command);
+      done.AddNote(notes.caution, true);
       for (const auto& warning : warnings) done.AddNote(warning, true);
       done.AddButton(done_text, QDialogButtonBox::AcceptRole);
       const auto show_folder =

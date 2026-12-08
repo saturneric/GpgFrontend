@@ -521,6 +521,9 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   const auto info = InfoFromHeader(written.header);
   out.package_id = info.package_id;
+  // The writer leaves out a key it cannot read rather than refuse them all;
+  // the header counts the ones it kept.
+  out.left_out = std::max(0, static_cast<int>(blocks.size()) - info.key_count);
 
   if (!WriteFileGFBuffer(
           request.package_path,

@@ -77,6 +77,17 @@ class GF_UI_EXPORT MetaListDialog : public QDialog {
   void AddNote(const QString& text, bool danger = false);
 
   /**
+   * @brief Add a command to run, under a quiet sentence that leads to it.
+   *
+   * Shown on its own in a fixed-width font, broken anywhere rather than
+   * pushing the dialog wide, and copied whole with one click.
+   *
+   * @param lead the sentence before it
+   * @param command the command, exactly as it is to be run
+   */
+  void AddCommand(const QString& lead, const QString& command);
+
+  /**
    * @brief Add a button, named after what it does.
    *
    * @param text the button's text
