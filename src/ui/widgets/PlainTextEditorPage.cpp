@@ -40,6 +40,7 @@
 #include "core/utils/MemoryUtils.h"
 #include "sdk/GFSDKTypes.h"
 #include "ui/function/AppearanceFont.h"
+#include "ui/function/CryptoOperationNames.h"
 #include "ui/function/DocumentReplace.h"
 #include "ui/function/SecureWipe.h"
 #include "ui/function/TextDirection.h"
@@ -610,21 +611,6 @@ void PlainTextEditorPage::Clear() {
   set_editor_modified(false);
 }
 
-namespace {
-
-/// The crypto operations by the names the menu and module events use, and
-/// by the bits a native view answers with.
-constexpr std::array<std::pair<const char *, uint32_t>, 6> kCryptoOps{{
-    {"encrypt", GF_CRYPTO_OP_ENCRYPT},
-    {"decrypt", GF_CRYPTO_OP_DECRYPT},
-    {"sign", GF_CRYPTO_OP_SIGN},
-    {"verify", GF_CRYPTO_OP_VERIFY},
-    {"encrypt_sign", GF_CRYPTO_OP_ENCRYPT_SIGN},
-    {"decrypt_verify", GF_CRYPTO_OP_DECRYPT_VERIFY},
-}};
-
-}  // namespace
-
 /**
  * @brief How a native document view's notifications reach its page.
  *
@@ -643,7 +629,7 @@ class NativeDocumentPort : public NativeContainer {
   }
   void OnRequestCrypto(uint32_t op) override {
     if (page_.isNull()) return;
-    for (const auto &[name, bit] : kCryptoOps) {
+    for (const auto &[name, bit] : kCryptoOperationBits) {
       if (bit == op) {
         emit page_->SignalCryptoOperationRequested(QString::fromLatin1(name));
       }
@@ -1022,11 +1008,7 @@ auto PlainTextEditorPage::PrimaryViewCryptoOperations(bool &has_opinion) const
   const auto bits = e->document.crypto_ops(native_instance_);
   if (!bits.has_value()) return {};
   has_opinion = true;
-  QStringList names;
-  for (const auto &[name, bit] : kCryptoOps) {
-    if ((*bits & bit) != 0) names << QString::fromLatin1(name);
-  }
-  return names;
+  return CryptoOperationNames(*bits);
 }
 
 auto PlainTextEditorPage::PrimaryViewSuggestedFileName() const -> QString {

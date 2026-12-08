@@ -45,6 +45,7 @@
 #include "sdk/GFSDKGpgResult.hpp"
 #include "sdk/GFSDKUI.h"
 #include "ui/command/ModuleUiTeardown.h"
+#include "ui/function/CryptoOperationNames.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/lua/NativeInstances.h"
 #include "ui/lua/NativeWidgetRegistry.h"
@@ -714,6 +715,20 @@ TEST(NativeWidgetTest,
   });
 
   GFNativeWidgetUnregister(owner(), "dialog");
+}
+
+TEST(NativeWidgetTest, AnOperationsNameAndBitAreOneTable) {
+  // The menu speaks in names, a module's view in bits: both read one table.
+  EXPECT_EQ(
+      UI::CryptoOperationNames(GF_CRYPTO_OP_DECRYPT | GF_CRYPTO_OP_VERIFY),
+      QStringList({"decrypt", "verify"}));
+  EXPECT_TRUE(UI::CryptoOperationNames(0).isEmpty());
+  for (const auto& [name, bit] : UI::kCryptoOperationBits) {
+    EXPECT_EQ(UI::CryptoOperationBit(QString::fromLatin1(name)), bit);
+    EXPECT_EQ(UI::CryptoOperationNames(bit),
+              QStringList(QString::fromLatin1(name)));
+  }
+  EXPECT_EQ(UI::CryptoOperationBit(u"shred"), 0U);
 }
 
 TEST(NativeWidgetTest, AWidgetNameIsOneDotlessPart) {
