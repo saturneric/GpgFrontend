@@ -134,5 +134,43 @@
         <file alias="stamp_info.png">../lfs/icons/stamp_info.png</file>
         <file alias="magnifier.png">../lfs/icons/magnifier.png</file>
         <file alias="pencil.png">../lfs/icons/pencil.png</file>
+        <!-- E-mail (Mailbox, message tabs, Send): one outline set, drawn from the SVGs beside them. -->
+        <file alias="mail/archive.png">../lfs/icons/mail/archive.png</file>
+        <file alias="mail/attachment.png">../lfs/icons/mail/attachment.png</file>
+        <file alias="mail/bad.png">../lfs/icons/mail/bad.png</file>
+        <file alias="mail/caveat.png">../lfs/icons/mail/caveat.png</file>
+        <file alias="mail/code.png">../lfs/icons/mail/code.png</file>
+        <file alias="mail/decryptable.png">../lfs/icons/mail/decryptable.png</file>
+        <file alias="mail/download.png">../lfs/icons/mail/download.png</file>
+        <file alias="mail/drafts.png">../lfs/icons/mail/drafts.png</file>
+        <file alias="mail/encrypted.png">../lfs/icons/mail/encrypted.png</file>
+        <file alias="mail/envelope.png">../lfs/icons/mail/envelope.png</file>
+        <file alias="mail/file.png">../lfs/icons/mail/file.png</file>
+        <file alias="mail/filter.png">../lfs/icons/mail/filter.png</file>
+        <file alias="mail/flag.png">../lfs/icons/mail/flag.png</file>
+        <file alias="mail/folder.png">../lfs/icons/mail/folder.png</file>
+        <file alias="mail/forward.png">../lfs/icons/mail/forward.png</file>
+        <file alias="mail/good.png">../lfs/icons/mail/good.png</file>
+        <file alias="mail/inbox.png">../lfs/icons/mail/inbox.png</file>
+        <file alias="mail/info.png">../lfs/icons/mail/info.png</file>
+        <file alias="mail/key.png">../lfs/icons/mail/key.png</file>
+        <file alias="mail/more.png">../lfs/icons/mail/more.png</file>
+        <file alias="mail/open-tab.png">../lfs/icons/mail/open-tab.png</file>
+        <file alias="mail/opened.png">../lfs/icons/mail/opened.png</file>
+        <file alias="mail/read-only.png">../lfs/icons/mail/read-only.png</file>
+        <file alias="mail/refresh.png">../lfs/icons/mail/refresh.png</file>
+        <file alias="mail/remove.png">../lfs/icons/mail/remove.png</file>
+        <file alias="mail/replied.png">../lfs/icons/mail/replied.png</file>
+        <file alias="mail/reply-all.png">../lfs/icons/mail/reply-all.png</file>
+        <file alias="mail/save.png">../lfs/icons/mail/save.png</file>
+        <file alias="mail/save-all.png">../lfs/icons/mail/save-all.png</file>
+        <file alias="mail/saved-search.png">../lfs/icons/mail/saved-search.png</file>
+        <file alias="mail/search.png">../lfs/icons/mail/search.png</file>
+        <file alias="mail/send.png">../lfs/icons/mail/send.png</file>
+        <file alias="mail/signed.png">../lfs/icons/mail/signed.png</file>
+        <file alias="mail/stop.png">../lfs/icons/mail/stop.png</file>
+        <file alias="mail/trash.png">../lfs/icons/mail/trash.png</file>
+        <file alias="mail/unlock.png">../lfs/icons/mail/unlock.png</file>
+        <file alias="mail/write.png">../lfs/icons/mail/write.png</file>
     </qresource>
 </RCC>
