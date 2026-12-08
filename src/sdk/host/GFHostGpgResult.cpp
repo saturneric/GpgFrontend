@@ -49,6 +49,7 @@
 #include "private/GFSDKHandleRegistry.h"
 #include "private/GFSDKHandleSweep.h"
 #include "private/GFSDKPrivate.h"
+#include "shell/result_analyse/GpgOperaOutcome.h"
 
 namespace {
 
@@ -263,9 +264,10 @@ void FinishWithPayload(GFGpgResultImpl* impl,
  * produced. An owned result comes back either way, and no C++ exception
  * crosses the C ABI.
  */
-template <typename Prepare, typename Run, typename Fill>
+template <typename Prepare, typename Run, typename Fill, typename Holds>
 auto RunOperation(int channel, const char* origin, GFGpgResultRef* out,
-                  Prepare&& prepare, Run&& run, Fill&& fill) -> int {
+                  Prepare&& prepare, Run&& run, Fill&& fill, Holds&& holds)
+    -> int {
   if (out == nullptr) return -1;
   *out = nullptr;
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
@@ -286,7 +288,18 @@ auto RunOperation(int channel, const char* origin, GFGpgResultRef* out,
     auto [error, data_object] = run();
     // Modules have always been handed GnuPG's value, so it is what the result
     // keeps: one conversion, where it is stored, for every operation.
-    if (!error.Ok()) return FailOperation(impl, error, out);
+    if (!error.Ok()) {
+      // A refusal the engine explained -- "No secret key" with the
+      // recipients it was for -- still holds its result, and analysing that
+      // is how the caller learns why, as the application's own report does.
+      // Kept as a capsule like a success's; nothing it produced is handed on.
+      if (!GpgFrontend::IsStoppedBeforeAnalysis(error) && holds(data_object)) {
+        fill(impl, data_object, error);
+        GFBufferRelease(impl->data);
+        impl->data = nullptr;
+      }
+      return FailOperation(impl, error, out);
+    }
     fill(impl, data_object, error);
     *out = impl;
     return GF_GPG_OK;
@@ -361,6 +374,10 @@ auto GFGpgSign(int channel, const char* const* key_ids, size_t key_ids_size,
             GpgFrontend::ExtractParams<GpgFrontend::GFBuffer>(data_object, 1),
             error);
         impl->hash_algo = result.HashAlgo().toUtf8();
+      },
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<true, GpgFrontend::GpgSignResult>(
+            data);
       });
 }
 
@@ -383,7 +400,12 @@ auto GFGpgEncrypt(int channel, const char* const* key_ids, size_t key_ids_size,
         return GpgFrontend::MessageCryptoOperation::GetInstance(channel)
             .EncryptSync(recipients, *input, ascii != 0);
       },
-      &FinishWithPayload<GpgFrontend::GpgEncryptResult>);
+      &FinishWithPayload<GpgFrontend::GpgEncryptResult>,
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<true,
+                                              GpgFrontend::GpgEncryptResult>(
+            data);
+      });
 }
 
 auto GFGpgEncryptSymmetric(int channel, GFBufferView in, int ascii,
@@ -401,7 +423,12 @@ auto GFGpgEncryptSymmetric(int channel, GFBufferView in, int ascii,
         return GpgFrontend::MessageCryptoOperation::GetInstance(channel)
             .EncryptSymmetricSync(*input, ascii != 0);
       },
-      &FinishWithPayload<GpgFrontend::GpgEncryptResult>);
+      &FinishWithPayload<GpgFrontend::GpgEncryptResult>,
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<true,
+                                              GpgFrontend::GpgEncryptResult>(
+            data);
+      });
 }
 
 auto GFGpgDecrypt(int channel, GFBufferView in, GFGpgResultRef* out) -> int {
@@ -416,7 +443,12 @@ auto GFGpgDecrypt(int channel, GFBufferView in, GFGpgResultRef* out) -> int {
         return GpgFrontend::MessageCryptoOperation::GetInstance(channel)
             .DecryptSync(*input);
       },
-      &FinishWithPayload<GpgFrontend::GpgDecryptResult>);
+      &FinishWithPayload<GpgFrontend::GpgDecryptResult>,
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<true,
+                                              GpgFrontend::GpgDecryptResult>(
+            data);
+      });
 }
 
 auto GFGpgVerify(int channel, GFBufferView in, GFBufferView signature,
@@ -442,6 +474,11 @@ auto GFGpgVerify(int channel, GFBufferView in, GFBufferView signature,
                GpgFrontend::ExtractParams<GpgFrontend::GpgVerifyResult>(
                    data_object, 0),
                GpgFrontend::GFBuffer{}, error);
+      },
+      [](const GpgFrontend::DataObjectPtr& data) {
+        return GpgFrontend::HoldsOperaResults<false,
+                                              GpgFrontend::GpgVerifyResult>(
+            data);
       });
 }
 

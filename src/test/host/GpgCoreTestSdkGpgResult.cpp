@@ -460,4 +460,53 @@ TEST_P(GpgCoreEngineTest, SdkSymmetricEncryptionNamesNoKeyAndRoundTrips) {
   EXPECT_EQ(dec.DataCopy(), QByteArray("passphrase only"));
 }
 
+namespace {
+
+/// The analysis of @p capsule as @p operation: its status, and its info JSON.
+auto AnalyseCapsule(int channel, int operation, uint32_t err,
+                    const QByteArray& capsule) -> std::pair<int, QByteArray> {
+  GFGpgAnalysis a{};
+  a.struct_size = sizeof(a);
+  const auto rc = GFGpgAnalyseResult(
+      Ctx(), channel, operation, err, capsule.constData(),
+      GF_GPG_ANALYSE_WANT_REPORT | GF_GPG_ANALYSE_WANT_INFO_JSON, &a);
+  QByteArray info = a.info_json != nullptr ? QByteArray(a.info_json) : "";
+  GFMemFree(Ctx(), GF_ARENA_NORMAL, a.report);
+  GFMemFree(Ctx(), GF_ARENA_NORMAL, a.cards);
+  GFMemFree(Ctx(), GF_ARENA_NORMAL, a.info_json);
+  return {rc, info};
+}
+
+}  // namespace
+
+// A decrypt the engine refused still explains itself: the result it
+// produced -- who the message was for -- is kept for analysis, as the
+// application's own report keeps it, and no plaintext comes with it.
+TEST_P(GpgCoreEngineTest, SdkARefusedDecryptKeepsItsAnalysis) {
+  auto key = GenerateFullKey("sdk_refused_decrypt");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+  auto in = GFBuf::Copy(Ctx(), QByteArray("for a key that is gone"));
+  GFGpgResult enc(Ctx());
+  ASSERT_EQ(GFGpgEncrypt(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1,
+                         enc.Out()),
+            GF_GPG_OK);
+  auto cipher = GFBuf::Copy(Ctx(), enc.DataCopy());
+  DeleteKey(key);
+
+  GFGpgResult r(Ctx());
+  ASSERT_EQ(GFGpgDecrypt(Ctx(), Channel(), cipher.View(), r.Out()),
+            GF_GPG_OP_FAILED);
+  EXPECT_TRUE(r.DataCopy().isEmpty());
+  const auto capsule = r.CapsuleId().toUtf8();
+  ASSERT_FALSE(capsule.isEmpty()) << "the refusal's result was dropped";
+  // The status is the failure's own (negative); a refused analysis is told
+  // apart by producing nothing.
+  const auto info =
+      AnalyseCapsule(Channel(), GF_GPG_ANALYSE_DECRYPT, r.Error(), capsule)
+          .second;
+  EXPECT_FALSE(info.isEmpty()) << "the capsule could not be analysed";
+}
+
 }  // namespace GpgFrontend::Test
