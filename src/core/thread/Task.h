@@ -100,8 +100,10 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
    * Not RAII: a task registered and neither started nor cancelled is never
    * freed. Use it on the thread that registered the task; the task itself
    * lives on its runner's thread and deletes itself there once it ended.
+   * Exported on its own: on Windows the enclosing class's export does not
+   * reach a nested class.
    */
-  class TaskHandler {
+  class GF_CORE_EXPORT TaskHandler {
    public:
     /**
      * @brief Wrap the given raw task pointer.
