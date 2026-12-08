@@ -295,6 +295,44 @@ auto KeyPackageImportMenuScenario(ScenarioContext& ctx) -> bool {
 /// The demo PIN typed into the PIN step; only its dots show.
 const auto kDemoPackagePin = u"Correct-Horse-42"_s;
 
+/// A person's documents folder, in the platform's own form.
+auto DemoDocumentsPath() -> QString {
+#if defined(Q_OS_WIN)
+  return u"C:\\Users\\Alice\\Documents"_s;
+#elif defined(Q_OS_MACOS)
+  return u"/Users/alice/Documents"_s;
+#else
+  return u"/home/alice/Documents"_s;
+#endif
+}
+
+/**
+ * @brief Shows the documents folder in place of the session's workspace, on
+ *        the Save page's field and in its review.
+ *
+ * The workspace is a temporary folder whose name changes on every run. Only
+ * the text changes: the export would still go to the workspace.
+ */
+void ShowDemoLocation(QWidget* dialog, QLineEdit* location) {
+  const auto real = location->text();
+  if (real.isEmpty()) return;
+  const auto shown = DemoDocumentsPath();
+  location->setText(shown);
+  location->setToolTip(shown);
+  location->setCursorPosition(static_cast<int>(shown.size()));
+  for (auto* tree : dialog->findChildren<QTreeWidget*>()) {
+    for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+      for (int column = 0; column < (*it)->columnCount(); ++column) {
+        const auto text = (*it)->text(column);
+        if (text.startsWith(real)) {
+          (*it)->setText(column, shown + text.mid(real.size()));
+          (*it)->setToolTip(column, (*it)->text(column));
+        }
+      }
+    }
+  }
+}
+
 /**
  * @brief Export As Key Package for Alice, on the wizard's page @p step
  *        (0 Keys, 1 Purpose, 2 PIN, 3 Save; past the purpose, the keys are
@@ -384,12 +422,20 @@ auto KeyPackageExport(ScenarioContext& ctx, int step, bool gfpipe = false)
   // Shared and by value: a wait that gives up returns before the timer
   // fires, and the timer must not reach into this frame afterwards.
   const auto focus_settled = std::make_shared<bool>(false);
-  QTimer::singleShot(0, dialog,
-                     [focus_settled, forward = QPointer<QWidget>(forward)]() {
-                       if (forward != nullptr && forward->isVisible())
-                         forward->setFocus();
-                       *focus_settled = true;
-                     });
+  // The Save page fills its review in a queued call of its own, before this
+  // one, so the documents folder goes in here.
+  QTimer::singleShot(
+      0, dialog,
+      [focus_settled, step, dialog, forward = QPointer<QWidget>(forward)]() {
+        if (forward != nullptr && forward->isVisible()) forward->setFocus();
+        if (step == 3) {
+          if (auto* location =
+                  dialog->findChild<QLineEdit*>(u"packageLocationEdit"_s)) {
+            ShowDemoLocation(dialog, location);
+          }
+        }
+        *focus_settled = true;
+      });
   return ctx.WaitSettled(
       dialog,
       [&]() {
