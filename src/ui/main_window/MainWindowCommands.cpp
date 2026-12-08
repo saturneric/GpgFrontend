@@ -30,6 +30,7 @@
 
 #include "MainWindow.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/module/ModuleNamespace.h"
 #include "core/utils/GpgUtils.h"
 #include "sdk/GFSDKHostCommands.hpp"
@@ -37,6 +38,7 @@
 #include "ui/dialog/KeysPicker.h"
 #include "ui/function/FileTypeUtils.h"
 #include "ui/function/ImportKey.h"
+#include "ui/function/ShowKeyDetails.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/PlainTextEditorPage.h"
@@ -148,6 +150,14 @@ struct HostCommandHandlers {
     if (window.isNull()) return NoWindow();
     if (Focus(a.target) == nullptr) return NoDocument();
     window->edit_->SlotCloseTab();
+    return Ok();
+  }
+
+  static auto DocumentFocus(const CommandContext&,
+                            const host::DocumentFocus::Args& a)
+      -> Outcome<Unit> {
+    if (window.isNull()) return NoWindow();
+    if (Focus(a.target) == nullptr) return NoDocument();
     return Ok();
   }
 
@@ -273,6 +283,33 @@ struct HostCommandHandlers {
       -> Outcome<Unit> {
     if (window.isNull()) return NoWindow();
     window->slot_open_key_management();
+    return Ok();
+  }
+
+  /// A subkey shows the certificate owning it; a channel no database was
+  /// opened on is refused rather than given a context built on the spot.
+  static auto ShowKeyDetails(const CommandContext&,
+                             const host::KeysShowDetails::Args& a)
+      -> Outcome<Unit> {
+    if (window.isNull()) return NoWindow();
+    const int channel =
+        a.channel >= 0 ? static_cast<int>(a.channel)
+                       : window->m_key_list_->GetCurrentGpgContextChannel();
+    if (LookupChannelHandle(channel).state != ChannelHandleState::kAVAILABLE) {
+      return Outcome<Unit>::Failure(GF_CMD_E_BAD_ARGS,
+                                    u"no key database on that channel"_s);
+    }
+    auto key = AbstractKeyRepository::GetInstance(channel).GetKey(a.key);
+    if (key != nullptr && key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+      const auto* sub = dynamic_cast<const GpgSubKey*>(key.get());
+      key = sub == nullptr ? nullptr : sub->Convert2GpgKey();
+    }
+    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
+      return Outcome<Unit>::Failure(GF_CMD_E_BAD_ARGS, u"no such key"_s);
+    }
+    QWidget* parent = QApplication::activeModalWidget();
+    if (parent == nullptr) parent = window;
+    UI::ShowKeyDetails(parent, channel, key);
     return Ok();
   }
 
@@ -455,6 +492,10 @@ void MainWindow::register_host_commands() {
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Close Tab"),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow",
                         "Close the current tab"));
+  reg(gf::cmd::Bind<host::DocumentFocus, &H::DocumentFocus>(),
+      QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Show Tab"),
+      QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow",
+                        "Bring an open document's tab to the front"));
 
   crypto(gf::cmd::Bind<host::CryptoEncrypt, &H::Crypto<H::Op::kEncrypt>>(),
          &H::CryptoState<H::Op::kEncrypt>,
@@ -497,6 +538,8 @@ void MainWindow::register_host_commands() {
   reg(gf::cmd::Bind<host::KeysOpenManager, &H::OpenKeyManager>(),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Manage Keys"),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Open Key Management"));
+  reg(gf::cmd::Bind<host::KeysShowDetails, &H::ShowKeyDetails>(),
+      QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Key Details"));
   reg(gf::cmd::Bind<host::AppOpenSettings, &H::OpenSettings>(),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Settings"),
       QT_TRANSLATE_NOOP("GpgFrontend::UI::MainWindow", "Open settings dialog"));

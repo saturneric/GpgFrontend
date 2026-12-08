@@ -149,6 +149,16 @@ struct DocumentClose {
   using Result = Unit;
 };
 
+/// Brings an open document's tab to the front. Fails with GF_CMD_E_BAD_ARGS
+/// when the document is no longer open, so a caller that remembers what it
+/// opened can open it again instead.
+struct DocumentFocus {
+  static constexpr Meta kMeta{
+      "org.gpgfrontend.document.focus", "Show Tab", "", "", 0, kNeedsGuiThread};
+  using Args = detail::TargetArgs;
+  using Result = Unit;
+};
+
 // ------------------------------------------------------------------ crypto
 //
 // One family over every document type. Each starts the Host's own operation
@@ -362,6 +372,30 @@ struct KeysOpenManager {
                               0,
                               kNeedsGuiThread};
   using Args = Unit;
+  using Result = Unit;
+};
+
+/// Show the Host's details dialog for one key.
+///
+/// @p key may name a primary key or one of its subkeys, by fingerprint or key
+/// id -- a signature names its signing subkey -- and the certificate owning it
+/// is shown. A key this database does not hold is refused, so a module can
+/// offer the link only for keys it has seen resolve.
+struct KeysShowDetails {
+  static constexpr Meta kMeta{"org.gpgfrontend.keys.show_details",
+                              "Key Details",
+                              "",
+                              "",
+                              GF_HOST_CAP_GPG,
+                              kNeedsGuiThread};
+  struct Args {
+    qint64 channel = -1;  ///< -1: whatever the Key ToolBox shows
+    QString key;
+    static constexpr auto Fields() {
+      return std::make_tuple(F("channel", &Args::channel),
+                             F("key", &Args::key));
+    }
+  };
   using Result = Unit;
 };
 

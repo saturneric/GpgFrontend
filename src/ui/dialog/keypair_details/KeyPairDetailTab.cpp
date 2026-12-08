@@ -240,9 +240,12 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
           &UISignalStation::SignalKeyDatabaseRefreshDone, this,
           &KeyPairDetailTab::slot_refresh_key);
 
-  slot_refresh_key_info();
   setAttribute(Qt::WA_DeleteOnClose, true);
+  // The layout first: it is what parents the notice line, which the refresh
+  // may show. Shown while still parentless, it would flash up as a window of
+  // its own.
   setLayout(mvbox);
+  slot_refresh_key_info();
 }
 
 void KeyPairDetailTab::slot_refresh_key_info() {
