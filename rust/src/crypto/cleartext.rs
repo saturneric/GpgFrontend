@@ -249,6 +249,10 @@ where
     attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
         signature_verdict_stream(cert, &sig_packets[i], &mut spool, channel, t, &io_failed)
     });
+    mark_uncheckable(
+        &mut signatures,
+        sig_packets.iter().map(signature_is_checkable),
+    );
     drop_unknown_versions(&mut signatures, sig_packets.iter().map(is_known_version));
     if crate::cancel::is_cancelled(channel) {
         return Err(GfrStatus::ErrorCanceled);

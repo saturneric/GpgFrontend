@@ -90,6 +90,10 @@ where
             &io_failed,
         )
     });
+    mark_uncheckable(
+        &mut signatures,
+        sig_packets.iter().map(signature_is_checkable),
+    );
 
     if crate::cancel::is_cancelled(channel) {
         return Err(GfrStatus::ErrorCanceled);
@@ -358,6 +362,10 @@ pub fn verify_internal(
             attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
                 signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t)
             });
+            mark_uncheckable(
+                &mut signatures,
+                sig_packets.iter().map(signature_is_checkable),
+            );
             drop_unknown_versions(&mut signatures, sig_packets.iter().map(is_known_version));
 
             // What was signed, not the re-armored message (RFC 9580 §7.1).
@@ -393,6 +401,10 @@ pub fn verify_internal(
             attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
                 signature_verdict(cert, &sig_packets[i], data, t)
             });
+            mark_uncheckable(
+                &mut signatures,
+                sig_packets.iter().map(signature_is_checkable),
+            );
 
             Ok(VerifyResultInternal {
                 data: Vec::new(),

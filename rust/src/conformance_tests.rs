@@ -1744,6 +1744,47 @@ mod rfc9580_signature_validity {
         }
     }
 
+    /// `sig`, one new-format v4 signature packet, with octet `at` of its
+    /// body set to `value`: 2 is the public-key algorithm, 3 the hash.
+    fn with_body_octet(mut sig: Vec<u8>, at: usize, value: u8) -> Vec<u8> {
+        assert_eq!(sig[0], 0xC2, "one new-format signature packet");
+        let hdr = match sig[1] {
+            0..=191 => 2,
+            192..=223 => 3,
+            255 => 6,
+            _ => panic!("a partial body length"),
+        };
+        assert_eq!(sig[hdr], 4, "a v4 signature");
+        sig[hdr + at] = value;
+        sig
+    }
+
+    #[test]
+    fn a_signature_by_an_unknown_algorithm_cannot_be_checked() {
+        // Hash 99 or public-key algorithm 99: no implementation can check
+        // such a signature, which says nothing about the data. It cannot be
+        // checked (gpg's ERRSIG), rather than bad, alone or beside a good one.
+        let fx = &keys::V4_SIGN;
+        let good = gf_detached(fx, DATA, false);
+        for at in [2, 3] {
+            let odd = with_body_octet(good.clone(), at, 99);
+            let res =
+                verify(DATA, &odd, GfrSignMode::Detached, &fx.public_armored).expect("verify");
+            ta::only_status(&res.signatures, GfrSignatureStatus::UnknownError);
+            assert!(!res.is_verified);
+
+            let both = [good.clone(), odd].concat();
+            let res =
+                verify(DATA, &both, GfrSignMode::Detached, &fx.public_armored).expect("verify");
+            let got: Vec<_> = res.signatures.iter().map(|s| s.status).collect();
+            assert_eq!(
+                got,
+                [GfrSignatureStatus::Valid, GfrSignatureStatus::UnknownError],
+                "octet {at}"
+            );
+        }
+    }
+
     #[test]
     fn a_file_of_only_unknown_versions_carries_no_signature() {
         let fx = &keys::V4_SIGN;

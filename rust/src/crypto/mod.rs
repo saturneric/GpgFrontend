@@ -1204,6 +1204,31 @@ where
     entries.retain(|_| known.next().unwrap_or(true));
 }
 
+/// True if rPGP implements the signature's own hash and public-key
+/// algorithms. Otherwise it cannot be checked at all, which says nothing
+/// about the data: it is reported as such (gpg's ERRSIG, reason 4), not as
+/// bad. A packet of an unknown version counts as checkable here;
+/// [`is_known_version`] drops it.
+pub(crate) fn signature_is_checkable(sig: &pgp::packet::Signature) -> bool {
+    sig.config()
+        .is_none_or(|c| c.hash_alg.new_hasher().is_ok() && c.pub_alg.can_sign())
+}
+
+/// Turn the entries of signatures that did not verify, but could not have
+/// been checked ([`signature_is_checkable`]), from bad into ones that cannot
+/// be checked. `checkable` says, entry by entry, whether its packet can be.
+/// Called after [`attribute_entries`], which goes by packet index.
+pub(crate) fn mark_uncheckable<I>(entries: &mut [SignatureResultInternal], checkable: I)
+where
+    I: IntoIterator<Item = bool>,
+{
+    for (entry, ok) in entries.iter_mut().zip(checkable) {
+        if !ok && entry.status == GfrSignatureStatus::BadSignature {
+            entry.status = GfrSignatureStatus::UnknownError;
+        }
+    }
+}
+
 /// RFC 9580 §5.4, §10.3: a one-pass signature whose nested octet is 1 and
 /// that another one-pass signature follows encloses a signed message (as
 /// Sequoia notarizes one). RFC 9580 does not say what such a signature is
@@ -1231,7 +1256,8 @@ pub(crate) fn encloses_signed_message(msg: &Message, index: usize) -> bool {
 
 /// Settle the entries [`signature_entries_from_message`] built from `msg`,
 /// once [`attribute_entries`] judged them: a signature that encloses a
-/// signed message ([`encloses_signed_message`]) cannot be checked, rather
+/// signed message ([`encloses_signed_message`]) or that uses an algorithm
+/// rPGP does not implement ([`mark_uncheckable`]) cannot be checked, rather
 /// than bad, and those of an unknown version are dropped
 /// ([`drop_unknown_versions`]).
 pub(crate) fn settle_message_entries(entries: &mut Vec<SignatureResultInternal>, msg: &Message) {
@@ -1241,6 +1267,10 @@ pub(crate) fn settle_message_entries(entries: &mut Vec<SignatureResultInternal>,
         }
     }
     if let Message::Signed { reader, .. } = msg {
+        let checkable: Vec<bool> = (0..entries.len())
+            .map(|i| !matches!(reader.signature(i), Ok(Some(sig)) if !signature_is_checkable(sig)))
+            .collect();
+        mark_uncheckable(entries, checkable);
         let known: Vec<bool> = (0..entries.len())
             .map(|i| !matches!(reader.signature(i), Ok(Some(sig)) if !is_known_version(sig)))
             .collect();
