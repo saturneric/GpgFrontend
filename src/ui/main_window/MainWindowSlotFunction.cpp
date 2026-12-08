@@ -54,6 +54,7 @@
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/TextEdit.h"
+#include "ui/widgets/TextEditTabWidget.h"
 
 namespace GpgFrontend::UI {
 
@@ -70,7 +71,27 @@ namespace {
 ///
 /// Reading also flushes a module tab's structured view, so the bytes can never
 /// be behind what the user sees.
-auto CurrentTabOperationPayload(TextEdit* edit) -> std::optional<GFBuffer> {
+auto CurrentTabOperationPayload(TextEdit* edit, quint64* token = nullptr)
+    -> std::optional<GFBuffer>;
+
+/// A module page's subject, exactly as it is, and its token: a message from a
+/// server is already in the octets it was signed or encrypted in.
+auto CurrentPageSubjectPayload(TextEdit* edit, quint64* token)
+    -> std::optional<GFBuffer> {
+  auto bytes = edit->CurPageSubjectForOperation(token);
+  if (!bytes.has_value()) return std::nullopt;
+  GFBuffer buffer(*bytes);
+  WipeByteArray(*bytes);
+  auto base64 = GFBufferFactory::ToBase64(buffer);
+  if (!base64) return std::nullopt;
+  return base64;
+}
+
+auto CurrentTabOperationPayload(TextEdit* edit, quint64* token)
+    -> std::optional<GFBuffer> {
+  if (edit->TabWidget()->CurModulePage() != nullptr) {
+    return CurrentPageSubjectPayload(edit, token);
+  }
   auto text = edit->CurPlainTextForOperation();
 
   // Normalize to LF first so an already-CRLF document does not become CRCRLF.
@@ -95,7 +116,11 @@ auto CurrentTabOperationPayload(TextEdit* edit) -> std::optional<GFBuffer> {
 /// verified cleanly here while the message surface, reading the real bytes,
 /// called it a forgery. The bytes are judged as they stand; that they are no
 /// longer canonical is something the report says, not something it fixes.
-auto CurrentTabVerifyPayload(TextEdit* edit) -> std::optional<GFBuffer> {
+auto CurrentTabVerifyPayload(TextEdit* edit, quint64* token = nullptr)
+    -> std::optional<GFBuffer> {
+  if (edit->TabWidget()->CurModulePage() != nullptr) {
+    return CurrentPageSubjectPayload(edit, token);
+  }
   auto bytes = edit->CurDocumentBytesForOperation();
 
   GFBuffer buffer(bytes);
@@ -442,15 +467,16 @@ void MainWindow::SlotCustomDecrypt(const QString& type) {
           .arg(type));
   if (page == nullptr) return;
 
-  auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
+  quint64 token = 0;
+  auto sec_buf_base64 = CurrentTabOperationPayload(edit_, &token);
   if (!sec_buf_base64) return;
 
   // Applied whenever the module answers with data, even empty data: an empty
   // message decrypts to nothing, and that is what the page must then hold.
   run_custom_op(event_id, tr("Decrypting"), {{"data", *sec_buf_base64}},
-                [this, page](Module::Event::Params& p) {
+                [this, page, token](Module::Event::Params& p) {
                   if (p.contains("data")) {
-                    edit_->SetGFBuffer2Page(page, p["data"]);
+                    edit_->SetGFBuffer2Page(page, p["data"], token);
                   }
                 });
 }
@@ -466,7 +492,8 @@ void MainWindow::SlotCustomVerify(const QString& type) {
 
   // The document as it stands, not a canonicalized copy of it: see
   // CurrentTabVerifyPayload.
-  auto sec_buf_base64 = CurrentTabVerifyPayload(edit_);
+  quint64 token = 0;
+  auto sec_buf_base64 = CurrentTabVerifyPayload(edit_, &token);
   if (!sec_buf_base64) return;
 
   // The same answer the board is given, to the message surface that shows the
@@ -475,16 +502,20 @@ void MainWindow::SlotCustomVerify(const QString& type) {
   // and the two regularly disagreed about the same message.
   run_custom_op(
       event_id, tr("Verifying"), {{"data", *sec_buf_base64}},
-      [this, page](Module::Event::Params& p) {
+      [this, page, token](Module::Event::Params& p) {
         edit_->ApplyVerificationToPage(
-            page, p.contains("verification")
-                      ? p.value("verification").ConvertToQByteArray()
-                      : QByteArray{});
+            page,
+            p.contains("verification")
+                ? p.value("verification").ConvertToQByteArray()
+                : QByteArray{},
+            token);
       },
       // The page asked for this and is waiting on it. Told that it ended, even
       // though it ended with nothing: a request whose answer never arrives at
       // all would leave the message surface unable to ask again.
-      [this, page]() { edit_->ApplyVerificationToPage(page, {}); });
+      [this, page, token]() {
+        edit_->ApplyVerificationToPage(page, {}, token);
+      });
 }
 
 auto MainWindow::preferred_signer_helper(QWidget* page, int channel)
@@ -660,22 +691,23 @@ void MainWindow::SlotCustomDecryptVerify(const QString& type) {
                     .arg(type));
   if (page == nullptr) return;
 
-  auto sec_buf_base64 = CurrentTabOperationPayload(edit_);
+  quint64 token = 0;
+  auto sec_buf_base64 = CurrentTabOperationPayload(edit_, &token);
   if (!sec_buf_base64) return;
 
   // The verification of the decrypted bytes goes to the message surface too,
   // so its badge says what the board says.
-  run_custom_op(event_id, tr("Decrypting and Verifying"),
-                {{"data", *sec_buf_base64}},
-                [this, page](Module::Event::Params& p) {
-                  if (!p["data"].Empty()) {
-                    edit_->SetGFBuffer2Page(page, p.value("data"));
-                  }
-                  if (p.contains("verification")) {
-                    edit_->ApplyVerificationToPage(
-                        page, p.value("verification").ConvertToQByteArray());
-                  }
-                });
+  run_custom_op(
+      event_id, tr("Decrypting and Verifying"), {{"data", *sec_buf_base64}},
+      [this, page, token](Module::Event::Params& p) {
+        if (!p["data"].Empty()) {
+          edit_->SetGFBuffer2Page(page, p.value("data"), token);
+        }
+        if (p.contains("verification")) {
+          edit_->ApplyVerificationToPage(
+              page, p.value("verification").ConvertToQByteArray(), token);
+        }
+      });
 }
 
 auto MainWindow::apply_custom_op_data(const QPointer<QWidget>& page)

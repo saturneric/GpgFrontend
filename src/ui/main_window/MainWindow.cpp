@@ -50,6 +50,7 @@
 #include "ui/main_window/GeneralMainWindow.h"
 #include "ui/main_window/ToolBarHelper.h"
 #include "ui/struct/settings_object/AppearanceSO.h"
+#include "ui/widgets/InfoBoardWidget.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/StatusDockPresenter.h"
 #include "ui/widgets/TextEdit.h"
@@ -139,6 +140,13 @@ void MainWindow::Init() noexcept {
     // as the Host's own Encrypt and Decrypt are.
     connect(edit_->TabWidget(), &TextEditTabWidget::SignalModuleResult, this,
             &MainWindow::slot_result_analyse_show_helper);
+    // A module page moved on to another subject: what the Status Panel says
+    // is about the one it left.
+    connect(edit_->TabWidget(),
+            &TextEditTabWidget::SignalCurrentPageSubjectChanged, this,
+            [this]() {
+              if (info_board_ != nullptr) info_board_->SlotReset();
+            });
     connect(UISignalStation::GetInstance(),
             &UISignalStation::SignalRefreshStatusBar, this,
             [=](const QString& message, int timeout) {

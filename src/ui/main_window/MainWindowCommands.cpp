@@ -320,10 +320,21 @@ struct HostCommandHandlers {
     return Ok();
   }
 
-  /// A module's own dialog mount, and only its own.
+  /// A module's own dialog or page mount, and only its own.
   static auto ViewOpen(const CommandContext& ctx, const host::ViewOpen::Args& a)
       -> Outcome<Unit> {
     if (window.isNull()) return NoWindow();
+    // A page goes in the main window's tab area; anything else is a dialog,
+    // which refuses what is not one.
+    const auto mount = Lua::FindViewMount(ctx.caller, a.view.id);
+    if (mount.has_value() && mount->kind == Lua::AnchorKind::kPAGE) {
+      const auto status =
+          window->edit_->TabWidget()->OpenModulePage(ctx.caller, *mount, {});
+      if (status != GF_CMD_OK) {
+        return Outcome<Unit>::Failure(status, u"no such view"_s);
+      }
+      return Ok();
+    }
     const auto status = Lua::OpenDialogMount(ctx.caller, a.view.id, {}, window);
     if (status != GF_CMD_OK) {
       return Outcome<Unit>::Failure(status, u"no such view"_s);

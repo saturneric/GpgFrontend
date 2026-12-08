@@ -872,9 +872,10 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   auto handle_module_error(Module::Event::Params p) -> bool;
 
   /// Routes a crypto action to the file, text or module-owned flavour of the
-  /// current tab. Nothing happens when there is no tab.
+  /// current tab. Nothing happens when there is no tab. @p operation is its
+  /// name ("decrypt"), which a module's page must say applies.
   void dispatch_general_op(
-      const std::function<void(FilePage*)>& on_file,
+      const char* operation, const std::function<void(FilePage*)>& on_file,
       const std::function<void()>& on_text,
       const std::function<void(const QString&)>& on_custom);
 

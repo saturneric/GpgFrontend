@@ -55,6 +55,7 @@
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ProfileController.h"
+#include "ui/lua/LuaMounts.h"
 #include "ui/main_window/KeyMgmt.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/PlainTextEditorPage.h"
@@ -343,30 +344,39 @@ void MainWindow::sync_status_dock_context() {
   // Opted into by the page's document view, never inferred from having one.
   if (status_dock_presenter_ == nullptr) return;
   const auto* text_page = edit_->CurPageTextEdit();
+  const auto* module_page = edit_->TabWidget()->CurModulePage();
   status_dock_presenter_->SetPage(
       edit_->CurPage(),
-      text_page != nullptr && text_page->PrefersCompactStatusDock());
+      (text_page != nullptr && text_page->PrefersCompactStatusDock()) ||
+          (module_page != nullptr && module_page->PrefersCompactStatusDock()));
 }
 
 void MainWindow::slot_switch_menu_control_mode(int index) {
   auto disable = false;
   if (index == -1) disable = true;
   if (edit_->CurFilePage() != nullptr) disable = true;
+  // A module's page (a mailbox) has no text to edit, print, save or find in.
+  // Only the crypto actions may apply, to its subject, and the mask below
+  // decides those.
+  const auto* module_page = edit_->TabWidget()->CurModulePage();
+  if (module_page != nullptr) disable = true;
 
   print_act_->setDisabled(disable);
   // A document its module keeps may have nothing to save yet -- a note
   // still encrypted, say -- and says so.
-  const auto* module_page = edit_->CurPageTextEdit();
+  const auto* module_doc = edit_->CurPageTextEdit();
   const bool save_refused =
-      module_page != nullptr && ((module_page->IsModulePersisted() &&
-                                  !module_page->ModuleSaveAllowed()) ||
-                                 module_page->AwaitsModule());
+      module_doc != nullptr &&
+      ((module_doc->IsModulePersisted() && !module_doc->ModuleSaveAllowed()) ||
+       module_doc->AwaitsModule());
   save_act_->setDisabled(disable || save_refused);
   save_as_act_->setDisabled(disable || save_refused);
   cut_act_->setDisabled(disable);
   copy_act_->setDisabled(disable);
   paste_act_->setDisabled(disable);
-  close_tab_act_->setDisabled(disable);
+  // A page closes like any tab; a file page keeps its old rule.
+  close_tab_act_->setDisabled(index == -1 ||
+                              (disable && module_page == nullptr));
   // Every tab, whatever the current one is.
   close_all_tabs_act_->setDisabled(index == -1);
   show_open_tabs_act_->setDisabled(index == -1);
@@ -416,8 +426,14 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     operations_menu_mask_ = ~0;
 
     auto* page = edit_->CurPage();
-    const auto type =
-        page != nullptr ? page->property("type").toString() : QString("text");
+    // A page's operations are those of the document type it borrows
+    // (crypto_type); one that borrows none offers nothing.
+    QString type = QStringLiteral("text");
+    if (module_page != nullptr) {
+      type = module_page->CryptoType();
+    } else if (page != nullptr) {
+      type = page->property("type").toString();
+    }
 
     // Kept out of operations_menu_mask_ on purpose: that member is overwritten
     // wholesale every time the key list changes, which would silently lift the
@@ -425,13 +441,15 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     // A document its module keeps is no event's to answer: its view says
     // what it does (Encrypt, at most), and that alone decides.
     const auto* text_page = edit_->CurPageTextEdit();
-    tab_type_menu_mask_ =
-        text_page != nullptr &&
-                (text_page->IsModulePersisted() || text_page->AwaitsModule())
-            ? ~0U
-            : OperationsMaskForTabType(type, [](const QString& id) {
-                return Module::IsEventListening(id);
-              });
+    if (module_page != nullptr && type.isEmpty()) {
+      tab_type_menu_mask_ = 0;
+    } else if (text_page != nullptr &&
+               (text_page->IsModulePersisted() || text_page->AwaitsModule())) {
+      tab_type_menu_mask_ = ~0U;
+    } else {
+      tab_type_menu_mask_ = OperationsMaskForTabType(
+          type, [](const QString& id) { return Module::IsEventListening(id); });
+    }
 
     // ...and narrowed again by what the open document actually admits of.
     // There is nothing to decrypt in a message that is not encrypted.
@@ -658,13 +676,33 @@ auto MainWindow::SymmetricEncryptApplies(unsigned int mask,
 }
 
 void MainWindow::dispatch_general_op(
-    const std::function<void(FilePage*)>& on_file,
+    const char* operation, const std::function<void(FilePage*)>& on_file,
     const std::function<void()>& on_text,
     const std::function<void(const QString&)>& on_custom) {
   // No tab at all is a state the window can be in; host commands are refused
   // before they get here, but a menu action must not assume it.
   auto* page = edit_->CurPage();
   if (page == nullptr) return;
+
+  // A module's page: its subject, through the handlers of the document type
+  // it borrows, and only for what the page says applies to it now. Its
+  // subject is read, never replaced, so encrypting or signing it is refused
+  // here even when a host command asks.
+  if (const auto* module_page = edit_->TabWidget()->CurModulePage()) {
+    bool has_opinion = false;
+    const auto allowed = edit_->CurPageCryptoOperations(has_opinion);
+    if (module_page->CryptoType().isEmpty() ||
+        !allowed.contains(QLatin1StringView(operation))) {
+      return;
+    }
+    // Several messages selected, say: the page runs it on each itself.
+    if (edit_->TabWidget()->CurPageCryptoRequested(
+            QString::fromLatin1(operation))) {
+      return;
+    }
+    on_custom(module_page->CryptoType());
+    return;
+  }
 
   // By what the page is, not by what its "type" says: a restored tab carries
   // whatever type it was saved with.
@@ -696,9 +734,10 @@ void MainWindow::SlotGeneralEncrypt(bool) {
     page->ModuleEncryptRequested();
     return;
   }
-  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kENCRYPT); },
-                      [this]() { SlotEncrypt(); },
-                      [this](const QString& type) { SlotCustomEncrypt(type); });
+  dispatch_general_op(
+      "encrypt", [this](FilePage* p) { run_file_selection(p, kENCRYPT); },
+      [this]() { SlotEncrypt(); },
+      [this](const QString& type) { SlotCustomEncrypt(type); });
 }
 
 void MainWindow::SlotGeneralDecrypt(bool) {
@@ -708,25 +747,29 @@ void MainWindow::SlotGeneralDecrypt(bool) {
     page->ModuleDecryptRequested();
     return;
   }
-  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kDECRYPT); },
-                      [this]() { SlotDecrypt(); },
-                      [this](const QString& type) { SlotCustomDecrypt(type); });
+  dispatch_general_op(
+      "decrypt", [this](FilePage* p) { run_file_selection(p, kDECRYPT); },
+      [this]() { SlotDecrypt(); },
+      [this](const QString& type) { SlotCustomDecrypt(type); });
 }
 
 void MainWindow::SlotGeneralSign(bool) {
-  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kSIGN); },
-                      [this]() { SlotSign(); },
-                      [this](const QString& type) { SlotCustomSign(type); });
+  dispatch_general_op(
+      "sign", [this](FilePage* p) { run_file_selection(p, kSIGN); },
+      [this]() { SlotSign(); },
+      [this](const QString& type) { SlotCustomSign(type); });
 }
 
 void MainWindow::SlotGeneralVerify(bool) {
-  dispatch_general_op([this](FilePage* p) { run_file_selection(p, kVERIFY); },
-                      [this]() { SlotVerify(); },
-                      [this](const QString& type) { SlotCustomVerify(type); });
+  dispatch_general_op(
+      "verify", [this](FilePage* p) { run_file_selection(p, kVERIFY); },
+      [this]() { SlotVerify(); },
+      [this](const QString& type) { SlotCustomVerify(type); });
 }
 
 void MainWindow::SlotGeneralEncryptSign(bool) {
   dispatch_general_op(
+      "encrypt_sign",
       [this](FilePage* p) { run_file_selection(p, kENCRYPT_SIGN); },
       [this]() { SlotEncryptSign(); },
       [this](const QString& type) { SlotCustomEncryptSign(type); });
@@ -734,6 +777,7 @@ void MainWindow::SlotGeneralEncryptSign(bool) {
 
 void MainWindow::SlotGeneralDecryptVerify(bool) {
   dispatch_general_op(
+      "decrypt_verify",
       [this](FilePage* p) { run_file_selection(p, kDECRYPT_VERIFY); },
       [this]() { SlotDecryptVerify(); },
       [this](const QString& type) { SlotCustomDecryptVerify(type); });
@@ -796,9 +840,13 @@ void MainWindow::slot_update_operations_menu_by_checked_keys(
   set_action_context_tip(
       encrypt_act_,
       module_page ? page->ModuleCryptoTip(GF_CRYPTO_OP_ENCRYPT) : std::nullopt);
-  set_action_context_tip(
-      decrypt_act_,
-      module_page ? page->ModuleCryptoTip(GF_CRYPTO_OP_DECRYPT) : std::nullopt);
+  std::optional<QString> decrypt_tip;
+  if (module_page) {
+    decrypt_tip = page->ModuleCryptoTip(GF_CRYPTO_OP_DECRYPT);
+  } else if (const auto* tab = edit_->TabWidget()->CurModulePage()) {
+    decrypt_tip = tab->CryptoOperationTip(GF_CRYPTO_OP_DECRYPT);
+  }
+  set_action_context_tip(decrypt_act_, decrypt_tip);
 }
 
 namespace {
