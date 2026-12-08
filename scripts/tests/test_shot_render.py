@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -23,6 +24,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CI_SHOT = ROOT / "scripts" / "ci" / "shot"
+WORKFLOWS = ROOT / ".github" / "workflows"
 if str(CI_SHOT) not in sys.path:
     sys.path.insert(0, str(CI_SHOT))
 
@@ -256,6 +258,33 @@ class MainWithFakeBinaryTest(unittest.TestCase):
     def test_only_the_selected_render_runs(self):
         self.assertEqual(self.main("--only", "good"), 0)
         self.assertEqual([r["stem"] for r in self.report()["results"]], ["good"])
+
+
+class WorkflowContractTest(unittest.TestCase):
+    """render-screenshots.yml downloads, per platform, exactly the
+    screenshot build it has the build workflows make and upload; build.yml
+    knows nothing of screenshots."""
+
+    @staticmethod
+    def screenshot_values(text: str, key: str) -> list[str]:
+        line = re.search(rf"^\s*{key}:\s*(.+)$", text, re.MULTILINE).group(1)
+        chosen = re.search(r"inputs\.screenshot && '(\[.*?\])'", line)
+        return json.loads(chosen.group(1) if chosen else line.strip("'"))
+
+    def test_render_matrix_names_the_uploaded_builds(self):
+        read = lambda name: (WORKFLOWS / name).read_text(encoding="utf-8")  # noqa: E731
+        linux, windows = read("build-linux.yml"), read("build-windows.yml")
+        uploaded = {f"screenshot-{os_}-{flavor}"
+                    for text in (linux, windows)
+                    for os_ in self.screenshot_values(text, "os")
+                    for flavor in self.screenshot_values(text, "flavor")}
+        render = read("render-screenshots.yml")
+        uploaded |= {f"screenshot-{os_}" for os_ in self.screenshot_values(render, "runners")}
+        for text in (linux, windows, read("build-macos.yml")):
+            self.assertIn("name: screenshot-${{ matrix.os }}", text)
+        self.assertNotIn("screenshot", read("build.yml").lower())
+        wanted = set(re.findall(r"^\s*build:\s*(screenshot-\S+)$", render, re.MULTILINE))
+        self.assertEqual(wanted, uploaded)
 
 
 @unittest.skipIf(Image is None, "Pillow is not installed")

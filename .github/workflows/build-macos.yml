@@ -18,7 +18,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Compiles and deploys the macOS bundle, called by build.yml's build-macos
-# job. Deliberately holds no secrets: the Developer ID key must never share a
+# job, and by render-screenshots.yml for a screenshot build, whose unsigned
+# bundle is uploaded under a name of its own. Deliberately holds no secrets: the Developer ID key must never share a
 # runner with brew, cargo build scripts, recursive submodules or third-party
 # build actions. The bundle leaves here unsigned and is signed by sign-macos.
 
@@ -39,6 +40,17 @@ on:
       runners:
         type: string
         required: true
+      # The CMake flags that turn the screenshot mode on, or empty.
+      screenshot_cmake_flag:
+        type: string
+        required: false
+        default: ""
+      # A screenshot build: uploaded for render-screenshots.yml, outside the
+      # names signing and the release collect.
+      screenshot:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -58,6 +70,7 @@ jobs:
       CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime,clang_index_store,ivfsoverlay,modules
       BUILD_TYPE: ${{ inputs.build_type }}
       GPGFRONTEND_BUILD_MODE: ${{ inputs.gpgfrontend_build_mode }}
+      SCREENSHOT_CMAKE_FLAG: ${{ inputs.screenshot_cmake_flag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -127,6 +140,7 @@ jobs:
         run: scripts/ci/macos/stage_unsigned.sh --dmg-dressing
 
       - name: Upload Unsigned Artifact
+        if: ${{ !inputs.screenshot }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           # NOT "gpgfrontend-*": that is the pattern provenance downloads, and
@@ -135,10 +149,23 @@ jobs:
           path: ${{ github.workspace }}/build/unsigned/*
           if-no-files-found: error
 
+      # A tool for the manual and the stores, not a deliverable: the same
+      # unsigned payload under a name nothing in the release path matches,
+      # kept two weeks.
+      - name: Upload Screenshot Build
+        if: inputs.screenshot
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshot-${{ matrix.os }}
+          path: ${{ github.workspace }}/build/unsigned/GpgFrontend.app.zip
+          if-no-files-found: error
+          retention-days: 14
+
       # Separate and tiny, so it reaches macos-smoke and provenance without
       # passing through sign-macos, which never takes configuration from a
       # build artifact.
       - name: Upload Build Info
+        if: ${{ !inputs.screenshot }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: buildinfo-${{ matrix.os }}-installed

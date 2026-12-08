@@ -23,7 +23,8 @@
 #   build.sh --flavor installed   Developer ID: GnuPG + rPGP, ccache-wrapped
 #   build.sh --flavor sandbox     App Store: rPGP only
 #
-# Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE; CCACHE_EPOCH for installed.
+# Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE; CCACHE_EPOCH for installed;
+# SCREENSHOT_CMAKE_FLAG (empty, or the screenshot-mode CMake flags).
 #
 # No signing identity, team id or provisioning profile is ever passed: the
 # build jobs have none, by design. The bundle is signed by sign-apple.yml.
@@ -63,6 +64,12 @@ CMAKE_ARGS=(
   # App Store's own update.
   -DGPGFRONTEND_INSTALL_KIND="$([ "$FLAVOR" = sandbox ] && echo mas || echo dmg)"
 )
+# Empty, or the screenshot mode's separate -D flags. CMake itself refuses it
+# for the sandbox flavour.
+if [ -n "${SCREENSHOT_CMAKE_FLAG:-}" ]; then
+  read -r -a SCREENSHOT_ARGS <<<"$SCREENSHOT_CMAKE_FLAG"
+  CMAKE_ARGS+=("${SCREENSHOT_ARGS[@]}")
+fi
 
 # DEVELOPMENT_TEAM and PROVISIONING_PROFILE_SPECIFIER are cleared as well as
 # the identity: src/CMakeLists.txt bakes a profile specifier into the project,

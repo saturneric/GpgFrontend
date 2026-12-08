@@ -79,26 +79,14 @@ on:
         options:
           - nightly
           - release
-      # A Windows portable build with the hidden --screenshot mode compiled in,
-      # for rendering the user manual's images. Never a release: setup refuses
-      # it together with build_mode=release, and CMake refuses it together
-      # with a stable build.
-      screenshot:
-        description: "Build the screenshot-mode binary (Windows portable only)"
-        required: false
-        default: false
-        type: boolean
 
 # Supersede in-flight work: a new commit on a ref makes the run already going
 # for that ref obsolete. Grouping by ref keeps each PR, main, each release/X.Y
 # branch and each v* tag in its own lane, so a tag build is never cancelled by unrelated activity.
-# A screenshot build has a lane of its own beside its ref's: it is a tool for
-# the manual, not a newer nightly or release, so it neither cancels nor is
-# cancelled by one; a newer screenshot dispatch still supersedes an older one.
 # Cancelling a run mid-signing is safe: the signing cleanup steps are
 # `if: always()`, which still fires on cancellation.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.screenshot && '-screenshot' || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Least privilege by default: no job is granted contents: write. Nothing here
@@ -120,7 +108,6 @@ jobs:
       build_number: ${{ steps.mode.outputs.build_number }}
       build_type: ${{ steps.mode.outputs.build_type }}
       gpgfrontend_build_mode: ${{ steps.mode.outputs.gpgfrontend_build_mode }}
-      screenshot_cmake_flag: ${{ steps.mode.outputs.screenshot_cmake_flag }}
       macos_runners: ${{ steps.mode.outputs.macos_runners }}
       # Whether this run signs and stages what it builds, and as what:
       # nightly-main, beta, rc, final or none (`gfrelease ci build-mode`).
@@ -179,7 +166,6 @@ jobs:
         id: mode
         env:
           BUILD_MODE_INPUT: ${{ github.event.inputs.build_mode }}
-          SCREENSHOT_INPUT: ${{ inputs.screenshot }}
         run: |
           set -euo pipefail
           scripts/gfrelease ci build-mode >> "$GITHUB_OUTPUT"
@@ -216,8 +202,6 @@ jobs:
   # artifact so the deliverable artifact stays flat.
   build-linux:
     needs: setup
-    # A screenshot build is one Windows portable leg and nothing else.
-    if: ${{ !inputs.screenshot }}
     permissions:
       contents: read
     uses: ./.github/workflows/build-linux.yml
@@ -235,9 +219,6 @@ jobs:
       build_type: ${{ needs.setup.outputs.build_type }}
       gpgfrontend_build_mode: ${{ needs.setup.outputs.gpgfrontend_build_mode }}
       artifact_version: ${{ needs.setup.outputs.artifact_version }}
-      screenshot_cmake_flag: ${{ needs.setup.outputs.screenshot_cmake_flag }}
-      # A boolean even on a push, where the dispatch input is unset.
-      screenshot: ${{ inputs.screenshot == true }}
 
   # The Android application, cross-built with the toolchain it is released
   # with: Qt 6.10.3 for Android (the oldest open-source Qt whose Android
@@ -254,7 +235,6 @@ jobs:
     # Behind setup like every build: its pipeline checks fail before any
     # runner compiles anything.
     needs: setup
-    if: ${{ !inputs.screenshot }}
     permissions:
       contents: read
     uses: ./.github/workflows/build-android.yml
@@ -354,9 +334,6 @@ jobs:
   # unsigned and is signed by sign-macos below.
   build-macos:
     needs: setup
-    # Nothing of macOS in a screenshot build; sign-macos and macos-smoke
-    # depend on this job and are skipped with it.
-    if: ${{ !inputs.screenshot }}
     permissions:
       contents: read
     uses: ./.github/workflows/build-macos.yml

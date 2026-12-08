@@ -19,7 +19,9 @@
 #
 # The Linux AppImages, one leg per runner and flavour, called by build.yml's
 # build-linux job. It holds no secrets and uploads exactly
-# gpgfrontend-<leg> and buildinfo-<leg> per leg, as provenance expects.
+# gpgfrontend-<leg> and buildinfo-<leg> per leg, as provenance expects. A
+# screenshot build, called by render-screenshots.yml, is one installed x86_64
+# leg, uploaded outside the names the release collects.
 
 name: Build Linux
 
@@ -38,6 +40,16 @@ on:
       artifact_version:
         type: string
         required: true
+      # The CMake flags that turn the screenshot mode on, or empty.
+      screenshot_cmake_flag:
+        type: string
+        required: false
+        default: ""
+      # A screenshot build: one leg, for render-screenshots.yml.
+      screenshot:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -47,8 +59,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-22.04", "ubuntu-24.04-arm"]
-        flavor: ["installed", "portable"]
+        # A screenshot build renders on x86_64 only, from the installed
+        # flavour; every other run gets both runners and both flavours.
+        os: ${{ fromJSON(inputs.screenshot && '["ubuntu-22.04"]' || '["ubuntu-22.04", "ubuntu-24.04-arm"]') }}
+        flavor: ${{ fromJSON(inputs.screenshot && '["installed"]' || '["installed", "portable"]') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -62,6 +76,7 @@ jobs:
       BUILD_TYPE: ${{ inputs.build_type }}
       GPGFRONTEND_BUILD_MODE: ${{ inputs.gpgfrontend_build_mode }}
       ARTIFACT_VERSION: ${{ inputs.artifact_version }}
+      SCREENSHOT_CMAKE_FLAG: ${{ inputs.screenshot_cmake_flag }}
       FLAVOR: ${{ matrix.flavor }}
       # "installed" is the default flavour, so only "portable" is spelled out
       # in artifact names.
@@ -112,6 +127,12 @@ jobs:
           # can carry a copy built against the same glib it bundles.
           sudo apt-get -y install libsecret-1-0
 
+      # The screenshot mode needs the tests (its own are compiled into
+      # gf_test), and they need GoogleTest.
+      - name: Install GoogleTest
+        if: inputs.screenshot
+        run: sudo apt-get -y install libgtest-dev
+
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
 
@@ -153,13 +174,26 @@ jobs:
         run: scripts/ci/linux/smoke_appimage.sh
 
       - name: Upload Artifact
+        if: ${{ !inputs.screenshot }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: gpgfrontend-${{ matrix.os }}-${{ matrix.flavor }}
           path: ${{ github.workspace }}/build/upload-artifact/GpgFrontend-*.AppImage*
           if-no-files-found: error
 
+      # A tool for the manual and the stores, not a deliverable: named outside
+      # the release's patterns and kept two weeks.
+      - name: Upload Screenshot Build
+        if: inputs.screenshot
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshot-${{ matrix.os }}-${{ matrix.flavor }}
+          path: ${{ github.workspace }}/build/upload-artifact/GpgFrontend-*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Build Info
+        if: ${{ !inputs.screenshot }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: buildinfo-${{ matrix.os }}-${{ matrix.flavor }}

@@ -20,7 +20,8 @@
 #
 # Configure and build the Linux release tree.
 #
-# Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE, FLAVOR, CCACHE_EPOCH.
+# Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE, FLAVOR, CCACHE_EPOCH, and
+# SCREENSHOT_CMAKE_FLAG (empty, or the screenshot-mode CMake flags).
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -45,6 +46,8 @@ export LD_LIBRARY_PATH="/usr/local/lib:/usr/local/lib64:${LD_LIBRARY_PATH:-}"
 # pick the multiarch lib/<triplet>, which put the modules under
 # usr/lib/aarch64-linux-gnu/ -- where neither the deployment nor the AppImage
 # runtime ($APPDIR/usr/lib/gpgfrontend/modules) looks for them.
+# SCREENSHOT_CMAKE_FLAG is unquoted on purpose: empty, or two separate -D flags.
+# shellcheck disable=SC2086
 cmake -B "$ROOT/build" -S "$ROOT" -G Ninja \
   -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
   -DCMAKE_INSTALL_PREFIX=/usr \
@@ -54,7 +57,8 @@ cmake -B "$ROOT/build" -S "$ROOT" -G Ninja \
   -DGPGFRONTEND_INSTALL_KIND="$([ "$FLAVOR" = portable ] && echo appimage-portable || echo appimage)" \
   -DGPGFRONTEND_LINK_GPGME_INTO_CORE=ON \
   -DGPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING=REQUIRED \
-  -DGPGFRONTEND_INTEGRATED_MODULE_BINDING_ALGORITHM=FILE_SHA256
+  -DGPGFRONTEND_INTEGRATED_MODULE_BINDING_ALGORITHM=FILE_SHA256 \
+  ${SCREENSHOT_CMAKE_FLAG:-}
 cmake --build "$ROOT/build" --config "$BUILD_TYPE" --parallel --verbose
 
 # shellcheck source=scripts/ci/lib.sh

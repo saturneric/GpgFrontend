@@ -1,0 +1,345 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+#
+# This file is part of GpgFrontend.
+#
+# GpgFrontend is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# GpgFrontend is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds the screenshot-mode binaries and renders the screenshot sets, apart
+# from build.yml, which only builds. Dispatched by hand:
+#
+#   setup    the build mode (`gfrelease ci build-mode`, as a nightly with the
+#            screenshot mode), or the earlier run to render again
+#   build-*  build-linux/windows/macos.yml in screenshot mode: one leg each
+#            (Linux AppImage, Windows portable, macOS bundle), uploaded as
+#            screenshot-<leg>, never under the names a release collects.
+#            Skipped when build_run_id names an earlier run (builds are kept
+#            14 days); that run's commit is then checked out for the demo data.
+#   render   each platform in its own look (font, title bar, style) with
+#            scripts/ci/shot/render_set.py, uploaded as screenshots-<platform>
+#   collect  one artifact, `screenshots`:
+#
+#   <platform>/report.json        the contract: every image, typed, with
+#                                 path, sha256 and pixel size (schema 2)
+#   <platform>/manual/raw|framed  every scenario; raw keeps its geometry JSON
+#   <platform>/store/raw|framed|<WxH>  the store set, light and dark
+#   <platform>/logs/              every failed attempt
+#   <platform>/summary.md, index.html  for people
+#
+# A later step downloads `screenshots` from this run and finds what it needs
+# in */report.json; the per-platform artifacts stay too.
+#
+# Never a release: the screenshot mode rides only on a nightly-style build
+# (build-mode refuses anything else, and so does CMake). Holds no secrets and
+# uploads nothing anywhere but the run's artifacts.
+#
+# Windows renders on windows-2025, not on the windows-2022 runner the archive
+# is built on: Qt picks its Windows 11 style only from Windows 11's build on,
+# and Server 2025 shares that build.
+
+name: Render Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Render an earlier run's screenshot builds (its run id); empty: build now"
+        required: false
+        default: ""
+        type: string
+      set:
+        description: "Which set to render"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - manual
+          - store
+      only:
+        description: "Comma separated scenarios, store ids or file stems (empty: all)"
+        required: false
+        default: ""
+        type: string
+
+# A newer dispatch on a ref supersedes an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Which run's builds to render and the commit they come from (the demo
+  # data and the renderer must be the build's own), and, when building here,
+  # the build mode every build job is told.
+  setup:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.pick.outputs.run_id }}
+      commit: ${{ steps.pick.outputs.commit }}
+      artifact_version: ${{ steps.mode.outputs.artifact_version }}
+      build_type: ${{ steps.mode.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ steps.mode.outputs.gpgfrontend_build_mode }}
+      screenshot_cmake_flag: ${{ steps.mode.outputs.screenshot_cmake_flag }}
+    steps:
+      - name: Pick The Build
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BUILD_RUN_ID" ]; then
+            echo "run_id=$CURRENT_RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "commit=$CURRENT_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$BUILD_RUN_ID" in
+            *[!0-9]*) echo "::error::build_run_id must be a run id"; exit 1 ;;
+          esac
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" \
+            --jq '[.path, .head_sha] | @tsv')"
+          path="${run%%$'\t'*}"
+          commit="${run#*$'\t'}"
+          if [ "$path" != .github/workflows/render-screenshots.yml ]; then
+            echo "::error::run $BUILD_RUN_ID is $path, not a Render Screenshots run"
+            exit 1
+          fi
+          echo "Rendering run $BUILD_RUN_ID, built from $commit"
+          echo "run_id=$BUILD_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # The whole history and every tag: the version is derived from them
+      # (cmake/GitVersion.cmake), and a shallow clone has neither.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: ${{ !inputs.build_run_id }}
+        with:
+          persist-credentials: false
+          lfs: "false"
+          fetch-depth: 0
+
+      - name: Resolve Build Mode
+        id: mode
+        if: ${{ !inputs.build_run_id }}
+        env:
+          BUILD_MODE_INPUT: nightly
+          SCREENSHOT_INPUT: "true"
+        run: |
+          set -euo pipefail
+          scripts/gfrelease ci build-mode >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: setup
+    if: ${{ !inputs.build_run_id }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      build_type: ${{ needs.setup.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.setup.outputs.gpgfrontend_build_mode }}
+      artifact_version: ${{ needs.setup.outputs.artifact_version }}
+      screenshot_cmake_flag: ${{ needs.setup.outputs.screenshot_cmake_flag }}
+      screenshot: true
+
+  build-windows:
+    needs: setup
+    if: ${{ !inputs.build_run_id }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      build_type: ${{ needs.setup.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.setup.outputs.gpgfrontend_build_mode }}
+      artifact_version: ${{ needs.setup.outputs.artifact_version }}
+      screenshot_cmake_flag: ${{ needs.setup.outputs.screenshot_cmake_flag }}
+      screenshot: true
+
+  build-macos:
+    needs: setup
+    if: ${{ !inputs.build_run_id }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      build_type: ${{ needs.setup.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.setup.outputs.gpgfrontend_build_mode }}
+      # The one Apple silicon leg the set renders on.
+      runners: '["macos-15"]'
+      screenshot_cmake_flag: ${{ needs.setup.outputs.screenshot_cmake_flag }}
+      screenshot: true
+
+  # Whichever builds succeeded: a platform whose build failed fails its own
+  # leg at the download and leaves the others alone.
+  render:
+    needs: [setup, build-linux, build-windows, build-macos]
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+            build: screenshot-ubuntu-22.04-installed
+          - platform: macos
+            os: macos-15
+            build: screenshot-macos-15
+          - platform: windows
+            os: windows-2025
+            build: screenshot-windows-2022-portable
+    runs-on: ${{ matrix.os }}
+    # Each render is bounded by its own timeout; this bounds the whole set.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      # The demo data and the renderer, at the build's commit; nothing is
+      # built here.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.setup.outputs.commit }}
+          persist-credentials: false
+          lfs: "false"
+
+      - name: Download Screenshot Build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ matrix.build }}
+          path: ${{ runner.temp }}/build
+          run-id: ${{ needs.setup.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      # Xvfb, the fonts the Linux look names, GnuPG (the AppImage does not
+      # carry it) and the X libraries Qt's xcb plugin loads.
+      - name: Prepare Linux
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get -y install xvfb xauth gnupg fonts-noto-core fonts-noto-cjk \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+          cd "$RUNNER_TEMP/build"
+          appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
+          test -n "$appimage"
+          chmod +x "$appimage"
+          # Extracted, so no FUSE is needed to run it.
+          "$appimage" --appimage-extract >/dev/null
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/squashfs-root" >> "$GITHUB_ENV"
+
+      # The bundle is unsigned, and Apple silicon runs nothing without a
+      # signature: an ad-hoc one is enough to launch it here. GnuPG comes
+      # from Homebrew, as users install it.
+      - name: Prepare macOS
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          brew install --formula gnupg
+          cd "$RUNNER_TEMP/build"
+          ditto -x -k GpgFrontend.app.zip .
+          xattr -cr GpgFrontend.app
+          codesign --force --deep --sign - GpgFrontend.app
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/GpgFrontend.app" >> "$GITHUB_ENV"
+
+      # The portable archive carries GnuPG. The screen is raised as far as
+      # the display adapter goes; the screenshot mode lets its windows grow
+      # past it either way.
+      - name: Prepare Windows
+        if: matrix.platform == 'windows'
+        run: |
+          set -euo pipefail
+          powershell -NoProfile -Command \
+            "try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host \$_ }"
+          cd "$RUNNER_TEMP/build"
+          zip="$(find . -maxdepth 1 -name '*-portable.zip' | head -1)"
+          test -n "$zip"
+          mkdir portable
+          unzip -q "$zip" -d portable
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/portable" >> "$GITHUB_ENV"
+
+      - name: Set Up Pillow
+        run: |
+          set -euo pipefail
+          if [ "$PLATFORM" = windows ]; then
+            python -m venv "$RUNNER_TEMP/venv"
+            py="$RUNNER_TEMP/venv/Scripts/python.exe"
+          else
+            python3 -m venv "$RUNNER_TEMP/venv"
+            py="$RUNNER_TEMP/venv/bin/python"
+          fi
+          "$py" -m pip install --quiet -r scripts/ci/shot/requirements.txt
+          echo "GF_PYTHON=$py" >> "$GITHUB_ENV"
+
+      # Every render is attempted; a failure is reported and fails the job only
+      # after what did render is uploaded. Each platform writes under its own
+      # name, so the merged artifact holds linux/, macos/ and windows/.
+      - name: Render
+        id: render
+        env:
+          RENDER_SET: ${{ inputs.set || 'all' }}
+          RENDER_ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          rc=0
+          "$GF_PYTHON" scripts/ci/shot/render_set.py --binary "$GF_SCREENSHOT_BINARY" \
+            --out "$RUNNER_TEMP/shots/$PLATFORM" --set "$RENDER_SET" \
+            --only "$RENDER_ONLY" || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots-${{ matrix.platform }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Fail On A Failed Render
+        if: steps.render.outputs.rc != '0'
+        env:
+          RENDER_RC: ${{ steps.render.outputs.rc }}
+        run: |
+          echo "::error::render_set.py exited $RENDER_RC; see the summary and report.json"
+          exit 1
+
+  # One artifact for whatever comes next, made from whichever platforms
+  # rendered: a platform that failed still leaves its report and logs.
+  collect:
+    needs: render
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Merge Screenshots
+        uses: actions/upload-artifact/merge@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots
+          pattern: screenshots-*
+          retention-days: 30

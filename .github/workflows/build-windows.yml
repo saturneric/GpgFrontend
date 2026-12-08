@@ -18,8 +18,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The Windows installer and portable archive, called by build.yml's
-# build-windows job. It holds no secrets. A screenshot build is its one
-# portable leg, uploaded outside the names the release collects.
+# build-windows job. It holds no secrets. A screenshot build, called by
+# render-screenshots.yml, is its one portable leg, uploaded outside the names
+# the release collects.
 
 name: Build Windows
 
@@ -204,10 +205,10 @@ jobs:
         run: |
           "$(cygpath -u "$GITHUB_WORKSPACE")/scripts/ci/windows/smoke_portable.sh"
 
-      # Nothing is checked here: a hosted runner is not the environment the
-      # manual's images are rendered in, so the screenshot mode is exercised
-      # on the reference workstation only. The build records just the commit
-      # the pipeline compares against.
+      # Nothing is rendered here: render-screenshots.yml does that on a
+      # Windows 11 era runner, and the manual's pipeline can still render from
+      # this archive on a workstation. The build records just the commit the
+      # pipeline compares against.
       - name: Record Screenshot Build Info
         if: matrix.flavor == 'portable' && inputs.screenshot
         run: |
