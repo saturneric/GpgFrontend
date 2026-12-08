@@ -6528,6 +6528,16 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <source>Save Key</source>
         <translation type="vanished">Сохранить ключ</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="193"/>
+        <source>These keys go into the package. Choose whether their private keys go with them.</source>
+        <translation>Эти ключи попадут в пакет. Выберите, добавить ли к ним их закрытые ключи.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="808"/>
+        <source>Nothing was saved. Show Details says what went wrong. Your choices are kept, so you can try again.</source>
+        <translation>Ничего не сохранено. В разделе «Подробности» указано, что пошло не так. Ваш выбор сохранён, поэтому можно попробовать снова.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FileOperaOutcome</name>
@@ -8320,6 +8330,36 @@ Open it in your browser?</source>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="628"/>
         <source>This key does not open the package.</source>
         <translation>Этот ключ не открывает пакет.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="141"/>
+        <source>Choose the key package. A key file saved beside it is found by itself.</source>
+        <translation>Выберите пакет ключей. Файл ключа, сохранённый рядом с ним, найдётся автоматически.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="548"/>
+        <source>Its key file was found beside it, so nothing else is needed.</source>
+        <translation>Его файл ключа найден рядом, поэтому больше ничего не нужно.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="550"/>
+        <source>No key file was found beside it. Its key is asked for next.</source>
+        <translation>Рядом не найден файл ключа. Его ключ будет запрошен на следующем шаге.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="567"/>
+        <source>Enter the key that opens the package. Nothing is imported yet.</source>
+        <translation>Введите ключ, который открывает пакет. Пока ничего не импортируется.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="573"/>
+        <source>The key file beside the package does not open it. Enter the key instead. It starts with gfkp3:.</source>
+        <translation>Файл ключа рядом с пакетом не открывает его. Введите ключ вручную. Он начинается с gfkp3:.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="577"/>
+        <source>It starts with gfkp3:. The export saved it beside the package, in a file ending in .gfkey.</source>
+        <translation>Он начинается с gfkp3:. При экспорте он был сохранён рядом с пакетом в файле с расширением .gfkey.</translation>
     </message>
 </context>
 <context>
@@ -26094,6 +26134,56 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>Шифрование для вас также защищено от будущих квантовых компьютеров; подписи по-прежнему используют классическую кривую. Только современное программное обеспечение с поддержкой ML-KEM может зашифровать данные для этого ключа.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>
+        <source>Anyone who can read this folder can use your keys.</source>
+        <translation>Любой, кто может прочитать эту папку, может использовать ваши ключи.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="452"/>
+        <source>Run gfpipe from this folder as you would run gpg, to check signatures and encrypt. The folder holds public keys only. To check signed commits with git, run:</source>
+        <translation>Запускайте gfpipe из этой папки так же, как gpg, чтобы проверять подписи и шифровать. В папке только открытые ключи. Чтобы проверять подписанные коммиты в git, выполните:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="457"/>
+        <source>The package holds public keys only. Share it as it is: it opens without a PIN.</source>
+        <translation>Пакет содержит только открытые ключи. Передавайте его как есть: он открывается без PIN.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="461"/>
+        <source>Run gfpipe from this folder as you would run gpg. To sign with git, run:</source>
+        <translation>Запускайте gfpipe из этой папки так же, как gpg. Чтобы подписывать в git, выполните:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="465"/>
+        <source>For a CI secret or the GFPIPE_KEY variable, copy the key.</source>
+        <translation>Для секрета CI или переменной GFPIPE_KEY скопируйте ключ.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="479"/>
+        <source>1 key could not be read, so it was left out of the package.</source>
+        <translation>Не удалось прочитать 1 ключ, поэтому он не включён в пакет.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="482"/>
+        <source>%1 keys could not be read, so they were left out of the package.</source>
+        <translation>Не удалось прочитать ключей: %1, поэтому они не включены в пакет.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="211"/>
+        <source>The package opened, but none of its keys could be read.</source>
+        <translation>Пакет открылся, но ни один из его ключей не удалось прочитать.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="266"/>
+        <source>1 key in this package could not be read, so it is not listed.</source>
+        <translation>Не удалось прочитать 1 ключ в этом пакете, поэтому он не показан.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
+        <source>%1 keys in this package could not be read, so they are not listed.</source>
+        <translation>Не удалось прочитать ключей в этом пакете: %1, поэтому они не показаны.</translation>
     </message>
 </context>
 <context>

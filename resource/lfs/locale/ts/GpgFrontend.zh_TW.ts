@@ -6240,6 +6240,16 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <source>Save Key</source>
         <translation type="vanished">儲存金鑰</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="193"/>
+        <source>These keys go into the package. Choose whether their private keys go with them.</source>
+        <translation>這些金鑰將放入套件。請選擇是否一併放入它們的私鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="808"/>
+        <source>Nothing was saved. Show Details says what went wrong. Your choices are kept, so you can try again.</source>
+        <translation>未儲存任何內容。「詳細資料」中說明了出錯原因。您的選擇已保留，可以再試一次。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FileOperaOutcome</name>
@@ -8018,6 +8028,36 @@ Open it in your browser?</source>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="628"/>
         <source>This key does not open the package.</source>
         <translation>此金鑰無法開啟套件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="141"/>
+        <source>Choose the key package. A key file saved beside it is found by itself.</source>
+        <translation>請選擇金鑰套件。儲存在它旁邊的金鑰檔案會被自動找到。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="548"/>
+        <source>Its key file was found beside it, so nothing else is needed.</source>
+        <translation>已在它旁邊找到其金鑰檔案，無需其他內容。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="550"/>
+        <source>No key file was found beside it. Its key is asked for next.</source>
+        <translation>未在它旁邊找到金鑰檔案。下一步將要求輸入其金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="567"/>
+        <source>Enter the key that opens the package. Nothing is imported yet.</source>
+        <translation>請輸入開啟套件的金鑰。目前還不會匯入任何內容。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="573"/>
+        <source>The key file beside the package does not open it. Enter the key instead. It starts with gfkp3:.</source>
+        <translation>套件旁邊的金鑰檔案無法開啟它。請改為輸入金鑰，它以 gfkp3: 開頭。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="577"/>
+        <source>It starts with gfkp3:. The export saved it beside the package, in a file ending in .gfkey.</source>
+        <translation>它以 gfkp3: 開頭。匯出時已將它儲存在套件旁邊，檔名以 .gfkey 結尾。</translation>
     </message>
 </context>
 <context>
@@ -25652,6 +25692,56 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>傳送給您的加密內容同樣能抵禦未來的量子電腦；簽章仍使用傳統曲線。只有支援 ML-KEM 的最新軟體才能加密至此金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>
+        <source>Anyone who can read this folder can use your keys.</source>
+        <translation>任何能讀取此資料夾的人都能使用您的金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="452"/>
+        <source>Run gfpipe from this folder as you would run gpg, to check signatures and encrypt. The folder holds public keys only. To check signed commits with git, run:</source>
+        <translation>像執行 gpg 一樣從此資料夾執行 gfpipe，用於驗證簽章和加密。此資料夾只包含公鑰。要用 git 驗證已簽署的提交，請執行：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="457"/>
+        <source>The package holds public keys only. Share it as it is: it opens without a PIN.</source>
+        <translation>此套件只包含公鑰。可直接分享：開啟它不需要 PIN。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="461"/>
+        <source>Run gfpipe from this folder as you would run gpg. To sign with git, run:</source>
+        <translation>像執行 gpg 一樣從此資料夾執行 gfpipe。要用 git 簽署，請執行：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="465"/>
+        <source>For a CI secret or the GFPIPE_KEY variable, copy the key.</source>
+        <translation>如需用作 CI 祕密或 GFPIPE_KEY 變數，請複製該金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="479"/>
+        <source>1 key could not be read, so it was left out of the package.</source>
+        <translation>有 1 個金鑰無法讀取，因此未放入套件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="482"/>
+        <source>%1 keys could not be read, so they were left out of the package.</source>
+        <translation>有 %1 個金鑰無法讀取，因此未放入套件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="211"/>
+        <source>The package opened, but none of its keys could be read.</source>
+        <translation>套件已開啟，但其中的金鑰都無法讀取。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="266"/>
+        <source>1 key in this package could not be read, so it is not listed.</source>
+        <translation>此套件中有 1 個金鑰無法讀取，因此未列出。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
+        <source>%1 keys in this package could not be read, so they are not listed.</source>
+        <translation>此套件中有 %1 個金鑰無法讀取，因此未列出。</translation>
     </message>
 </context>
 <context>

@@ -6390,6 +6390,16 @@ Devam etmek istiyor musunuz?</translation>
         <source>Save Key</source>
         <translation type="vanished">Anahtarı kaydet</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="193"/>
+        <source>These keys go into the package. Choose whether their private keys go with them.</source>
+        <translation>Bu anahtarlar pakete girer. Özel anahtarlarının da eklenip eklenmeyeceğini seçin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="808"/>
+        <source>Nothing was saved. Show Details says what went wrong. Your choices are kept, so you can try again.</source>
+        <translation>Hiçbir şey kaydedilmedi. Neyin yanlış gittiği “Ayrıntılar” bölümünde yazıyor. Seçimleriniz korunur, böylece yeniden deneyebilirsiniz.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FileOperaOutcome</name>
@@ -8052,6 +8062,36 @@ Tarayıcınızda açmak ister misiniz?</translation>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="628"/>
         <source>This key does not open the package.</source>
         <translation>Bu anahtar paketi açmıyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="141"/>
+        <source>Choose the key package. A key file saved beside it is found by itself.</source>
+        <translation>Anahtar paketini seçin. Yanına kaydedilmiş bir anahtar dosyası kendiliğinden bulunur.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="548"/>
+        <source>Its key file was found beside it, so nothing else is needed.</source>
+        <translation>Anahtar dosyası yanında bulundu, başka bir şey gerekmiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="550"/>
+        <source>No key file was found beside it. Its key is asked for next.</source>
+        <translation>Yanında anahtar dosyası bulunamadı. Anahtarı bir sonraki adımda sorulacak.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="567"/>
+        <source>Enter the key that opens the package. Nothing is imported yet.</source>
+        <translation>Paketi açan anahtarı girin. Henüz hiçbir şey içe aktarılmaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="573"/>
+        <source>The key file beside the package does not open it. Enter the key instead. It starts with gfkp3:.</source>
+        <translation>Paketin yanındaki anahtar dosyası onu açmıyor. Bunun yerine anahtarı girin. gfkp3: ile başlar.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="577"/>
+        <source>It starts with gfkp3:. The export saved it beside the package, in a file ending in .gfkey.</source>
+        <translation>gfkp3: ile başlar. Dışa aktarma onu paketin yanına, .gfkey ile biten bir dosyaya kaydetti.</translation>
     </message>
 </context>
 <context>
@@ -24261,6 +24301,56 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>Size yönelik şifreleme gelecekteki kuantum bilgisayarlara karşı da korunur; imzalar hâlâ klasik bir eğri kullanır. Bu anahtara yalnızca ML-KEM desteği olan güncel yazılımlar şifreleme yapabilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>
+        <source>Anyone who can read this folder can use your keys.</source>
+        <translation>Bu klasörü okuyabilen herkes anahtarlarınızı kullanabilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="452"/>
+        <source>Run gfpipe from this folder as you would run gpg, to check signatures and encrypt. The folder holds public keys only. To check signed commits with git, run:</source>
+        <translation>İmzaları doğrulamak ve şifrelemek için gfpipe&apos;ı bu klasörden gpg gibi çalıştırın. Klasörde yalnızca açık anahtarlar var. git ile imzalı commit&apos;leri doğrulamak için şunu çalıştırın:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="457"/>
+        <source>The package holds public keys only. Share it as it is: it opens without a PIN.</source>
+        <translation>Paket yalnızca açık anahtarlar içerir. Olduğu gibi paylaşın: PIN olmadan açılır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="461"/>
+        <source>Run gfpipe from this folder as you would run gpg. To sign with git, run:</source>
+        <translation>gfpipe&apos;ı bu klasörden gpg gibi çalıştırın. git ile imzalamak için şunu çalıştırın:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="465"/>
+        <source>For a CI secret or the GFPIPE_KEY variable, copy the key.</source>
+        <translation>Bir CI gizli değeri veya GFPIPE_KEY değişkeni için anahtarı kopyalayın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="479"/>
+        <source>1 key could not be read, so it was left out of the package.</source>
+        <translation>1 anahtar okunamadı, bu yüzden pakete eklenmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="482"/>
+        <source>%1 keys could not be read, so they were left out of the package.</source>
+        <translation>%1 anahtar okunamadı, bu yüzden pakete eklenmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="211"/>
+        <source>The package opened, but none of its keys could be read.</source>
+        <translation>Paket açıldı, ancak anahtarlarının hiçbiri okunamadı.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="266"/>
+        <source>1 key in this package could not be read, so it is not listed.</source>
+        <translation>Bu paketteki 1 anahtar okunamadı, bu yüzden listelenmiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
+        <source>%1 keys in this package could not be read, so they are not listed.</source>
+        <translation>Bu paketteki %1 anahtar okunamadı, bu yüzden listelenmiyor.</translation>
     </message>
 </context>
 <context>
