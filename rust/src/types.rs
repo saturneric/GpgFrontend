@@ -743,6 +743,8 @@ pub enum GfrKeypackProtection {
     PinFile = 0,
     /// A random secret the user holds as text.
     Plain = 1,
+    /// No key: public keys only, which anyone can read.
+    PublicOnly = 2,
 }
 
 /// Reads key package bytes for the engine: fill `buf` with up to `len` bytes

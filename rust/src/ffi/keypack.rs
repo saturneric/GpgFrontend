@@ -69,6 +69,7 @@ fn header_c(header: &keypack::Header) -> GfrKeypackHeaderC {
         protection: match header.protection {
             Protection::PinFile => GfrKeypackProtection::PinFile,
             Protection::Plain(_) => GfrKeypackProtection::Plain,
+            Protection::PublicOnly => GfrKeypackProtection::PublicOnly,
         },
         secrets_unprotected: header.secrets_unprotected,
         key_count: header.key_count,
@@ -128,7 +129,9 @@ pub extern "C" fn gfr_keypack_remove_key_password(
 /// key puts that key's secret into the package, a public one only its
 /// certificate.
 ///
-/// `pin` is used only for [`GfrKeypackProtection::PinFile`]. Free the result
+/// `pin` is used only for [`GfrKeypackProtection::PinFile`]. A
+/// [`GfrKeypackProtection::PublicOnly`] package takes public keys only and
+/// refuses a secret key with `ErrorInvalidInput`. Free the result
 /// with `gfr_keypack_free_write_result`, whatever the status.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_keypack_write(
@@ -160,6 +163,7 @@ pub extern "C" fn gfr_keypack_write(
                 ProtectionRequest::Pin(Zeroizing::new(pin.to_vec()))
             }
             GfrKeypackProtection::Plain => ProtectionRequest::Plain,
+            GfrKeypackProtection::PublicOnly => ProtectionRequest::PublicOnly,
         };
 
         let written = keypack::write_package(&inputs, request, generated_at)?;
@@ -235,8 +239,9 @@ pub struct GfrKeypack {
 /// the host keeps `user_data` and its file alive until `gfr_keypack_close`.
 ///
 /// A PIN package needs `pin` and `key_file`; a plain package needs `secret`,
-/// the plain key text (`gfkp3:` and 64 hex digits). `*out_header` is filled whenever the header
-/// could be read. Close `*out_pack` with `gfr_keypack_close`.
+/// the plain key text (`gfkp3:` and 64 hex digits); a public-only package
+/// needs nothing and ignores all three. `*out_header` is filled whenever the
+/// header could be read. Close `*out_pack` with `gfr_keypack_close`.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_keypack_open(
     read: GfrKeypackReadCb,
@@ -264,6 +269,7 @@ pub extern "C" fn gfr_keypack_open(
 
         let parsed_secret;
         let unlock = match unsafe { opt_slice(&key_file) } {
+            _ if sealed.header().protection == Protection::PublicOnly => Unlock::NoKey,
             Some(file) => Unlock::Pin {
                 pin: unsafe { opt_slice(&pin) }.ok_or(GfrStatus::ErrorInvalidInput)?,
                 key_file: file,
@@ -482,7 +488,7 @@ mod tests {
         let (status, header) = read_header(&file);
         assert_eq!(status, GfrStatus::Success);
         assert_eq!(header.generated_at, 42);
-        assert_eq!(header.version, 3);
+        assert_eq!(header.version, keypack::FORMAT_VERSION);
         assert_eq!(header.key_count, 2);
         assert!(header.secrets_unprotected);
         assert_eq!(header.package_id, written.header.package_id);
@@ -542,6 +548,51 @@ mod tests {
         assert!(pack.is_null());
         // The header is read before the unlock fails.
         assert_eq!(header.protection, GfrKeypackProtection::PinFile);
+        gfr_keypack_free_write_result(&mut written);
+    }
+
+    #[test]
+    fn a_public_only_package_opens_with_nothing_and_takes_no_secret() {
+        // The signer's secret key is refused: a package without a key holds
+        // public keys only.
+        let (status, mut written) = write(GfrKeypackProtection::PublicOnly, b"");
+        assert_eq!(status, GfrStatus::ErrorInvalidInput);
+        assert!(written.package.is_null());
+        gfr_keypack_free_write_result(&mut written);
+
+        let public = [
+            binary(&V4_SIGN.public_armored),
+            binary(&V6_SIGN.public_armored),
+        ];
+        let keys = [buf(&public[0]), buf(&public[1])];
+        let mut written = unsafe { std::mem::zeroed::<GfrKeypackWriteResultC>() };
+        let status = gfr_keypack_write(
+            keys.as_ptr(),
+            keys.len(),
+            GfrKeypackProtection::PublicOnly,
+            GfrBuffer::empty(),
+            42,
+            &mut written,
+        );
+        assert_eq!(status, GfrStatus::Success);
+        assert!(written.key_file.is_null());
+        assert!(written.plain_key.is_null());
+        assert_eq!(written.header.protection, GfrKeypackProtection::PublicOnly);
+        assert!(!written.header.secrets_unprotected);
+        let file = to_file(&written);
+
+        // Nothing opens it, and a key given anyway is not looked at.
+        for (pin, secret) in [(&b""[..], &b""[..]), (b"1234", b"not a key")] {
+            let (status, header, pack) = open(&file, pin, b"", secret);
+            assert_eq!(status, GfrStatus::Success);
+            assert_eq!(header.protection, GfrKeypackProtection::PublicOnly);
+            let mut key = unsafe { std::mem::zeroed::<GfrKeypackKeyC>() };
+            assert_eq!(gfr_keypack_read_key(pack, 0, &mut key), GfrStatus::Success);
+            assert_eq!(cstr(key.fpr), V4_SIGN.primary_fpr);
+            assert!(!key.has_secret);
+            gfr_keypack_free_key(&mut key);
+            gfr_keypack_close(pack);
+        }
         gfr_keypack_free_write_result(&mut written);
     }
 

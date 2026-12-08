@@ -188,7 +188,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithPinOpensLikeVersion2) {
   EXPECT_FALSE(written.package_id.isEmpty());
 
   const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
-  EXPECT_EQ(info.version, 3);
+  EXPECT_TRUE(info.IsVersion3OrLater());
   EXPECT_EQ(info.protection, KeyPackageProtection::kPIN_FILE);
   EXPECT_EQ(info.package_id, written.package_id);
 
@@ -240,7 +240,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
 #endif
 
   const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
-  EXPECT_EQ(info.version, 3);
+  EXPECT_TRUE(info.IsVersion3OrLater());
   EXPECT_EQ(info.protection, KeyPackageProtection::kPLAIN);
   EXPECT_FALSE(info.secrets_unprotected);
 

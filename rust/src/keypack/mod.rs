@@ -26,7 +26,7 @@
  *
  */
 
-//! Key package v3: a set of OpenPGP keys in one always-encrypted file.
+//! Key package v3: a set of OpenPGP keys in one sealed file.
 //!
 //! ```text
 //! "GFKPK3\n" | u32 BE header_len | header (CBOR)
@@ -62,12 +62,20 @@
 //! only the part it needs: verifying or encrypting never decrypts a secret
 //! key. It reads nothing else of the file.
 //!
-//! The random `data_key` is wrapped by one of two protections:
-//! - [`Protection::PinFile`]: by a PIN through Argon2id; the wrapped key lives in
-//!   a separate key file, as the version 2 package did;
-//! - [`Protection::Plain`]: by a random secret handed to the user as text
-//!   ([`plain_key_text`]): in a `.gfkey` file beside gfpipe, an environment
-//!   variable or a CI secret.
+//! The `data_key` comes from one of three protections:
+//! - [`Protection::PinFile`]: random, wrapped by a PIN through Argon2id; the
+//!   wrapped key lives in a separate key file, as the version 2 package did;
+//! - [`Protection::Plain`]: random, wrapped by a random secret handed to the
+//!   user as text ([`plain_key_text`]): in a `.gfkey` file beside gfpipe, an
+//!   environment variable or a CI secret;
+//! - [`Protection::PublicOnly`]: derived from the package ID alone
+//!   ([`public_data_key`]), so anyone can open the package and no key goes
+//!   with it. It hides nothing: it is for a package of public keys, and a
+//!   package holding any secret key cannot have it. The writer refuses one,
+//!   and a reader treats a secret in such a package as damage. Sealing with a
+//!   key anyone can derive keeps one reader path, and the tags still catch a
+//!   damaged or changed package. Readers before version 4 do not know it, so
+//!   such a package raises `min_reader` to 4.
 //!
 //! The random secret has full entropy, so it goes through keyed BLAKE2b rather
 //! than a password hash, and opening such a package costs no KDF time.
@@ -174,9 +182,11 @@ pub const CAP_CERTIFY: u8 = 4;
 pub const CAP_AUTH: u8 = 8;
 
 /// The format this reader and writer speak.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 /// A writer that adds fields an older reader can ignore leaves this alone.
 const MIN_READER: u32 = 3;
+/// The oldest reader of a [`Protection::PublicOnly`] package.
+const PUBLIC_ONLY_MIN_READER: u32 = 4;
 const MAX_HEADER_BYTES: usize = 4 * 1024;
 const MAX_KEY_FILE_BYTES: usize = 4 * 1024;
 const MAX_NODES: usize = 1 << 20;
@@ -195,6 +205,7 @@ const TAG_LEN: usize = 16;
 const SALT_LEN: usize = 16;
 const WRAP_DOMAIN: &[u8] = b"GpgFrontend.KeyPackage.v3.wrap";
 const PART_DOMAIN: &[u8] = b"GpgFrontend.KeyPackage.v3.part";
+const PUBLIC_DOMAIN: &[u8] = b"GpgFrontend.KeyPackage.v3.public";
 
 /// OpenPGP packet tags of the two primary key packets (RFC 9580 §5).
 const TAG_SECRET_KEY: u8 = 5;
@@ -230,6 +241,10 @@ pub struct Header {
     /// its own, so the package's protection is all that guards it.
     pub secrets_unprotected: bool,
     pub protection: Protection,
+    /// The SHA-256 of the OpenPGP key file a package was made from, when it
+    /// was made from one (gfpipe keeps such a package beside its key file).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
+    pub source_digest: Option<Vec<u8>>,
 }
 
 fn default_node_len() -> u32 {
@@ -243,6 +258,8 @@ pub enum Protection {
     PinFile,
     /// Wrapped by a secret the user holds as text.
     Plain(Wrap),
+    /// No key: public keys only, readable by anyone (see the module).
+    PublicOnly,
 }
 
 impl Protection {
@@ -251,6 +268,7 @@ impl Protection {
         match self {
             Protection::PinFile => "pin_file",
             Protection::Plain(_) => "plain",
+            Protection::PublicOnly => "public_only",
         }
     }
 }
@@ -664,6 +682,8 @@ fn email_id(email: &str) -> Vec<u8> {
 pub enum ProtectionRequest {
     Pin(Zeroizing<Vec<u8>>),
     Plain,
+    /// No key; every key must be public.
+    PublicOnly,
 }
 
 /// What [`write_package`] produced.
@@ -694,7 +714,83 @@ pub fn write_package(
     request: ProtectionRequest,
     generated_at: u64,
 ) -> Result<WrittenPackage, GfrStatus> {
-    write_package_with(keys, request, generated_at, NODE_LEN, PAGE_NODES)
+    write_package_with(keys, request, generated_at, NODE_LEN, PAGE_NODES, None)
+}
+
+/// What [`public_package_from_key_file`] made of an OpenPGP key file.
+pub struct KeyFilePackage {
+    pub written: WrittenPackage,
+    /// Secret keys of the file that went in as their public part only.
+    pub secrets_left_out: usize,
+}
+
+/// A public-only package of the keys in an OpenPGP key file: armored or
+/// binary, one key or many, as `gpg --export` writes it. A secret key goes in
+/// as its public part, since a package without a key never holds a secret.
+/// The header names the file's SHA-256 as `source_digest`.
+pub fn public_package_from_key_file(
+    file: &[u8],
+    generated_at: u64,
+) -> Result<KeyFilePackage, GfrStatus> {
+    let (keys, secrets_left_out) = public_keys_of_key_file(file)?;
+    let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let written = write_package_with(
+        &keys,
+        ProtectionRequest::PublicOnly,
+        generated_at,
+        NODE_LEN,
+        PAGE_NODES,
+        Some(Sha256::digest(file).to_vec()),
+    )?;
+    Ok(KeyFilePackage {
+        written,
+        secrets_left_out,
+    })
+}
+
+/// Each key of an OpenPGP key file as one binary public key, and how many of
+/// them were secret keys. Trust packets (from a GnuPG keyring) are dropped,
+/// as rPGP would stop reading a key at one.
+fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize), GfrStatus> {
+    use pgp::packet::{Packet, PacketParser};
+
+    let not_keys = || {
+        set_last_error("the file is neither a key package nor an OpenPGP key file");
+        GfrStatus::ErrorInvalidData
+    };
+    let binary = Zeroizing::new(crate::crypto::dearmor_all(file).into_owned());
+    // One run per key, a primary key packet starting each; whether it had a
+    // secret packet.
+    let mut runs: Vec<(bool, Vec<Packet>)> = Vec::new();
+    for packet in PacketParser::new(std::io::Cursor::new(&binary[..])).flatten() {
+        let (packet, secret) = match packet {
+            Packet::SecretKey(k) => (Packet::PublicKey(k.public_key().clone()), true),
+            Packet::SecretSubkey(k) => (Packet::PublicSubkey(k.public_key().clone()), true),
+            Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_) => continue,
+            other => (other, false),
+        };
+        if matches!(packet, Packet::PublicKey(_)) {
+            runs.push((secret, vec![packet]));
+        } else if let Some((had_secret, run)) = runs.last_mut() {
+            *had_secret |= secret;
+            run.push(packet);
+        }
+    }
+    if runs.is_empty() {
+        return Err(not_keys());
+    }
+    let secrets = runs.iter().filter(|(secret, _)| *secret).count();
+    let mut keys = Vec::with_capacity(runs.len());
+    for (_, run) in runs {
+        let mut bytes = Vec::new();
+        for packet in &run {
+            packet
+                .to_writer(&mut bytes)
+                .map_err(|_| GfrStatus::ErrorInternal)?;
+        }
+        keys.push(bytes);
+    }
+    Ok((keys, secrets))
 }
 
 /// [`write_package`] with nodes of `node_len` bytes, as a newer writer that
@@ -705,6 +801,7 @@ fn write_package_with(
     generated_at: u64,
     node_len: usize,
     page_nodes: u32,
+    source_digest: Option<Vec<u8>>,
 ) -> Result<WrittenPackage, GfrStatus> {
     if keys.is_empty() {
         return fail(
@@ -746,11 +843,22 @@ fn write_package_with(
         let why = first_unreadable.unwrap_or_default();
         return fail(GfrStatus::ErrorInvalidData, &why);
     }
+    let public_only = matches!(request, ProtectionRequest::PublicOnly);
+    if public_only && prepared.iter().any(|p| p.secret.is_some()) {
+        return fail(
+            GfrStatus::ErrorInvalidInput,
+            "a key package without a key holds only public keys",
+        );
+    }
     let secrets_unprotected = prepared.iter().any(|p| p.unprotected);
     let key_count = u32::try_from(prepared.len()).map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
     let package_id = random_bytes::<PACKAGE_ID_LEN>().to_vec();
-    let data_key = Zeroizing::new(random_bytes::<KEY_LEN>());
+    let data_key = if public_only {
+        public_data_key(&package_id)?
+    } else {
+        Zeroizing::new(random_bytes::<KEY_LEN>())
+    };
 
     let mut parts = Vec::new();
     let mut nodes = Vec::new();
@@ -854,11 +962,16 @@ fn write_package_with(
             secret = Some(raw);
             Protection::Plain(wrap)
         }
+        ProtectionRequest::PublicOnly => Protection::PublicOnly,
     };
 
     let header = Header {
         version: FORMAT_VERSION,
-        min_reader: MIN_READER,
+        min_reader: if public_only {
+            PUBLIC_ONLY_MIN_READER
+        } else {
+            MIN_READER
+        },
         package_id,
         generated_at,
         key_count,
@@ -867,6 +980,7 @@ fn write_package_with(
         index_page_nodes: page_nodes,
         secrets_unprotected,
         protection,
+        source_digest,
     };
     let header_bytes = to_cbor(&header)?;
     if header_bytes.len() > MAX_HEADER_BYTES {
@@ -1128,6 +1242,8 @@ pub enum Unlock<'a> {
     Pin { pin: &'a [u8], key_file: &'a [u8] },
     /// The wrap secret of a plain package.
     Secret(&'a [u8]),
+    /// Nothing: a public-only package.
+    NoKey,
 }
 
 /// Where a package's bytes come from: a positioned read, so the package is
@@ -1208,7 +1324,6 @@ pub struct SealedPackage {
 }
 
 impl SealedPackage {
-    #[cfg(test)]
     /// Read the header of a package held in memory.
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, GfrStatus> {
         Self::from_reader(Box::new(bytes))
@@ -1389,6 +1504,11 @@ fn split_header(bytes: &[u8]) -> Result<(Header, usize), GfrStatus> {
     Ok((header, end))
 }
 
+fn secret_in_public_package() -> GfrStatus {
+    set_last_error("a key package without a key cannot hold a secret key");
+    GfrStatus::ErrorDataCorrupted
+}
+
 fn truncated() -> GfrStatus {
     set_last_error("the key package is truncated");
     GfrStatus::ErrorDataCorrupted
@@ -1441,9 +1561,18 @@ fn unwrap_data_key(
             )
             .map_err(|_| wrong_key())
         }
+        (Protection::PublicOnly, Unlock::NoKey) => public_data_key(&header.package_id),
         (Protection::PinFile, Unlock::Secret(_)) => fail(
             GfrStatus::ErrorInvalidInput,
             "this key package is protected by a PIN and its key file",
+        ),
+        (Protection::PublicOnly, _) => fail(
+            GfrStatus::ErrorInvalidInput,
+            "this key package holds only public keys and opens without a key",
+        ),
+        (_, Unlock::NoKey) => fail(
+            GfrStatus::ErrorInvalidInput,
+            "this key package needs its key to open",
         ),
         (_, Unlock::Pin { .. }) => fail(
             GfrStatus::ErrorInvalidInput,
@@ -1478,7 +1607,20 @@ impl OpenPackage {
         let aad = page_aad(&self.index_aad, number as u32);
         #[cfg(test)]
         self.page_reads.set(self.page_reads.get() + 1);
-        open(&self.data_key, nonce, sealed, &aad).map_err(|_| changed())
+        let page = open(&self.data_key, nonce, sealed, &aad).map_err(|_| changed())?;
+        if self.public_only()
+            && page
+                .chunks_exact(self.node_len())
+                .any(|node| node[2] & FLAG_SECRET != 0)
+        {
+            return Err(secret_in_public_package());
+        }
+        Ok(page)
+    }
+
+    /// Whether the package opens without a key, so must hold no secret.
+    pub fn public_only(&self) -> bool {
+        self.header.protection == Protection::PublicOnly
     }
 
     /// Run `f` on decrypted index page `number`, reading it first unless it
@@ -1569,6 +1711,9 @@ impl OpenPackage {
         let p = component.parts;
         let plain = self.read_part(p.meta_at, p.meta_at, p.meta_len, PartKind::Meta)?;
         let mut entry: KeyEntry = from_cbor(&plain, "a key in the key package")?;
+        if self.public_only() && entry.has_secret {
+            return Err(secret_in_public_package());
+        }
         entry.parts = p;
         Ok(entry)
     }
@@ -1576,6 +1721,9 @@ impl OpenPackage {
     /// The binary secret key of `entry`, when the package carries it.
     pub fn secret_key(&self, entry: &KeyEntry) -> Result<Option<Zeroizing<Vec<u8>>>, GfrStatus> {
         let p = entry.parts;
+        if self.public_only() && (entry.has_secret || p.secret_len != 0) {
+            return Err(secret_in_public_package());
+        }
         if !entry.has_secret || p.secret_len == 0 {
             return Ok(None);
         }
@@ -1900,6 +2048,20 @@ fn secret_wrap_key(secret: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]
         .map_err(|_| GfrStatus::ErrorInternal)?;
     mac.update(WRAP_DOMAIN);
     mac.update(salt);
+    let mut out = Zeroizing::new([0u8; KEY_LEN]);
+    out.copy_from_slice(&mac.finalize().into_bytes());
+    Ok(out)
+}
+
+/// The data key of a [`Protection::PublicOnly`] package: keyed BLAKE2b of its
+/// package ID, which anyone can compute.
+pub fn public_data_key(package_id: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, GfrStatus> {
+    use blake2::digest::Mac;
+    use blake2::digest::consts::U32;
+
+    let mut mac = <blake2::Blake2bMac<U32> as Mac>::new_from_slice(PUBLIC_DOMAIN)
+        .map_err(|_| GfrStatus::ErrorInternal)?;
+    mac.update(package_id);
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
     out.copy_from_slice(&mac.finalize().into_bytes());
     Ok(out)

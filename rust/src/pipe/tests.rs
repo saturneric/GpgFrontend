@@ -648,6 +648,263 @@ fn a_plain_package_needs_its_key() {
     assert_eq!(f.run_with(&["-bsa"], PAYLOAD, from_file).code, 0);
 }
 
+/// A gfpipe folder holding only `files`, run with no environment.
+struct Folder {
+    dir: tempfile::TempDir,
+}
+
+impl Folder {
+    fn new(files: &[(&str, &[u8])]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, content) in files {
+            std::fs::write(dir.path().join(name), content).unwrap();
+        }
+        Self { dir }
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.dir.path().join(name).to_string_lossy().into_owned()
+    }
+
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.dir.path().join(name)).ok()
+    }
+
+    fn run(&self, argv: &[&str], stdin: &[u8], env: &[(&str, &str)]) -> Outcome {
+        let host = Host {
+            program: String::new(),
+            program_dir: Some(self.dir.path().to_path_buf()),
+            version: "2.3.0".into(),
+            env: env
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..Default::default()
+        };
+        run_on(&host, argv, stdin)
+    }
+}
+
+/// A detached signature by the V4 fixture over [`PAYLOAD`].
+fn v4_signature() -> Vec<u8> {
+    let signed = git_sign(&Fixture::new(), &V4_SIGN.primary_fpr);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+    signed.stdout.bytes()
+}
+
+fn public_package(keys: &[Vec<u8>]) -> Vec<u8> {
+    let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    write_package(&keys, ProtectionRequest::PublicOnly, 1_700_000_000)
+        .unwrap()
+        .package
+}
+
+/// Verify [`PAYLOAD`] against `sig` in `folder`, with `keypack` named if given.
+fn verify_in(folder: &Folder, keypack: Option<&str>, env: &[(&str, &str)]) -> Outcome {
+    let sig = folder.path("payload.sig");
+    let mut argv = vec!["--status-fd=1"];
+    if let Some(keypack) = keypack {
+        argv.extend(["--keypack", keypack]);
+    }
+    argv.extend(["--verify", sig.as_str(), "-"]);
+    folder.run(&argv, PAYLOAD, env)
+}
+
+fn keypack_header(bytes: &[u8]) -> crate::keypack::Header {
+    crate::keypack::SealedPackage::from_bytes(bytes.to_vec())
+        .unwrap()
+        .header()
+        .clone()
+}
+
+#[test]
+fn a_public_package_needs_no_key() {
+    let folder = Folder::new(&[
+        (
+            "team.gfpack",
+            &public_package(&[bin(&V4_SIGN.public_armored), bin(&V6_SIGN.public_armored)]),
+        ),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let out = verify_in(&folder, None, &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(git_accepts_verification(&out.stdout.text()));
+
+    // A key set for every job is not needed and not looked at.
+    let stray = format!("gfkp3:{}", "00".repeat(32));
+    let out = verify_in(
+        &folder,
+        None,
+        &[(ENV_KEY, &stray), (ENV_KEY_FILE, "/nowhere")],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+
+    let out = folder.run(&["-e", "-r", &V6_SIGN.primary_fpr], b"x", &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(!out.stdout.bytes().is_empty());
+
+    // There is no secret key to sign with.
+    let out = folder.run(&["-bsau", &V4_SIGN.primary_fpr], PAYLOAD, &[]);
+    assert_ne!(out.code, 0);
+    assert!(out.stdout.bytes().is_empty());
+}
+
+#[test]
+fn an_openpgp_key_file_is_read_through_a_package_beside_it() {
+    let armored = format!("{}\n{}", V4_SIGN.public_armored, V6_SIGN.public_armored);
+    let binary = [bin(&V4_SIGN.public_armored), bin(&V6_SIGN.public_armored)].concat();
+    for (name, content, kept) in [
+        ("keys.asc", armored.as_bytes(), "keys.gfpack"),
+        ("team.gpg", &binary[..], "team.gfpack"),
+    ] {
+        let folder = Folder::new(&[(name, content), ("payload.sig", &v4_signature())]);
+        let out = verify_in(&folder, Some(&folder.path(name)), &[]);
+        assert_eq!(out.code, 0, "{name}: {}", out.stderr.text());
+        assert!(git_accepts_verification(&out.stdout.text()));
+        assert!(out.stderr.text().contains("Good signature"));
+
+        let header = keypack_header(&folder.read(kept).expect("kept beside it"));
+        assert_eq!(header.protection, Protection::PublicOnly);
+        assert_eq!(header.key_count, 2);
+        use sha2::Digest;
+        assert_eq!(
+            header.source_digest,
+            Some(sha2::Sha256::digest(content).to_vec())
+        );
+        // No temporary file is left behind.
+        let left: Vec<_> = std::fs::read_dir(folder.dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty());
+    }
+}
+
+#[test]
+fn the_package_beside_a_key_file_is_reused_until_the_file_changes() {
+    let folder = Folder::new(&[
+        ("keys.asc", V4_SIGN.public_armored.as_bytes()),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let keys = folder.path("keys.asc");
+    assert_eq!(verify_in(&folder, Some(&keys), &[]).code, 0);
+    let first = folder.read("keys.gfpack").unwrap();
+
+    // Each package has its own random ID, so equal bytes mean it was kept.
+    assert_eq!(verify_in(&folder, Some(&keys), &[]).code, 0);
+    assert_eq!(folder.read("keys.gfpack").unwrap(), first);
+
+    let both = format!("{}\n{}", V4_SIGN.public_armored, V6_SIGN.public_armored);
+    std::fs::write(&keys, &both).unwrap();
+    let out = folder.run(
+        &["--keypack", &keys, "-e", "-r", &V6_SIGN.primary_fpr],
+        b"x",
+        &[],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    let again = folder.read("keys.gfpack").unwrap();
+    assert_ne!(again, first);
+    assert_eq!(keypack_header(&again).key_count, 2);
+}
+
+#[test]
+fn a_package_gfpipe_did_not_make_is_never_replaced() {
+    let theirs = write_package(
+        &[&bin(&V6_SIGN.public_armored)],
+        ProtectionRequest::Plain,
+        0,
+    )
+    .unwrap()
+    .package;
+    let made_elsewhere = public_package(&[bin(&V6_SIGN.public_armored)]);
+    for existing in [&theirs, &made_elsewhere, &b"not a package"[..].to_vec()] {
+        let folder = Folder::new(&[
+            ("keys.asc", V4_SIGN.public_armored.as_bytes()),
+            ("keys.gfpack", existing),
+            ("payload.sig", &v4_signature()),
+        ]);
+        let out = verify_in(&folder, Some(&folder.path("keys.asc")), &[]);
+        assert_eq!(out.code, 0, "{}", out.stderr.text());
+        assert!(out.stderr.text().contains("left as it is"));
+        assert_eq!(folder.read("keys.gfpack").as_ref(), Some(existing));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_key_file_in_a_folder_gfpipe_cannot_write_is_read_in_memory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new(&[
+        ("keys.asc", V4_SIGN.public_armored.as_bytes()),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let dir = folder.dir.path();
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // Root writes anyway; then there is nothing to check.
+    let writable = std::fs::write(dir.join("probe"), b"").is_ok();
+    let out = verify_in(&folder, Some(&folder.path("keys.asc")), &[]);
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if writable {
+        return;
+    }
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(!out.stderr.text().contains("left as it is"));
+    assert!(folder.read("keys.gfpack").is_none());
+}
+
+#[test]
+fn secret_keys_in_a_key_file_give_only_their_public_part() {
+    let folder = Folder::new(&[
+        ("keys.asc", V4_SIGN.secret_armored.as_bytes()),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let keys = folder.path("keys.asc");
+    let out = verify_in(&folder, Some(&keys), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(
+        out.stderr
+            .text()
+            .contains("used only the public part of 1 secret key"),
+        "{}",
+        out.stderr.text()
+    );
+    let header = keypack_header(&folder.read("keys.gfpack").unwrap());
+    assert!(!header.secrets_unprotected);
+
+    let out = folder.run(&["--keypack", &keys, "-bsa"], PAYLOAD, &[]);
+    assert_ne!(out.code, 0);
+    assert!(out.stdout.bytes().is_empty());
+}
+
+#[test]
+fn a_key_file_beside_gfpipe_is_not_picked_up_unnamed() {
+    let folder = Folder::new(&[
+        ("keys.asc", V4_SIGN.public_armored.as_bytes()),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let out = verify_in(&folder, None, &[]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.text().contains("no key package beside gfpipe"));
+    assert!(folder.read("keys.gfpack").is_none());
+}
+
+#[test]
+fn a_named_file_without_keys_is_refused() {
+    let folder = Folder::new(&[("notes.asc", b"hello"), ("payload.sig", &v4_signature())]);
+    let out = verify_in(&folder, Some(&folder.path("notes.asc")), &[]);
+    assert_eq!(out.code, 2);
+    assert!(
+        out.stderr
+            .text()
+            .contains("neither a key package nor an OpenPGP key file"),
+        "{}",
+        out.stderr.text()
+    );
+    assert!(folder.read("notes.gfpack").is_none());
+}
+
 #[test]
 fn packages_are_found_by_name_path_and_variable() {
     let f = Fixture::with(&[bin(&V4_SIGN.secret_armored)], "work");
@@ -741,7 +998,10 @@ fn help_and_version_need_no_package() {
         "{version}"
     );
     assert!(version.contains("Read-only: keys are managed in GpgFrontend."));
-    assert!(version.contains("Key package format: v3\n"));
+    assert!(version.contains(&format!(
+        "Key package format: v{}\n",
+        keypack::FORMAT_VERSION
+    )));
     let rpgp = format!(
         "OpenPGP engine: rPGP {}\n",
         pgp::VERSION

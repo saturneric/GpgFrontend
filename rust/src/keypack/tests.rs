@@ -343,7 +343,10 @@ fn a_key_file_from_a_newer_version_is_refused_as_such() {
     let raw = &written.key_file.as_ref().unwrap()[KEY_FILE_MAGIC.len()..];
     let file: KeyFile = from_cbor(raw, "the key file").unwrap();
     let mut newer = KEY_FILE_MAGIC.to_vec();
-    newer.extend(cbor_with(&file, &[("min_reader", 4.into())]));
+    newer.extend(cbor_with(
+        &file,
+        &[("min_reader", (FORMAT_VERSION + 1).into())],
+    ));
     let result = open_package(
         &written.package,
         Unlock::Pin {
@@ -371,7 +374,7 @@ fn wider_nodes_from_a_newer_writer_read() {
     let keys = signer_and_peer();
     let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
     let written =
-        write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN + 32, 4).unwrap();
+        write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN + 32, 4, None).unwrap();
     assert_eq!(written.header.node_len as usize, NODE_LEN + 32);
     let pack = open_plain(&written);
 
@@ -411,7 +414,15 @@ fn nodes_narrower_than_this_reader_knows_are_damage() {
 fn write_paged(page_nodes: u32) -> WrittenPackage {
     let keys = signer_and_peer();
     let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
-    write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN, page_nodes).unwrap()
+    write_package_with(
+        &refs,
+        ProtectionRequest::Plain,
+        NOW,
+        NODE_LEN,
+        page_nodes,
+        None,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -784,7 +795,8 @@ fn an_address_names_every_key_that_has_it_in_package_order() {
         key("Bob <Shared@Example.test>"),
     ];
     let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
-    let written = write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN, 1).unwrap();
+    let written =
+        write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN, 1, None).unwrap();
     let pack = open_plain(&written);
 
     for query in [
@@ -1139,6 +1151,150 @@ fn deferred_write_bench_packages() {
             "{count} keys: {} nodes, {} bytes",
             written.header.node_count,
             written.package.len()
+        );
+    }
+}
+
+// ---------------------------------------------------------- public only
+
+fn public_keys() -> Vec<Vec<u8>> {
+    vec![
+        binary(&V4_SIGN.public_armored),
+        binary(&V6_SIGN.public_armored),
+    ]
+}
+
+fn write_public() -> WrittenPackage {
+    write(&public_keys(), ProtectionRequest::PublicOnly).expect("write")
+}
+
+#[test]
+fn a_public_only_package_opens_without_a_key() {
+    let written = write_public();
+    assert_eq!(written.header.protection, Protection::PublicOnly);
+    assert!(written.key_file.is_none() && written.secret.is_none());
+    assert!(!written.header.secrets_unprotected);
+    assert_eq!(written.header.source_digest, None);
+
+    let pack = open_package(&written.package, Unlock::NoKey).expect("open");
+    assert!(pack.public_only());
+    let keys = pack.keys().unwrap();
+    assert_eq!(keys.len(), 2);
+    assert!(keys.iter().all(|k| !k.has_secret()));
+    assert!(pack.secret_key(&keys[0]).unwrap().is_none());
+    let found = pack.find(&V6_SIGN.primary_fpr).unwrap().expect("found");
+    assert_eq!(found.entry.fpr_hex(), V6_SIGN.primary_fpr);
+}
+
+#[test]
+fn a_public_only_package_takes_no_secret_key() {
+    assert_eq!(
+        write(&signer_and_peer(), ProtectionRequest::PublicOnly).err(),
+        Some(GfrStatus::ErrorInvalidInput)
+    );
+    assert!(crate::err::last_error().contains("only public keys"));
+}
+
+#[test]
+fn only_a_public_only_package_needs_the_newer_reader() {
+    // Readers of version 3 do not know the protection, so they must refuse
+    // it as newer; PIN and plain packages stay readable for them.
+    assert_eq!(write_public().header.min_reader, 4);
+    assert_eq!(write_plain().header.min_reader, 3);
+    let pin = ProtectionRequest::Pin(Zeroizing::new(b"4711".to_vec()));
+    assert_eq!(write(&signer_and_peer(), pin).unwrap().header.min_reader, 3);
+    assert_eq!(write_plain().header.version, FORMAT_VERSION);
+}
+
+#[test]
+fn each_package_opens_only_its_own_way() {
+    let public = write_public();
+    assert_eq!(
+        open_package(&public.package, Unlock::Secret(&[0; KEY_LEN])).err(),
+        Some(GfrStatus::ErrorInvalidInput)
+    );
+    let plain = write_plain();
+    assert_eq!(
+        open_package(&plain.package, Unlock::NoKey).err(),
+        Some(GfrStatus::ErrorInvalidInput)
+    );
+}
+
+#[test]
+fn a_changed_public_only_package_is_damage() {
+    let written = write_public();
+    let mut header = written.header.clone();
+    header.generated_at += 1;
+    let changed = with_header(&written.package, &header);
+    assert_eq!(
+        open_package(&changed, Unlock::NoKey).err(),
+        Some(GfrStatus::ErrorDataCorrupted)
+    );
+}
+
+#[test]
+fn a_secret_in_a_public_only_package_is_damage() {
+    // Anyone can derive the key and seal the index anew, so the reader, not
+    // the seal, keeps a secret out: mark a node secret and seal it again.
+    let written = write_public();
+    let prefix_len = MAGIC.len() + 4 + header_len(&written.package).unwrap();
+    let nodes = (written
+        .header
+        .node_count
+        .min(written.header.index_page_nodes)) as usize;
+    let sealed_len = nodes * NODE_LEN + TAG_LEN;
+    let nonce = written.package[prefix_len..prefix_len + NONCE_LEN].to_vec();
+    let at = prefix_len + NONCE_LEN;
+    let key = public_data_key(&written.header.package_id).unwrap();
+    let aad = page_aad(&written.package[..prefix_len], 0);
+    let mut page = open(&key, &nonce, &written.package[at..at + sealed_len], &aad).unwrap();
+    page[2] |= FLAG_SECRET;
+    let resealed = seal(&key, &nonce, &page, &aad).unwrap();
+    let mut forged = written.package.clone();
+    forged[at..at + sealed_len].copy_from_slice(&resealed);
+
+    assert_eq!(
+        open_package(&forged, Unlock::NoKey).err(),
+        Some(GfrStatus::ErrorDataCorrupted)
+    );
+    assert!(crate::err::last_error().contains("cannot hold a secret key"));
+}
+
+#[test]
+fn a_key_file_becomes_a_public_only_package() {
+    let armored = format!("{}\n{}", V4_SIGN.public_armored, V6_SIGN.public_armored);
+    let binary_file: Vec<u8> = public_keys().concat();
+    for file in [armored.as_bytes(), &binary_file[..]] {
+        let made = public_package_from_key_file(file, NOW).expect("made");
+        assert_eq!(made.secrets_left_out, 0);
+        let header = &made.written.header;
+        assert_eq!(header.protection, Protection::PublicOnly);
+        assert_eq!(header.key_count, 2);
+        assert_eq!(header.source_digest, Some(Sha256::digest(file).to_vec()));
+        let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+        assert!(pack.find(&V4_SIGN.primary_fpr).unwrap().is_some());
+        assert!(pack.find(&V6_SIGN.primary_fpr).unwrap().is_some());
+    }
+}
+
+#[test]
+fn a_key_file_gives_only_the_public_part_of_its_secret_keys() {
+    let file = format!("{}\n{}", V4_SIGN.secret_armored, V6_SIGN.public_armored);
+    let made = public_package_from_key_file(file.as_bytes(), NOW).expect("made");
+    assert_eq!(made.secrets_left_out, 1);
+    let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+    let signer = pack.find(&V4_SIGN.primary_fpr).unwrap().expect("found");
+    assert!(!signer.entry.has_secret());
+    assert_eq!(signer.entry.subkeys.len(), 2, "its subkeys stay");
+    assert!(pack.secret_key(&signer.entry).unwrap().is_none());
+}
+
+#[test]
+fn a_file_without_keys_is_no_key_file() {
+    for file in [&b""[..], b"hello", b"GFSEC2 a version 2 package"] {
+        assert_eq!(
+            public_package_from_key_file(file, NOW).err(),
+            Some(GfrStatus::ErrorInvalidData)
         );
     }
 }

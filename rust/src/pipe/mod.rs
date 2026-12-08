@@ -96,6 +96,10 @@ pub const ENV_ALL: [&str; 6] = [
 
 const PACKAGE_EXTENSION: &str = "gfpack";
 
+/// Extensions of an OpenPGP key file, which gfpipe reads in place of a
+/// package when one is named.
+const KEYS_EXTENSIONS: [&str; 3] = ["asc", "gpg", "pgp"];
+
 /// The extension of the file holding a package's plain key, beside the
 /// package and named as it is.
 pub const KEY_FILE_EXTENSION: &str = "gfkey";
@@ -379,14 +383,17 @@ fn fd_writer(fd: i32) -> Result<Box<dyn Write + Send + Sync>, PipeError> {
 pub struct Package<'a> {
     parsed: &'a args::Args,
     host: &'a Host,
+    /// Where notes on opening it go: standard error.
+    err: Shared,
     opened: OnceCell<Result<(PathBuf, OpenPackage), PipeError>>,
 }
 
 impl<'a> Package<'a> {
-    fn new(parsed: &'a args::Args, host: &'a Host) -> Self {
+    fn new(parsed: &'a args::Args, host: &'a Host, err: Shared) -> Self {
         Self {
             parsed,
             host,
+            err,
             opened: OnceCell::new(),
         }
     }
@@ -395,7 +402,11 @@ impl<'a> Package<'a> {
     pub fn get(&self) -> Result<(&Path, &OpenPackage), PipeError> {
         let opened = self.opened.get_or_init(|| {
             let path = package_path(self.parsed, self.host)?;
-            let pack = open(self.parsed, &path, self.host)?;
+            let (pack, notes) = open(self.parsed, &path, self.host)?;
+            let mut err = self.err.clone();
+            for note in notes {
+                say::line(&mut err, note);
+            }
             Ok((path, pack))
         });
         match opened {
@@ -440,7 +451,7 @@ fn dispatch(
                     "WARNING: no command supplied.  Trying to guess what you mean ...",
                 );
             }
-            let package = Package::new(parsed, host);
+            let package = Package::new(parsed, host, err.clone());
             let _unlock = unlock::begin(
                 host.system.clone(),
                 unlock_policy(parsed, host),
@@ -528,7 +539,7 @@ pub fn version_text(version: &str) -> String {
 
 /// Where the package is: `--keypack`, then `GFPIPE_KEYPACK`, then the only
 /// package beside gfpipe. A value that is not a path is a name, of a package
-/// beside gfpipe. With several packages beside gfpipe and none named, gfpipe
+/// beside gfpipe; an OpenPGP key file (`.asc`, `.gpg`, `.pgp`) is a path. With several packages beside gfpipe and none named, gfpipe
 /// does not guess.
 pub fn package_path(parsed: &args::Args, host: &Host) -> Result<PathBuf, PipeError> {
     let named: Option<OsString> = parsed
@@ -544,9 +555,9 @@ pub fn package_path(parsed: &args::Args, host: &Host) -> Result<PathBuf, PipeErr
     let text = named.to_string_lossy();
     let looks_like_path = text.contains('/')
         || text.contains(std::path::MAIN_SEPARATOR)
-        || Path::new(&named)
-            .extension()
-            .is_some_and(|e| e == PACKAGE_EXTENSION);
+        || Path::new(&named).extension().is_some_and(|e| {
+            e == PACKAGE_EXTENSION || KEYS_EXTENSIONS.iter().any(|k| e.eq_ignore_ascii_case(k))
+        });
     if looks_like_path {
         return Ok(PathBuf::from(named));
     }
@@ -613,21 +624,40 @@ fn package_beside(host: &Host) -> Result<PathBuf, PipeError> {
     }
 }
 
-fn open(parsed: &args::Args, path: &Path, host: &Host) -> Result<OpenPackage, PipeError> {
+/// Open the package at `path`, and what to tell the user about it. A named
+/// file that is no package but an OpenPGP key file is read through the
+/// public-only package kept beside it (see [`open_keys_file`]).
+fn open(
+    parsed: &args::Args,
+    path: &Path,
+    host: &Host,
+) -> Result<(OpenPackage, Vec<String>), PipeError> {
     // Read in place: the header now, then the index and only the blocks an
     // operation asks for.
-    let file = std::fs::File::open(path).map_err(|e| {
+    let mut file = std::fs::File::open(path).map_err(|e| {
         PipeError::error(format!(
             "cannot read the key package {}: {}. Export one for gfpipe from GpgFrontend.",
             path.display(),
             say::io_reason(&e)
         ))
     })?;
+    let is_package_file = path.extension().is_some_and(|e| e == PACKAGE_EXTENSION);
+    if !is_package_file && !starts_like_package(&mut file) {
+        return open_keys_file(path, file);
+    }
     let sealed = keypack::SealedPackage::from_file(file)
         .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
     let header = sealed.header();
 
     let secret: Zeroizing<Vec<u8>> = match &header.protection {
+        // Anyone may read it; a key given anyway (a CI may set one for every
+        // job) is not needed and not looked at.
+        Protection::PublicOnly => {
+            return sealed
+                .unlock(Unlock::NoKey)
+                .map(|pack| (pack, Vec::new()))
+                .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())));
+        }
         Protection::PinFile => {
             return Err(PipeError::error(format!(
                 "{} is protected by a PIN, which gfpipe cannot ask for. Export it with gfpipe \
@@ -638,14 +668,143 @@ fn open(parsed: &args::Args, path: &Path, host: &Host) -> Result<OpenPackage, Pi
         Protection::Plain(_) => plain_key(parsed, path, host)?,
     };
 
-    sealed.unlock(Unlock::Secret(&secret)).map_err(|status| {
-        let detail = engine_detail();
-        if status == crate::types::GfrStatus::ErrorWrongPassword {
-            PipeError::error(format!("the key does not open {}", path.display()))
-        } else {
-            PipeError::error(format!("{}: {detail}", path.display()))
+    sealed
+        .unlock(Unlock::Secret(&secret))
+        .map(|pack| (pack, Vec::new()))
+        .map_err(|status| {
+            let detail = engine_detail();
+            if status == crate::types::GfrStatus::ErrorWrongPassword {
+                PipeError::error(format!("the key does not open {}", path.display()))
+            } else {
+                PipeError::error(format!("{}: {detail}", path.display()))
+            }
+        })
+}
+
+/// Whether `file` starts with a key package's magic. Moves the file's
+/// position, which the package reader does not use: it reads by position.
+fn starts_like_package(file: &mut std::fs::File) -> bool {
+    let mut head = [0u8; 16];
+    let head = &mut head[..keypack::MAGIC.len()];
+    let mut done = 0;
+    while done < head.len() {
+        match Read::read(file, &mut head[done..]) {
+            Ok(0) => break,
+            Ok(n) => done += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => break,
         }
-    })
+    }
+    keypack::is_package(&head[..done])
+}
+
+/// Open an OpenPGP key file as a public-only package. gfpipe keeps that
+/// package beside the file (`keys.asc` gives `keys.gfpack`) and names the
+/// file's SHA-256 in it: while the digest matches, the package is read in
+/// place and the file is not parsed again; else it is made anew, written to
+/// a temporary file and renamed over the old one, so another gfpipe never
+/// reads half of it. A package gfpipe did not make is never replaced, and a
+/// folder it cannot write to only means the package is made in memory each
+/// time.
+fn open_keys_file(
+    path: &Path,
+    file: std::fs::File,
+) -> Result<(OpenPackage, Vec<String>), PipeError> {
+    use sha2::{Digest, Sha256};
+
+    let mut bytes = Vec::new();
+    std::io::Seek::rewind(&mut &file)
+        .and_then(|()| {
+            Read::by_ref(&mut &file)
+                .take(ops::MAX_KEYS_FILE + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| {
+            PipeError::error(format!(
+                "cannot read {}: {}",
+                path.display(),
+                say::io_reason(&e)
+            ))
+        })?;
+    if bytes.len() as u64 > ops::MAX_KEYS_FILE {
+        return Err(PipeError::error(format!(
+            "{} is too large for a file of keys",
+            path.display()
+        )));
+    }
+    let bytes = Zeroizing::new(bytes);
+    let digest = Sha256::digest(&bytes[..]).to_vec();
+    let beside = path.with_extension(PACKAGE_EXTENSION);
+
+    // What is beside it now: None when nothing is.
+    let existing = std::fs::File::open(&beside)
+        .ok()
+        .map(keypack::SealedPackage::from_file);
+    let ours = |header: &keypack::Header| {
+        header.protection == Protection::PublicOnly && header.source_digest.is_some()
+    };
+    let mut replaceable = existing.is_none();
+    if let Some(Ok(sealed)) = existing {
+        replaceable = ours(sealed.header());
+        let current = replaceable && sealed.header().source_digest.as_deref() == Some(&digest[..]);
+        if current {
+            if let Ok(pack) = sealed.unlock(Unlock::NoKey) {
+                return Ok((pack, Vec::new()));
+            }
+        }
+    }
+
+    let made = keypack::public_package_from_key_file(&bytes, ops::now())
+        .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
+    let mut notes = Vec::new();
+    match made.secrets_left_out {
+        0 => {}
+        n => notes.push(format!(
+            "used only the public part of {n} secret key{} in {}; to sign or decrypt, \
+             export them in a protected key package from GpgFrontend",
+            if n == 1 { "" } else { "s" },
+            path.display()
+        )),
+    }
+    if replaceable {
+        // Not being able to keep it costs only the time to make it again.
+        let _ = write_replacing(&beside, &made.written.package);
+    } else {
+        notes.push(format!(
+            "{} was not made from {}, so it is left as it is",
+            beside.display(),
+            path.display()
+        ));
+    }
+    let pack = keypack::SealedPackage::from_bytes(made.written.package)
+        .and_then(|sealed| sealed.unlock(Unlock::NoKey))
+        .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
+    Ok((pack, notes))
+}
+
+/// Write `bytes` to a temporary file beside `path`, then rename it to `path`.
+fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut nonce = [0u8; 8];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce);
+    let temp = dir.join(format!(".{name}.{}.tmp", hex::encode(nonce)));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&temp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
 }
 
 /// A plain package's key: `--key-file`, then `GFPIPE_KEY`, then
@@ -732,7 +891,11 @@ beside gfpipe; with several there, name one. A name is of a package beside
 gfpipe. Its key, when it has a plain one: --key-file, then GFPIPE_KEY, then
 GFPIPE_KEY_FILE, then the .gfkey file beside the package. GpgFrontend puts
 gfpipe, the package and the key in a folder together when it exports a key
-package with gfpipe.
+package with gfpipe. A package of public keys only needs no key.
+
+--keypack may also name an OpenPGP key file (.asc, .gpg, .pgp), as
+gpg --export writes it: gfpipe uses its public keys and keeps a .gfpack of
+them beside it, made again when the file changes.
 
 A secret key with a passphrase of its own: --passphrase-file or
 --passphrase-fd, else the passphrase saved in the system's key store, else

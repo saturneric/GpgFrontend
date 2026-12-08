@@ -61,7 +61,7 @@ const CHANNEL: i32 = 0;
 /// refused: no real one comes near it.
 const MAX_SIGNATURE: u64 = 16 << 20;
 /// Past this, a file of keys shown by the default action is refused.
-const MAX_KEYS_FILE: u64 = 64 << 20;
+pub(super) const MAX_KEYS_FILE: u64 = 64 << 20;
 
 pub fn run(
     command: Command,
@@ -982,7 +982,7 @@ fn damaged() -> PipeError {
     ))
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
