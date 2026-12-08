@@ -39,6 +39,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
+#include <QMessageBox>
 #include <QProcess>
 #include <QSaveFile>
 #include <QScreen>
@@ -925,10 +926,13 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     app->installEventFilter(&pointer);
 
     ModalGuard guard(run.scenario->allowed_windows, [&run](QWidget* w) {
-      HardExit(run, {kEXIT_UNEXPECTED_MODAL, "unexpected-window",
-                     u"%1 \"%2\""_s.arg(
-                         QString::fromLatin1(w->metaObject()->className()),
-                         w->windowTitle())});
+      auto detail = u"%1 \"%2\""_s.arg(
+          QString::fromLatin1(w->metaObject()->className()), w->windowTitle());
+      // A message box on macOS has no title: what it says is the clue.
+      if (auto* box = qobject_cast<QMessageBox*>(w); box != nullptr) {
+        detail += u": "_s + box->text().left(200);
+      }
+      HardExit(run, {kEXIT_UNEXPECTED_MODAL, "unexpected-window", detail});
     });
     app->installEventFilter(&guard);
 #if defined(Q_OS_WINDOWS)
