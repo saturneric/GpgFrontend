@@ -253,13 +253,14 @@ jobs:
           echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/squashfs-root" >> "$GITHUB_ENV"
 
       # The bundle is unsigned, and Apple silicon runs nothing without a
-      # signature: an ad-hoc one is enough to launch it here. GnuPG comes
-      # from Homebrew, as users install it.
+      # signature: an ad-hoc one is enough to launch it here. GnuPG and its
+      # graphical pinentry come from Homebrew, as users install them; without
+      # a pinentry the main window warns a few seconds after it loads.
       - name: Prepare macOS
         if: matrix.platform == 'macos'
         run: |
           set -euo pipefail
-          brew install --formula gnupg
+          brew install --formula gnupg pinentry-mac
           cd "$RUNNER_TEMP/build"
           ditto -x -k GpgFrontend.app.zip .
           xattr -cr GpgFrontend.app
@@ -310,6 +311,17 @@ jobs:
             --out "$RUNNER_TEMP/shots/$PLATFORM" --set "$RENDER_SET" \
             --only "$RENDER_ONLY" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      # A crash leaves only its exit code in the log; macOS keeps a report.
+      - name: Keep macOS Crash Reports
+        if: always() && matrix.platform == 'macos' && steps.render.outputs.rc != '0'
+        run: |
+          set -euo pipefail
+          crash="$RUNNER_TEMP/shots/$PLATFORM/logs/crash"
+          mkdir -p "$crash"
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'GpgFrontend*' \
+            -exec cp {} "$crash/" \; 2>/dev/null || true
+          ls "$crash"
 
       - name: Upload Screenshots
         if: always()
