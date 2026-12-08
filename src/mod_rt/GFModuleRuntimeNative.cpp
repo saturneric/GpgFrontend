@@ -63,6 +63,7 @@ namespace {
 using gf::ui::DialogWidget;
 using gf::ui::DocumentWidget;
 using gf::ui::NativeWidgetBase;
+using gf::ui::PageWidget;
 using gf::ui::SettingsWidget;
 
 struct Registration {
@@ -303,6 +304,74 @@ auto DlgCloseRequested(void*, uint64_t i) -> int {
 const GFDialogWidgetOps kDialogOps = {sizeof(GFDialogWidgetOps), &DlgOpened,
                                       &DlgCloseRequested};
 
+// --- pages
+
+void PageOpened(void*, uint64_t i, GFBufferView args) {
+  if (auto* p = As<PageWidget>(i)) {
+    p->Opened(QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap());
+  }
+}
+auto PageCloseRequested(void*, uint64_t i) -> int {
+  auto* p = As<PageWidget>(i);
+  return p == nullptr || p->CloseRequested() ? 1 : 0;
+}
+void PageWipe(void*, uint64_t i) {
+  if (auto* p = As<PageWidget>(i)) p->WipeContent();
+}
+auto PageCryptoOps(void*, uint64_t i, uint32_t* out) -> int {
+  auto* p = As<PageWidget>(i);
+  if (p == nullptr || out == nullptr) return -1;
+  const auto ops = p->CryptoOperations();
+  if (!ops.has_value()) return -1;
+  *out = *ops;
+  return 0;
+}
+auto PageCryptoSubject(void*, uint64_t i, uint64_t* token) -> GFBufferRef {
+  auto* p = As<PageWidget>(i);
+  if (p == nullptr) return nullptr;
+  const auto subject = p->CryptoSubject();
+  if (!subject.has_value()) return nullptr;
+  if (token != nullptr) *token = subject->token;
+  return Buffer(subject->bytes);
+}
+void PageApplyOutput(void*, uint64_t i, uint64_t token, GFBufferView bytes) {
+  if (auto* p = As<PageWidget>(i)) {
+    // An operation's output, a decrypted message say: the copy made here
+    // does not outlive the call.
+    auto output = gf::runtime::ViewBytes(bytes);
+    p->ApplyOutput(token, output);
+    output.fill('\0');
+  }
+}
+void PageApplyVerification(void*, uint64_t i, uint64_t token,
+                           GFBufferView json) {
+  if (auto* p = As<PageWidget>(i)) {
+    p->ApplyVerification(token, gf::runtime::ViewBytes(json));
+  }
+}
+auto PageCryptoOpTip(void*, uint64_t i, uint32_t op, GFBufferRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
+  auto* p = As<PageWidget>(i);
+  if (p == nullptr || out == nullptr) return -1;
+  const auto tip = p->CryptoOperationTip(op);
+  if (!tip.has_value()) return -1;
+  *out = Buffer(tip->toUtf8());
+  return 0;
+}
+
+auto PageCryptoRequested(void*, uint64_t i, uint32_t op) -> int {
+  auto* p = As<PageWidget>(i);
+  return p != nullptr && p->CryptoRequested(op) ? 1 : 0;
+}
+
+const GFPageWidgetOps kPageOps = {
+    sizeof(GFPageWidgetOps), &PageOpened,
+    &PageCloseRequested,     &PageWipe,
+    &PageCryptoOps,          &PageCryptoSubject,
+    &PageApplyOutput,        &PageApplyVerification,
+    &PageCryptoOpTip,        &PageCryptoRequested,
+};
+
 }  // namespace
 
 namespace gf::ui {
@@ -345,6 +414,15 @@ void SettingsWidget::NotifyRestartNeeded(int level) {
 void DialogWidget::CloseDialog() {
   GFNativeDialogClose(gf::runtime::SdkContext(), Instance());
 }
+void PageWidget::NotifyOpsChanged() {
+  GFNativePageOpsChanged(gf::runtime::SdkContext(), Instance());
+}
+void PageWidget::NotifySubjectChanged() {
+  GFNativePageSubjectChanged(gf::runtime::SdkContext(), Instance());
+}
+void PageWidget::ClosePage() {
+  GFNativePageClose(gf::runtime::SdkContext(), Instance());
+}
 
 namespace detail {
 
@@ -377,6 +455,7 @@ auto RegisterNativeWidget(const char* name, int kind, bool multi,
   s.document = kind == GF_NATIVE_DOCUMENT ? &kDocumentOps : nullptr;
   s.settings = kind == GF_NATIVE_SETTINGS ? &kSettingsOps : nullptr;
   s.dialog = kind == GF_NATIVE_DIALOG ? &kDialogOps : nullptr;
+  s.page = kind == GF_NATIVE_PAGE ? &kPageOps : nullptr;
 
   if (GFNativeWidgetRegister(gf::runtime::SdkContext(), &s) != 0) {
     LOG_ERROR(QString("the host refused native widget %1")

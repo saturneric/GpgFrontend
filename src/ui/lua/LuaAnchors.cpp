@@ -34,7 +34,7 @@ namespace GpgFrontend::UI::Lua {
 
 namespace {
 
-constexpr std::array<AnchorSpec, 12> kAnchors{{
+constexpr std::array<AnchorSpec, 13> kAnchors{{
     {"main.menu.file.workspace", AnchorKind::kMENU, kCTX_DOCUMENT, true, 1, 0,
      "File > Workspace: things that open a new workspace or document"},
     {"main.menu.advanced", AnchorKind::kMENU, kCTX_DOCUMENT, true, 1, 0,
@@ -61,6 +61,10 @@ constexpr std::array<AnchorSpec, 12> kAnchors{{
      "the view for one document type; ui.anchor.editor{document_type=...}"},
     {"dialog", AnchorKind::kDIALOG, kCTX_NONE, true, 1, 0,
      "a dialog the module opens with org.gpgfrontend.view.open"},
+    {"page", AnchorKind::kPAGE, kCTX_NONE, true, 3, 0,
+     "a page in the main window's tab area, opened with "
+     "org.gpgfrontend.view.open; ui.anchor.page{crypto_type?, "
+     "compact_status?}"},
 }};
 
 auto KindName(AnchorKind k) -> const char* {
@@ -75,6 +79,8 @@ auto KindName(AnchorKind k) -> const char* {
       return "editor";
     case AnchorKind::kDIALOG:
       return "dialog";
+    case AnchorKind::kPAGE:
+      return "page";
   }
   return "?";
 }

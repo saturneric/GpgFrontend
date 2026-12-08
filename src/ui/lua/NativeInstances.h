@@ -58,6 +58,8 @@ class GF_UI_EXPORT NativeContainer {
                         const InfoBoardBatchContext& /*context*/) {}
   virtual void OnRestartNeeded(int /*level*/) {}
   virtual void OnClose() {}
+  /// A page shows another crypto subject, or none.
+  virtual void OnSubjectChanged() {}
 
   /**
    * @brief The module that owns this container's widget was withdrawn.

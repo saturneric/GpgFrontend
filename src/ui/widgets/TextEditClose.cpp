@@ -32,6 +32,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/module/ModuleManager.h"
 #include "ui/function/FilePanelPath.h"
+#include "ui/lua/LuaMounts.h"
 #include "ui/widgets/EditorEmptyView.h"
 #include "ui/widgets/OpenTabsPopup.h"
 #include "ui/widgets/TextEdit.h"
@@ -271,6 +272,10 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
     auto* page = TextPageOf(t);
 
     bool may = true;
+    // A module's page has nothing to save; it is only asked whether it may go.
+    if (auto* module_page = qobject_cast<Lua::NativePageTab*>(t.page.data())) {
+      may = module_page->CloseAllowed();
+    }
     if (t.kind == CloseKind::kMODULE_DECIDES && !t.cached) {
       if (t.modified) {
         const auto decided = page->ModuleCloseDecided(false);
@@ -329,6 +334,8 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
     // worth taking.
     if (auto* page = qobject_cast<PlainTextEditorPage*>(tab)) {
       page->WipeContent();
+    } else if (auto* module_page = qobject_cast<Lua::NativePageTab*>(tab)) {
+      module_page->WipeContent();
     }
 
     tab->close();

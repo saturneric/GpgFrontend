@@ -38,10 +38,13 @@
 #include "core/profile/ProfileSession.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/MemoryUtils.h"
+#include "sdk/GFSDKCommand.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
+#include "ui/function/CryptoOperationNames.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/lua/LuaHost.h"
+#include "ui/lua/LuaMounts.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/lua/NativeWidgetRegistry.h"
 #include "ui/widgets/EditorTabBar.h"
@@ -110,6 +113,12 @@ void ClearEditorPagesRecoveryCache(bool flush = true) {
   CacheManager::GetInstance().SaveDurableCache(
       kEditorPagesCacheKey, QJsonDocument(QJsonObject()), flush);
 }
+
+/// The operations a module page may offer: only what reads its subject. A
+/// page's subject is never written, so encrypting or signing it would have
+/// nowhere to go.
+constexpr uint32_t kPageReadOps =
+    GF_CRYPTO_OP_DECRYPT | GF_CRYPTO_OP_VERIFY | GF_CRYPTO_OP_DECRYPT_VERIFY;
 
 }  // namespace
 
@@ -513,14 +522,90 @@ auto TextEditTabWidget::CurPageIsPlainText() const -> bool {
 auto TextEditTabWidget::CurPageCryptoOperations(bool& has_opinion) const
     -> QStringList {
   has_opinion = false;
+
+  // A page always has an opinion: with no subject, nothing applies.
+  if (auto* module_page = CurModulePage()) {
+    has_opinion = true;
+    const auto bits = module_page->CryptoOperations();
+    if (!bits.has_value()) return {};
+    return CryptoOperationNames(*bits & kPageReadOps);
+  }
+
   auto* page = CurTextPage();
   if (page == nullptr) return {};
   return page->PrimaryViewCryptoOperations(has_opinion);
 }
 
+auto TextEditTabWidget::CurPageCryptoRequested(QStringView operation) const
+    -> bool {
+  auto* module_page = CurModulePage();
+  if (module_page == nullptr) return false;
+  const auto bit = CryptoOperationBit(operation) & kPageReadOps;
+  return bit != 0 && module_page->CryptoRequested(bit);
+}
+
 auto TextEditTabWidget::CurFilePage() const -> FilePage* {
   auto* cur_file_page = qobject_cast<FilePage*>(this->currentWidget());
   return cur_file_page;
+}
+
+auto TextEditTabWidget::CurModulePage() const -> Lua::NativePageTab* {
+  return qobject_cast<Lua::NativePageTab*>(currentWidget());
+}
+
+auto TextEditTabWidget::OpenModulePage(const QString& module,
+                                       const Lua::MountInfo& mount,
+                                       const QCborMap& args) -> int {
+  const auto key = Lua::NativePageTab::MountKeyFor(module, mount.id);
+  for (int i = 0; i < count(); ++i) {
+    auto* existing = qobject_cast<Lua::NativePageTab*>(widget(i));
+    if (existing == nullptr || existing->MountKey() != key) continue;
+    setCurrentIndex(i);
+    existing->Opened(args);
+    return GF_CMD_OK;
+  }
+
+  auto* page = new Lua::NativePageTab(module, mount, args,
+                                      qobject_cast<QWidget*>(parent()));
+  if (!page->Ok()) {
+    delete page;
+    return GF_CMD_E_FAILED;
+  }
+  page->setProperty("type", QStringLiteral("page"));
+
+  const auto title = page->Title();
+  const auto icon_name = page->IconName();
+  page->setProperty("base_title", title);
+  const int index = addTab(page, QIcon(icon_name), title);
+  setCurrentIndex(index);
+
+  connect(page, &Lua::NativePageTab::SignalCryptoOperationsChanged, this,
+          [this, page]() {
+            if (page == currentWidget()) emit SignalCryptoOperationsChanged();
+          });
+  connect(page, &Lua::NativePageTab::SignalSubjectChanged, this,
+          [this, page]() {
+            if (page == currentWidget()) emit SignalCurrentPageSubjectChanged();
+          });
+  // Queued: the module asks from inside its own code, which must not be
+  // deleted under it.
+  connect(
+      page, &Lua::NativePageTab::SignalCloseRequested, this,
+      [this, page]() {
+        const auto id = TabIdOf(page);
+        if (id != 0) emit SignalCloseTabsRequested({id});
+      },
+      Qt::QueuedConnection);
+
+  Module::TriggerEvent("TAB_CREATED",
+                       {{"tab_index", GFBuffer{QString::number(index)}},
+                        {"tab_type", GFBuffer{QString("page")}},
+                        {"tab_title", GFBuffer{title}}});
+
+  // Its compact Status Panel, the menu's operations: known only now.
+  emit SignalCurrentPageViewMounted();
+  emit SignalCryptoOperationsChanged();
+  return GF_CMD_OK;
 }
 
 auto TextEditTabWidget::stripped_name(const QString& full_file_name)

@@ -44,6 +44,7 @@
 #include "sdk/GFSDKBuffer.h"
 #include "sdk/GFSDKUI.h"
 #include "ui/function/TabManagement.h"
+#include "ui/lua/LuaMounts.h"
 #include "ui/lua/NativeInstances.h"
 #include "ui/widgets/EditorEmptyView.h"
 #include "ui/widgets/OpenTabsPopup.h"
@@ -180,6 +181,63 @@ auto ViewOps() -> GFDocumentWidgetOps {
   return ops;
 }
 
+/// What a module's page (a mailbox, say) was asked.
+struct BoxLog {
+  int opened = 0;
+  int close_asked = 0;
+  int wiped = 0;
+  bool allow_close = true;
+  bool has_subject = true;
+  uint32_t ops = GF_CRYPTO_OP_DECRYPT | GF_CRYPTO_OP_VERIFY;
+  /// The operation bits the page carries out itself.
+  uint32_t takes = 0;
+  QList<uint32_t> requested;
+  QList<std::pair<quint64, QByteArray>> outputs;
+};
+BoxLog g_box;
+
+void BoxOpened(void*, uint64_t, GFBufferView) { ++g_box.opened; }
+auto BoxCloseRequested(void*, uint64_t) -> int {
+  ++g_box.close_asked;
+  return g_box.allow_close ? 1 : 0;
+}
+void BoxWipe(void*, uint64_t) { ++g_box.wiped; }
+auto BoxCryptoOps(void*, uint64_t, uint32_t* out) -> int {
+  if (!g_box.has_subject) return 1;
+  *out = g_box.ops;
+  return 0;
+}
+auto BoxSubject(void*, uint64_t, uint64_t* token) -> GFBufferRef {
+  *token = 42;
+  const QByteArray b("selected message");
+  return GFBufferNewFromBytes(g_view_ctx, b.constData(),
+                              static_cast<size_t>(b.size()));
+}
+void BoxApplyOutput(void*, uint64_t, uint64_t token, GFBufferView bytes) {
+  const auto* data = static_cast<const char*>(GFBufferData(g_view_ctx, bytes));
+  g_box.outputs.append(
+      {token, QByteArray(data, static_cast<qsizetype>(
+                                   GFBufferSize(g_view_ctx, bytes)))});
+}
+
+auto BoxCryptoRequested(void*, uint64_t, uint32_t op) -> int {
+  g_box.requested.append(op);
+  return (g_box.takes & op) != 0 ? 1 : 0;
+}
+
+auto BoxOps() -> GFPageWidgetOps {
+  GFPageWidgetOps ops{};
+  ops.struct_size = sizeof(ops);
+  ops.opened = &BoxOpened;
+  ops.close_requested = &BoxCloseRequested;
+  ops.wipe_content = &BoxWipe;
+  ops.crypto_ops = &BoxCryptoOps;
+  ops.crypto_subject = &BoxSubject;
+  ops.apply_output = &BoxApplyOutput;
+  ops.crypto_requested = &BoxCryptoRequested;
+  return ops;
+}
+
 /// A TextEdit on the GUI thread, its prompter replaced, and the fake module
 /// document view registered.
 class TabCloseTest : public ::testing::Test {
@@ -198,6 +256,17 @@ class TabCloseTest : public ::testing::Test {
     spec.create = &ViewCreate;
     spec.document = &kOps;
     ASSERT_EQ(GFNativeWidgetRegister((*owner_)(), &spec), 0);
+
+    g_box = {};
+    static const auto kBoxOps = BoxOps();
+    GFNativeWidgetSpec box{};
+    box.struct_size = sizeof(box);
+    box.name = "box";
+    box.title = "Mailbox";
+    box.kind = GF_NATIVE_PAGE;
+    box.create = &ViewCreate;
+    box.page = &kBoxOps;
+    ASSERT_EQ(GFNativeWidgetRegister((*owner_)(), &box), 0);
 
     OnGui([this] {
       edit_ = new UI::TextEdit(nullptr);
@@ -220,6 +289,7 @@ class TabCloseTest : public ::testing::Test {
         u"editor_pages_cache"_s, QJsonDocument(QJsonObject()), true);
     SetRestore(SettingItems::kRestoreTextEditorPage.Default());
     GFNativeWidgetUnregister((*owner_)(), "note");
+    GFNativeWidgetUnregister((*owner_)(), "box");
     owner_.reset();
   }
 
@@ -259,6 +329,16 @@ class TabCloseTest : public ::testing::Test {
   auto TextOf(quint64 id) -> QString {
     auto* p = Page(id);
     return p == nullptr ? QString() : p->GetTextPage()->toPlainText();
+  }
+
+  /// The module's page, opened (or raised) the way View Open does.
+  auto Box() -> quint64 {
+    UI::Lua::MountInfo m;
+    m.id = u"mailbox"_s;
+    m.kind = UI::Lua::AnchorKind::kPAGE;
+    m.widget = QString(kOwner) + u".box"_s;
+    EXPECT_EQ(Tabs()->OpenModulePage(kOwner, m, {}), GF_CMD_OK);
+    return UI::TextEditTabWidget::TabIdOf(Tabs()->CurModulePage());
   }
 
   UI::TextEdit* edit_ = nullptr;
@@ -918,6 +998,126 @@ TEST_F(TabCloseTest, TheOpenTabsListSearchesAndClosesWithoutLeaving) {
     EXPECT_EQ(popup.ListedIds(), QList<quint64>{alpha}) << "the query stays";
     EXPECT_EQ(popup.SelectedId(), alpha) << "the neighbour is selected";
   });
+}
+
+// A page is one tab per mount: opening it again raises it.
+TEST_F(TabCloseTest, AModulePageIsOneTabThatAnotherOpenRaises) {
+  OnGui([this] {
+    const auto box = Box();
+    ASSERT_NE(box, 0U);
+    EXPECT_EQ(Tabs()->tabText(Tabs()->currentIndex()), u"Mailbox"_s);
+    const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
+    EXPECT_EQ(Tabs()->CurModulePage(), nullptr);
+
+    EXPECT_EQ(Box(), box);
+    EXPECT_EQ(Tabs()->count(), 2);
+    EXPECT_EQ(UI::TextEditTabWidget::TabIdOf(Tabs()->currentWidget()), box);
+    EXPECT_NE(a, box);
+
+    quint64 token = 0;
+    EXPECT_EQ(edit_->CurPageSubjectForOperation(&token),
+              std::optional<QByteArray>("selected message"));
+    EXPECT_EQ(token, 42U);
+  });
+  EXPECT_EQ(g_box.opened, 2);
+}
+
+// The Operations menu runs only what reads a page's subject: it is never
+// written back, so there is nowhere for an encrypted or signed copy to go.
+TEST_F(TabCloseTest, AModulePageOffersOnlyOperationsThatReadItsSubject) {
+  OnGui([this] {
+    Box();
+    bool has_opinion = false;
+    EXPECT_EQ(Tabs()->CurPageCryptoOperations(has_opinion),
+              (QStringList{u"decrypt"_s, u"verify"_s}));
+    EXPECT_TRUE(has_opinion);
+
+    g_box.ops =
+        GF_CRYPTO_OP_ENCRYPT | GF_CRYPTO_OP_SIGN | GF_CRYPTO_OP_DECRYPT_VERIFY;
+    EXPECT_EQ(Tabs()->CurPageCryptoOperations(has_opinion),
+              QStringList{u"decrypt_verify"_s});
+
+    g_box.has_subject = false;
+    EXPECT_TRUE(Tabs()->CurPageCryptoOperations(has_opinion).isEmpty());
+    EXPECT_TRUE(has_opinion) << "nothing selected: nothing applies";
+  });
+}
+
+// A page may run an operation itself -- on several selected messages, say --
+// and is asked by the operation's own bit; an operation that is not one a
+// page may offer never reaches it.
+TEST_F(TabCloseTest, AModulePageMayCarryOutAnOperationItself) {
+  OnGui([this] {
+    Box();
+    g_box.takes = GF_CRYPTO_OP_VERIFY;
+    EXPECT_TRUE(Tabs()->CurPageCryptoRequested(u"verify"));
+    EXPECT_FALSE(Tabs()->CurPageCryptoRequested(u"decrypt"));
+    EXPECT_FALSE(Tabs()->CurPageCryptoRequested(u"encrypt"));
+    Plain(u"a.txt"_s, u"alpha"_s, true);
+    EXPECT_FALSE(Tabs()->CurPageCryptoRequested(u"verify")) << "no page";
+  });
+  EXPECT_EQ(g_box.requested,
+            (QList<uint32_t>{GF_CRYPTO_OP_VERIFY, GF_CRYPTO_OP_DECRYPT}));
+}
+
+// Nothing in a page is the user's unsaved work: it closes without the Host's
+// question, asking only the module, and forgets what it showed.
+TEST_F(TabCloseTest, AModulePageClosesWithoutAQuestionAndIsWiped) {
+  OnGui([this] {
+    const auto box = Box();
+    const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
+
+    g_box.allow_close = false;
+    auto outcome = edit_->CloseTabs({box});
+    EXPECT_TRUE(outcome.closed.isEmpty()) << "the module may still object";
+    EXPECT_NE(Tabs()->PageForTab(box), nullptr);
+
+    g_box.allow_close = true;
+    outcome = edit_->CloseTabs({box, a});
+    EXPECT_FALSE(outcome.cancelled);
+    EXPECT_EQ(outcome.closed.size(), 2);
+    EXPECT_EQ(Tabs()->count(), 0);
+  });
+  EXPECT_EQ(answers_->asked_one + answers_->asked_many, 0);
+  EXPECT_EQ(g_box.close_asked, 2);
+  EXPECT_GE(g_box.wiped, 1);
+}
+
+TEST_F(TabCloseTest, AModulePageIsWipedWithEveryTab) {
+  OnGui([this] {
+    Box();
+    edit_->WipeAllTabs();
+  });
+  EXPECT_EQ(g_box.wiped, 1);
+}
+
+// An operation's output goes to the page it was asked on, with the token of
+// the subject it was made from; to a page that has closed, nowhere.
+TEST_F(TabCloseTest, AnOperationResultReachesThePageWithItsToken) {
+  OnGui([this] {
+    const auto box = Box();
+    const QPointer<QWidget> page = Tabs()->PageForTab(box);
+    Plain(u"a.txt"_s, u"alpha"_s, true);  // not the current tab any more
+
+    EXPECT_TRUE(
+        edit_->SetGFBuffer2Page(page, GFBuffer(QByteArray("plain")), 42));
+    edit_->CloseTabs({box});
+    EXPECT_FALSE(
+        edit_->SetGFBuffer2Page(page, GFBuffer(QByteArray("late")), 42));
+  });
+  ASSERT_EQ(g_box.outputs.size(), 1);
+  EXPECT_EQ(g_box.outputs[0], std::make_pair(quint64{42}, QByteArray("plain")));
+}
+
+// A module that goes takes its page with it.
+TEST_F(TabCloseTest, AWithdrawnModulesPageCloses) {
+  OnGui([this] {
+    Box();
+    UI::NativeInstances::Instance().WithdrawAll(kOwner);
+  });
+  // The close is queued behind the withdrawal; this call runs after it.
+  OnGui([this] { EXPECT_EQ(Tabs()->CurModulePage(), nullptr); });
+  OnGui([this] { EXPECT_EQ(Tabs()->count(), 0); });
 }
 
 }  // namespace GpgFrontend::Test

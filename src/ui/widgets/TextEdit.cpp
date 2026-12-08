@@ -39,6 +39,7 @@
 #include "ui/UIModuleManager.h"
 #include "ui/function/DocumentReplace.h"
 #include "ui/function/FilePanelPath.h"
+#include "ui/lua/LuaMounts.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/widgets/EditorEmptyView.h"
 #include "ui/widgets/OpenTabsPopup.h"
@@ -335,6 +336,9 @@ void TextEdit::WipeAllTabs() {
     if (auto* page =
             qobject_cast<PlainTextEditorPage*>(tab_widget_->widget(i))) {
       page->WipeContent();
+    } else if (auto* module_page =
+                   qobject_cast<Lua::NativePageTab*>(tab_widget_->widget(i))) {
+      module_page->WipeContent();
     }
   }
 }
@@ -355,7 +359,17 @@ auto TextEdit::ClassifyResultTarget(bool page_alive, int tab_index,
 }
 
 auto TextEdit::SetGFBuffer2Page(const QPointer<QWidget>& page,
-                                const GFBuffer& buffer) -> bool {
+                                const GFBuffer& buffer, quint64 token) -> bool {
+  // A module page: the output goes to the page, with the token of the subject
+  // it was made from. The page drops it if it has moved on since.
+  if (auto* module_page = qobject_cast<Lua::NativePageTab*>(page.data())) {
+    if (tab_widget_->indexOf(module_page) < 0) return false;
+    auto bytes = buffer.ConvertToQByteArray();
+    module_page->ApplyOutput(token, bytes);
+    WipeByteArray(bytes);
+    return true;
+  }
+
   // QPointer, so a destroyed page reads as null rather than as a stale
   // address. That is the whole reason the caller hands one over.
   auto* text_page = qobject_cast<PlainTextEditorPage*>(page.data());
@@ -381,7 +395,14 @@ auto TextEdit::SetGFBuffer2Page(const QPointer<QWidget>& page,
 }
 
 auto TextEdit::ApplyVerificationToPage(const QPointer<QWidget>& page,
-                                       const QByteArray& payload) -> bool {
+                                       const QByteArray& payload, quint64 token)
+    -> bool {
+  if (auto* module_page = qobject_cast<Lua::NativePageTab*>(page.data())) {
+    if (tab_widget_->indexOf(module_page) < 0) return false;
+    module_page->ApplyVerification(token, payload);
+    return true;
+  }
+
   auto* text_page = qobject_cast<PlainTextEditorPage*>(page.data());
   const auto target = ClassifyResultTarget(
       !page.isNull(), page.isNull() ? -1 : tab_widget_->indexOf(page),
@@ -680,6 +701,16 @@ auto TextEdit::CurDocumentBytesForOperation() const -> QByteArray {
   // actually has, which for anything carrying a signature is the difference
   // between the bytes that were signed and a rewrite of them.
   return plain_text_tab->DocumentBytes();
+}
+
+auto TextEdit::CurPageSubjectForOperation(quint64* token) const
+    -> std::optional<QByteArray> {
+  auto* module_page = tab_widget_->CurModulePage();
+  if (module_page == nullptr) return std::nullopt;
+  const auto subject = module_page->CryptoSubject();
+  if (!subject.has_value()) return std::nullopt;
+  if (token != nullptr) *token = subject->second;
+  return subject->first;
 }
 
 auto TextEdit::TabWidget() const -> TextEditTabWidget* { return tab_widget_; }

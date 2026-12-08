@@ -191,6 +191,15 @@ class GF_UI_EXPORT TextEdit : public QWidget {
   [[nodiscard]] auto CurDocumentBytesForOperation() const -> QByteArray;
 
   /**
+   * @brief The current module page's crypto subject, exactly as it is.
+   *
+   * @param token set to the subject's token, to hand back with the result
+   * @return nullopt when the current tab is not a page or has no subject
+   */
+  [[nodiscard]] auto CurPageSubjectForOperation(quint64* token) const
+      -> std::optional<QByteArray>;
+
+  /**
    * @brief Hands a verification result to a page's mounted module view.
    *
    * Addressed to THAT page rather than to whichever is current when the answer
@@ -204,7 +213,8 @@ class GF_UI_EXPORT TextEdit : public QWidget {
    * @return true when a view was given the result.
    */
   auto ApplyVerificationToPage(const QPointer<QWidget>& page,
-                               const QByteArray& payload) -> bool;
+                               const QByteArray& payload, quint64 token = 0)
+      -> bool;
 
   /**
    * @brief Returns the underlying tab widget.
@@ -559,8 +569,8 @@ class GF_UI_EXPORT TextEdit : public QWidget {
    * @return true if the bytes were written; false if the page is gone or is
    *         no longer a text page, in which case nothing is written anywhere
    */
-  auto SetGFBuffer2Page(const QPointer<QWidget>& page, const GFBuffer& buffer)
-      -> bool;
+  auto SetGFBuffer2Page(const QPointer<QWidget>& page, const GFBuffer& buffer,
+                        quint64 token = 0) -> bool;
 
   /**
    * @brief Returns the underlying tab widget.

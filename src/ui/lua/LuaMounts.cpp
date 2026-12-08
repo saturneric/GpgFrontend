@@ -196,6 +196,140 @@ void NativeSettingsPage::OnWithdrawn() {
   }
 }
 
+NativePageTab::NativePageTab(const QString& module, const MountInfo& mount,
+                             const QCborMap& args, QWidget* parent)
+    : QWidget(parent),
+      key_(MountKeyFor(module, mount.id)),
+      crypto_type_(mount.crypto_type),
+      compact_status_(mount.compact_status) {
+  const auto instance =
+      NativeInstances::Instance().Create(mount.widget, args, this);
+  if (!instance.has_value() || instance->kind != NativeWidgetKind::kPAGE) {
+    if (instance.has_value()) {
+      NativeInstances::Instance().Destroy(instance->id);
+      delete instance->widget.data();
+    }
+    return;
+  }
+  instance_ = instance->id;
+  widget_ = instance->widget;
+  instance->widget->setWindowFlags(Qt::Widget);
+  auto* layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->addWidget(instance->widget);
+
+  const auto e = entry();
+  if (e.has_value() && e->page.opened) e->page.opened(instance_, args);
+}
+
+NativePageTab::~NativePageTab() {
+  if (instance_ != 0) NativeInstances::Instance().Destroy(instance_);
+}
+
+auto NativePageTab::MountKeyFor(const QString& module, const QString& mount_id)
+    -> QString {
+  return module + QLatin1Char('/') + mount_id;
+}
+
+auto NativePageTab::entry() const -> std::optional<NativeWidgetEntry> {
+  if (instance_ == 0) return std::nullopt;
+  return NativeInstances::Instance().Entry(instance_);
+}
+
+auto NativePageTab::Title() const -> QString {
+  const auto e = entry();
+  return e.has_value() ? e->Translate(e->title) : QString();
+}
+
+auto NativePageTab::IconName() const -> QString {
+  const auto e = entry();
+  return e.has_value() ? e->icon : QString();
+}
+
+void NativePageTab::Opened(const QCborMap& args) {
+  const auto e = entry();
+  if (e.has_value() && e->page.opened) e->page.opened(instance_, args);
+}
+
+auto NativePageTab::CloseAllowed() -> bool {
+  const auto e = entry();
+  return !e.has_value() || !e->page.close_requested ||
+         e->page.close_requested(instance_);
+}
+
+void NativePageTab::WipeContent() {
+  const auto e = entry();
+  if (e.has_value() && e->page.wipe_content) e->page.wipe_content(instance_);
+}
+
+auto NativePageTab::CryptoOperations() const -> std::optional<uint32_t> {
+  const auto e = entry();
+  if (!e.has_value() || !e->page.crypto_ops) return std::nullopt;
+  return e->page.crypto_ops(instance_);
+}
+
+auto NativePageTab::CryptoSubject() const
+    -> std::optional<std::pair<QByteArray, quint64>> {
+  const auto e = entry();
+  if (!e.has_value() || !e->page.crypto_subject) return std::nullopt;
+  return e->page.crypto_subject(instance_);
+}
+
+void NativePageTab::ApplyOutput(quint64 token, const QByteArray& bytes) {
+  const auto e = entry();
+  if (e.has_value() && e->page.apply_output) {
+    e->page.apply_output(instance_, token, bytes);
+  }
+}
+
+void NativePageTab::ApplyVerification(quint64 token, const QByteArray& json) {
+  const auto e = entry();
+  if (e.has_value() && e->page.apply_verification) {
+    e->page.apply_verification(instance_, token, json);
+  }
+}
+
+auto NativePageTab::CryptoOperationTip(uint32_t op) const
+    -> std::optional<QString> {
+  const auto e = entry();
+  if (!e.has_value() || !e->page.crypto_op_tip) return std::nullopt;
+  return e->page.crypto_op_tip(instance_, op);
+}
+
+auto NativePageTab::CryptoRequested(uint32_t op) -> bool {
+  const auto e = entry();
+  if (!e.has_value() || !e->page.crypto_requested) return false;
+  return e->page.crypto_requested(instance_, op);
+}
+
+void NativePageTab::OnOpsChanged() { emit SignalCryptoOperationsChanged(); }
+
+void NativePageTab::OnSubjectChanged() {
+  emit SignalSubjectChanged();
+  emit SignalCryptoOperationsChanged();
+}
+
+void NativePageTab::OnClose() { emit SignalCloseRequested(); }
+
+void NativePageTab::OnWithdrawn() {
+  // The module is gone, and with it everything the page showed: there is
+  // nothing left to keep the tab open for.
+  instance_ = 0;
+  delete widget_.data();
+  emit SignalCloseRequested();
+}
+
+auto FindViewMount(const QString& module, const QString& view_id)
+    -> std::optional<MountInfo> {
+  if (module.isEmpty()) return std::nullopt;
+  auto* rt = LuaHost::Instance().Runtime(module);
+  if (rt == nullptr) return std::nullopt;
+  for (const auto& m : rt->Mounts()) {
+    if (m.id == view_id) return m;
+  }
+  return std::nullopt;
+}
+
 auto OpenDialogMount(const QString& module, const QString& view_id,
                      const QCborMap& args, QWidget* parent) -> int {
   if (module.isEmpty()) return GF_CMD_E_DENIED;

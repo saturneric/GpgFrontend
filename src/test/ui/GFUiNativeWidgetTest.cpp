@@ -633,6 +633,256 @@ TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   GFNativeWidgetUnregister(owner(), "dialog");
 }
 
+namespace {
+
+/// What a page view was asked, and what it answers.
+struct PageLog {
+  QByteArray opened_args;
+  int opened = 0;
+  int wiped = 0;
+  int close_asked = 0;
+  bool allow_close = true;
+  uint32_t ops = GF_CRYPTO_OP_DECRYPT | GF_CRYPTO_OP_VERIFY;
+  QByteArray subject = "-----BEGIN PGP MESSAGE-----";
+  quint64 token = 7;
+  QList<std::pair<quint64, QByteArray>> outputs;
+  QList<std::pair<quint64, QByteArray>> verifications;
+};
+PageLog g_page;
+GFSDKContext* g_page_ctx = nullptr;
+
+auto ViewBytes(GFBufferView v) -> QByteArray {
+  const auto* data = static_cast<const char*>(GFBufferData(g_page_ctx, v));
+  return data == nullptr
+             ? QByteArray()
+             : QByteArray(data,
+                          static_cast<qsizetype>(GFBufferSize(g_page_ctx, v)));
+}
+
+void PageOpened(void*, uint64_t, GFBufferView args) {
+  ++g_page.opened;
+  g_page.opened_args = ViewBytes(args);
+}
+auto PageCloseRequested(void*, uint64_t) -> int {
+  ++g_page.close_asked;
+  return g_page.allow_close ? 1 : 0;
+}
+void PageWipe(void*, uint64_t) { ++g_page.wiped; }
+auto PageCryptoOps(void*, uint64_t, uint32_t* out) -> int {
+  *out = g_page.ops;
+  return 0;
+}
+auto PageSubject(void*, uint64_t, uint64_t* token) -> GFBufferRef {
+  if (g_page.subject.isEmpty()) return nullptr;
+  *token = g_page.token;
+  return GFBufferNewFromBytes(g_page_ctx, g_page.subject.constData(),
+                              static_cast<size_t>(g_page.subject.size()));
+}
+void PageApplyOutput(void*, uint64_t, uint64_t token, GFBufferView bytes) {
+  g_page.outputs.append({token, ViewBytes(bytes)});
+}
+void PageApplyVerification(void*, uint64_t, uint64_t token, GFBufferView json) {
+  g_page.verifications.append({token, ViewBytes(json)});
+}
+auto PageTip(void*, uint64_t, uint32_t op, GFBufferRef* out) -> int {
+  if (op != GF_CRYPTO_OP_DECRYPT) return 1;
+  const QByteArray tip("Decrypt the selected message");
+  *out = GFBufferNewFromBytes(g_page_ctx, tip.constData(),
+                              static_cast<size_t>(tip.size()));
+  return 0;
+}
+
+auto PageOps() -> GFPageWidgetOps {
+  GFPageWidgetOps ops{};
+  ops.struct_size = sizeof(ops);
+  ops.opened = &PageOpened;
+  ops.close_requested = &PageCloseRequested;
+  ops.wipe_content = &PageWipe;
+  ops.crypto_ops = &PageCryptoOps;
+  ops.crypto_subject = &PageSubject;
+  ops.apply_output = &PageApplyOutput;
+  ops.apply_verification = &PageApplyVerification;
+  ops.crypto_op_tip = &PageTip;
+  return ops;
+}
+
+auto PageSpec(const char* name) -> GFNativeWidgetSpec {
+  static const auto kOps = PageOps();
+  auto s = Spec(name, GF_NATIVE_PAGE);
+  s.title = "Mailbox";
+  s.icon = ":/icons/inbox.png";
+  s.page = &kOps;
+  return s;
+}
+
+auto PageMount(const char* widget) -> UI::Lua::MountInfo {
+  UI::Lua::MountInfo m;
+  m.id = u"mailbox"_s;
+  m.kind = UI::Lua::AnchorKind::kPAGE;
+  m.widget = QString(kOwner) + "." + widget;
+  m.crypto_type = u"email"_s;
+  m.compact_status = true;
+  return m;
+}
+
+/// Counts what a page tab tells its tab widget.
+struct PageSignals {
+  int ops_changed = 0;
+  int subject_changed = 0;
+  int close_requested = 0;
+};
+
+void Watch(UI::Lua::NativePageTab* tab, PageSignals& s) {
+  QObject::connect(tab, &UI::Lua::NativePageTab::SignalCryptoOperationsChanged,
+                   tab, [&s] { ++s.ops_changed; });
+  QObject::connect(tab, &UI::Lua::NativePageTab::SignalSubjectChanged, tab,
+                   [&s] { ++s.subject_changed; });
+  QObject::connect(tab, &UI::Lua::NativePageTab::SignalCloseRequested, tab,
+                   [&s] { ++s.close_requested; });
+}
+
+}  // namespace
+
+TEST(NativeWidgetTest, APageNeedsPageOpsAndNoOthers) {
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+
+  auto bare = Spec("bare_page", GF_NATIVE_PAGE);
+  EXPECT_NE(GFNativeWidgetRegister(owner(), &bare), 0) << "no page ops";
+
+  auto mixed = PageSpec("mixed_page");
+  mixed.dialog = &kDlg;
+  EXPECT_NE(GFNativeWidgetRegister(owner(), &mixed), 0)
+      << "a page that also claims to be a dialog";
+
+  static const auto kOps = PageOps();
+  auto dialog = Spec("page_ops_dialog", GF_NATIVE_DIALOG);
+  dialog.page = &kOps;
+  EXPECT_NE(GFNativeWidgetRegister(owner(), &dialog), 0)
+      << "a dialog that also claims to be a page";
+
+  auto good = PageSpec("page");
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &good), 0);
+  const auto entry =
+      UI::NativeWidgetRegistry::Instance().Find(QString(kOwner) + ".page");
+  ASSERT_TRUE(entry.has_value());
+  EXPECT_EQ(entry->kind, UI::NativeWidgetKind::kPAGE);
+  EXPECT_TRUE(static_cast<bool>(entry->page.crypto_subject));
+  EXPECT_TRUE(static_cast<bool>(entry->page.apply_output));
+  EXPECT_EQ(GFNativeWidgetUnregister(owner(), "page"), 0);
+}
+
+// The Host runs its own Decrypt or Verify on what the page hands over, and
+// gives the result back with the token it was asked under: the page decides
+// whether the result still belongs to what it shows.
+TEST(NativeWidgetTest, APageTabHandsOverItsSubjectAndTakesResultsByToken) {
+  g_page = {};
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  g_page_ctx = owner();
+  auto spec = PageSpec("page");
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
+
+  UI::Lua::NativePageTab* tab = nullptr;
+  OnGui(
+      [&] { tab = new UI::Lua::NativePageTab(kOwner, PageMount("page"), {}); });
+  ASSERT_NE(tab, nullptr);
+
+  OnGui([&] {
+    ASSERT_TRUE(tab->Ok());
+    EXPECT_EQ(tab->MountKey(), QString(kOwner) + "/mailbox");
+    EXPECT_EQ(tab->CryptoType(), u"email"_s);
+    EXPECT_TRUE(tab->PrefersCompactStatusDock());
+    EXPECT_EQ(tab->Title(), u"Mailbox"_s);
+    EXPECT_EQ(tab->IconName(), u":/icons/inbox.png"_s);
+
+    EXPECT_EQ(
+        tab->CryptoOperations(),
+        std::optional<uint32_t>(GF_CRYPTO_OP_DECRYPT | GF_CRYPTO_OP_VERIFY));
+    const auto subject = tab->CryptoSubject();
+    ASSERT_TRUE(subject.has_value());
+    EXPECT_EQ(subject->first, g_page.subject);
+    EXPECT_EQ(subject->second, 7U);
+
+    tab->ApplyOutput(7, "plain text");
+    tab->ApplyVerification(6, R"({"stale":true})");
+    EXPECT_EQ(tab->CryptoOperationTip(GF_CRYPTO_OP_DECRYPT),
+              std::optional<QString>(u"Decrypt the selected message"_s));
+    EXPECT_FALSE(tab->CryptoOperationTip(GF_CRYPTO_OP_VERIFY).has_value());
+
+    g_page.allow_close = false;
+    EXPECT_FALSE(tab->CloseAllowed());
+    g_page.allow_close = true;
+    EXPECT_TRUE(tab->CloseAllowed());
+    tab->WipeContent();
+
+    g_page.subject.clear();
+    EXPECT_FALSE(tab->CryptoSubject().has_value()) << "nothing selected";
+  });
+  EXPECT_EQ(g_page.opened, 1) << "told once, when it was built";
+  ASSERT_EQ(g_page.outputs.size(), 1);
+  EXPECT_EQ(g_page.outputs[0],
+            std::make_pair(quint64{7}, QByteArray("plain text")));
+  ASSERT_EQ(g_page.verifications.size(), 1);
+  EXPECT_EQ(g_page.verifications[0].first, 6U) << "passed on, not judged";
+  EXPECT_EQ(g_page.close_asked, 2);
+  EXPECT_EQ(g_page.wiped, 1);
+
+  OnGui([&] { tab->Opened({}); });
+  EXPECT_EQ(g_page.opened, 2) << "raised again by another open";
+
+  OnGui([&] { delete tab; });
+  EXPECT_EQ(UI::NativeInstances::Instance().CountFor(kOwner), 0);
+  GFNativeWidgetUnregister(owner(), "page");
+}
+
+TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
+  g_page = {};
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  SdkTestContext other(kOther, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  g_page_ctx = owner();
+  auto spec = PageSpec("page");
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
+
+  UI::Lua::NativePageTab* tab = nullptr;
+  PageSignals seen;
+  quint64 id = 0;
+  OnGui([&] {
+    tab = new UI::Lua::NativePageTab(kOwner, PageMount("page"), {});
+    Watch(tab, seen);
+    id = tab->InstanceId();
+  });
+  ASSERT_NE(id, 0U);
+
+  OnGui([&] {
+    EXPECT_NE(GFNativePageSubjectChanged(other(), id), 0);
+    EXPECT_NE(GFNativePageClose(other(), id), 0);
+    EXPECT_NE(GFNativeDialogClose(owner(), id), 0) << "not a dialog";
+    EXPECT_NE(GFNativeDocumentOpsChanged(owner(), id), 0) << "not a document";
+  });
+  EXPECT_EQ(seen.subject_changed + seen.ops_changed + seen.close_requested, 0);
+
+  OnGui([&] {
+    EXPECT_EQ(GFNativePageOpsChanged(owner(), id), 0);
+    EXPECT_EQ(GFNativePageSubjectChanged(owner(), id), 0);
+  });
+  EXPECT_EQ(seen.subject_changed, 1);
+  EXPECT_EQ(seen.ops_changed, 2) << "another subject has other operations";
+  EXPECT_EQ(seen.close_requested, 0);
+
+  OnGui([&] { EXPECT_EQ(GFNativePageClose(owner(), id), 0); });
+  EXPECT_EQ(seen.close_requested, 1);
+
+  // A module that goes takes its page with it.
+  OnGui([&] { UI::NativeInstances::Instance().WithdrawAll(kOwner); });
+  EXPECT_EQ(seen.close_requested, 2);
+  OnGui([&] {
+    EXPECT_FALSE(tab->Ok());
+    EXPECT_TRUE(tab->CloseAllowed()) << "a module that is gone cannot object";
+    EXPECT_FALSE(tab->CryptoSubject().has_value());
+    delete tab;
+  });
+  GFNativeWidgetUnregister(owner(), "page");
+}
+
 TEST(NativeWidgetTest, AWithdrawnModulesInstancesAreDroppedByTheirContainers) {
   // A module's widgets must not outlive it inside the Host's window, running
   // module code against state the module has dropped.

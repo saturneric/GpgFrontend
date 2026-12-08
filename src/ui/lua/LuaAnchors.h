@@ -58,6 +58,7 @@ enum class AnchorKind {
   kSETTINGS,  ///< a mounted page in the Settings dialog
   kEDITOR,    ///< a mounted view for a document type
   kDIALOG,    ///< a mounted dialog, opened by org.gpgfrontend.view.open
+  kPAGE,      ///< a mounted page in the main window's tab area, opened alike
 };
 
 /// What a context carries at an anchor, as bits.
@@ -80,7 +81,7 @@ struct AnchorSpec {
 };
 
 /// The catalog version this Host implements.
-constexpr int kAnchorCatalogVersion = 2;
+constexpr int kAnchorCatalogVersion = 3;
 
 /// The anchor named @p id, or nullptr when there is none.
 auto GF_UI_EXPORT FindAnchor(const QString& id) -> const AnchorSpec*;

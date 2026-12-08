@@ -364,6 +364,9 @@ typedef enum GFNativeWidgetKind {
   GF_NATIVE_DOCUMENT = 1, /**< the view for a document type */
   GF_NATIVE_SETTINGS = 2, /**< a page in the Settings dialog */
   GF_NATIVE_DIALOG = 3,   /**< a dialog the module opens */
+  /** A page in the main window's tab area, opened like a dialog: one at a
+   *  time per mount, raised when it is already open. */
+  GF_NATIVE_PAGE = 4,
 } GFNativeWidgetKind;
 
 /** The crypto operations a document may say apply to it, as bits. */
@@ -520,6 +523,54 @@ typedef struct GFDialogWidgetOps {
 } GFDialogWidgetOps;
 
 /**
+ * @brief A page in the main window's tab area: what the Host asks of it.
+ *
+ * A page is not a document. The Host never reads or saves it, never caches
+ * it for recovery, and closes it without asking anything but
+ * close_requested. What it may have is a crypto SUBJECT: one thing it shows
+ * -- the message selected in a mailbox, say -- that the Host's own
+ * Operations menu and toolbar act on, read-only. The Host asks for the
+ * subject's bytes when the user picks an operation and hands the result back
+ * with the token it was given, so a result that arrives after the page moved
+ * on to another subject can be recognised and dropped.
+ *
+ * Every call is on the GUI thread and names the instance; `user` is the
+ * spec's. Buffers handed in are borrowed; buffers returned are the Host's.
+ * Append-only.
+ */
+typedef struct GFPageWidgetOps {
+  size_t struct_size;
+  /** It is being shown, or raised again; @p args_cbor is what
+   *  org.gpgfrontend.view.open had. */
+  void (*opened)(void* user, uint64_t instance, GFBufferView args_cbor);
+  /** The user is closing the tab; 1 to allow, 0 to keep it. Absent: 1. */
+  int (*close_requested)(void* user, uint64_t instance);
+  /** Forget everything decrypted or parsed: the tab is closing, or the
+   *  application is locking. */
+  void (*wipe_content)(void* user, uint64_t instance);
+  /** GF_CRYPTO_OP_* bits that apply to the current subject in @p out, and 0;
+   *  0 bits when there is none. Non-zero: no subject at all. */
+  int (*crypto_ops)(void* user, uint64_t instance, uint32_t* out);
+  /** The current subject's bytes, exactly as they are, and its token in
+   *  @p token; NULL when there is none. */
+  GFBufferRef (*crypto_subject)(void* user, uint64_t instance, uint64_t* token);
+  /** An operation on the subject @p token named produced @p bytes. */
+  void (*apply_output)(void* user, uint64_t instance, uint64_t token,
+                       GFBufferView bytes);
+  /** A verification of that subject finished; @p json is the Host's result
+   *  document, empty when it ended without one. */
+  void (*apply_verification)(void* user, uint64_t instance, uint64_t token,
+                             GFBufferView json);
+  /** As GFDocumentWidgetOps::crypto_op_tip. */
+  int (*crypto_op_tip)(void* user, uint64_t instance, uint32_t op,
+                       GFBufferRef* out);
+  /** The user picked the single GF_CRYPTO_OP_* bit @p op. 1: the page carries
+   *  it out itself -- on every message selected, say -- and the Host does
+   *  nothing more; 0: the Host runs it on crypto_subject. Absent: 0. */
+  int (*crypto_requested)(void* user, uint64_t instance, uint32_t op);
+} GFPageWidgetOps;
+
+/**
  * @brief A native widget, registered once, mounted by the module's script.
  *
  * The module creates the widget; the Host puts it in a container of its own
@@ -551,6 +602,10 @@ typedef struct GFNativeWidgetSpec {
   const GFDocumentWidgetOps* document;
   const GFSettingsWidgetOps* settings;
   const GFDialogWidgetOps* dialog;
+
+  /* --- appended; absent in an older spec, which the Host zero-fills --- */
+
+  const GFPageWidgetOps* page;
 } GFNativeWidgetSpec;
 
 /* --- HTML views (see GFSDKHtmlView.h) ----------------------------------- */

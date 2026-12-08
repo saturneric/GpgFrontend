@@ -110,6 +110,9 @@ struct MountInfo {
   bool compact_status = false;
   /// The view reads and writes the document's file itself.
   bool module_persisted = false;
+  /// A page's crypto subject is a document of this type: the Host's
+  /// Operations menu runs that type's operations on it. Empty: none.
+  QString crypto_type;
   int order = 0;
   QString chunk;
 };
@@ -259,6 +262,7 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
     QStringList extensions;
     bool compact_status = false;
     bool module_persisted = false;
+    QString crypto_type;
   };
 
   struct NativeRef {
@@ -322,7 +326,8 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
     return a.spec == b.spec && a.section == b.section &&
            a.document_type == b.document_type && a.extensions == b.extensions &&
            a.compact_status == b.compact_status &&
-           a.module_persisted == b.module_persisted;
+           a.module_persisted == b.module_persisted &&
+           a.crypto_type == b.crypto_type;
   }
   static auto SameKeyRef(const gf::cmd::KeyRef& a, const gf::cmd::KeyRef& b)
       -> bool {

@@ -351,6 +351,7 @@ ui.anchor = setmetatable({
   settings = function(t) return raw_mount_anchor("settings", t) end,
   editor = function(t) return raw_mount_anchor("editor", t) end,
   dialog = function(t) return raw_mount_anchor("dialog", t or {}) end,
+  page = function(t) return raw_mount_anchor("page", t or {}) end,
 }, { __call = function(_, name) return raw_anchor(name) end,
      __metatable = false })
 )lua";
@@ -758,6 +759,25 @@ void LuaApi::UiMountAnchor(lua_State* L, BindingOutcome& out) {
       }
       ref.module_persisted = value == u"module"_s;
     }
+  } else if (spec->kind == AnchorKind::kPAGE) {
+    known = {"crypto_type", "compact_status"};
+    // The document type whose operations the Operations menu runs on the
+    // page's subject. Checked against the module's own editor mount when the
+    // page is mounted: a page may borrow only its own module's handlers.
+    if (fields.contains(u"crypto_type"_s)) {
+      ref.crypto_type = text("crypto_type");
+      if (!IdIsValid(ref.crypto_type)) {
+        return FailWith(out, "ui.anchor.page{crypto_type = \"...\"}");
+      }
+    }
+    if (const auto c = fields.constFind(u"compact_status"_s);
+        c != fields.constEnd()) {
+      const auto& n = tree[static_cast<size_t>(*c)];
+      if (n.type != LuaNode::Type::kBOOL) {
+        return FailWith(out, "compact_status is a boolean");
+      }
+      ref.compact_status = n.boolean;
+    }
   }
   const auto unknown = UnknownField(fields, known);
   if (!unknown.isEmpty()) {
@@ -935,12 +955,12 @@ void LuaApi::UiMount(lua_State* L, BindingOutcome& out) {
   if (anchor == nullptr || anchor->type != LuaNode::Type::kHANDLE ||
       anchor->handle.kind != HandleKind::kANCHOR ||
       anchor->handle.state_tag != rt->state_tag_) {
-    return fail("\"anchor\" is a ui.anchor.settings/editor/dialog{...}");
+    return fail("\"anchor\" is a ui.anchor.settings/editor/dialog/page{...}");
   }
   const auto aref = rt->anchors_.value(anchor->handle.id);
   if (aref.spec == nullptr || aref.spec->kind == AnchorKind::kMENU ||
       aref.spec->kind == AnchorKind::kBUTTONS) {
-    return fail("widgets mount on settings, editor and dialog anchors");
+    return fail("widgets mount on settings, editor, dialog and page anchors");
   }
 
   const auto* widget = node("widget");
@@ -957,16 +977,35 @@ void LuaApi::UiMount(lua_State* L, BindingOutcome& out) {
   }
 
   // The widget's typed interface has to be the one the container talks to.
-  const auto want =
-      aref.spec->kind == AnchorKind::kEDITOR     ? NativeWidgetKind::kDOCUMENT
-      : aref.spec->kind == AnchorKind::kSETTINGS ? NativeWidgetKind::kSETTINGS
-                                                 : NativeWidgetKind::kDIALOG;
+  auto want = NativeWidgetKind::kDIALOG;
+  if (aref.spec->kind == AnchorKind::kEDITOR) {
+    want = NativeWidgetKind::kDOCUMENT;
+  } else if (aref.spec->kind == AnchorKind::kSETTINGS) {
+    want = NativeWidgetKind::kSETTINGS;
+  } else if (aref.spec->kind == AnchorKind::kPAGE) {
+    want = NativeWidgetKind::kPAGE;
+  }
   if (entry->kind != want) {
     return fail("that widget does not implement what this anchor needs");
   }
   if (aref.spec->kind == AnchorKind::kEDITOR && !native.factory) {
     return fail("an editor needs a native.factory: one widget per document");
   }
+  if (aref.spec->kind == AnchorKind::kPAGE && !aref.crypto_type.isEmpty()) {
+    // Only a type this script already mounted an editor for: the handlers
+    // the Operations menu will call are then this module's own.
+    const bool own = std::any_of(rt->mounts_.cbegin(), rt->mounts_.cend(),
+                                 [&](const MountInfo& e) {
+                                   return e.kind == AnchorKind::kEDITOR &&
+                                          e.document_type == aref.crypto_type;
+                                 });
+    if (!own) {
+      return fail(
+          u"crypto_type \"%1\" is not a document type this module "
+          "mounted an editor for"_s.arg(aref.crypto_type));
+    }
+  }
+
   if (aref.spec->kind == AnchorKind::kEDITOR) {
     const auto owner = LuaHost::Instance().EditorOwner(aref.document_type);
     if (!owner.isEmpty() && owner != rt->Module()) {
@@ -992,6 +1031,7 @@ void LuaApi::UiMount(lua_State* L, BindingOutcome& out) {
   m.extensions = aref.extensions;
   m.compact_status = aref.compact_status;
   m.module_persisted = aref.module_persisted;
+  m.crypto_type = aref.crypto_type;
   m.order = order;
   m.chunk = rt->chunk_;
   rt->mounts_.append(m);
@@ -1393,6 +1433,7 @@ ui.anchor(id) -> Anchor                           menu and button anchors
 ui.anchor.settings{section}
 ui.anchor.editor{document_type, extensions, compact_status?, persistence?}
 ui.anchor.dialog{} -> Anchor                      mount anchors
+ui.anchor.page{crypto_type?, compact_status?}
 ui.action{id, anchor, command, order?, icon?, shortcut?, update?}
                                                   while loading; shortcut:
                                                   main menu anchors only

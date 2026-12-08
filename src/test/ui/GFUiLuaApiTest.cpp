@@ -310,6 +310,11 @@ class LuaApiTest : public ::testing::Test {
     editor.multi_instance = true;
     UI::NativeWidgetRegistry::Instance().Register(editor);
 
+    UI::NativeWidgetEntry page = dialog;
+    page.id = QString(kModule) + ".page";
+    page.kind = UI::NativeWidgetKind::kPAGE;
+    UI::NativeWidgetRegistry::Instance().Register(page);
+
     UI::NativeWidgetEntry foreign = dialog;
     foreign.owner = "com.example.other";
     foreign.id = "com.example.other.inspector";
@@ -536,6 +541,65 @@ TEST_F(LuaApiTest, EditorExtensionsMayBeCompound) {
   EXPECT_FALSE(mount("'a..b'").first);
   EXPECT_FALSE(mount("'TEXT.GPG'").first) << "lower-case";
   EXPECT_FALSE(mount("'a.b.c.d'").first) << "at most three parts";
+}
+
+// A page borrows a document type's operations for what it shows, and only a
+// type whose editor its own module mounted: it may not run another module's
+// handlers on bytes of its choosing.
+TEST_F(LuaApiTest, APageBorrowsOnlyItsOwnEditorsOperations) {
+  constexpr auto kEditor =
+      "ui.mount{ id='e', anchor=ui.anchor.editor{"
+      "document_type='mail', extensions={'eml'}}, "
+      "widget=native.factory('editor') }\n";
+  const auto mount = [this, kEditor](const char* anchor, bool editor_first,
+                                     QString* error = nullptr) {
+    auto rt = Make();
+    const auto page = QString(
+                          "ui.mount{ id='box', anchor=ui.anchor.page%1, "
+                          "widget=native.widget('page') }\n")
+                          .arg(QString::fromLatin1(anchor));
+    const auto code =
+        (editor_first ? QString::fromLatin1(kEditor) + page : page).toUtf8();
+    const bool ok = Load(*rt, code.constData(), error);
+    UI::Lua::MountInfo m;
+    for (const auto& x : rt->Mounts()) {
+      if (x.kind == UI::Lua::AnchorKind::kPAGE) m = x;
+    }
+    return std::pair{ok, m};
+  };
+
+  const auto [plain_ok, plain] = mount("{}", false);
+  ASSERT_TRUE(plain_ok) << "a page need not run any operation";
+  EXPECT_TRUE(plain.crypto_type.isEmpty());
+  EXPECT_FALSE(plain.compact_status);
+  EXPECT_EQ(plain.widget, QString(kModule) + ".page");
+
+  const auto [mail_ok, mail] =
+      mount("{crypto_type='mail', compact_status=true}", true);
+  ASSERT_TRUE(mail_ok);
+  EXPECT_EQ(mail.crypto_type, u"mail"_s);
+  EXPECT_TRUE(mail.compact_status);
+
+  QString error;
+  EXPECT_FALSE(mount("{crypto_type='mail'}", false, &error).first)
+      << "the editor has to be mounted first";
+  EXPECT_TRUE(error.contains("crypto_type")) << error.toStdString();
+  EXPECT_FALSE(mount("{crypto_type='text'}", true).first)
+      << "not a type this module mounted an editor for";
+  EXPECT_FALSE(mount("{crypto_type=''}", true).first);
+  EXPECT_FALSE(mount("{crypto_type='mail', compact_status='yes'}", true).first);
+  EXPECT_FALSE(mount("{crypto_type='mail', section='x'}", true).first)
+      << "unknown field";
+
+  auto rt = Make();
+  EXPECT_FALSE(Load(*rt,
+                    "ui.mount{ id='box', anchor=ui.anchor.page{}, "
+                    "widget=native.widget('inspector') }"))
+      << "a dialog widget is not a page";
+  EXPECT_FALSE(Load(*rt,
+                    "ui.mount{ id='d', anchor=ui.anchor.dialog{}, "
+                    "widget=native.widget('page') }"))
+      << "nor a page widget a dialog";
 }
 
 // ------------------------------------------------------------ evaluation
@@ -1240,15 +1304,18 @@ TEST_F(LuaApiTest, TheAnchorCatalogIsStable) {
        {"main.menu.file.workspace", "main.menu.advanced", "main.menu.help",
         "main.menu.import_key", "main.menu.operations", "editor.context",
         "key.details.actions", "key.list.context",
-        "key.manager.menu.operations", "settings", "editor", "dialog"}) {
+        "key.manager.menu.operations", "settings", "editor", "dialog",
+        "page"}) {
     EXPECT_NE(UI::Lua::FindAnchor(id), nullptr) << id;
     EXPECT_TRUE(reference.contains(QLatin1StringView(id))) << id;
   }
   EXPECT_EQ(UI::Lua::FindAnchor("main_menu.help"), nullptr);
-  EXPECT_EQ(UI::Lua::kAnchorCatalogVersion, 2);
+  EXPECT_EQ(UI::Lua::kAnchorCatalogVersion, 3);
   EXPECT_TRUE(reference.contains(
       "key.list.context | menu | context: key, keys | modules: many | since "
       "2"));
+  EXPECT_TRUE(reference.contains(
+      "page | page | context: none | modules: many | since 3"));
   EXPECT_TRUE(UI::Lua::LuaApiReference().contains("ui.action"));
 }
 

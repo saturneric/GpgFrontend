@@ -37,6 +37,10 @@ namespace GpgFrontend::UI {
 
 class PlainTextEditorPage;
 class FilePage;
+namespace Lua {
+class NativePageTab;
+struct MountInfo;
+}  // namespace Lua
 class EditorTabBar;
 
 class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
@@ -113,12 +117,32 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   [[nodiscard]] auto CurPageCryptoOperations(bool& has_opinion) const
       -> QStringList;
 
+  /// The user picked @p operation ("verify", say) on the current module page.
+  /// true: the page carried it out itself, on what it has selected; false:
+  /// the Host runs it on the page's subject, or this is no module page.
+  [[nodiscard]] auto CurPageCryptoRequested(QStringView operation) const
+      -> bool;
+
   /**
    * @brief
    *
    * @return FilePage*
    */
   [[nodiscard]] auto CurFilePage() const -> FilePage*;
+
+  /// The current tab when it is a module's page (a mailbox, say), or null.
+  [[nodiscard]] auto CurModulePage() const -> Lua::NativePageTab*;
+
+  /**
+   * @brief Open @p module's page mount @p mount, or raise it when it is open.
+   *
+   * One tab per mount. Not a document: it is never cached, saved or asked
+   * about, and closes when its module asks or is withdrawn.
+   *
+   * @return a GF_CMD_* status
+   */
+  auto OpenModulePage(const QString& module, const Lua::MountInfo& mount,
+                      const QCborMap& args) -> int;
 
   /**
    * @brief
@@ -341,6 +365,9 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
    * known after currentChanged has already been and gone.
    */
   void SignalCurrentPageViewMounted();
+
+  /// The CURRENT tab is a module page that shows another subject now.
+  void SignalCurrentPageSubjectChanged();
 
   /// The user asked to close the tabs @p ids (context menu, middle click).
   void SignalCloseTabsRequested(const QList<quint64>& ids);

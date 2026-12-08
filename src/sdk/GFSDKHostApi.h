@@ -596,6 +596,17 @@ typedef struct GFHostNativeWidgetApi {
    *  reports it in the window's Status Panel. */
   int (*document_result)(GFHostContextRef ctx, uint64_t instance,
                          const GFDocumentCryptoResult* result);
+
+  /* pages (appended) */
+
+  /** What GFPageWidgetOps::crypto_ops answers changed, for the same subject. */
+  int (*page_ops_changed)(GFHostContextRef ctx, uint64_t instance);
+  /** The page shows another subject now, or none: what the Operations menu
+   *  offers is worked out again, and a result about the previous subject is
+   *  no longer on show. */
+  int (*page_subject_changed)(GFHostContextRef ctx, uint64_t instance);
+  /** Close the page's tab. */
+  int (*page_close)(GFHostContextRef ctx, uint64_t instance);
 } GFHostNativeWidgetApi;
 
 /**

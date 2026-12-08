@@ -35,8 +35,13 @@
 
 namespace GpgFrontend::UI {
 
-/// The three typed interfaces a native widget may implement.
-enum class NativeWidgetKind { kDOCUMENT = 1, kSETTINGS = 2, kDIALOG = 3 };
+/// The typed interfaces a native widget may implement.
+enum class NativeWidgetKind {
+  kDOCUMENT = 1,
+  kSETTINGS = 2,
+  kDIALOG = 3,
+  kPAGE = 4,  ///< a page in the main window's tab area
+};
 
 /// What the Host may ask of a document view. Adapted from the C ops table by
 /// the SDK host layer, which enters module code properly for each call.
@@ -94,6 +99,24 @@ struct GF_UI_EXPORT NativeDialogOps {
   std::function<bool(quint64)> close_requested;
 };
 
+/// What the Host may ask of a page in its tab area. See GFPageWidgetOps.
+struct GF_UI_EXPORT NativePageOps {
+  std::function<void(quint64, const QCborMap&)> opened;
+  /// true: it may close now.
+  std::function<bool(quint64)> close_requested;
+  std::function<void(quint64)> wipe_content;
+  /// GF_CRYPTO_OP_* bits for the current subject; nullopt: no subject.
+  std::function<std::optional<uint32_t>(quint64)> crypto_ops;
+  /// The current subject's bytes and token; nullopt: no subject.
+  std::function<std::optional<std::pair<QByteArray, quint64>>(quint64)>
+      crypto_subject;
+  std::function<void(quint64, quint64, const QByteArray&)> apply_output;
+  std::function<void(quint64, quint64, const QByteArray&)> apply_verification;
+  std::function<std::optional<QString>(quint64, uint32_t)> crypto_op_tip;
+  /// true: the page carried out that one GF_CRYPTO_OP_* bit itself.
+  std::function<bool(quint64, uint32_t)> crypto_requested;
+};
+
 /**
  * @brief A widget a module registered from C++, for its UI script to mount.
  *
@@ -125,10 +148,11 @@ struct GF_UI_EXPORT NativeWidgetEntry {
   /// The instance is going away; the module forgets it. Optional.
   std::function<void(quint64 instance)> destroyed;
 
-  /// The typed interface matching `kind`; the other two stay empty.
+  /// The typed interface matching `kind`; the others stay empty.
   NativeDocumentOps document;
   NativeSettingsOps settings;
   NativeDialogOps dialog;
+  NativePageOps page;
 
   /// @p source, one of the presentation strings above, in the user's
   /// language: looked up in the owner's context, when it is shown.

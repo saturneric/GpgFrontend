@@ -92,6 +92,8 @@ auto Kind(int k) -> std::optional<NativeWidgetKind> {
       return NativeWidgetKind::kSETTINGS;
     case GF_NATIVE_DIALOG:
       return NativeWidgetKind::kDIALOG;
+    case GF_NATIVE_PAGE:
+      return NativeWidgetKind::kPAGE;
     default:
       return std::nullopt;
   }
@@ -321,6 +323,91 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
   }
 }
 
+void AdaptPage(NativeWidgetEntry& e, const GFPageWidgetOps ops, void* user,
+               const QByteArray& m) {
+  const auto module = QString::fromUtf8(m);
+  auto& p = e.page;
+  if (ops.opened != nullptr) {
+    p.opened = [=](quint64 i, const QCborMap& args) {
+      EnterModule(m, [&] {
+        const Lent lent(QCborValue(args).toCbor(), module);
+        ops.opened(user, i, lent.ref);
+      });
+    };
+  }
+  if (ops.close_requested != nullptr) {
+    p.close_requested = [=](quint64 i) {
+      // A module that cannot be entered any more cannot object.
+      bool allow = true;
+      EnterModule(m, [&] { allow = ops.close_requested(user, i) != 0; });
+      return allow;
+    };
+  }
+  if (ops.wipe_content != nullptr) {
+    p.wipe_content = [=](quint64 i) {
+      EnterModule(m, [&] { ops.wipe_content(user, i); });
+    };
+  }
+  if (ops.crypto_ops != nullptr) {
+    p.crypto_ops = [=](quint64 i) -> std::optional<uint32_t> {
+      std::optional<uint32_t> out;
+      EnterModule(m, [&] {
+        uint32_t bits = 0;
+        if (ops.crypto_ops(user, i, &bits) == 0) out = bits;
+      });
+      return out;
+    };
+  }
+  if (ops.crypto_subject != nullptr) {
+    p.crypto_subject =
+        [=](quint64 i) -> std::optional<std::pair<QByteArray, quint64>> {
+      std::optional<std::pair<QByteArray, quint64>> out;
+      EnterModule(m, [&] {
+        uint64_t token = 0;
+        const auto bytes = Take(ops.crypto_subject(user, i, &token));
+        if (bytes.has_value()) out = std::make_pair(*bytes, quint64{token});
+      });
+      return out;
+    };
+  }
+  if (ops.apply_output != nullptr) {
+    p.apply_output = [=](quint64 i, quint64 token, const QByteArray& bytes) {
+      EnterModule(m, [&] {
+        const Lent lent(bytes, module);
+        ops.apply_output(user, i, token, lent.ref);
+      });
+    };
+  }
+  if (ops.apply_verification != nullptr) {
+    p.apply_verification = [=](quint64 i, quint64 token,
+                               const QByteArray& json) {
+      EnterModule(m, [&] {
+        const Lent lent(json, module);
+        ops.apply_verification(user, i, token, lent.ref);
+      });
+    };
+  }
+  if (ops.crypto_op_tip != nullptr) {
+    p.crypto_op_tip = [=](quint64 i, uint32_t op) -> std::optional<QString> {
+      std::optional<QString> tip;
+      EnterModule(m, [&] {
+        GFBufferRef text = nullptr;
+        const bool given = ops.crypto_op_tip(user, i, op, &text) == 0;
+        const auto b = Take(text);
+        if (given && b.has_value()) tip = QString::fromUtf8(*b);
+      });
+      return tip;
+    };
+  }
+  if (ops.crypto_requested != nullptr) {
+    p.crypto_requested = [=](quint64 i, uint32_t op) {
+      bool taken = false;
+      EnterModule(m, [&] { taken = ops.crypto_requested(user, i, op) == 1; });
+      return taken;
+    };
+  }
+}
+
 // ------------------------------------------------------------------ thunks
 
 auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
@@ -341,7 +428,8 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
   const bool fits =
       (*kind == NativeWidgetKind::kDOCUMENT) == (spec->document != nullptr) &&
       (*kind == NativeWidgetKind::kSETTINGS) == (spec->settings != nullptr) &&
-      (*kind == NativeWidgetKind::kDIALOG) == (spec->dialog != nullptr);
+      (*kind == NativeWidgetKind::kDIALOG) == (spec->dialog != nullptr) &&
+      (*kind == NativeWidgetKind::kPAGE) == (spec->page != nullptr);
   if (!fits) {
     LOG_W() << "native widget" << spec->name
             << "does not carry exactly the ops its kind needs";
@@ -414,6 +502,10 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
         return allow;
       };
     }
+  }
+
+  if (spec->page != nullptr) {
+    AdaptPage(e, gf_sdk_internal::CopyVersioned(*spec->page), user, m);
   }
 
   return NativeWidgetRegistry::Instance().Register(std::move(e)) ? 0 : -1;
@@ -555,6 +647,24 @@ auto DialogClose(GFHostContextRef ctx, uint64_t instance) -> int {
                 [](auto* c) { c->OnClose(); });
 }
 
+auto PageOpsChanged(GFHostContextRef ctx, uint64_t instance) -> int {
+  NATIVE_GATE("native.page_ops_changed");
+  return Notify(ctx, instance, NativeWidgetKind::kPAGE,
+                [](auto* c) { c->OnOpsChanged(); });
+}
+
+auto PageSubjectChanged(GFHostContextRef ctx, uint64_t instance) -> int {
+  NATIVE_GATE("native.page_subject_changed");
+  return Notify(ctx, instance, NativeWidgetKind::kPAGE,
+                [](auto* c) { c->OnSubjectChanged(); });
+}
+
+auto PageClose(GFHostContextRef ctx, uint64_t instance) -> int {
+  NATIVE_GATE("native.page_close");
+  return Notify(ctx, instance, NativeWidgetKind::kPAGE,
+                [](auto* c) { c->OnClose(); });
+}
+
 }  // namespace
 
 namespace gf_sdk_internal {
@@ -571,6 +681,9 @@ const GFHostNativeWidgetApi kNativeApi = {
     &DialogClose,
     &DocumentSaved,
     &DocumentResult,
+    &PageOpsChanged,
+    &PageSubjectChanged,
+    &PageClose,
 };
 
 }  // namespace gf_sdk_internal

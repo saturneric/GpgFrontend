@@ -92,18 +92,19 @@ int GFUILoadScript(GFSDKContext* ctx, const char* chunk_name,
 /* --- native widgets (capability "ui.custom") -----------------------------
  *
  * A module's own QWidget, which its UI script mounts into a container the
- * Host owns: a dialog, a settings page, a document view. The widget is the
+ * Host owns: a dialog, a settings page, a document view, a page in the main
+ * window's tab area. The widget is the
  * module's in every respect; the Host only ever hands back an instance
  * number, and every call below is refused for an instance the calling
  * module does not own, or of another kind. Most modules use the C++ classes
  * in GFModuleNativeWidget.h instead of these.
  *
- * The notifications (Document*, Settings*, Dialog*) are delivered on the GUI
- * thread. Called there, the return value is the answer: 0 delivered, negative
- * refused. Called from any other thread the notification is queued, the
- * ownership check runs on delivery, and 0 means only "accepted for delivery":
- * a refusal at delivery is logged, not returned. GFNativeDocumentResult
- * consumes the result's capsule either way.
+ * The notifications (Document*, Settings*, Dialog*, Page*) are delivered on
+ * the GUI thread. Called there, the return value is the answer: 0 delivered,
+ * negative refused. Called from any other thread the notification is queued,
+ * the ownership check runs on delivery, and 0 means only "accepted for
+ * delivery": a refusal at delivery is logged, not returned.
+ * GFNativeDocumentResult consumes the result's capsule either way.
  */
 
 int GFNativeWidgetRegister(GFSDKContext* ctx, const GFNativeWidgetSpec* spec);
@@ -124,6 +125,12 @@ int GFNativeDocumentSaved(GFSDKContext* ctx, uint64_t instance,
  *  the Status Panel as it reports its own. See GFDocumentCryptoResult. */
 int GFNativeDocumentResult(GFSDKContext* ctx, uint64_t instance,
                            const GFDocumentCryptoResult* result);
+/** A page's crypto operations changed; see GFPageWidgetOps. */
+int GFNativePageOpsChanged(GFSDKContext* ctx, uint64_t instance);
+/** A page shows another crypto subject, or none; see GFPageWidgetOps. */
+int GFNativePageSubjectChanged(GFSDKContext* ctx, uint64_t instance);
+/** Close a page's tab. */
+int GFNativePageClose(GFSDKContext* ctx, uint64_t instance);
 
 /**
  * @brief A file size as the rest of the application writes it. PURE.

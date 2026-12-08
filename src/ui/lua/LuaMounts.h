@@ -33,6 +33,7 @@
 #include <QWidget>
 
 #include "ui/dialog/GeneralDialog.h"
+#include "ui/lua/LuaModuleRuntime.h"
 #include "ui/lua/NativeInstances.h"
 
 namespace GpgFrontend::UI::Lua {
@@ -103,6 +104,86 @@ class GF_UI_EXPORT NativeSettingsPage : public QWidget, public NativeContainer {
   quint64 instance_ = 0;
   QPointer<QWidget> widget_;
 };
+
+/**
+ * @brief A tab of the Host's around a module's page widget.
+ *
+ * Not a document: there is nothing to save, recover or ask about. What it
+ * may have is a crypto subject (see GFPageWidgetOps), which the Host's
+ * Operations menu acts on as the type in CryptoType() -- read-only, the
+ * result going back to the page with the token it was asked under.
+ */
+class GF_UI_EXPORT NativePageTab : public QWidget, public NativeContainer {
+  Q_OBJECT
+
+ public:
+  NativePageTab(const QString& module, const MountInfo& mount,
+                const QCborMap& args, QWidget* parent = nullptr);
+  ~NativePageTab() override;
+
+  [[nodiscard]] auto Ok() const -> bool { return instance_ != 0; }
+  /// The module's widget instance; 0 once the module is gone.
+  [[nodiscard]] auto InstanceId() const -> quint64 { return instance_; }
+  /// "<module>/<mount id>": one tab per key.
+  [[nodiscard]] auto MountKey() const -> const QString& { return key_; }
+  [[nodiscard]] static auto MountKeyFor(const QString& module,
+                                        const QString& mount_id) -> QString;
+  [[nodiscard]] auto Title() const -> QString;
+  [[nodiscard]] auto IconName() const -> QString;
+  /// The document type whose operations run on the subject; empty: none.
+  [[nodiscard]] auto CryptoType() const -> const QString& {
+    return crypto_type_;
+  }
+  [[nodiscard]] auto PrefersCompactStatusDock() const -> bool {
+    return compact_status_;
+  }
+
+  /// Raised again by another open.
+  void Opened(const QCborMap& args);
+  /// Asked before the tab closes; a module that is gone cannot object.
+  auto CloseAllowed() -> bool;
+  /// Forget everything decrypted or parsed.
+  void WipeContent();
+
+  /// GF_CRYPTO_OP_* bits for the subject; nullopt: there is none.
+  [[nodiscard]] auto CryptoOperations() const -> std::optional<uint32_t>;
+  /// The subject's bytes and token; nullopt: there is none.
+  [[nodiscard]] auto CryptoSubject() const
+      -> std::optional<std::pair<QByteArray, quint64>>;
+  void ApplyOutput(quint64 token, const QByteArray& bytes);
+  void ApplyVerification(quint64 token, const QByteArray& json);
+  [[nodiscard]] auto CryptoOperationTip(uint32_t op) const
+      -> std::optional<QString>;
+  /// The user picked the single GF_CRYPTO_OP_* bit @p op; true: the page
+  /// carried it out itself.
+  auto CryptoRequested(uint32_t op) -> bool;
+
+  void OnOpsChanged() override;
+  void OnSubjectChanged() override;
+  void OnClose() override;
+  void OnWithdrawn() override;
+
+ signals:
+  /// The subject's operations changed, or there is another subject.
+  void SignalCryptoOperationsChanged();
+  /// Another subject is shown now: a result about the last one is stale.
+  void SignalSubjectChanged();
+  /// The module asked for the tab to close, or is gone.
+  void SignalCloseRequested();
+
+ private:
+  [[nodiscard]] auto entry() const -> std::optional<NativeWidgetEntry>;
+
+  QString key_;
+  QString crypto_type_;
+  bool compact_status_ = false;
+  quint64 instance_ = 0;
+  QPointer<QWidget> widget_;
+};
+
+/// @p module's mount @p view_id, or nullopt when it has none by that id.
+auto GF_UI_EXPORT FindViewMount(const QString& module, const QString& view_id)
+    -> std::optional<MountInfo>;
 
 /**
  * @brief Open one of @p module's dialog mounts.

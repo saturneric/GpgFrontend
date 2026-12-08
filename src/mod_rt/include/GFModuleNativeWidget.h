@@ -73,7 +73,7 @@ class QWidget;
 
 namespace gf::ui {
 
-/// Common to the three kinds: which instance the Host made this for.
+/// Common to every kind: which instance the Host made this for.
 class NativeWidgetBase {
  public:
   virtual ~NativeWidgetBase() = default;
@@ -217,6 +217,63 @@ class DialogWidget : public NativeWidgetBase {
   void CloseDialog();
 };
 
+/**
+ * @brief A page in the main window's tab area, opened with
+ *        org.gpgfrontend.view.open like a dialog.
+ *
+ * Not a document: nothing is saved, recovered or asked about on close but
+ * CloseRequested(). It may have a crypto SUBJECT -- one thing it shows, a
+ * selected message say -- that the Host's Operations menu and toolbar act
+ * on, read-only. The page gives the subject's bytes with a token of its
+ * choosing; the result comes back with the same token, so a result for a
+ * subject the page has since left can be told apart and dropped.
+ */
+class PageWidget : public NativeWidgetBase {
+ public:
+  /// Shown, or raised again by another open.
+  virtual void Opened(const QCborMap& /*args*/) {}
+  /// The user is closing the tab; false keeps it open.
+  virtual auto CloseRequested() -> bool { return true; }
+  /// Forget everything decrypted or parsed: the tab is closing.
+  virtual void WipeContent() {}
+
+  /// GF_CRYPTO_OP_* bits for the current subject; nullopt: there is none.
+  [[nodiscard]] virtual auto CryptoOperations() const
+      -> std::optional<uint32_t> {
+    return std::nullopt;
+  }
+  /// The current subject, exactly as it is, and its token.
+  struct Subject {
+    QByteArray bytes;
+    quint64 token = 0;
+  };
+  [[nodiscard]] virtual auto CryptoSubject() const -> std::optional<Subject> {
+    return std::nullopt;
+  }
+  /// An operation on the subject @p token named produced @p bytes.
+  virtual void ApplyOutput(quint64 /*token*/, const QByteArray& /*bytes*/) {}
+  /// A verification of that subject finished; empty: it ended with none.
+  virtual void ApplyVerification(quint64 /*token*/,
+                                 const QByteArray& /*json*/) {}
+  /// As DocumentWidget::CryptoOperationTip.
+  [[nodiscard]] virtual auto CryptoOperationTip(uint32_t /*op*/) const
+      -> std::optional<QString> {
+    return std::nullopt;
+  }
+  /// The user picked the single GF_CRYPTO_OP_* bit @p op. true: carried out
+  /// here -- on every selected message, say -- and the Host does nothing
+  /// more; false: the Host runs it on CryptoSubject().
+  virtual auto CryptoRequested(uint32_t /*op*/) -> bool { return false; }
+
+ protected:
+  /// CryptoOperations() would now answer differently, for the same subject.
+  void NotifyOpsChanged();
+  /// Another subject is shown now, or none.
+  void NotifySubjectChanged();
+  /// Close the page's tab.
+  void ClosePage();
+};
+
 /// Presentation, as untranslated source strings (GTrC::Noop). The Host
 /// translates them in the registering module's translation context.
 struct NativeWidgetMeta {
@@ -243,12 +300,14 @@ constexpr auto KindOf() -> int {
                 "a native widget is a QWidget");
   constexpr int kinds = (std::is_base_of_v<DocumentWidget, W> ? 1 : 0) +
                         (std::is_base_of_v<SettingsWidget, W> ? 1 : 0) +
-                        (std::is_base_of_v<DialogWidget, W> ? 1 : 0);
+                        (std::is_base_of_v<DialogWidget, W> ? 1 : 0) +
+                        (std::is_base_of_v<PageWidget, W> ? 1 : 0);
   static_assert(kinds == 1,
                 "a native widget implements exactly one of DocumentWidget, "
-                "SettingsWidget and DialogWidget");
+                "SettingsWidget, DialogWidget and PageWidget");
   if constexpr (std::is_base_of_v<DocumentWidget, W>) return GF_NATIVE_DOCUMENT;
   if constexpr (std::is_base_of_v<SettingsWidget, W>) return GF_NATIVE_SETTINGS;
+  if constexpr (std::is_base_of_v<PageWidget, W>) return GF_NATIVE_PAGE;
   return GF_NATIVE_DIALOG;
 }
 
@@ -264,7 +323,8 @@ auto Make(F factory) -> MakeFn {
 
 }  // namespace detail
 
-/// A widget with one live instance at a time: a dialog, a settings page.
+/// A widget with one live instance at a time: a dialog, a settings page, a
+/// page in the tab area.
 template <typename W, typename F>
 auto RegisterNativeWidget(const char* name, const NativeWidgetMeta& meta,
                           F factory) -> bool {

@@ -140,3 +140,21 @@ auto GFNativeDialogClose(GFSDKContext* ctx, uint64_t instance) -> int {
   GF_SDK_REQUIRE(ctx, native, "GFNativeDialogClose", -1);
   return g->dialog_close(hctx, instance);
 }
+
+auto GFNativePageOpsChanged(GFSDKContext* ctx, uint64_t instance) -> int {
+  GF_SDK_REQUIRE(ctx, native, "GFNativePageOpsChanged", -1);
+  if (!GF_SDK_GROUP_HAS(g, page_ops_changed)) return -1;
+  return g->page_ops_changed(hctx, instance);
+}
+
+auto GFNativePageSubjectChanged(GFSDKContext* ctx, uint64_t instance) -> int {
+  GF_SDK_REQUIRE(ctx, native, "GFNativePageSubjectChanged", -1);
+  if (!GF_SDK_GROUP_HAS(g, page_subject_changed)) return -1;
+  return g->page_subject_changed(hctx, instance);
+}
+
+auto GFNativePageClose(GFSDKContext* ctx, uint64_t instance) -> int {
+  GF_SDK_REQUIRE(ctx, native, "GFNativePageClose", -1);
+  if (!GF_SDK_GROUP_HAS(g, page_close)) return -1;
+  return g->page_close(hctx, instance);
+}
