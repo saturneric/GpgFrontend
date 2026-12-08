@@ -11499,6 +11499,36 @@ I risultati verranno visualizzati qui come documento di riepilogo.</translation>
         <translation>Solo un profilo offerto dalla procedura guidata può essere il predefinito.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="146"/>
+        <source>Show as &amp;Tile</source>
+        <translation>Mostra come &amp;riquadro</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="624"/>
+        <source>%1 tile</source>
+        <translation>Riquadro &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="790"/>
+        <source>Let the &quot;%1&quot; tile choose its profile again.</source>
+        <translation>Lascia che il riquadro &quot;%1&quot; scelga di nuovo il proprio profilo.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="793"/>
+        <source>Show this profile as the &quot;%1&quot; tile.</source>
+        <translation>Mostra questo profilo come riquadro &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="93"/>
+        <source>Only a profile the wizard offers can be shown as a tile.</source>
+        <translation>Solo un profilo offerto dalla procedura guidata può essere mostrato come riquadro.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="97"/>
+        <source>This profile is not the kind of key this tile stands for.</source>
+        <translation>Questo profilo non è il tipo di chiave che rappresenta questo riquadro.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="767"/>
         <source>Addresses made with {tld} end in a reserved domain (.test, .example or .invalid): no mail can reach them.</source>
         <translation>Gli indirizzi creati con {tld} terminano in un dominio riservato (.test, .example o .invalid): nessuna mail può raggiungerli.</translation>
@@ -26077,6 +26107,21 @@ Annulla tali modifiche oppure scegli Annulla per scartare tutto ciò che hai mod
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>Anche la cifratura a te destinata è protetta contro i futuri computer quantistici; le firme usano ancora una curva classica. Solo i software recenti con supporto ML-KEM possono cifrare verso questa chiave.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="180"/>
+        <source>This tile takes a profile on elliptic curves, its subkey too, and nothing post-quantum.</source>
+        <translation>Questo riquadro accetta un profilo a curve ellittiche, anche per la sottochiave, e nulla di post-quantistico.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="184"/>
+        <source>This tile takes an RSA profile, with an RSA subkey if it has one.</source>
+        <translation>Questo riquadro accetta un profilo RSA, con una sottochiave RSA se ne ha una.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="187"/>
+        <source>This tile takes a profile that signs with a classical key and encrypts with a post-quantum subkey.</source>
+        <translation>Questo riquadro accetta un profilo che firma con una chiave classica e cifra con una sottochiave post-quantistica.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>

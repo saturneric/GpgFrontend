@@ -510,6 +510,86 @@ TEST(KeyGenSettingsTest, StoredSettingsWinOverTheOldCache) {
   EXPECT_EQ(read.uid_pattern.name, u"test-{token:12}"_s);
 }
 
+TEST(KeyGenSettingsTest, TileChoicesSurviveTheirStoredForm) {
+  KeyGenSO stored(QJsonObject{});
+  stored.tile_profiles.insert(KeyGenTileRole::kCompatibility, u"Mine"_s);
+  const KeyGenSO read(stored.ToJson());
+  EXPECT_EQ(read.tile_profiles, stored.tile_profiles);
+
+  // Settings from before a tile could be chosen: each chooses for itself.
+  const KeyGenSO old(QJsonObject{{"default_profile", "Mine"}});
+  EXPECT_TRUE(old.tile_profiles.isEmpty());
+}
+
+TEST(KeyGenSettingsTest, ATileFollowsItsProfileThroughRenameAndDelete) {
+  KeyGenSO settings(QJsonObject{});
+  settings.default_profile = u"Mine"_s;
+  settings.tile_profiles.insert(KeyGenTileRole::kModern, u"Mine"_s);
+  settings.tile_profiles.insert(KeyGenTileRole::kCompatibility, u"Other"_s);
+
+  settings.FollowRename(u"mine"_s, u"Ours"_s);
+  EXPECT_EQ(settings.default_profile, u"Ours"_s);
+  EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kModern), u"Ours"_s);
+  EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kCompatibility),
+            u"Other"_s);
+
+  // Deleted: the tile chooses for itself again; the others keep theirs.
+  settings.ForgetTiles(u"OURS"_s);
+  EXPECT_FALSE(settings.tile_profiles.contains(KeyGenTileRole::kModern));
+  EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kCompatibility),
+            u"Other"_s);
+}
+
+TEST(KeyGenProfileTest, ATileTakesOnlyItsKindOfKey) {
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  const auto find = [&offered](const QString& primary, const QString& subkey) {
+    for (const auto& r : offered) {
+      const auto same_subkey =
+          subkey.isEmpty() ? !r.profile.has_s_key : r.subkey.Id() == subkey;
+      if (r.primary.Id() == primary && same_subkey) return r;
+    }
+    ADD_FAILURE() << "no profile " << primary.toStdString();
+    return ResolvedKeyGenProfile{};
+  };
+  const auto fits = [](const ResolvedKeyGenProfile& r) {
+    QList<KeyGenTileRole> roles;
+    for (const auto role : kKeyGenTileRoles) {
+      if (KeyGenProfileFitsTile(r, role)) roles.append(role);
+    }
+    return roles;
+  };
+
+  // Any classical curve is modern; only Ed448 and Ed25519 are chosen
+  // without asking.
+  EXPECT_EQ(fits(find(u"nistp384"_s, u"nistp384"_s)),
+            QList{KeyGenTileRole::kModern});
+  EXPECT_EQ(fits(find(u"rsa3072"_s, {})),
+            QList{KeyGenTileRole::kCompatibility});
+  EXPECT_EQ(fits(find(u"ed25519"_s, u"ky768"_s)),
+            QList{KeyGenTileRole::kHybridEncryption});
+  // Signing post-quantum too is no "hybrid encryption".
+  EXPECT_TRUE(fits(find(u"mldsa65"_s, u"ky768"_s)).isEmpty());
+
+  // A curve with an RSA subkey is neither modern nor compatible.
+  KeyGenProfile mixed;
+  mixed.name = u"Mixed"_s;
+  mixed.key_algo = u"ed25519"_s;
+  mixed.key_algo_type = u"EdDSA"_s;
+  mixed.has_s_key = true;
+  mixed.s_key_algo = u"rsa3072"_s;
+  mixed.s_key_algo_type = u"RSA"_s;
+  const auto r =
+      ResolveKeyGenProfile(mixed, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(r.has_value());
+  EXPECT_TRUE(fits(*r).isEmpty());
+
+  // No profile is two kinds at once.
+  for (const auto& o : offered) {
+    EXPECT_LE(fits(o).size(), 1) << o.profile.name.toStdString();
+  }
+}
+
 TEST(KeyGenerateHelperTest, EngineAlgorithmNamesBecomeGenerationIds) {
   EXPECT_EQ(NormalizeKeyAlgoId(u"ED25519"_s), u"ed25519"_s);
   EXPECT_EQ(NormalizeKeyAlgoId(u"RSA 3072"_s), u"rsa3072"_s);

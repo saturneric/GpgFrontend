@@ -295,11 +295,9 @@ auto KeyGenProfilesController::save(int index, const QVariantMap& profile)
                                  Shell::KeyGenProfileAction::kToggleHidden);
       if (!why.isEmpty()) return why;
     }
-    // The one Quick Generate uses follows a renamed profile.
-    const auto old = before.name;
-    if (old.compare(settings.default_profile, Qt::CaseInsensitive) == 0) {
-      settings.default_profile = p.name;
-    }
+    // The one Quick Generate uses, and the desktop's tiles, follow a renamed
+    // profile.
+    settings.FollowRename(before.name, p.name);
     settings.profiles[index] = p;
   } else {
     settings.profiles.append(p);
@@ -319,6 +317,7 @@ auto KeyGenProfilesController::remove(int index) -> QString {
       !why.isEmpty()) {
     return why;
   }
+  settings.ForgetTiles(settings.profiles.at(index).name);
   settings.profiles.removeAt(index);
   store(settings);
   return {};

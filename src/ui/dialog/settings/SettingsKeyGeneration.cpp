@@ -142,7 +142,8 @@ KeyGenerationTab::KeyGenerationTab(QWidget* parent)
       hide_action_(new QAction(tr("&Hide"), this)),
       delete_action_(new QAction(tr("De&lete"), this)),
       up_action_(new QAction(tr("Move Up"), this)),
-      down_action_(new QAction(tr("Move Down"), this)) {
+      down_action_(new QAction(tr("Move Down"), this)),
+      tile_menu_(new QMenu(tr("Show as &Tile"), this)) {
   // Two tabs, one per question: what new keys start from and what Quick
   // Generate calls them, and which key types there are.
   auto* tabs = new QTabWidget(this);
@@ -326,10 +327,23 @@ auto KeyGenerationTab::build_profiles_tab() -> QWidget* {
     profile_table_->addAction(action);
   }
 
+  // Which profile a tile of the wizard's Key Type step shows. Checked only
+  // for the user's own choice; unchecked, the tile chooses for itself.
+  tile_menu_->setToolTipsVisible(true);
+  for (std::size_t i = 0; i < kKeyGenTileRoles.size(); ++i) {
+    const auto role = kKeyGenTileRoles.at(i);
+    auto* action = tile_menu_->addAction(KeyGenTileTitle(role));
+    action->setCheckable(true);
+    connect(action, &QAction::triggered, this,
+            [this, role]() { slot_toggle_tile(role); });
+    tile_actions_.at(i) = action;
+  }
+
   auto* more_menu = new QMenu(page);
   more_menu->setToolTipsVisible(true);
   more_menu->addAction(duplicate_action_);
   more_menu->addAction(default_action_);
+  more_menu->addMenu(tile_menu_);
   more_menu->addAction(hide_action_);
   more_menu->addSeparator();
   more_menu->addAction(delete_action_);
@@ -469,7 +483,9 @@ auto KeyGenerationTab::build_profiles_tab() -> QWidget* {
             QMenu menu(profile_table_);
             menu.setToolTipsVisible(true);
             menu.addActions({new_action_, edit_action_, duplicate_action_,
-                             default_action_, hide_action_});
+                             default_action_});
+            menu.addMenu(tile_menu_);
+            menu.addAction(hide_action_);
             menu.addSeparator();
             menu.addActions({up_action_, down_action_});
             menu.addSeparator();
@@ -587,6 +603,11 @@ void KeyGenerationTab::refresh_profiles(int select) {
       PickDefaultKeyGenProfile(offered, settings_.default_profile);
   default_name_ =
       default_index >= 0 ? offered.at(default_index).profile.name : QString();
+  shown_tiles_.clear();
+  for (const auto& tile :
+       FeaturedKeyGenProfiles(offered, settings_.tile_profiles)) {
+    shown_tiles_.insert(tile.role, offered.at(tile.index).profile.name);
+  }
 
   const auto muted = MutedTextColor(profile_table_->palette());
   profile_table_->setRowCount(static_cast<int>(settings_.profiles.size()));
@@ -598,6 +619,11 @@ void KeyGenerationTab::refresh_profiles(int select) {
     // (hidden) apart from what the engine allows (unavailable).
     QStringList status;
     if (is_default_profile(row)) status << tr("Default");
+    for (auto it = shown_tiles_.cbegin(); it != shown_tiles_.cend(); ++it) {
+      if (it.value() == profile.name) {
+        status << tr("%1 tile").arg(KeyGenTileTitle(it.key()));
+      }
+    }
     if (profile.hidden) status << tr("Hidden");
     if (unavailable) status << tr("Unavailable");
     if (status.isEmpty()) status << tr("Offered");
@@ -664,6 +690,11 @@ void KeyGenerationTab::refresh_profile_detail() {
     action->setEnabled(valid);
     action->setToolTip(action->text().remove(u'&'));
   }
+  tile_menu_->menuAction()->setEnabled(valid);
+  for (auto* action : tile_actions_) {
+    action->setEnabled(valid);
+    action->setChecked(false);
+  }
   up_action_->setEnabled(valid && row > 0);
   down_action_->setEnabled(valid && row + 1 < settings_.profiles.size());
   up_action_->setToolTip(tr("Move Up (Alt+Up)"));
@@ -703,11 +734,10 @@ void KeyGenerationTab::refresh_profile_detail() {
     availability = tr("Hidden by you; it could be made here.");
   } else {
     availability = tr("Offered in the wizard under Advanced options.");
-    const auto offered = OfferedKeyGenProfiles(channel_, settings_.profiles);
-    for (const auto& tile : FeaturedKeyGenProfiles(offered)) {
-      if (offered.at(tile.index).profile.name == profile.name) {
+    for (auto it = shown_tiles_.cbegin(); it != shown_tiles_.cend(); ++it) {
+      if (it.value() == profile.name) {
         availability = tr("Offered in the wizard as \"%1\".")
-                           .arg(KeyGenTileTitle(tile.role));
+                           .arg(KeyGenTileTitle(it.key()));
       }
     }
     if (is_default) {
@@ -738,6 +768,32 @@ void KeyGenerationTab::refresh_profile_detail() {
   apply(edit_action_, Shell::KeyGenProfileAction::kEdit);
   default_action_->setEnabled(true);
   apply(default_action_, Shell::KeyGenProfileAction::kMakeDefault);
+  refresh_tile_actions(row);
+}
+
+void KeyGenerationTab::refresh_tile_actions(int row) {
+  // A tile takes an offered profile of its kind, and is given back at will.
+  for (std::size_t i = 0; i < kKeyGenTileRoles.size(); ++i) {
+    const auto role = kKeyGenTileRoles.at(i);
+    auto* action = tile_actions_.at(i);
+    const auto tile = tile_state(row, role);
+    action->setChecked(tile.is_tile);
+
+    const auto refusal = Shell::CheckKeyGenProfileAction(
+        tile, Shell::KeyGenProfileAction::kToggleTile);
+    action->setEnabled(refusal == Shell::KeyGenProfileRefusal::kNone);
+    if (refusal == Shell::KeyGenProfileRefusal::kTileMismatch) {
+      action->setToolTip(KeyGenTileRequirement(role));
+    } else if (refusal != Shell::KeyGenProfileRefusal::kNone) {
+      action->setToolTip(Shell::DescribeKeyGenProfileRefusal(refusal));
+    } else if (tile.is_tile) {
+      action->setToolTip(tr("Let the \"%1\" tile choose its profile again.")
+                             .arg(KeyGenTileTitle(role)));
+    } else {
+      action->setToolTip(tr("Show this profile as the \"%1\" tile.")
+                             .arg(KeyGenTileTitle(role)));
+    }
+  }
 }
 
 auto KeyGenerationTab::profile_state(int row) const
@@ -748,6 +804,17 @@ auto KeyGenerationTab::profile_state(int row) const
       .hidden = profile.hidden,
       .available = facts(profile).missing.isEmpty(),
   };
+}
+
+auto KeyGenerationTab::tile_state(int row, KeyGenTileRole role) const
+    -> Shell::KeyGenProfileState {
+  const auto& profile = settings_.profiles.at(row);
+  const auto resolved = resolve(profile);
+  auto state = profile_state(row);
+  state.is_tile = settings_.tile_profiles.value(role).compare(
+                      profile.name, Qt::CaseInsensitive) == 0;
+  state.fits_tile = resolved && KeyGenProfileFitsTile(*resolved, role);
+  return state;
 }
 
 void KeyGenerationTab::refresh_pattern() {
@@ -835,10 +902,8 @@ void KeyGenerationTab::slot_edit() {
   const auto old_name = settings_.profiles.at(row).name;
   if (auto profile = edit(*r, row)) {
     settings_.profiles[row] = *profile;
-    // A renamed default stays the default.
-    if (settings_.default_profile.compare(old_name, Qt::CaseInsensitive) == 0) {
-      settings_.default_profile = profile->name;
-    }
+    // A renamed default stays the default, and a tile keeps its profile.
+    settings_.FollowRename(old_name, profile->name);
     refresh_profiles(row);
   }
 }
@@ -872,6 +937,24 @@ void KeyGenerationTab::slot_set_default() {
   refresh_profiles(row);
 }
 
+void KeyGenerationTab::slot_toggle_tile(KeyGenTileRole role) {
+  const auto row = current_row();
+  if (row < 0) return;
+  const auto state = tile_state(row, role);
+  if (Shell::CheckKeyGenProfileAction(
+          state, Shell::KeyGenProfileAction::kToggleTile) !=
+      Shell::KeyGenProfileRefusal::kNone) {
+    return;
+  }
+
+  if (state.is_tile) {
+    settings_.tile_profiles.remove(role);
+  } else {
+    settings_.tile_profiles.insert(role, settings_.profiles.at(row).name);
+  }
+  refresh_profiles(row);
+}
+
 auto KeyGenerationTab::is_default_profile(int row) const -> bool {
   return row >= 0 && row < settings_.profiles.size() &&
          !default_name_.isEmpty() &&
@@ -898,6 +981,7 @@ void KeyGenerationTab::slot_delete() {
           QMessageBox::No) != QMessageBox::Yes) {
     return;
   }
+  settings_.ForgetTiles(settings_.profiles.at(row).name);
   settings_.profiles.removeAt(row);
   refresh_profiles(row);
 }

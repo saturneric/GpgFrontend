@@ -9787,6 +9787,36 @@ Results will appear here as a summary document.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="146"/>
+        <source>Show as &amp;Tile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="624"/>
+        <source>%1 tile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="790"/>
+        <source>Let the &quot;%1&quot; tile choose its profile again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="793"/>
+        <source>Show this profile as the &quot;%1&quot; tile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="93"/>
+        <source>Only a profile the wizard offers can be shown as a tile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="97"/>
+        <source>This profile is not the kind of key this tile stands for.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="767"/>
         <source>Addresses made with {tld} end in a reserved domain (.test, .example or .invalid): no mail can reach them.</source>
         <translation type="unfinished"></translation>
@@ -21750,6 +21780,21 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="180"/>
+        <source>This tile takes a profile on elliptic curves, its subkey too, and nothing post-quantum.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="184"/>
+        <source>This tile takes an RSA profile, with an RSA subkey if it has one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="187"/>
+        <source>This tile takes a profile that signs with a classical key and encrypts with a post-quantum subkey.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

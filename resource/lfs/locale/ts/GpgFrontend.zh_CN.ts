@@ -11466,6 +11466,36 @@ Results will appear here as a summary document.</source>
         <translation>只有向导提供的配置文件才能设为默认。</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="146"/>
+        <source>Show as &amp;Tile</source>
+        <translation>显示为&amp;卡片</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="624"/>
+        <source>%1 tile</source>
+        <translation>“%1”卡片</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="790"/>
+        <source>Let the &quot;%1&quot; tile choose its profile again.</source>
+        <translation>让“%1”卡片重新自动选择配置文件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="793"/>
+        <source>Show this profile as the &quot;%1&quot; tile.</source>
+        <translation>将此配置文件显示为“%1”卡片。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="93"/>
+        <source>Only a profile the wizard offers can be shown as a tile.</source>
+        <translation>只有向导提供的配置文件才能显示为卡片。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="97"/>
+        <source>This profile is not the kind of key this tile stands for.</source>
+        <translation>此配置文件不是该卡片所代表的密钥类型。</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="767"/>
         <source>Addresses made with {tld} end in a reserved domain (.test, .example or .invalid): no mail can reach them.</source>
         <translation>使用 {tld} 生成的地址以保留域名（.test、.example 或 .invalid）结尾：邮件无法送达。</translation>
@@ -26003,6 +26033,21 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>对您进行加密也受到针对未来量子计算机的保护；签名仍使用经典曲线。只有支持 ML-KEM 的较新软件才能加密到此密钥。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="180"/>
+        <source>This tile takes a profile on elliptic curves, its subkey too, and nothing post-quantum.</source>
+        <translation>此卡片只接受基于椭圆曲线的配置文件（子密钥也须如此），且不含后量子算法。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="184"/>
+        <source>This tile takes an RSA profile, with an RSA subkey if it has one.</source>
+        <translation>此卡片只接受 RSA 配置文件，如有子密钥也须为 RSA。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="187"/>
+        <source>This tile takes a profile that signs with a classical key and encrypts with a post-quantum subkey.</source>
+        <translation>此卡片只接受使用经典密钥签名、使用后量子子密钥加密的配置文件。</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>

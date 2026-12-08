@@ -90,13 +90,29 @@ TEST(ShellKeyGenProfileRulesTest, AProfileThatCannotBeMadeCannotBeEdited) {
             KeyGenProfileRefusal::kNone);
 }
 
+TEST(ShellKeyGenProfileRulesTest, ATileTakesAnOfferedProfileOfItsKind) {
+  const auto check = [](const KeyGenProfileState& state) {
+    return CheckKeyGenProfileAction(state, KeyGenProfileAction::kToggleTile);
+  };
+  EXPECT_EQ(check({.fits_tile = true}), KeyGenProfileRefusal::kNone);
+  EXPECT_EQ(check({}), KeyGenProfileRefusal::kTileMismatch);
+  EXPECT_EQ(check({.hidden = true, .fits_tile = true}),
+            KeyGenProfileRefusal::kTileNotOffered);
+  EXPECT_EQ(check({.available = false, .fits_tile = true}),
+            KeyGenProfileRefusal::kTileNotOffered);
+  // The tile can always be given back, whatever became of its profile.
+  EXPECT_EQ(check({.hidden = true, .available = false, .is_tile = true}),
+            KeyGenProfileRefusal::kNone);
+}
+
 TEST(ShellKeyGenProfileRulesTest, EveryRefusalIsSaidAndAllowingIsNot) {
   EXPECT_TRUE(
       DescribeKeyGenProfileRefusal(KeyGenProfileRefusal::kNone).isEmpty());
   for (const auto refusal :
        {KeyGenProfileRefusal::kIsDefault, KeyGenProfileRefusal::kAlreadyDefault,
-        KeyGenProfileRefusal::kNotOffered,
-        KeyGenProfileRefusal::kUnavailable}) {
+        KeyGenProfileRefusal::kNotOffered, KeyGenProfileRefusal::kUnavailable,
+        KeyGenProfileRefusal::kTileNotOffered,
+        KeyGenProfileRefusal::kTileMismatch}) {
     EXPECT_FALSE(DescribeKeyGenProfileRefusal(refusal).isEmpty());
   }
 }

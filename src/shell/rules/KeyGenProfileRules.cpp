@@ -53,6 +53,14 @@ auto CheckKeyGenProfileAction(const KeyGenProfileState& state,
         return KeyGenProfileRefusal::kNotOffered;
       }
       return KeyGenProfileRefusal::kNone;
+    case KeyGenProfileAction::kToggleTile:
+      // Giving the tile back is always fine.
+      if (state.is_tile) return KeyGenProfileRefusal::kNone;
+      if (state.hidden || !state.available) {
+        return KeyGenProfileRefusal::kTileNotOffered;
+      }
+      return state.fits_tile ? KeyGenProfileRefusal::kNone
+                             : KeyGenProfileRefusal::kTileMismatch;
   }
   return KeyGenProfileRefusal::kNone;
 }
@@ -79,6 +87,14 @@ auto DescribeKeyGenProfileRefusal(KeyGenProfileRefusal refusal) -> QString {
           "GpgFrontend::UI::KeyGenerationTab",
           "The current key database cannot make this profile, so it cannot "
           "be edited here.");
+    case KeyGenProfileRefusal::kTileNotOffered:
+      return QCoreApplication::translate(
+          "GpgFrontend::UI::KeyGenerationTab",
+          "Only a profile the wizard offers can be shown as a tile.");
+    case KeyGenProfileRefusal::kTileMismatch:
+      return QCoreApplication::translate(
+          "GpgFrontend::UI::KeyGenerationTab",
+          "This profile is not the kind of key this tile stands for.");
   }
   return {};
 }

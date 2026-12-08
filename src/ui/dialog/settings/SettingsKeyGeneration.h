@@ -98,6 +98,11 @@ class KeyGenerationTab : public QWidget {
   QAction* delete_action_;
   QAction* up_action_;
   QAction* down_action_;
+  /// "Show as Tile": one checkable entry per tile role, in role order.
+  QMenu* tile_menu_;
+  std::array<QAction*, kKeyGenTileRoles.size()> tile_actions_{};
+  /// The profile each tile shows here, by stored name.
+  QMap<KeyGenTileRole, QString> shown_tiles_;
 
   auto build_quick_tab() -> QWidget*;
   auto build_profiles_tab() -> QWidget*;
@@ -113,6 +118,10 @@ class KeyGenerationTab : public QWidget {
   /// @brief What the actions on the profile in @p row depend on.
   [[nodiscard]] auto profile_state(int row) const -> Shell::KeyGenProfileState;
 
+  /// @brief profile_state(), with what choosing it for @p role's tile needs.
+  [[nodiscard]] auto tile_state(int row, KeyGenTileRole role) const
+      -> Shell::KeyGenProfileState;
+
   [[nodiscard]] auto resolve(const KeyGenProfile& profile) const
       -> std::optional<ResolvedKeyGenProfile>;
 
@@ -122,6 +131,8 @@ class KeyGenerationTab : public QWidget {
   void refresh_profiles(int select);
   void refresh_default_combo();
   void refresh_profile_detail();
+  /// @brief "Show as Tile" for the profile in @p row, a valid row.
+  void refresh_tile_actions(int row);
   void refresh_pattern();
 
   /// @brief The edited profile, or nothing when the dialog was cancelled.
@@ -133,6 +144,8 @@ class KeyGenerationTab : public QWidget {
   void slot_duplicate();
   void slot_delete();
   void slot_set_default();
+  /// @brief Choose the selected profile for @p role's tile, or give it back.
+  void slot_toggle_tile(KeyGenTileRole role);
   void slot_toggle_hidden();
   void slot_move(int delta);
   void slot_restore_defaults();

@@ -243,7 +243,8 @@ void KeyGenerateWizard::build_key_type_page() {
   // what to expect, and the algorithms last and quietly, for whoever needs
   // them.
   QList<int> featured;
-  for (const auto& f : FeaturedKeyGenProfiles(offered_)) {
+  for (const auto& f :
+       FeaturedKeyGenProfiles(offered_, settings_.tile_profiles)) {
     const auto& r = offered_.at(f.index);
     auto* tile = new ChoiceTile(
         KeyGenTileTitle(f.role), KeyGenTileDescription(f.role),

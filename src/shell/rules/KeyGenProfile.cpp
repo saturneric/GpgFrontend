@@ -596,6 +596,25 @@ auto IsDefaultKeyGenProfileMissing(const QList<ResolvedKeyGenProfile>& offered,
   });
 }
 
+auto KeyGenProfileFitsTile(const ResolvedKeyGenProfile& r, KeyGenTileRole role)
+    -> bool {
+  const auto has_subkey = r.profile.has_s_key;
+  const auto rsa = [](const KeyAlgo& a) { return a.Id().startsWith(u"rsa"_s); };
+  switch (role) {
+    case KeyGenTileRole::kModern:
+      return r.ecc && (!has_subkey || r.subkey.IsEcc());
+    case KeyGenTileRole::kCompatibility:
+      // DSA and ElGamal are not elliptic curves either, but no tile should
+      // recommend them.
+      return !r.post_quantum && rsa(r.primary) &&
+             (!has_subkey || rsa(r.subkey));
+    case KeyGenTileRole::kHybridEncryption:
+      return has_subkey && !r.primary.IsPostQuantum() &&
+             r.subkey.IsPostQuantum();
+  }
+  return false;
+}
+
 void ApplyKeyGenProfile(const ResolvedKeyGenProfile& resolved,
                         const QDateTime& now, KeyGenerateInfo& key,
                         QSharedPointer<KeyGenerateInfo>& subkey) {

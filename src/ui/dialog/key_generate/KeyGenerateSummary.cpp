@@ -88,7 +88,8 @@ auto CanAdvanceKeyGenerate(KeyGenerateStep step, const KeyGenerateState& state)
   return false;
 }
 
-auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
+auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered,
+                            const QMap<KeyGenTileRole, QString>& chosen)
     -> QList<FeaturedKeyGenProfile> {
   // Ed448 is preferred over Ed25519 for both curve tiles: 256-bit curves may
   // be weaker than thought (see Curve256Warning()). Ed25519 stands in for an
@@ -98,37 +99,42 @@ auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
     if (r.primary.Id() == u"ed25519"_s) return 1;
     return 0;
   };
-
-  int modern = -1;
-  int compatible = -1;
-  int hybrid = -1;
-  for (int i = 0; i < offered.size(); ++i) {
-    const auto& r = offered.at(i);
-    if (!r.post_quantum && rank(r) > 0 &&
-        (modern < 0 || rank(r) > rank(offered.at(modern)))) {
-      modern = i;
+  // Whether @p r is a better automatic choice for @p role than @p best.
+  const auto better = [&rank](KeyGenTileRole role,
+                              const ResolvedKeyGenProfile& r,
+                              const ResolvedKeyGenProfile& best) {
+    switch (role) {
+      case KeyGenTileRole::kModern:
+      case KeyGenTileRole::kHybridEncryption:
+        return rank(r) > rank(best);
+      case KeyGenTileRole::kCompatibility:
+        return r.primary.KeyLength() > best.primary.KeyLength();
     }
-    // RSA: what "works with older software" means. DSA and ElGamal are not
-    // ECC either, but no tile should recommend them.
-    if (!r.post_quantum && !r.ecc && r.primary.Id().startsWith(u"rsa"_s) &&
-        (compatible < 0 ||
-         r.primary.KeyLength() > offered.at(compatible).primary.KeyLength())) {
-      compatible = i;
-    }
-    if (r.profile.has_s_key && !r.primary.IsPostQuantum() &&
-        r.subkey.IsPostQuantum() &&
-        (hybrid < 0 || rank(r) > rank(offered.at(hybrid)))) {
-      hybrid = i;
-    }
-  }
+    return false;
+  };
 
   QList<FeaturedKeyGenProfile> featured;
-  if (modern >= 0) featured.append({KeyGenTileRole::kModern, modern});
-  if (compatible >= 0) {
-    featured.append({KeyGenTileRole::kCompatibility, compatible});
-  }
-  if (hybrid >= 0) {
-    featured.append({KeyGenTileRole::kHybridEncryption, hybrid});
+  for (const auto role : kKeyGenTileRoles) {
+    int pick = -1;
+    const auto name = chosen.value(role);
+    for (int i = 0; i < offered.size() && !name.isEmpty(); ++i) {
+      const auto& r = offered.at(i);
+      if (r.profile.name.compare(name, Qt::CaseInsensitive) == 0 &&
+          KeyGenProfileFitsTile(r, role)) {
+        pick = i;
+        break;
+      }
+    }
+    const auto pinned = pick >= 0;
+    for (int i = 0; i < offered.size() && !pinned; ++i) {
+      const auto& r = offered.at(i);
+      if (!KeyGenProfileFitsTile(r, role)) continue;
+      // Automatically, only the curves the tile is known by; another curve is
+      // there when the user chooses it.
+      if (role == KeyGenTileRole::kModern && rank(r) == 0) continue;
+      if (pick < 0 || better(role, r, offered.at(pick))) pick = i;
+    }
+    if (pick >= 0) featured.append({role, pick});
   }
   return featured;
 }
@@ -163,6 +169,23 @@ auto KeyGenTileDescription(KeyGenTileRole role) -> QString {
           "Encryption to you is also protected against future quantum "
           "computers; signatures still use a classical curve. Only recent "
           "software with ML-KEM support can encrypt to this key.");
+  }
+  return {};
+}
+
+auto KeyGenTileRequirement(KeyGenTileRole role) -> QString {
+  switch (role) {
+    case KeyGenTileRole::kModern:
+      return QObject::tr(
+          "This tile takes a profile on elliptic curves, its subkey too, and "
+          "nothing post-quantum.");
+    case KeyGenTileRole::kCompatibility:
+      return QObject::tr(
+          "This tile takes an RSA profile, with an RSA subkey if it has one.");
+    case KeyGenTileRole::kHybridEncryption:
+      return QObject::tr(
+          "This tile takes a profile that signs with a classical key and "
+          "encrypts with a post-quantum subkey.");
   }
   return {};
 }

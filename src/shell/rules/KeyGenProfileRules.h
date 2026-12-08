@@ -41,6 +41,7 @@ enum class KeyGenProfileAction {
   kDelete,        ///< take it out of the list
   kToggleHidden,  ///< hide it from the wizard, or show it again
   kMakeDefault,   ///< make it the one Quick Generate and the wizard start from
+  kToggleTile,    ///< choose it for a Key Type tile, or give the tile back
 };
 
 /**
@@ -53,6 +54,8 @@ enum class KeyGenProfileRefusal {
   kAlreadyDefault,  ///< it is the default already
   kNotOffered,      ///< hidden or not makeable here, so the wizard lacks it
   kUnavailable,     ///< the current engine cannot make it, so cannot edit it
+  kTileNotOffered,  ///< hidden or not makeable here, so no tile can show it
+  kTileMismatch,    ///< not the kind of key the tile stands for
 };
 
 /**
@@ -64,6 +67,11 @@ struct GF_SHELL_EXPORT KeyGenProfileState {
   bool is_default = false;
   bool hidden = false;    ///< the user hid it from the wizard
   bool available = true;  ///< the current engine can make it
+  /// For kToggleTile: it is the profile chosen for the tile in question.
+  bool is_tile = false;
+  /// For kToggleTile: it is the kind of key that tile stands for, as
+  /// KeyGenProfileFitsTile() says.
+  bool fits_tile = false;
 };
 
 /**
@@ -71,7 +79,9 @@ struct GF_SHELL_EXPORT KeyGenProfileState {
  *
  * The one rule both interfaces apply: the default profile can be neither
  * deleted nor hidden, since the wizard and Quick Generate would then point at
- * nothing; choosing another default first frees it.
+ * nothing; choosing another default first frees it. A tile can be given only
+ * an offered profile of its kind, and given back to its automatic choice at
+ * any time.
  *
  * @param state the profile's facts
  * @param action the action

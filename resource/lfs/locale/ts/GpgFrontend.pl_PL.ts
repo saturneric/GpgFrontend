@@ -11249,6 +11249,36 @@ Wyniki pojawią się tutaj jako podsumowanie.</translation>
         <translation>Tylko profil oferowany przez kreatora może być domyślny.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="146"/>
+        <source>Show as &amp;Tile</source>
+        <translation>Pokaż jako &amp;kafelek</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="624"/>
+        <source>%1 tile</source>
+        <translation>Kafelek &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="790"/>
+        <source>Let the &quot;%1&quot; tile choose its profile again.</source>
+        <translation>Pozwól kafelkowi &quot;%1&quot; ponownie samodzielnie wybrać profil.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="793"/>
+        <source>Show this profile as the &quot;%1&quot; tile.</source>
+        <translation>Pokaż ten profil jako kafelek &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="93"/>
+        <source>Only a profile the wizard offers can be shown as a tile.</source>
+        <translation>Tylko profil oferowany przez kreatora może być pokazany jako kafelek.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfileRules.cpp" line="97"/>
+        <source>This profile is not the kind of key this tile stands for.</source>
+        <translation>Ten profil nie jest rodzajem klucza, który reprezentuje ten kafelek.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="767"/>
         <source>Addresses made with {tld} end in a reserved domain (.test, .example or .invalid): no mail can reach them.</source>
         <translation>Adresy utworzone z {tld} kończą się na domenie zastrzeżonej (.test, .example lub .invalid): żadna wiadomość e-mail do nich nie dotrze.</translation>
@@ -24986,6 +25016,21 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
         <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
         <translation>Szyfrowanie do Ciebie również jest chronione przed przyszłymi komputerami kwantowymi; podpisy nadal używają klasycznej krzywej. Tylko najnowsze oprogramowanie z obsługą ML-KEM może szyfrować do tego klucza.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="180"/>
+        <source>This tile takes a profile on elliptic curves, its subkey too, and nothing post-quantum.</source>
+        <translation>Ten kafelek przyjmuje profil na krzywych eliptycznych, także dla podklucza, bez algorytmów postkwantowych.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="184"/>
+        <source>This tile takes an RSA profile, with an RSA subkey if it has one.</source>
+        <translation>Ten kafelek przyjmuje profil RSA, z podkluczem RSA, jeśli go ma.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="187"/>
+        <source>This tile takes a profile that signs with a classical key and encrypts with a post-quantum subkey.</source>
+        <translation>Ten kafelek przyjmuje profil, który podpisuje kluczem klasycznym i szyfruje podkluczem postkwantowym.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="448"/>

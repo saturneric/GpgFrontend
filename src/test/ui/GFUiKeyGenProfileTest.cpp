@@ -218,6 +218,59 @@ TEST(KeyGenerateSummaryTest, AnEngineWithoutARoleShowsNoTileForIt) {
   }
 }
 
+TEST(KeyGenerateSummaryTest, ATileShowsTheProfileChosenForIt) {
+  using UI::KeyGenTileRole;
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  const auto name_of = [&offered](const QString& primary) {
+    for (const auto& r : offered) {
+      if (r.primary.Id() == primary && !r.post_quantum) return r.profile.name;
+    }
+    return QString();
+  };
+
+  // Matched as the settings match names, ignoring case.
+  const QMap<KeyGenTileRole, QString> chosen{
+      {KeyGenTileRole::kModern, name_of(u"nistp384"_s)},
+      {KeyGenTileRole::kCompatibility, name_of(u"rsa3072"_s).toUpper()},
+  };
+  const auto featured = UI::FeaturedKeyGenProfiles(offered, chosen);
+  ASSERT_EQ(featured.size(), 3);
+  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"nistp384"_s);
+  EXPECT_EQ(offered.at(featured.at(1).index).primary.Id(), u"rsa3072"_s);
+  // Nothing chosen: the automatic choice.
+  EXPECT_EQ(featured.at(2).role, KeyGenTileRole::kHybridEncryption);
+  EXPECT_EQ(offered.at(featured.at(2).index).primary.Id(), u"ed448"_s);
+}
+
+TEST(KeyGenerateSummaryTest, AChoiceThatIsGoneOrOfAnotherKindIsIgnored) {
+  using UI::KeyGenTileRole;
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  QString rsa;
+  for (const auto& r : offered) {
+    if (r.primary.Id() == u"rsa3072"_s) rsa = r.profile.name;
+  }
+  ASSERT_FALSE(rsa.isEmpty());
+
+  // RSA is not modern, and a deleted or hidden profile is not offered: each
+  // tile shows what it would have without the choice.
+  const QMap<KeyGenTileRole, QString> chosen{
+      {KeyGenTileRole::kModern, rsa},
+      {KeyGenTileRole::kCompatibility, u"Gone"_s},
+  };
+  const auto automatic = UI::FeaturedKeyGenProfiles(offered);
+  const auto featured = UI::FeaturedKeyGenProfiles(offered, chosen);
+  ASSERT_EQ(featured.size(), automatic.size());
+  for (int i = 0; i < featured.size(); ++i) {
+    EXPECT_EQ(featured.at(i).role, automatic.at(i).role);
+    EXPECT_EQ(featured.at(i).index, automatic.at(i).index);
+  }
+  for (const auto role : kKeyGenTileRoles) {
+    EXPECT_FALSE(UI::KeyGenTileRequirement(role).isEmpty());
+  }
+}
+
 TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
   const auto profiles = MakeDefaultKeyGenProfiles();
   const auto& modern = profiles.at(1);  // Ed25519 / X25519

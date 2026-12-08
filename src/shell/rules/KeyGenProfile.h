@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <array>
 #include <functional>
 #include <optional>
 
@@ -299,6 +300,36 @@ auto GF_SHELL_EXPORT PickDefaultKeyGenProfile(
 auto GF_SHELL_EXPORT IsDefaultKeyGenProfileMissing(
     const QList<ResolvedKeyGenProfile>& offered, const QString& default_name)
     -> bool;
+
+/**
+ * @brief What a tile on the key generation wizard's Key Type step stands for.
+ */
+enum class KeyGenTileRole {
+  kModern,            ///< classical elliptic curves: the usual choice
+  kCompatibility,     ///< RSA: for software that accepts nothing newer
+  kHybridEncryption,  ///< classical signing, post-quantum encryption
+};
+
+/// Every tile role, in the order the wizard shows them.
+inline constexpr std::array<KeyGenTileRole, 3> kKeyGenTileRoles = {
+    KeyGenTileRole::kModern,
+    KeyGenTileRole::kCompatibility,
+    KeyGenTileRole::kHybridEncryption,
+};
+
+/**
+ * @brief Whether a profile is the kind of key a tile stands for, so it may be
+ * chosen for that tile.
+ *
+ * - Modern: classical, on elliptic curves, the subkey too.
+ * - Compatibility: classical RSA, the subkey too.
+ * - Hybrid encryption: a classical primary key and a post-quantum subkey. A
+ *   profile that signs post-quantum too is no "hybrid encryption".
+ *
+ * No profile fits two roles, so a tile always means what its title says.
+ */
+auto GF_SHELL_EXPORT KeyGenProfileFitsTile(const ResolvedKeyGenProfile& r,
+                                           KeyGenTileRole role) -> bool;
 
 /**
  * @brief Set up a key, and its subkey, the way a profile says.
@@ -632,12 +663,31 @@ inline constexpr const char* kLegacyKeyGenProfileCache =
     "key_gen_easy_mode_config";
 
 /**
+ * @brief The name a tile role is stored under.
+ */
+inline auto KeyGenTileRoleKey(KeyGenTileRole role) -> QString {
+  switch (role) {
+    case KeyGenTileRole::kModern:
+      return u"modern"_s;
+    case KeyGenTileRole::kCompatibility:
+      return u"compatibility"_s;
+    case KeyGenTileRole::kHybridEncryption:
+      return u"hybrid_encryption"_s;
+  }
+  return {};
+}
+
+/**
  * @brief The key generation settings (kKeyGenSettingsObject): the profiles,
  * which one Quick Generate uses, and how it makes up a user id.
  */
 struct KeyGenSO {
   QList<KeyGenProfile> profiles;
   QString default_profile;  ///< a profile's stored name; empty for the built-in
+  /// The profile the user chose for a Key Type tile, by stored name. A tile
+  /// not here, or whose profile is not offered or does not fit it, takes its
+  /// automatic choice.
+  QMap<KeyGenTileRole, QString> tile_profiles;
   UidPattern uid_pattern;
   /// Whether the key and subkey dialogs open with every choice shown. One
   /// switch for all of them: whoever wants it in one wants it in the others.
@@ -654,6 +704,13 @@ struct KeyGenSO {
     if (const auto v = j["default_profile"]; v.isString()) {
       default_profile = v.toString();
     }
+    if (const auto v = j["tile_profiles"]; v.isObject()) {
+      const auto tiles = v.toObject();
+      for (const auto role : kKeyGenTileRoles) {
+        const auto name = tiles.value(KeyGenTileRoleKey(role)).toString();
+        if (!name.isEmpty()) tile_profiles.insert(role, name);
+      }
+    }
     if (const auto v = j["uid_pattern"]; v.isObject()) {
       uid_pattern = UidPatternFromJson(v.toObject());
     }
@@ -666,9 +723,38 @@ struct KeyGenSO {
     QJsonObject j;
     j["profiles"] = KeyGenProfilesToJson(profiles);
     j["default_profile"] = default_profile;
+    QJsonObject tiles;
+    for (auto it = tile_profiles.cbegin(); it != tile_profiles.cend(); ++it) {
+      if (it.value().isEmpty()) continue;
+      tiles[KeyGenTileRoleKey(it.key())] = it.value();
+    }
+    j["tile_profiles"] = tiles;
     j["uid_pattern"] = UidPatternToJson(uid_pattern);
     j["expert_mode"] = expert_mode;
     return j;
+  }
+
+  /**
+   * @brief The default and the tiles follow a profile renamed from @p from to
+   * @p to.
+   */
+  void FollowRename(const QString& from, const QString& to) {
+    if (default_profile.compare(from, Qt::CaseInsensitive) == 0) {
+      default_profile = to;
+    }
+    for (auto& name : tile_profiles) {
+      if (name.compare(from, Qt::CaseInsensitive) == 0) name = to;
+    }
+  }
+
+  /**
+   * @brief The tiles that named @p name go back to their automatic choice, as
+   * when the profile is deleted.
+   */
+  void ForgetTiles(const QString& name) {
+    tile_profiles.removeIf([&name](const auto& it) -> bool {
+      return it.value().compare(name, Qt::CaseInsensitive) == 0;
+    });
   }
 };
 

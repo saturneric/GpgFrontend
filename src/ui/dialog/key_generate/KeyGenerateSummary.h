@@ -98,14 +98,10 @@ struct GF_UI_EXPORT KeyGenerateState {
 auto GF_UI_EXPORT CanAdvanceKeyGenerate(KeyGenerateStep step,
                                         const KeyGenerateState& state) -> bool;
 
-/**
- * @brief What a tile on the Key Type step stands for.
- */
-enum class KeyGenTileRole {
-  kModern,            ///< Ed25519 / X25519: the usual choice
-  kCompatibility,     ///< RSA: for software that accepts nothing newer
-  kHybridEncryption,  ///< classical signing, post-quantum encryption
-};
+// What a tile stands for, and which profiles fit it: in the shell
+// (shell/rules/KeyGenProfile.h), next to the settings that store the choice.
+using GpgFrontend::KeyGenProfileFitsTile;
+using GpgFrontend::KeyGenTileRole;
 
 /**
  * @brief One tile: its role and the offered profile it chooses.
@@ -118,20 +114,23 @@ struct GF_UI_EXPORT FeaturedKeyGenProfile {
 /**
  * @brief Which offered profiles get a tile, and as what.
  *
- * At most one per role, in role order, and only roles the engine can make:
- * - Modern: the first Ed25519 profile that is not post-quantum.
- * - Compatibility: the classical (RSA) profile with the longest key.
- * - Hybrid encryption: the first profile whose primary key is classical and
- *   whose subkey is post-quantum. A profile that signs post-quantum too is no
- *   "hybrid encryption"; it stays among the other profiles.
+ * At most one per role, in role order, and only roles the engine can make.
+ * A tile shows the profile chosen for it in Settings when that one is offered
+ * and fits the role (KeyGenProfileFitsTile()); otherwise its automatic choice
+ * among the profiles that fit:
+ * - Modern: the first Ed448 profile, else the first Ed25519 one.
+ * - Compatibility: the RSA profile with the longest key.
+ * - Hybrid encryption: the first one, Ed448 before Ed25519.
  *
  * The default profile from Settings decides what is selected, not which tiles
  * there are, so a tile always means what its title says.
  *
  * @param offered the profiles the engine can generate
+ * @param chosen the profile named for a tile in Settings, by stored name
  */
 auto GF_UI_EXPORT
-FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
+FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered,
+                       const QMap<KeyGenTileRole, QString>& chosen = {})
     -> QList<FeaturedKeyGenProfile>;
 
 /**
@@ -143,6 +142,11 @@ auto GF_UI_EXPORT KeyGenTileTitle(KeyGenTileRole role) -> QString;
  * @brief What a tile's keys are for and what to expect of them.
  */
 auto GF_UI_EXPORT KeyGenTileDescription(KeyGenTileRole role) -> QString;
+
+/**
+ * @brief Which profiles a tile takes, in a sentence: why one is refused.
+ */
+auto GF_UI_EXPORT KeyGenTileRequirement(KeyGenTileRole role) -> QString;
 
 // How an algorithm and a profile's algorithms are called: in the shell
 // (shell/rules/KeyGenProfile.h), which the phone application shares.
