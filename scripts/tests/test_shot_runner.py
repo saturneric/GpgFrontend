@@ -146,16 +146,28 @@ class WorkRootTest(unittest.TestCase):
     def runner(self, root: Path) -> shotrun.Runner:
         return shotrun.Runner(self.binary, ROOT, root, xvfb=[])
 
-    def test_long_session_base_is_refused(self):
-        # Without /dev/shm the session base sits in the work root.
-        with mock.patch.object(shotrun, "SHM_DIR", self.tmp / "no-shm"):
-            with self.assertRaises(shotrun.UsageError):
-                self.runner(self.tmp / ("x" * 60)).session_base()
-            self.assertEqual(self.runner(self.tmp / "w").session_base(), self.tmp / "w" / "s")
+    def test_long_work_root_is_refused(self):
+        # The temporary folder in the work dir holds the session outside Linux.
+        with self.assertRaises(shotrun.UsageError):
+            self.runner(self.tmp / ("x" * 60)).new_workdir()
+
+    def test_session_base_is_memory_backed_or_absent(self):
+        shm = self.tmp / "shm"
+        shm.mkdir()
+        with mock.patch.object(shotrun, "SHM_DIR", shm), \
+                mock.patch.object(shotrun.sys, "platform", "linux"):
+            self.assertEqual(self.runner(self.tmp / "w").session_base(),
+                             shm / f"gf-shot-{os.getuid()}")
+        with mock.patch.object(shotrun, "SHM_DIR", self.tmp / "no-shm"), \
+                mock.patch.object(shotrun.sys, "platform", "linux"):
+            self.assertIsNone(self.runner(self.tmp / "w").session_base())
+        with mock.patch.object(shotrun, "SHM_DIR", shm), \
+                mock.patch.object(shotrun.sys, "platform", "darwin"):
+            self.assertIsNone(self.runner(self.tmp / "w").session_base())
 
     def test_default_work_root_fits_the_macos_socket_limit(self):
         with mock.patch.object(shotrun, "SOCKET_LIMIT", 103):
-            shotrun.check_socket_budget(Path("/tmp/gf-shot-501") / "s")
+            shotrun.check_socket_budget(Path("/tmp/gf-shot-501") / "run" / shotrun.TEMP_SUBDIR)
             with self.assertRaises(shotrun.UsageError):
                 shotrun.check_socket_budget(Path("/tmp") / ("x" * 50))
 

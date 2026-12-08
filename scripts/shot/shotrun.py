@@ -70,13 +70,17 @@ SESSION_STORAGE_ENV = "GF_PROFILE_PACKAGE_STORAGE_DIR"
 NO_XVFB_ENV = "GF_SHOTS_NO_XVFB"
 
 # Unix socket paths are limited to 108 bytes on Linux and 104 on macOS, and
-# gpg-agent puts S.gpg-agent.browser inside each demo homedir. Every run
-# outside Windows makes its temporary profile, gf-tmp-<16 hex>, under the
-# session base; its deepest homedir is an extra database in dbs/<name>.
+# gpg-agent puts S.gpg-agent.browser inside each demo homedir. The temporary
+# profile, gf-tmp-<16 hex>, is made in the session base on Linux and in the
+# temporary folder (TMPDIR, in the work dir) elsewhere: the core reads
+# GF_PROFILE_PACKAGE_STORAGE_DIR only for memory-backed storage. Its deepest
+# homedir is an extra database in dbs/<name>.
 SOCKET_LIMIT = 103 if sys.platform == "darwin" else 107
 SESSION_SOCKET_TAIL = "/gf-tmp-0123456789abcdef/dbs/work/S.gpg-agent.browser"
-# Memory-backed session base where the system has one (Linux).
+# The memory-backed session base, used on Linux.
 SHM_DIR = Path("/dev/shm")
+# TMPDIR / TEMP below a work dir, see subprocess_env().
+TEMP_SUBDIR = "t"
 
 
 class UsageError(Exception):
@@ -218,11 +222,11 @@ def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
     env = {k: v for k, v in base.items() if k not in SCRUB_ENV}
     env["TZ"] = "UTC"
     if os.name == "nt":
-        layout = {"LOCALAPPDATA": "la", "APPDATA": "ra", "TEMP": "t", "TMP": "t",
-                  "USERPROFILE": "alice"}
+        layout = {"LOCALAPPDATA": "la", "APPDATA": "ra", "TEMP": TEMP_SUBDIR,
+                  "TMP": TEMP_SUBDIR, "USERPROFILE": "alice"}
     else:
         layout = {"HOME": "alice", "XDG_DATA_HOME": "d", "XDG_CONFIG_HOME": "c",
-                  "XDG_STATE_HOME": "s", "XDG_CACHE_HOME": "k", "TMPDIR": "t"}
+                  "XDG_STATE_HOME": "s", "XDG_CACHE_HOME": "k", "TMPDIR": TEMP_SUBDIR}
     for var, sub in layout.items():
         path = work / sub
         path.mkdir(exist_ok=True)
@@ -342,25 +346,26 @@ class Runner:
         root = self.work_root
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         check_owned_dir(root)
+        check_socket_budget(root / "run" / TEMP_SUBDIR)
 
     def new_workdir(self) -> Path:
         self.prepare_root()
         return fresh_dir(self.work_root / "run")
 
     def session_base(self) -> Optional[Path]:
-        """Where the temporary profile is made, emptied first: memory-backed
-        on Linux, inside the work root on macOS.
+        """The memory-backed folder the temporary profile is made in on
+        Linux, emptied first; None elsewhere.
 
         The profile has the same name on every run, so it must land in a
         folder the runner owns and empties: a session a crash left in the
         application's default folder could not be found again and would
-        stand in the next run's way. On Windows the session is made under
-        TEMP, which already points into the throwaway directory.
+        stand in the next run's way. Without memory-backed storage (macOS,
+        Windows, a Linux without /dev/shm) the core makes the session in the
+        temporary folder, which already points into the throwaway work dir.
         """
-        if os.name == "nt":
+        if not sys.platform.startswith("linux") or not SHM_DIR.is_dir():
             return None
-        base = (SHM_DIR / f"gf-shot-{os.getuid()}" if SHM_DIR.is_dir()
-                else self.work_root / "s")
+        base = SHM_DIR / f"gf-shot-{os.getuid()}"
         check_socket_budget(base)
         return fresh_dir(base)
 
