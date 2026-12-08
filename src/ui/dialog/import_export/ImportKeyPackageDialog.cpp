@@ -135,9 +135,11 @@ auto ImportKeyPackageDialog::add_page(KeyPackageImportStep step)
 void ImportKeyPackageDialog::build_files_page() {
   auto* page = add_page(KeyPackageImportStep::kFiles);
   auto* layout = PageLayout(page);
+  // Only the package is always asked for: a key file, where the package
+  // has one, is usually beside it and found by itself.
   AddLead(layout,
-          tr("Choose the key package and the key file that came with it. A "
-             "key file saved beside the package is found by itself."),
+          tr("Choose the key package. A key file saved beside it is found by "
+             "itself."),
           page);
 
   auto* grid = new QGridLayout();
@@ -194,11 +196,12 @@ void ImportKeyPackageDialog::build_files_page() {
            CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, choice());
   };
 
-  // A package of public keys only opens without a PIN, so Continue opens it
-  // here and goes straight to its keys.
+  // A package of public keys only opens without a PIN, and a plain one with
+  // the key file beside it, so Continue opens it here and goes straight to
+  // its keys.
   page->validate = [this]() {
     const auto current = choice();
-    if (current.needs_unlock || opened_) return true;
+    if (asks_for_key() || opened_) return true;
     if (!busy_ &&
         CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, current)) {
       start_open();
@@ -211,17 +214,19 @@ auto ImportKeyPackageDialog::nextId() const -> int {
   // QWizard asks while the pages are still being added; choice() reads them.
   if (pages_.back() == nullptr) return GeneralWizard::nextId();
   const auto next = NextKeyPackageImportStep(
-      static_cast<KeyPackageImportStep>(currentId()), info_.NeedsKey());
+      static_cast<KeyPackageImportStep>(currentId()), asks_for_key());
   return next ? StepIndex(*next) : -1;
 }
 
 void ImportKeyPackageDialog::build_unlock_page() {
   auto* page = add_page(KeyPackageImportStep::kUnlock);
   auto* layout = PageLayout(page);
-  AddLead(layout,
-          tr("Enter the PIN that protects the key file. It was chosen when the "
-             "package was exported. Nothing is imported yet."),
-          page);
+  // As GeneralWizard::AddLead() makes it, kept to be reworded: a PIN and a
+  // plain key are asked for differently.
+  unlock_lead_ = new QLabel(page);
+  unlock_lead_->setWordWrap(true);
+  layout->addWidget(unlock_lead_);
+  layout->addSpacing(4);
 
   auto texts = DefaultSecretPromptTexts(SecretPromptSubject::kKeyPackage,
                                         SecretPromptMode::kUNLOCK);
@@ -298,6 +303,13 @@ void ImportKeyPackageDialog::build_keys_page() {
   SetLabelTextColor(unprotected_label_, WarningColor(palette()));
   unprotected_label_->hide();
   layout->addWidget(unprotected_label_);
+
+  // Keys the header counts and nobody could read: said, not dropped quietly.
+  unreadable_label_ = new QLabel(page);
+  unreadable_label_->setWordWrap(true);
+  SetLabelTextColor(unreadable_label_, WarningColor(palette()));
+  unreadable_label_->hide();
+  layout->addWidget(unreadable_label_);
 
   selection_label_ = new QLabel(page);
   selection_label_->setWordWrap(true);
@@ -385,7 +397,11 @@ void ImportKeyPackageDialog::slot_page_changed(int id) {
         if (package_path_.isEmpty()) package_button_->setFocus();
         break;
       case KeyPackageImportStep::kUnlock:
-        entry_->FocusFirstField();
+        if (KeyPackageNeedsKeyFile(info_)) {
+          entry_->FocusFirstField();
+        } else {
+          plain_key_edit_->setFocus();
+        }
         break;
       case KeyPackageImportStep::kKeys:
         // The button rather than the table: a focused table frames its first
@@ -402,11 +418,16 @@ auto ImportKeyPackageDialog::sibling_key_file() const -> QString {
 }
 
 auto ImportKeyPackageDialog::sibling_plain_key_file() const -> QString {
+  if (plain_key_file_refused_) return {};
   const QFileInfo sibling(KeyPackageImportPlainKeyFileFor(package_path_));
   return sibling.isFile() && sibling.isReadable() &&
                  sibling.size() <= kMaxKeyPackageKeyFileBytes
              ? sibling.filePath()
              : QString{};
+}
+
+auto ImportKeyPackageDialog::asks_for_key() const -> bool {
+  return KeyPackageImportAsksForKey(info_, !sibling_plain_key_file().isEmpty());
 }
 
 auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
@@ -452,6 +473,7 @@ void ImportKeyPackageDialog::slot_choose_package() {
 
   package_path_ = chosen;
   info_ = KeyPackageOperator::InspectKeyPackage(package_path_);
+  plain_key_file_refused_ = false;
   drop_opened();
   slot_state_changed();
 
@@ -519,10 +541,16 @@ void ImportKeyPackageDialog::slot_state_changed() {
     key_file_note_->setText(
         tr("This package holds public keys only. It needs no key file and no "
            "PIN."));
+  } else if (!current.needs_key_file) {
+    // A plain package: its key file is not chosen, only found.
+    key_file_note_->setText(
+        !sibling_plain_key_file().isEmpty()
+            ? tr("Its key file was found beside it, so nothing else is "
+                 "needed.")
+            : tr("No key file was found beside it. Its key is asked for "
+                 "next."));
   }
-  key_file_note_->setVisible(
-      (current.needs_key_file || !current.needs_unlock) &&
-      !key_file_note_->text().isEmpty());
+  key_file_note_->setVisible(!key_file_note_->text().isEmpty());
   key_file_reset_->setVisible(current.needs_key_file &&
                               !key_file_path_.isEmpty() && has_sibling);
   for (auto* widget : std::initializer_list<QWidget*>{
@@ -535,15 +563,19 @@ void ImportKeyPackageDialog::slot_state_changed() {
   entry_->setVisible(current.needs_key_file);
   plain_key_label_->setVisible(plain);
   plain_key_edit_->setVisible(plain);
-  if (plain && !sibling_plain_key_file().isEmpty() &&
-      plain_key_edit_->text().trimmed().isEmpty()) {
+  unlock_lead_->setText(
+      plain ? tr("Enter the key that opens the package. Nothing is imported "
+                 "yet.")
+            : tr("Enter the PIN that protects the key file. It was chosen "
+                 "when the package was exported. Nothing is imported yet."));
+  if (plain && plain_key_file_refused_) {
     unlock_note_->setText(
-        tr("The key file found beside the package opens it. To use another "
-           "key, enter it here; it starts with gfkp3:."));
+        tr("The key file beside the package does not open it. Enter the key "
+           "instead. It starts with gfkp3:."));
   } else if (plain) {
     unlock_note_->setText(
-        tr("Enter the key that was shown when the package was exported. It "
-           "starts with gfkp3:."));
+        tr("It starts with gfkp3:. The export saved it beside the package, in "
+           "a file ending in .gfkey."));
   } else {
     unlock_note_->clear();
   }
@@ -568,15 +600,20 @@ void ImportKeyPackageDialog::slot_state_changed() {
   selection_label_->setText(DescribeKeyPackageImportSelection(
       current.keys_selected, static_cast<int>(found_.size())));
 
-  // Three steps, or two when nothing opens the package.
+  // Three steps, or two when nothing has to be typed to open the package.
+  const auto asks = asks_for_key();
   for (int i = 0; i < kKeyPackageImportStepCount; ++i) {
     const auto step = static_cast<KeyPackageImportStep>(i);
     pages_.at(i)->setSubTitle(
-        StepSubTitle(KeyPackageImportStepNumber(step, current.needs_unlock),
-                     KeyPackageImportStepCount(current.needs_unlock)));
+        StepSubTitle(KeyPackageImportStepNumber(step, asks),
+                     KeyPackageImportStepCount(asks)));
   }
 
   for (auto* page : pages_) emit page->completeChanged();
+
+  // A note or a warning that appeared needs room, or the page squeezes what
+  // is under it.
+  if (isVisible()) RefitPages();
 }
 
 void ImportKeyPackageDialog::fill_key_table() {
@@ -691,7 +728,17 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
       show_failure(error);
       return;
     }
-    if (failure.retry_pin && plain_key_edit_->isVisible()) {
+    const auto plain = !KeyPackageNeedsKeyFile(info_);
+    if (failure.retry_pin && plain &&
+        currentId() == StepIndex(KeyPackageImportStep::kFiles)) {
+      // The key file beside the package was tried from the first step and
+      // does not open it: the key is asked for on a step of its own.
+      plain_key_file_refused_ = true;
+      slot_state_changed();
+      next();
+      return;
+    }
+    if (failure.retry_pin && plain) {
       plain_key_edit_->clear();
       unlock_note_->setText(tr("This key does not open the package."));
       plain_key_edit_->setFocus();
@@ -709,11 +756,20 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
   }
 
   const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
+  // How many the header says are inside; only version 3 says.
+  const auto expected = info_.IsVersion3OrLater() ? info_.key_count : 0;
   if (keys.isEmpty()) {
-    // Nothing was ticked yet: the package itself is empty.
-    show_failure(QString::fromLatin1(kKeyPackageHoldsNoKeysError));
+    // Nothing was ticked yet: the package holds no keys, or none that can be
+    // read.
+    show_failure(QString::fromLatin1(expected > 0
+                                         ? kKeyPackageKeysUnreadableError
+                                         : kKeyPackageHoldsNoKeysError));
     return;
   }
+  const auto unreadable =
+      DescribeKeyPackageUnreadableKeys(expected, static_cast<int>(keys.size()));
+  unreadable_label_->setText(unreadable);
+  unreadable_label_->setVisible(!unreadable.isEmpty());
 
   // What this key database already holds of each, so the table can say what
   // importing it would change.

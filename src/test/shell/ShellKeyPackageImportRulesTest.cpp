@@ -40,7 +40,9 @@ using Shell::CanAdvanceKeyPackageImport;
 using Shell::DescribeKeyPackageImportError;
 using Shell::DescribeKeyPackageImportProblem;
 using Shell::DescribeKeyPackageImportSelection;
+using Shell::DescribeKeyPackageUnreadableKeys;
 using Shell::IsKeyPackagePlainKeyText;
+using Shell::KeyPackageImportAsksForKey;
 using Shell::KeyPackageImportChoice;
 using Shell::KeyPackageImportFile;
 using Shell::KeyPackageImportKey;
@@ -323,6 +325,40 @@ TEST(ShellKeyPackageImportRulesTest, APublicOnlyPackageSkipsTheUnlockStep) {
   EXPECT_EQ(KeyPackageImportStepNumber(KeyPackageImportStep::kFiles, false), 0);
 }
 
+TEST(ShellKeyPackageImportRulesTest, APlainKeyBesideThePackageIsNotAskedFor) {
+  // A PIN is always asked for, a key file beside the package or not.
+  EXPECT_TRUE(
+      KeyPackageImportAsksForKey(V3(KeyPackageProtection::kPIN_FILE), true));
+  EXPECT_TRUE(
+      KeyPackageImportAsksForKey(V3(KeyPackageProtection::kPIN_FILE), false));
+
+  // A plain key found beside the package opens it from the first step.
+  EXPECT_FALSE(
+      KeyPackageImportAsksForKey(V3(KeyPackageProtection::kPLAIN), true));
+  EXPECT_TRUE(
+      KeyPackageImportAsksForKey(V3(KeyPackageProtection::kPLAIN), false));
+
+  // Public keys alone need nothing.
+  EXPECT_FALSE(KeyPackageImportAsksForKey(
+      V3(KeyPackageProtection::kPUBLIC_ONLY), false));
+
+  // Version 2 has only the PIN.
+  KeyPackageInfo v2;
+  v2.version = 2;
+  EXPECT_TRUE(KeyPackageImportAsksForKey(v2, true));
+}
+
+TEST(ShellKeyPackageImportRulesTest, KeysThatCouldNotBeReadAreCounted) {
+  EXPECT_TRUE(DescribeKeyPackageUnreadableKeys(3, 3).isEmpty());
+  // Version 2 does not say how many it holds.
+  EXPECT_TRUE(DescribeKeyPackageUnreadableKeys(0, 2).isEmpty());
+  EXPECT_EQ(DescribeKeyPackageUnreadableKeys(3, 2),
+            "1 key in this package could not be read, so it is not listed.");
+  EXPECT_EQ(
+      DescribeKeyPackageUnreadableKeys(5, 2),
+      "3 keys in this package could not be read, so they are not listed.");
+}
+
 TEST(ShellKeyPackageImportRulesTest, APackageFromANewerVersionStopsAtTheFiles) {
   auto choice = Ready();
   choice.package_too_new = true;
@@ -360,6 +396,13 @@ TEST(ShellKeyPackageImportRulesTest, TheOperatorsNewFailuresHaveTheirOwnWords) {
                                u"No Selected Key Found in the Key Package"_s)
                                .message);
   EXPECT_FALSE(empty.retry_pin);
+
+  // Keys that are there but cannot be read are not an empty package.
+  const auto unreadable = DescribeKeyPackageImportError(
+      QString::fromLatin1(Shell::kKeyPackageKeysUnreadableError));
+  EXPECT_NE(unreadable.message, generic);
+  EXPECT_NE(unreadable.message, empty.message);
+  EXPECT_FALSE(unreadable.retry_pin);
 }
 
 TEST(ShellKeyPackageImportRulesTest, APlainPackagesKeyIsLookedForBesideIt) {

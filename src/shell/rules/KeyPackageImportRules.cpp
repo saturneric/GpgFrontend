@@ -207,6 +207,11 @@ auto DescribeKeyPackageImportError(const QString& error)
                         "read, so it cannot be opened."),
             false};
   }
+  if (error == QLatin1String(kKeyPackageKeysUnreadableError)) {
+    return {QObject::tr("The package opened, but none of its keys could be "
+                        "read."),
+            false};
+  }
   if (error == QLatin1String(kKeyPackageHoldsNoKeysError)) {
     return {QObject::tr("The package opened, but it holds no keys."), false};
   }
@@ -252,6 +257,21 @@ auto BuildKeyPackageImportKeyRows(const QList<KeyPackageImportKey>& keys)
   return rows;
 }
 
+auto DescribeKeyPackageUnreadableKeys(int expected, int listed) -> QString {
+  const auto missing = expected - listed;
+  if (missing <= 0) return {};
+  // Spelled out per number instead of a "%n key(s)" plural: without a
+  // translator loaded Qt keeps the literal "(s)".
+  return missing == 1
+             ? QObject::tr(
+                   "1 key in this package could not be read, so it is not "
+                   "listed.")
+             : QObject::tr(
+                   "%1 keys in this package could not be read, so they are "
+                   "not listed.")
+                   .arg(missing);
+}
+
 auto DescribeKeyPackageImportSelection(int selected, int total) -> QString {
   // Spelled out per number instead of a "%n key(s)" plural: without a
   // translator loaded Qt keeps the literal "(s)".
@@ -268,6 +288,12 @@ auto KeyPackageNeedsKeyFile(const KeyPackageInfo& info) -> bool {
   // A version newer than 3 that this reader still reads keeps its own number.
   return !info.IsVersion3OrLater() ||
          info.protection == KeyPackageProtection::kPIN_FILE;
+}
+
+auto KeyPackageImportAsksForKey(const KeyPackageInfo& info,
+                                bool plain_key_file_found) -> bool {
+  if (!info.NeedsKey()) return false;
+  return KeyPackageNeedsKeyFile(info) || !plain_key_file_found;
 }
 
 auto KeyPackageImportStepCount(bool needs_unlock) -> int {

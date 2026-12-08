@@ -181,6 +181,11 @@ auto GF_SHELL_EXPORT KeyPackageTooLargeToImport(qint64 bytes) -> bool;
 inline constexpr auto kKeyPackageHoldsNoKeysError =
     "The Key Package Holds No Keys";
 
+/// The error a package that opened reports when it holds keys and none of
+/// them can be read.
+inline constexpr auto kKeyPackageKeysUnreadableError =
+    "No Key in the Key Package Could Be Read";
+
 /**
  * @brief Whether a package with this header comes with a separate key file:
  * version 2 and PIN version 3 packages do; a plain one opens with its key,
@@ -189,6 +194,19 @@ inline constexpr auto kKeyPackageHoldsNoKeysError =
  * @param info what the package's header says
  */
 auto GF_SHELL_EXPORT KeyPackageNeedsKeyFile(const KeyPackageInfo& info) -> bool;
+
+/**
+ * @brief Whether the wizard asks for what opens the package, on a step of its
+ * own: a PIN always, a plain key only when no key file beside the package
+ * does it. A package of public keys only asks for nothing.
+ *
+ * @param info what the package's header says
+ * @param plain_key_file_found a plain key file beside the package that has
+ * not been refused yet
+ */
+auto GF_SHELL_EXPORT KeyPackageImportAsksForKey(const KeyPackageInfo& info,
+                                                bool plain_key_file_found)
+    -> bool;
 
 /**
  * @brief How many steps the wizard shows: the Unlock step only when the
@@ -290,6 +308,18 @@ auto GF_SHELL_EXPORT BuildKeyPackageImportKeyRows(
  * @param total how many the package holds
  * @return translated sentence
  */
+/**
+ * @brief Says that some keys in a package could not be read, and so are not
+ * listed.
+ *
+ * @param expected how many keys the package's header says it holds; 0 when
+ * it does not say
+ * @param listed how many could be read
+ * @return translated sentence, or empty when none is missing
+ */
+auto GF_SHELL_EXPORT DescribeKeyPackageUnreadableKeys(int expected, int listed)
+    -> QString;
+
 auto GF_SHELL_EXPORT DescribeKeyPackageImportSelection(int selected, int total)
     -> QString;
 

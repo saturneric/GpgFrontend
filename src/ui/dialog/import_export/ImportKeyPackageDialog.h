@@ -122,6 +122,7 @@ class ImportKeyPackageDialog : public GeneralWizard {
   QLabel* problem_label_{};
 
   // Unlock
+  QLabel* unlock_lead_{};  ///< a PIN or a plain key, said by kind
   QLabel* unlock_note_{};
   QLabel* plain_key_label_{};
   QLineEdit* plain_key_edit_{};
@@ -130,6 +131,7 @@ class ImportKeyPackageDialog : public GeneralWizard {
 
   // Keys
   QLabel* unprotected_label_{};
+  QLabel* unreadable_label_{};  ///< keys the package holds but nobody can read
   QLabel* selection_label_{};
   QStandardItemModel* keys_model_{};
   QTableView* keys_table_{};
@@ -140,6 +142,9 @@ class ImportKeyPackageDialog : public GeneralWizard {
   /// The key file the user chose. Empty while it is the one found beside the
   /// package.
   QString key_file_path_;
+  /// The plain key file beside the package did not open it: the key is asked
+  /// for instead.
+  bool plain_key_file_refused_ = false;
 
   /// The package's decrypted contents, once the PIN has opened it.
   GFBuffer key_data_;
@@ -187,8 +192,11 @@ class ImportKeyPackageDialog : public GeneralWizard {
   [[nodiscard]] auto sibling_key_file() const -> QString;
 
   /// @brief A plain package's key file found beside it, if there is one
-  /// small enough to be one.
+  /// small enough to be one and it has not failed to open the package.
   [[nodiscard]] auto sibling_plain_key_file() const -> QString;
+
+  /// @brief Whether the Unlock step is shown: KeyPackageImportAsksForKey().
+  [[nodiscard]] auto asks_for_key() const -> bool;
 
   /// @brief What has been chosen so far, read from disk, for the pure rules.
   [[nodiscard]] auto choice() const -> KeyPackageImportChoice;
