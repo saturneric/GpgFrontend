@@ -2912,6 +2912,21 @@
         <source>Only for systems that accept nothing newer. Its safety margin is shrinking.</source>
         <translation>Solo per sistemi che non accettano nulla di più recente. Il suo margine di sicurezza si sta riducendo.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
+        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
+        <translation>Una curva moderna con un elevato margine di sicurezza. La scelta migliore per la maggior parte delle persone. Alcuni programmi più vecchi non possono usarla.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
+        <source>Small, fast keys that every current OpenPGP program understands. Its 256-bit curve may be weaker than thought.</source>
+        <translation>Chiavi piccole e veloci comprese da ogni programma OpenPGP attuale. La sua curva a 256 bit potrebbe essere più debole di quanto si pensi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
+        <source>Brainpool P-384 (EU Standard ECC)</source>
+        <translation>Brainpool P-384 (ECC standard UE)</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenerateInfo</name>
@@ -26007,6 +26022,21 @@ Annulla tali modifiche oppure scegli Annulla per scartare tutto ciò che hai mod
     <message>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key you are shown once after the export.</source>
         <translation type="vanished">Le chiavi sono cifrate con una chiave casuale (XChaCha20-Poly1305), sigillata con una chiave che ti viene mostrata una sola volta dopo l&apos;esportazione.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>Recenti rapporti suggeriscono che le curve ellittiche a 256 bit come Ed25519 e NIST P-256 potrebbero essere più deboli del previsto. Per una chiave che conserverai per anni, scegli Ed448, NIST P-384, RSA-3072 o un profilo post-quantistico.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>
+        <source>Elliptic-curve keys for signing and encryption, with a high safety margin. Some older software cannot use them.</source>
+        <translation>Chiavi a curva ellittica per la firma e la cifratura, con un elevato margine di sicurezza. Alcuni software meno recenti non possono utilizzarle.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
+        <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
+        <translation>Anche la cifratura a te destinata è protetta contro i futuri computer quantistici; le firme usano ancora una curva classica. Solo i software recenti con supporto ML-KEM possono cifrare verso questa chiave.</translation>
     </message>
 </context>
 <context>

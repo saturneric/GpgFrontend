@@ -280,13 +280,14 @@ TEST(KeyGenProfileTest, AHybridComesWithBothHalves) {
   EXPECT_TRUE(saw_hybrid);
 }
 
-TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd25519) {
+TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd448) {
   const auto offered =
       ResolveKeyGenProfiles(MakeDefaultKeyGenProfiles(), PrimaryAlgos(),
                                 SubkeyAlgos(), AllPairings);
   const auto ed = PickDefaultKeyGenProfile(offered, {});
   ASSERT_GE(ed, 0);
-  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed448"_s);
+  EXPECT_FALSE(offered.at(ed).post_quantum);
 
   const auto rsa =
       PickDefaultKeyGenProfile(offered, u"rsa-4096 (high compatibility)"_s);
@@ -296,6 +297,96 @@ TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd25519) {
   // A name nobody has falls back rather than leaving nothing chosen.
   EXPECT_EQ(PickDefaultKeyGenProfile(offered, u"Gone"_s), ed);
   EXPECT_EQ(PickDefaultKeyGenProfile({}, {}), -1);
+}
+
+TEST(KeyGenProfileTest, WithoutEd448TheDefaultIsEd25519) {
+  // GnuPG 2.2 offers no Ed448: the Ed25519 profile stands in.
+  auto primary = PrimaryAlgos();
+  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
+  const auto ed = PickDefaultKeyGenProfile(offered, {});
+  ASSERT_GE(ed, 0);
+  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed25519"_s);
+  EXPECT_FALSE(offered.at(ed).post_quantum);
+}
+
+TEST(KeyGenProfileTest, TheBuiltInBrainpoolProfileIsP384) {
+  bool p384 = false;
+  for (const auto& p : MakeDefaultKeyGenProfiles()) {
+    EXPECT_NE(p.key_algo, u"brainpoolp256r1"_s) << p.name.toStdString();
+    p384 = p384 || p.key_algo == u"brainpoolp384r1"_s;
+  }
+  EXPECT_TRUE(p384);
+}
+
+TEST(KeyGenProfileTest, OnlyCurvesOf256BitsAreMarked) {
+  const QSet<QString> curve256{u"ed25519"_s, u"cv25519"_s, u"nistp256"_s,
+                               u"brainpoolp256r1"_s, u"secp256k1"_s};
+  for (const auto& algo : PrimaryAlgos() + SubkeyAlgos()) {
+    EXPECT_EQ(algo.IsCurve256(), curve256.contains(algo.Id()))
+        << algo.Id().toStdString() << " " << algo.Type().toStdString();
+    // Every one of them is a curve; a hybrid never is one on its own.
+    if (algo.IsCurve256()) {
+      EXPECT_TRUE(algo.IsEcc()) << algo.Id().toStdString();
+      EXPECT_FALSE(algo.IsPostQuantum()) << algo.Id().toStdString();
+    }
+  }
+  for (const auto& id : curve256) {
+    EXPECT_TRUE(KeyGenerateInfo::SearchKeyAlgoByAlgoId(id).has_value())
+        << id.toStdString();
+  }
+}
+
+TEST(KeyGenProfileTest, A256BitCurveIsWarnedAboutAndNothingElse) {
+  for (const auto& algo : PrimaryAlgos() + SubkeyAlgos()) {
+    EXPECT_EQ(KeyAlgoNeedsCurveWarning(algo), algo.IsCurve256())
+        << algo.Id().toStdString();
+  }
+  // A hybrid's X25519 or Ed25519 half is protected by the post-quantum one.
+  for (const auto& id : {u"ky768"_s, u"mldsa65"_s}) {
+    const auto hybrid = KeyGenerateInfo::SearchKeyAlgoByAlgoId(id);
+    ASSERT_TRUE(hybrid.has_value()) << id.toStdString();
+    EXPECT_FALSE(KeyAlgoNeedsCurveWarning(*hybrid)) << id.toStdString();
+  }
+  EXPECT_FALSE(KeyAlgoNeedsCurveWarning(KeyGenerateInfo::kNoneAlgo));
+  EXPECT_FALSE(Curve256Warning().isEmpty());
+}
+
+TEST(KeyGenProfileTest, ProfilesOn256BitCurvesAreWarnedAbout) {
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_FALSE(offered.isEmpty());
+  QStringList warned;
+  for (const auto& r : offered) {
+    const auto warning = KeyGenProfileCurveWarning(r);
+    EXPECT_TRUE(warning.isEmpty() || warning == Curve256Warning());
+    if (!warning.isEmpty()) warned << r.primary.Id() + u'/' + r.subkey.Id();
+  }
+  // Ed25519 signs in both, whatever encrypts; every other built-in profile
+  // keeps clear of 256-bit curves.
+  warned.sort();
+  EXPECT_EQ(warned, (QStringList{u"ed25519/cv25519"_s, u"ed25519/ky768"_s}));
+}
+
+TEST(KeyGenProfileTest, AKeyOrItsSubkeyOnA256BitCurveIsWarnedAbout) {
+  KeyGenerateInfo key;
+  key.SetAlgo(Find(u"ed448"_s, u"EdDSA"_s, PrimaryAlgos()));
+  EXPECT_TRUE(KeyGenCurveWarning(key, nullptr).isEmpty());
+
+  auto subkey = QSharedPointer<KeyGenerateInfo>::create(true);
+  subkey->SetAlgo(Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos()));
+  EXPECT_TRUE(KeyGenCurveWarning(key, subkey).isEmpty());
+
+  subkey->SetAlgo(Find(u"nistp256"_s, u"ECDH"_s, SubkeyAlgos()));
+  EXPECT_EQ(KeyGenCurveWarning(key, subkey), Curve256Warning());
+
+  subkey->SetAlgo(Find(u"kyber1024"_s, u"HYBRID-KEM"_s, SubkeyAlgos()));
+  EXPECT_TRUE(KeyGenCurveWarning(key, subkey).isEmpty());
+
+  key.SetAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()));
+  EXPECT_EQ(KeyGenCurveWarning(key, subkey), Curve256Warning());
+  EXPECT_EQ(KeyGenCurveWarning(key, nullptr), Curve256Warning());
 }
 
 TEST(KeyGenProfileTest, ApplyingAProfileSetsUpBothKeys) {
@@ -311,11 +402,11 @@ TEST(KeyGenProfileTest, ApplyingAProfileSetsUpBothKeys) {
   QSharedPointer<KeyGenerateInfo> subkey;
   ApplyKeyGenProfile(*r, Now(), key, subkey);
 
-  EXPECT_EQ(key.GetAlgo().Id(), u"ed25519"_s);
+  EXPECT_EQ(key.GetAlgo().Id(), u"ed448"_s);
   EXPECT_FALSE(key.IsNonExpired());
   EXPECT_EQ(key.GetExpireTime(), Now().addYears(1));
   ASSERT_NE(subkey, nullptr);
-  EXPECT_EQ(subkey->GetAlgo().Id(), u"cv25519"_s);
+  EXPECT_EQ(subkey->GetAlgo().Id(), u"x448"_s);
   EXPECT_TRUE(subkey->IsNonExpired());
   EXPECT_TRUE(subkey->IsNoPassPhrase());  // one choice for both keys
 

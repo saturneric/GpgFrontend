@@ -96,6 +96,7 @@ class GF_UI_EXPORT KeyAlgoEditor : public QWidget {
   QCheckBox* sign_check_;
   QCheckBox* auth_check_;
   ExpiryPicker* expiry_;
+  QLabel* curve_warning_;  ///< shown while a 256-bit curve is chosen
 
   void set_row_visible(QWidget* field, bool visible);
 

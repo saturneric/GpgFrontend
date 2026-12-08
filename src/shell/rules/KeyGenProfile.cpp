@@ -243,21 +243,22 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
   deprecated.hidden = true;
 
   return {
-      // The recommended modern default.
+      // The recommended default: a larger curve than 25519, whose 256 bits
+      // may be weaker than thought (see Curve256Warning()).
+      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "Ed448 / X448 (High Security)"),
+                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "A modern curve with a high safety "
+                                    "margin. The best choice for most people. "
+                                    "Some older programs cannot use it."),
+                  u"ed448"_s, u"EdDSA"_s, u"x448"_s, u"ECDH"_s),
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Ed25519 / X25519 (Modern & Fast)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Small, fast keys that every current "
-                                    "OpenPGP program understands. The best "
-                                    "choice for most people."),
+                                    "OpenPGP program understands. Its 256-bit "
+                                    "curve may be weaker than thought."),
                   u"ed25519"_s, u"EdDSA"_s, u"cv25519"_s, u"ECDH"_s),
-      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "Ed448 / X448 (High Security)"),
-                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "A larger curve with a higher security "
-                                    "margin. Some older programs cannot use "
-                                    "it."),
-                  u"ed448"_s, u"EdDSA"_s, u"x448"_s, u"ECDH"_s),
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "RSA-3072 (Balanced Compatibility)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
@@ -278,11 +279,11 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
                                     "for places that require them."),
                   u"nistp384"_s, u"ECDSA"_s, u"nistp384"_s, u"ECDH"_s),
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "Brainpool P-256 (EU Standard ECC)"),
+                                    "Brainpool P-384 (EU Standard ECC)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Elliptic curves required by some European "
                                     "standards and authorities."),
-                  u"brainpoolp256r1"_s, u"ECDSA"_s, u"brainpoolp256r1"_s,
+                  u"brainpoolp384r1"_s, u"ECDSA"_s, u"brainpoolp384r1"_s,
                   u"ECDH"_s),
       // Post-quantum encryption under a classical signing primary.
       MakeProfile(
@@ -573,8 +574,15 @@ auto PickDefaultKeyGenProfile(const QList<ResolvedKeyGenProfile>& offered,
     }
   }
 
-  for (qsizetype i = 0; i < offered.size(); ++i) {
-    if (offered.at(i).primary.Id() == u"ed25519"_s) return static_cast<int>(i);
+  // Ed448 first: 256-bit curves may be weaker than thought (see
+  // Curve256Warning()). Ed25519 is left for an engine without Ed448.
+  for (const auto& id : {u"ed448"_s, u"ed25519"_s}) {
+    for (qsizetype i = 0; i < offered.size(); ++i) {
+      const auto& r = offered.at(i);
+      if (!r.post_quantum && r.primary.Id() == id) {
+        return static_cast<int>(i);
+      }
+    }
   }
   return 0;
 }
@@ -860,6 +868,32 @@ auto DescribeKeyGenProfileAlgos(const ResolvedKeyGenProfile& r) -> QString {
     algos += u" \u00b7 "_s + DescribeKeyAlgo(r.subkey, r.subkey_sub);
   }
   return algos;
+}
+
+auto Curve256Warning() -> QString {
+  return QObject::tr(
+      "Recent reports suggest 256-bit elliptic curves such as Ed25519 and "
+      "NIST P-256 may be weaker than thought. For a key you will keep for "
+      "years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.");
+}
+
+auto KeyAlgoNeedsCurveWarning(const KeyAlgo& algo) -> bool {
+  return algo.IsCurve256() && !algo.IsPostQuantum();
+}
+
+auto KeyGenCurveWarning(const KeyGenerateInfo& key,
+                        const QSharedPointer<KeyGenerateInfo>& subkey)
+    -> QString {
+  const bool weak =
+      KeyAlgoNeedsCurveWarning(key.GetAlgo()) ||
+      (subkey != nullptr && KeyAlgoNeedsCurveWarning(subkey->GetAlgo()));
+  return weak ? Curve256Warning() : QString();
+}
+
+auto KeyGenProfileCurveWarning(const ResolvedKeyGenProfile& r) -> QString {
+  const bool weak = KeyAlgoNeedsCurveWarning(r.primary) ||
+                    (r.profile.has_s_key && KeyAlgoNeedsCurveWarning(r.subkey));
+  return weak ? Curve256Warning() : QString();
 }
 
 // ---- User id patterns (moved from ui/function/UidPattern.cpp, which the

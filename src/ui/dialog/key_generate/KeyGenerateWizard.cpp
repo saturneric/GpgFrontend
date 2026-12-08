@@ -277,8 +277,12 @@ void KeyGenerateWizard::build_key_type_page() {
       }
       first = false;
       more_combo_->addItem(KeyGenProfileDisplayName(r.profile), i);
-      more_combo_->setItemData(more_combo_->count() - 1,
-                               DescribeKeyGenProfileAlgos(r), Qt::ToolTipRole);
+      auto tip = DescribeKeyGenProfileAlgos(r);
+      if (const auto warning = KeyGenProfileCurveWarning(r);
+          !warning.isEmpty()) {
+        tip += u"\n\n"_s + warning;
+      }
+      more_combo_->setItemData(more_combo_->count() - 1, tip, Qt::ToolTipRole);
     }
   };
   add_family(false, false, {});
@@ -295,6 +299,13 @@ void KeyGenerateWizard::build_key_type_page() {
       tr("Profiles are kept in Settings, under Key Generation. For every "
          "choice by hand, turn on Expert Mode."),
       advanced));
+
+  // Under the tiles, where the choice is seen; a tile's profile may be an
+  // Ed25519 one on an engine without Ed448.
+  curve_warning_ = MakeProblemLabel(page);
+  curve_warning_->setText(Curve256Warning());
+  curve_warning_->hide();
+  layout->addWidget(curve_warning_);
 
   auto* disclosure = CreateDisclosure(tr("Advanced options"), advanced, page);
   options_toggle_ = disclosure->findChild<QToolButton*>();
@@ -628,6 +639,7 @@ void KeyGenerateWizard::apply_profile(int index) {
   key_info_->SetKeyVersion(0);
   sync_key_format();
   sync_passphrase();
+  sync_curve_warning();
   refresh_complete();
 }
 
@@ -646,6 +658,7 @@ void KeyGenerateWizard::mark_custom() {
   }
   sync_key_format();
   sync_passphrase();
+  sync_curve_warning();
   refresh_complete();
 }
 
@@ -690,6 +703,11 @@ void KeyGenerateWizard::sync_key_format() {
   format_combo_->setToolTip(
       required != 0 ? tr("Post-quantum algorithms require the v6 key format.")
                     : QString());
+}
+
+void KeyGenerateWizard::sync_curve_warning() {
+  curve_warning_->setVisible(
+      !KeyGenCurveWarning(*key_info_, subkey_info_).isEmpty());
 }
 
 void KeyGenerateWizard::sync_passphrase() {

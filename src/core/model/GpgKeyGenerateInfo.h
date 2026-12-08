@@ -50,8 +50,9 @@ namespace GpgFrontend {
 // NOLINTNEXTLINE(performance-enum-size)
 enum KeyAlgoTrait {
   kALGO_TRAIT_NONE = 0,
-  kPQC = 1 << 0,  ///< post-quantum / quantum-resistant
-  kECC = 1 << 1,  ///< elliptic-curve family (EdDSA / ECDSA / ECDH)
+  kPQC = 1 << 0,        ///< post-quantum / quantum-resistant
+  kECC = 1 << 1,        ///< elliptic-curve family (EdDSA / ECDSA / ECDH)
+  kCURVE_256 = 1 << 2,  ///< an elliptic curve of 256 bits or fewer
 };
 
 struct KeyAlgoSpec;
@@ -117,6 +118,18 @@ class GF_CORE_EXPORT KeyAlgo {
    * @return true if the algorithm is elliptic-curve based.
    */
   [[nodiscard]] auto IsEcc() const -> bool;
+
+  /**
+   * @brief Whether this algorithm is an elliptic curve of 256 bits or fewer:
+   * Ed25519, X25519, NIST P-256, Brainpool P-256 and secp256k1.
+   *
+   * Carried as the kCURVE_256 trait, set by the ECC family generator from the
+   * curve's size. Only a fact about the algorithm; what to say about it is
+   * decided where keys are generated.
+   *
+   * @return true if the algorithm is a curve of at most 256 bits.
+   */
+  [[nodiscard]] auto IsCurve256() const -> bool;
 
   [[nodiscard]] auto SupportedVersion() const -> EngineSupportList;
 

@@ -152,6 +152,12 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
     purpose_group_->addButton(tile->Radio(), PurposeId(p.purpose));
     easy_layout->addWidget(tile);
   }
+  // The algorithm a purpose picks follows the primary key's family, so an
+  // Ed25519 key gets X25519; said here, as Expert Mode's editor says it.
+  curve_warning_ = CreateDetailLabel(Curve256Warning(), easy);
+  SetLabelTextColor(curve_warning_, WarningColor(palette()));
+  curve_warning_->hide();
+  easy_layout->addWidget(curve_warning_);
 
   auto* expert = new QWidget(views);
   auto* expert_layout = new QVBoxLayout(expert);
@@ -343,6 +349,12 @@ void SubkeyGenerateDialog::refresh_generate() {
                       gen_subkey_info_->IsAllowSign() ||
                       gen_subkey_info_->IsAllowAuth();
   generate_button_->setEnabled(editor_->IsComplete() && usable);
+
+  const auto weak = KeyAlgoNeedsCurveWarning(gen_subkey_info_->GetAlgo());
+  if (curve_warning_->isHidden() == weak) {
+    curve_warning_->setVisible(weak);
+    fit_height();
+  }
 }
 
 void SubkeyGenerateDialog::slot_key_gen_accept() {

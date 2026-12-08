@@ -2897,6 +2897,21 @@
         <source>Only for systems that accept nothing newer. Its safety margin is shrinking.</source>
         <translation>仅用于接受不了更新算法的程序。其安全余量正在缩小。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
+        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
+        <translation>具有高安全裕度的现代曲线。对大多数人来说是最佳选择。某些较旧的程序无法使用。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
+        <source>Small, fast keys that every current OpenPGP program understands. Its 256-bit curve may be weaker than thought.</source>
+        <translation>小巧、快速的密钥，所有当前 OpenPGP 程序都能理解。其 256 位曲线可能比想象中更弱。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
+        <source>Brainpool P-384 (EU Standard ECC)</source>
+        <translation>Brainpool P-384（欧盟标准 ECC）</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenerateInfo</name>
@@ -25933,6 +25948,21 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
     <message>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key you are shown once after the export.</source>
         <translation type="vanished">密钥使用随机密钥（XChaCha20-Poly1305）加密，并由导出后仅向您显示一次的密钥封装。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>近期报告表明，Ed25519 和 NIST P-256 等 256 位椭圆曲线可能比预想的更弱。对于需要保留多年的密钥，请选择 Ed448、NIST P-384、RSA-3072 或后量子配置文件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>
+        <source>Elliptic-curve keys for signing and encryption, with a high safety margin. Some older software cannot use them.</source>
+        <translation>用于签名和加密的椭圆曲线密钥，具有较高的安全裕度。部分较旧的软件无法使用它们。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
+        <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
+        <translation>对您进行加密也受到针对未来量子计算机的保护；签名仍使用经典曲线。只有支持 ML-KEM 的较新软件才能加密到此密钥。</translation>
     </message>
 </context>
 <context>

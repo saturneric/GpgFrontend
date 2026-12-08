@@ -87,6 +87,7 @@ class KeyGenerateWizard : public GeneralWizard {
 
   QButtonGroup* profile_group_{};
   QComboBox* more_combo_{};
+  QLabel* curve_warning_{};  ///< on the Key Type step, for a 256-bit curve
   QToolButton* options_toggle_{};  ///< Key Type's "Advanced options"
   QComboBox* start_combo_{};       ///< Key Details' "Start from"
   ToggleSwitch* expert_switch_{};
@@ -146,6 +147,12 @@ class KeyGenerateWizard : public GeneralWizard {
   void sync_key_format();
 
   void sync_passphrase();
+
+  /**
+   * @brief Show the Key Type step's warning while the key would use a 256-bit
+   * curve.
+   */
+  void sync_curve_warning();
 
   void save_as_profile();
 

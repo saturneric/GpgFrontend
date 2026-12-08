@@ -215,6 +215,18 @@ BottomSheet {
               ? actions.profiles[profile.currentIndex].description : ""
     }
 
+    // A 256-bit curve may be weaker than thought: said, never refused.
+    Label {
+        objectName: "generateCurveWarning"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        color: Theme.warning
+        font.pixelSize: Theme.labelSize
+        text: profile.currentIndex >= 0 && actions.profiles.length > 0
+              ? actions.profiles[profile.currentIndex].warning : ""
+        visible: text.length > 0
+    }
+
     // Every choice the profile made, open to change, as the desktop's wizard
     // shows them in Expert Mode.
     SettingSwitch {

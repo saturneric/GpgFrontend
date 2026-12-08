@@ -2893,6 +2893,21 @@
         <source>Only for systems that accept nothing newer. Its safety margin is shrinking.</source>
         <translation>Yalnızca daha yenisini kabul etmeyen sistemler için. Güvenlik marjı giderek azalıyor.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
+        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
+        <translation>Yüksek güvenlik payına sahip modern bir eğri. Çoğu kişi için en iyi seçim. Bazı eski programlar bunu kullanamaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
+        <source>Small, fast keys that every current OpenPGP program understands. Its 256-bit curve may be weaker than thought.</source>
+        <translation>Her güncel OpenPGP programının anladığı küçük, hızlı anahtarlar. 256 bitlik eğrisi düşünülenden daha zayıf olabilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
+        <source>Brainpool P-384 (EU Standard ECC)</source>
+        <translation>Brainpool P-384 (AB Standart ECC)</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenerateInfo</name>
@@ -24231,6 +24246,21 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
     <message>
         <source>The keys are encrypted with a random key (XChaCha20-Poly1305), sealed with a key you are shown once after the export.</source>
         <translation type="vanished">Anahtarlar rastgele bir anahtarla (XChaCha20-Poly1305) şifrelenir ve bu anahtar, dışa aktarmadan sonra size bir kez gösterilen bir anahtarla mühürlenir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>Son raporlar, Ed25519 ve NIST P-256 gibi 256 bitlik eliptik eğrilerin düşünülenden daha zayıf olabileceğini gösteriyor. Yıllarca saklayacağınız bir anahtar için Ed448, NIST P-384, RSA-3072 veya kuantum sonrası bir profil seçin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>
+        <source>Elliptic-curve keys for signing and encryption, with a high safety margin. Some older software cannot use them.</source>
+        <translation>İmzalama ve şifreleme için yüksek güvenlik payı sunan eliptik eğri anahtarları. Bazı eski yazılımlar bunları kullanamaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="162"/>
+        <source>Encryption to you is also protected against future quantum computers; signatures still use a classical curve. Only recent software with ML-KEM support can encrypt to this key.</source>
+        <translation>Size yönelik şifreleme gelecekteki kuantum bilgisayarlara karşı da korunur; imzalar hâlâ klasik bir eğri kullanır. Bu anahtara yalnızca ML-KEM desteği olan güncel yazılımlar şifreleme yapabilir.</translation>
     </message>
 </context>
 <context>

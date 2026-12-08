@@ -196,6 +196,8 @@ auto KeyActionsController::Profiles() const -> QVariantList {
         {QStringLiteral("storedName"), resolved.profile.name},
         {QStringLiteral("description"),
          KeyGenProfileDisplayDescription(resolved.profile)},
+        // Set while the profile makes a 256-bit curve key; empty otherwise.
+        {QStringLiteral("warning"), KeyGenProfileCurveWarning(resolved)},
     });
   }
   return list;

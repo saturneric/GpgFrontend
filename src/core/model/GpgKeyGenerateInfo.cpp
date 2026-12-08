@@ -126,13 +126,16 @@ auto EccFamily(int opera, const QList<EccCurveSpec> &curves) -> QList<KeyAlgo> {
   QList<KeyAlgo> algos;
   algos.reserve(curves.size());
   for (const auto &c : curves) {
+    // A curve of 256 bits or fewer may be weaker than thought; marked so the
+    // places that generate keys can say so.
+    const int traits = c.length <= 256 ? kECC | kCURVE_256 : kECC;
     algos.append(KeyAlgoSpec{.id = c.id,
                              .name = c.name,
                              .type = c.type,
                              .length = c.length,
                              .opera = opera,
                              .support = c.support,
-                             .traits = kECC});
+                             .traits = traits});
   }
   return algos;
 }
@@ -792,6 +795,8 @@ auto KeyAlgo::CanCert() const -> bool { return cert_; }
 auto KeyAlgo::IsPostQuantum() const -> bool { return (traits_ & kPQC) != 0; }
 
 auto KeyAlgo::IsEcc() const -> bool { return (traits_ & kECC) != 0; }
+
+auto KeyAlgo::IsCurve256() const -> bool { return (traits_ & kCURVE_256) != 0; }
 
 auto KeyAlgo::MatchesAlgoId(const QString &algo_id) const -> bool {
   if (algo_id.isEmpty()) return false;

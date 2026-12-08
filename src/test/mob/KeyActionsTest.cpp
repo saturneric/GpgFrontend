@@ -56,6 +56,7 @@
 #include "model/KeyImportController.h"
 #include "model/KeyListController.h"
 #include "shell/rules/KeyExportRules.h"
+#include "shell/rules/KeyGenProfile.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -158,12 +159,20 @@ TEST_F(KeyActionsTest, TheRecommendedProfileComesFirst) {
   RunOnMainThread([this, &profiles]() { profiles = actions_->Profiles(); });
   ASSERT_FALSE(profiles.isEmpty());
   EXPECT_TRUE(profiles.front().toMap().value("name").toString().contains(
-      "Ed25519", Qt::CaseInsensitive));
+      "Ed448", Qt::CaseInsensitive));
+  EXPECT_TRUE(profiles.front().toMap().value("warning").toString().isEmpty());
   // Each says the name it is stored under, which tells it from another
-  // shown under the same translated name.
+  // shown under the same translated name; one on a 256-bit curve says so.
+  bool ed25519 = false;
   for (const auto& p : profiles) {
-    EXPECT_FALSE(p.toMap().value("storedName").toString().isEmpty());
+    const auto map = p.toMap();
+    EXPECT_FALSE(map.value("storedName").toString().isEmpty());
+    if (map.value("storedName").toString().startsWith("Ed25519 / X25519")) {
+      ed25519 = true;
+      EXPECT_EQ(map.value("warning").toString(), Curve256Warning());
+    }
   }
+  EXPECT_TRUE(ed25519);
 }
 
 TEST_F(KeyActionsTest, AKeyIsGeneratedWithItsPassphrase) {

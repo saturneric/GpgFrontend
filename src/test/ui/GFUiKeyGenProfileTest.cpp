@@ -152,8 +152,9 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   ASSERT_EQ(featured.size(), 3);
 
   EXPECT_EQ(featured.at(0).role, KeyGenTileRole::kModern);
+  // Ed448, not Ed25519: 256-bit curves may be weaker than thought.
   const auto& modern = offered.at(featured.at(0).index);
-  EXPECT_EQ(modern.primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(modern.primary.Id(), u"ed448"_s);
   EXPECT_FALSE(modern.post_quantum);
 
   EXPECT_EQ(featured.at(1).role, KeyGenTileRole::kCompatibility);
@@ -163,14 +164,30 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   // post-quantum too.
   EXPECT_EQ(featured.at(2).role, KeyGenTileRole::kHybridEncryption);
   const auto& hybrid = offered.at(featured.at(2).index);
-  EXPECT_EQ(hybrid.primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(hybrid.primary.Id(), u"ed448"_s);
   EXPECT_TRUE(hybrid.subkey.IsPostQuantum());
 
   for (const auto& f : featured) {
     EXPECT_FALSE(UI::KeyGenTileTitle(f.role).isEmpty());
     EXPECT_FALSE(UI::KeyGenTileDescription(f.role).isEmpty());
+    // No tile recommends a 256-bit curve when there is another choice.
+    EXPECT_TRUE(KeyGenProfileCurveWarning(offered.at(f.index)).isEmpty());
   }
   EXPECT_TRUE(UI::FeaturedKeyGenProfiles({}).isEmpty());
+}
+
+TEST(KeyGenerateSummaryTest, WithoutEd448TheCurveTilesAreEd25519) {
+  // GnuPG 2.2 offers no Ed448; the tiles fall back rather than vanish.
+  auto primary = PrimaryAlgos();
+  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
+  const auto offered = ResolveKeyGenProfiles(
+      MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
+  const auto featured = UI::FeaturedKeyGenProfiles(offered);
+  ASSERT_EQ(featured.size(), 3);
+  EXPECT_EQ(featured.at(0).role, UI::KeyGenTileRole::kModern);
+  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(featured.at(2).role, UI::KeyGenTileRole::kHybridEncryption);
+  EXPECT_EQ(offered.at(featured.at(2).index).primary.Id(), u"ed25519"_s);
 }
 
 TEST(KeyGenerateSummaryTest, TheCompatibilityTileIsAnRsaProfile) {
@@ -203,7 +220,7 @@ TEST(KeyGenerateSummaryTest, AnEngineWithoutARoleShowsNoTileForIt) {
 
 TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
   const auto profiles = MakeDefaultKeyGenProfiles();
-  const auto& modern = profiles.at(0);  // Ed25519 / X25519
+  const auto& modern = profiles.at(1);  // Ed25519 / X25519
   const auto& rsa = profiles.at(3);     // RSA-4096, no subkey
   const auto& hybrid = profiles.at(6);  // Ed25519 / ML-KEM-768 + X25519
 
@@ -273,6 +290,34 @@ TEST(KeyGenerateSummaryTest, TheReviewNamesWhatIsAboutToBeMade) {
   }
   EXPECT_TRUE(values.contains(key.GetUserid()));
   EXPECT_TRUE(warned) << "a key without a passphrase must be called out";
+}
+
+TEST(KeyGenerateSummaryTest, TheReviewMarksA256BitCurve) {
+  KeyGenerateInfo key;
+  key.SetName(u"Alex Doe"_s);
+  key.SetAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()));
+  auto subkey = QSharedPointer<KeyGenerateInfo>::create(true);
+  subkey->SetAlgo(Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos()));
+
+  const auto marked = [](const QList<UI::MetaListRow>& rows,
+                         const QString& caption) {
+    for (const auto& row : rows) {
+      if (row.caption != caption) continue;
+      return row.degraded && row.detail == Curve256Warning();
+    }
+    ADD_FAILURE() << "no row " << caption.toStdString();
+    return false;
+  };
+
+  auto rows = UI::KeyGenerateReviewRows(key, subkey, {}, false, true);
+  EXPECT_TRUE(marked(rows, QObject::tr("Primary key")));
+  EXPECT_FALSE(marked(rows, QObject::tr("Subkey")));
+
+  key.SetAlgo(Find(u"ed448"_s, u"EdDSA"_s, PrimaryAlgos()));
+  subkey->SetAlgo(Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos()));
+  rows = UI::KeyGenerateReviewRows(key, subkey, {}, false, true);
+  EXPECT_FALSE(marked(rows, QObject::tr("Primary key")));
+  EXPECT_TRUE(marked(rows, QObject::tr("Subkey")));
 }
 
 TEST(KeyGenerateHelperTest, AlgorithmListsNameEachEntryOnce) {

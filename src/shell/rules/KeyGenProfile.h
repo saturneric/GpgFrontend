@@ -274,8 +274,9 @@ auto GF_SHELL_EXPORT ResolveKeyGenProfiles(const QList<KeyGenProfile>& profiles,
 /**
  * @brief Which offered profile is chosen when nothing else is said.
  *
- * The one named @p default_name (ignoring case), else the first Ed25519 one,
- * else the first.
+ * The one named @p default_name (ignoring case), else the first classical
+ * Ed448 one, else the first Ed25519 one (an engine without Ed448), else the
+ * first.
  *
  * @return its index in @p offered, or -1 when there are none
  */
@@ -474,6 +475,38 @@ auto GF_SHELL_EXPORT DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub)
  * @brief A profile's algorithms in one line: "Ed25519 · X25519".
  */
 auto GF_SHELL_EXPORT DescribeKeyGenProfileAlgos(const ResolvedKeyGenProfile& r)
+    -> QString;
+
+// ---- 256-bit curves. Reports from December 2026 suggest they may be weaker
+// than thought; nothing is confirmed, so a new key on one is warned about,
+// never refused. Existing keys are left alone.
+
+/**
+ * @brief The warning shown wherever a new key would use a 256-bit curve.
+ */
+auto GF_SHELL_EXPORT Curve256Warning() -> QString;
+
+/**
+ * @brief Whether generating @p algo deserves Curve256Warning(): a curve of
+ * at most 256 bits on its own. A post-quantum hybrid is not, whatever its
+ * classical half: ML-KEM or ML-DSA still protect it.
+ */
+auto GF_SHELL_EXPORT KeyAlgoNeedsCurveWarning(const KeyAlgo& algo) -> bool;
+
+/**
+ * @brief Curve256Warning() when the key or its subkey about to be generated
+ * needs it, else empty.
+ *
+ * @param subkey the subkey, or null when there is none
+ */
+auto GF_SHELL_EXPORT KeyGenCurveWarning(
+    const KeyGenerateInfo& key, const QSharedPointer<KeyGenerateInfo>& subkey)
+    -> QString;
+
+/**
+ * @brief Curve256Warning() when a key made from @p r needs it, else empty.
+ */
+auto GF_SHELL_EXPORT KeyGenProfileCurveWarning(const ResolvedKeyGenProfile& r)
     -> QString;
 
 // ---- The made-up user ids of an anonymous key (the desktop's "Fill In

@@ -72,6 +72,7 @@ class SubkeyGenerateDialog : public GeneralDialog {
   KeyAlgoEditor* editor_;
   QCheckBox* no_passphrase_check_;
   QPushButton* generate_button_{};
+  QLabel* curve_warning_{};  ///< under the purposes, for a 256-bit curve
 
   /// @brief Set the subkey up for a purpose.
   void apply_purpose(SubkeyPurpose purpose);

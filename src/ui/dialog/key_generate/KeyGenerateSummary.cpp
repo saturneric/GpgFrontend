@@ -90,12 +90,22 @@ auto CanAdvanceKeyGenerate(KeyGenerateStep step, const KeyGenerateState& state)
 
 auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
     -> QList<FeaturedKeyGenProfile> {
+  // Ed448 is preferred over Ed25519 for both curve tiles: 256-bit curves may
+  // be weaker than thought (see Curve256Warning()). Ed25519 stands in for an
+  // engine without Ed448.
+  const auto rank = [](const ResolvedKeyGenProfile& r) {
+    if (r.primary.Id() == u"ed448"_s) return 2;
+    if (r.primary.Id() == u"ed25519"_s) return 1;
+    return 0;
+  };
+
   int modern = -1;
   int compatible = -1;
   int hybrid = -1;
   for (int i = 0; i < offered.size(); ++i) {
     const auto& r = offered.at(i);
-    if (modern < 0 && !r.post_quantum && r.primary.Id() == u"ed25519"_s) {
+    if (!r.post_quantum && rank(r) > 0 &&
+        (modern < 0 || rank(r) > rank(offered.at(modern)))) {
       modern = i;
     }
     // RSA: what "works with older software" means. DSA and ElGamal are not
@@ -105,8 +115,9 @@ auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
          r.primary.KeyLength() > offered.at(compatible).primary.KeyLength())) {
       compatible = i;
     }
-    if (hybrid < 0 && r.profile.has_s_key && !r.primary.IsPostQuantum() &&
-        r.subkey.IsPostQuantum()) {
+    if (r.profile.has_s_key && !r.primary.IsPostQuantum() &&
+        r.subkey.IsPostQuantum() &&
+        (hybrid < 0 || rank(r) > rank(offered.at(hybrid)))) {
       hybrid = i;
     }
   }
@@ -138,8 +149,8 @@ auto KeyGenTileDescription(KeyGenTileRole role) -> QString {
   switch (role) {
     case KeyGenTileRole::kModern:
       return QObject::tr(
-          "Small, fast keys for signing and encryption, understood by all "
-          "current OpenPGP software.");
+          "Elliptic-curve keys for signing and encryption, with a high safety "
+          "margin. Some older software cannot use them.");
     case KeyGenTileRole::kCompatibility:
       return QObject::tr(
           "For older systems and software that accept only RSA. Larger and "
@@ -150,8 +161,8 @@ auto KeyGenTileDescription(KeyGenTileRole role) -> QString {
       // already speaks ML-KEM can do that encrypting.
       return QObject::tr(
           "Encryption to you is also protected against future quantum "
-          "computers; signatures still use Ed25519. Only recent software "
-          "with ML-KEM support can encrypt to this key.");
+          "computers; signatures still use a classical curve. Only recent "
+          "software with ML-KEM support can encrypt to this key.");
   }
   return {};
 }
@@ -278,15 +289,24 @@ auto KeyGenerateReviewRows(const KeyGenerateInfo& key,
   section(QObject::tr("Key"));
   value(QObject::tr("Profile"),
         profile_name.isEmpty() ? QObject::tr("Custom") : profile_name);
-  value(QObject::tr("Primary key"),
-        DescribeKeyAlgo(key.GetAlgo(), key.SubAlgo()));
+  // A 256-bit curve is said on its own row, where it is chosen.
+  const auto mark_curve = [](MetaListRow* row, const KeyAlgo& algo) {
+    if (!KeyAlgoNeedsCurveWarning(algo)) return;
+    row->degraded = true;
+    row->detail = Curve256Warning();
+  };
+
+  mark_curve(value(QObject::tr("Primary key"),
+                   DescribeKeyAlgo(key.GetAlgo(), key.SubAlgo())),
+             key.GetAlgo());
   value(QObject::tr("Primary key usage"), DescribeKeyUsage(key));
   value(QObject::tr("Primary key expires"),
         DescribeKeyExpiry(key, expiry_supported));
 
   if (subkey != nullptr) {
-    value(QObject::tr("Subkey"),
-          DescribeKeyAlgo(subkey->GetAlgo(), subkey->SubAlgo()));
+    mark_curve(value(QObject::tr("Subkey"),
+                     DescribeKeyAlgo(subkey->GetAlgo(), subkey->SubAlgo())),
+               subkey->GetAlgo());
     value(QObject::tr("Subkey usage"), DescribeKeyUsage(*subkey));
     value(QObject::tr("Subkey expires"),
           DescribeKeyExpiry(*subkey, expiry_supported));

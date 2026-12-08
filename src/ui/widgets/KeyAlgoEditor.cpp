@@ -29,6 +29,7 @@
 #include "ui/widgets/KeyAlgoEditor.h"
 
 #include "ui/function/KeyGenerateHelper.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/ExpiryPicker.h"
 
 namespace GpgFrontend::UI {
@@ -86,7 +87,8 @@ KeyAlgoEditor::KeyAlgoEditor(int channel, QList<KeyAlgo> algos, QWidget* parent)
       encr_check_(new QCheckBox(tr("Encrypt"), usage_row_)),
       sign_check_(new QCheckBox(tr("Sign"), usage_row_)),
       auth_check_(new QCheckBox(tr("Authenticate"), usage_row_)),
-      expiry_(new ExpiryPicker(this)) {
+      expiry_(new ExpiryPicker(this)),
+      curve_warning_(CreateDetailLabel(Curve256Warning(), this)) {
   form_->setContentsMargins(0, 0, 0, 0);
   form_->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
 
@@ -104,6 +106,10 @@ KeyAlgoEditor::KeyAlgoEditor(int channel, QList<KeyAlgo> algos, QWidget* parent)
   form_->addRow(tr("Its key length"), second_length_combo_);
   form_->addRow(tr("Usage"), usage_row_);
   form_->addRow(tr("Expires"), expiry_);
+  // Said while the choice is made, as the no-passphrase warning is.
+  SetLabelTextColor(curve_warning_, WarningColor(palette()));
+  form_->addRow(curve_warning_);
+  set_row_visible(curve_warning_, false);
 
   second_algo_combo_->setToolTip(
       tr("A hybrid algorithm combines a post-quantum algorithm with a "
@@ -247,6 +253,8 @@ void KeyAlgoEditor::Refresh() {
   show_usage(auth_check_, info_->IsAllowAuth(), info_->IsAllowModifyAuth());
 
   expiry_->SetExpiry(info_->IsNonExpired(), info_->GetExpireTime());
+
+  set_row_visible(curve_warning_, KeyAlgoNeedsCurveWarning(info_->GetAlgo()));
 
   refreshing_ = false;
 }
