@@ -818,10 +818,14 @@ void ImportKeyPackageDialog::set_busy(bool busy) {
 
 void ImportKeyPackageDialog::done(int result) {
   if (busy_) return;
-  // Whichever way it closes, a typed key or PIN does not stay in a widget.
+  GeneralWizard::done(result);
+  // Import keys comes here first, and QWizard validates the page only inside
+  // done(): clearing the PIN before that dropped the opened package, so the
+  // import never started. Cleared once the wizard has really closed.
+  if (isVisible()) return;
+  // Whichever way it closed, a typed key or PIN does not stay in a widget.
   entry_->Clear();
   plain_key_edit_->clear();
-  GeneralWizard::done(result);
 }
 
 }  // namespace GpgFrontend::UI
