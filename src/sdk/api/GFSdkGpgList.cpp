@@ -73,6 +73,14 @@ auto GFGpgSniffRecipients(GFSDKContext* ctx, int channel, GFBufferView in,
   return g->sniff_recipients(hctx, channel, in, out);
 }
 
+auto GFGpgSniffSigners(GFSDKContext* ctx, int channel, GFBufferView in,
+                       GFGpgRecipientListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
+  GF_SDK_REQUIRE(ctx, gpg, "GFGpgSniffSigners", -1);
+  if (!GF_SDK_GROUP_HAS(g, sniff_signers)) return -1;
+  return g->sniff_signers(hctx, channel, in, out);
+}
+
 auto GFGpgRecipientCount(GFSDKContext* ctx, GFGpgRecipientListRef l) -> size_t {
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgRecipientCount", 0);
   return g->recipient_count(hctx, l);

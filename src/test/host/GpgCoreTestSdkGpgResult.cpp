@@ -410,6 +410,35 @@ TEST_P(GpgCoreEngineTest, SdkARecipientRowNamesTheOwningCertificate) {
   DeleteKey(key);
 }
 
+// Who signed, read from the signature alone: the signing key and its
+// certificate, without a verification.
+TEST_P(GpgCoreEngineTest, SdkASignerRowNamesTheSigningKeyWithoutVerifying) {
+  auto key = GenerateFullKey("sdk_signer_row");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+  auto in = GFBuf::Copy(Ctx(), QByteArray("who signed this?"));
+  GFGpgResult sig(Ctx());
+  ASSERT_EQ(GFGpgSign(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1, 1,
+                      sig.Out()),
+            GF_GPG_OK);
+  auto signature = GFBuf::Copy(Ctx(), sig.DataCopy());
+
+  GFGpgRecipientListRef list = nullptr;
+  ASSERT_EQ(GFGpgSniffSigners(Ctx(), Channel(), signature.View(), &list), 0);
+  ASSERT_EQ(GFGpgRecipientCount(Ctx(), list), 1U);
+  const auto* row = GFGpgRecipientAt(Ctx(), list, 0);
+  ASSERT_NE(row, nullptr);
+  EXPECT_FALSE(QByteArray(row->key_id).isEmpty());
+  EXPECT_EQ(row->key_found, 1);
+  EXPECT_EQ(row->has_secret, 1) << "the user's own key";
+  EXPECT_EQ(row->hidden, 0);
+  EXPECT_EQ(QString::fromUtf8(row->primary_fingerprint), key->Fingerprint());
+  GFGpgRecipientRelease(Ctx(), list);
+
+  DeleteKey(key);
+}
+
 // A passphrase alone, asked for the Host's way: the module never sees it,
 // and the message names no key, so only that passphrase opens it.
 TEST_P(GpgCoreEngineTest, SdkSymmetricEncryptionNamesNoKeyAndRoundTrips) {

@@ -187,6 +187,24 @@ auto GF_CORE_EXPORT SniffRecipientKeyIds(const GFBuffer& in_buffer)
     -> QStringList;
 
 /**
+ * @brief Who signed @p in_buffer, without verifying anything.
+ *
+ * The issuer each signature names: an upper-cased fingerprint, or a key ID
+ * when the signature carries no fingerprint. A detached signature, a signed or
+ * cleartext-signed message, armored or binary, and one cut short all work, so
+ * a caller can learn the signer from the head of a message before deciding
+ * whether verifying it is worth reading the rest.
+ *
+ * Declared unconditionally, like SniffRecipientKeyIds; empty when the Rust
+ * engine is not built in.
+ *
+ * @return one identifier per signer, in order, without repeats; empty when
+ * nothing names a signer
+ */
+auto GF_CORE_EXPORT SniffSignerIssuers(const GFBuffer& in_buffer)
+    -> QStringList;
+
+/**
  * @brief Whether @p in_buffer is an encrypted message only a password opens.
  *
  * Armored or binary: one or more password (SKESK) packets and no public-key

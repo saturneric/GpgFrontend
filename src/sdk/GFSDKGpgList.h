@@ -83,6 +83,23 @@ void GFGpgKeyBriefRelease(GFSDKContext* ctx, GFGpgKeyBriefListRef l);
 int GFGpgSniffRecipients(GFSDKContext* ctx, int channel, GFBufferView in,
                          GFGpgRecipientListRef* out);
 
+/**
+ * @brief Who signed @p in, without verifying it.
+ *
+ * Reads only the issuer each signature names -- in a detached signature, a
+ * signed or cleartext-signed message, armored or not, or the head of one cut
+ * short -- and looks it up. Nothing is verified, so a caller can decide from
+ * a few bytes whether verifying is possible before reading the rest.
+ *
+ * The rows are recipient rows read the same way: @c key_id is the issuer as
+ * the signature names it (a fingerprint, else a key id), the resolved fields
+ * describe the signing key when this channel holds it, @c has_secret says it
+ * is the user's own key, and @c hidden is never set. An empty list means
+ * nothing names a signer. Absent from older hosts: -1.
+ */
+int GFGpgSniffSigners(GFSDKContext* ctx, int channel, GFBufferView in,
+                      GFGpgRecipientListRef* out);
+
 size_t GFGpgRecipientCount(GFSDKContext* ctx, GFGpgRecipientListRef l);
 
 const GFGpgRecipientRow* GFGpgRecipientAt(GFSDKContext* ctx,

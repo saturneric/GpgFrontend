@@ -69,7 +69,26 @@ TEST(SdkGpgListTest, ANullOutParameterIsRejectedRatherThanDereferenced) {
   auto in = GFBuf::Copy(Ctx(), QByteArray("data"));
   EXPECT_LT(GFGpgFindKeys(Ctx(), 0, "someone@example.org", nullptr), 0);
   EXPECT_LT(GFGpgSniffRecipients(Ctx(), 0, in.View(), nullptr), 0);
+  EXPECT_LT(GFGpgSniffSigners(Ctx(), 0, in.View(), nullptr), 0);
   EXPECT_LT(GFGpgListAddresses(Ctx(), 0, 1, nullptr), 0);
+}
+
+TEST(SdkGpgListTest, BytesThatNameNoSignerAreAnEmptyListOnAnyChannel) {
+  // Reading issuers needs no database, so a channel never opened answers too
+  // when nothing is named, and asking does not create it.
+  constexpr int kNeverIssued = 0x3fff0002;
+  auto in = GFBuf::Copy(Ctx(), QByteArray("plainly not an openpgp message"));
+  GFGpgRecipientListRef list = nullptr;
+  ASSERT_EQ(GFGpgSniffSigners(Ctx(), kNeverIssued, in.View(), &list), 0);
+  EXPECT_EQ(GFGpgRecipientCount(Ctx(), list), 0U);
+  GFGpgRecipientRelease(Ctx(), list);
+  EXPECT_EQ(LookupChannelHandle(kNeverIssued).state,
+            ChannelHandleState::kUNKNOWN);
+
+  GFBuf empty(Ctx());
+  list = nullptr;
+  EXPECT_LT(GFGpgSniffSigners(Ctx(), 0, empty.View(), &list), 0);
+  EXPECT_EQ(list, nullptr);
 }
 
 // On the engine fixture's own channels, which always have an engine: on

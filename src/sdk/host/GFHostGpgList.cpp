@@ -261,6 +261,38 @@ auto GFGpgSniffRecipients(int channel, GFBufferView in,
   }
 }
 
+auto GFGpgSniffSigners(int channel, GFBufferView in, GFGpgRecipientListRef* out)
+    -> int {
+  if (out == nullptr) return -1;
+  *out = nullptr;
+
+  const auto* data = static_cast<const char*>(GFBufferData(in));
+  const auto size = GFBufferSize(in);
+  if (data == nullptr || size == 0) return -1;
+
+  try {
+    const auto buffer = GpgFrontend::GFBuffer(data, size);
+
+    // As for recipients: reading the issuers needs no engine, looking them up
+    // does, so only bytes that name a signer need an open database.
+    const auto lease =
+        GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
+    if (!lease && !GpgFrontend::SniffSignerIssuers(buffer).isEmpty()) {
+      return -1;
+    }
+
+    auto* impl = NewList<GFGpgRecipientListImpl>("GFGpgSniffSigners");
+    if (impl == nullptr) return -1;
+    impl->rows = SniffSignerRows(channel, buffer);
+    BuildViews(impl);
+    *out = impl;
+    return 0;
+  } catch (...) {
+    LOG_E() << "GFGpgSniffSigners: unexpected exception";
+    return -1;
+  }
+}
+
 auto GFGpgRecipientListCount(GFGpgRecipientListRef l) -> size_t {
   auto* impl = ResolveLive(l, "GFGpgRecipientListCount");
   return impl == nullptr ? 0 : static_cast<size_t>(impl->rows.size());

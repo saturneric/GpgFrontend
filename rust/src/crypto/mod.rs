@@ -813,6 +813,57 @@ mod rfc9580_policy_tests {
     }
 
     #[test]
+    fn sniff_signers_names_the_signing_key_in_every_mode() {
+        for fixture in [&crate::testutil::keys::V4_SIGN, &crate::testutil::keys::V6_SIGN] {
+            for mode in [GfrSignMode::Detached, GfrSignMode::ClearText, GfrSignMode::Inline] {
+                let signed = crate::crypto::sign_internal(
+                    0,
+                    "",
+                    b"text\n",
+                    &[&fixture.secret_armored],
+                    None,
+                    mode,
+                    true,
+                )
+                .expect("sign");
+                let signers = sniff_signers(&signed.data);
+                assert_eq!(signers.len(), 1, "{mode:?}: {signers:?}");
+                assert!(
+                    signers[0].eq_ignore_ascii_case(fixture.sign_subkey_fpr()),
+                    "{mode:?}: {signers:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sniff_signers_reads_a_message_cut_before_its_signature() {
+        // A mailbox fetches only the head of a large signed message: the
+        // one-pass signature at its start still names who signed it.
+        let fixture = &crate::testutil::keys::V6_SIGN;
+        let signed = crate::crypto::sign_internal(
+            0,
+            "",
+            &[b'x'; 4096],
+            &[&fixture.secret_armored],
+            None,
+            GfrSignMode::Inline,
+            false,
+        )
+        .expect("sign");
+        let signers = sniff_signers(&signed.data[..signed.data.len() / 2]);
+        assert_eq!(signers.len(), 1, "{signers:?}");
+        assert!(signers[0].eq_ignore_ascii_case(fixture.sign_subkey_fpr()));
+    }
+
+    #[test]
+    fn sniff_signers_of_a_non_signature_is_empty() {
+        assert!(sniff_signers(crate::testutil::corpus::GARBAGE).is_empty());
+        assert!(sniff_signers(&[]).is_empty());
+        assert!(sniff_signers(ENC_MULTI).is_empty());
+    }
+
+    #[test]
     fn get_signature_issuers_from_good_detached_signature() {
         let res = get_signature_issuers_internal(SIG_GOOD);
         assert!(res.is_ok());
@@ -1745,7 +1796,6 @@ fn fetch_certs_for_signatures(
 /// its Issuer Key IDs when it carries none. A v6 signature has only a
 /// fingerprint (RFC 9580 §5.2.3.12, §5.2.3.35); legacy v4 producers may emit
 /// only a key ID. Fingerprints are uppercase hex, like the v6 OPS ones.
-#[cfg(test)]
 fn signature_issuer_ids(sig: &pgp::packet::Signature) -> Vec<String> {
     let fprs: Vec<String> = sig
         .issuer_fingerprint()
@@ -1759,6 +1809,61 @@ fn signature_issuer_ids(sig: &pgp::packet::Signature) -> Vec<String> {
         .into_iter()
         .map(|id| id.to_string())
         .collect()
+}
+
+/// Who signed `data`, without verifying anything: the issuer of each
+/// signature, in order and without repeats, as [`signature_issuer_ids`]
+/// spells it (an uppercase fingerprint, else a key ID).
+///
+/// Takes a detached signature, a signed message or a cleartext-signed one,
+/// armored or binary, and a truncated one too: only complete packets are
+/// read. A one-pass signature names its issuer only when no signature packet
+/// survived (a message cut short before its trailer), since the two name the
+/// same key in different spellings. Nothing is looked up and no key is needed,
+/// so it is safe to run on untrusted input to decide whether verifying is
+/// worth fetching the rest of a message for.
+pub fn sniff_signers(data: &[u8]) -> Vec<String> {
+    let mut issuers: Vec<String> = Vec::new();
+    let push = |id: String, issuers: &mut Vec<String>| {
+        if !issuers.contains(&id) {
+            issuers.push(id);
+        }
+    };
+
+    if let Ok(text) = std::str::from_utf8(data) {
+        if let Ok((msg, _)) = CleartextSignedMessage::from_string(text) {
+            for sig in msg.signatures() {
+                for id in signature_issuer_ids(sig) {
+                    push(id, &mut issuers);
+                }
+            }
+            return issuers;
+        }
+    }
+
+    let payload = dearmor_all(data);
+    let mut one_pass: Vec<String> = Vec::new();
+    for packet in PacketParser::new(Cursor::new(&payload[..])).flatten() {
+        match packet {
+            Packet::Signature(sig) => {
+                for id in signature_issuer_ids(&sig) {
+                    push(id, &mut issuers);
+                }
+            }
+            Packet::OnePassSignature(ops) => match ops.version_specific() {
+                pgp::packet::OpsVersionSpecific::V3 { key_id } => {
+                    push(key_id.to_string(), &mut one_pass);
+                }
+                pgp::packet::OpsVersionSpecific::V6 { fingerprint, .. } => {
+                    let fpr: String = fingerprint.iter().map(|b| format!("{b:02X}")).collect();
+                    push(fpr, &mut one_pass);
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if issuers.is_empty() { one_pass } else { issuers }
 }
 
 /// Extract comma-separated recipient key IDs and signer fingerprints from a

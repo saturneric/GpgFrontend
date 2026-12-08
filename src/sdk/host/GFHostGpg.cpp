@@ -539,6 +539,35 @@ auto ListKeyAddressRows(int channel, bool secret_only) -> QList<QByteArray> {
   return rows;
 }
 
+namespace {
+
+/// Fill @p row with the key @p key_id names on @p repository, if it holds
+/// one. Resolves a key id OR a fingerprint, and a subkey as readily as a
+/// primary -- which is what both callers need, since a PKESK names the
+/// encryption subkey and a signature the signing one. Engine-neutral, so it is
+/// equally right on a GnuPG channel and an rPGP one.
+void ResolveNamedKey(GpgFrontend::AbstractKeyRepository& repository,
+                     const QString& key_id, RecipientRow& row) {
+  auto key = repository.GetKey(key_id);
+  if (key == nullptr) return;
+  row.key_found = 1;
+  row.has_secret = key->IsPrivateKey() ? 1 : 0;
+  row.pub_algo = key->PublicKeyAlgo().toUtf8();
+  row.fingerprint = key->Fingerprint().toUtf8();
+  row.uid = key->UID().toUtf8();
+  // The named key is usually a subkey; this is the certificate's, which is
+  // who a reader or a signer is.
+  row.primary_fingerprint = row.fingerprint;
+  if (key->KeyType() == GpgFrontend::GpgAbstractKeyType::kGPG_SUBKEY) {
+    const auto* sub = dynamic_cast<const GpgFrontend::GpgSubKey*>(key.get());
+    const auto primary = sub == nullptr ? nullptr : sub->Convert2GpgKey();
+    row.primary_fingerprint =
+        primary == nullptr ? QByteArray() : primary->Fingerprint().toUtf8();
+  }
+}
+
+}  // namespace
+
 auto SniffRecipientRows(int channel, const GpgFrontend::GFBuffer& data)
     -> QList<RecipientRow> {
   QList<RecipientRow> rows;
@@ -562,29 +591,25 @@ auto SniffRecipientRows(int channel, const GpgFrontend::GFBuffer& data)
       continue;
     }
 
-    // Resolves a key id OR a fingerprint, and a subkey as readily as a
-    // primary -- which is what this needs, since a PKESK names the encryption
-    // subkey. Engine-neutral, so it is equally right on a GnuPG channel and
-    // an rPGP one.
-    auto key = repository.GetKey(key_id);
-    if (key != nullptr) {
-      row.key_found = 1;
-      // The secret half, and nothing else, is what decides decryptability.
-      row.has_secret = key->IsPrivateKey() ? 1 : 0;
-      row.pub_algo = key->PublicKeyAlgo().toUtf8();
-      row.fingerprint = key->Fingerprint().toUtf8();
-      row.uid = key->UID().toUtf8();
-      // A PKESK names the encryption subkey, so `fingerprint` is usually the
-      // subkey's; this is the certificate's, which is what a reader is.
-      row.primary_fingerprint = row.fingerprint;
-      if (key->KeyType() == GpgFrontend::GpgAbstractKeyType::kGPG_SUBKEY) {
-        const auto* sub =
-            dynamic_cast<const GpgFrontend::GpgSubKey*>(key.get());
-        const auto primary = sub == nullptr ? nullptr : sub->Convert2GpgKey();
-        row.primary_fingerprint =
-            primary == nullptr ? QByteArray() : primary->Fingerprint().toUtf8();
-      }
-    }
+    // The secret half, and nothing else, is what decides decryptability.
+    ResolveNamedKey(repository, key_id, row);
+    rows.append(row);
+  }
+  return rows;
+}
+
+auto SniffSignerRows(int channel, const GpgFrontend::GFBuffer& data)
+    -> QList<RecipientRow> {
+  QList<RecipientRow> rows;
+  const auto issuers = GpgFrontend::SniffSignerIssuers(data);
+  // As for recipients: no signer named, no repository touched.
+  if (issuers.isEmpty()) return rows;
+  auto& repository = GpgFrontend::AbstractKeyRepository::GetInstance(channel);
+
+  for (const auto& issuer : issuers) {
+    RecipientRow row;
+    row.key_id = issuer.toUtf8();
+    ResolveNamedKey(repository, issuer, row);
     rows.append(row);
   }
   return rows;

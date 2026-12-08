@@ -353,6 +353,11 @@ typedef struct GFHostGpgApi {
   int (*import_keys_matching)(GFHostContextRef ctx, int channel,
                               GFBufferView data, const char* wanted,
                               int* dropped);
+
+  /** Who signed @p in, without verifying it; rows read with recipient_at.
+   *  See GFGpgSniffSigners. */
+  int (*sniff_signers)(GFHostContextRef ctx, int channel, GFBufferView in,
+                       GFGpgRecipientListRef* out);
 } GFHostGpgApi;
 
 /**

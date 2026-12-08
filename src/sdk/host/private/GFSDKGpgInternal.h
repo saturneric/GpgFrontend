@@ -117,6 +117,14 @@ auto FindKeyBriefRows(int channel, const QString& email)
 auto SniffRecipientRows(int channel, const GpgFrontend::GFBuffer& data)
     -> QList<RecipientRow>;
 
+/// Who signed @p data, as far as this channel's keys can tell, without
+/// verifying it. The rows reuse RecipientRow: @ref RecipientRow::key_id is the
+/// issuer as the signature names it, the resolved fields describe the signing
+/// key, @ref RecipientRow::has_secret says it is the user's own, and
+/// @ref RecipientRow::hidden is never set.
+auto SniffSignerRows(int channel, const GpgFrontend::GFBuffer& data)
+    -> QList<RecipientRow>;
+
 /// Every address a key on this channel carries -- only keys with a secret
 /// half when @p secret_only -- deduplicated and sorted, "Name <email>".
 auto ListKeyAddressRows(int channel, bool secret_only) -> QList<QByteArray>;

@@ -199,6 +199,8 @@ void GFGpgKeyBriefListRelease(GFGpgKeyBriefListRef l);
 
 auto GFGpgSniffRecipients(int channel, GFBufferView in,
                           GFGpgRecipientListRef* out) -> int;
+auto GFGpgSniffSigners(int channel, GFBufferView in, GFGpgRecipientListRef* out)
+    -> int;
 auto GFGpgRecipientListCount(GFGpgRecipientListRef l) -> size_t;
 void GFGpgRecipientListRelease(GFGpgRecipientListRef l);
 

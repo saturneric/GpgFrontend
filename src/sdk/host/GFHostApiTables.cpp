@@ -649,6 +649,13 @@ auto GpgEncryptSymmetric(GFHostContextRef ctx, int channel, GFBufferView in,
   return GFGpgEncryptSymmetric(channel, in, ascii, out);
 }
 
+auto GpgSniffSigners(GFHostContextRef ctx, int channel, GFBufferView in,
+                     GFGpgRecipientListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
+  GATE(ctx, GF_HOST_CAP_GPG, "gpg.sniff_signers", -1);
+  return GFGpgSniffSigners(channel, in, out);
+}
+
 const GFHostGpgApi kGpgApi = {
     sizeof(GFHostGpgApi),
     &GpgCurrentChannel,
@@ -679,6 +686,7 @@ const GFHostGpgApi kGpgApi = {
     &GpgListAddresses,
     &GpgEncryptSymmetric,
     &GpgImportKeysMatching,
+    &GpgSniffSigners,
 };
 
 /* --- list ---------------------------------------------------------------- */

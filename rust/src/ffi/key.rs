@@ -32,7 +32,7 @@
 //! passphrase changes, subkey deletion/revocation, revocation certificate
 //! generation and import, and key block merging.
 
-use crate::crypto::sniff_recipients;
+use crate::crypto::{sniff_recipients, sniff_signers};
 use crate::err::clear_last_error;
 use crate::key::{
     canonicalize_key_block_report, delete_subkey_internal, detect_key_version_internal,
@@ -253,6 +253,46 @@ pub extern "C" fn gfr_crypto_extract_public_key(
             *out_public_block = c_pub.into_raw();
         }
 
+        Ok(())
+    });
+
+    match result {
+        Ok(Ok(_)) => GfrStatus::Success,
+        Ok(Err(e)) => e,
+        Err(_) => GfrStatus::ErrorPanic,
+    }
+}
+
+/// Name who signed a buffer without verifying it: the issuer of each
+/// signature, one per line, an uppercase fingerprint or else a key ID (see
+/// `sniff_signers`). A detached signature, a signed or cleartext-signed
+/// message, armored or not, and one cut short all work.
+///
+/// On success `*out_issuers` is a NUL-terminated string, empty when nothing
+/// names a signer; free it with `gfr_crypto_free_string`.
+///
+/// # Safety
+/// `out_issuers` must be non-null; `in_data` must point to at least `in_len`
+/// bytes, and may be null only when `in_len` is 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_crypto_get_signature_issuers(
+    in_data: *const u8,
+    in_len: usize,
+    out_issuers: *mut *mut c_char,
+) -> GfrStatus {
+    clear_last_error();
+    let result = std::panic::catch_unwind(|| -> Result<(), GfrStatus> {
+        if out_issuers.is_null() || (in_data.is_null() && in_len != 0) {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
+        let data = if in_len == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(in_data, in_len) }
+        };
+        let joined = sniff_signers(data).join("\n");
+        let out = CString::new(joined).map_err(|_| GfrStatus::ErrorInternal)?;
+        unsafe { *out_issuers = out.into_raw() };
         Ok(())
     });
 
@@ -1314,6 +1354,47 @@ mod ffi_key_tests {
         if status == GfrStatus::Success {
             crate::ffi::mem::gfr_crypto_free_recipients(list, count);
         }
+    }
+
+    // -- get_signature_issuers -------------------------------------------------
+
+    #[test]
+    fn get_signature_issuers_rejects_a_null_out_pointer() {
+        assert_eq!(
+            gfr_crypto_get_signature_issuers(std::ptr::null(), 0, std::ptr::null_mut()),
+            GfrStatus::ErrorInvalidInput
+        );
+        let mut out = std::ptr::null_mut();
+        assert_eq!(
+            gfr_crypto_get_signature_issuers(std::ptr::null(), 4, &mut out),
+            GfrStatus::ErrorInvalidInput
+        );
+    }
+
+    #[test]
+    fn get_signature_issuers_names_them_one_per_line() {
+        let data = corpus::SIG_GOOD_DETACHED;
+        let mut out = std::ptr::null_mut();
+        assert_eq!(
+            gfr_crypto_get_signature_issuers(data.as_ptr(), data.len(), &mut out),
+            GfrStatus::Success
+        );
+        let text = unsafe { CStr::from_ptr(out) }.to_str().unwrap().to_owned();
+        crate::ffi::mem::gfr_crypto_free_string(out);
+        assert!(!text.is_empty());
+        assert!(text.lines().all(|l| l.chars().all(|c| c.is_ascii_hexdigit())));
+    }
+
+    #[test]
+    fn get_signature_issuers_of_garbage_is_an_empty_string() {
+        let data = corpus::GARBAGE;
+        let mut out = std::ptr::null_mut();
+        assert_eq!(
+            gfr_crypto_get_signature_issuers(data.as_ptr(), data.len(), &mut out),
+            GfrStatus::Success
+        );
+        assert_eq!(unsafe { CStr::from_ptr(out) }.to_bytes(), b"");
+        crate::ffi::mem::gfr_crypto_free_string(out);
     }
 
     // -- export_merged_keys_as ---------------------------------------------------

@@ -293,6 +293,27 @@ auto sniff_recipients_raw(const GFBuffer& in_buffer)
 
 }  // namespace
 
+auto SniffSignerIssuers(const GFBuffer& in_buffer) -> QStringList {
+#ifndef HAS_RUST_SUPPORT
+  (void)in_buffer;
+  return {};
+#else
+  if (in_buffer.Empty()) return {};
+
+  char* out = nullptr;
+  auto err = Rust::gfr_crypto_get_signature_issuers(
+      reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size(),
+      &out);
+  if (err != Rust::GfrStatus::Success || out == nullptr) {
+    LOG_E() << "Rust FFI get_signature_issuers failed.";
+    return {};
+  }
+  const auto joined = QString::fromUtf8(out);
+  Rust::gfr_crypto_free_string(out);
+  return joined.split('\n', Qt::SkipEmptyParts);
+#endif
+}
+
 auto SniffRecipientKeyIds(const GFBuffer& in_buffer) -> QStringList {
 #ifndef HAS_RUST_SUPPORT
   (void)in_buffer;
