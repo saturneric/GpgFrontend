@@ -1260,8 +1260,16 @@ fn pk_algo_id(name: &str) -> u8 {
     algo_id::<pgp::crypto::public_key::PublicKeyAlgorithm>(name)
 }
 
+/// The engine records a signature's hash by its Display name ("SHA3-256",
+/// and the bare number for one rPGP does not know), not its Debug name.
 fn hash_algo_id(name: &str) -> u8 {
-    algo_id::<pgp::crypto::hash::HashAlgorithm>(name)
+    (0..=u8::MAX)
+        .find(|&n| {
+            pgp::crypto::hash::HashAlgorithm::from(n)
+                .to_string()
+                .eq_ignore_ascii_case(name)
+        })
+        .unwrap_or(0)
 }
 
 /// The OpenPGP ids of a payload's cipher and AEAD mode, from the engine's
@@ -3268,6 +3276,14 @@ fn export(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hash_ids_follow_the_names_the_engine_records() {
+        use pgp::crypto::hash::HashAlgorithm;
+        for n in [2u8, 8, 10, 12, 14, 99] {
+            assert_eq!(super::hash_algo_id(&HashAlgorithm::from(n).to_string()), n);
+        }
+    }
+
     use super::*;
 
     #[test]
