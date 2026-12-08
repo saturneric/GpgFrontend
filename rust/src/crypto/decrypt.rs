@@ -206,6 +206,22 @@ fn skesk_session_key(
     esks: &[Esk],
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<(PlainSessionKey, bool), GfrStatus> {
+    // No password is asked for when no password packet could be opened here.
+    let reach: Vec<Option<u64>> = esks
+        .iter()
+        .filter_map(|esk| match esk {
+            Esk::SymKeyEncryptedSessionKey(skesk) => {
+                Some(skesk.s2k().and_then(argon2_beyond_reach))
+            }
+            _ => None,
+        })
+        .collect();
+    if !reach.is_empty() && reach.iter().all(Option::is_some) {
+        let mib = reach.into_iter().flatten().max().unwrap_or_default();
+        set_last_error(&argon2_beyond_reach_message("the password packet", mib));
+        return Err(GfrStatus::ErrorDecryptionFailed);
+    }
+
     let password = fetch_password_with_cache(
         Some(&PASSWORD_CACHE),
         PasswordCachePolicy::Bypass,
@@ -228,6 +244,7 @@ fn skesk_session_key(
 
     let mut last_err = None;
     let mut weak_s2k = false;
+    let mut beyond_reach = None;
     for esk in esks {
         let Esk::SymKeyEncryptedSessionKey(skesk) = esk else {
             continue;
@@ -238,6 +255,10 @@ fn skesk_session_key(
         // wrong password.
         if skesk.version() == SkeskVersion::V6 && skesk.s2k().is_some_and(s2k_hash_is_weak) {
             weak_s2k = true;
+            continue;
+        }
+        if let Some(mib) = skesk.s2k().and_then(argon2_beyond_reach) {
+            beyond_reach = Some(mib);
             continue;
         }
         // v5 is GnuPG's pre-standard AEAD draft, which rPGP only reads on
@@ -262,6 +283,11 @@ fn skesk_session_key(
             log::debug!("no password packet opened with this password: {e}");
             set_last_error("the password does not open this message");
             Err(GfrStatus::ErrorBadPassphrase)
+        }
+        None if beyond_reach.is_some() => {
+            let mib = beyond_reach.unwrap_or_default();
+            set_last_error(&argon2_beyond_reach_message("the password packet", mib));
+            Err(GfrStatus::ErrorDecryptionFailed)
         }
         None if weak_s2k => {
             set_last_error(
@@ -373,6 +399,7 @@ fn pkesk_session_key_with(
         is_anonymous(rec) || rec.eq_ignore_ascii_case(key_id) || rec.eq_ignore_ascii_case(fpr)
     };
     let mut target_fpr_for_pwd = primary_fpr.clone();
+    let mut target_params = skey.primary_key.secret_params();
     // A GnuPG stub (`gpg --export-secret-subkeys`) holds no secret: it is never
     // asked a passphrase nor tried, or an anonymous recipient would end on
     // the stub's failed unlock before the real subkey was tried.
@@ -395,9 +422,18 @@ fn pkesk_session_key_with(
             {
                 needs_password = true;
                 target_fpr_for_pwd = subkey_fpr;
+                target_params = subkey.key.secret_params();
                 break;
             }
         }
+    }
+
+    if needs_password && let Some(mib) = secret_argon2_beyond_reach(target_params) {
+        set_last_error(&argon2_beyond_reach_message(
+            &format!("the secret key {target_fpr_for_pwd}"),
+            mib,
+        ));
+        return Err(GfrStatus::ErrorDecryptionFailed);
     }
 
     let mut password = Zeroizing::new(Vec::<u8>::new());

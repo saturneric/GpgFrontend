@@ -542,6 +542,50 @@ pub fn algo_to_string_simple(algo: pgp::crypto::public_key::PublicKeyAlgorithm) 
     format!("{:?}", algo)
 }
 
+/// The memory, in MiB, an Argon2 S2K (RFC 9580 §3.7.1.4) asks for, when
+/// that one allocation of 2^m_enc KiB is beyond this build's reach: more
+/// than `isize::MAX` octets, so 2 GiB (m_enc 21) on a 32-bit build. The
+/// argon2 crate panics on such a size ("capacity overflow") instead of
+/// failing. None for an S2K this build can derive, and for any other S2K.
+pub(crate) fn argon2_beyond_reach(s2k: &StringToKey) -> Option<u64> {
+    argon2_over(s2k, isize::MAX as u64)
+}
+
+fn argon2_over(s2k: &StringToKey, limit: u64) -> Option<u64> {
+    let StringToKey::Argon2 { m_enc, .. } = s2k else {
+        return None;
+    };
+    // rPGP refuses m_enc past 31 itself, with an error.
+    if *m_enc > 31 {
+        return None;
+    }
+    let octets = 1u64 << (u32::from(*m_enc) + 10);
+    (octets > limit).then_some(octets >> 20)
+}
+
+/// [`argon2_beyond_reach`] for the S2K that protects a secret key component.
+pub(crate) fn secret_argon2_beyond_reach(params: &SecretParams) -> Option<u64> {
+    use pgp::types::S2kParams;
+    let SecretParams::Encrypted(enc) = params else {
+        return None;
+    };
+    match enc.string_to_key_params() {
+        S2kParams::Cfb { s2k, .. }
+        | S2kParams::MalleableCfb { s2k, .. }
+        | S2kParams::Aead { s2k, .. } => argon2_beyond_reach(s2k),
+        _ => None,
+    }
+}
+
+/// Why `what`, protected by Argon2 with `mib` MiB, is refused: said as what
+/// it is, not as a wrong passphrase.
+pub(crate) fn argon2_beyond_reach_message(what: &str, mib: u64) -> String {
+    format!(
+        "{what} asks Argon2 for {mib} MiB of memory, more than this {}-bit build can address",
+        usize::BITS
+    )
+}
+
 /// RFC 9580 §9.5: an implementation MUST NOT validate a signature that depends on
 /// MD5, SHA-1, or RIPEMD-160. `hash_algo` is the display string recorded on a
 /// [`SignatureResultInternal`] (rPGP renders these exactly as "MD5", "SHA1",
@@ -556,6 +600,29 @@ mod rfc9580_policy_tests {
 
     /// RFC 9580 §9.5: MD5/SHA-1/RIPEMD-160 signatures must be treated as weak and
     /// never reported as valid; SHA-2/SHA-3 hashes are acceptable.
+    #[test]
+    fn argon2_beyond_reach_is_the_one_allocation() {
+        let argon2 = |m_enc| StringToKey::Argon2 {
+            salt: [0; 16],
+            t: 1,
+            p: 4,
+            m_enc,
+        };
+        // 2 GiB is past a 32-bit isize, 1 GiB is not; neither is past 64 bits.
+        assert_eq!(argon2_over(&argon2(21), i32::MAX as u64), Some(2048));
+        assert_eq!(argon2_over(&argon2(20), i32::MAX as u64), None);
+        assert_eq!(argon2_over(&argon2(21), i64::MAX as u64), None);
+        assert_eq!(
+            argon2_over(&argon2(40), i32::MAX as u64),
+            None,
+            "rPGP refuses it"
+        );
+        assert_eq!(
+            argon2_beyond_reach(&argon2(21)).is_some(),
+            usize::BITS == 32
+        );
+    }
+
     #[test]
     fn weak_hash_policy() {
         assert!(sig_hash_algo_is_weak("MD5"));

@@ -291,19 +291,23 @@ pub fn opens(secret: &[u8], fpr: &str, passphrase: &[u8]) -> bool {
     };
     let password = crate::utils::password_from_zeroizing_bytes(Zeroizing::new(passphrase.to_vec()));
     let same = |f: String| f.eq_ignore_ascii_case(fpr);
+    // An Argon2 this build cannot allocate opens nothing (and would panic).
+    let reachable = |p| crate::crypto::secret_argon2_beyond_reach(p).is_none();
     if same(key.primary_key.fingerprint().to_string()) {
-        return key
-            .primary_key
-            .unlock(&password, |_, _| Ok(()))
-            .is_ok_and(|r| r.is_ok());
+        return reachable(key.primary_key.secret_params())
+            && key
+                .primary_key
+                .unlock(&password, |_, _| Ok(()))
+                .is_ok_and(|r| r.is_ok());
     }
     key.secret_subkeys
         .iter()
         .find(|s| same(s.key.fingerprint().to_string()))
         .is_some_and(|s| {
-            s.key
-                .unlock(&password, |_, _| Ok(()))
-                .is_ok_and(|r| r.is_ok())
+            reachable(s.key.secret_params())
+                && s.key
+                    .unlock(&password, |_, _| Ok(()))
+                    .is_ok_and(|r| r.is_ok())
         })
 }
 
