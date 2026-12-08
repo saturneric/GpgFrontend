@@ -236,7 +236,7 @@ TEST(GpgOperaContextTest, ABatchThatMayAskForAPassphraseIsPrimed) {
   EXPECT_EQ(GpgOperaHelper::BatchLanes(), 1);
   SettingItems::kParallelFileOperations.Write(settings, 1000);
   EXPECT_EQ(GpgOperaHelper::BatchLanes(),
-            Thread::TaskRunnerGetter::kMaxGpgLanes);
+            int{Thread::TaskRunnerGetter::kMaxGpgLanes});
   SettingItems::kParallelFileOperations.Write(settings, 0);
   EXPECT_GE(GpgOperaHelper::BatchLanes(), 1);
   EXPECT_LE(GpgOperaHelper::BatchLanes(), 8);

@@ -742,8 +742,10 @@ TEST_F(TabCloseTest, AnUnchangedTabKeepsItsRecoveryEntry) {
 // pauses is still saved within the ceiling.
 TEST(TabRecoveryCacheTest, ASnapshotWaitsForAPauseButNotPastTheCeiling) {
   using W = UI::TextEditTabWidget;
-  EXPECT_EQ(W::RecoveryCacheDelay(0), W::kRecoveryCacheIdleMs);
-  EXPECT_EQ(W::RecoveryCacheDelay(5000), W::kRecoveryCacheIdleMs);
+  // By value: EXPECT_EQ binds a reference, and MinGW cannot import a
+  // constexpr member from the DLL.
+  EXPECT_EQ(W::RecoveryCacheDelay(0), int{W::kRecoveryCacheIdleMs});
+  EXPECT_EQ(W::RecoveryCacheDelay(5000), int{W::kRecoveryCacheIdleMs});
   EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs - 400), 400);
   EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs), 0);
   EXPECT_EQ(W::RecoveryCacheDelay(W::kRecoveryCacheMaxWaitMs + 9000), 0);

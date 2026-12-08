@@ -257,7 +257,7 @@ TEST(ShellBatchSchedulerTest, TheLaneCountIsClampedToTheLanesThereAre) {
   EXPECT_EQ(BatchScheduler({}, {.lanes = 0}).Lanes(), 1);
   EXPECT_EQ(BatchScheduler({}, {.lanes = -3}).Lanes(), 1);
   EXPECT_EQ(BatchScheduler({}, {.lanes = 1000}).Lanes(),
-            Thread::TaskRunnerGetter::kMaxGpgLanes);
+            int{Thread::TaskRunnerGetter::kMaxGpgLanes});
 }
 
 }  // namespace GpgFrontend::Test
