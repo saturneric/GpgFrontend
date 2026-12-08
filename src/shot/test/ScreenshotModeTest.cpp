@@ -38,6 +38,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMouseEvent>
 #include <QStandardItemModel>
 #include <QTimeZone>
 #include <QTimer>
@@ -106,6 +107,27 @@ TEST(ScreenshotModeTest, GpgFakedTimeFollowsTheClock) {
             "20260115T100000!");
   EXPECT_EQ(GpgFakedSystemTime(Utc("2025-04-15T23:59:59Z")),
             "20250415T235959!");
+}
+
+TEST(ScreenshotModeTest, ParseCaptionStyleIsExact) {
+  EXPECT_EQ(ParseCaptionStyle("windows11"), CaptionStyle::kWINDOWS11);
+  EXPECT_EQ(ParseCaptionStyle("macos"), CaptionStyle::kMACOS);
+  EXPECT_EQ(ParseCaptionStyle("gnome"), CaptionStyle::kGNOME);
+  EXPECT_FALSE(ParseCaptionStyle("GNOME"));
+  EXPECT_FALSE(ParseCaptionStyle("windows"));
+  EXPECT_FALSE(ParseCaptionStyle(""));
+  for (const auto style :
+       {CaptionStyle::kWINDOWS11, CaptionStyle::kMACOS, CaptionStyle::kGNOME}) {
+    EXPECT_EQ(ParseCaptionStyle(CaptionStyleName(style)), style);
+  }
+}
+
+TEST(ScreenshotModeTest, SystemFontIsTheWholeList) {
+  EXPECT_TRUE(UsesSystemFont({"system"}));
+  EXPECT_FALSE(UsesSystemFont({"system", "Noto Sans"}));
+  EXPECT_FALSE(UsesSystemFont({"System"}));
+  EXPECT_FALSE(UsesSystemFont({}));
+  EXPECT_FALSE(UsesSystemFont(ParseFontFamilies(kDefaultFontFamilies)));
 }
 
 TEST(ScreenshotModeTest, FontFamiliesDropBlanks) {
@@ -289,29 +311,32 @@ TEST(ScreenshotModeTest, CaptureWidgetPlacesChildrenAndReportsHidden) {
                                        {{"child", child, std::nullopt},
                                         {"part", child, QRect(5, 5, 10, 10)},
                                         {"hidden", hidden, std::nullopt},
-                                        {"gone", nullptr, std::nullopt}});
+                                        {"gone", nullptr, std::nullopt}},
+                                       CaptionStyle::kGNOME);
 
     // The drawn title bar sits above the client area and shifts it down.
     const auto dpr = capture.dpr;
-    EXPECT_EQ(capture.image.size(), QSize(200, 100 + kCaptionHeight) * dpr);
+    const auto caption_height = CaptionHeight(CaptionStyle::kGNOME);
+    EXPECT_EQ(capture.image.size(), QSize(200, 100 + caption_height) * dpr);
     ASSERT_EQ(capture.layers.size(), 2);
     EXPECT_EQ(capture.layers[0].name, "caption");
     EXPECT_EQ(capture.layers[0].rect,
-              QRect(QPoint(0, 0), QSize(200, kCaptionHeight) * dpr));
+              QRect(QPoint(0, 0), QSize(200, caption_height) * dpr));
     EXPECT_EQ(capture.layers[1].name, "window");
     EXPECT_EQ(capture.layers[1].rect,
-              QRect(QPoint(0, kCaptionHeight) * dpr, QSize(200, 100) * dpr));
+              QRect(QPoint(0, caption_height) * dpr, QSize(200, 100) * dpr));
     ASSERT_TRUE(capture.widgets.contains("child"));
     EXPECT_EQ(
         capture.widgets["child"].rect,
-        QRect(QPoint(10, 20 + kCaptionHeight) * dpr, QSize(30, 40) * dpr));
+        QRect(QPoint(10, 20 + caption_height) * dpr, QSize(30, 40) * dpr));
     EXPECT_EQ(
         capture.widgets["part"].rect,
-        QRect(QPoint(15, 25 + kCaptionHeight) * dpr, QSize(10, 10) * dpr));
+        QRect(QPoint(15, 25 + caption_height) * dpr, QSize(10, 10) * dpr));
     EXPECT_EQ(capture.missing, QStringList({"hidden", "gone"}));
 
     const auto json = GeometryJson(capture, "unit");
     EXPECT_EQ(json["capture_mode"].toString(), "window");
+    EXPECT_EQ(json["caption"].toString(), "gnome");
     EXPECT_EQ(json["missing"].toArray().size(), 2);
   });
 }
@@ -320,16 +345,100 @@ TEST(ScreenshotModeTest, CaptionIsDeterministicAndSizedToTheWindow) {
   RunOnMainThread([]() {
     QWidget window;
     window.setWindowTitle("Unit");
-    const auto a = RenderCaption(&window, 300, 2.0);
-    EXPECT_EQ(a.size(), QSize(300, kCaptionHeight) * 2);
-    EXPECT_EQ(a.devicePixelRatio(), 2.0);
-    EXPECT_TRUE(SameImage(a, RenderCaption(&window, 300, 2.0)));
-
-    // A dialog has a close button only, so the area left of it stays empty
-    // where a window draws its minimise and maximise glyphs.
     QDialog dialog;
     dialog.setWindowTitle("Unit");
-    EXPECT_FALSE(SameImage(a, RenderCaption(&dialog, 300, 2.0)));
+    for (const auto style : {CaptionStyle::kWINDOWS11, CaptionStyle::kMACOS,
+                             CaptionStyle::kGNOME}) {
+      SCOPED_TRACE(CaptionStyleName(style).toStdString());
+      const auto a = RenderCaption(&window, 300, 2.0, style);
+      EXPECT_EQ(a.size(), QSize(300, CaptionHeight(style)) * 2);
+      EXPECT_EQ(a.devicePixelRatio(), 2.0);
+      EXPECT_TRUE(SameImage(a, RenderCaption(&window, 300, 2.0, style)));
+
+      // Windows draws no minimise and maximise glyphs for a dialog, macOS
+      // greys those lights out; GNOME has a close button either way.
+      EXPECT_EQ(SameImage(a, RenderCaption(&dialog, 300, 2.0, style)),
+                style == CaptionStyle::kGNOME);
+    }
+  });
+}
+
+TEST(ScreenshotModeTest, EachPlatformDrawsItsOwnCaption) {
+  RunOnMainThread([]() {
+    QWidget window;
+    window.setWindowTitle("Unit");
+    // The same height would still differ in what is drawn.
+    EXPECT_NE(CaptionHeight(CaptionStyle::kWINDOWS11),
+              CaptionHeight(CaptionStyle::kMACOS));
+    EXPECT_NE(CaptionHeight(CaptionStyle::kMACOS),
+              CaptionHeight(CaptionStyle::kGNOME));
+    const auto mac = RenderCaption(&window, 300, 1.0, CaptionStyle::kMACOS);
+    // The close light is red, where the other styles draw on the window
+    // colour.
+    const auto close =
+        mac.pixelColor(8 + 6, CaptionHeight(CaptionStyle::kMACOS) / 2);
+    EXPECT_GT(close.red(), 200);
+    EXPECT_LT(close.green(), 120);
+  });
+}
+
+TEST(ScreenshotModeTest, HostCaptionFollowsThePlatform) {
+#if defined(Q_OS_MACOS)
+  EXPECT_EQ(HostCaptionStyle(), CaptionStyle::kMACOS);
+#elif defined(Q_OS_WINDOWS)
+  EXPECT_EQ(HostCaptionStyle(), CaptionStyle::kWINDOWS11);
+#else
+  EXPECT_EQ(HostCaptionStyle(), CaptionStyle::kGNOME);
+#endif
+  EXPECT_EQ(Options{}.caption, HostCaptionStyle());
+}
+
+TEST(ScreenshotModeTest, PointerBlockerDropsOnlyWhatThePlatformSends) {
+  // What the platform delivers is spontaneous; the pointer's is dropped.
+  for (const auto type :
+       {QEvent::Enter, QEvent::Leave, QEvent::HoverEnter, QEvent::HoverMove,
+        QEvent::MouseMove, QEvent::MouseButtonPress, QEvent::Wheel}) {
+    EXPECT_TRUE(PointerBlocker::Blocks(type, true)) << type;
+    // A scenario's own, sent events go through.
+    EXPECT_FALSE(PointerBlocker::Blocks(type, false)) << type;
+  }
+  // Keys, focus and painting always do.
+  for (const auto type : {QEvent::KeyPress, QEvent::FocusIn, QEvent::Paint,
+                          QEvent::Show, QEvent::Resize}) {
+    EXPECT_FALSE(PointerBlocker::Blocks(type, true)) << type;
+  }
+
+  // Installed as a filter it decides by the event in hand: a sent event is
+  // never spontaneous.
+  RunOnMainThread([]() {
+    QWidget widget;
+    PointerBlocker blocker;
+    QMouseEvent move(QEvent::MouseMove, QPointF(5, 5), QPointF(5, 5),
+                     Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    EXPECT_FALSE(blocker.eventFilter(&widget, &move));
+  });
+}
+
+TEST(ScreenshotModeTest, WindowSizeUnclampKeepsAWindowsOwnLimit) {
+  RunOnMainThread([]() {
+    QWidget free_window;
+    WindowSizeUnclamp::Apply(&free_window);
+    EXPECT_EQ(free_window.maximumSize(), WindowSizeUnclamp::kUnclampedMaximum);
+
+    QWidget limited;
+    limited.setMaximumSize(400, 300);
+    WindowSizeUnclamp::Apply(&limited);
+    EXPECT_EQ(limited.maximumSize(), QSize(400, 300));
+
+    // Through the filter: windows only, on their first polish.
+    WindowSizeUnclamp unclamp;
+    QWidget parent;
+    auto* child = new QWidget(&parent);
+    QEvent polish(QEvent::Polish);
+    unclamp.eventFilter(child, &polish);
+    EXPECT_EQ(child->maximumSize(), QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
+    unclamp.eventFilter(&parent, &polish);
+    EXPECT_EQ(parent.maximumSize(), WindowSizeUnclamp::kUnclampedMaximum);
   });
 }
 
@@ -507,8 +616,23 @@ TEST(ScreenshotModeTest, DemoDataRejectsMalformedInput) {
 }
 
 TEST(ScreenshotModeTest, GatesAcceptTheReferenceEnvironment) {
-  GateInputs inputs{2.0, 96, 0, {"Noto Sans"}, {"Noto Sans"}};
+  GateInputs inputs{2.0, RequiredLogicalDpi(), 0, {"Noto Sans"}, {"Noto Sans"}};
   EXPECT_TRUE(EvaluateGates(inputs).isEmpty());
+}
+
+TEST(ScreenshotModeTest, GatesTakeAnySystemFontThatResolves) {
+  GateInputs inputs{2.0, RequiredLogicalDpi(), 0, {"system"}, {"Segoe UI"}};
+  EXPECT_TRUE(EvaluateGates(inputs).isEmpty());
+  inputs.resolved_families = {QString()};
+  EXPECT_EQ(EvaluateGates(inputs), QStringList({"font:system"}));
+}
+
+TEST(ScreenshotModeTest, LogicalDpiFollowsThePlatform) {
+#if defined(Q_OS_MACOS)
+  EXPECT_EQ(RequiredLogicalDpi(), 72);
+#else
+  EXPECT_EQ(RequiredLogicalDpi(), 96);
+#endif
 }
 
 TEST(ScreenshotModeTest, GatesNameEachFailure) {
@@ -521,7 +645,7 @@ TEST(ScreenshotModeTest, GatesNameEachFailure) {
       EvaluateGates(inputs),
       QStringList({"dpr", "logical-dpi", "timezone", "font:Noto Sans CJK SC"}));
 
-  GateInputs none{2.0, 96, 0, {}, {}};
+  GateInputs none{2.0, RequiredLogicalDpi(), 0, {}, {}};
   EXPECT_EQ(EvaluateGates(none), QStringList({"font:none-requested"}));
 }
 

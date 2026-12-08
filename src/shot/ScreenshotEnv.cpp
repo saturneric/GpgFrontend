@@ -38,7 +38,6 @@ namespace GpgFrontend::Screenshot {
 namespace {
 
 constexpr int kRequiredDpr = 2;
-constexpr int kRequiredLogicalDpi = 96;
 
 auto Pick(const QJsonObject& from, const QStringList& keys) -> QJsonObject {
   QJsonObject out;
@@ -176,7 +175,7 @@ auto EvaluateGates(const GateInputs& inputs) -> QStringList {
   if (std::lround(inputs.dpr * 100) != kRequiredDpr * 100) {
     failures.append(u"dpr"_s);
   }
-  if (inputs.logical_dpi != kRequiredLogicalDpi) {
+  if (inputs.logical_dpi != RequiredLogicalDpi()) {
     failures.append(u"logical-dpi"_s);
   }
   if (inputs.tz_offset_seconds != 0) failures.append(u"timezone"_s);
@@ -186,7 +185,11 @@ auto EvaluateGates(const GateInputs& inputs) -> QStringList {
     const auto resolved = i < inputs.resolved_families.size()
                               ? inputs.resolved_families.at(i)
                               : QString();
-    if (resolved.compare(requested, Qt::CaseInsensitive) != 0) {
+    // The platform's own font is whatever it resolves to, as long as
+    // something does.
+    if (requested == QLatin1StringView(kSystemFontFamily)
+            ? resolved.isEmpty()
+            : resolved.compare(requested, Qt::CaseInsensitive) != 0) {
       failures.append(u"font:"_s + requested);
     }
   }

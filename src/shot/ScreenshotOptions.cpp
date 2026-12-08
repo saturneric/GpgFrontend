@@ -55,6 +55,25 @@ auto ThemeName(Theme theme) -> QString {
   return theme == Theme::kDARK ? u"dark"_s : u"light"_s;
 }
 
+auto ParseCaptionStyle(const QString& text) -> std::optional<CaptionStyle> {
+  if (text == "windows11"_L1) return CaptionStyle::kWINDOWS11;
+  if (text == "macos"_L1) return CaptionStyle::kMACOS;
+  if (text == "gnome"_L1) return CaptionStyle::kGNOME;
+  return std::nullopt;
+}
+
+auto CaptionStyleName(CaptionStyle style) -> QString {
+  switch (style) {
+    case CaptionStyle::kMACOS:
+      return u"macos"_s;
+    case CaptionStyle::kGNOME:
+      return u"gnome"_s;
+    case CaptionStyle::kWINDOWS11:
+    default:
+      return u"windows11"_s;
+  }
+}
+
 auto ParseClock(const QString& text) -> std::optional<QDateTime> {
   static const QRegularExpression kRe(
       u"^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z$"_s);
@@ -76,6 +95,10 @@ auto ParseFontFamilies(const QString& text) -> QStringList {
     if (!family.isEmpty()) families.append(family);
   }
   return families;
+}
+
+auto UsesSystemFont(const QStringList& families) -> bool {
+  return families == QStringList{QString::fromLatin1(kSystemFontFamily)};
 }
 
 auto GpgFakedSystemTime(const QDateTime& clock) -> QString {

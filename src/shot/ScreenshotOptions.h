@@ -61,6 +61,26 @@ enum ExitCode : std::uint8_t {
 enum class Theme : std::uint8_t { kLIGHT, kDARK };
 
 /**
+ * @brief The title bar drawn above a capture: each platform's own, so a
+ *        render looks like the application on that system.
+ */
+enum class CaptionStyle : std::uint8_t { kWINDOWS11, kMACOS, kGNOME };
+
+/**
+ * @brief The caption of the system this binary was built for: macOS on
+ *        macOS, Windows 11 on Windows, GNOME everywhere else.
+ */
+constexpr auto HostCaptionStyle() -> CaptionStyle {
+#if defined(Q_OS_MACOS)
+  return CaptionStyle::kMACOS;
+#elif defined(Q_OS_WINDOWS)
+  return CaptionStyle::kWINDOWS11;
+#else
+  return CaptionStyle::kGNOME;
+#endif
+}
+
+/**
  * @brief The parsed command line of one screenshot run.
  */
 struct Options {
@@ -71,7 +91,8 @@ struct Options {
   std::optional<QSize>
       size;  ///< logical pixels; the scenario's default if unset
   Theme theme = Theme::kLIGHT;
-  QStringList font_families;
+  QStringList font_families;  ///< or just kSystemFontFamily
+  CaptionStyle caption = HostCaptionStyle();
   QDateTime clock;  ///< UTC
   QString demo_gnupghome;
   QString fixtures;
@@ -90,6 +111,9 @@ struct Failure {
 
 constexpr auto kDefaultClock = "2026-01-15T10:00:00Z";
 constexpr auto kDefaultFontFamilies = "Noto Sans,Noto Sans CJK SC";
+/// As the whole family list: keep the font the platform gives the
+/// application, as a user sees it (Segoe UI, the macOS system font).
+constexpr auto kSystemFontFamily = "system";
 
 /**
  * @brief Parse "WxH" with both sides positive.
@@ -99,6 +123,10 @@ auto ParseSize(const QString& text) -> std::optional<QSize>;
 auto ParseTheme(const QString& text) -> std::optional<Theme>;
 
 auto ThemeName(Theme theme) -> QString;
+
+auto ParseCaptionStyle(const QString& text) -> std::optional<CaptionStyle>;
+
+auto CaptionStyleName(CaptionStyle style) -> QString;
 
 /**
  * @brief Parse exactly "yyyy-MM-ddTHH:mm:ssZ". Anything looser is refused, so
@@ -110,6 +138,12 @@ auto ParseClock(const QString& text) -> std::optional<QDateTime>;
  * @brief Split a comma separated family list, dropping blanks.
  */
 auto ParseFontFamilies(const QString& text) -> QStringList;
+
+/**
+ * @brief Whether @p families asks for the platform's own font rather than
+ *        named families.
+ */
+auto UsesSystemFont(const QStringList& families) -> bool;
 
 /**
  * @brief The clock as GnuPG's faked-system-time wants it, frozen.

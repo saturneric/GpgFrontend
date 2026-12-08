@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -77,10 +78,27 @@ void PlaceHighlights(Capture& capture, const QList<Highlight>& highlights) {
   }
 }
 
-constexpr int kCaptionButtonWidth = 46;
-constexpr int kCaptionGlyph = 10;
-constexpr int kCaptionIcon = 16;
-constexpr int kCaptionInset = 12;
+// Windows 11: icon and title on the left, caption buttons on the right.
+constexpr int kWinCaptionHeight = 32;
+constexpr int kWinButtonWidth = 46;
+constexpr int kWinGlyph = 10;
+constexpr int kWinIcon = 16;
+constexpr int kWinInset = 12;
+
+// macOS: the three traffic lights on the left, the title centred.
+constexpr int kMacCaptionHeight = 28;
+constexpr int kMacLight = 12;
+constexpr int kMacLightPitch = 20;
+constexpr int kMacLightLeft = 8;
+constexpr int kMacTitlePixels = 13;
+
+// GNOME (libadwaita): a header bar with a bold centred title and the
+// default button layout, a round close button alone on the right.
+constexpr int kGnomeCaptionHeight = 46;
+constexpr int kGnomeButton = 24;
+constexpr int kGnomeButtonMargin = 11;
+constexpr qreal kGnomeGlyph = 7.0;
+constexpr int kGnomeTitlePixels = 14;
 
 auto CaptionTitle(const QWidget* window) -> QString {
   const auto title = window->windowTitle();
@@ -97,45 +115,45 @@ auto HasMinMaxButtons(const QWidget* window) -> bool {
          qobject_cast<const QDialog*>(window) == nullptr;
 }
 
-/// Places @p client under a caption for @p window, both at @p dpr.
-auto WithCaption(const QWidget* window, const QImage& client) -> QImage {
-  const auto dpr = client.devicePixelRatio();
-  const auto caption = RenderCaption(window, window->width(), dpr);
-  QImage framed(client.width(), caption.height() + client.height(),
-                QImage::Format_ARGB32);
-  framed.setDevicePixelRatio(dpr);
-  framed.fill(Qt::transparent);
-  QPainter painter(&framed);
-  painter.drawImage(QPoint(0, 0), caption);
-  painter.drawImage(QPoint(0, kCaptionHeight), client);
-  return framed;
+auto IsDarkPalette(const QPalette& palette) -> bool {
+  return palette.color(QPalette::Window).lightness() < 128;
 }
 
-}  // namespace
+/// @p color at @p alpha (0..255) over the palette's window colour.
+auto Tint(const QPalette& palette, const QColor& color, int alpha) -> QColor {
+  const auto base = palette.color(QPalette::Window);
+  const auto mix = [alpha](int over, int under) {
+    return ((over * alpha) + (under * (255 - alpha))) / 255;
+  };
+  return {mix(color.red(), base.red()), mix(color.green(), base.green()),
+          mix(color.blue(), base.blue())};
+}
 
-auto RenderCaption(const QWidget* window, int width, qreal dpr) -> QImage {
+/// A one pixel line along the bottom edge, between title bar and content.
+void DrawSeparator(QPainter& painter, const QPalette& palette, int width,
+                   int height) {
+  painter.fillRect(QRectF(0, height - 1, width, 1),
+                   Tint(palette, Qt::black, IsDarkPalette(palette) ? 160 : 28));
+}
+
+void DrawWindows11(QPainter& painter, const QWidget* window, int width) {
   const auto palette = window->palette();
-  QImage image(QSize(width, kCaptionHeight) * dpr, QImage::Format_ARGB32);
-  image.setDevicePixelRatio(dpr);
-  image.fill(palette.color(QPalette::Window));
-
-  QPainter painter(&image);
   const auto icon = window->windowIcon().isNull() ? QApplication::windowIcon()
                                                   : window->windowIcon();
-  const QRect icon_rect(kCaptionInset, (kCaptionHeight - kCaptionIcon) / 2,
-                        kCaptionIcon, kCaptionIcon);
+  const QRect icon_rect(kWinInset, (kWinCaptionHeight - kWinIcon) / 2, kWinIcon,
+                        kWinIcon);
   if (!icon.isNull()) icon.paint(&painter, icon_rect);
 
   const auto buttons = HasMinMaxButtons(window) ? 3 : 1;
-  const auto buttons_left = width - (buttons * kCaptionButtonWidth);
+  const auto buttons_left = width - (buttons * kWinButtonWidth);
 
   auto font = QApplication::font();
   font.setPixelSize(12);
   painter.setFont(font);
   painter.setPen(palette.color(QPalette::WindowText));
-  const QRect title_rect(icon_rect.right() + 1 + kCaptionInset, 0,
-                         buttons_left - icon_rect.right() - kCaptionInset * 2,
-                         kCaptionHeight);
+  const QRect title_rect(icon_rect.right() + 1 + kWinInset, 0,
+                         buttons_left - icon_rect.right() - kWinInset * 2,
+                         kWinCaptionHeight);
   painter.drawText(
       title_rect, Qt::AlignLeft | Qt::AlignVCenter,
       painter.fontMetrics().elidedText(CaptionTitle(window), Qt::ElideRight,
@@ -147,10 +165,10 @@ auto RenderCaption(const QWidget* window, int width, qreal dpr) -> QImage {
   pen.setCapStyle(Qt::FlatCap);
   painter.setPen(pen);
   const auto glyph_at = [&](int index) {
-    const auto left = buttons_left + (index * kCaptionButtonWidth) +
-                      ((kCaptionButtonWidth - kCaptionGlyph) / 2);
-    return QRectF(left, (kCaptionHeight - kCaptionGlyph) / 2.0, kCaptionGlyph,
-                  kCaptionGlyph);
+    const auto left = buttons_left + (index * kWinButtonWidth) +
+                      ((kWinButtonWidth - kWinGlyph) / 2);
+    return QRectF(left, (kWinCaptionHeight - kWinGlyph) / 2.0, kWinGlyph,
+                  kWinGlyph);
   };
   if (buttons == 3) {
     const auto min = glyph_at(0);
@@ -162,6 +180,142 @@ auto RenderCaption(const QWidget* window, int width, qreal dpr) -> QImage {
   painter.setRenderHint(QPainter::Antialiasing);
   painter.drawLine(close.topLeft(), close.bottomRight());
   painter.drawLine(close.topRight(), close.bottomLeft());
+}
+
+void DrawMacOS(QPainter& painter, const QWidget* window, int width) {
+  const auto palette = window->palette();
+  const bool dark = IsDarkPalette(palette);
+  DrawSeparator(painter, palette, width, kMacCaptionHeight);
+
+  // Close, minimise, zoom. A dialog's last two are there but disabled.
+  struct Light {
+    QColor fill;
+    QColor rim;
+  };
+  const std::array<Light, 3> active{
+      {{QColor(0xFF, 0x5F, 0x57), QColor(0xE0, 0x44, 0x3E)},
+       {QColor(0xFE, 0xBC, 0x2E), QColor(0xDE, 0xA1, 0x23)},
+       {QColor(0x28, 0xC8, 0x40), QColor(0x1A, 0xAB, 0x29)}}};
+  const Light disabled{Tint(palette, dark ? Qt::white : Qt::black, 40),
+                       Tint(palette, dark ? Qt::white : Qt::black, 56)};
+  const bool min_max = HasMinMaxButtons(window);
+
+  painter.setRenderHint(QPainter::Antialiasing);
+  for (int i = 0; i < 3; ++i) {
+    const auto& light = (i == 0 || min_max) ? active.at(i) : disabled;
+    const QRectF circle(kMacLightLeft + (i * kMacLightPitch),
+                        (kMacCaptionHeight - kMacLight) / 2.0, kMacLight,
+                        kMacLight);
+    painter.setPen(QPen(light.rim, 0.5));
+    painter.setBrush(light.fill);
+    painter.drawEllipse(circle.adjusted(0.25, 0.25, -0.25, -0.25));
+  }
+  painter.setBrush(Qt::NoBrush);
+
+  auto font = QApplication::font();
+  font.setPixelSize(kMacTitlePixels);
+  font.setWeight(QFont::DemiBold);
+  painter.setFont(font);
+  painter.setPen(palette.color(QPalette::WindowText));
+  // Centred on the window, clear of the lights on either side.
+  const auto inset = kMacLightLeft + (3 * kMacLightPitch) + kMacLightLeft;
+  const QRect title_rect(inset, 0, width - (2 * inset), kMacCaptionHeight);
+  painter.drawText(
+      title_rect, Qt::AlignCenter,
+      painter.fontMetrics().elidedText(CaptionTitle(window), Qt::ElideRight,
+                                       title_rect.width()));
+}
+
+void DrawGnome(QPainter& painter, const QWidget* window, int width) {
+  const auto palette = window->palette();
+  const bool dark = IsDarkPalette(palette);
+  DrawSeparator(painter, palette, width, kGnomeCaptionHeight);
+
+  const QRectF button(width - kGnomeButtonMargin - kGnomeButton,
+                      (kGnomeCaptionHeight - kGnomeButton) / 2.0, kGnomeButton,
+                      kGnomeButton);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(Tint(palette, dark ? Qt::white : Qt::black, 26));
+  painter.drawEllipse(button);
+  painter.setBrush(Qt::NoBrush);
+
+  QPen pen(palette.color(QPalette::WindowText));
+  pen.setWidthF(1.5);
+  pen.setCapStyle(Qt::RoundCap);
+  painter.setPen(pen);
+  const auto c = button.center();
+  const auto h = kGnomeGlyph / 2;
+  painter.drawLine(QPointF(c.x() - h, c.y() - h),
+                   QPointF(c.x() + h, c.y() + h));
+  painter.drawLine(QPointF(c.x() + h, c.y() - h),
+                   QPointF(c.x() - h, c.y() + h));
+
+  auto font = QApplication::font();
+  font.setPixelSize(kGnomeTitlePixels);
+  font.setWeight(QFont::Bold);
+  painter.setFont(font);
+  painter.setPen(palette.color(QPalette::WindowText));
+  // Centred on the window, as wide as the space left of the button allows
+  // on both sides.
+  const auto inset = kGnomeButtonMargin + kGnomeButton + kGnomeButtonMargin;
+  const QRect title_rect(inset, 0, width - (2 * inset), kGnomeCaptionHeight);
+  painter.drawText(
+      title_rect, Qt::AlignCenter,
+      painter.fontMetrics().elidedText(CaptionTitle(window), Qt::ElideRight,
+                                       title_rect.width()));
+}
+
+/// Places @p client under a caption for @p window, both at @p dpr.
+auto WithCaption(const QWidget* window, const QImage& client,
+                 CaptionStyle style) -> QImage {
+  const auto dpr = client.devicePixelRatio();
+  const auto caption = RenderCaption(window, window->width(), dpr, style);
+  const auto caption_height = CaptionHeight(style);
+  QImage framed(client.width(), caption.height() + client.height(),
+                QImage::Format_ARGB32);
+  framed.setDevicePixelRatio(dpr);
+  framed.fill(Qt::transparent);
+  QPainter painter(&framed);
+  painter.drawImage(QPoint(0, 0), caption);
+  painter.drawImage(QPoint(0, caption_height), client);
+  return framed;
+}
+
+}  // namespace
+
+auto CaptionHeight(CaptionStyle style) -> int {
+  switch (style) {
+    case CaptionStyle::kMACOS:
+      return kMacCaptionHeight;
+    case CaptionStyle::kGNOME:
+      return kGnomeCaptionHeight;
+    case CaptionStyle::kWINDOWS11:
+    default:
+      return kWinCaptionHeight;
+  }
+}
+
+auto RenderCaption(const QWidget* window, int width, qreal dpr,
+                   CaptionStyle style) -> QImage {
+  const auto height = CaptionHeight(style);
+  QImage image(QSize(width, height) * dpr, QImage::Format_ARGB32);
+  image.setDevicePixelRatio(dpr);
+  image.fill(window->palette().color(QPalette::Window));
+
+  QPainter painter(&image);
+  switch (style) {
+    case CaptionStyle::kMACOS:
+      DrawMacOS(painter, window, width);
+      break;
+    case CaptionStyle::kGNOME:
+      DrawGnome(painter, window, width);
+      break;
+    case CaptionStyle::kWINDOWS11:
+    default:
+      DrawWindows11(painter, window, width);
+      break;
+  }
   return image;
 }
 
@@ -198,16 +352,19 @@ auto CompositeBounds(const QRect& window_global,
 }
 
 auto CaptureWidget(QWidget* target, CaptureMode mode,
-                   const QList<Highlight>& highlights) -> Capture {
+                   const QList<Highlight>& highlights, CaptionStyle caption)
+    -> Capture {
+  const auto caption_height = CaptionHeight(caption);
   Capture capture;
   capture.mode = mode;
+  capture.caption = caption;
   const auto client = ToImage(target->grab());
   capture.dpr = client.devicePixelRatio();
-  capture.image = WithCaption(target, client);
+  capture.image = WithCaption(target, client, caption);
   capture.origin =
-      target->mapToGlobal(QPoint(0, 0)) - QPoint(0, kCaptionHeight);
+      target->mapToGlobal(QPoint(0, 0)) - QPoint(0, caption_height);
   const auto caption_pixels =
-      static_cast<int>(std::lround(kCaptionHeight * capture.dpr));
+      static_cast<int>(std::lround(caption_height * capture.dpr));
   capture.layers.append(
       {u"caption"_s, QRect(0, 0, client.width(), caption_pixels)});
   capture.layers.append(
@@ -217,13 +374,15 @@ auto CaptureWidget(QWidget* target, CaptureMode mode,
 }
 
 auto CaptureComposite(QWidget* window, const QList<QWidget*>& popups,
-                      const QList<Highlight>& highlights) -> Capture {
+                      const QList<Highlight>& highlights, CaptionStyle caption)
+    -> Capture {
+  const auto caption_height = CaptionHeight(caption);
   const auto window_image = ToImage(window->grab());
   const auto dpr = window_image.devicePixelRatio();
   const QRect window_global(window->mapToGlobal(QPoint(0, 0)), window->size());
   const QRect caption_global(
-      window_global.topLeft() - QPoint(0, kCaptionHeight),
-      QSize(window_global.width(), kCaptionHeight));
+      window_global.topLeft() - QPoint(0, caption_height),
+      QSize(window_global.width(), caption_height));
 
   QList<std::pair<QImage, QRect>> layers;
   QList<QRect> popups_global;
@@ -237,6 +396,7 @@ auto CaptureComposite(QWidget* window, const QList<QWidget*>& popups,
 
   Capture capture;
   capture.mode = CaptureMode::kCOMPOSITE;
+  capture.caption = caption;
   capture.dpr = dpr;
   capture.origin = canvas.topLeft();
   capture.image = QImage(canvas.size() * dpr, QImage::Format_ARGB32);
@@ -245,8 +405,9 @@ auto CaptureComposite(QWidget* window, const QList<QWidget*>& popups,
 
   {
     QPainter painter(&capture.image);
-    painter.drawImage(caption_global.topLeft() - canvas.topLeft(),
-                      RenderCaption(window, window_global.width(), dpr));
+    painter.drawImage(
+        caption_global.topLeft() - canvas.topLeft(),
+        RenderCaption(window, window_global.width(), dpr, caption));
     painter.drawImage(window_global.topLeft() - canvas.topLeft(), window_image);
     for (const auto& [image, global] : layers) {
       painter.drawImage(global.topLeft() - canvas.topLeft(), image);
@@ -281,6 +442,45 @@ auto SameImage(const QImage& a, const QImage& b) -> bool {
   return true;
 }
 
+auto PointerBlocker::eventFilter(QObject* /*watched*/, QEvent* event) -> bool {
+  return Blocks(event->type(), event->spontaneous());
+}
+
+auto PointerBlocker::Blocks(QEvent::Type type, bool spontaneous) -> bool {
+  if (!spontaneous) return false;
+  switch (type) {
+    case QEvent::Enter:
+    case QEvent::Leave:
+    case QEvent::HoverEnter:
+    case QEvent::HoverLeave:
+    case QEvent::HoverMove:
+    case QEvent::MouseMove:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+    case QEvent::MouseButtonDblClick:
+    case QEvent::Wheel:
+      return true;
+    default:
+      return false;
+  }
+}
+
+auto WindowSizeUnclamp::eventFilter(QObject* watched, QEvent* event) -> bool {
+  if ((event->type() != QEvent::Polish && event->type() != QEvent::Show) ||
+      !watched->isWidgetType()) {
+    return false;
+  }
+  auto* widget = static_cast<QWidget*>(watched);
+  if (widget->isWindow()) Apply(widget);
+  return false;
+}
+
+void WindowSizeUnclamp::Apply(QWidget* window) {
+  if (window->maximumSize() == QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX)) {
+    window->setMaximumSize(kUnclampedMaximum);
+  }
+}
+
 auto GeometryJson(const Capture& capture, const QString& scenario)
     -> QJsonObject {
   QJsonArray layers;
@@ -299,6 +499,7 @@ auto GeometryJson(const Capture& capture, const QString& scenario)
       {"schema", 1},
       {"scenario", scenario},
       {"capture_mode", CaptureModeName(capture.mode)},
+      {"caption", CaptionStyleName(capture.caption)},
       {"dpr", static_cast<int>(std::lround(capture.dpr))},
       {"image_size", QJsonArray{capture.image.width(), capture.image.height()}},
       {"origin", QJsonArray{capture.origin.x(), capture.origin.y()}},

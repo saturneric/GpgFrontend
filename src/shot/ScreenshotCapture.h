@@ -38,6 +38,8 @@
 #include <QWidget>
 #include <optional>
 
+#include "shot/ScreenshotOptions.h"
+
 /**
  * @file ScreenshotCapture.h
  * @brief Turning widgets into an image plus the geometry of what is in it.
@@ -79,6 +81,7 @@ auto CaptureModeName(CaptureMode mode) -> QString;
 
 struct Capture {
   CaptureMode mode = CaptureMode::kWINDOW;
+  CaptionStyle caption = CaptionStyle::kWINDOWS11;
   QImage image;
   qreal dpr = 1.0;
   QPoint origin;  ///< logical global position of the image's top-left
@@ -88,23 +91,28 @@ struct Capture {
 };
 
 /**
+ * @brief Logical height of the title bar @p style draws above a capture.
+ */
+auto CaptionHeight(CaptionStyle style) -> int;
+
+/**
+ * @brief A title bar for @p window in @p style, @p width logical pixels
+ *        wide, with the buttons the window would have there: Windows 11's
+ *        icon, title and caption buttons; macOS's traffic lights and
+ *        centred title; GNOME's centred bold title and round close button.
+ *
+ * Drawn, never grabbed: the real frame belongs to the desktop compositor and
+ * carries the accent colour, focus state and whatever lies behind it.
+ */
+auto RenderCaption(const QWidget* window, int width, qreal dpr,
+                   CaptionStyle style) -> QImage;
+
+/**
  * @brief Place a rect given in logical coordinates relative to the image
  *        origin into image pixels, cut to the image.
  *
  * @return nullopt when nothing of it is inside the image
  */
-/// Logical height of the title bar drawn above every capture.
-inline constexpr int kCaptionHeight = 32;
-
-/**
- * @brief A Windows 11 style title bar for @p window, @p width logical pixels
- *        wide: icon, title and the caption buttons the window would have.
- *
- * Drawn, never grabbed: the real frame belongs to the desktop compositor and
- * carries the accent colour, focus state and whatever lies behind it.
- */
-auto RenderCaption(const QWidget* window, int width, qreal dpr) -> QImage;
-
 auto MapToImage(const QRect& logical, qreal dpr, const QSize& image_pixels)
     -> std::optional<PlacedRect>;
 
@@ -118,7 +126,8 @@ auto CompositeBounds(const QRect& window_global,
  * @brief Grab @p target alone.
  */
 auto CaptureWidget(QWidget* target, CaptureMode mode,
-                   const QList<Highlight>& highlights) -> Capture;
+                   const QList<Highlight>& highlights, CaptionStyle caption)
+    -> Capture;
 
 /**
  * @brief Grab @p window and each of @p popups and paint them onto one
@@ -126,9 +135,47 @@ auto CaptureWidget(QWidget* target, CaptureMode mode,
  *        window. Outside all of them is transparent.
  */
 auto CaptureComposite(QWidget* window, const QList<QWidget*>& popups,
-                      const QList<Highlight>& highlights) -> Capture;
+                      const QList<Highlight>& highlights, CaptionStyle caption)
+    -> Capture;
 
 auto SameImage(const QImage& a, const QImage& b) -> bool;
+
+/**
+ * @brief Keeps the real pointer out of a render.
+ *
+ * The cursor waits in a screen corner, but a runner's screen is smaller than
+ * the windows, so the corner can be inside one and a hover would land in
+ * the capture. Scenarios drive the interface with the keyboard and direct
+ * calls, so every pointer event the platform delivers (a spontaneous one) is
+ * dropped. Install it on the application.
+ */
+class PointerBlocker : public QObject {
+ public:
+  auto eventFilter(QObject* watched, QEvent* event) -> bool override;
+
+  /// Whether an event of @p type is dropped.
+  static auto Blocks(QEvent::Type type, bool spontaneous) -> bool;
+};
+
+/**
+ * @brief Lets a window grow past the screen.
+ *
+ * Windows keeps a resizable window no larger than the screen unless the
+ * window names a maximum size of its own, which Qt then hands to
+ * WM_GETMINMAXINFO. A CI runner's screen is far smaller than a 2x capture,
+ * so every window gets an explicit maximum no capture reaches, before it is
+ * first shown (Polish) or, for one already on screen, before it is resized.
+ * Install it on the application.
+ */
+class WindowSizeUnclamp : public QObject {
+ public:
+  static constexpr QSize kUnclampedMaximum{8192, 8192};
+
+  auto eventFilter(QObject* watched, QEvent* event) -> bool override;
+
+  /// Only where nothing set a maximum: a window's own limit stays.
+  static void Apply(QWidget* window);
+};
 
 /**
  * @brief The geometry JSON written next to the PNG, without "env" and

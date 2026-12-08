@@ -141,6 +141,18 @@ struct GateInputs {
 };
 
 /**
+ * @brief The logical DPI a render must run at: 72 on macOS, whose point
+ *        sizes assume it, and 96 everywhere else.
+ */
+constexpr auto RequiredLogicalDpi() -> int {
+#if defined(Q_OS_MACOS)
+  return 72;
+#else
+  return 96;
+#endif
+}
+
+/**
  * @brief Every gate that fails, as stable tokens ("dpr", "logical-dpi",
  *        "timezone", "font:<family>"). Empty when the environment is fit.
  */

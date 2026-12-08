@@ -248,6 +248,18 @@ auto ParseOptions(const QCommandLineParser& parser, Options* out) -> Failure {
   o.font_families = ParseFontFamilies(parser.isSet("font-family")
                                           ? parser.value("font-family")
                                           : QString(kDefaultFontFamilies));
+  if (o.font_families.contains(QLatin1StringView(kSystemFontFamily)) &&
+      !UsesSystemFont(o.font_families)) {
+    return {kEXIT_USAGE, "invalid-font-family", parser.value("font-family")};
+  }
+
+  if (parser.isSet("caption")) {
+    const auto caption = ParseCaptionStyle(parser.value("caption"));
+    if (!caption) {
+      return {kEXIT_USAGE, "invalid-caption", parser.value("caption")};
+    }
+    o.caption = *caption;
+  }
 
   if (parser.isSet("timeout")) {
     bool ok = false;
@@ -401,12 +413,17 @@ void FixUiEnvironment(const Options& o) {
   }
   QApplication::setCursorFlashTime(0);
 
+  // The platform's own font is the one the application already has.
+  if (UsesSystemFont(o.font_families)) return;
   auto font = QApplication::font();
   font.setFamilies(o.font_families);
   QApplication::setFont(font);
 }
 
 auto ResolvedFamilies(const QStringList& requested) -> QStringList {
+  if (UsesSystemFont(requested)) {
+    return {QFontInfo(QApplication::font()).family()};
+  }
   QStringList resolved;
   for (const auto& family : requested) {
     resolved.append(QFontDatabase::hasFamily(family)
@@ -719,8 +736,10 @@ auto RenderScenario(const Run& run) -> int {
 
   const auto capture =
       ctx.Mode() == CaptureMode::kCOMPOSITE && !ctx.Popups().isEmpty()
-          ? CaptureComposite(ctx.Target(), ctx.Popups(), ctx.Highlights())
-          : CaptureWidget(ctx.Target(), ctx.Mode(), ctx.Highlights());
+          ? CaptureComposite(ctx.Target(), ctx.Popups(), ctx.Highlights(),
+                             run.options.caption)
+          : CaptureWidget(ctx.Target(), ctx.Mode(), ctx.Highlights(),
+                          run.options.caption);
   if (std::lround(capture.dpr) != 2) {
     return Report(run, {kEXIT_ENVIRONMENT, "gate", "capture-dpr"});
   }
@@ -782,11 +801,17 @@ auto PrepareScreenshotEnvironment(int argc, char** argv) -> std::optional<int> {
     return std::nullopt;
   }
 
-  // Exactly 2x and 96 dpi whatever the desktop scaling is; the gates prove
-  // it took effect. UTC so absolute dates render the same everywhere.
+  // Exactly 2x and the platform's logical dpi whatever the desktop scaling
+  // is; the gates prove it took effect. macOS keeps its own 72 dpi: its point
+  // sizes assume it, and 96 would draw every font a third too large. UTC so
+  // absolute dates render the same everywhere.
   qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
   qputenv("QT_SCALE_FACTOR", "2");
+#if defined(Q_OS_MACOS)
+  qunsetenv("QT_FONT_DPI");
+#else
   qputenv("QT_FONT_DPI", "96");
+#endif
   qunsetenv("QT_SCREEN_SCALE_FACTORS");
   qunsetenv("QT_AUTO_SCREEN_SCALE_FACTOR");
   qunsetenv("QT_SCALE_FACTOR_ROUNDING_POLICY");
@@ -808,7 +833,10 @@ void AddScreenshotOptions(QCommandLineParser& parser) {
   hidden({"theme", "light or dark.", "theme"});
   hidden({"demo-gnupghome", "Demo keyring to copy.", "dir"});
   hidden({"fixtures", "Fixture directory.", "dir"});
-  hidden({"font-family", "Comma separated font families.", "families"});
+  hidden({"font-family",
+          "Comma separated font families, or \"system\" for the platform's.",
+          "families"});
+  hidden({"caption", "Title bar style: windows11, macos or gnome.", "style"});
   hidden({"clock", "Fixed UTC clock, yyyy-MM-ddTHH:mm:ssZ.", "time"});
   hidden({"timeout", "Readiness deadline in milliseconds.", "ms"});
 }
@@ -888,10 +916,13 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     rtn = ProbeEnvironment(run);
   } else {
     // Nothing on screen may be hovered: the cursor waits in a corner the
-    // windows, placed top-left, never reach.
+    // windows, placed top-left, reach only on a small screen, and what the
+    // pointer does is dropped either way.
     if (auto* screen = QGuiApplication::primaryScreen(); screen != nullptr) {
       QCursor::setPos(screen->geometry().bottomRight() - QPoint(1, 1));
     }
+    PointerBlocker pointer;
+    app->installEventFilter(&pointer);
 
     ModalGuard guard(run.scenario->allowed_windows, [&run](QWidget* w) {
       HardExit(run, {kEXIT_UNEXPECTED_MODAL, "unexpected-window",
@@ -900,6 +931,11 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
                          w->windowTitle())});
     });
     app->installEventFilter(&guard);
+#if defined(Q_OS_WINDOWS)
+    WindowSizeUnclamp unclamp;
+    for (auto* w : QApplication::topLevelWidgets()) WindowSizeUnclamp::Apply(w);
+    app->installEventFilter(&unclamp);
+#endif
 
     QTimer watchdog;
     watchdog.setSingleShot(true);
@@ -914,6 +950,10 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     });
     QApplication::exec();
     app->removeEventFilter(&guard);
+    app->removeEventFilter(&pointer);
+#if defined(Q_OS_WINDOWS)
+    app->removeEventFilter(&unclamp);
+#endif
   }
 
   // Anything but a deep restart or the crash default, which would make
