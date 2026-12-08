@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "size": "1280x800",
+  "themes": ["light", "dark"],
+  "canvas": {
+    "macos": ["2880x1800"],
+    "windows": ["3840x2160"],
+    "linux": []
+  },
+  "shots": [
+    {"id": "01-keys", "scenario": "main-window"},
+    {"id": "02-decrypt-verify", "scenario": "text-decrypt-verify-result"},
+    {"id": "03-key-management", "scenario": "key-management-window"},
+    {"id": "04-file-operations", "scenario": "file-decrypt-verify-result"},
+    {"id": "05-email", "scenario": "email-verified"},
+    {"id": "06-key-details", "scenario": "key-details-keypair", "size": "auto"}
+  ]
+}
