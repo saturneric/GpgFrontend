@@ -50,6 +50,8 @@ using Shell::KeyPackageImportPlainKeyFileFor;
 using Shell::KeyPackageImportProblem;
 using Shell::KeyPackageImportProblems;
 using Shell::KeyPackageImportStep;
+using Shell::KeyPackageImportStepCount;
+using Shell::KeyPackageImportStepNumber;
 using Shell::KeyPackageImportStepTitle;
 using Shell::KeyPackageNeedsKeyFile;
 using Shell::KeyPackageTooLargeToImport;
@@ -57,6 +59,7 @@ using Shell::kKeyPackageHoldsNoKeysError;
 using Shell::kKeyPackageImportStepCount;
 using Shell::kMaxKeyPackageBytes;
 using Shell::kMaxKeyPackageKeyFileBytes;
+using Shell::NextKeyPackageImportStep;
 using Shell::ReadKeyPackagePlainKey;
 using Shell::ResolveKeyPackageImportKeys;
 

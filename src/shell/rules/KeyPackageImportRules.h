@@ -59,7 +59,7 @@ enum class KeyPackageImportStep {
   kKeys,    ///< the keys inside, which to import, and the import itself
 };
 
-/// How many steps the wizard has, for "Step 2 of 3".
+/// How many steps the wizard has at most, for an array holding one per step.
 constexpr int kKeyPackageImportStepCount = 3;
 
 /**
@@ -85,6 +85,9 @@ struct KeyPackageImportChoice {
   /// Whether the package comes with a separate key file: version 2 and PIN
   /// version 3 packages do.
   bool needs_key_file = true;
+  /// Whether it takes a PIN or a key at all: a package of public keys only
+  /// does not, and the Unlock step is skipped.
+  bool needs_unlock = true;
   /// The package was made by a newer GpgFrontend that this one cannot read.
   bool package_too_new = false;
   /// The package starts like a version 3 one, but its header cannot be read.
@@ -180,11 +183,40 @@ inline constexpr auto kKeyPackageHoldsNoKeysError =
 
 /**
  * @brief Whether a package with this header comes with a separate key file:
- * version 2 and PIN version 3 packages do; a plain one opens with its key.
+ * version 2 and PIN version 3 packages do; a plain one opens with its key,
+ * and one of public keys only with nothing.
  *
  * @param info what the package's header says
  */
 auto GF_SHELL_EXPORT KeyPackageNeedsKeyFile(const KeyPackageInfo& info) -> bool;
+
+/**
+ * @brief How many steps the wizard shows: the Unlock step only when the
+ * package takes a PIN or a key.
+ *
+ * @param needs_unlock KeyPackageImportChoice::needs_unlock
+ */
+auto GF_SHELL_EXPORT KeyPackageImportStepCount(bool needs_unlock) -> int;
+
+/**
+ * @brief The 0-based number a step shows, for "Step 2 of 3".
+ *
+ * @param step the step
+ * @param needs_unlock KeyPackageImportChoice::needs_unlock
+ */
+auto GF_SHELL_EXPORT KeyPackageImportStepNumber(KeyPackageImportStep step,
+                                                bool needs_unlock) -> int;
+
+/**
+ * @brief The step after @p step, skipping Unlock when nothing opens the
+ * package; nullopt after the last.
+ *
+ * @param step the step being left
+ * @param needs_unlock KeyPackageImportChoice::needs_unlock
+ */
+auto GF_SHELL_EXPORT NextKeyPackageImportStep(KeyPackageImportStep step,
+                                              bool needs_unlock)
+    -> std::optional<KeyPackageImportStep>;
 
 /**
  * @brief What keeps a step from being left forwards, in the order they are

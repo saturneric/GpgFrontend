@@ -139,7 +139,7 @@ ExportKeyPackageDialog::ExportKeyPackageDialog(int channel,
   build_save_page();
 
   for (auto* box : {only_private_box_, include_private_box_, legacy_box_,
-                    remove_passphrase_box_}) {
+                    remove_passphrase_box_, protect_public_box_}) {
     connect(box, &QCheckBox::toggled, this,
             &ExportKeyPackageDialog::slot_state_changed);
   }
@@ -180,8 +180,9 @@ auto ExportKeyPackageDialog::nextId() const -> int {
   // QWizard asks while the pages are still being added; choice() reads them
   // all, and the save page is built last.
   if (mechanism_label_ == nullptr) return GeneralWizard::nextId();
-  const auto next = NextKeyPackageExportStep(
-      static_cast<KeyPackageExportStep>(currentId()), choice().protection);
+  const auto next =
+      NextKeyPackageExportStep(static_cast<KeyPackageExportStep>(currentId()),
+                               KeyPackageEffectiveProtection(choice()));
   return next ? StepIndex(*next) : -1;
 }
 
@@ -302,20 +303,22 @@ void ExportKeyPackageDialog::build_purpose_page() {
     column->addWidget(detail);
     layout->addWidget(radio);
     layout->addLayout(column);
-    return std::pair{radio, column};
+    return std::tuple{radio, column, detail};
   };
 
-  auto [move_radio, move_column] =
+  auto [move_radio, move_column, move_detail] =
       add_option(KeyPackageProtection::kPIN_FILE,
                  tr("Move them to another device"), u"moveUseRadio"_s);
   move_radio_ = move_radio;
+  move_detail_ = move_detail;
 
   layout->addSpacing(8);
 
-  auto [scripts_radio, scripts_column] =
+  auto [scripts_radio, scripts_column, scripts_detail] =
       add_option(KeyPackageProtection::kPLAIN,
                  tr("Use them with git, scripts or CI"), u"scriptsUseRadio"_s);
   scripts_radio_ = scripts_radio;
+  scripts_detail_ = scripts_detail;
   scripts_unavailable_label_ = WarningLabel(page);
   scripts_column->addWidget(scripts_unavailable_label_);
 
@@ -356,6 +359,13 @@ void ExportKeyPackageDialog::build_purpose_page() {
   warning_column->addWidget(remove_passphrase_warning_);
   scripts_layout->addLayout(warning_column);
   scripts_column->addWidget(scripts_options_);
+
+  // Public keys need no protection, so none is the default; who wants it
+  // anyway gets the purpose's own: a PIN, or a key in the folder.
+  layout->addSpacing(8);
+  protect_public_box_ = new QCheckBox(page);
+  protect_public_box_->setObjectName(u"protectPublicBox"_s);
+  layout->addWidget(protect_public_box_);
 
   move_radio_->setChecked(true);
 
@@ -544,6 +554,7 @@ auto ExportKeyPackageDialog::choice() const -> KeyPackageExportChoice {
   choice.protection = scripts_radio_->isChecked()
                           ? KeyPackageProtection::kPLAIN
                           : KeyPackageProtection::kPIN_FILE;
+  choice.protect_public = protect_public_box_->isChecked();
   choice.pin_acceptable = entry_->Acceptable();
   choice.legacy_format = legacy_box_->isChecked();
   choice.for_gfpipe = !bundled_gfpipe_.isEmpty();
@@ -609,13 +620,30 @@ void ExportKeyPackageDialog::slot_state_changed() {
   private_note_label_->setVisible(KeyPackageIncludesPrivate(current));
   refresh_key_table(current);
 
-  // Purpose, and what it needs. Four steps with a PIN, three without.
+  // Purpose, and what it needs. Four steps with a PIN, three without; a
+  // package of public keys only needs no PIN for either purpose.
+  const auto protection = KeyPackageEffectiveProtection(current);
   for (int i = 0; i < kKeyPackageExportPageCount; ++i) {
     const auto step = static_cast<KeyPackageExportStep>(i);
     pages_.at(i)->setSubTitle(
-        StepSubTitle(KeyPackageExportStepNumber(step, current.protection),
-                     KeyPackageExportStepCount(current.protection)));
+        StepSubTitle(KeyPackageExportStepNumber(step, protection),
+                     KeyPackageExportStepCount(protection)));
   }
+  const auto public_only = protection == KeyPackageProtection::kPUBLIC_ONLY;
+  for (const auto& [radio, detail, use] :
+       {std::tuple{move_radio_, move_detail_, KeyPackageProtection::kPIN_FILE},
+        std::tuple{scripts_radio_, scripts_detail_,
+                   KeyPackageProtection::kPLAIN}}) {
+    detail->setText(DescribeKeyPackageProtectionOption(use, public_only));
+    radio->setAccessibleDescription(detail->text());
+  }
+  // Only a package of public keys has the choice; private keys are always
+  // protected.
+  protect_public_box_->setVisible(!KeyPackageIncludesPrivate(current));
+  protect_public_box_->setText(
+      current.protection == KeyPackageProtection::kPLAIN
+          ? tr("Protect the package with a key anyway")
+          : tr("Protect the package with a PIN anyway"));
   const auto plain = current.protection == KeyPackageProtection::kPLAIN;
   scripts_options_->setEnabled(plain);
   scripts_options_->setVisible(scripts_allowed);
@@ -720,7 +748,7 @@ void ExportKeyPackageDialog::start_export() {
     request.keys = keys;
     request.secret = secret;
     request.remove_passphrase = KeyPackageRemovesPassphrase(current);
-    request.protection = current.protection;
+    request.protection = KeyPackageEffectiveProtection(current);
     if (request.protection == KeyPackageProtection::kPIN_FILE) {
       request.pin = pin;
     }
@@ -779,6 +807,8 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
   const QPointer<QWidget> owner = parentWidget();
   const auto plain = !plain_key.Empty();
   const auto with_gfpipe = !files.gfpipe.isEmpty();
+  // Public keys only: no key file, and nothing in the folder is secret.
+  const auto public_only = files.key.isEmpty();
   const auto title = tr("Key Package Exported");
   const auto subtitle = with_gfpipe
                             ? tr("gfpipe is ready to use in the new folder.")
@@ -786,7 +816,15 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
   const auto git_command = u"git config --global gpg.program \"%1\""_s.arg(
       QDir::toNativeSeparators(files.gfpipe));
   const auto note =
-      with_gfpipe
+      public_only && with_gfpipe
+          ? tr("Run gfpipe from this folder as you would run gpg, to check "
+               "signatures and encrypt. To check signed commits with git: %1. "
+               "The folder holds public keys only.")
+                .arg(git_command)
+      : public_only
+          ? tr("The package holds public keys only. Share it as it is: it "
+               "opens without a PIN.")
+      : with_gfpipe
           ? tr("Run gfpipe from this folder as you would run gpg. To sign "
                "with git: %1. Anyone who can read this folder can use your "
                "keys.")
@@ -803,7 +841,7 @@ void ExportKeyPackageDialog::finish_export(bool success, const QString& error,
   QStringList warnings;
   // Only the key file says so when the package has a PIN: without its key
   // file and PIN the folder opens nothing.
-  if (readable_by_others_ && (plain || with_gfpipe)) {
+  if (readable_by_others_ && !public_only && (plain || with_gfpipe)) {
     warnings << tr(
         "This folder's file system cannot limit who may read it: "
         "anyone who can read the folder can open the key file.");

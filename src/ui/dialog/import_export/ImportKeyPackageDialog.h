@@ -54,7 +54,8 @@ class SecretEntryPanel;
  * key file is picked up from beside the package, where the export wizard puts
  * it by default, until the user chooses another one. A plain version 3
  * package has no PIN: its key is typed in, or read from the plain key file
- * the export put beside it.
+ * the export put beside it. A package of public keys only needs neither: the
+ * Unlock step is skipped, and Continue on the Files step opens it.
  *
  * Continue on the PIN step opens the package, so a mistyped PIN is answered
  * on the page it was typed on, with the files still chosen. The keys inside
@@ -81,6 +82,11 @@ class ImportKeyPackageDialog : public GeneralWizard {
    * @param result
    */
   void done(int result) override;
+
+  /**
+   * @brief The next step: Unlock only for a package that needs a PIN or key.
+   */
+  [[nodiscard]] auto nextId() const -> int override;
 
  signals:
   /**

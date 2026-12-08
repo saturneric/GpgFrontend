@@ -72,9 +72,11 @@ auto Mixed() -> KeyPackageExportChoice {
   return choice;
 }
 
-/// Everything a finished wizard would hold, for moving the keys with a PIN.
+/// Everything a finished wizard would hold, for moving the keys with a PIN:
+/// their private keys go in, or nothing would need one.
 auto Ready() -> KeyPackageExportChoice {
   auto choice = Mixed();
+  choice.include_private = true;
   choice.pin_acceptable = true;
   choice.name = "KeyPackage_ab12cd34";
   choice.location = QDir::cleanPath(QDir::tempPath() + "/out");
@@ -256,6 +258,9 @@ TEST(KeyPackageExportSummaryTest, TheLastStepIsNoMoreLenientThanTheFirst) {
 
 TEST(KeyPackageExportSummaryTest, ProblemsComeInTheOrderTheStepsAsk) {
   KeyPackageExportChoice choice;
+  // Private keys asked for: without them no PIN would be.
+  choice.with_private = 1;
+  choice.include_private = true;
   EXPECT_EQ(KeyPackageExportProblems(KeyPackageExportStep::kSave, choice),
             (QList{
                 KeyPackageExportProblem::kNoKeys,
@@ -329,6 +334,7 @@ TEST(KeyPackageExportSummaryTest, TheOlderFormatIsOnlyForAPin) {
 
 TEST(KeyPackageExportSummaryTest, PassphrasesAreRemovedOnlyForScripts) {
   auto choice = ReadyForScripts();
+  choice.include_private = false;
   choice.remove_passphrase = true;
   EXPECT_FALSE(KeyPackageRemovesPassphrase(choice));  // no private keys in it
 
@@ -529,6 +535,119 @@ TEST(KeyPackageExportSummaryTest, TheMechanismNamesTheRealCipher) {
   const auto v3_plain = DescribeKeyPackageProtection(choice);
   EXPECT_TRUE(v3_plain.contains("XChaCha20-Poly1305"));
   EXPECT_FALSE(v3_plain.contains("Argon2id"));
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysAloneNeedNoProtection) {
+  // Either purpose: without a private key nothing is protected, and no PIN
+  // or key is asked for.
+  for (const auto use :
+       {KeyPackageProtection::kPIN_FILE, KeyPackageProtection::kPLAIN}) {
+    auto choice = Ready();
+    choice.protection = use;
+    choice.include_private = false;
+    choice.pin_acceptable = false;
+    EXPECT_EQ(UI::KeyPackageEffectiveProtection(choice),
+              KeyPackageProtection::kPUBLIC_ONLY);
+    EXPECT_TRUE(
+        CanAdvanceKeyPackageExport(KeyPackageExportStep::kSave, choice));
+
+    choice.include_private = true;
+    EXPECT_EQ(UI::KeyPackageEffectiveProtection(choice), use);
+  }
+
+  // Asking for private keys when none has one is public keys only too.
+  auto none = Ready();
+  none.with_private = 0;
+  EXPECT_EQ(UI::KeyPackageEffectiveProtection(none),
+            KeyPackageProtection::kPUBLIC_ONLY);
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysAloneSkipThePinStep) {
+  using Step = KeyPackageExportStep;
+  const auto none = KeyPackageProtection::kPUBLIC_ONLY;
+  EXPECT_EQ(UI::NextKeyPackageExportStep(Step::kPurpose, none), Step::kSave);
+  EXPECT_EQ(UI::KeyPackageExportStepCount(none), 3);
+  EXPECT_EQ(UI::KeyPackageExportStepNumber(Step::kSave, none), 2);
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysAloneLeaveNoKeyFile) {
+  auto choice = Ready();
+  choice.include_private = false;
+  choice.legacy_format = true;
+  // Version 2 has only the PIN, and its step is skipped.
+  EXPECT_FALSE(KeyPackageWritesLegacy(choice));
+
+  const auto files = KeyPackageExportLayout(choice, "gfpipe");
+  EXPECT_FALSE(files.package.isEmpty());
+  EXPECT_TRUE(files.key.isEmpty());
+
+  const auto rows = BuildKeyPackageReviewRows(choice, files);
+  EXPECT_TRUE(Has(rows, "Protection", "public keys only"));
+  EXPECT_FALSE(HasCaption(rows, "Key file"));
+  EXPECT_FALSE(HasCaption(rows, "Format"));
+  for (const auto& row : rows) {
+    EXPECT_FALSE(row.danger) << row.caption.toStdString();
+  }
+  EXPECT_FALSE(
+      HasCaption(BuildKeyPackageExportDoneRows(files, false), "Key file"));
+
+  // gfpipe still goes with the scripts purpose.
+  choice.protection = KeyPackageProtection::kPLAIN;
+  choice.for_gfpipe = true;
+  const auto scripts = KeyPackageExportLayout(choice, "gfpipe");
+  EXPECT_TRUE(scripts.key.isEmpty());
+  EXPECT_FALSE(scripts.gfpipe.isEmpty());
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysAloneAreSaidToBeSo) {
+  auto choice = Ready();
+  choice.include_private = false;
+  const auto mechanism = DescribeKeyPackageProtection(choice);
+  EXPECT_TRUE(mechanism.contains("anyone can open"));
+  EXPECT_FALSE(mechanism.contains("Argon2id"));
+
+  for (const auto use :
+       {KeyPackageProtection::kPIN_FILE, KeyPackageProtection::kPLAIN}) {
+    const auto text = UI::DescribeKeyPackageProtectionOption(use, true);
+    EXPECT_TRUE(text.contains("Only public keys")) << text.toStdString();
+    EXPECT_NE(text, UI::DescribeKeyPackageProtectionOption(use));
+  }
+}
+
+TEST(KeyPackageExportSummaryTest, PublicKeysCanBeProtectedAnyway) {
+  // Asked for, a package of public keys gets the purpose's own protection:
+  // the PIN, with its step, or a key in the folder.
+  auto move = Ready();
+  move.include_private = false;
+  move.protect_public = true;
+  EXPECT_EQ(UI::KeyPackageEffectiveProtection(move),
+            KeyPackageProtection::kPIN_FILE);
+  EXPECT_EQ(
+      UI::NextKeyPackageExportStep(KeyPackageExportStep::kPurpose,
+                                   UI::KeyPackageEffectiveProtection(move)),
+      KeyPackageExportStep::kPin);
+  EXPECT_FALSE(KeyPackageExportLayout(move, "gfpipe").key.isEmpty());
+
+  move.pin_acceptable = false;
+  EXPECT_TRUE(KeyPackageExportProblems(KeyPackageExportStep::kPin, move)
+                  .contains(KeyPackageExportProblem::kNoPin));
+  move.legacy_format = true;
+  EXPECT_TRUE(KeyPackageWritesLegacy(move));
+
+  auto scripts = Ready();
+  scripts.include_private = false;
+  scripts.protect_public = true;
+  scripts.protection = KeyPackageProtection::kPLAIN;
+  scripts.for_gfpipe = true;
+  EXPECT_EQ(UI::KeyPackageEffectiveProtection(scripts),
+            KeyPackageProtection::kPLAIN);
+  EXPECT_FALSE(KeyPackageExportLayout(scripts, "gfpipe").key.isEmpty());
+
+  // Not asked for, it is none: the default.
+  EXPECT_FALSE(KeyPackageExportChoice{}.protect_public);
+  scripts.protect_public = false;
+  EXPECT_EQ(UI::KeyPackageEffectiveProtection(scripts),
+            KeyPackageProtection::kPUBLIC_ONLY);
 }
 
 TEST(KeyPackageExportSummaryTest, EveryProblemHasWords) {

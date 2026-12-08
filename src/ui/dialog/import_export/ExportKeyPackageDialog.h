@@ -134,7 +134,12 @@ class ExportKeyPackageDialog : public GeneralWizard {
   QButtonGroup* use_group_{};
   QRadioButton* move_radio_{};
   QRadioButton* scripts_radio_{};
+  /// What each purpose means, said again for a package of public keys only.
+  QLabel* move_detail_{};
+  QLabel* scripts_detail_{};
   QLabel* scripts_unavailable_label_{};
+  /// Public keys only: protect them anyway, as the purpose would.
+  QCheckBox* protect_public_box_{};
 
   // PIN
   SecretEntryPanel* entry_{};

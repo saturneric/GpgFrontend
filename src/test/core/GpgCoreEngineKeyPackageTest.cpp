@@ -259,6 +259,101 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   DeleteKey(key);
 }
 
+TEST_P(GpgCoreEngineTest, KeyPackageV3OfPublicKeysOpensWithNothing) {
+  auto key = GenerateFullKey("key_package_v3_public");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath("pkg.key");
+  request.keys = {key};
+  request.secret = false;
+  request.protection = KeyPackageProtection::kPUBLIC_ONLY;
+
+  auto& opera = KeyPackageOperator::GetInstance(Channel());
+  const auto written = opera.GenerateKeyPackageV3Sync(request);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+  EXPECT_TRUE(written.plain_key.Empty());
+  // Nothing opens it, so nothing is written beside it.
+  EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files),
+            QStringList{u"pkg.gfpack"_s});
+
+  const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
+  EXPECT_TRUE(info.IsVersion3OrLater());
+  EXPECT_EQ(info.protection, KeyPackageProtection::kPUBLIC_ONLY);
+  EXPECT_FALSE(info.NeedsKey());
+  EXPECT_FALSE(info.secrets_unprotected);
+
+  auto [err, data] =
+      KeyPackageOperator::OpenPublicKeyPackage(request.package_path);
+  ASSERT_TRUE(err.isEmpty()) << err.toStdString();
+  const auto keys = KeyPackageOperator::ListKeyPackageKeys(data);
+  ASSERT_EQ(keys.size(), 1);
+  EXPECT_EQ(keys.front().fpr.toUpper(), key->Fingerprint().toUpper());
+  EXPECT_FALSE(keys.front().has_secret);
+
+  // Callers that ask with a key file or a plain key open it all the same.
+  auto [pin_err, pin_data] = opera.OpenKeyPackage(
+      request.package_path, dir.filePath("missing.key"), GFBuffer{});
+  EXPECT_TRUE(pin_err.isEmpty()) << pin_err.toStdString();
+  EXPECT_EQ(pin_data.ConvertToQByteArray(), data.ConvertToQByteArray());
+  auto [plain_err, plain_data] =
+      KeyPackageOperator::OpenKeyPackageWithSecret(request.package_path, {});
+  EXPECT_TRUE(plain_err.isEmpty()) << plain_err.toStdString();
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, KeyPackageV3WithoutAKeyRefusesPrivateKeys) {
+  auto key = GenerateFullKey("key_package_v3_public_refuses");
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_TRUE(key->IsPrivateKey());
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.keys = {key};
+  request.secret = true;
+  request.protection = KeyPackageProtection::kPUBLIC_ONLY;
+
+  const auto written =
+      KeyPackageOperator::GetInstance(Channel()).GenerateKeyPackageV3Sync(
+          request);
+  EXPECT_EQ(written.error,
+            u"A Key Package Without a Key Holds Only Public Keys"_s);
+  EXPECT_FALSE(QFileInfo::exists(request.package_path));
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, KeyPackageV3WithAKeyIsNotOpenedWithNothing) {
+  auto key = GenerateFullKey("key_package_v3_needs_key");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.keys = {key};
+  request.protection = KeyPackageProtection::kPLAIN;
+  const auto written =
+      KeyPackageOperator::GetInstance(Channel()).GenerateKeyPackageV3Sync(
+          request);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  EXPECT_TRUE(
+      KeyPackageOperator::InspectKeyPackage(request.package_path).NeedsKey());
+  auto [err, data] =
+      KeyPackageOperator::OpenPublicKeyPackage(request.package_path);
+  EXPECT_EQ(err, u"The Key Package Needs Its Key"_s);
+  EXPECT_TRUE(data.Empty());
+
+  DeleteKey(key);
+}
+
 TEST_P(GpgCoreEngineTest, KeyPackageInspectionTellsTheVersionsApart) {
   auto key = GenerateFullKey("key_package_inspect");
   ASSERT_TRUE(key != nullptr);
@@ -308,7 +403,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithADamagedHeaderSaysSo) {
   ASSERT_TRUE(WriteFileGFBuffer(request.package_path, GFBuffer(damaged)));
 
   const auto info = KeyPackageOperator::InspectKeyPackage(request.package_path);
-  EXPECT_EQ(info.version, 3);
+  EXPECT_TRUE(info.IsVersion3OrLater());
   EXPECT_TRUE(info.damaged);
   EXPECT_TRUE(info.IsVersion3OrLater());
 
@@ -365,6 +460,29 @@ TEST(KeyPackageRulesTest, LaterVersionsAreReadAsVersion3) {
   EXPECT_TRUE(info.IsVersion3OrLater());
   info.version = 4;
   EXPECT_TRUE(info.IsVersion3OrLater());
+}
+
+// Only a readable version 3 package of public keys only opens with nothing.
+TEST(KeyPackageRulesTest, OnlyAPublicOnlyPackageNeedsNoKey) {
+  KeyPackageInfo info;
+  info.version = 4;
+  info.protection = KeyPackageProtection::kPUBLIC_ONLY;
+  EXPECT_FALSE(info.NeedsKey());
+
+  info.protection = KeyPackageProtection::kPLAIN;
+  EXPECT_TRUE(info.NeedsKey());
+  info.protection = KeyPackageProtection::kPIN_FILE;
+  EXPECT_TRUE(info.NeedsKey());
+
+  info.protection = KeyPackageProtection::kPUBLIC_ONLY;
+  info.too_new = true;
+  EXPECT_TRUE(info.NeedsKey());
+  info.too_new = false;
+  info.damaged = true;
+  EXPECT_TRUE(info.NeedsKey());
+  info.damaged = false;
+  info.version = 2;
+  EXPECT_TRUE(info.NeedsKey());
 }
 
 #ifdef GF_TEST_GFPIPE

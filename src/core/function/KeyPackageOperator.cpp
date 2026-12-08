@@ -87,6 +87,9 @@ auto InfoFromHeader(const Rust::GfrKeypackHeaderC& header) -> KeyPackageInfo {
     case Rust::GfrKeypackProtection::Plain:
       info.protection = KeyPackageProtection::kPLAIN;
       break;
+    case Rust::GfrKeypackProtection::PublicOnly:
+      info.protection = KeyPackageProtection::kPUBLIC_ONLY;
+      break;
     case Rust::GfrKeypackProtection::PinFile:
     default:
       info.protection = KeyPackageProtection::kPIN_FILE;
@@ -139,7 +142,8 @@ auto ReadV3Header(const QString& path) -> std::optional<KeyPackageInfo> {
 }
 
 /// Open a version 3 package. Exactly one of (pin, key_file) and secret is
-/// given. The engine reads the header and index, then one key at a time.
+/// given, or none for a package of public keys only. The engine reads the
+/// header and index, then one key at a time.
 auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
             const GFBuffer& secret) -> std::tuple<QString, GFBuffer> {
   QFile file(path);
@@ -343,6 +347,13 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
                                         const QString& key_path,
                                         const GFBuffer& pin)
     -> std::tuple<QString, GFBuffer> {
+#ifdef HAS_RUST_SUPPORT
+  if (const auto info = ReadV3Header(key_package_path);
+      info && !info->NeedsKey()) {
+    return OpenV3(key_package_path, {}, {}, {});
+  }
+#endif
+
   auto [succ_p, encrypted_passphrase] = ReadFileGFBuffer(key_path);
   if (!succ_p || encrypted_passphrase.Empty()) {
     return {{"Read the Key of Key Package Failed"}, {}};
@@ -457,6 +468,15 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
     out.error = u"No Key to Export"_s;
     return out;
   }
+  if (request.protection == KeyPackageProtection::kPUBLIC_ONLY &&
+      request.secret &&
+      std::any_of(request.keys.begin(), request.keys.end(),
+                  [](const auto& key) {
+                    return key != nullptr && key->IsPrivateKey();
+                  })) {
+    out.error = u"A Key Package Without a Key Holds Only Public Keys"_s;
+    return out;
+  }
   if (request.protection == KeyPackageProtection::kPLAIN ||
       !request.gfpipe_program.isEmpty()) {
     if (const auto id = KeyGfPipeCannotRead(GetChannel(), request);
@@ -480,6 +500,8 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
     switch (request.protection) {
       case KeyPackageProtection::kPLAIN:
         return Rust::GfrKeypackProtection::Plain;
+      case KeyPackageProtection::kPUBLIC_ONLY:
+        return Rust::GfrKeypackProtection::PublicOnly;
       case KeyPackageProtection::kPIN_FILE:
       default:
         return Rust::GfrKeypackProtection::PinFile;
@@ -601,8 +623,22 @@ auto KeyPackageOperator::OpenKeyPackageWithSecret(
   (void)secret;
   return {u"Key package version 3 needs the rPGP engine"_s, {}};
 #else
-  if (secret.Empty()) return {u"The Key Package Needs Its Key"_s, {}};
+  if (secret.Empty()) return OpenPublicKeyPackage(key_package_path);
   return OpenV3(key_package_path, {}, {}, secret);
+#endif
+}
+
+auto KeyPackageOperator::OpenPublicKeyPackage(const QString& key_package_path)
+    -> std::tuple<QString, GFBuffer> {
+#ifndef HAS_RUST_SUPPORT
+  (void)key_package_path;
+  return {u"Key package version 3 needs the rPGP engine"_s, {}};
+#else
+  const auto info = ReadV3Header(key_package_path);
+  if (!info) return {u"Read Key Package Failed"_s, {}};
+  if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
+  if (info->NeedsKey()) return {u"The Key Package Needs Its Key"_s, {}};
+  return OpenV3(key_package_path, {}, {}, {});
 #endif
 }
 

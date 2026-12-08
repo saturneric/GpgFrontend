@@ -89,8 +89,13 @@ struct KeyPackageExportChoice {
   int v5_kept = 0;
 
   /// The use: a PIN for moving the keys to another device, or a plain key for
-  /// git and scripts.
+  /// git and scripts. A package without private keys needs neither; see
+  /// KeyPackageEffectiveProtection().
   KeyPackageProtection protection = KeyPackageProtection::kPIN_FILE;
+  /// Protect a package of public keys only all the same, as its purpose
+  /// would: with a PIN, or a plain key. Off by default: such a package needs
+  /// no protection.
+  bool protect_public = false;
   bool pin_acceptable = false;  ///< from SecretEntryPanel::Acceptable()
   /// Write the older version 2 format (PIN only), for GpgFrontend versions
   /// that cannot read version 3.
@@ -141,7 +146,7 @@ auto GF_UI_EXPORT KeyPackageExportStepTitle(KeyPackageExportStep step)
  * @brief How many steps the user goes through for a purpose: four with a
  * PIN, three without.
  *
- * @param protection the purpose chosen
+ * @param protection KeyPackageEffectiveProtection()
  * @return the step count, for "Step N of M"
  */
 auto GF_UI_EXPORT KeyPackageExportStepCount(KeyPackageProtection protection)
@@ -151,7 +156,7 @@ auto GF_UI_EXPORT KeyPackageExportStepCount(KeyPackageProtection protection)
  * @brief Which step a page is, from 0, for "Step N of M".
  *
  * @param step the page
- * @param protection the purpose chosen
+ * @param protection KeyPackageEffectiveProtection()
  * @return the step's index
  */
 auto GF_UI_EXPORT KeyPackageExportStepNumber(KeyPackageExportStep step,
@@ -163,7 +168,7 @@ auto GF_UI_EXPORT KeyPackageExportStepNumber(KeyPackageExportStep step,
  * one, otherwise saving.
  *
  * @param step the page being left
- * @param protection the purpose chosen
+ * @param protection KeyPackageEffectiveProtection()
  * @return the next page, or none after the last
  */
 auto GF_UI_EXPORT NextKeyPackageExportStep(KeyPackageExportStep step,
@@ -214,6 +219,17 @@ auto GF_UI_EXPORT
 KeyPackageIncludesPrivate(const KeyPackageExportChoice& choice) -> bool;
 
 /**
+ * @brief What protects the package that is written: the purpose's PIN or
+ * plain key when a private key goes in, or when the user asks for it; none,
+ * for public keys only.
+ *
+ * @param choice what has been chosen
+ * @return the protection written
+ */
+auto GF_UI_EXPORT KeyPackageEffectiveProtection(
+    const KeyPackageExportChoice& choice) -> KeyPackageProtection;
+
+/**
  * @brief Whether the older version 2 format is written: only for a PIN.
  * @param choice what has been chosen
  * @return true for version 2
@@ -258,10 +274,11 @@ auto GF_UI_EXPORT DescribeKeyPackageScriptsUnavailable(
 /**
  * @brief What one use means, as one sentence beside its option.
  * @param protection the use
+ * @param public_only no private key goes in, so nothing protects it
  * @return translated sentence
  */
-auto GF_UI_EXPORT
-DescribeKeyPackageProtectionOption(KeyPackageProtection protection) -> QString;
+auto GF_UI_EXPORT DescribeKeyPackageProtectionOption(
+    KeyPackageProtection protection, bool public_only = false) -> QString;
 
 /**
  * @brief Whether "Include private keys" can be offered at all.

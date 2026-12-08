@@ -74,6 +74,9 @@ class KeyPackageImportController : public QObject {
   Q_PROPERTY(QString keyFileName READ KeyFileName NOTIFY SignalChanged)
   /// The package opens with a PIN and its key file (not a plain key).
   Q_PROPERTY(bool needsKeyFile READ NeedsKeyFile NOTIFY SignalChanged)
+  /// The package takes a PIN or a key; false for one of public keys only,
+  /// which opens with nothing and skips that step.
+  Q_PROPERTY(bool needsUnlock READ NeedsUnlock NOTIFY SignalChanged)
   /// A plain package's key file was picked: it opens the package.
   Q_PROPERTY(bool plainKeyPicked READ PlainKeyPicked NOTIFY SignalChanged)
   /// What keeps the files step from being left, in words; empty when
@@ -102,6 +105,7 @@ class KeyPackageImportController : public QObject {
   [[nodiscard]] auto PackageName() const -> QString;
   [[nodiscard]] auto KeyFileName() const -> QString;
   [[nodiscard]] auto NeedsKeyFile() const -> bool;
+  [[nodiscard]] auto NeedsUnlock() const -> bool;
   [[nodiscard]] auto PlainKeyPicked() const -> bool;
   [[nodiscard]] auto Problem() const -> QString;
   [[nodiscard]] auto FilesReady() const -> bool;
@@ -123,7 +127,8 @@ class KeyPackageImportController : public QObject {
 
   /**
    * @brief Open the package: with @p secret as the PIN, or as a plain
-   * package's key (empty: the picked .gfkey file's).
+   * package's key (empty: the picked .gfkey file's). A package of public
+   * keys only ignores @p secret.
    *
    * Reported by SignalOpened, or SignalOpenFailed.
    */

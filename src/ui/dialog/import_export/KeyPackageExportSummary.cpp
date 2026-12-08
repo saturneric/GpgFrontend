@@ -59,7 +59,7 @@ auto KeyPackageExportStepTitle(KeyPackageExportStep step) -> QString {
 }
 
 auto KeyPackageExportStepCount(KeyPackageProtection protection) -> int {
-  return protection == KeyPackageProtection::kPLAIN ? 3 : 4;
+  return protection == KeyPackageProtection::kPIN_FILE ? 4 : 3;
 }
 
 auto KeyPackageExportStepNumber(KeyPackageExportStep step,
@@ -77,9 +77,9 @@ auto NextKeyPackageExportStep(KeyPackageExportStep step,
     case KeyPackageExportStep::kKeys:
       return KeyPackageExportStep::kPurpose;
     case KeyPackageExportStep::kPurpose:
-      return protection == KeyPackageProtection::kPLAIN
-                 ? KeyPackageExportStep::kSave
-                 : KeyPackageExportStep::kPin;
+      return protection == KeyPackageProtection::kPIN_FILE
+                 ? KeyPackageExportStep::kPin
+                 : KeyPackageExportStep::kSave;
     case KeyPackageExportStep::kPin:
       return KeyPackageExportStep::kSave;
     case KeyPackageExportStep::kSave:
@@ -110,9 +110,17 @@ auto KeyPackageIncludesPrivate(const KeyPackageExportChoice& choice) -> bool {
   return choice.include_private && choice.with_private > 0;
 }
 
+auto KeyPackageEffectiveProtection(const KeyPackageExportChoice& choice)
+    -> KeyPackageProtection {
+  return KeyPackageIncludesPrivate(choice) || choice.protect_public
+             ? choice.protection
+             : KeyPackageProtection::kPUBLIC_ONLY;
+}
+
 auto KeyPackageWritesLegacy(const KeyPackageExportChoice& choice) -> bool {
-  return choice.legacy_format &&
-         choice.protection == KeyPackageProtection::kPIN_FILE;
+  // Version 2 knows only the PIN, whose step a package of public keys skips.
+  return choice.legacy_format && KeyPackageEffectiveProtection(choice) ==
+                                     KeyPackageProtection::kPIN_FILE;
 }
 
 auto KeyPackageIncludesGfPipe(const KeyPackageExportChoice& choice) -> bool {
@@ -142,8 +150,17 @@ auto DescribeKeyPackageScriptsUnavailable(const KeyPackageExportChoice& choice)
                    .arg(choice.v5_kept);
 }
 
-auto DescribeKeyPackageProtectionOption(KeyPackageProtection protection)
-    -> QString {
+auto DescribeKeyPackageProtectionOption(KeyPackageProtection protection,
+                                        bool public_only) -> QString {
+  if (public_only) {
+    return protection == KeyPackageProtection::kPLAIN
+               ? QObject::tr(
+                     "Only public keys, so no PIN and no key are needed. "
+                     "gfpipe can check signatures and encrypt with them.")
+               : QObject::tr(
+                     "Only public keys, so no PIN is needed. To import, you "
+                     "need just the package.");
+  }
   switch (protection) {
     case KeyPackageProtection::kPIN_FILE:
       return QObject::tr(
@@ -153,6 +170,8 @@ auto DescribeKeyPackageProtectionOption(KeyPackageProtection protection)
       return QObject::tr(
           "No PIN. The folder holds a key that opens the package, so keep the "
           "folder private.");
+    case KeyPackageProtection::kPUBLIC_ONLY:
+      return QObject::tr("Only public keys, so nothing needs to protect it.");
   }
   return {};
 }
@@ -174,10 +193,16 @@ auto KeyPackageExportLayout(const KeyPackageExportChoice& choice,
   KeyPackageExportFiles files;
   files.folder = folder.path();
   files.package = folder.filePath(choice.name + kKeyPackageExtension);
-  files.key = folder.filePath(choice.name +
-                              (choice.protection == KeyPackageProtection::kPLAIN
-                                   ? kKeyPackagePlainKeyExtension
-                                   : kKeyPackageKeyFileExtension));
+  switch (KeyPackageEffectiveProtection(choice)) {
+    case KeyPackageProtection::kPIN_FILE:
+      files.key = folder.filePath(choice.name + kKeyPackageKeyFileExtension);
+      break;
+    case KeyPackageProtection::kPLAIN:
+      files.key = folder.filePath(choice.name + kKeyPackagePlainKeyExtension);
+      break;
+    case KeyPackageProtection::kPUBLIC_ONLY:
+      break;  // nothing opens it, so there is no key file
+  }
   if (KeyPackageIncludesGfPipe(choice) && !gfpipe_file_name.isEmpty()) {
     files.gfpipe = folder.filePath(gfpipe_file_name);
   }
@@ -206,7 +231,9 @@ auto KeyPackageExportProblems(KeyPackageExportStep step,
   }
   if (!reached(KeyPackageExportStep::kPin)) return problems;
 
-  if (!plain && !choice.pin_acceptable) {
+  if (KeyPackageEffectiveProtection(choice) ==
+          KeyPackageProtection::kPIN_FILE &&
+      !choice.pin_acceptable) {
     problems.append(KeyPackageExportProblem::kNoPin);
   }
   if (!reached(KeyPackageExportStep::kSave)) return problems;
@@ -326,7 +353,7 @@ auto BuildKeyPackageReviewRows(const KeyPackageExportChoice& choice,
 
   // Never a row that reads as protected when it is not: the rows are built
   // from the choice, not from where the wizard happens to be.
-  switch (choice.protection) {
+  switch (KeyPackageEffectiveProtection(choice)) {
     case KeyPackageProtection::kPIN_FILE:
       rows.append({.caption = QObject::tr("Protection"),
                    .value = choice.pin_acceptable
@@ -337,6 +364,10 @@ auto BuildKeyPackageReviewRows(const KeyPackageExportChoice& choice,
     case KeyPackageProtection::kPLAIN:
       rows.append({.caption = QObject::tr("Protection"),
                    .value = QObject::tr("A key saved in the folder")});
+      break;
+    case KeyPackageProtection::kPUBLIC_ONLY:
+      rows.append({.caption = QObject::tr("Protection"),
+                   .value = QObject::tr("None needed: public keys only")});
       break;
   }
 
@@ -359,9 +390,11 @@ auto BuildKeyPackageReviewRows(const KeyPackageExportChoice& choice,
   rows.append({.caption = QObject::tr("Key package"),
                .value = FileName(files.package),
                .path = true});
-  rows.append({.caption = QObject::tr("Key file"),
-               .value = FileName(files.key),
-               .path = true});
+  if (!files.key.isEmpty()) {
+    rows.append({.caption = QObject::tr("Key file"),
+                 .value = FileName(files.key),
+                 .path = true});
+  }
   if (!files.gfpipe.isEmpty()) {
     rows.append({.caption = QObject::tr("gfpipe"),
                  .value = FileName(files.gfpipe),
@@ -406,7 +439,7 @@ auto DescribeKeyPackageProtection(const KeyPackageExportChoice& choice)
         "(XChaCha20-Poly1305). That passphrase is sealed with your PIN "
         "(Argon2id) and written to the key file.");
   }
-  switch (choice.protection) {
+  switch (KeyPackageEffectiveProtection(choice)) {
     case KeyPackageProtection::kPIN_FILE:
       return QObject::tr(
           "The keys are encrypted with a random key (XChaCha20-Poly1305). "
@@ -416,6 +449,11 @@ auto DescribeKeyPackageProtection(const KeyPackageExportChoice& choice)
       return QObject::tr(
           "The keys are encrypted with a random key (XChaCha20-Poly1305). "
           "That key is written to the key file as it is.");
+    case KeyPackageProtection::kPUBLIC_ONLY:
+      return QObject::tr(
+          "Public keys are not secret, so anyone can open the package. It is "
+          "still sealed (XChaCha20-Poly1305), so a damaged or changed package "
+          "is not read.");
   }
   return {};
 }

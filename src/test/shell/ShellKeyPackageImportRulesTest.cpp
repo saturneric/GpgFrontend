@@ -49,8 +49,12 @@ using Shell::KeyPackageImportKeyFileFor;
 using Shell::KeyPackageImportProblem;
 using Shell::KeyPackageImportProblems;
 using Shell::KeyPackageImportStep;
+using Shell::KeyPackageImportStepCount;
+using Shell::KeyPackageImportStepNumber;
+using Shell::KeyPackageNeedsKeyFile;
 using Shell::KeyPackagePick;
 using Shell::KeyPackagePickProblem;
+using Shell::NextKeyPackageImportStep;
 using Shell::ReadKeyPackagePlainKey;
 using Shell::SortKeyPackagePicks;
 
@@ -285,6 +289,40 @@ TEST(ShellKeyPackageImportRulesTest, AVersion3PackageWithoutAKeyFileNeedsNone) {
                   .contains(KeyPackageImportProblem::kNoPin));
 }
 
+TEST(ShellKeyPackageImportRulesTest, APublicOnlyPackageNeedsNoKeyAndNoPin) {
+  const auto info = V3(KeyPackageProtection::kPUBLIC_ONLY);
+  EXPECT_FALSE(KeyPackageNeedsKeyFile(info));
+  EXPECT_FALSE(info.NeedsKey());
+
+  auto choice = Ready();
+  choice.key_file = {};
+  choice.needs_key_file = false;
+  choice.needs_unlock = false;
+  choice.pin_entered = false;
+  EXPECT_TRUE(CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, choice));
+  EXPECT_TRUE(
+      CanAdvanceKeyPackageImport(KeyPackageImportStep::kUnlock, choice));
+  EXPECT_TRUE(CanAdvanceKeyPackageImport(KeyPackageImportStep::kKeys, choice));
+}
+
+TEST(ShellKeyPackageImportRulesTest, APublicOnlyPackageSkipsTheUnlockStep) {
+  EXPECT_EQ(KeyPackageImportStepCount(true), 3);
+  EXPECT_EQ(KeyPackageImportStepCount(false), 2);
+
+  EXPECT_EQ(NextKeyPackageImportStep(KeyPackageImportStep::kFiles, true),
+            KeyPackageImportStep::kUnlock);
+  EXPECT_EQ(NextKeyPackageImportStep(KeyPackageImportStep::kFiles, false),
+            KeyPackageImportStep::kKeys);
+  EXPECT_EQ(NextKeyPackageImportStep(KeyPackageImportStep::kUnlock, true),
+            KeyPackageImportStep::kKeys);
+  EXPECT_EQ(NextKeyPackageImportStep(KeyPackageImportStep::kKeys, false),
+            std::nullopt);
+
+  EXPECT_EQ(KeyPackageImportStepNumber(KeyPackageImportStep::kKeys, true), 2);
+  EXPECT_EQ(KeyPackageImportStepNumber(KeyPackageImportStep::kKeys, false), 1);
+  EXPECT_EQ(KeyPackageImportStepNumber(KeyPackageImportStep::kFiles, false), 0);
+}
+
 TEST(ShellKeyPackageImportRulesTest, APackageFromANewerVersionStopsAtTheFiles) {
   auto choice = Ready();
   choice.package_too_new = true;
@@ -350,6 +388,19 @@ TEST(ShellKeyPackageImportRulesTest, APlainPackageTakesItsPlainKey) {
   EXPECT_EQ(sorted.package, 0);
   EXPECT_EQ(sorted.key_file, -1);
   EXPECT_EQ(sorted.plain_key, 1);
+}
+
+TEST(ShellKeyPackageImportRulesTest, APublicOnlyPackageTakesNoOtherFile) {
+  // Picked alone, it is complete; a stray file picked with it is not taken
+  // for a key.
+  const QList<KeyPackagePick> picks = {
+      {"team.gfpack", V3(KeyPackageProtection::kPUBLIC_ONLY)},
+      {"notes.txt", {}}};
+  const auto sorted = SortKeyPackagePicks(picks);
+  EXPECT_EQ(sorted.problem, KeyPackagePickProblem::kNone);
+  EXPECT_EQ(sorted.package, 0);
+  EXPECT_EQ(sorted.key_file, -1);
+  EXPECT_EQ(sorted.plain_key, -1);
 }
 
 TEST(ShellKeyPackageImportRulesTest, ARenamedFileIsToldByItsHeader) {

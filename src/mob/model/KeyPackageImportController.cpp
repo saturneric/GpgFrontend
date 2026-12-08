@@ -100,6 +100,10 @@ auto KeyPackageImportController::NeedsKeyFile() const -> bool {
   return package_ == nullptr || Shell::KeyPackageNeedsKeyFile(package_->info);
 }
 
+auto KeyPackageImportController::NeedsUnlock() const -> bool {
+  return package_ == nullptr || package_->info.NeedsKey();
+}
+
 auto KeyPackageImportController::PlainKeyPicked() const -> bool {
   return !NeedsKeyFile() && plain_key_ != nullptr;
 }
@@ -168,6 +172,7 @@ auto KeyPackageImportController::choice() const
   if (package_ != nullptr) {
     choice.package = package_->file;
     choice.needs_key_file = Shell::KeyPackageNeedsKeyFile(package_->info);
+    choice.needs_unlock = package_->info.NeedsKey();
     choice.package_too_new = package_->info.too_new;
     choice.package_damaged = package_->info.damaged;
   }
@@ -274,6 +279,7 @@ void KeyPackageImportController::open(const QString& secret) {
   if (busy_ || !FilesReady()) return;
 
   const auto package_path = package_->file.path;
+  const auto with_nothing = !NeedsUnlock();
   const auto with_key_file = NeedsKeyFile();
   const auto key_path = key_file_ != nullptr ? key_file_->file.path : QString{};
   // What was typed: the PIN, or a plain package's key; else that key's file.
@@ -281,7 +287,7 @@ void KeyPackageImportController::open(const QString& secret) {
   if (!with_key_file && typed.Empty() && plain_key_ != nullptr) {
     typed = Shell::ReadKeyPackagePlainKey(plain_key_->file.path);
   }
-  if (!with_key_file && !secret.trimmed().isEmpty() &&
+  if (!with_nothing && !with_key_file && !secret.trimmed().isEmpty() &&
       !Shell::IsKeyPackagePlainKeyText(secret)) {
     // The engine would read it as no key at all, and say only that the
     // package did not open.
@@ -290,7 +296,7 @@ void KeyPackageImportController::open(const QString& secret) {
                           true);
     return;
   }
-  if (typed.Empty()) {
+  if (!with_nothing && typed.Empty()) {
     emit SignalOpenFailed(Shell::DescribeKeyPackageImportProblem(
                               Shell::KeyPackageImportProblem::kNoPin),
                           true);
@@ -313,10 +319,12 @@ void KeyPackageImportController::open(const QString& secret) {
   // Deliberately slow (Argon2id): on the engine's runner, as the desktop's.
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
-      [outcome, with_key_file, package_path, key_path, typed, channel,
-       holders]() {
+      [outcome, with_nothing, with_key_file, package_path, key_path, typed,
+       channel, holders]() {
         auto [error, key_data] =
-            with_key_file
+            with_nothing
+                ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
+            : with_key_file
                 ? KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
                       package_path, key_path, typed)
                 : KeyPackageOperator::OpenKeyPackageWithSecret(package_path,

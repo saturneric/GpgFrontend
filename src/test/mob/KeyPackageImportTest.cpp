@@ -107,14 +107,15 @@ class KeyPackageImportTest : public ::testing::Test {
     Remove(bob_);
   }
 
-  /// Write both keys, secret parts too, into a package in the temporary
-  /// folder; then delete them here, as a phone that never had them.
+  /// Write both keys, secret parts too (but for a package of public keys
+  /// only), into a package in the temporary folder; then delete them here,
+  /// as a phone that never had them.
   void Write(KeyPackageProtection protection, const QString& key_name) {
     KeyPackageV3Request request;
     request.package_path = dir_.filePath("pkg.gfpack");
     request.key_path = dir_.filePath(key_name);
     request.keys = {KeyOf(alice_), KeyOf(bob_)};
-    request.secret = true;
+    request.secret = protection != KeyPackageProtection::kPUBLIC_ONLY;
     request.protection = protection;
     if (protection == KeyPackageProtection::kPIN_FILE) {
       request.pin = GFBuffer(QString("2468"));
@@ -253,6 +254,30 @@ TEST_F(KeyPackageImportTest, APlainPackageOpensWithItsPickedKeyFile) {
   EXPECT_EQ(Read<QVariantList>([](auto* i) { return i->Keys(); }).size(), 2);
   // Their passphrases were never set: said before they are imported.
   EXPECT_TRUE(Read<bool>([](auto* i) { return i->Unprotected(); }));
+}
+
+TEST_F(KeyPackageImportTest, APublicOnlyPackageOpensWithNothing) {
+  Write(KeyPackageProtection::kPUBLIC_ONLY, "pkg.key");
+  EXPECT_FALSE(QFileInfo::exists(dir_.filePath("pkg.key")));
+
+  Do([this](auto* i) { i->choose({Url(dir_.filePath("pkg.gfpack"))}); });
+  EXPECT_FALSE(Read<bool>([](auto* i) { return i->NeedsUnlock(); }));
+  EXPECT_FALSE(Read<bool>([](auto* i) { return i->NeedsKeyFile(); }));
+  EXPECT_TRUE(Read<bool>([](auto* i) { return i->FilesReady(); }));
+
+  // Whatever is passed, nothing is needed.
+  Do([](auto* i) { i->open({}); });
+  EXPECT_TRUE(failures_.isEmpty());
+  ASSERT_TRUE(Read<bool>([](auto* i) { return i->Opened(); }));
+  EXPECT_EQ(Read<QVariantList>([](auto* i) { return i->Keys(); }).size(), 2);
+  EXPECT_FALSE(Read<bool>([](auto* i) { return i->Unprotected(); }));
+
+  Do([](auto* i) { i->importSelected(); });
+  ASSERT_EQ(finished_.size(), 1);
+  EXPECT_TRUE(finished_.front().first);
+  auto alice = KeyOf(alice_);
+  ASSERT_TRUE(alice != nullptr);
+  EXPECT_FALSE(alice->IsPrivateKey());
 }
 
 TEST_F(KeyPackageImportTest, PicksThatCannotBeToldApartChangeNothing) {

@@ -190,8 +190,29 @@ void ImportKeyPackageDialog::build_files_page() {
   layout->addStretch(1);
 
   page->complete = [this]() {
-    return CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, choice());
+    return !busy_ &&
+           CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, choice());
   };
+
+  // A package of public keys only opens without a PIN, so Continue opens it
+  // here and goes straight to its keys.
+  page->validate = [this]() {
+    const auto current = choice();
+    if (current.needs_unlock || opened_) return true;
+    if (!busy_ &&
+        CanAdvanceKeyPackageImport(KeyPackageImportStep::kFiles, current)) {
+      start_open();
+    }
+    return false;
+  };
+}
+
+auto ImportKeyPackageDialog::nextId() const -> int {
+  // QWizard asks while the pages are still being added; choice() reads them.
+  if (pages_.back() == nullptr) return GeneralWizard::nextId();
+  const auto next = NextKeyPackageImportStep(
+      static_cast<KeyPackageImportStep>(currentId()), info_.NeedsKey());
+  return next ? StepIndex(*next) : -1;
 }
 
 void ImportKeyPackageDialog::build_unlock_page() {
@@ -394,6 +415,7 @@ auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
   choice.key_file =
       Inspect(key_file_path_.isEmpty() ? sibling_key_file() : key_file_path_);
   choice.needs_key_file = KeyPackageNeedsKeyFile(info_);
+  choice.needs_unlock = info_.NeedsKey();
   const auto plain = !choice.needs_key_file;
   choice.package_too_new = info_.too_new;
   choice.package_damaged = info_.damaged;
@@ -493,8 +515,14 @@ void ImportKeyPackageDialog::slot_state_changed() {
   } else {
     key_file_note_->clear();
   }
-  key_file_note_->setVisible(current.needs_key_file &&
-                             !key_file_note_->text().isEmpty());
+  if (!current.needs_unlock) {
+    key_file_note_->setText(
+        tr("This package holds public keys only. It needs no key file and no "
+           "PIN."));
+  }
+  key_file_note_->setVisible(
+      (current.needs_key_file || !current.needs_unlock) &&
+      !key_file_note_->text().isEmpty());
   key_file_reset_->setVisible(current.needs_key_file &&
                               !key_file_path_.isEmpty() && has_sibling);
   for (auto* widget : std::initializer_list<QWidget*>{
@@ -539,6 +567,14 @@ void ImportKeyPackageDialog::slot_state_changed() {
 
   selection_label_->setText(DescribeKeyPackageImportSelection(
       current.keys_selected, static_cast<int>(found_.size())));
+
+  // Three steps, or two when nothing opens the package.
+  for (int i = 0; i < kKeyPackageImportStepCount; ++i) {
+    const auto step = static_cast<KeyPackageImportStep>(i);
+    pages_.at(i)->setSubTitle(
+        StepSubTitle(KeyPackageImportStepNumber(step, current.needs_unlock),
+                     KeyPackageImportStepCount(current.needs_unlock)));
+  }
 
   for (auto* page : pages_) emit page->completeChanged();
 }
@@ -590,8 +626,10 @@ void ImportKeyPackageDialog::start_open() {
   const auto key_path = current.key_file.path;
   const auto pin = entry_->Secret();
   const auto channel = current_gpg_context_channel_;
-  // A version 3 package without a key file opens with its plain key.
+  // A version 3 package without a key file opens with its plain key, or with
+  // nothing when it holds public keys only.
   const auto with_secret = !current.needs_key_file;
+  const auto with_nothing = !current.needs_unlock;
   // What was typed, or else the plain key file beside the package.
   GFBuffer secret(plain_key_edit_->text().trimmed());
   if (with_secret && secret.Empty()) {
@@ -625,7 +663,9 @@ void ImportKeyPackageDialog::start_open() {
         auto* task = new Thread::Task{
             [=](const DataObjectPtr& data_object) -> int {
               auto [err, key_data] =
-                  with_secret
+                  with_nothing
+                      ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
+                  : with_secret
                       ? KeyPackageOperator::OpenKeyPackageWithSecret(
                             package_path, secret)
                       : KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
@@ -647,6 +687,10 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
 
   if (!error.isEmpty()) {
     const auto failure = DescribeKeyPackageImportError(error);
+    if (!info_.NeedsKey()) {
+      show_failure(error);
+      return;
+    }
     if (failure.retry_pin && plain_key_edit_->isVisible()) {
       plain_key_edit_->clear();
       unlock_note_->setText(tr("This key does not open the package."));

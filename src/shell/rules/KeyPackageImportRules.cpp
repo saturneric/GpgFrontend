@@ -121,8 +121,8 @@ auto KeyPackageImportProblems(KeyPackageImportStep step,
   }
   if (step == KeyPackageImportStep::kFiles) return problems;
 
-  // A PIN, or a version 3 package's plain key.
-  if (!choice.pin_entered) {
+  // A PIN, or a version 3 package's plain key; nothing for public keys only.
+  if (choice.needs_unlock && !choice.pin_entered) {
     problems.append(KeyPackageImportProblem::kNoPin);
   }
   if (step == KeyPackageImportStep::kUnlock) return problems;
@@ -270,6 +270,31 @@ auto KeyPackageNeedsKeyFile(const KeyPackageInfo& info) -> bool {
          info.protection == KeyPackageProtection::kPIN_FILE;
 }
 
+auto KeyPackageImportStepCount(bool needs_unlock) -> int {
+  return needs_unlock ? kKeyPackageImportStepCount
+                      : kKeyPackageImportStepCount - 1;
+}
+
+auto KeyPackageImportStepNumber(KeyPackageImportStep step, bool needs_unlock)
+    -> int {
+  if (!needs_unlock && step == KeyPackageImportStep::kKeys) return 1;
+  return static_cast<int>(step);
+}
+
+auto NextKeyPackageImportStep(KeyPackageImportStep step, bool needs_unlock)
+    -> std::optional<KeyPackageImportStep> {
+  switch (step) {
+    case KeyPackageImportStep::kFiles:
+      return needs_unlock ? KeyPackageImportStep::kUnlock
+                          : KeyPackageImportStep::kKeys;
+    case KeyPackageImportStep::kUnlock:
+      return KeyPackageImportStep::kKeys;
+    case KeyPackageImportStep::kKeys:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
 auto ResolveKeyPackageImportKeys(int channel, const QList<KeyPackageKey>& keys)
     -> QList<KeyPackageImportKey> {
   auto& repository = GpgKeyRepository::GetInstance(channel);
@@ -355,8 +380,9 @@ auto SortKeyPackagePicks(const QList<KeyPackagePick>& picks,
     return result;
   }
 
-  // Nothing about a package this reader cannot read says what opens it.
-  if (info.too_new || info.damaged) return result;
+  // Nothing about a package this reader cannot read says what opens it, and
+  // one of public keys only needs nothing.
+  if (info.too_new || info.damaged || !info.NeedsKey()) return result;
 
   // The key the package needs: one named so, or else the one file left over.
   const auto needs_key_file = KeyPackageNeedsKeyFile(info);

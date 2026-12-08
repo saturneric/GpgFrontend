@@ -52,11 +52,13 @@ struct KeyPackageKey {
  * @brief What protects a key package.
  *
  * Version 2 knows only the PIN. Version 3 adds a plain key, for a package
- * that goes to a tool such as gfpipe.
+ * that goes to a tool such as gfpipe, and a package of public keys only that
+ * needs no key at all.
  */
 enum class KeyPackageProtection : std::uint8_t {
-  kPIN_FILE,  ///< a PIN, with the wrapped key in a separate key file
-  kPLAIN,     ///< a random secret the user keeps as text
+  kPIN_FILE,     ///< a PIN, with the wrapped key in a separate key file
+  kPLAIN,        ///< a random secret the user keeps as text
+  kPUBLIC_ONLY,  ///< no key: public keys only, which anyone can read
 };
 
 /**
@@ -83,6 +85,13 @@ struct KeyPackageInfo {
   /// Read by the version 3 reader: a plain key or PIN with its key file, the
   /// header filled in (unless too_new or damaged).
   [[nodiscard]] auto IsVersion3OrLater() const -> bool { return version >= 3; }
+
+  /// Opening it takes a PIN or a key: every package but a readable one of
+  /// public keys only.
+  [[nodiscard]] auto NeedsKey() const -> bool {
+    return !(IsVersion3OrLater() && !too_new && !damaged &&
+             protection == KeyPackageProtection::kPUBLIC_ONLY);
+  }
 };
 
 /**
@@ -95,7 +104,9 @@ struct KeyPackageV3Request {
   /// then only returned.
   QString key_path;
   GpgAbstractKeyPtrList keys;
-  bool secret = false;  ///< include the secret keys of keys that have one
+  /// Include the secret keys of keys that have one. A public-only package
+  /// refuses it when any key has one.
+  bool secret = false;
   /// Write the secret keys without their passphrase; the package's own
   /// protection then guards them. The key database is not changed.
   bool remove_passphrase = false;
@@ -204,7 +215,8 @@ class GF_CORE_EXPORT KeyPackageOperator
    * @brief Decrypt a key package without importing anything.
    *
    * The first half of ImportKeyPackage(): read both files, open the key file
-   * with @p pin, then open the package with what it held.
+   * with @p pin, then open the package with what it held. A package of public
+   * keys only opens without either.
    *
    * @param key_package_path path to the encrypted key data file
    * @param key_path path to the encrypted passphrase file
@@ -282,7 +294,8 @@ class GF_CORE_EXPORT KeyPackageOperator
   static auto BundledGfPipe() -> QString;
 
   /**
-   * @brief Open a plain version 3 package.
+   * @brief Open a plain version 3 package. An empty @p secret opens a
+   * package of public keys only, which needs none.
    *
    * @param key_package_path the package file
    * @param secret the plain key text
@@ -290,6 +303,15 @@ class GF_CORE_EXPORT KeyPackageOperator
    */
   static auto OpenKeyPackageWithSecret(const QString &key_package_path,
                                        const GFBuffer &secret)
+      -> std::tuple<QString, GFBuffer>;
+
+  /**
+   * @brief Open a version 3 package of public keys only, which needs no key.
+   *
+   * @param key_package_path the package file
+   * @return tuple of (error message, key data), as OpenKeyPackage()
+   */
+  static auto OpenPublicKeyPackage(const QString &key_package_path)
       -> std::tuple<QString, GFBuffer>;
 
  private:

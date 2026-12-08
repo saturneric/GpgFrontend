@@ -9,8 +9,9 @@ import GpgFrontend.Mobile
 // Importing a key package, in the desktop wizard's steps: the files, the
 // PIN, then which of the keys inside. The package and its key file are
 // picked together (a phone's picker cannot look beside a file for the
-// other); a plain package opens with its key instead of a PIN. Nothing is
-// imported before the last step, and Back goes one step back.
+// other); a plain package opens with its key instead of a PIN, and one of
+// public keys only with nothing, skipping that step. Nothing is imported
+// before the last step, and Back goes one step back.
 BottomSheet {
     id: sheet
 
@@ -18,6 +19,8 @@ BottomSheet {
     property int step: 0
     readonly property bool busy: importer.busy
     readonly property bool plain: !importer.needsKeyFile
+    // Opens with nothing: Next opens it, and the PIN step is skipped.
+    readonly property bool publicOnly: !importer.needsUnlock
 
     // Open at the first step, nothing chosen.
     function begin() {
@@ -76,8 +79,11 @@ BottomSheet {
     objectName: "keyPackageImportSheet"
     title: qsTr("Import a key package")
     description: step === 0
-                 ? qsTr("Step 1 of 3. Choose the key package and the key file "
-                        + "that came with it. You can pick both at once.")
+                 ? (sheet.publicOnly
+                    ? qsTr("Step 1 of 2. This package holds public keys only. "
+                           + "It needs no key file and no PIN.")
+                    : qsTr("Step 1 of 3. Choose the key package and the key file "
+                           + "that came with it. You can pick both at once."))
                  : step === 1
                    ? (sheet.plain
                       ? qsTr("Step 2 of 3. Enter the key that was shown when "
@@ -86,8 +92,11 @@ BottomSheet {
                              + "file. It was chosen when the package was "
                              + "exported. Nothing is imported yet."))
                    : step === 2
-                     ? qsTr("Step 3 of 3. These keys are in the package. "
-                            + "Untick any you do not want to import.")
+                     ? (sheet.publicOnly
+                        ? qsTr("Step 2 of 2. These keys are in the package. "
+                               + "Untick any you do not want to import.")
+                        : qsTr("Step 3 of 3. These keys are in the package. "
+                               + "Untick any you do not want to import."))
                      : ""
     interactive: !busy
     expandable: step === 2
@@ -103,7 +112,7 @@ BottomSheet {
         if (step === 2) {
             importer.closePackage()
             importProblem.text = ""
-            step = 1
+            step = sheet.publicOnly ? 0 : 1
             return true
         }
         return false
@@ -168,6 +177,7 @@ BottomSheet {
         Layout.topMargin: -Theme.gapSmall
         leftPadding: Theme.sheetPad
         visible: sheet.step === 0 && importer.packageName.length > 0
+                 && !sheet.publicOnly
         enabled: !sheet.busy
         symbol: "lock"
         symbolColor: Material.accentColor
@@ -209,7 +219,9 @@ BottomSheet {
     ProblemLabel {
         id: unlockProblem
         objectName: "keyPackageUnlockProblem"
-        visible: sheet.step === 1 && text.length > 0
+        // On the files step too for a package that opens from there.
+        visible: (sheet.step === 1 || (sheet.step === 0 && sheet.publicOnly))
+                 && text.length > 0
     }
 
     // ---- Step 3: the keys
@@ -336,6 +348,10 @@ BottomSheet {
             text: qsTr("Next")
             onClicked: {
                 unlockProblem.text = ""
+                if (sheet.publicOnly) {
+                    importer.open("")
+                    return
+                }
                 sheet.step = 1
                 secret.forceActiveFocus()
             }
