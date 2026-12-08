@@ -448,13 +448,18 @@ auto PointerBlocker::eventFilter(QObject* /*watched*/, QEvent* event) -> bool {
 }
 
 auto PointerBlocker::Blocks(QEvent::Type type, bool spontaneous) -> bool {
-  if (!spontaneous) return false;
   switch (type) {
     case QEvent::Enter:
     case QEvent::Leave:
     case QEvent::HoverEnter:
     case QEvent::HoverLeave:
     case QEvent::HoverMove:
+      return true;
+    default:
+      break;
+  }
+  if (!spontaneous) return false;
+  switch (type) {
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonRelease:

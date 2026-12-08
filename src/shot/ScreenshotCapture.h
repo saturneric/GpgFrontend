@@ -147,7 +147,10 @@ auto SameImage(const QImage& a, const QImage& b) -> bool;
  * the windows, so the corner can be inside one and a hover would land in
  * the capture. Scenarios drive the interface with the keyboard and direct
  * calls, so every pointer event the platform delivers (a spontaneous one) is
- * dropped. Install it on the application.
+ * dropped, and so are enter, leave and hover events however they come: Qt
+ * makes those from the pointer and sends them as its own, never spontaneous,
+ * and a menu's Leave clears the entry a scenario made current. Install it on
+ * the application.
  */
 class PointerBlocker : public QObject {
  public:

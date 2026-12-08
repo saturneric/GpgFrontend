@@ -395,12 +395,17 @@ TEST(ScreenshotModeTest, HostCaptionFollowsThePlatform) {
 
 TEST(ScreenshotModeTest, PointerBlockerDropsOnlyWhatThePlatformSends) {
   // What the platform delivers is spontaneous; the pointer's is dropped.
-  for (const auto type :
-       {QEvent::Enter, QEvent::Leave, QEvent::HoverEnter, QEvent::HoverMove,
-        QEvent::MouseMove, QEvent::MouseButtonPress, QEvent::Wheel}) {
+  for (const auto type : {QEvent::MouseMove, QEvent::MouseButtonPress,
+                          QEvent::MouseButtonRelease, QEvent::Wheel}) {
     EXPECT_TRUE(PointerBlocker::Blocks(type, true)) << type;
     // A scenario's own, sent events go through.
     EXPECT_FALSE(PointerBlocker::Blocks(type, false)) << type;
+  }
+  // Qt sends enter, leave and hover itself, never spontaneous: all dropped.
+  for (const auto type : {QEvent::Enter, QEvent::Leave, QEvent::HoverEnter,
+                          QEvent::HoverLeave, QEvent::HoverMove}) {
+    EXPECT_TRUE(PointerBlocker::Blocks(type, true)) << type;
+    EXPECT_TRUE(PointerBlocker::Blocks(type, false)) << type;
   }
   // Keys, focus and painting always do.
   for (const auto type : {QEvent::KeyPress, QEvent::FocusIn, QEvent::Paint,
