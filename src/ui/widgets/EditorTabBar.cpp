@@ -126,6 +126,28 @@ EditorTabBar::EditorTabBar(QWidget* parent) : QTabBar(parent) {
   setExpanding(false);
   setDrawBase(false);
   setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
+  // A drag held over a tab opens it, so what is dragged out of one page (a
+  // message from the Mailbox, say) can be dropped onto another.
+  setChangeCurrentOnDrag(true);
+  setAcceptDrops(true);
+}
+
+void EditorTabBar::dragMoveEvent(QDragMoveEvent* event) {
+  // QTabBar has already started switching and turned the drag down: a drop
+  // on the bar itself is only wanted where the tab widget opens it.
+  const auto* mime = event->mimeData();
+  const auto urls = mime != nullptr ? mime->urls() : QList<QUrl>{};
+  if (std::any_of(urls.cbegin(), urls.cend(),
+                  [](const QUrl& url) { return url.isLocalFile(); })) {
+    event->acceptProposedAction();
+  }
+}
+
+void EditorTabBar::dropEvent(QDropEvent* event) {
+  // Files dropped on the bar open as they would anywhere on the tab widget.
+  if (parentWidget() != nullptr) {
+    QCoreApplication::sendEvent(parentWidget(), event);
+  }
 }
 
 auto EditorTabBar::close_button_side() const -> QTabBar::ButtonPosition {

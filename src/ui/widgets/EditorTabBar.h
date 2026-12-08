@@ -62,6 +62,8 @@ class GF_UI_EXPORT EditorTabBar : public QTabBar {
   [[nodiscard]] auto tabSizeHint(int index) const -> QSize override;
   [[nodiscard]] auto minimumTabSizeHint(int index) const -> QSize override;
   void wheelEvent(QWheelEvent* event) override;
+  void dragMoveEvent(QDragMoveEvent* event) override;
+  void dropEvent(QDropEvent* event) override;
   void mousePressEvent(QMouseEvent* event) override;
   void mouseReleaseEvent(QMouseEvent* event) override;
   void mouseDoubleClickEvent(QMouseEvent* event) override;
