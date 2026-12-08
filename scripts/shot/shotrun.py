@@ -70,12 +70,13 @@ SESSION_STORAGE_ENV = "GF_PROFILE_PACKAGE_STORAGE_DIR"
 NO_XVFB_ENV = "GF_SHOTS_NO_XVFB"
 
 # Unix socket paths are limited to 108 bytes on Linux and 104 on macOS, and
-# gpg-agent puts S.gpg-agent.browser inside the demo homedir. Below the
-# session base the temporary profile is gf-tmp-<16 hex>/db; the work root
-# also holds the XDG tree, where a profile would sit deeper still.
+# gpg-agent puts S.gpg-agent.browser inside each demo homedir. Every run
+# outside Windows makes its temporary profile, gf-tmp-<16 hex>, under the
+# session base; its deepest homedir is an extra database in dbs/<name>.
 SOCKET_LIMIT = 103 if sys.platform == "darwin" else 107
-SESSION_SOCKET_TAIL = "/gf-tmp-0123456789abcdef/db/S.gpg-agent.browser"
-SOCKET_TAIL = "/BKTUS/GpgFrontendXXXXXXXXXXXX/profiles/.tmp-0123456789abcdef/db/S.gpg-agent.browser"
+SESSION_SOCKET_TAIL = "/gf-tmp-0123456789abcdef/dbs/work/S.gpg-agent.browser"
+# Memory-backed session base where the system has one (Linux).
+SHM_DIR = Path("/dev/shm")
 
 
 class UsageError(Exception):
@@ -163,7 +164,7 @@ def check_owned_dir(path: Path) -> None:
         raise UsageError(f"{path} is not owned by this user; refusing to use it")
 
 
-def check_socket_budget(base: Path, tail: str = SOCKET_TAIL) -> None:
+def check_socket_budget(base: Path, tail: str = SESSION_SOCKET_TAIL) -> None:
     if os.name == "nt":
         return
     if len(str(base)) + len(tail) > SOCKET_LIMIT:
@@ -341,7 +342,6 @@ class Runner:
         root = self.work_root
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         check_owned_dir(root)
-        check_socket_budget(root / "run")
 
     def new_workdir(self) -> Path:
         self.prepare_root()
@@ -359,9 +359,9 @@ class Runner:
         """
         if os.name == "nt":
             return None
-        shm = Path("/dev/shm")
-        base = shm / f"gf-shot-{os.getuid()}" if shm.is_dir() else self.work_root / "s"
-        check_socket_budget(base, SESSION_SOCKET_TAIL)
+        base = (SHM_DIR / f"gf-shot-{os.getuid()}" if SHM_DIR.is_dir()
+                else self.work_root / "s")
+        check_socket_budget(base)
         return fresh_dir(base)
 
     def subprocess_env(self, work: Path) -> dict[str, str]:

@@ -146,9 +146,18 @@ class WorkRootTest(unittest.TestCase):
     def runner(self, root: Path) -> shotrun.Runner:
         return shotrun.Runner(self.binary, ROOT, root, xvfb=[])
 
-    def test_long_work_root_is_refused(self):
-        with self.assertRaises(shotrun.UsageError):
-            self.runner(self.tmp / ("x" * 60)).new_workdir()
+    def test_long_session_base_is_refused(self):
+        # Without /dev/shm the session base sits in the work root.
+        with mock.patch.object(shotrun, "SHM_DIR", self.tmp / "no-shm"):
+            with self.assertRaises(shotrun.UsageError):
+                self.runner(self.tmp / ("x" * 60)).session_base()
+            self.assertEqual(self.runner(self.tmp / "w").session_base(), self.tmp / "w" / "s")
+
+    def test_default_work_root_fits_the_macos_socket_limit(self):
+        with mock.patch.object(shotrun, "SOCKET_LIMIT", 103):
+            shotrun.check_socket_budget(Path("/tmp/gf-shot-501") / "s")
+            with self.assertRaises(shotrun.UsageError):
+                shotrun.check_socket_budget(Path("/tmp") / ("x" * 50))
 
     def test_symlinked_work_root_is_refused(self):
         real = self.tmp / "real"
