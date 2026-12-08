@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "size": "1280x800",
   "themes": ["light", "dark"],
   "canvas": {
     "macos": ["2880x1800"],

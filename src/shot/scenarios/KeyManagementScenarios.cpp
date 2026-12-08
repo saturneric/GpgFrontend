@@ -446,10 +446,10 @@ void RegisterKeyManagementScenarios(QList<Scenario>& scenarios) {
                          QString::fromLatin1(kKeyMgmtClass)};
   const QStringList main_window{u"GpgFrontend::UI::MainWindow"_s};
 
-  scenarios.append({u"key-management-checked"_s, QSize(1200, 760),
+  scenarios.append({u"key-management-checked"_s, kKeyMgmtSize,
                     CaptureMode::kWINDOW, mgmt, false, true,
                     KeyMgmtCheckedScenario});
-  scenarios.append({u"main-window-checked-keys"_s, QSize(1280, 960),
+  scenarios.append({u"main-window-checked-keys"_s, kMainWindowSize,
                     CaptureMode::kWINDOW, main_window, false, true,
                     CheckedKeysScenario});
   scenarios.append({u"key-group-create-dialog"_s,
@@ -468,7 +468,7 @@ void RegisterKeyManagementScenarios(QList<Scenario>& scenarios) {
                     false,
                     true,
                     KeyGroupManageScenario});
-  const QSize mgmt_size(1200, 760);
+  const QSize mgmt_size = kKeyMgmtSize;
   scenarios.append({u"key-popup-certify"_s, mgmt_size, CaptureMode::kCOMPOSITE,
                     mgmt, false, true, KeyPopupCertifyScenario});
   scenarios.append({u"key-popup-category"_s, mgmt_size, CaptureMode::kCOMPOSITE,

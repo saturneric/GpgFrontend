@@ -249,7 +249,7 @@ void RegisterKeyGenerationScenarios(QList<Scenario>& scenarios) {
   scenarios.append({u"key-generate-expert"_s, QSize(), CaptureMode::kDIALOG,
                     with_wizard, false, true, ExpertScenario});
   scenarios.append({u"quick-generate-menu"_s,
-                    QSize(1280, 960),
+                    kMainWindowSize,
                     CaptureMode::kCOMPOSITE,
                     {main_window},
                     false,

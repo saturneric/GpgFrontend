@@ -422,24 +422,24 @@ void RegisterMainWindowScenarios(QList<Scenario>& scenarios) {
   const QStringList with_keygen{u"GpgFrontend::UI::MainWindow"_s,
                                 u"GpgFrontend::UI::KeyGenerateWizard"_s};
 
-  scenarios.append({u"main-window"_s, QSize(1280, 960), CaptureMode::kWINDOW,
+  scenarios.append({u"main-window"_s, kMainWindowSize, CaptureMode::kWINDOW,
                     main_window, false, true, MainWindowScenario});
   scenarios.append({u"key-generate-dialog"_s, QSize(), CaptureMode::kDIALOG,
                     with_keygen, false, true, KeyGenerateDialogScenario});
-  scenarios.append({u"text-decrypt-verify-result"_s, QSize(1280, 960),
+  scenarios.append({u"text-decrypt-verify-result"_s, kMainWindowSize,
                     CaptureMode::kWINDOW, with_waiting, false, true,
                     DecryptVerifyResultScenario});
-  scenarios.append({u"main-window-menu-popup"_s, QSize(1280, 960),
+  scenarios.append({u"main-window-menu-popup"_s, kMainWindowSize,
                     CaptureMode::kCOMPOSITE, main_window, false, true,
                     MenuPopupScenario});
-  scenarios.append({u"main-window-key-groups"_s, QSize(1280, 960),
+  scenarios.append({u"main-window-key-groups"_s, kMainWindowSize,
                     CaptureMode::kWINDOW, main_window, false, true,
                     KeyGroupsScenario});
 
   // The two below ask for the Work (GnuPG) and Lab (rPGP) databases.
   const QStringList extra_databases{u"work"_s, u"lab"_s};
   Scenario menu{u"key-database-menu"_s,
-                QSize(1280, 960),
+                kMainWindowSize,
                 CaptureMode::kCOMPOSITE,
                 main_window,
                 false,

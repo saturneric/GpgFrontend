@@ -86,6 +86,17 @@ class StoreSetTest(unittest.TestCase):
         self.assertEqual(len(render_set.store_jobs(config, scenarios)),
                          len(ids) * len(config["themes"]))
 
+    def test_committed_store_set_uses_the_scenario_sizes(self):
+        # A store shot is the window the manual shows, at the size people
+        # keep it: no size of the store set's own.
+        config = json.loads((ROOT / "resource" / "shot" / "store-shots.json")
+                            .read_text(encoding="utf-8"))
+        self.assertNotIn("size", config)
+        scenarios = {shot["scenario"]: {"size": "1300x1000", "capture_mode": "window"}
+                     for shot in config["shots"]}
+        jobs = render_set.store_jobs(config, scenarios)
+        self.assertTrue(all(job.size is None for job in jobs))
+
 
 class SelectTest(unittest.TestCase):
     def test_by_scenario_id_or_stem(self):

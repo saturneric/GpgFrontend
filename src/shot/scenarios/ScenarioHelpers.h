@@ -64,6 +64,12 @@ inline constexpr auto kBobEmail = "bob@example.com";
 inline constexpr auto kCarolEmail = "carol@example.com";
 /// Window size behind dialog-only captures, which never shows.
 inline constexpr QSize kBackdropSize(1100, 680);
+/// The main window as a person keeps it on a desktop.
+inline constexpr QSize kMainWindowSize(1300, 1000);
+/// Key Management at its own default layout.
+inline constexpr QSize kKeyMgmtSize(1280, 960);
+/// The About dialog as a person opens it.
+inline constexpr QSize kAboutSize(460, 780);
 inline constexpr auto kKeyMgmtClass = "GpgFrontend::UI::KeyMgmt";
 inline constexpr auto kKeyDetailsClass = "GpgFrontend::UI::KeyDetailsDialog";
 

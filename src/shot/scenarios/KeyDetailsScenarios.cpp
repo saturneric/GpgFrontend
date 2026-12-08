@@ -299,10 +299,10 @@ void RegisterKeyDetailsScenarios(QList<Scenario>& scenarios) {
                     RevocationOptionsScenario});
   scenarios.append({u"key-details-revoked"_s, QSize(), CaptureMode::kDIALOG,
                     mgmt_details, false, true, RevokedKeyScenario});
-  scenarios.append({u"key-management-window"_s, QSize(1200, 760),
+  scenarios.append({u"key-management-window"_s, kKeyMgmtSize,
                     CaptureMode::kWINDOW, mgmt, false, true, KeyMgmtScenario});
   scenarios.append({u"key-context-menu"_s,
-                    QSize(1280, 960),
+                    kMainWindowSize,
                     CaptureMode::kCOMPOSITE,
                     {u"GpgFrontend::UI::MainWindow"_s},
                     false,

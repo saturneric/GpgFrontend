@@ -528,7 +528,7 @@ void RegisterOperationScenarios(QList<Scenario>& scenarios) {
                                  u"GpgFrontend::UI::WaitingDialog"_s};
   const QStringList settings{u"GpgFrontend::UI::MainWindow"_s,
                              u"GpgFrontend::UI::SettingsDialog"_s};
-  const QSize window(1280, 960);
+  const QSize window = kMainWindowSize;
 
   scenarios.append({u"text-encrypt-ready"_s, window, CaptureMode::kWINDOW,
                     main_window, false, true, TextEncryptScenario});

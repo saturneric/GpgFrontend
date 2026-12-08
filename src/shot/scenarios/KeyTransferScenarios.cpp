@@ -594,7 +594,7 @@ void RegisterKeyTransferScenarios(QList<Scenario>& scenarios) {
   const QString details = QString::fromLatin1(kKeyDetailsClass);
   const QString mgmt = QString::fromLatin1(kKeyMgmtClass);
   const QStringList work{u"work"_s};
-  const QSize window(1280, 960);
+  const QSize window = kMainWindowSize;
 
   const auto add = [&scenarios](const QString& name, QSize size,
                                 CaptureMode mode, const QStringList& windows,
@@ -619,9 +619,9 @@ void RegisterKeyTransferScenarios(QList<Scenario>& scenarios) {
       WorkEncryptScenario, work);
   add(u"import-menu"_s, window, CaptureMode::kCOMPOSITE, {main_window},
       ImportMenuScenario);
-  add(u"key-package-export-menu"_s, QSize(1200, 760), CaptureMode::kCOMPOSITE,
+  add(u"key-package-export-menu"_s, kKeyMgmtSize, CaptureMode::kCOMPOSITE,
       {main_window, mgmt}, KeyPackageExportMenuScenario);
-  add(u"key-package-import-menu"_s, QSize(1200, 760), CaptureMode::kCOMPOSITE,
+  add(u"key-package-import-menu"_s, kKeyMgmtSize, CaptureMode::kCOMPOSITE,
       {main_window, mgmt}, KeyPackageImportMenuScenario);
   const QStringList export_package{
       main_window, mgmt, u"GpgFrontend::UI::ExportKeyPackageDialog"_s};
@@ -643,7 +643,7 @@ void RegisterKeyTransferScenarios(QList<Scenario>& scenarios) {
       KeyServerImportScenario);
   add(u"key-server-operations"_s, QSize(), CaptureMode::kCOMPOSITE,
       {main_window, details}, KeyServerOperationsScenario);
-  add(u"about-build-info"_s, QSize(), CaptureMode::kDIALOG,
+  add(u"about-build-info"_s, kAboutSize, CaptureMode::kDIALOG,
       {main_window, u"GpgFrontend::UI::AboutDialog"_s}, AboutBuildInfoScenario);
 }
 

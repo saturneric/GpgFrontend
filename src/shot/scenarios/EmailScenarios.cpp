@@ -269,7 +269,7 @@ auto AccountsPageScenario(ScenarioContext& ctx) -> bool {
 void RegisterEmailScenarios(QList<Scenario>& scenarios) {
   const QString main_window = u"GpgFrontend::UI::MainWindow"_s;
   const QString waiting = u"GpgFrontend::UI::WaitingDialog"_s;
-  const QSize window(1280, 960);
+  const QSize window = kMainWindowSize;
 
   scenarios.append({u"email-security-menu"_s,
                     window,

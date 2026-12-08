@@ -187,6 +187,25 @@ TEST(ScreenshotModeTest, RegistryHasThePhaseOneScenarios) {
             QSize(900, 660));
 }
 
+TEST(ScreenshotModeTest, WindowsKeepTheSizePeopleUse) {
+  // Manual and store shots show each window at the size a person keeps it.
+  for (const auto* name : {"main-window", "text-decrypt-verify-result",
+                           "file-decrypt-verify-result", "email-verified",
+                           "quick-generate-menu", "key-context-menu"}) {
+    const auto* s = FindScenario(name);
+    ASSERT_NE(s, nullptr) << name;
+    EXPECT_EQ(s->default_size, QSize(1300, 1000)) << name;
+  }
+  for (const auto* name :
+       {"key-management-window", "key-management-checked",
+        "key-management-bulk-menu", "key-package-export-menu"}) {
+    const auto* s = FindScenario(name);
+    ASSERT_NE(s, nullptr) << name;
+    EXPECT_EQ(s->default_size, QSize(1280, 960)) << name;
+  }
+  EXPECT_EQ(FindScenario("about-build-info")->default_size, QSize(460, 780));
+}
+
 TEST(ScreenshotModeTest, RegistryHasTheRedesignScenarios) {
   // Key generation, key management, profiles and email, one name each per
   // manual image; the key package export is one scenario per wizard step.
