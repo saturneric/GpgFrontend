@@ -32,6 +32,7 @@
 
 #include "core/function/KeyPackageOperator.h"
 #include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/MemoryUtils.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/GpgOperaHelper.h"
@@ -442,9 +443,12 @@ auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
   choice.package_damaged = info_.damaged;
   // A plain package opens with the key typed in, or with the key file the
   // export wrote beside it.
-  choice.pin_entered = plain ? !plain_key_edit_->text().trimmed().isEmpty() ||
-                                   !sibling_plain_key_file().isEmpty()
-                             : entry_->Acceptable();
+  // Looked at through a view: trimming the text itself would leave another
+  // copy of the key in memory.
+  choice.pin_entered =
+      plain ? !QStringView(plain_key_edit_->text()).trimmed().isEmpty() ||
+                  !sibling_plain_key_file().isEmpty()
+            : entry_->Acceptable();
   choice.keys_selected = static_cast<int>(selected_fprs().size());
   return choice;
 }
@@ -668,7 +672,10 @@ void ImportKeyPackageDialog::start_open() {
   const auto with_secret = !current.needs_key_file;
   const auto with_nothing = !current.needs_unlock;
   // What was typed, or else the plain key file beside the package.
-  GFBuffer secret(plain_key_edit_->text().trimmed());
+  // Trimmed through a view, so the only copy made is the one wiped here.
+  auto typed = QStringView(plain_key_edit_->text()).trimmed().toUtf8();
+  GFBuffer secret(typed);
+  WipeByteArray(typed);
   if (with_secret && secret.Empty()) {
     if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
       secret = ReadKeyPackagePlainKey(path);
@@ -739,7 +746,7 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
       return;
     }
     if (failure.retry_pin && plain) {
-      plain_key_edit_->clear();
+      scrub_plain_key();
       unlock_note_->setText(tr("This key does not open the package."));
       plain_key_edit_->setFocus();
       return;
@@ -849,8 +856,7 @@ void ImportKeyPackageDialog::finish_import(
   imported_ = true;
   imported_info_ = info;
   entry_->Clear();
-  plain_key_edit_->clear();
-  drop_opened();
+  scrub_plain_key();
 }
 
 void ImportKeyPackageDialog::show_failure(const QString& error) {
@@ -881,7 +887,15 @@ void ImportKeyPackageDialog::done(int result) {
   if (isVisible()) return;
   // Whichever way it closed, a typed key or PIN does not stay in a widget.
   entry_->Clear();
-  plain_key_edit_->clear();
+  scrub_plain_key();
+}
+
+void ImportKeyPackageDialog::scrub_plain_key() {
+  // Overwritten where it lay, not only emptied; silent, so told here as a
+  // typed change would be: another key is another attempt.
+  SecretEntryPanel::ScrubField(plain_key_edit_);
+  drop_opened();
+  slot_state_changed();
 }
 
 }  // namespace GpgFrontend::UI

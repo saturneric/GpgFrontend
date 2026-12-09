@@ -176,6 +176,10 @@ class ImportKeyPackageDialog : public GeneralWizard {
   /// @brief Forget the opened package: a file or the PIN changed.
   void drop_opened();
 
+  /// @brief Wipe the typed plain key out of its field, then forget the
+  /// opened package as a typed change would.
+  void scrub_plain_key();
+
   /// @brief Decrypt the package on the GPG runner, behind a waiting dialog.
   void start_open();
 
