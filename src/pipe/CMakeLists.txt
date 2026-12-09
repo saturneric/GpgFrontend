@@ -47,6 +47,7 @@ elseif(APPLE)
 elseif(CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD")
   target_sources(gfpipe PRIVATE
     ${GF_PIPE_PLATFORM_DIR}/linux/LinuxPipeHost.cpp
+    ${GF_PIPE_PLATFORM_DIR}/linux/LibSecretLoader.cpp
     ${GF_PIPE_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
   target_link_libraries(gfpipe PRIVATE ${CMAKE_DL_LIBS})
 else()

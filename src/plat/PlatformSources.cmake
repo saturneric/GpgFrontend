@@ -132,6 +132,7 @@ else()
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp
+    ${GF_PLATFORM_DIR}/linux/LibSecretLoader.cpp
     ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
 endif()
 

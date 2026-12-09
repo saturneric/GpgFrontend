@@ -28,35 +28,19 @@
 
 #include "plat/common/LibSecretSearchPath.h"
 
-#include <QDir>
+#include "plat/common/LibSecretLoader.h"
 
 namespace GpgFrontend {
 
 auto LibSecretSearchPaths(const QString& app_dir, const QString& override_path)
     -> QStringList {
+  // The order lives with gfpipe's key store, which loads the same library
+  // without Qt and has to look in the same places.
   QStringList candidates;
-  const auto add = [&candidates](const QString& path) {
-    if (!path.isEmpty() && !candidates.contains(path)) candidates << path;
-  };
-
-  // The escape hatch: the only way to try a fix on someone else's machine
-  // without building them a new bundle first.
-  add(override_path.trimmed());
-
-  // Keyed on $APPDIR rather than $APPIMAGE on purpose: $APPIMAGE is unset once
-  // the image has been unpacked with --appimage-extract and started through
-  // AppRun, which is exactly how this gets debugged.
-  if (QDir::isAbsolutePath(app_dir)) {
-    add(QDir::cleanPath(app_dir + u"/usr/lib/"_s +
-                        QLatin1StringView(kLibSecretSoname)));
+  for (const auto& candidate : SecretAbi::LibSecretCandidates(
+           app_dir.toStdString(), override_path.toStdString())) {
+    candidates << QString::fromStdString(candidate);
   }
-
-  // Every ordinary install, and the fallback when a bundled copy is the one at
-  // fault. Left to the loader rather than spelled out as /usr/lib/<triplet>:
-  // ld.so.cache already covers those, and Qt's name for an architecture is not
-  // the same as Debian's.
-  add(QLatin1StringView(kLibSecretSoname));
-
   return candidates;
 }
 

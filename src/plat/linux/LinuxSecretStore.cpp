@@ -33,12 +33,13 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLibrary>
-#include <array>
 #include <cstring>
 
 #include "core/function/GFBufferFactory.h"
 #include "core/function/SystemSecretStore.h"
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/LibSecretAbi.h"
+#include "plat/common/LibSecretLoader.h"
 #include "plat/common/LibSecretSearchPath.h"
 #include "plat/common/PlatformSecretStore.h"
 
@@ -47,99 +48,26 @@ namespace GpgFrontend {
 namespace {
 
 // libsecret is resolved at runtime so that neither the build nor the shipped
-// bundle depends on it; LibSecretAbi.h restates the parts of its ABI we touch.
-using SecretAbi::ClearSyncFn;
-using SecretAbi::ErrorFreeFn;
+// bundle depends on it; LibSecretAbi.h restates the parts of its ABI we touch,
+// and LibSecretLoader.h what gfpipe's key store shares of it.
 using SecretAbi::GFGError;
-using SecretAbi::kDefaultCollectionAlias;
 using SecretAbi::kSchema;
-using SecretAbi::kSecretServiceNone;
-using SecretAbi::LookupSyncFn;
-using SecretAbi::MemFreeFn;
-using SecretAbi::ObjectUnrefFn;
-using SecretAbi::PasswordFreeFn;
-using SecretAbi::ReadAliasPathSyncFn;
-using SecretAbi::ServiceGetSyncFn;
-using SecretAbi::StoreSyncFn;
-using SecretAbi::StrvFreeFn;
-using SecretAbi::UnlockPathsSyncFn;
 
-struct LibSecret {
-  StoreSyncFn store = nullptr;
-  LookupSyncFn lookup = nullptr;
-  ClearSyncFn clear = nullptr;
-  PasswordFreeFn free_password = nullptr;
-  PasswordFreeFn wipe_password = nullptr;
-  ErrorFreeFn free_error = nullptr;
-  ServiceGetSyncFn service_get = nullptr;
-  ReadAliasPathSyncFn read_alias_path = nullptr;
-  UnlockPathsSyncFn unlock_paths = nullptr;
-  MemFreeFn free_mem = nullptr;
-  StrvFreeFn free_strv = nullptr;
-  ObjectUnrefFn unref_object = nullptr;
-
+/// libsecret as this process loaded it, and why it could not.
+struct LibSecret : SecretAbi::LibSecretApi {
   /// Why the library is unusable. Empty once it loaded.
   QString error;
 
-  [[nodiscard]] auto Loaded() const -> bool {
-    return store != nullptr && lookup != nullptr && clear != nullptr &&
-           free_password != nullptr;
-  }
-
   /**
-   * @brief Whether the explicit-unlock path can be taken.
-   *
-   * Deliberately not folded into Loaded(): a libsecret too old to export these
-   * still stores and reads perfectly well, and treating it as unloaded would
-   * turn one missing capability into a credential store that greys out
-   * entirely.
-   *
-   * @return true when every symbol Unlock() needs resolved
-   */
-  [[nodiscard]] auto CanUnlock() const -> bool {
-    return service_get != nullptr && read_alias_path != nullptr &&
-           unlock_paths != nullptr && free_mem != nullptr &&
-           free_strv != nullptr && unref_object != nullptr;
-  }
-
-  /**
-   * @brief Consume a GError, returning its message.
+   * @brief Consume a GError, returning its message (LibSecretApi::TakeError()).
    *
    * Every libsecret call here reports failure as a bare false or NULL, which
    * cannot distinguish a locked keyring from an absent daemon from a rejected
    * write. The message is the only thing that can, so it is always collected
    * rather than passed as NULL and discarded.
-   *
-   * Cleared as well as freed, because glib refuses to report into a location
-   * that is not null and a caller making more than one call in a row would
-   * otherwise hand the next one a dangling pointer.
-   *
-   * @param error error to consume, reset to null; may already be null, in
-   *              which case nothing is done
-   * @return the message, or empty when there was no error or no message
    */
-  [[nodiscard]] auto TakeError(GFGError*& error) const -> QString {
-    if (error == nullptr) return {};
-
-    QString message = QString::fromUtf8(error->message);
-
-    // g_error_free lives in glib, which libsecret pulls in: dlsym searches a
-    // handle's dependencies, so it resolves without loading glib separately.
-    // Should that ever fail, leaking one struct beats freeing it wrongly.
-    if (free_error != nullptr) free_error(error);
-    error = nullptr;
-
-    return message;
-  }
-
-  /// Release a string libsecret allocated, wiping it when possible.
-  void Release(char* password) const {
-    if (password == nullptr) return;
-    if (wipe_password != nullptr) {
-      wipe_password(password);
-      return;
-    }
-    free_password(password);
+  [[nodiscard]] auto TakeError(GFGError*& gerror) const -> QString {
+    return QString::fromStdString(LibSecretApi::TakeError(gerror));
   }
 };
 
@@ -189,30 +117,8 @@ auto ResolveLibSecret() -> const LibSecret& {
       // Declared here, not outside the loop: a candidate that resolves only
       // half its symbols must not leave those behind for the next one.
       LibSecret out;
-      out.store = reinterpret_cast<StoreSyncFn>(
-          library.resolve("secret_password_store_sync"));
-      out.lookup = reinterpret_cast<LookupSyncFn>(
-          library.resolve("secret_password_lookup_sync"));
-      out.clear = reinterpret_cast<ClearSyncFn>(
-          library.resolve("secret_password_clear_sync"));
-      out.free_password = reinterpret_cast<PasswordFreeFn>(
-          library.resolve("secret_password_free"));
-      out.wipe_password = reinterpret_cast<PasswordFreeFn>(
-          library.resolve("secret_password_wipe"));
-      out.free_error =
-          reinterpret_cast<ErrorFreeFn>(library.resolve("g_error_free"));
-
-      out.service_get = reinterpret_cast<ServiceGetSyncFn>(
-          library.resolve("secret_service_get_sync"));
-      out.read_alias_path = reinterpret_cast<ReadAliasPathSyncFn>(
-          library.resolve("secret_service_read_alias_dbus_path_sync"));
-      out.unlock_paths = reinterpret_cast<UnlockPathsSyncFn>(
-          library.resolve("secret_service_unlock_dbus_paths_sync"));
-      out.free_mem = reinterpret_cast<MemFreeFn>(library.resolve("g_free"));
-      out.free_strv =
-          reinterpret_cast<StrvFreeFn>(library.resolve("g_strfreev"));
-      out.unref_object =
-          reinterpret_cast<ObjectUnrefFn>(library.resolve("g_object_unref"));
+      out.Resolve(
+          [&library](const char* name) { return library.resolve(name); });
 
       if (!out.Loaded()) {
         failures << u"%1 loaded but its symbols could not be "
@@ -320,7 +226,7 @@ class LinuxSecretStore final : public SystemSecretStore {
                              account_utf8.constData(), nullptr);
     last_error_ = lib.TakeError(error);
 
-    encoded_bytes.fill('\0');
+    WipeByteArray(encoded_bytes);
     return ok != 0;
   }
 
@@ -376,58 +282,13 @@ class LinuxSecretStore final : public SystemSecretStore {
       return false;
     }
 
-    GFGError* error = nullptr;
-
-    // The reference is ours to drop, and dropping it disconnects nothing:
-    // libsecret hands back a new reference on every call, cached or freshly
-    // built, and keeps its own for as long as the service name is on the bus.
-    void* service = lib.service_get(kSecretServiceNone, nullptr, &error);
-    last_error_ = lib.TakeError(error);
-    if (service == nullptr) return false;
-
-    bool unlocked = false;
-    char* path =
-        lib.read_alias_path(service, kDefaultCollectionAlias, nullptr, &error);
-    last_error_ = lib.TakeError(error);
-
-    // NULL is the real case: the D-Bus type is an object path, which cannot be
-    // empty, and libsecret turns the "/" that means "no such alias" into NULL
-    // before returning. The empty check only keeps a hostile service from
-    // reaching the unlock call with nothing to unlock.
-    if (path == nullptr || *path == '\0') {
-      // Untranslated and deliberately ours: libsecret reports this as a bare
-      // NULL, and an empty detail box is what sent the user here.
-      if (last_error_.isEmpty()) {
-        last_error_ = u"the secret service reports no default collection"_s;
-      }
-    } else {
-      // Zero-terminated, as the paths argument is read until NULL.
-      std::array<const char*, 2> paths = {path, nullptr};
-
-      char** unlocked_paths = nullptr;
-      const int count = lib.unlock_paths(service, paths.data(), nullptr,
-                                         &unlocked_paths, &error);
-      last_error_ = lib.TakeError(error);
-
-      // A no-op when the collection is already open: the service answers with
-      // the path and no prompt object, so nobody is asked anything. That is
-      // what makes this safe to call before knowing whether it was locked.
-      unlocked = count > 0;
-
-      if (!unlocked && last_error_.isEmpty()) {
-        last_error_ =
-            u"the default keyring is still locked; the unlock prompt was "
-            "dismissed or no prompter is available"_s;
-      }
-
-      if (unlocked_paths != nullptr) lib.free_strv(unlocked_paths);
-    }
-
-    if (path != nullptr) lib.free_mem(path);
-    lib.unref_object(service);
-
-    if (unlocked) last_error_.clear();
-    return unlocked;
+    // A no-op when the collection is already open: the service answers with
+    // the path and no prompt object, so nobody is asked anything. That is
+    // what makes this safe to call before knowing whether it was locked.
+    std::string reason;
+    const auto outcome = UnlockDefaultCollection(lib, reason);
+    last_error_ = QString::fromStdString(reason);
+    return outcome == SecretAbi::UnlockOutcome::kUnlocked;
   }
 
   [[nodiscard]] auto LastError() const -> QString override {
