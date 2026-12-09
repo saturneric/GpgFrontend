@@ -35,6 +35,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 #include "GFModule.h"
 #include "GFModuleRuntimeBoot.h"
@@ -64,8 +65,16 @@ int g_deactivate_calls = 0;
 int g_unload_calls = 0;
 GFEvent g_captured;
 
+/// Which hook throws, as module code can: the runtime must stop it at the
+/// table rather than let it unwind into the host.
+bool g_alpha_throws = false;
+bool g_activate_throws = false;
+bool g_deactivate_throws = false;
+bool g_unload_throws = false;
+
 auto OnAlpha(const GFEvent& event) -> GFEventResult {
   g_captured = event;
+  if (g_alpha_throws) throw std::runtime_error("alpha threw");
   return g_last_result;
 }
 
@@ -75,13 +84,18 @@ auto OnBeta(const GFEvent& /*event*/) -> GFEventResult {
 
 auto OnActivate() -> GFResult {
   ++g_activate_calls;
+  if (g_activate_throws) throw std::runtime_error("activate threw");
   return GFResult::Ok();
 }
 auto OnDeactivate() -> GFResult {
   ++g_deactivate_calls;
+  if (g_deactivate_throws) throw std::runtime_error("deactivate threw");
   return GFResult::Ok();
 }
-void OnUnload() { ++g_unload_calls; }
+void OnUnload() {
+  ++g_unload_calls;
+  if (g_unload_throws) throw 7;  // NOLINT(hicpp-exception-baseclass)
+}
 
 constexpr GFEventBinding kEvents[] = {
     {"ALPHA", &OnAlpha},
@@ -138,6 +152,22 @@ void DoPark(const gf::cmd::CommandContext& /*ctx*/, gf::cmd::Unit /*args*/,
             gf::cmd::Reply<gf::cmd::Unit> reply) {
   g_parked_reply = reply;
 }
+
+/// Throws instead of answering.
+struct Boom {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.bktus.gpgfrontend.module.test.boom", "Boom", "", "", 0, 0};
+  using Args = gf::cmd::Unit;
+  using Result = gf::cmd::Unit;
+};
+
+auto DoBoom(const gf::cmd::CommandContext& /*ctx*/, const gf::cmd::Unit& /*a*/)
+    -> gf::cmd::Outcome<gf::cmd::Unit> {
+  throw std::runtime_error("boom");
+}
+
+const std::array<gf::cmd::Binding, 1> kBoomCommands = {
+    gf::cmd::Bind<Boom, &DoBoom>()};
 
 const std::array<gf::cmd::Binding, 2> kCommands = {
     gf::cmd::Bind<Upper, &DoUpper>(), gf::cmd::Bind<Park, &DoPark>()};
@@ -242,6 +272,8 @@ class ModuleRuntimeTest : public ::testing::Test {
     Rec().Reset();
     g_last_result = GFEventResult::Ok();
     g_activate_calls = g_deactivate_calls = g_unload_calls = 0;
+    g_alpha_throws = g_activate_throws = false;
+    g_deactivate_throws = g_unload_throws = false;
     hooks_ = MakeHooks();
     // The UI group is granted: the runtime hands the Host its embedded UI
     // scripts through it. Everything else is withheld, which is what the
@@ -1021,6 +1053,70 @@ TEST_F(ModuleRuntimeTest, ACommandCountWithoutATableRefusesActivation) {
   hooks_.commands_size = 2;
   Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
   EXPECT_NE(Api()->activate(&host_, payload.Get()), 0);
+}
+
+// ------------------------------------------------- exceptions in hooks
+
+// The module table is C: an exception out of a hook would unwind through the
+// host's frames. The runtime stops it at the table and answers as a failure,
+// so the trigger is still answered once.
+TEST_F(ModuleRuntimeTest, AThrowingHandlerIsAnsweredAsAFailure) {
+  Activate();
+  g_alpha_throws = true;
+
+  EXPECT_EQ(Api()->execute(MakeEvent("ALPHA", {})), -1);
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "-1");
+  ASSERT_FALSE(Rec().errors.isEmpty());
+  EXPECT_TRUE(Rec().errors.last().contains("alpha threw"));
+  EXPECT_EQ(Rec().allocations, Rec().frees) << "the event was still freed";
+}
+
+TEST_F(ModuleRuntimeTest, AThrowingActivationIsARefusalThatLeavesNothing) {
+  g_activate_throws = true;
+  Payload payload({"ALPHA", "BETA"}, true);
+  EXPECT_NE(Api()->activate(&host_, payload.Get()), 0);
+  EXPECT_EQ(g_activate_calls, 1);
+
+  Rec().Reset();
+  EXPECT_NE(Api()->execute(MakeEvent("ALPHA", {})), 0)
+      << "no handler survives a refused activation";
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "-1");
+}
+
+TEST_F(ModuleRuntimeTest, ThrowingTeardownHooksReportAFailureAndReturn) {
+  Activate();
+  g_deactivate_throws = true;
+  g_unload_throws = true;
+
+  EXPECT_EQ(Api()->deactivate(), -1);
+  EXPECT_EQ(g_deactivate_calls, 1);
+  Api()->unregister();
+  EXPECT_EQ(g_unload_calls, 1);
+  EXPECT_GE(Rec().errors.size(), 2);
+}
+
+// A command handler that throws still completes its call, as a failure: the
+// caller is not left waiting for a completion that never comes.
+TEST_F(ModuleRuntimeTest, AThrowingCommandHandlerCompletesTheCallAsAFailure) {
+  hooks_.commands = kBoomCommands.data();
+  hooks_.commands_size = kBoomCommands.size();
+  Payload payload({"ALPHA", "BETA"}, true,
+                  {"com.bktus.gpgfrontend.module.test.boom"});
+  ASSERT_EQ(Api()->activate(&host_, payload.Get()), 0);
+  Rec().Reset();
+
+  std::optional<gf::cmd::Outcome<gf::cmd::Unit>> got;
+  EXPECT_TRUE(Commands()
+                  .Invoke<Boom>({}, nullptr,
+                                [&](const gf::cmd::Outcome<gf::cmd::Unit>& r) {
+                                  got = r;
+                                })
+                  .Ok());
+  ASSERT_TRUE(got.has_value());
+  EXPECT_EQ(got->status, GF_CMD_E_FAILED);
+  EXPECT_EQ(Rec().completions, 1) << "completed once, not twice";
 }
 
 }  // namespace GpgFrontend::Test

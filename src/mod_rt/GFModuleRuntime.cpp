@@ -169,12 +169,18 @@ auto RuntimeActivate(const GFHostApi* host, void* reserved) -> int {
     return -1;
   }
 
-  const auto rc = ActivateSteps(host, reserved);
+  // An exception out of activation is a refusal like any other: the host
+  // then withdraws what the attempt registered, which it cannot do for an
+  // activation that never returned.
+  const auto rc = gf::runtime::Contain(
+      "activate", -1, [&]() { return ActivateSteps(host, reserved); });
   if (rc != 0) {
     // A refused activation leaves nothing behind: no hook to dispatch to, no
     // continuation or widget it set up on the way.
-    ForgetActivation();
-    gf::runtime::HookTable().clear();
+    gf::runtime::Contain("activate", []() {
+      ForgetActivation();
+      gf::runtime::HookTable().clear();
+    });
   }
   return rc;
 }
@@ -262,7 +268,7 @@ auto ActivateSteps(const GFHostApi* host, void* reserved) -> int {
   return 0;
 }
 
-auto RuntimeExecute(GFModuleEvent* raw) -> int {
+auto ExecuteSteps(GFModuleEvent* raw) -> int {
   // Consumed here whatever happens next: the host handed these buffers over,
   // and leaking them on an unknown event id is still a leak.
   const auto event = GFEventFactory::Consume(raw);
@@ -270,11 +276,16 @@ auto RuntimeExecute(GFModuleEvent* raw) -> int {
   const auto& table = gf::runtime::HookTable();
   const auto hook = table.constFind(event.Id());
 
+  // A handler that throws still answers: the trigger is owed one, and its
+  // caller may be waiting on it.
   const auto result =
       hook == table.constEnd()
           ? GFEventResult::Bad(
                 QString("unsupported event id: %1").arg(event.Id()))
-          : (*hook)(event);
+          : gf::runtime::Contain("an event handler",
+                                 GFEventResult::Fail(QStringLiteral(
+                                     "the module's handler raised an error")),
+                                 [&]() { return (*hook)(event); });
 
   // A deferred handler owns the answer now; sending one here would answer the
   // same trigger twice, and the host frees what it is given.
@@ -285,7 +296,12 @@ auto RuntimeExecute(GFModuleEvent* raw) -> int {
   return result.ok ? 0 : -1;
 }
 
-auto RuntimeDeactivate() -> int {
+auto RuntimeExecute(GFModuleEvent* raw) -> int {
+  return gf::runtime::Contain("execute", -1,
+                              [raw]() { return ExecuteSteps(raw); });
+}
+
+auto DeactivateSteps() -> int {
   // The Host has already closed the module's gate and withdrawn its commands
   // and registrations before calling this; anything still owed to the module
   // is forgotten here, on its side.
@@ -302,15 +318,39 @@ auto RuntimeDeactivate() -> int {
   return 0;
 }
 
+auto RuntimeDeactivate() -> int {
+  return gf::runtime::Contain("deactivate", -1,
+                              []() { return DeactivateSteps(); });
+}
+
 void RuntimeUnregister() {
-  if (g_hooks != nullptr && HooksCover(g_hooks, &GFModuleHooks::on_unload) &&
-      g_hooks->on_unload != nullptr) {
-    g_hooks->on_unload();
-  }
+  gf::runtime::Contain("unload", []() {
+    if (g_hooks != nullptr && HooksCover(g_hooks, &GFModuleHooks::on_unload) &&
+        g_hooks->on_unload != nullptr) {
+      g_hooks->on_unload();
+    }
+  });
   gf::runtime::HookTable().clear();
 }
 
 }  // namespace
+
+namespace gf::runtime {
+
+void ReportContainedException(const char* where, const char* what) noexcept {
+  try {
+    MLogError(QString("module %1 raised an exception in %2, stopped at the "
+                      "module boundary: %3")
+                  .arg(Facts().id, QString::fromUtf8(where),
+                       what != nullptr
+                           ? QString::fromUtf8(what)
+                           : QStringLiteral("not a std::exception")));
+  } catch (...) {
+    // Nothing is left to report it with; the caller still gets its fallback.
+  }
+}
+
+}  // namespace gf::runtime
 
 extern "C" auto GFModuleRuntimeGetApi(uint32_t host_abi,
                                       const GFModuleHooks* hooks)

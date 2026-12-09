@@ -30,7 +30,9 @@
 
 #include <QString>
 #include <QStringList>
+#include <exception>
 #include <functional>
+#include <utility>
 
 #include "GFSDKContext.h"
 #include "GFSDKModuleApi.h"
@@ -140,6 +142,43 @@ void RunOnGuiThread(std::function<void()> fn);
 auto AdoptBootstrapInfo(const GFModuleBootstrapInfo* info,
                         const char* fallback_id, const char* fallback_version,
                         const char* fallback_context) -> RuntimeFacts;
+
+/// Log that module code threw out of a call the host made, and that the
+/// runtime stopped it there. @p what is the exception's message, or nullptr
+/// when it was not a std::exception.
+void ReportContainedException(const char* where, const char* what) noexcept;
+
+/**
+ * @brief Run module code that the host reached through a C table.
+ *
+ * Nothing may unwind out of it: the frames in between are C, and the host's
+ * own bookkeeping (an activation in progress, an event owed an answer, a
+ * command call owed a completion) assumes every call returns. An exception
+ * that escapes @p fn is logged and @p fallback is returned instead.
+ */
+template <typename R, typename Fn>
+auto Contain(const char* where, R fallback, Fn&& fn) noexcept -> R {
+  try {
+    return std::forward<Fn>(fn)();
+  } catch (const std::exception& e) {
+    ReportContainedException(where, e.what());
+  } catch (...) {
+    ReportContainedException(where, nullptr);
+  }
+  return fallback;
+}
+
+/// Contain() for a call that returns nothing.
+template <typename Fn>
+void Contain(const char* where, Fn&& fn) noexcept {
+  try {
+    std::forward<Fn>(fn)();
+  } catch (const std::exception& e) {
+    ReportContainedException(where, e.what());
+  } catch (...) {
+    ReportContainedException(where, nullptr);
+  }
+}
 
 /// Whether a host table is usable: non-null, big enough for every group the
 /// runtime reaches into, and with every always-granted group present (buffer,
