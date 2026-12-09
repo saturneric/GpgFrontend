@@ -4291,6 +4291,16 @@
         <source>Files made or received stay in the app&apos;s private storage, decrypted ones too, until you remove them.</source>
         <translation>创建或接收的文件（包括解密后的文件）会保留在应用的私有存储中，直到你将其移除。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="130"/>
+        <source>Files processed at the same time</source>
+        <translation>同时处理的文件数</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="141"/>
+        <source>Results of a folder&apos;s files</source>
+        <translation>文件夹中文件的结果</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -6514,6 +6524,16 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <source>Nothing was saved. Show Details says what went wrong. Your choices are kept, so you can try again.</source>
         <translation>未保存任何内容。“详细信息”中说明了出错原因。您的选择已保留，可以重试。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="651"/>
+        <source>Protect the package with a key anyway</source>
+        <translation>仍用密钥保护密钥包</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="652"/>
+        <source>Protect the package with a PIN anyway</source>
+        <translation>仍用 PIN 保护密钥包</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FileOperaOutcome</name>
@@ -6764,6 +6784,16 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="458"/>
         <source>No Available Volumes</source>
         <translation>无可用卷</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="178"/>
+        <source>Encrypt Folders File by File</source>
+        <translation>逐个文件加密文件夹</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="180"/>
+        <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
+        <translation>将所选文件夹中的每个文件单独加密，而不是将文件夹打包成一个归档。</translation>
     </message>
 </context>
 <context>
@@ -7442,6 +7472,18 @@ The target may be on another volume, or you may not have sufficient permissions.
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>当前文件夹不存在或无法打开。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="263"/>
+        <source>Unable to write &quot;%1&quot;.</source>
+        <translation>无法写入“%1”。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1293"/>
+        <source>Saved %n file(s).</source>
+        <translation>
+            <numerusform>已保存 %n 个文件。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -7695,6 +7737,41 @@ The target may be on another volume, or you may not have sufficient permissions.
         <source>Are you sure you want to clear all data objects?
 This will result in the loss of all cached form positions, statuses, key servers, etc.</source>
         <translation>您确定要清除所有数据对象吗？这将导致所有缓存的窗体位置、状态、密钥服务器等丢失。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="109"/>
+        <source>Files processed at the same time:</source>
+        <translation>同时处理的文件数：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="110"/>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="112"/>
+        <source>How many files of a batch are worked on at once. Auto uses about half of this computer&apos;s processor cores; 1 works on one file at a time. GnuPG decrypts and signs one file at a time.</source>
+        <translation>一批中同时处理的文件数。“自动”使用本机约一半的处理器核心；1 表示一次处理一个文件。GnuPG 一次解密和签名一个文件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="116"/>
+        <source>Results of a folder&apos;s files:</source>
+        <translation>文件夹中文件的结果：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="117"/>
+        <source>Beside Each File</source>
+        <translation>放在每个文件旁边</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="118"/>
+        <source>In a New Folder Beside the Folder</source>
+        <translation>放在该文件夹旁边的新文件夹中</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
+        <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
+        <translation>解密、签名或验证文件夹，或逐个文件加密文件夹时，结果存放的位置。旁边的新文件夹以所做的操作命名，例如“照片 (已加密)”。您直接选择的文件，其结果始终放在它旁边。</translation>
     </message>
 </context>
 <context>
@@ -8326,6 +8403,11 @@ Open it in your browser?</source>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="577"/>
         <source>It starts with gfkp3:. The export saved it beside the package, in a file ending in .gfkey.</source>
         <translation>它以 gfkp3: 开头。导出时已将它保存在密钥包旁边，文件名以 .gfkey 结尾。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="551"/>
+        <source>This package holds public keys only. It needs no key file and no PIN.</source>
+        <translation>此密钥包仅包含公钥，无需密钥文件和 PIN。</translation>
     </message>
 </context>
 <context>
@@ -12121,6 +12203,31 @@ The group is removed. The keys in it are not touched and stay in your keyring.</
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="231"/>
         <source>Signature Check Limit Reached</source>
         <translation>已达到签名检查上限</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="261"/>
+        <source>Imported keys</source>
+        <translation>已导入的密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="268"/>
+        <source>Key ID</source>
+        <translation>密钥 ID</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="289"/>
+        <source>Fingerprint: %1</source>
+        <translation>指纹：%1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="389"/>
+        <source>Show Key Details</source>
+        <translation>显示密钥详情</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="392"/>
+        <source>Copy Fingerprint</source>
+        <translation>复制指纹</translation>
     </message>
 </context>
 <context>
@@ -16783,6 +16890,199 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
         <source>Exporting</source>
         <translation>正在导出</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="507"/>
+        <source>Show Tab</source>
+        <translation>显示标签页</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="508"/>
+        <source>Bring an open document&apos;s tab to the front</source>
+        <translation>将已打开文档的标签页切换到前面</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="553"/>
+        <source>Key Details</source>
+        <translation>密钥详情</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="73"/>
+        <source>%n without a signature or data file</source>
+        <translation>
+            <numerusform>%n 个没有签名或数据文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="74"/>
+        <source>%n this operation does not take</source>
+        <translation>
+            <numerusform>%n 个此操作不接受</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="78"/>
+        <source>%n hidden</source>
+        <translation>
+            <numerusform>%n 个隐藏</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="82"/>
+        <source>%n link(s)</source>
+        <translation>
+            <numerusform>%n 个链接</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="86"/>
+        <source>%n unreadable</source>
+        <translation>
+            <numerusform>%n 个无法读取</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="153"/>
+        <source>Looking Through the Folders</source>
+        <translation>正在查看文件夹</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="160"/>
+        <source>Too Many Files</source>
+        <translation>文件过多</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="161"/>
+        <source>The selection holds more than %1 files. Choose fewer files or folders.</source>
+        <translation>所选内容包含超过 %1 个文件。请选择更少的文件或文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="168"/>
+        <source>There is no folder beside &quot;%1&quot; to put the results in.</source>
+        <translation>“%1”旁边没有可存放结果的文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="175"/>
+        <source>Nothing to Do</source>
+        <translation>无事可做</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="176"/>
+        <source>The selection holds no file this operation takes.</source>
+        <translation>所选内容中没有此操作可处理的文件。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="192"/>
+        <source>Every file already has its result.</source>
+        <translation>每个文件都已有结果。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="215"/>
+        <source>Cannot create the folder &quot;%1&quot;.</source>
+        <translation>无法创建文件夹“%1”。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="255"/>
+        <source>Encrypt Each File Inside</source>
+        <translation>加密其中的每个文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="258"/>
+        <source>Decrypt Each File Inside</source>
+        <translation>解密其中的每个文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="261"/>
+        <source>Sign Each File Inside</source>
+        <translation>签名其中的每个文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="264"/>
+        <source>Verify Each File Inside</source>
+        <translation>验证其中的每个文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="267"/>
+        <source>Encrypt and Sign Each File Inside</source>
+        <translation>加密并签名其中的每个文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="270"/>
+        <source>Decrypt and Verify Each File Inside</source>
+        <translation>解密并验证其中的每个文件</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="285"/>
+        <source>%n signature(s) with their data files.</source>
+        <translation>
+            <numerusform>%n 个签名及其数据文件。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="286"/>
+        <source>%n file(s), %1.</source>
+        <translation>
+            <numerusform>%n 个文件，%1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="294"/>
+        <source>Left out: %1.</source>
+        <translation>已略过：%1。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="304"/>
+        <source>Each result is saved beside its original.</source>
+        <translation>每个结果都保存在其原文件旁边。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="306"/>
+        <source>The results go to &quot;%1&quot;.</source>
+        <translation>结果保存到“%1”。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="315"/>
+        <source>and %n more</source>
+        <translation>
+            <numerusform>以及另外 %n 个</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="316"/>
+        <source>The results go to a new folder beside each folder: %1.</source>
+        <translation>结果保存到每个文件夹旁边的新文件夹中：%1。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="322"/>
+        <source>Files chosen on their own get their results beside them.</source>
+        <translation>单独选择的文件，其结果放在它们旁边。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="325"/>
+        <source>The original files are not changed.</source>
+        <translation>原始文件不会被更改。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="335"/>
+        <source>%n file(s) already have a result.</source>
+        <translation>
+            <numerusform>%n 个文件已有结果。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="337"/>
+        <source>Skip them</source>
+        <translation>跳过它们</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="339"/>
+        <source>Replace their results</source>
+        <translation>替换其结果</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
+        <source>Start</source>
+        <translation>开始</translation>
     </message>
 </context>
 <context>
@@ -26153,6 +26453,36 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/core/module/ModuleManager.cpp" line="247"/>
         <source>This is an older release than one that was used before, and its publisher replaced that release for a security reason. Enable it again to use this release anyway.</source>
         <translation>这是比之前使用过的版本更旧的版本，其发布者已出于安全原因替换了那个版本。重新启用它即可仍然使用此版本。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="157"/>
+        <source>Only public keys, so no PIN and no key are needed. gfpipe can check signatures and encrypt with them.</source>
+        <translation>仅含公钥，因此无需 PIN 和密钥。gfpipe 可以用它们验证签名和加密。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="160"/>
+        <source>Only public keys, so no PIN is needed. To import, you need just the package.</source>
+        <translation>仅含公钥，因此无需 PIN。导入时只需要密钥包。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="174"/>
+        <source>Only public keys, so nothing needs to protect it.</source>
+        <translation>仅含公钥，因此无需保护。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="370"/>
+        <source>None needed: public keys only</source>
+        <translation>无需：仅含公钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="468"/>
+        <source>Move the folder to the other device, or send the package and its key file separately. Tell the PIN another way. Delete the folder once the keys are imported.</source>
+        <translation>将文件夹移动到另一台设备，或将密钥包及其密钥文件分开传送。通过其他方式告知 PIN。导入密钥后请删除该文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="507"/>
+        <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
+        <translation>公钥并非机密，因此任何人都能打开此密钥包。但它仍然是密封的 (XChaCha20-Poly1305)，损坏或被篡改的密钥包不会被读取。</translation>
     </message>
 </context>
 <context>
