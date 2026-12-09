@@ -52,6 +52,7 @@ EXIT_REASONS = {
     4: "output-unwritable",
     5: "unexpected-modal",
     6: "environment-gate",
+    7: "check-failed",  # battle runs only
 }
 CAPTURE_MODES = ("window", "dialog", "composite")
 # Added to a run's own --timeout before the runner kills the binary.

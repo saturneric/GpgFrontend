@@ -163,6 +163,7 @@ auto BattleBaseWindows() -> QStringList {
 auto BattleScenarios() -> const QList<BattleScenario>& {
   static const QList<BattleScenario> kScenarios = [] {
     QList<BattleScenario> scenarios;
+    RegisterSelfTestBattles(scenarios);
     return scenarios;
   }();
   return kScenarios;

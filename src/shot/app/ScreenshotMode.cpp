@@ -32,6 +32,7 @@
 #include <QCursor>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
 #include <QFontInfo>
@@ -71,7 +72,11 @@
 #include "shot/ScreenshotOptions.h"
 #include "shot/ScreenshotScenario.h"
 #include "shot/ScreenshotSeed.h"
+#include "shot/battle/BattleScenario.h"
+#include "shot/battle/BattleSteps.h"
+#include "shot/scenarios/ScenarioHelpers.h"
 #include "ui/GpgFrontendUIInit.h"
+#include "ui/UISignalStation.h"
 #include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::Screenshot {
@@ -81,6 +86,15 @@ namespace {
 constexpr auto kOptScreenshot = "screenshot";
 constexpr auto kOptList = "screenshot-list";
 constexpr auto kOptEnv = "screenshot-env";
+constexpr auto kOptBattle = "battle";
+constexpr auto kOptBattleList = "battle-list";
+constexpr auto kOptBattleOut = "battle-out";
+constexpr auto kOptBattlePinentry = "battle-pinentry";
+constexpr auto kOptBattleStage = "battle-stage";
+/// Left in the profile by the first stage of a battle scenario; a later stage
+/// refuses a profile without it, so it never runs on a real one.
+constexpr auto kBattleProfileMarker = "battle-profile";
+constexpr auto kOptEngine = "engine";
 
 /// Comma separated faults to inject, for testing the failure paths:
 /// "gate", "gpg-reject", "agent-reject".
@@ -143,6 +157,9 @@ struct Run {
   /// The extra databases the scenario asked for, and where each lives.
   QList<DemoDatabase> databases;
   QMap<QString, QString> database_paths;
+  /// A later battle stage: the databases were seeded by the first, and the
+  /// rPGP ones hold their demo keys already.
+  bool reopened = false;
   QJsonObject gpg_clock{{"gpg_conf", "unchecked"}, {"agent_conf", "unchecked"}};
   QString ui_clock_probe = u"unchecked"_s;
   QString gpg_clock_probe = u"unchecked"_s;
@@ -303,7 +320,10 @@ auto WriteConf(const QString& path, const QString& body) -> bool {
  *        database, and set up the extra databases the scenario asks for.
  *        Conf files are written later, by ValidateClock().
  */
-auto Seed(Run& run) -> Failure {
+/**
+ * @brief Read the demo data and check the clock is not before it.
+ */
+auto LoadDemo(Run& run) -> Failure {
   const auto demo_keys =
       QDir(run.options.demo_gnupghome).filePath("../demo-keys.json");
   QFile file(demo_keys);
@@ -321,6 +341,11 @@ auto Seed(Run& run) -> Failure {
         QDateTime::fromSecsSinceEpoch(run.demo.newest_timestamp, QTimeZone::UTC)
             .toString(Qt::ISODate)};
   }
+  return {kEXIT_OK, {}, {}};
+}
+
+auto Seed(Run& run) -> Failure {
+  if (const auto f = LoadDemo(run); f.exit_code != kEXIT_OK) return f;
 
   run.db_path =
       QDir(GlobalSettingStation::GetInstance().GetAppDataPath()).filePath("db");
@@ -613,7 +638,7 @@ auto ValidateClock(Run& run) -> QStringList {
       mismatches.append(db.id + u":not-open"_s);
       continue;
     }
-    if (db.backend == "rpgp"_L1) {
+    if (db.backend == "rpgp"_L1 && !run.reopened) {
       const auto demo_root =
           QDir(run.options.demo_gnupghome).filePath("../demo-dbs/" + db.id);
       if (const auto err = ImportDemoKeys(channel, demo_root, db);
@@ -781,6 +806,371 @@ auto ProbeEnvironment(Run& run) -> int {
   return kEXIT_OK;
 }
 
+// ---------------------------------------------------------------- battle
+
+/// A battle run's deadline when --timeout is not given: key generation and
+/// a cold gpg-agent take longer than any render.
+constexpr int kBattleDefaultTimeoutMs = 90000;
+
+/**
+ * @brief What a battle run adds to the screenshot run's state.
+ */
+struct BattleRun {
+  const BattleScenario* scenario = nullptr;
+  BattleEngine engine = BattleEngine::kGNUPG;
+  QString out_dir;
+  QString pinentry;
+  int stage = 1;
+  QElapsedTimer timer;
+  /// The screenshot scenario Seed() and ValidateClock() read the extra
+  /// databases from.
+  Scenario seed;
+};
+
+auto ParseBattleOptions(const QCommandLineParser& parser, Options* o,
+                        BattleRun* battle) -> Failure {
+  o->scenario = parser.value(kOptBattle);
+  o->locale = parser.isSet("locale") ? parser.value("locale") : o->locale;
+  o->demo_gnupghome = parser.value("demo-gnupghome");
+  o->fixtures = parser.value("fixtures");
+  o->font_families = {QString::fromLatin1(kSystemFontFamily)};
+  o->timeout_ms = kBattleDefaultTimeoutMs;
+  battle->out_dir = parser.value(kOptBattleOut);
+  battle->pinentry = parser.value(kOptBattlePinentry);
+
+  if (battle->out_dir.isEmpty()) {
+    return {kEXIT_USAGE, "missing-option", "--battle-out"};
+  }
+  if (!QDir().mkpath(battle->out_dir) ||
+      !QFileInfo(battle->out_dir).isWritable()) {
+    return {kEXIT_OUTPUT, "output-not-writable", battle->out_dir};
+  }
+  if (o->demo_gnupghome.isEmpty() || !QDir(o->demo_gnupghome).exists()) {
+    return {kEXIT_USAGE, "missing-option", "--demo-gnupghome"};
+  }
+  if (!battle->pinentry.isEmpty() && !QFileInfo(battle->pinentry).isFile()) {
+    return {kEXIT_USAGE, "pinentry-missing", battle->pinentry};
+  }
+  if (parser.isSet(kOptBattleStage)) {
+    bool ok = false;
+    battle->stage = parser.value(kOptBattleStage).toInt(&ok);
+    if (!ok || battle->stage < 1) {
+      return {kEXIT_USAGE, "invalid-stage", parser.value(kOptBattleStage)};
+    }
+  }
+
+  const auto engine = ParseBattleEngine(
+      parser.isSet(kOptEngine) ? parser.value(kOptEngine) : u"gnupg"_s);
+  if (!engine) return {kEXIT_USAGE, "invalid-engine", parser.value(kOptEngine)};
+  battle->engine = *engine;
+
+  const auto clock_text =
+      parser.isSet("clock") ? parser.value("clock") : QString(kDefaultClock);
+  const auto clock = ParseClock(clock_text);
+  if (!clock) return {kEXIT_USAGE, "invalid-clock", clock_text};
+  o->clock = *clock;
+
+  if (parser.isSet("timeout")) {
+    bool ok = false;
+    o->timeout_ms = parser.value("timeout").toInt(&ok);
+    if (!ok || o->timeout_ms <= 0) {
+      return {kEXIT_USAGE, "invalid-timeout", parser.value("timeout")};
+    }
+  }
+  return {kEXIT_OK, {}, {}};
+}
+
+/**
+ * @brief Every visible window as a PNG in the output folder, for a run that
+ *        failed: what was on screen is most of the diagnosis.
+ */
+auto GrabWindows(const QString& out_dir) -> QJsonArray {
+  QJsonArray grabs;
+  int index = 0;
+  for (auto* w : QApplication::topLevelWidgets()) {
+    if (!w->isVisible()) continue;
+    const auto name = u"window-%1.png"_s.arg(++index);
+    const auto saved = w->grab().save(QDir(out_dir).filePath(name), "png");
+    grabs.append(QJsonObject{
+        {"class", QString::fromLatin1(w->metaObject()->className())},
+        {"title", w->windowTitle()},
+        {"file", saved ? name : QString()}});
+  }
+  return grabs;
+}
+
+/**
+ * @brief The record battle.py reads: what ran, how far it got, and why it
+ *        failed when it did.
+ */
+void WriteBattleRecord(const Run& run, BattleRun& battle,
+                       const BattleContext* bctx,
+                       const std::optional<Failure>& failure) {
+  QJsonObject root{
+      {"schema", 1},
+      {"scenario", run.options.scenario},
+      {"engine", BattleEngineName(battle.engine)},
+      {"stage", battle.stage},
+      {"ok", !failure.has_value()},
+      {"error", failure ? QJsonValue(ErrorJson(*failure)) : QJsonValue()},
+      {"duration_ms", battle.timer.elapsed()},
+      {"env",
+       QJsonObject{
+           {"build_commit", GetProjectBuildGitCommitHash()},
+           {"qt_version", QString::fromLatin1(qVersion())},
+           {"platform_name", QGuiApplication::platformName()},
+           {"gnupg_version", Module::RetrieveRTValueTypedOrDefault<>(
+                                 "core", "gpgme.ctx.gnupg_version", QString{})},
+           {"locale", run.options.locale},
+           {"clock", run.options.clock.toString(Qt::ISODate)},
+           {"gpg_clock_probe", run.gpg_clock_probe},
+       }},
+  };
+  if (bctx != nullptr) {
+    root.insert("steps", bctx->Steps());
+    root.insert("checks", bctx->Checks());
+    root.insert("unmet", QJsonArray::fromStringList(bctx->UnmetExpectations()));
+    const auto restart = bctx->RestartRequested();
+    root.insert("restart_requested",
+                restart ? QJsonValue(*restart) : QJsonValue());
+  }
+  if (failure && QApplication::instance() != nullptr) {
+    root.insert("windows", GrabWindows(battle.out_dir));
+  }
+  if (failure) {
+    Err() << "battle: " << failure->reason;
+    if (!failure->detail.isEmpty()) Err() << ": " << failure->detail;
+    Err() << Qt::endl;
+  }
+  WriteFile(QDir(battle.out_dir).filePath("result.json"),
+            QJsonDocument(root).toJson());
+}
+
+/**
+ * @brief What Seed() would have set, for a later stage of a battle scenario:
+ *        the profile the first stage seeded, which @p marker proves.
+ */
+auto ReopenBattleSeed(Run& run, const QString& marker) -> Failure {
+  if (!QFileInfo::exists(marker)) {
+    return {kEXIT_USAGE, "not-a-battle-profile", marker};
+  }
+  if (const auto f = LoadDemo(run); f.exit_code != kEXIT_OK) return f;
+  run.reopened = true;
+  const auto app_data =
+      QDir(GlobalSettingStation::GetInstance().GetAppDataPath());
+  run.db_path = app_data.filePath("db");
+  for (const auto& id : run.scenario->key_databases) {
+    const auto* db = run.demo.Database(id);
+    if (db == nullptr) return {kEXIT_USAGE, "unknown-demo-database", id};
+    run.databases.append(*db);
+    run.database_paths.insert(id,
+                              app_data.filePath(ScreenshotDatabaseDir(*db)));
+  }
+  return {kEXIT_OK, {}, {}};
+}
+
+/**
+ * @brief Make every GnuPG homedir of the run ask the scripted pinentry.
+ *
+ * Both ways an agent can start: the application starts it with the program
+ * set by GFPinentryProgramPath, and gpg starts one by itself from
+ * gpg-agent.conf after ValidateClock() ended the first.
+ */
+auto UseBattlePinentry(const Run& run, const BattleRun& battle) -> bool {
+  if (battle.pinentry.isEmpty()) return true;
+  QApplication::instance()->setProperty("GFPinentryProgramPath",
+                                        battle.pinentry);
+
+  QStringList homes{run.db_path};
+  for (const auto& db : run.databases) {
+    if (db.backend == "gnupg"_L1) homes.append(run.database_paths.value(db.id));
+  }
+  for (const auto& home : homes) {
+    QFile conf(QDir(home).filePath("gpg-agent.conf"));
+    if (!conf.open(QIODevice::WriteOnly | QIODevice::Append)) return false;
+    conf.write(u"pinentry-program %1\n"_s
+                   .arg(QDir::toNativeSeparators(battle.pinentry))
+                   .toUtf8());
+    conf.close();
+    RunGpgconf({"--homedir", home, "--kill", "gpg-agent"}, nullptr);
+  }
+  return true;
+}
+
+/**
+ * @brief The run's outcome once its scenario returned.
+ */
+auto BattleOutcome(const BattleContext& bctx, bool ok)
+    -> std::optional<Failure> {
+  if (const auto& failure = bctx.GetFailure()) return failure;
+  if (!ok) return Failure{kEXIT_CHECK_FAILED, "scenario-failed", {}};
+  if (const auto unmet = bctx.UnmetExpectations(); !unmet.isEmpty()) {
+    return Failure{kEXIT_CHECK_FAILED, "expectation-unmet", unmet.join(u';')};
+  }
+  return std::nullopt;
+}
+
+auto RunBattleMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
+    -> int {
+  Run run;
+  run.ctx = ctx;
+  BattleRun battle;
+  battle.timer.start();
+
+  const auto fail = [&](const Failure& f) {
+    WriteBattleRecord(run, battle, nullptr, f);
+    return f.exit_code;
+  };
+
+  if (const auto f = ParseBattleOptions(parser, &run.options, &battle);
+      f.exit_code != kEXIT_OK) {
+    if (battle.out_dir.isEmpty()) return Report(run, f);
+    return fail(f);
+  }
+  battle.scenario = FindBattleScenario(run.options.scenario);
+  if (battle.scenario == nullptr) {
+    return fail({kEXIT_USAGE, "unknown-scenario", run.options.scenario});
+  }
+  if (!battle.scenario->engines.contains(battle.engine)) {
+    return fail(
+        {kEXIT_USAGE, "engine-not-supported", BattleEngineName(battle.engine)});
+  }
+  const auto stages = battle.scenario->StageCount();
+  if (battle.stage > stages) {
+    return fail({kEXIT_USAGE, "invalid-stage",
+                 u"%1 of %2"_s.arg(battle.stage).arg(stages)});
+  }
+  // One stage runs on a temporary profile. More need one that outlives the
+  // process, so the runner gives each such scenario a home of its own.
+  const auto ephemeral =
+      ProfileSession::Instance().Profile().Kind() == ProfileKind::kEPHEMERAL;
+  if (stages == 1 && !ephemeral) {
+    return fail({kEXIT_USAGE, "profile-not-ephemeral", "--temp-profile"});
+  }
+  if (stages > 1 && ephemeral) {
+    return fail(
+        {kEXIT_USAGE, "profile-ephemeral",
+         u"a scenario of %1 stages needs a lasting profile"_s.arg(stages)});
+  }
+
+  const auto keys = BattleKeysFor(battle.engine);
+  battle.seed.name = battle.scenario->name;
+  if (!keys.demo_database.isEmpty()) {
+    battle.seed.key_databases = {keys.demo_database};
+  }
+  run.scenario = &battle.seed;
+  const auto marker = QDir(GlobalSettingStation::GetInstance().GetAppDataPath())
+                          .filePath(QLatin1StringView(kBattleProfileMarker));
+  if (battle.stage == 1) {
+    if (const auto f = Seed(run); f.exit_code != kEXIT_OK) return fail(f);
+    if (stages > 1 && !WriteFile(marker, battle.scenario->name.toUtf8())) {
+      return fail({kEXIT_OUTPUT, "marker-unwritable", marker});
+    }
+  } else if (const auto f = ReopenBattleSeed(run, marker);
+             f.exit_code != kEXIT_OK) {
+    return fail(f);
+  }
+
+  // A lasting profile's default GnuPG database is gpgconf's home, which the
+  // seed is not in unless gpgconf is told: GNUPGHOME, scrubbed by the runner,
+  // is set here alone.
+  if (!ephemeral) qputenv("GNUPGHOME", QFile::encodeName(run.db_path));
+
+  // Before the core starts an agent, which inherits it and hands it on to
+  // the pinentry.
+  qputenv(kBattlePinentryAnswerEnv,
+          QDir(battle.out_dir).filePath("pinentry-answer").toUtf8());
+
+  ctx->gather_external_gnupg_info = false;
+  ctx->unit_test_mode = false;
+  InitGlobalBasicEnv(ctx, &UI::PreInitGpgFrontendUI);
+  // With a recording mock at hand, every request the run makes goes there:
+  // the runner fails a run that reaches out without needing to. After the
+  // startup, which turns the system's proxy configuration on (that honours
+  // http_proxy on Linux, which the runner sets for the startup itself).
+  if (RouteNetworkToMock()) qInfo() << "battle: network routed to the mock";
+  Module::UpsertRTValue(
+      "core", kFixedClockRTKey,
+      static_cast<qint64>(run.options.clock.toSecsSinceEpoch()));
+
+  auto* app = ctx->GetApp();
+  InitLocale();
+  UI::InitGpgFrontendUI(app);
+  UI::WaitingAllInitializationFinished();
+  UI::InitModulesTranslations();
+  FixUiEnvironment(run.options);
+
+  int rtn = kEXIT_OK;
+  if (const auto clock = ValidateClock(run); !clock.isEmpty()) {
+    rtn = fail({kEXIT_ENVIRONMENT, "gate", clock.join(',')});
+  } else if (!UseBattlePinentry(run, battle)) {
+    rtn = fail({kEXIT_USAGE, "pinentry-config-failed", battle.pinentry});
+  } else {
+    if (auto* screen = QGuiApplication::primaryScreen(); screen != nullptr) {
+      QCursor::setPos(screen->geometry().bottomRight() - QPoint(1, 1));
+    }
+    PointerBlocker pointer;
+    app->installEventFilter(&pointer);
+
+    BattleContext bctx(run.options, battle.engine, run.options.timeout_ms);
+    bctx.SetStage(battle.stage);
+    // Recorded rather than followed: the runner starts the next stage.
+    // Shutdown below gets an explicit code, so nothing relaunches.
+    QObject::connect(UI::UISignalStation::GetInstance(),
+                     &UI::UISignalStation::SignalRestartApplication, app,
+                     [&bctx](int code) { bctx.SetRestartRequested(code); });
+    const auto hard_exit = [&](const Failure& f) {
+      WriteBattleRecord(run, battle, &bctx, f);
+      HardExit(run, f);
+    };
+
+    ModalGuard guard(battle.scenario->allowed_windows, [&](QWidget* w) {
+      if (bctx.Respond(w)) return;
+      auto detail = u"%1 \"%2\""_s.arg(
+          QString::fromLatin1(w->metaObject()->className()), w->windowTitle());
+      if (auto* box = qobject_cast<QMessageBox*>(w); box != nullptr) {
+        detail += u": "_s + box->text().left(200);
+      }
+      hard_exit({kEXIT_UNEXPECTED_MODAL, "unexpected-window", detail});
+    });
+    app->installEventFilter(&guard);
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+    WindowSizeUnclamp unclamp;
+    for (auto* w : QApplication::topLevelWidgets()) WindowSizeUnclamp::Apply(w);
+    app->installEventFilter(&unclamp);
+#endif
+
+    QTimer watchdog;
+    watchdog.setSingleShot(true);
+    QObject::connect(&watchdog, &QTimer::timeout, [&]() {
+      hard_exit({kEXIT_TIMEOUT, "watchdog", run.options.scenario});
+    });
+    watchdog.start(run.options.timeout_ms + kWatchdogGraceMs);
+
+    QTimer::singleShot(0, app, [&]() {
+      const auto ok = battle.scenario->StageRun(battle.stage)(bctx);
+      const auto outcome = BattleOutcome(bctx, ok);
+      WriteBattleRecord(run, battle, &bctx, outcome);
+      rtn = outcome ? outcome->exit_code : kEXIT_OK;
+      QCoreApplication::exit(rtn);
+    });
+    QApplication::exec();
+    watchdog.stop();
+    app->removeEventFilter(&guard);
+    app->removeEventFilter(&pointer);
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+    app->removeEventFilter(&unclamp);
+#endif
+  }
+
+  // Anything but a deep restart or the crash default, which would make
+  // shutdown relaunch this very command line.
+  ctx->rtn = rtn;
+  ShutdownGlobalBasicEnv(ctx, &UI::RelaunchApplication);
+  KillAgents(run);
+  return rtn;
+}
+
 }  // namespace
 
 auto PrepareScreenshotEnvironment(int argc, char** argv) -> std::optional<int> {
@@ -795,6 +1185,16 @@ auto PrepareScreenshotEnvironment(int argc, char** argv) -> std::optional<int> {
       out << s.name << '\t' << size << '\t' << CaptureModeName(s.mode) << '\n';
     }
     return kEXIT_OK;
+  }
+  if (HasArg(argc, argv, "--battle-list")) {
+    QTextStream(stdout) << BattleListText();
+    return kEXIT_OK;
+  }
+  // A battle run keeps the platform's own scaling: it checks outcomes, not
+  // pixels. Only the dates it shows must not depend on the host.
+  if (HasArg(argc, argv, "--battle")) {
+    qputenv("TZ", "UTC");
+    return std::nullopt;
   }
 
   if (!HasArg(argc, argv, "--screenshot") &&
@@ -840,12 +1240,21 @@ void AddScreenshotOptions(QCommandLineParser& parser) {
   hidden({"caption", "Title bar style: windows11, macos or gnome.", "style"});
   hidden({"clock", "Fixed UTC clock, yyyy-MM-ddTHH:mm:ssZ.", "time"});
   hidden({"timeout", "Readiness deadline in milliseconds.", "ms"});
+  hidden({kOptBattle, "Run a battle scenario.", "scenario"});
+  hidden({kOptBattleList, "List the battle scenarios."});
+  hidden({kOptBattleOut, "Battle output folder.", "dir"});
+  hidden({kOptBattlePinentry, "Scripted pinentry for GnuPG.", "file"});
+  hidden({kOptEngine, "Battle engine: gnupg or rpgp.", "engine"});
+  hidden({kOptBattleStage, "Battle stage to run, from 1.", "n"});
 }
 
 auto MakeScreenshotProfile(const ProfileSelection& selection,
                            const QCommandLineParser& parser)
     -> QSharedPointer<Profile> {
-  if (!IsScreenshotRun(parser) || selection.kind != ProfileKind::kEPHEMERAL) {
+  // A battle run keeps the random anchor: its paths are never shown in a
+  // picture, and runs side by side must not share a session.
+  if (!IsScreenshotRun(parser) || parser.isSet(kOptBattle) ||
+      selection.kind != ProfileKind::kEPHEMERAL) {
     return MakeProfile(selection);
   }
   // One anchor for every run: two renders never run at the same time, and a
@@ -856,11 +1265,14 @@ auto MakeScreenshotProfile(const ProfileSelection& selection,
 }
 
 auto IsScreenshotRun(const QCommandLineParser& parser) -> bool {
-  return parser.isSet(kOptScreenshot) || parser.isSet(kOptEnv);
+  return parser.isSet(kOptScreenshot) || parser.isSet(kOptEnv) ||
+         parser.isSet(kOptBattle);
 }
 
 auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     -> int {
+  if (parser.isSet(kOptBattle)) return RunBattleMode(ctx, parser);
+
   Run run;
   run.ctx = ctx;
 

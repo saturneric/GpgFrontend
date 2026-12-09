@@ -88,6 +88,7 @@ TEST(BattleModeTest, RegistryListsScenariosButNotSelfTests) {
   }
   const auto listing = BattleListText();
   EXPECT_FALSE(listing.contains(u"battle-selftest"_s));
+  EXPECT_NE(FindBattleScenario(u"battle-selftest-respond"_s), nullptr);
   EXPECT_EQ(FindBattleScenario(u"no-such-battle"_s), nullptr);
 }
 

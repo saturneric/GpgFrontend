@@ -68,7 +68,8 @@ auto MakeScreenshotProfile(const ProfileSelection& selection,
     -> QSharedPointer<Profile>;
 
 /**
- * @brief Whether the parsed command line asks for a render or a probe.
+ * @brief Whether the parsed command line asks for a render, a probe or a
+ *        battle run.
  */
 auto IsScreenshotRun(const QCommandLineParser& parser) -> bool;
 
