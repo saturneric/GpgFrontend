@@ -59,6 +59,7 @@ set(GF_PLATFORM_UI_SOURCES
 set(GF_PLATFORM_APP_SOURCES
   ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
   ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp
+  ${GF_PLATFORM_DIR}/common/PlatformLog.cpp
   ${GF_PLATFORM_DIR}/common/StubTlsTrust.cpp)
 
 # The mobile application's platform interfaces: sharing, sensitive clipboard
@@ -135,6 +136,7 @@ else()
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretLoader.cpp
     ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
+    ${GF_PLATFORM_DIR}/android/AndroidLog.cpp
 endif()
 
 # Only the Objective-C++ sources need the PCH skipped. The HTML view and the

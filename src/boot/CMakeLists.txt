@@ -43,7 +43,8 @@ elseif(APPLE)
     ${SECURITY_FRAMEWORK}
     ${COREFOUNDATION_FRAMEWORK})
 elseif(ANDROID)
-  # logcat, where the log handler writes.
+  # logcat, where the log handler's platform sink writes
+  # (plat/android/AndroidLog.cpp).
   target_link_libraries(gf_boot PRIVATE log)
 else()
   # libsecret is resolved at runtime through QLibrary, so nothing to link.
