@@ -101,10 +101,13 @@ enum class HostContextStatus {
 
 /// The module @p ctx belongs to, live or revoked, or an empty string when
 /// @p ctx is unknown. For log lines and key scoping, never for authorization.
+/// A thunk past its gate asks the Gate instead (Gate::ModuleId()), which
+/// already holds the answer.
 auto ContextModuleId(GFHostContextRef ctx) -> QString;
 
 /// The GF_HOST_CAP_* bits @p ctx was granted; 0 when it is not live. What a
-/// module may ask of another module's command is decided by this.
+/// module may ask of another module's command is decided by this. A thunk
+/// past its gate asks the Gate instead (Gate::Granted()).
 auto ContextGranted(GFHostContextRef ctx) -> uint32_t;
 
 /**
@@ -117,6 +120,10 @@ struct CallTicket {
   /// The module id, stable for the life of the process, so
   /// ScopedContextAttribution can use it without copying.
   const char* attribution = nullptr;
+  /// The GF_HOST_CAP_* bits the context was granted, read under the same lock
+  /// that authorized the call. A context's grant never changes: a new grant
+  /// is a new context.
+  uint32_t granted = 0;
 };
 
 /**

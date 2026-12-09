@@ -263,7 +263,7 @@ auto BeginCall(GFHostContextRef ctx, uint32_t capability,
       // release cannot land between the check and the call being recorded.
       record->in_flight++;
       HeldByThisThread()[record]++;
-      return CallTicket{record, record->module_id.constData()};
+      return CallTicket{record, record->module_id.constData(), record->granted};
     }
   }
   LogRefusal(status, ctx, capability, granted, entry_point);

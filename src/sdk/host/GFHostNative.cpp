@@ -429,7 +429,7 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
     return -1;
   }
 
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto m = module.toUtf8();
   NativeWidgetEntry e;
   e.owner = module;
@@ -503,7 +503,7 @@ auto UnregisterWidget(GFHostContextRef ctx, const char* name) -> int {
   GATE(ctx, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM,
        "native.unregister_widget", -1);
   if (name == nullptr) return -1;
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   return NativeWidgetRegistry::Instance().Unregister(
              module, module + "." + QString::fromUtf8(name))
              ? 0
@@ -584,7 +584,7 @@ auto DocumentResult(GFHostContextRef ctx, uint64_t instance,
   NATIVE_GATE("native.document_result");
   if (in == nullptr || in->struct_size == 0) return -1;
   const auto r = gf_sdk_internal::CopyVersioned(*in);
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto reason = GFStrView(r.reason);
   // Analysed here, for the calling module, whose capsule it must be; which
   // view it is for is checked on delivery, as for every notification.

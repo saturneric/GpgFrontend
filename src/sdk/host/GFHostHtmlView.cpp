@@ -160,7 +160,7 @@ auto CreateView(GFHostContextRef ctx, uint64_t instance, void* slot, int preset,
                 GFHtmlViewEventFn fn, void* user, uint64_t* out_view) -> int {
   GATE(ctx, kViewCaps, "html_view.create_view", GF_HTML_VIEW_E_DENIED);
   if (out_view != nullptr) *out_view = 0;
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   HtmlViewService::EventFn events;
   if (fn != nullptr) {
     const auto m = module.toUtf8();
@@ -214,9 +214,9 @@ auto Load(GFHostContextRef ctx, uint64_t view, GFBufferRef html_utf8,
   // A part whose buffer the transfer refused counts as dropped too.
   const auto refused = part_count - static_cast<size_t>(taken.size());
   int dropped = 0;
-  const auto rc = HtmlViewService::Instance().Load(
-      gf_sdk_internal::ContextModuleId(ctx), view, html->ConvertToQByteArray(),
-      std::move(taken), &dropped);
+  const auto rc = HtmlViewService::Instance().Load(gate.ModuleId(), view,
+                                                   html->ConvertToQByteArray(),
+                                                   std::move(taken), &dropped);
   if (out_dropped != nullptr && rc == GF_HTML_VIEW_OK) {
     *out_dropped = refused + static_cast<size_t>(dropped);
   }
@@ -225,14 +225,12 @@ auto Load(GFHostContextRef ctx, uint64_t view, GFBufferRef html_utf8,
 
 auto Clear(GFHostContextRef ctx, uint64_t view) -> int {
   GATE(ctx, kViewCaps, "html_view.clear", GF_HTML_VIEW_E_DENIED);
-  return HtmlViewService::Instance().Clear(
-      gf_sdk_internal::ContextModuleId(ctx), view);
+  return HtmlViewService::Instance().Clear(gate.ModuleId(), view);
 }
 
 auto DestroyView(GFHostContextRef ctx, uint64_t view) -> int {
   GATE(ctx, kViewCaps, "html_view.destroy_view", GF_HTML_VIEW_E_DENIED);
-  return HtmlViewService::Instance().DestroyView(
-      gf_sdk_internal::ContextModuleId(ctx), view);
+  return HtmlViewService::Instance().DestroyView(gate.ModuleId(), view);
 }
 
 /* --- renderers ----------------------------------------------------------- */
@@ -256,7 +254,7 @@ auto RegisterProvider(GFHostContextRef ctx, const GFHtmlViewProviderSpec* spec)
     return GF_HTML_VIEW_E_INVALID;
   }
 
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   auto& service = HtmlViewService::Instance();
   HtmlViewProviderInfo info;
   info.owner = module;
@@ -276,7 +274,7 @@ auto UnregisterProvider(GFHostContextRef ctx, const char* name) -> int {
        GF_HTML_VIEW_E_DENIED);
   if (name == nullptr) return GF_HTML_VIEW_E_INVALID;
   return HtmlViewService::Instance().UnregisterProvider(
-      gf_sdk_internal::ContextModuleId(ctx), QString::fromUtf8(name));
+      gate.ModuleId(), QString::fromUtf8(name));
 }
 
 auto RequestPart(GFHostContextRef ctx, uint64_t view, const char* session,
@@ -287,7 +285,7 @@ auto RequestPart(GFHostContextRef ctx, uint64_t view, const char* session,
   if (done == nullptr || session == nullptr || cid == nullptr) {
     return GF_HTML_VIEW_E_INVALID;
   }
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto m = module.toUtf8();
   quint64 request = 0;
   const auto rc = HtmlViewService::Instance().RequestPart(
@@ -311,8 +309,7 @@ auto RequestPart(GFHostContextRef ctx, uint64_t view, const char* session,
 
 auto CancelPart(GFHostContextRef ctx, uint64_t request) -> int {
   GATE(ctx, kProviderCaps, "html_provider.cancel_part", GF_HTML_VIEW_E_DENIED);
-  return HtmlViewService::Instance().CancelPart(
-      gf_sdk_internal::ContextModuleId(ctx), request);
+  return HtmlViewService::Instance().CancelPart(gate.ModuleId(), request);
 }
 
 auto LinkActivated(GFHostContextRef ctx, uint64_t view, const char* url)
@@ -320,14 +317,13 @@ auto LinkActivated(GFHostContextRef ctx, uint64_t view, const char* url)
   GATE(ctx, kProviderCaps, "html_provider.link_activated",
        GF_HTML_VIEW_E_DENIED);
   if (url == nullptr) return GF_HTML_VIEW_E_INVALID;
-  return HtmlViewService::Instance().LinkActivated(
-      gf_sdk_internal::ContextModuleId(ctx), view, QString::fromUtf8(url));
+  return HtmlViewService::Instance().LinkActivated(gate.ModuleId(), view,
+                                                   QString::fromUtf8(url));
 }
 
 auto Loaded(GFHostContextRef ctx, uint64_t view, int ok) -> int {
   GATE(ctx, kProviderCaps, "html_provider.loaded", GF_HTML_VIEW_E_DENIED);
-  return HtmlViewService::Instance().Loaded(
-      gf_sdk_internal::ContextModuleId(ctx), view, ok != 0);
+  return HtmlViewService::Instance().Loaded(gate.ModuleId(), view, ok != 0);
 }
 
 }  // namespace

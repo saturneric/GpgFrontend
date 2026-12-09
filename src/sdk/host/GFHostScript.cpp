@@ -55,8 +55,8 @@ auto ScriptLoad(GFHostContextRef ctx, const char* chunk_name,
   const auto bytes = gf_sdk_internal::ReadBuffer(source, "script.load");
   if (!bytes.has_value()) return -1;
 
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
-  const auto caps = gf_sdk_internal::ContextGranted(ctx);
+  const auto module = gate.ModuleId();
+  const auto caps = gate.Granted();
   const auto chunk = QString::fromUtf8(chunk_name);
   const auto text = bytes->ConvertToQByteArray();  // a script is not secret
 
