@@ -327,7 +327,7 @@ TEST(GFBufferFactoryTest, RandomGpgPassphase) {
 
 TEST(GFBufferFactoryTest, RandomGpgZBasePassphase) {
   GFBufferFactory factory;
-  auto pass = factory.RandomGpgZBasePassphase(31);
+  auto pass = factory.RandomGpgZBasePassphase();
   ASSERT_TRUE(pass.has_value());
   EXPECT_EQ(pass->Size(), 31);
 }

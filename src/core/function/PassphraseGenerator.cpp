@@ -128,15 +128,6 @@ auto PassphraseGenerator::GenerateBytes(int len) -> GFBufferOrNone {
   return buffer;
 }
 
-auto PassphraseGenerator::GenerateBytesByOpenSSL(int len) -> GFBufferOrNone {
-  auto buffer = SecureRandomGenerator::Generate(len);
-  if (!buffer || buffer->Empty() || buffer->Size() < static_cast<size_t>(len)) {
-    LOG_E() << "generate random bytes failed, len: " << len;
-    return {};
-  }
-  return buffer;
-}
-
 PassphraseGenerator::PassphraseGenerator(int channel)
     : SingletonFunctionObject<PassphraseGenerator>(channel) {}
 }  // namespace GpgFrontend

@@ -637,9 +637,9 @@ auto ProfileSecureKeyManager::new_root_key(const GFBuffer& pin,
 #ifdef GF_BUILD_TESTS
   const auto& source = RootKeySourceOverride();
   auto key = source ? source(kRootKeyLen)
-                    : PassphraseGenerator::GenerateBytesByOpenSSL(kRootKeyLen);
+                    : PassphraseGenerator::GenerateBytes(kRootKeyLen);
 #else
-  auto key = PassphraseGenerator::GenerateBytesByOpenSSL(kRootKeyLen);
+  auto key = PassphraseGenerator::GenerateBytes(kRootKeyLen);
 #endif
   // No fallback. The one here passed a random quint64 to GFBuffer's size
   // constructor: a buffer of random LENGTH, zero-filled, sealed as the key.

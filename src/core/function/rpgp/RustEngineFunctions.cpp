@@ -58,10 +58,3 @@ void gfc_secure_free_buffer(uint8_t *ptr, size_t len) {
   if (len > 0) sodium_memzero(ptr, len);
   GpgFrontend::SMAFree(ptr);
 }
-
-// NOLINTNEXTLINE
-void gfc_secure_free(void *ptr, void *) {
-  if (ptr != nullptr) {
-    GpgFrontend::SMAFree(ptr);
-  }
-}

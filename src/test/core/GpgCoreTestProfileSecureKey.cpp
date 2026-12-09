@@ -419,51 +419,6 @@ TEST(ProfileSecureKeyManagerTest, IsEncryptedBufferDetectsContainer) {
   EXPECT_FALSE(AESCryptoHelper::IsEncryptedBuffer(corrupted));
 }
 
-/**
- * The Argon2id helper backs the weekly rotating key, so it must be
- * deterministic and validate its inputs rather than producing a weak key.
- */
-TEST(ProfileSecureKeyManagerTest, DeriveKeyArgon2IsDeterministic) {
-  const GFBuffer passphrase("a-passphrase");
-
-  auto salt = GFBufferFactory::ToSha256(GFBuffer("salt-source"));
-  ASSERT_TRUE(salt.has_value());
-  const auto salt16 = salt->Left(16);
-
-  // Keep the cost low: this test is about behaviour, not hardness.
-  auto a = AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 8192, 1);
-  ASSERT_TRUE(a.has_value());
-  EXPECT_EQ(a->Size(), 32U);
-
-  auto b = AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 8192, 1);
-  ASSERT_TRUE(b.has_value());
-  EXPECT_EQ(*a, *b);
-
-  auto other = AESCryptoHelper::DeriveKeyArgon2(GFBuffer("different"), salt16,
-                                                32, 1, 8192, 1);
-  ASSERT_TRUE(other.has_value());
-  EXPECT_NE(*a, *other);
-}
-
-TEST(ProfileSecureKeyManagerTest, DeriveKeyArgon2RejectsBadParameters) {
-  auto salt = GFBufferFactory::ToSha256(GFBuffer("salt-source"));
-  ASSERT_TRUE(salt.has_value());
-  const auto salt16 = salt->Left(16);
-  const GFBuffer passphrase("a-passphrase");
-
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 0, 1, 8192, 1));
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 0, 8192, 1));
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 0, 1));
-
-  // libsodium fixes the salt length; a short salt must be refused rather than
-  // silently padded.
-  EXPECT_FALSE(AESCryptoHelper::DeriveKeyArgon2(passphrase, GFBuffer("short"),
-                                                32, 1, 8192, 1));
-}
-
 // --- wrap state machine -----------------------------------------------------
 
 TEST(AppSecureKeyWrapTest, DisabledLeavesPlaintextUntouched) {

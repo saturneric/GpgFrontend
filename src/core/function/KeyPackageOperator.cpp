@@ -663,7 +663,7 @@ auto KeyPackageOperator::GenerateKeyPackageName() -> QString {
  * @return QString key package name
  */
 auto KeyPackageOperator::generate_key_package_name() -> QString {
-  auto random = gb_fac_.RandomGpgZBasePassphase(31);
+  auto random = gb_fac_.RandomGpgZBasePassphase();
   if (!random) {
     LOG_E()
         << "generate random passphrase failed when generating key package name";

@@ -37,9 +37,6 @@ extern "C" {
 // handed to the Rust engine, as GFCoreRust.h declares it. NOLINTNEXTLINE
 void gfc_secure_free_cstr(char *cstr);
 
-// NOLINTNEXTLINE
-void gfc_secure_free(void *ptr, void *);
-
 // Securely free a length-delimited byte buffer allocated by the host
 // (SMAMalloc) and handed to the Rust engine. Unlike gfc_secure_free_cstr(), the
 // length is passed explicitly, so the wipe never depends on a NUL terminator
