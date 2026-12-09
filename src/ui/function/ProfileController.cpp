@@ -50,6 +50,7 @@
 #include "plat/common/PlatformRelaunch.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
+#include "shell/rules/ProfilePackageImport.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/MetaListDialog.h"
 #include "ui/dialog/SecretPrompt.h"
@@ -165,18 +166,10 @@ auto AskImportName(QWidget* parent, const QString& suggestion) -> QString {
 
 void FinishImport(QWidget* parent, const QString& package_path,
                   const QString& staging_dir,
-                  const ProfilePackageReadResult& result,
+                  const Shell::ProfilePackageImportRead& read,
                   const std::function<void()>& on_changed,
                   const std::function<void()>& on_opened) {
-  // Whatever happens below, the extracted tree does not outlive this call: it
-  // holds an unprotected copy of the package's application key.
-  struct ScratchGuard {
-    QString path;
-    ~ScratchGuard() {
-      if (!path.isEmpty()) QDir(path).removeRecursively();
-    }
-  } const guard{staging_dir};
-
+  const auto& result = read.read;
   if (!result.Ok()) {
     const auto title = result.status == ProfilePackageReadStatus::kTAMPERED
                            ? QObject::tr("This File Has Been Altered")
@@ -188,9 +181,7 @@ void FinishImport(QWidget* parent, const QString& package_path,
     return;
   }
 
-  // A package written by a newer build may describe a layout this one cannot
-  // read; checked before anything is adopted rather than after.
-  if (IsProfilePackageTooNew(result.manifest)) {
+  if (read.stage == Shell::ProfilePackageImportStage::kTooNew) {
     QMessageBox::critical(
         parent, QObject::tr("Cannot Import Profile"),
         QObject::tr(
@@ -200,12 +191,10 @@ void FinishImport(QWidget* parent, const QString& package_path,
     return;
   }
 
-  const auto name = AskImportName(parent, result.manifest.display_name.isEmpty()
-                                              ? result.manifest.profile_id
-                                              : result.manifest.display_name);
+  const auto name = AskImportName(parent, read.suggested_name);
   if (name.isEmpty()) return;
 
-  const auto adopted = AdoptProfilePackage(
+  const auto adopted = Shell::AdoptImportedProfilePackage(
       staging_dir, CurrentProfileRoots().profiles_root, name, result.manifest);
   if (!adopted.error.isEmpty()) {
     QMessageBox::critical(parent, QObject::tr("Cannot Import Profile"),
@@ -232,22 +221,18 @@ void FinishImport(QWidget* parent, const QString& package_path,
                             : QObject::tr("None in the file"),
                .dimmed = !result.manifest.workspace_included});
 
-  for (const auto& database : result.manifest.key_databases) {
-    if (!database.external) continue;
+  if (!adopted.unavailable_database.isEmpty()) {
     // Keys kept outside the profile never travel, so a database naming them
     // arrives pointing at nothing. Said once, about the first such database,
     // rather than once per database: the fix is the same for all of them.
     rows.append(
         {.caption = QObject::tr("Keys"),
-         // A manifest entry records no id; the built-in database is never
-         // packed as external, so the name alone tells them apart here.
          .value = QObject::tr("\"%1\" is unavailable")
-                      .arg(KeyDatabaseDisplayName({}, database.name)),
+                      .arg(adopted.unavailable_database),
          .detail = QObject::tr(
              "It pointed at keys kept outside the profile, which do not "
              "travel. Point it somewhere on this computer to use it."),
          .degraded = true});
-    break;
   }
 
   MetaListDialog done(QObject::tr("Profile Imported"),
@@ -702,10 +687,12 @@ void ImportProfileInteractive(QWidget* parent, const QString& path,
       passphrase = *entered;
     }
 
-    const auto roots = CurrentProfileRoots();
-    const auto staging =
-        MakeProfilePackageScratchDir(roots.profiles_root, "extract");
-    if (staging.isEmpty()) {
+    // Whatever happens below, the extracted tree does not outlive this
+    // attempt: it holds an unprotected copy of the package's application key.
+    const Shell::ProfilePackageStaging staging(
+        CurrentProfileRoots().profiles_root);
+    const auto staging_dir = staging.Path();
+    if (staging_dir.isEmpty()) {
       QMessageBox::critical(
           parent, QObject::tr("Cannot Import Profile"),
           QObject::tr("A temporary folder could not be made."),
@@ -713,26 +700,26 @@ void ImportProfileInteractive(QWidget* parent, const QString& path,
       return;
     }
 
-    auto result = std::make_shared<ProfilePackageReadResult>();
+    auto read = std::make_shared<Shell::ProfilePackageImportRead>();
     GpgOperaHelper::WaitForOpera(
         parent, QObject::tr("Reading Profile"),
         [=](const OperaWaitingHd& op_hd) {
           RunOperaAsync(
               [=](const DataObjectPtr&) -> GFOperaStatus {
-                *result = ReadProfilePackage(path, staging, passphrase);
-                return result->Ok() ? 0 : -1;
+                *read = Shell::ReadProfilePackageForImport(path, staging_dir,
+                                                           passphrase);
+                return read->read.Ok() ? 0 : -1;
               },
               [=](GFOperaStatus, const DataObjectPtr&) { op_hd(); },
               "read_profile_package");
         });
 
     if (protected_package &&
-        result->status == ProfilePackageReadStatus::kBAD_PASSPHRASE) {
-      QDir(staging).removeRecursively();
+        read->stage == Shell::ProfilePackageImportStage::kBadPassphrase) {
       continue;
     }
 
-    FinishImport(parent, path, staging, *result, on_changed, on_opened);
+    FinishImport(parent, path, staging_dir, *read, on_changed, on_opened);
     return;
   }
 }

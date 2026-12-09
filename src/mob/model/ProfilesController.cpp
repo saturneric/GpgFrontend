@@ -52,6 +52,7 @@
 #include "model/OffThread.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
+#include "shell/rules/ProfilePackageImport.h"
 #include "shell/rules/SecretEntryRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -324,7 +325,7 @@ void ProfilesController::cancelImport() {
 
 void ProfilesController::read_package(const QString& passphrase) {
   struct Outcome {
-    ProfilePackageReadResult read;
+    Shell::ProfilePackageImportRead read;
     QString error;
     QString id;
     QString name;
@@ -335,8 +336,8 @@ void ProfilesController::read_package(const QString& passphrase) {
   const auto root = ProfilesRoot();
   const auto package = pending_->package;
   const auto scratch = pending_->scratch;
-  const auto staging = MakeProfilePackageScratchDir(root, "extract");
-  if (staging.isEmpty()) {
+  auto staging = std::make_shared<Shell::ProfilePackageStaging>(root);
+  if (staging->Path().isEmpty()) {
     finish_import(false, tr("A temporary folder could not be made."));
     return;
   }
@@ -347,65 +348,60 @@ void ProfilesController::read_package(const QString& passphrase) {
       [outcome, package, scratch, staging, root, taken = TakenNames(),
        secret = GFBuffer(passphrase)]() {
         // Whatever happens, the extracted tree does not stay behind: it holds
-        // the profile's key unprotected.
-        struct Cleanup {
-          QString path;
-          ~Cleanup() { QDir(path).removeRecursively(); }
-        } const cleanup{staging};
+        // the profile's key unprotected. Taken over here, so it goes when
+        // this work ends.
+        const auto tree = std::move(*staging);
 
-        outcome->read = ReadProfilePackage(package, staging, secret);
-        if (!outcome->read.Ok()) return;
-
-        // A package from a newer build may describe a layout this one cannot
-        // read: checked before anything is adopted.
-        const auto& manifest = outcome->read.manifest;
-        if (IsProfilePackageTooNew(manifest)) {
+        outcome->read =
+            Shell::ReadProfilePackageForImport(package, tree.Path(), secret);
+        const auto& manifest = outcome->read.read.manifest;
+        if (outcome->read.stage == Shell::ProfilePackageImportStage::kTooNew) {
           outcome->error = QObject::tr(
                                "This profile was made by a newer version of "
                                "GpgFrontend (%1).")
                                .arg(manifest.writer_version);
           return;
         }
+        if (outcome->read.stage != Shell::ProfilePackageImportStage::kRead) {
+          return;
+        }
 
-        const auto name =
-            FreeName(manifest.display_name.isEmpty() ? manifest.profile_id
-                                                     : manifest.display_name,
-                     taken);
-        const auto adopted = AdoptProfilePackage(staging, root, name, manifest);
-        outcome->error = adopted.error;
-        if (adopted.error.isEmpty()) {
-          outcome->id = adopted.id;
+        const auto name = FreeName(outcome->read.suggested_name, taken);
+        const auto imported = Shell::AdoptImportedProfilePackage(
+            tree.Path(), root, name, manifest);
+        outcome->error = imported.error;
+        if (imported.error.isEmpty()) {
+          outcome->id = imported.id;
           outcome->name = name;
-          // Keys kept outside the profile never travel: a database naming
-          // them arrives pointing at nothing. Said once, about the first,
-          // as the desktop says it.
-          for (const auto& database : manifest.key_databases) {
-            if (!database.external) continue;
+          // Keys kept outside the profile never travel: said once, as the
+          // desktop says it.
+          if (!imported.unavailable_database.isEmpty()) {
             outcome->note =
                 QObject::tr("\"%1\" is unavailable")
-                    .arg(KeyDatabaseDisplayName({}, database.name)) +
+                    .arg(imported.unavailable_database) +
                 "\n" +
                 QObject::tr(
                     "It pointed at keys kept outside the profile, "
                     "which do not travel. Point it somewhere on this "
                     "computer to use it.");
-            break;
           }
         }
       },
       [this, outcome]() {
-        if (outcome->read.status == ProfilePackageReadStatus::kBAD_PASSPHRASE &&
+        const auto& read = outcome->read.read;
+        if (outcome->read.stage ==
+                Shell::ProfilePackageImportStage::kBadPassphrase &&
             pending_ != nullptr) {
           // Asked again, the copy kept.
           set_busy(false);
-          emit SignalPassphraseNeeded(outcome->read.detail.isEmpty()
+          emit SignalPassphraseNeeded(read.detail.isEmpty()
                                           ? tr("That passphrase does not "
                                                "open this file.")
-                                          : outcome->read.detail);
+                                          : read.detail);
           return;
         }
-        if (!outcome->read.Ok()) {
-          finish_import(false, outcome->read.detail);
+        if (!read.Ok()) {
+          finish_import(false, read.detail);
           return;
         }
         finish_import(outcome->error.isEmpty(), outcome->error, outcome->id,
