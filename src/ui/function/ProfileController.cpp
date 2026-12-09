@@ -701,6 +701,7 @@ void ImportProfileInteractive(QWidget* parent, const QString& path,
     }
 
     auto read = std::make_shared<Shell::ProfilePackageImportRead>();
+    const QPointer<QWidget> window(parent);
     GpgOperaHelper::WaitForOpera(
         parent, QObject::tr("Reading Profile"),
         [=](const OperaWaitingHd& op_hd) {
@@ -713,6 +714,9 @@ void ImportProfileInteractive(QWidget* parent, const QString& path,
               [=](GFOperaStatus, const DataObjectPtr&) { op_hd(); },
               "read_profile_package");
         });
+    // The window may have closed during the wait; what follows is shown
+    // without it then.
+    parent = window.data();
 
     if (protected_package &&
         read->stage == Shell::ProfilePackageImportStage::kBadPassphrase) {

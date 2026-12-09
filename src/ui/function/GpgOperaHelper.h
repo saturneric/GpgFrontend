@@ -338,6 +338,11 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
    * simply parentless. Callers pass `qApp->activeWindow()`, which is null
    * whenever no window of this application is active.
    *
+   * Returns once @p opera has reported, even when @p parent and the dialog
+   * were destroyed meanwhile; only an operation that never started (its
+   * start is queued to @p parent) returns without reporting. A caller must
+   * still check its own window before touching it afterwards.
+   *
    * @param parent parent widget, or nullptr
    * @param title dialog title
    * @param opera operation to run

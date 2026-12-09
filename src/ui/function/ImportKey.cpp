@@ -101,12 +101,16 @@ void ImportKeyBackupFrom(QWidget* parent, int channel,
     if (code.Empty()) return;
 
     auto opened = std::make_shared<Shell::KeyBackupImport>();
+    const QPointer<QWidget> window(parent);
     GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, [=]() -> GFError {
           *opened = Shell::ImportKeyBackup(channel, backup, in_buffer, code);
           return {};
         });
+    // The window may have closed during the wait; what follows is shown
+    // without it then.
+    parent = window.data();
 
     switch (opened->problem) {
       case Shell::KeyBackupProblem::kNone:
@@ -160,9 +164,13 @@ void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
   // parent, possibly off the GUI thread, under its engine lease) stays as it
   // was.
   if (from_window) {
+    const QPointer<QWidget> window(parent);
     GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, import);
+    // The window may have closed during the wait; the report then opens
+    // without it.
+    parent = window.data();
   } else {
     import();
   }

@@ -46,6 +46,54 @@ TEST(WaitForOperaTest, TheQueuedStartOfAnOperationNeverHasANullReceiver) {
   EXPECT_NE(UI::OperaStartContext(nullptr), nullptr);
 }
 
+// The wait runs on the main thread: it makes a waiting dialog. Its state is
+// shared, so an operation that reported after a wait that ended too early
+// writes into something still alive.
+TEST(WaitForOperaTest, TheWaitOutlivesAParentThatDiesWhileTheOperationRuns) {
+  auto reported = std::make_shared<bool>(false);
+  auto returned_after_report = std::make_shared<bool>(false);
+
+  RunOnMainThread([=]() {
+    QPointer<QWidget> parent = new QWidget();
+    UI::GpgOperaHelper::WaitForOpera(
+        parent, u"WaitForOperaTest"_s, [=](const UI::OperaWaitingHd& hd) {
+          // The window goes first, as a key's details do when a refresh
+          // closes them, and its waiting dialog with it; the operation
+          // reports only after that.
+          QTimer::singleShot(0, qApp, [parent]() { delete parent.data(); });
+          QTimer::singleShot(50, qApp, [reported, hd]() {
+            *reported = true;
+            hd();
+          });
+        });
+    *returned_after_report = *reported;
+    delete parent.data();
+  });
+
+  EXPECT_TRUE(*returned_after_report)
+      << "the wait ended before the operation reported";
+}
+
+// A start queued to a parent that is gone never runs, and nothing would ever
+// report: the wait must end anyway.
+TEST(WaitForOperaTest, AnOperationWhoseParentDiedBeforeItStartedEndsTheWait) {
+  auto started = std::make_shared<bool>(false);
+
+  RunOnMainThread([=]() {
+    auto* parent = new QWidget();
+    // Queued ahead of the start, which goes to the parent.
+    QMetaObject::invokeMethod(
+        qApp, [parent]() { delete parent; }, Qt::QueuedConnection);
+    UI::GpgOperaHelper::WaitForOpera(parent, u"WaitForOperaTest"_s,
+                                     [=](const UI::OperaWaitingHd& hd) {
+                                       *started = true;
+                                       hd();
+                                     });
+  });
+
+  EXPECT_FALSE(*started);
+}
+
 // --- GpgOperaContextHolderTest -------------------------------------------
 //
 // GpgOperaContextBasement owns a reference cycle: the operas it holds capture a

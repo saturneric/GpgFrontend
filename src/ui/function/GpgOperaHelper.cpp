@@ -904,9 +904,20 @@ void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
 
   QObject::connect(dialog, &QDialog::finished, &looper, &QEventLoop::quit);
 
-  // A dialog that dies with its parent never reports finished, and the loop
-  // below would have nothing left to wait for.
-  QObject::connect(dialog, &QObject::destroyed, &looper, &QEventLoop::quit);
+  // Whether the operation was started, and whether it reported.
+  struct Progress {
+    bool started = false;
+    bool done = false;
+  };
+  auto progress = std::make_shared<Progress>();
+
+  // A dialog that dies with its parent never reports finished. The wait goes
+  // on until the operation reports all the same: callers read what it wrote
+  // once this returns, and it may still be writing. Only a start that never
+  // happened (queued to the parent that just died) ends the wait here.
+  QObject::connect(dialog, &QObject::destroyed, &looper, [&looper, progress]() {
+    if (!progress->started || progress->done) looper.quit();
+  });
 
   if (cancel_channel >= 0) {
     QObject::connect(
@@ -917,12 +928,19 @@ void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
   // Only present the dialog if the operation runs longer than the threshold.
   QPointer<QTimer> const show_timer = StartDeferredShowTimer(dialog);
 
+  QPointer<QEventLoop> const loop(&looper);
   QMetaObject::invokeMethod(
       OperaStartContext(parent),
       [=]() {
-        opera([dialog, show_timer]() {
+        progress->started = true;
+        opera([dialog, show_timer, loop, progress]() {
+          progress->done = true;
           if (show_timer) show_timer->stop();
-          if (dialog) dialog->SlotFinish();
+          if (dialog) {
+            dialog->SlotFinish();
+          } else if (loop) {
+            loop->quit();
+          }
         });
       },
       Qt::QueuedConnection);
