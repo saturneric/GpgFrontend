@@ -496,15 +496,41 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   [[nodiscard]] auto find_file_page_by_path(const QString& path) const -> int;
 
   /**
-   * @brief
+   * @brief Whether @p file_info names a file small enough for the text
+   * editor, without reading it.
    *
-   * @param file_info
-   * @param error_message
-   * @return true
-   * @return false
+   * @param file_info the file
+   * @param error_message set to why not, when not
    */
-  static auto can_open_as_text_file(const QFileInfo& file_info,
-                                    QString* error_message) -> bool;
+  static auto check_text_file_size(const QFileInfo& file_info,
+                                   QString* error_message) -> bool;
+
+  /**
+   * @brief Read @p file_info whole and check it is UTF-8 text the editor may
+   * open. Touches no widget, so it may run off the GUI thread.
+   *
+   * @param file_info the file
+   * @param bytes set to what was read
+   * @param error_message set to why not, when not
+   */
+  static auto read_text_file(const QFileInfo& file_info, QByteArray* bytes,
+                             QString* error_message) -> bool;
+
+  /**
+   * @brief Read @p file_info with read_text_file() on a task runner, then
+   * call @p on_read with its bytes, or else warn and call @p on_refused, on
+   * this thread. Neither is called once this widget is gone.
+   */
+  void read_text_file_async(
+      const QFileInfo& file_info,
+      const std::function<void(const QByteArray&)>& on_read,
+      const std::function<void()>& on_refused = {});
+
+  /**
+   * @brief Remove @p page's tab the way closing it does, for a page whose
+   * document never loaded.
+   */
+  void discard_tab(PlainTextEditorPage* page);
 
   /**
    * @brief

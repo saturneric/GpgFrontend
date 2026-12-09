@@ -35,8 +35,6 @@
 
 #include "core/function/GFBufferFactory.h"
 #include "core/model/SettingsObject.h"
-#include "core/thread/FileReadTask.h"
-#include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/MemoryUtils.h"
 #include "sdk/GFSDKTypes.h"
 #include "ui/function/AppearanceFont.h"
@@ -318,6 +316,35 @@ void PlainTextEditorPage::SetContentFromBytes(const QByteArray &bytes) {
   update_status_bar();
 }
 
+void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
+  auto *text_page = GetTextPage();
+
+  sign_marked_ = false;
+  text_page->blockSignals(true);
+  text_page->document()->blockSignals(true);
+  text_page->setUndoRedoEnabled(false);
+
+  load_bytes_into_editor(bytes);
+  read_bytes_ = static_cast<size_t>(bytes.size());
+  read_done_ = true;
+
+  text_page->blockSignals(false);
+  text_page->document()->blockSignals(false);
+  text_page->setUndoRedoEnabled(true);
+  text_page->document()->setModified(false);
+  text_page->document()->clearUndoRedoStacks();
+
+  set_loading_state(false);
+  update_status_bar();
+  slot_format_gpg_header();
+  slot_update_sha256();
+  apply_text_direction();
+
+  text_page->setFocus();
+  // Read in full: Save and the operations may run on it now.
+  emit SignalCryptoOperationsChanged();
+}
+
 void PlainTextEditorPage::SetOperationResultBytes(const QByteArray &bytes) {
   if (IsOperationUndoEnabled()) {
     // One edit block, so a single Ctrl+Z brings back the text the operation
@@ -451,158 +478,6 @@ void PlainTextEditorPage::slot_update_sha256() {
   const auto hex = result->ConvertToQByteArray().toHex();
   ui_->sha256Label->setText(u"SHA256: %1…"_s.arg(QString(hex.left(16))));
   ui_->sha256Label->setToolTip(u"SHA256: %1"_s.arg(QString(hex)));
-}
-
-namespace {
-
-/// How many bytes at the end of @p bytes start a UTF-8 sequence that the
-/// bytes do not finish.
-auto IncompleteUtf8TailLength(const QByteArray &bytes) -> qsizetype {
-  const auto size = bytes.size();
-  for (qsizetype back = 1; back <= 3 && back <= size; ++back) {
-    const auto byte = static_cast<unsigned char>(bytes.at(size - back));
-    if ((byte & 0xC0) == 0x80) continue;  // continuation byte, keep looking
-    qsizetype needed = 1;
-    if ((byte & 0xE0) == 0xC0) needed = 2;
-    if ((byte & 0xF0) == 0xE0) needed = 3;
-    if ((byte & 0xF8) == 0xF0) needed = 4;
-    return back < needed ? back : 0;
-  }
-  return 0;
-}
-
-}  // namespace
-
-void PlainTextEditorPage::ReadFile() {
-  read_done_ = false;
-  read_bytes_ = 0;
-  last_insert_has_partial_cr_ = false;
-  partial_utf8_.clear();
-  sign_marked_ = false;
-  is_crlf_ = false;
-  crlf_breaks_ = 0;
-  lf_breaks_ = 0;
-
-  auto *text_page = this->GetTextPage();
-
-  set_loading_state(true, tr("Loading..."));
-
-  text_page->clear();
-  text_page->blockSignals(true);
-  text_page->document()->blockSignals(true);
-  text_page->setUndoRedoEnabled(false);
-  text_page->document()->setModified(false);
-  // Nothing is saved or operated on until the whole file is in.
-  emit SignalCryptoOperationsChanged();
-
-  const auto target_path = this->full_file_path_;
-
-  auto task_runner =
-      GpgFrontend::Thread::TaskRunnerGetter::GetInstance().GetTaskRunner();
-
-  auto *read_task = new FileReadTask(target_path);
-
-  connect(read_task, &FileReadTask::SignalFileBytesRead, this,
-          &PlainTextEditorPage::slot_insert_text, Qt::QueuedConnection);
-  connect(this, &PlainTextEditorPage::SignalUIBytesDisplayed, read_task,
-          &FileReadTask::SignalFileBytesReadNext, Qt::QueuedConnection);
-
-  // A page closed or destroyed mid-load stops the read: the task holds the
-  // file open until it is told to end. QWidget::close() is a slot, not a
-  // signal, so it is the page's destroyed() that is listened to (the page is
-  // WA_DeleteOnClose, and a tab close deletes it). The task lives on the
-  // runner thread; the guard covers a task that already ended by itself.
-  connect(this, &QObject::destroyed, read_task,
-          [read_task = QPointer<FileReadTask>(read_task)]() {
-            if (!read_task.isNull()) emit read_task->SignalTaskShouldEnd(0);
-          });
-
-  connect(read_task, &FileReadTask::SignalFileBytesReadEnd, this, [=]() {
-    FLOG_D("file read done");
-
-    // The file ended in a lone CR held back for a following LF, or in a
-    // truncated UTF-8 sequence: both are still part of the file.
-    QString tail = QString::fromUtf8(partial_utf8_);
-    read_bytes_ += static_cast<size_t>(partial_utf8_.size());
-    if (last_insert_has_partial_cr_) {
-      tail += QLatin1Char('\r');
-      read_bytes_ += 1;
-    }
-    partial_utf8_.clear();
-    last_insert_has_partial_cr_ = false;
-    if (!tail.isEmpty()) text_page->insertPlainText(tail);
-
-    this->read_done_ = true;
-
-    text_page->blockSignals(false);
-    text_page->document()->blockSignals(false);
-    text_page->setUndoRedoEnabled(true);
-    text_page->document()->setModified(false);
-    text_page->document()->clearUndoRedoStacks();
-
-    set_loading_state(false);
-    update_status_bar();
-    slot_format_gpg_header();
-    slot_update_sha256();
-    apply_text_direction();
-
-    text_page->setFocus();
-    emit SignalCryptoOperationsChanged();
-  });
-
-  // What was read so far is not the file: it stays read-only, and with
-  // ReadDone() still false Save refuses it, so it can never be saved over the
-  // file as if it were the whole of it.
-  connect(read_task, &FileReadTask::SignalFileReadFailed, this, [=]() {
-    LOG_W() << "reading the file for the editor failed:" << target_path;
-    partial_utf8_.clear();
-    last_insert_has_partial_cr_ = false;
-    text_page->blockSignals(false);
-    text_page->document()->blockSignals(false);
-    text_page->setUndoRedoEnabled(true);
-    text_page->document()->setModified(false);
-    text_page->document()->clearUndoRedoStacks();
-    set_loading_state(true, tr("The file could not be read."));
-    emit SignalCryptoOperationsChanged();
-  });
-
-  task_runner->PostTask(read_task);
-}
-
-void PlainTextEditorPage::slot_insert_text(QByteArray bytes_data) {
-  // The CR held back from the last chunk, whether or not an LF follows it.
-  if (last_insert_has_partial_cr_) bytes_data.prepend('\r');
-
-  if (!bytes_data.isEmpty() && bytes_data.endsWith('\r')) {
-    last_insert_has_partial_cr_ = true;
-    bytes_data.chop(1);
-  } else {
-    last_insert_has_partial_cr_ = false;
-  }
-
-  // The CR held back above is counted with the LF that follows it.
-  const auto [crlf, lf] = CountLineBreaks(bytes_data);
-  crlf_breaks_ += crlf;
-  lf_breaks_ += lf;
-  is_crlf_ = crlf_breaks_ > lf_breaks_;
-
-  // A UTF-8 sequence cut by the chunk boundary waits for the rest of it in
-  // the next chunk instead of becoming replacement characters.
-  bytes_data.prepend(partial_utf8_);
-  partial_utf8_ = bytes_data.right(IncompleteUtf8TailLength(bytes_data));
-  bytes_data.chop(partial_utf8_.size());
-
-  read_bytes_ += static_cast<size_t>(bytes_data.size());
-
-  ui_->textPage->insertPlainText(QString::fromUtf8(bytes_data));
-
-  update_status_bar();
-
-  if (read_bytes_ > 0) {
-    ui_->loadingLabel->setText(tr("Loading... %1 KB").arg(read_bytes_ / 1024));
-  }
-
-  QTimer::singleShot(25, this, &PlainTextEditorPage::SignalUIBytesDisplayed);
 }
 
 auto PlainTextEditorPage::ReadDone() const -> bool { return this->read_done_; }

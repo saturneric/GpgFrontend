@@ -254,8 +254,9 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   RunOnMainThread([&] { delete edit; });
 }
 
-// A file is read in 8 KiB chunks. A UTF-8 character split across two of them
-// must arrive whole, not as two replacement characters.
+// A file was read in 8 KiB chunks, and is now read whole. Either way a UTF-8
+// character across the old chunk boundary must arrive whole, not as two
+// replacement characters.
 TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

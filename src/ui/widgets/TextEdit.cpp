@@ -127,8 +127,8 @@ void TextEdit::SlotNewFileBrowserTabWithDirectory() {
 void TextEdit::SlotOpenFile(const QString& path) {
   // All open-time validation (regular/readable file, size limit, binary
   // detection) and its user-facing messages live in
-  // TextEditTabWidget::SlotOpenFile via can_open_as_text_file(), so delegate
-  // here instead of duplicating the checks and their translation strings.
+  // TextEditTabWidget::SlotOpenFile (check_text_file_size, read_text_file),
+  // so delegate here instead of duplicating the checks and their strings.
   tab_widget_->SlotOpenFile(path);
 }
 

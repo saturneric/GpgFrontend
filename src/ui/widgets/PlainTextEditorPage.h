@@ -49,9 +49,9 @@ struct NativeWidgetEntry;
  * small status area showing cursor position, character count, line-ending style
  * and encoding.
  *
- * If a file path is provided, the page can load the file asynchronously through
- * FileReadTask. File contents are inserted in chunks to keep the UI responsive.
- * During loading, the editor is disabled and the loading label shows progress.
+ * If a file path is provided, the page waits in a loading state, with the
+ * editor disabled, until LoadFileBytes() hands it the file's bytes, read
+ * elsewhere.
  *
  * The page also applies editor appearance settings, uses a preferred monospace
  * font for each platform, and lightly formats OpenPGP cleartext signature
@@ -66,8 +66,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    *
    * The page initializes the editor UI, status labels and appearance settings.
    * If @p file_path is empty, the page is immediately marked as ready. If a
-   * file path is provided, the page starts in loading state until ReadFile()
-   * finishes.
+   * file path is provided, the page starts in loading state until
+   * LoadFileBytes() fills it.
    *
    * @param file_path File path associated with this editor page. May be empty
    *                  for a new unsaved page.
@@ -331,17 +331,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void CloseNoteByClass(const char* className);
 
   /**
-   * @brief Starts asynchronous loading of the associated file.
-   *
-   * The editor is cleared, disabled, and filled incrementally by FileReadTask.
-   * Undo/redo and document signals are temporarily blocked during loading. When
-   * reading finishes, the editor is re-enabled, marked as unmodified, the
-   * status bar is refreshed, and OpenPGP cleartext signature headers are
-   * formatted.
-   */
-  void ReadFile();
-
-  /**
    * @brief Returns whether file loading has completed.
    *
    * New pages without an associated file path are considered ready immediately.
@@ -448,6 +437,15 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SetContentFromBytes(const QByteArray& bytes);
 
   /**
+   * @brief Fills a page opened on a file with that file's bytes, read
+   * elsewhere, and ends its loading state.
+   *
+   * The document comes out clean, with no undo history, and the page becomes
+   * editable.
+   */
+  void LoadFileBytes(const QByteArray& bytes);
+
+  /**
    * @brief Fills the document with the bytes an in-app operation produced.
    *
    * The other half of SetContentFromBytes(): same byte-exact handling of line
@@ -462,15 +460,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SetOperationResultBytes(const QByteArray& bytes);
 
  signals:
-  /**
-   * @brief Emitted after a chunk of file bytes has been displayed in the
-   * editor.
-   *
-   * FileReadTask uses this signal as a back-pressure mechanism. After the UI
-   * has inserted one chunk, this signal requests the next chunk.
-   */
-  void SignalUIBytesDisplayed();
-
   /**
    * @brief Emitted when the direction mode chosen for this page changes.
    *
@@ -548,17 +537,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    */
   void slot_update_sha256();
 
-  /**
-   * @brief Inserts one chunk of file bytes into the editor.
-   *
-   * The byte chunk is decoded as UTF-8, inserted into the editor, and counted
-   * as loaded progress. CRLF line endings are detected across chunk boundaries.
-   * After insertion, the next read chunk is requested shortly afterwards.
-   *
-   * @param bytes_data File bytes read by FileReadTask.
-   */
-  void slot_insert_text(QByteArray bytes_data);
-
  private:
   friend class NativeDocumentPort;
 
@@ -621,11 +599,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   /// Whether the document is written with CRLF line endings: true when the
   /// bytes it came from had more CRLF than bare LF line breaks.
   bool is_crlf_ = false;
-  qsizetype crlf_breaks_ = 0;  ///< CRLF line breaks read so far (ReadFile).
-  qsizetype lf_breaks_ = 0;    ///< Bare LF line breaks read so far (ReadFile).
-  bool last_insert_has_partial_cr_ =
-      false;                        ///< Whether previous chunk ended with '\r'.
-  QByteArray partial_utf8_;  ///< A UTF-8 sequence cut off by the last chunk.
   QTimer* sha256_timer_ = nullptr;  ///< Debounce timer for SHA-256 updates.
   TextDirectionMode text_direction_mode_ =
       kTEXT_DIRECTION_AUTO;               ///< Configured direction mode.
