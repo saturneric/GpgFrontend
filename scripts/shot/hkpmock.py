@@ -91,6 +91,7 @@ class MockKeyServer:
     def __init__(self, directory: Path) -> None:
         self.keys = load_keys(directory)
         self.requests: list[str] = []
+        self._closed = False
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -142,7 +143,9 @@ class MockKeyServer:
 
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._httpd.daemon_threads = True
-        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        # A short poll: close() waits for it, once per battle run.
+        self._thread = threading.Thread(target=self._httpd.serve_forever,
+                                        kwargs={"poll_interval": 0.05}, daemon=True)
         self._thread.start()
 
     @property
@@ -151,5 +154,9 @@ class MockKeyServer:
         return f"{host}:{port}"
 
     def close(self) -> None:
+        """Stop serving; closing again does nothing."""
+        if self._closed:
+            return
+        self._closed = True
         self._httpd.shutdown()
         self._httpd.server_close()
