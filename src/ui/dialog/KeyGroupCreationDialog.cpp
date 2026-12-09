@@ -103,7 +103,7 @@ KeyGroupCreationDialog::KeyGroupCreationDialog(int channel, QStringList key_ids,
   button_box->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
 
   connect(button_box, &QDialogButtonBox::accepted, this,
-          &KeyGroupCreationDialog::slot_create_new_uid);
+          &KeyGroupCreationDialog::slot_create_group);
   connect(button_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
   connect(name_, &QLineEdit::textChanged, this,
@@ -150,7 +150,7 @@ void KeyGroupCreationDialog::showEvent(QShowEvent* event) {
   if (!isRectRestored()) movePosition2CenterOfParent();
 }
 
-void KeyGroupCreationDialog::slot_create_new_uid() {
+void KeyGroupCreationDialog::slot_create_group() {
   // Shared with KeyGroupEditDialog so the two forms cannot disagree about what
   // a valid key group is.
   const auto problem = ValidateKeyGroupMetadata(name_->text(), email_->text());

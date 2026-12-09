@@ -68,8 +68,9 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
 
   // At least three days, two years to start with. Setting the minimum twice
   // made two years the shortest expiry there was.
-  ui_->dateEdit->setMinimumDateTime(QDateTime::currentDateTime().addDays(3));
-  ui_->dateEdit->setDateTime(QDateTime::currentDateTime().addYears(2));
+  const auto now = CurrentDateTime();
+  ui_->dateEdit->setMinimumDateTime(now.addDays(3));
+  ui_->dateEdit->setDateTime(now.addYears(2));
 
   connect(ui_->generateButton, &QPushButton::clicked, this,
           &GenerateCardKeyDialog::slot_generate_card_key);

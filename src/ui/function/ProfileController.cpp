@@ -62,6 +62,21 @@ namespace GpgFrontend::UI {
 
 namespace {
 
+/**
+ * @brief Open @p target in a new window, or say why it could not be opened.
+ * Calls @p on_opened only once the new window is on its way.
+ */
+void OpenProfileOrWarn(QWidget* parent, const ProfileTarget& target,
+                       const std::function<void()>& on_opened) {
+  const auto opened = OpenProfileInNewWindow(target);
+  if (!opened.Ok()) {
+    QMessageBox::warning(parent, QObject::tr("Cannot Open Profile"),
+                         opened.detail, QMessageBox::Ok);
+    return;
+  }
+  if (on_opened) on_opened();
+}
+
 /// The shortest passphrase a package being written back may be sealed with.
 /// Lower than kMinSecretLength because a package sealed before that floor
 /// existed may use this many, and its owner re-typing it must not be refused.
@@ -248,13 +263,7 @@ void FinishImport(QWidget* parent, const QString& package_path,
 
   if (done.Choice() != open_it) return;
 
-  const auto opened = OpenProfileInNewWindow({.profile_id = adopted.id});
-  if (!opened.Ok()) {
-    QMessageBox::warning(parent, QObject::tr("Cannot Open Profile"),
-                         opened.detail, QMessageBox::Ok);
-    return;
-  }
-  if (on_opened) on_opened();
+  OpenProfileOrWarn(parent, {.profile_id = adopted.id}, on_opened);
 }
 
 }  // namespace
@@ -776,14 +785,7 @@ void FinishCreateProfile(QWidget* parent, const QString& display_name,
     return;
   }
 
-  const auto opened = OpenProfileInNewWindow({.profile_id = id});
-  if (!opened.Ok()) {
-    QMessageBox::warning(parent, QObject::tr("Cannot Open Profile"),
-                         opened.detail, QMessageBox::Ok);
-    return;
-  }
-
-  if (on_opened) on_opened();
+  OpenProfileOrWarn(parent, {.profile_id = id}, on_opened);
 }
 
 }  // namespace
@@ -860,13 +862,7 @@ void OpenTemporaryProfileInteractive(QWidget* parent,
   target.inherited_settings =
       SnapshotInheritedSettings(settings, InheritableSettingGroups());
 
-  const auto opened = OpenProfileInNewWindow(target);
-  if (!opened.Ok()) {
-    QMessageBox::warning(parent, QObject::tr("Cannot Open Profile"),
-                         opened.detail, QMessageBox::Ok);
-    return;
-  }
-  if (on_opened) on_opened();
+  OpenProfileOrWarn(parent, target, on_opened);
 }
 
 auto RecentProfiles(int limit) -> QList<ProfileRegistryEntry> {

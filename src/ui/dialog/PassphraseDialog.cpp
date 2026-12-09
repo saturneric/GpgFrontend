@@ -164,6 +164,9 @@ PassphraseDialog::PassphraseDialog(
 
   passphrase_strength_label_ = new QLabel(strength_widget);
   passphrase_strength_label_->setMinimumWidth(80);
+  auto strength_font = passphrase_strength_label_->font();
+  strength_font.setWeight(QFont::DemiBold);
+  passphrase_strength_label_->setFont(strength_font);
   passphrase_strength_label_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
   strength_layout->addWidget(passphrase_strength_bar_, 1);
@@ -326,8 +329,9 @@ void PassphraseDialog::update_passphrase_strength(const QString& text) {
       "QProgressBar::chunk { border-radius: 4px; background-color: %1; }"_s.arg(
           color));
 
-  passphrase_strength_label_->setStyleSheet(
-      u"color: %1; font-weight: 600;"_s.arg(color));
+  // Through the palette, not a style sheet, as SecretEntryPanel does: a sheet
+  // on the label rewrites its palette and fights the theme's own.
+  SetLabelTextColor(passphrase_strength_label_, QColor(color));
   passphrase_strength_label_->setText(
       Shell::PassphraseStrengthDescription(strength));
 }
