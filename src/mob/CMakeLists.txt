@@ -131,6 +131,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/PinSheet.qml
     qml/components/ConfirmSheet.qml
     qml/components/StoreLockedSheet.qml
+    qml/components/InteractionAlert.qml
     qml/components/PassphraseSheet.qml
     qml/components/ImportSheet.qml
     qml/components/KeyPackageImportSheet.qml
