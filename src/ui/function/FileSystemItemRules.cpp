@@ -36,6 +36,7 @@
 #include <QFileInfo>
 
 #include "core/utils/FilesystemUtils.h"
+#include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::UI {
 
@@ -248,12 +249,8 @@ auto SanitizedFileName(const QString& name) -> QString {
 auto FreeFileName(const QString& dir, const QString& name) -> QString {
   const QDir target(dir);
   if (!QFileInfo::exists(target.filePath(name))) return name;
-  const QFileInfo info(name);
-  const auto base = info.completeBaseName();
-  const auto suffix = info.suffix();
   for (int n = 2; n < 10000; ++n) {
-    auto candidate = QStringLiteral("%1 (%2)").arg(base).arg(n);
-    if (!suffix.isEmpty()) candidate += u'.' + suffix;
+    const auto candidate = NumberedFileName(name, n);
     if (!QFileInfo::exists(target.filePath(candidate))) return candidate;
   }
   return {};
