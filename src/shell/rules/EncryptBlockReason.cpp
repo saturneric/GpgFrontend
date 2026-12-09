@@ -102,6 +102,36 @@ auto IsGroup(const GpgAbstractKey& key) -> bool {
   return key.KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
 }
 
+/// Why a key that has lapsed may not be used, or nothing when it has not: the
+/// same sentence for encrypting and signing.
+auto LapsedKeyReason(const QString& label, bool revoked, bool expired,
+                     bool disabled, const QDateTime& expires) -> QString {
+  if (revoked) {
+    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
+                                       "The key of %1 has been revoked.")
+        .arg(label);
+  }
+  if (expired) {
+    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
+                                       "The key of %1 expired on %2.")
+        .arg(label, FormatDate(expires));
+  }
+  if (disabled) {
+    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
+                                       "The key of %1 is disabled.")
+        .arg(label);
+  }
+  return {};
+}
+
+/// LapsedKeyReason() as a short note.
+auto LapsedKeyNote(bool revoked, bool expired, bool disabled) -> QString {
+  if (revoked) return QCoreApplication::translate("Wording", "Revoked");
+  if (expired) return QCoreApplication::translate("Wording", "Expired");
+  if (disabled) return QCoreApplication::translate("Wording", "Disabled");
+  return {};
+}
+
 }  // namespace
 
 auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
@@ -120,22 +150,10 @@ auto DescribeEncryptBlock(const EncryptKeyFacts& facts) -> QString {
         .arg(facts.label);
   }
 
-  if (facts.revoked) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 has been revoked.")
-        .arg(facts.label);
-  }
-
-  if (facts.expired) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 expired on %2.")
-        .arg(facts.label, FormatDate(facts.expires));
-  }
-
-  if (facts.disabled) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 is disabled.")
-        .arg(facts.label);
+  if (auto lapsed = LapsedKeyReason(facts.label, facts.revoked, facts.expired,
+                                    facts.disabled, facts.expires);
+      !lapsed.isEmpty()) {
+    return lapsed;
   }
 
   bool any_encrypt = false;
@@ -181,9 +199,10 @@ auto EncryptBlockNote(const EncryptKeyFacts& facts) -> QString {
   if (facts.group) {
     return QCoreApplication::translate("Wording", "Holds an unusable key");
   }
-  if (facts.revoked) return QCoreApplication::translate("Wording", "Revoked");
-  if (facts.expired) return QCoreApplication::translate("Wording", "Expired");
-  if (facts.disabled) return QCoreApplication::translate("Wording", "Disabled");
+  if (auto lapsed = LapsedKeyNote(facts.revoked, facts.expired, facts.disabled);
+      !lapsed.isEmpty()) {
+    return lapsed;
+  }
   return QCoreApplication::translate("Wording", "Cannot be encrypted to");
 }
 
@@ -263,20 +282,10 @@ auto DescribeSignBlock(const SignKeyFacts& facts) -> QString {
                "%1 is not a key of your own: its secret key is not here.")
         .arg(facts.label);
   }
-  if (facts.revoked) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 has been revoked.")
-        .arg(facts.label);
-  }
-  if (facts.expired) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 expired on %2.")
-        .arg(facts.label, FormatDate(facts.expires));
-  }
-  if (facts.disabled) {
-    return QCoreApplication::translate("GpgFrontend::Shell::EncryptBlockReason",
-                                       "The key of %1 is disabled.")
-        .arg(facts.label);
+  if (auto lapsed = LapsedKeyReason(facts.label, facts.revoked, facts.expired,
+                                    facts.disabled, facts.expires);
+      !lapsed.isEmpty()) {
+    return lapsed;
   }
   return QCoreApplication::translate(
              "GpgFrontend::Shell::EncryptBlockReason",
@@ -290,9 +299,10 @@ auto SignBlockNote(const SignKeyFacts& facts) -> QString {
   if (!facts.secret) {
     return QCoreApplication::translate("Wording", "Not a key of your own");
   }
-  if (facts.revoked) return QCoreApplication::translate("Wording", "Revoked");
-  if (facts.expired) return QCoreApplication::translate("Wording", "Expired");
-  if (facts.disabled) return QCoreApplication::translate("Wording", "Disabled");
+  if (auto lapsed = LapsedKeyNote(facts.revoked, facts.expired, facts.disabled);
+      !lapsed.isEmpty()) {
+    return lapsed;
+  }
   return QCoreApplication::translate("Wording", "Cannot sign");
 }
 

@@ -29,6 +29,7 @@
 #include "shell/rules/RecipientConfirm.h"
 
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/RecipientRules.h"
 
 namespace GpgFrontend::Shell {
@@ -39,9 +40,8 @@ auto NeedsRecipientConfirmation(qsizetype checked_count, bool setting_on)
 }
 
 auto FormatKeyIdForDisplay(const QString& id) -> QString {
-  QStringList groups;
-  for (qsizetype i = 0; i < id.size(); i += 4) groups.append(id.mid(i, 4));
-  return groups.join(' ');
+  // Grouped in fours, as a fingerprint is: a key ID is never 64 digits long.
+  return FormatFingerprint(id);
 }
 
 auto BuildRecipientConfirmHtml(int channel, const GpgAbstractKeyPtrList& keys,
