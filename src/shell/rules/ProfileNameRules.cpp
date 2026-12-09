@@ -28,6 +28,9 @@
 
 #include "shell/rules/ProfileNameRules.h"
 
+#include "core/profile/ProfilePackage.h"
+#include "shell/rules/KeyExportRules.h"
+
 namespace GpgFrontend::Shell {
 
 auto CheckProfileName(const QString& name, const QStringList& taken)
@@ -44,6 +47,15 @@ auto CheckProfileName(const QString& name, const QStringList& taken)
       });
   if (clash) return ProfileNameProblem::kTaken;
   return ProfileNameProblem::kNone;
+}
+
+auto ProfilePackageFileName(const QString& display_name) -> QString {
+  // Sanitised: the name is the user's, and a '/' or a reserved name in it
+  // would point the suggestion at another folder or at nothing.
+  auto stem = SanitiseFileNameField(
+      display_name.simplified().replace(' ', '-').toLower());
+  if (stem.isEmpty()) stem = QStringLiteral("profile");
+  return stem + QLatin1StringView(kProfilePackageExtension);
 }
 
 }  // namespace GpgFrontend::Shell

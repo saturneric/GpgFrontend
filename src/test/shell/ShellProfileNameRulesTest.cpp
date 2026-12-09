@@ -35,6 +35,7 @@ namespace GpgFrontend::Test {
 using Shell::CheckProfileName;
 using Shell::kMaxProfileNameLength;
 using Shell::ProfileNameProblem;
+using Shell::ProfilePackageFileName;
 
 TEST(ShellProfileNameRulesTest, ANameIsNeededAndNotTooLong) {
   EXPECT_EQ(CheckProfileName({}), ProfileNameProblem::kEmpty);
@@ -68,6 +69,23 @@ TEST(ShellProfileNameRulesTest, ATakenNameIsComparedTrimmed) {
   const QStringList taken{QStringLiteral(" Work  ")};
   EXPECT_EQ(CheckProfileName(QStringLiteral("work"), taken),
             ProfileNameProblem::kTaken);
+}
+
+// The name a profile is offered to be exported as, on either interface.
+TEST(ShellProfileNameRulesTest, APackageIsNamedAfterTheProfile) {
+  EXPECT_EQ(ProfilePackageFileName(QStringLiteral("Work Keys")),
+            QStringLiteral("work-keys.gfp"));
+  EXPECT_EQ(ProfilePackageFileName(QStringLiteral("  Work   Keys ")),
+            QStringLiteral("work-keys.gfp"));
+  // What no filesystem takes is left out.
+  EXPECT_EQ(ProfilePackageFileName(QStringLiteral("Work: 2026")),
+            QStringLiteral("work-2026.gfp"));
+  EXPECT_EQ(ProfilePackageFileName(QStringLiteral("a/b")),
+            QStringLiteral("ab.gfp"));
+  // Nothing left: still a name.
+  EXPECT_EQ(ProfilePackageFileName({}), QStringLiteral("profile.gfp"));
+  EXPECT_EQ(ProfilePackageFileName(QStringLiteral("???")),
+            QStringLiteral("profile.gfp"));
 }
 
 }  // namespace GpgFrontend::Test

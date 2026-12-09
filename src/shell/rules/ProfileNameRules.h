@@ -47,4 +47,13 @@ auto GF_SHELL_EXPORT CheckProfileName(const QString& name,
                                       const QStringList& taken = {})
     -> ProfileNameProblem;
 
+/**
+ * @brief The file name a profile called @p display_name is offered to be
+ * exported as: its name in lower case, words joined by dashes, without what a
+ * filesystem does not take (SanitiseFileNameField()), and the package
+ * extension. "profile" when nothing of the name is left.
+ */
+auto GF_SHELL_EXPORT ProfilePackageFileName(const QString& display_name)
+    -> QString;
+
 }  // namespace GpgFrontend::Shell

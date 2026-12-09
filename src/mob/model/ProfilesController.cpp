@@ -160,12 +160,8 @@ auto ProfilesController::Profiles() const -> QVariantList {
 
 auto ProfilesController::CurrentName() const -> QString {
   if (!ProfileSession::Loaded()) return {};
-  const auto& session = ProfileSession::Instance();
-  if (session.Profile().Kind() == ProfileKind::kINSTALLED_ROOT) {
-    return tr("Default");
-  }
-  const auto& name = session.Marker().display_name;
-  return name.isEmpty() ? session.Profile().DisplayName() : name;
+  // The desktop's name for it.
+  return CurrentProfileDisplayName();
 }
 
 auto ProfilesController::Busy() const -> bool { return busy_; }
@@ -214,14 +210,8 @@ QString ProfilesController::create(const QString& name) {
 }
 
 QString ProfilesController::exportFileName() const {
-  // A file name every provider takes.
-  auto name = CurrentName();
-  for (auto& c : name) {
-    if (!c.isLetterOrNumber() && c != u' ' && c != u'-' && c != u'_') c = u'_';
-  }
-  name = name.trimmed();
-  if (name.isEmpty()) name = QStringLiteral("profile");
-  return name + QStringLiteral(".gfp");
+  // As the desktop offers it.
+  return Shell::ProfilePackageFileName(CurrentName());
 }
 
 void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
