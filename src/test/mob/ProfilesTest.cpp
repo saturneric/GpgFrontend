@@ -193,6 +193,19 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(events.front().startsWith("exported:0:"));
   EXPECT_FALSE(QFile::exists(url.toLocalFile()));
 
+  // Counted in characters, as the desktop counts them: four emoji are four,
+  // not the eight UTF-16 units they are stored as.
+  const auto emoji =
+      QString::fromUcs4(U"\U0001F511\U0001F511\U0001F511\U0001F511");
+  ASSERT_GE(emoji.size(), kMinSecretLength);
+  int counted = 0;
+  RunOnMainThread([&]() { counted = profiles_->secretLength(emoji); });
+  EXPECT_EQ(counted, 4);
+  events = Act([&](auto* p) { p->exportTo(url, emoji); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:0:"));
+  EXPECT_FALSE(QFile::exists(url.toLocalFile()));
+
   events = Act([&](auto* p) { p->exportTo(url, "a good passphrase"); });
   ASSERT_EQ(events.size(), 1);
   EXPECT_TRUE(events.front().startsWith("exported:1"))

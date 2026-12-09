@@ -70,6 +70,10 @@ class ProfilesController : public QObject {
   [[nodiscard]] auto Busy() const -> bool;
   [[nodiscard]] static auto MinPassphraseLength() -> int;
 
+  /// How long @p text is, as minPassphraseLength counts it: in characters,
+  /// an emoji one.
+  [[nodiscard]] Q_INVOKABLE int secretLength(const QString& text) const;
+
   /// Why @p name cannot be a new profile's, empty when it can.
   Q_INVOKABLE [[nodiscard]] QString nameProblem(const QString& name) const;
 

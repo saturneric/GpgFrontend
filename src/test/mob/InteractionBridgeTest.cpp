@@ -52,6 +52,13 @@ auto WaitForQuestion(InteractionBridge& bridge) -> QVariantMap {
 
 }  // namespace
 
+TEST(InteractionBridgeTest, APinIsCountedInCharacters) {
+  // As the desktop counts a secret: an emoji is one character.
+  InteractionBridge bridge(nullptr);
+  EXPECT_EQ(bridge.secretLength(u"1234"_s), 4);
+  EXPECT_EQ(bridge.secretLength(QString::fromUcs4(U"\U0001F511\U0001F511")), 2);
+}
+
 TEST(InteractionBridgeTest, AnAnswerReachesTheThreadThatAsked) {
   InteractionBridge bridge(nullptr);
   auto reply = AskAsync(bridge, InteractionBridge::Kind::kCONFIRM_FORCE_UNLOCK,

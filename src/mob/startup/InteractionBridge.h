@@ -108,6 +108,10 @@ class InteractionBridge : public QObject {
 
   [[nodiscard]] auto Current() const -> QVariantMap;
 
+  /// How long @p text is, as minPinLength counts it: in characters, an
+  /// emoji one.
+  [[nodiscard]] Q_INVOKABLE int secretLength(const QString& text) const;
+
   /// Answer the question @p id.
   Q_INVOKABLE void answer(int id, const QVariant& value);
 

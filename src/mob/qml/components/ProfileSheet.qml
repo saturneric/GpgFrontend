@@ -56,7 +56,10 @@ BottomSheet {
         if (mode === "create") {
             why = profiles.nameProblem(name.text)
         } else if (mode === "export") {
-            if (secret.text.length < minLength)
+            // Characters, as the desktop counts them: an emoji is one.
+            const length = profiles ? profiles.secretLength(secret.text)
+                                    : secret.text.length
+            if (length < minLength)
                 why = qsTr("Use at least %1 characters.").arg(minLength)
             else if (secret.text !== confirm.text)
                 why = qsTr("The two passphrases are not the same.")

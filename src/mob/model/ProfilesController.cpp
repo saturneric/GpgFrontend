@@ -52,6 +52,7 @@
 #include "model/OffThread.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
+#include "shell/rules/SecretEntryRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -168,6 +169,10 @@ auto ProfilesController::Busy() const -> bool { return busy_; }
 
 auto ProfilesController::MinPassphraseLength() -> int {
   return kMinSecretLength;
+auto ProfilesController::secretLength(const QString& text) const -> int {
+  return Shell::SecretCharacterCount(text);
+}
+
 }
 
 QString ProfilesController::nameProblem(const QString& name) const {
@@ -221,7 +226,8 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
         false, tr("Another profile package is still being written or read."));
     return;
   }
-  if (passphrase.size() < kMinSecretLength) {
+  // Characters, as the desktop counts them: an emoji is one, not two.
+  if (Shell::SecretCharacterCount(passphrase) < kMinSecretLength) {
     emit SignalExported(false, tr("Use a passphrase of at least %1 characters.")
                                    .arg(kMinSecretLength));
     return;
