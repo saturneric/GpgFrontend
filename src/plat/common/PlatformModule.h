@@ -46,6 +46,17 @@ auto GF_CORE_EXPORT PeImageDigestSha256(const QString &path, QString &reason)
     -> QString;
 
 /**
+ * @brief Whether these leading bytes look like a shared library this platform
+ * could map: PE on Windows, Mach-O (thin or universal) on macOS, ELF
+ * elsewhere.
+ *
+ * A cheap sanity filter that keeps text files, scripts and truncated
+ * downloads away from the loader; it says nothing about who produced the
+ * file.
+ */
+auto GF_CORE_EXPORT HasNativeImageHeader(const QByteArray &header) -> bool;
+
+/**
  * @brief Take the current working directory out of the native library search
  * order, for the whole process.
  *

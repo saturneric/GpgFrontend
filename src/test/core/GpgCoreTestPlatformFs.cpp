@@ -34,6 +34,7 @@
 #include <QTemporaryDir>
 
 #include "plat/common/PlatformFs.h"
+#include "plat/common/PlatformModule.h"
 
 #ifdef Q_OS_UNIX
 #include <fcntl.h>
@@ -214,6 +215,48 @@ TEST(PlatformFsTest, EveryPlatformAnswersEveryQuestion) {
   EXPECT_EQ(Platform::EffectiveUserId(), 0U);
   EXPECT_FALSE(Platform::ClaimPrivateDirectory(dir.filePath("p"), reason));
 #endif
+}
+
+// Which places a session's profile may go is the platform's answer, so the
+// storage probe needs no #ifdef of its own.
+TEST(PlatformFsTest, SessionStorageRungsFollowThePlatform) {
+  const auto rungs = Platform::AvailableSessionStorageRungs();
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+  EXPECT_TRUE(rungs.memory);
+  EXPECT_TRUE(rungs.fscrypt);
+  EXPECT_TRUE(rungs.shared_temp_folder);
+#else
+  EXPECT_FALSE(rungs.memory);
+  EXPECT_FALSE(rungs.fscrypt);
+  EXPECT_FALSE(rungs.shared_temp_folder);
+#endif
+#ifdef Q_OS_WINDOWS
+  EXPECT_TRUE(rungs.efs);
+#else
+  EXPECT_FALSE(rungs.efs);
+#endif
+}
+
+TEST(PlatformFsTest, OnlyThisPlatformsLibraryHeaderIsANativeImage) {
+  const QByteArray elf(
+      "\x7f"
+      "ELF\x02\x01\x01",
+      7);
+  const QByteArray pe("MZ\x90\x00", 4);
+  const QByteArray mach_o("\xcf\xfa\xed\xfe", 4);
+#if defined(Q_OS_WINDOWS)
+  EXPECT_TRUE(Platform::HasNativeImageHeader(pe));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(elf));
+#elif defined(Q_OS_MACOS)
+  EXPECT_TRUE(Platform::HasNativeImageHeader(mach_o));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(elf));
+#else
+  EXPECT_TRUE(Platform::HasNativeImageHeader(elf));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(pe));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(mach_o));
+#endif
+  EXPECT_FALSE(Platform::HasNativeImageHeader("#!/bin/sh\n"));
+  EXPECT_FALSE(Platform::HasNativeImageHeader({}));
 }
 
 TEST(PlatformFsTest, LockedMemoryLimitIsALimitOrUnknown) {

@@ -50,12 +50,9 @@
 #include "boot/Initialize.h"
 #include "core/GFCoreLog.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "plat/common/PlatformEnv.h"
 #include "plat/common/PlatformHardening.h"
 #include "plat/common/PlatformRestart.h"
-
-#ifdef Q_OS_ANDROID
-#include <sys/system_properties.h>
-#endif
 
 Q_IMPORT_QML_PLUGIN(GpgFrontend_MobilePlugin)
 
@@ -63,19 +60,12 @@ namespace {
 
 /// The log level asked for from outside: GF_LOG_LEVEL, or on Android, where
 /// an application started by the system has neither a command line nor an
-/// environment, the debug.gpgfrontend.log_level property, which adb can set
-/// on any device (`adb shell setprop debug.gpgfrontend.log_level debug`).
+/// environment, the system property the platform reads for it.
 auto RequestedLogLevel() -> QString {
   auto level = qEnvironmentVariable("GF_LOG_LEVEL");
-#ifdef Q_OS_ANDROID
   if (level.isEmpty()) {
-    std::array<char, PROP_VALUE_MAX> value{};
-    if (__system_property_get("debug.gpgfrontend.log_level", value.data()) >
-        0) {
-      level = QString::fromLatin1(value.data());
-    }
+    level = GpgFrontend::Platform::RequestedLogLevelProperty();
   }
-#endif
   return level;
 }
 
@@ -88,14 +78,8 @@ auto main(int argc, char* argv[]) -> int {
   // attaches to it or reads it, and no crash writes it to a core file.
   HardenProcess();
 
-#ifdef Q_OS_ANDROID
-  // No code made in memory: the QML engine's JIT and the regular expression
-  // JIT both write machine code into memory they then execute, which
-  // GrapheneOS reports (and can refuse) as dynamic code loading. The QML is
-  // compiled ahead of time, and the interpreter runs it.
-  qputenv("QV4_FORCE_INTERPRETER", "1");
-  qputenv("QT_ENABLE_REGEXP_JIT", "0");
-#endif
+  // No code made in memory, where the platform refuses it.
+  ForbidRuntimeCodeGeneration();
 
   QGuiApplication app(argc, argv);
   // Ended by the system (removed from Recents): main() returns, and the

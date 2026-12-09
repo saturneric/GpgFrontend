@@ -1126,11 +1126,13 @@ auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool {
 }
 
 auto GF_CORE_EXPORT DecidePinentry() -> QString {
-  const auto [preferred_list, search_paths] = Platform::PinentrySearchOrder();
+  const auto search = Platform::PinentrySearchOrder();
+  const auto& preferred_list = search.names;
+  const auto& search_paths = search.directories;
 
-  if (IsFlatpakENV()) {
-    LOG_D() << "set flatpak pinentry to /app/bin/pinentry-qt";
-    return "/app/bin/pinentry-qt";
+  if (!search.packaged.isEmpty()) {
+    LOG_D() << "set the packaged pinentry to" << search.packaged;
+    return search.packaged;
   }
 
   for (const QString& name : preferred_list) {

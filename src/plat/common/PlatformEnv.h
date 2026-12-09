@@ -131,9 +131,44 @@ auto GF_CORE_EXPORT LinuxPinentryCandidates(bool has_session_bus)
 struct PinentrySearch {
   QStringList names;
   QStringList directories;
+  /// The pinentry a package ships at a fixed path, taken as it is without a
+  /// search (/app/bin/pinentry-qt in a Flatpak); empty when the search
+  /// decides.
+  QString packaged;
+  /// Whether finding none is worth warning the user about. Not on Windows,
+  /// where a GnuPG installation brings its own pinentry.
+  bool must_be_found = true;
 };
 
 /// The pinentry search for this platform; see PinentrySearch.
 auto GF_CORE_EXPORT PinentrySearchOrder() -> PinentrySearch;
+
+/**
+ * @brief The settings file of the installed root profile.
+ *
+ * config.ini in the application's configuration folder on Windows. Empty
+ * elsewhere, which means Qt's native store: every existing installation's
+ * settings are already there.
+ */
+auto GF_CORE_EXPORT InstalledSettingsFilePath() -> QString;
+
+/**
+ * @brief The bin directory of the GnuPG the Windows package ships beside the
+ * application in @p app_dir, which gpgme starts its helpers from.
+ *
+ * Only the path: whether anything is there is the caller's to ask. Empty
+ * where no package ships one.
+ */
+auto GF_CORE_EXPORT BundledGnuPGDir(const QString &app_dir) -> QString;
+
+/**
+ * @brief The log level asked for from outside a process that has neither a
+ * command line nor an environment of its own.
+ *
+ * On Android, the debug.gpgfrontend.log_level system property, which adb can
+ * set on any device (`adb shell setprop debug.gpgfrontend.log_level debug`).
+ * Empty elsewhere, and when nothing was set.
+ */
+auto GF_CORE_EXPORT RequestedLogLevelProperty() -> QString;
 
 }  // namespace GpgFrontend::Platform

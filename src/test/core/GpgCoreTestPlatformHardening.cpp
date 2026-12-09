@@ -28,6 +28,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <string>
+
 #include "plat/common/PlatformHardening.h"
 
 #if defined(__unix__) || defined(__APPLE__)
@@ -73,6 +76,24 @@ TEST(ProcessHardeningTest, AHardenedProcessIsNotDumpable) {
                    prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0;
 #endif
               return ok;
+            }),
+            0);
+}
+
+TEST(ProcessHardeningTest, RuntimeCodeIsForbiddenOnlyOnAndroid) {
+  EXPECT_EQ(InChild([]() {
+              unsetenv("QV4_FORCE_INTERPRETER");
+              unsetenv("QT_ENABLE_REGEXP_JIT");
+              ForbidRuntimeCodeGeneration();
+              const char* interpreter = getenv("QV4_FORCE_INTERPRETER");
+              const char* regexp_jit = getenv("QT_ENABLE_REGEXP_JIT");
+#if defined(__ANDROID__)
+              return interpreter != nullptr &&
+                     std::string(interpreter) == "1" && regexp_jit != nullptr &&
+                     std::string(regexp_jit) == "0";
+#else
+              return interpreter == nullptr && regexp_jit == nullptr;
+#endif
             }),
             0);
 }

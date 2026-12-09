@@ -396,16 +396,16 @@ auto InitGpgME() -> bool {
     return false;
   }
 
-#ifdef Q_OS_WINDOWS
-  auto w32spawn_dir =
-      GlobalSettingStation::GetInstance().GetAppDir() + "/../gnupg/bin";
-  if (gpgme_set_global_flag("w32-inst-dir",
+  // The GnuPG the package ships, where it ships one.
+  if (const auto w32spawn_dir = Platform::BundledGnuPGDir(
+          GlobalSettingStation::GetInstance().GetAppDir());
+      !w32spawn_dir.isEmpty() &&
+      gpgme_set_global_flag("w32-inst-dir",
                             w32spawn_dir.toUtf8().constData()) != 0) {
     LOG_E() << "gpgme_set_global_flag() with argument 'w32spawn_dir' failed, "
                "abort...";
     return false;
   }
-#endif
 
   if (CheckGpgError(
           gpgme_set_locale(nullptr, LC_CTYPE, setlocale(LC_CTYPE, nullptr))) !=

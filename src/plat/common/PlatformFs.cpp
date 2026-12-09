@@ -57,6 +57,19 @@ auto OwnerOnlyPermissionsAreEnforced() -> bool {
 #endif
 }
 
+auto AvailableSessionStorageRungs() -> SessionStorageRungs {
+  SessionStorageRungs rungs;
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+  rungs.memory = true;
+  rungs.fscrypt = true;
+  rungs.shared_temp_folder = true;
+#endif
+#ifdef Q_OS_WINDOWS
+  rungs.efs = true;
+#endif
+  return rungs;
+}
+
 // The answers where the platform has no such thing; the real ones are in
 // unix/, linux/ and windows/.
 

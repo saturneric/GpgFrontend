@@ -76,11 +76,6 @@ namespace GpgFrontend::Module {
  * policy rather than by the descriptor. See ModuleHostPolicy.h.
  */
 
-/// Whether these leading bytes look like a shared library this platform could
-/// map. A cheap sanity filter that keeps text files, scripts and truncated
-/// downloads away from the loader; it says nothing about who produced the file.
-auto GF_CORE_EXPORT HasNativeImageHeader(const QByteArray& header) -> bool;
-
 /**
  * @brief Compute what a descriptor should record for an entry native.
  *

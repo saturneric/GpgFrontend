@@ -65,4 +65,15 @@ auto HardenProcess() -> ProcessHardening;
 /// release build. For tests, in a child process.
 auto ApplyProcessHardening() -> ProcessHardening;
 
+/**
+ * @brief Keep Qt from making machine code in memory, on Android.
+ *
+ * The QML engine's JIT and the regular expression JIT both write machine code
+ * into memory they then execute, which GrapheneOS reports (and can refuse) as
+ * dynamic code loading. The phone application's QML is compiled ahead of
+ * time, and the interpreter runs it. Call before the application object
+ * exists; nothing is done elsewhere.
+ */
+void ForbidRuntimeCodeGeneration();
+
 }  // namespace GpgFrontend

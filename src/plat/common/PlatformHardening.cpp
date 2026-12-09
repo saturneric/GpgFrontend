@@ -98,4 +98,11 @@ auto HardenProcess() -> ProcessHardening {
 #endif
 }
 
+void ForbidRuntimeCodeGeneration() {
+#if defined(__ANDROID__)
+  setenv("QV4_FORCE_INTERPRETER", "1", 1);
+  setenv("QT_ENABLE_REGEXP_JIT", "0", 1);
+#endif
+}
+
 }  // namespace GpgFrontend

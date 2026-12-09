@@ -35,6 +35,7 @@
 #include <array>
 
 #include "core/utils/CommonUtils.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend::Module {
 
@@ -227,14 +228,13 @@ auto ReadModulePublisherPublicKey(const QString& path, QByteArray& public_key,
 }
 
 auto IsModulePublisherSecretKeyExposed(const QString& path) -> bool {
-#ifdef Q_OS_WIN
-  Q_UNUSED(path);
-  return false;
-#else
+  // Where the permission bits keep nobody out, they say nothing either way:
+  // the folder's ACL decides there.
+  if (!Platform::OwnerOnlyPermissionsAreEnforced()) return false;
+
   const auto permissions = QFileInfo(path).permissions();
   return (permissions & (QFile::ReadGroup | QFile::WriteGroup |
                          QFile::ReadOther | QFile::WriteOther)) != 0;
-#endif
 }
 
 auto GenerateModulePublisherKeyFiles(const QString& secret_path,

@@ -38,6 +38,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/IOUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend {
 
@@ -168,16 +169,12 @@ auto InstalledRootProfile::Kind() const -> ProfileKind {
 auto InstalledRootProfile::Id() const -> QString { return kTokenInstalledRoot; }
 
 auto InstalledRootProfile::SettingsFilePath() const -> QString {
-#ifdef Q_OS_WINDOWS
-  return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
-         "/config.ini";
-#else
-  // The one profile that keeps Qt's native store, keyed by the organization
-  // and application name set in GpgFrontendApplication's constructor. Every
-  // existing installation's settings are already there; migrating them would
-  // silently orphan all of them.
-  return {};
-#endif
+  // Where the platform keeps it. Empty, almost everywhere, is the one profile
+  // that keeps Qt's native store, keyed by the organization and application
+  // name set in GpgFrontendApplication's constructor. Every existing
+  // installation's settings are already there; migrating them would silently
+  // orphan all of them.
+  return Platform::InstalledSettingsFilePath();
 }
 
 auto InstalledRootProfile::LaunchArguments() const -> QStringList { return {}; }

@@ -72,26 +72,6 @@ auto IsLogicalNativeName(const QString& s) -> bool {
 
 }  // namespace
 
-auto HasNativeImageHeader(const QByteArray& header) -> bool {
-#if defined(Q_OS_WINDOWS)
-  return header.size() >= 2 && header.startsWith("MZ");
-#elif defined(Q_OS_MACOS)
-  if (header.size() < 4) return false;
-
-  const auto magic = static_cast<quint32>(
-      (static_cast<quint8>(header[0]) << 24) |
-      (static_cast<quint8>(header[1]) << 16) |
-      (static_cast<quint8>(header[2]) << 8) | static_cast<quint8>(header[3]));
-
-  // thin Mach-O in both endiannesses, plus a fat/universal archive
-  return magic == 0xFEEDFACE || magic == 0xFEEDFACF || magic == 0xCEFAEDFE ||
-         magic == 0xCFFAEDFE || magic == 0xCAFEBABE || magic == 0xBEBAFECA;
-#else
-  return header.size() >= 4 && header[0] == '\x7f' && header[1] == 'E' &&
-         header[2] == 'L' && header[3] == 'F';
-#endif
-}
-
 auto ModuleNativeFileName(const QString& logical_name) -> QString {
   if (logical_name.isEmpty()) return {};
   return QString(GF_SHARED_LIBRARY_PREFIX) + logical_name +
@@ -188,7 +168,7 @@ auto ResolveNativeEntry(const ModuleManifest& manifest,
     }
     const auto header = file.read(8);
     file.close();
-    if (!HasNativeImageHeader(header)) {
+    if (!Platform::HasNativeImageHeader(header)) {
       return Refuse(
           ModuleEntryStatus::kBAD_NATIVE_FILE_TYPE,
           QString("\"%1\" is not a loadable library").arg(info.fileName()));

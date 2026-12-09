@@ -123,6 +123,38 @@ TEST(PinentryTest, TheLinuxSearchFollowsTheSessionBus) {
 }
 #endif
 
+// A Flatpak ships its pinentry at a fixed path, taken as it is.
+TEST(PinentryTest, APackagedPinentryIsTakenWithoutASearch) {
+  {
+    const ScopedEnv container("container", QByteArray("flatpak"));
+    EXPECT_EQ(Platform::PinentrySearchOrder().packaged, "/app/bin/pinentry-qt");
+    EXPECT_EQ(DecidePinentry(), "/app/bin/pinentry-qt");
+  }
+  const ScopedEnv container("container", std::nullopt);
+  EXPECT_TRUE(Platform::PinentrySearchOrder().packaged.isEmpty());
+}
+
+TEST(PinentryTest, OnlyWindowsNeedsNoPinentryOfItsOwn) {
+#ifdef Q_OS_WINDOWS
+  EXPECT_FALSE(Platform::PinentrySearchOrder().must_be_found);
+#else
+  EXPECT_TRUE(Platform::PinentrySearchOrder().must_be_found);
+#endif
+}
+
+TEST(PlatformEnvTest, InstallLayoutAnswersArePerPlatform) {
+#ifdef Q_OS_WINDOWS
+  EXPECT_EQ(Platform::BundledGnuPGDir("C:/gf/bin"), "C:/gf/bin/../gnupg/bin");
+  EXPECT_TRUE(Platform::InstalledSettingsFilePath().endsWith("/config.ini"));
+#else
+  EXPECT_TRUE(Platform::BundledGnuPGDir("/opt/gf/bin").isEmpty());
+  EXPECT_TRUE(Platform::InstalledSettingsFilePath().isEmpty());
+#endif
+#ifndef Q_OS_ANDROID
+  EXPECT_TRUE(Platform::RequestedLogLevelProperty().isEmpty());
+#endif
+}
+
 // gpgconf escapes these on every platform, not only a Windows drive colon.
 TEST(GpgConfOutputTest, EveryEscapedFieldIsDecoded) {
   EXPECT_EQ(DecodeGpgConfField("C%3a\\GnuPG\\bin\\gpg.exe"),

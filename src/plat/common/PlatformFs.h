@@ -198,4 +198,30 @@ auto GF_CORE_EXPORT IsFscryptCapableOrigin(const QString &path, QString &reason)
 auto GF_CORE_EXPORT EncryptDirectory(const QString &path, QString &reason)
     -> bool;
 
+/**
+ * @brief Which places this platform has for a session's unpacked profile,
+ * beside the temporary folder and the profiles folder that every platform
+ * has.
+ *
+ * Only which rungs exist here. Whether one can be used on this machine is
+ * asked of the questions above when the storage is probed.
+ */
+struct SessionStorageRungs {
+  /// A per-user folder on a filesystem in memory ($XDG_RUNTIME_DIR,
+  /// /dev/shm): Linux and FreeBSD.
+  bool memory = false;
+  /// The temporary folder with an fscrypt policy on it, where the build has
+  /// fscrypt at all (FscryptAvailable()): asked on Linux and FreeBSD.
+  bool fscrypt = false;
+  /// The temporary folder with NTFS file encryption on it: Windows.
+  bool efs = false;
+  /// The temporary folder is shared by every account on the machine, so a
+  /// session goes into a base of this user's own, made private first: Linux
+  /// and FreeBSD. Elsewhere the temporary folder already is per user.
+  bool shared_temp_folder = false;
+};
+
+/// The session storage rungs of this platform; see SessionStorageRungs.
+auto GF_CORE_EXPORT AvailableSessionStorageRungs() -> SessionStorageRungs;
+
 }  // namespace GpgFrontend::Platform

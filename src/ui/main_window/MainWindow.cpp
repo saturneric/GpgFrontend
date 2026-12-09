@@ -37,6 +37,7 @@
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PlatformEnv.h"
 #include "shell/models/GpgKeyTableModel.h"
 #include "ui/GpgFrontendApplication.h"
 #include "ui/UIModuleManager.h"
@@ -178,10 +179,10 @@ void MainWindow::Init() noexcept {
       QTimer::singleShot(0, this, &MainWindow::slot_drain_pending_documents);
     }
 
-#ifndef Q_OS_WINDOWS
     // check if GnuPG is configured to use a GUI pinentry, and if not, show a
     // warning message to the user
-    if (GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
+    if (Platform::PinentrySearchOrder().must_be_found &&
+        GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
       connect(this, &MainWindow::SignalLoaded, this, [=]() {
         QTimer::singleShot(3000, [self = QPointer<MainWindow>(this)]() -> void {
           if (self && DecidePinentry().isEmpty()) {
@@ -199,7 +200,6 @@ void MainWindow::Init() noexcept {
         });
       });
     }
-#endif
 
     popup_menu_ = new QMenu(this);
 
