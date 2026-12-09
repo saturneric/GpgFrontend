@@ -117,6 +117,8 @@ auto MakePlaceholderReference(QWidget* parent) -> QWidget* {
 KeyGenerationTab::KeyGenerationTab(QWidget* parent)
     : QWidget(parent),
       channel_(UsableDefaultChannelHandle()),
+      key_algos_(KeyGenerateInfo::GetSupportedKeyAlgo(channel_)),
+      subkey_algos_(KeyGenerateInfo::GetSupportedSubkeyAlgo(channel_)),
       settings_(QJsonObject{}),
       preview_seed_(QRandomGenerator::global()->generate64()),
       default_combo_(new QComboBox(this)),
@@ -582,16 +584,14 @@ auto KeyGenerationTab::current_row() const -> int {
 auto KeyGenerationTab::resolve(const KeyGenProfile& profile) const
     -> std::optional<ResolvedKeyGenProfile> {
   return ResolveKeyGenProfile(
-      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel_),
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel_),
+      profile, key_algos_, subkey_algos_,
       [this](const KeyAlgo& a) { return a.SubAlgos(channel_); });
 }
 
 auto KeyGenerationTab::facts(const KeyGenProfile& profile) const
     -> KeyGenProfileFacts {
   return DescribeKeyGenProfileFacts(
-      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel_),
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel_),
+      profile, key_algos_, subkey_algos_,
       [this](const KeyAlgo& a) { return a.SubAlgos(channel_); });
 }
 

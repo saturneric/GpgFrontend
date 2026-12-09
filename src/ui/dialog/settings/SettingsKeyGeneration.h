@@ -66,6 +66,10 @@ class KeyGenerationTab : public QWidget {
 
  private:
   int channel_;  ///< the key database whose engine decides what is offered
+  /// What that engine offers, read once: rebuilding and sorting both lists for
+  /// every profile row was a fair share of the time Settings took to open.
+  QList<KeyAlgo> key_algos_;
+  QList<KeyAlgo> subkey_algos_;
   KeyGenSO settings_;
   QString default_name_;  ///< the profile the default resolves to here
   quint64 preview_seed_;  ///< the example's draw, kept until asked for another
