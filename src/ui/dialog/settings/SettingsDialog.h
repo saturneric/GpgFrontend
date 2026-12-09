@@ -71,11 +71,11 @@ class SettingsDialog : public GeneralDialog {
   AdvancedTab* advanced_tab_;      ///<
 
   /**
-   * @brief
+   * @brief The name of the language entry that follows the system.
    *
-   * @return QHash<QString, QString>
+   * @return the translated "System Default"
    */
-  static QHash<QString, QString> ListLanguages();
+  static auto SystemDefaultLanguageName() -> QString;
 
  public slots:
 

@@ -28,36 +28,17 @@
 
 #include "ui/function/LanguageOptions.h"
 
+#include "shell/present/TranslationUtils.h"
 #include "ui/dialog/settings/SettingsDialog.h"
 
 namespace GpgFrontend::UI {
 
-auto SortedLanguageEntries(const QHash<QString, QString>& languages)
-    -> QList<QPair<QString, QString>> {
-  QList<QPair<QString, QString>> entries;
-  for (auto it = languages.constBegin(); it != languages.constEnd(); ++it) {
-    if (it.key().isEmpty()) continue;
-    entries.append({it.key(), it.value()});
-  }
-
-  std::sort(
-      entries.begin(), entries.end(),
-      [](const QPair<QString, QString>& a, const QPair<QString, QString>& b) {
-        return a.second.localeAwareCompare(b.second) < 0;
-      });
-
-  return entries;
-}
-
 void PopulateLanguageComboBox(QComboBox* box, const QString& current_lang) {
-  const auto languages = SettingsDialog::ListLanguages();
-
-  // ListLanguages() already carries the translated label for the empty key, so
-  // the system default entry needs no string of its own here.
   box->clear();
-  box->addItem(languages.value(QString()), QString());
-  for (const auto& entry : SortedLanguageEntries(languages)) {
-    box->addItem(entry.second, entry.first);
+  box->addItem(SettingsDialog::SystemDefaultLanguageName(), QString());
+  // Already sorted by native name, the order the phone offers them in.
+  for (const auto& [locale, name] : AvailableUILanguages()) {
+    box->addItem(name, locale);
   }
 
   // Matched on the stored locale key rather than on the display text, so a

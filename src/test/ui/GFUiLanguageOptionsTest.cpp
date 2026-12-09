@@ -29,22 +29,13 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
-#include "ui/function/LanguageOptions.h"
+#include "shell/present/TranslationUtils.h"
 
 namespace GpgFrontend::Test {
 
-TEST(LanguageOptionsTest, EntriesComeBackSortedByNativeName) {
-  // ListLanguages() hands back a QHash, whose iteration order is not stable,
-  // so an unsorted box reads differently every time it is opened.
-  const QHash<QString, QString> languages{
-      {"zh_CN", "简体中文"},
-      {"de_DE", "Deutsch"},
-      {"fr_FR", "Français"},
-      {"en_US", "English (US)"},
-  };
-
-  const auto entries = UI::SortedLanguageEntries(languages);
-  ASSERT_EQ(entries.size(), 4);
+// The language box adds these as they come, so the order is the shell's.
+TEST(LanguageOptionsTest, LanguagesComeBackSortedByNativeName) {
+  const auto entries = AvailableUILanguages();
   for (int i = 1; i < entries.size(); ++i) {
     EXPECT_LE(entries[i - 1].second.localeAwareCompare(entries[i].second), 0)
         << entries[i - 1].second.toStdString() << " should not follow "
@@ -52,37 +43,12 @@ TEST(LanguageOptionsTest, EntriesComeBackSortedByNativeName) {
   }
 }
 
-TEST(LanguageOptionsTest, TheSystemDefaultEntryIsNotSortedInAmongTheRest) {
-  // It carries the empty key and is pinned to index 0 separately, so letting
-  // it through here would put it in the middle of the list.
-  const QHash<QString, QString> languages{
-      {"", "System Default"},
-      {"de_DE", "Deutsch"},
-      {"fr_FR", "Français"},
-  };
-
-  const auto entries = UI::SortedLanguageEntries(languages);
-  ASSERT_EQ(entries.size(), 2);
-  for (const auto& entry : entries) {
+// The system default carries the empty key and is pinned to the top by each
+// settings page, so it must not come from here.
+TEST(LanguageOptionsTest, TheSystemDefaultIsNotAmongTheLanguages) {
+  for (const auto& entry : AvailableUILanguages()) {
     EXPECT_FALSE(entry.first.isEmpty());
   }
-}
-
-TEST(LanguageOptionsTest, EveryEntryKeepsItsLocaleKey) {
-  // The combo box reads the choice back with currentData(), never from the
-  // display text, so the key has to survive the sort.
-  const QHash<QString, QString> languages{{"de_DE", "Deutsch"},
-                                          {"fr_FR", "Français"}};
-  const auto entries = UI::SortedLanguageEntries(languages);
-  ASSERT_EQ(entries.size(), 2);
-  for (const auto& entry : entries) {
-    EXPECT_EQ(languages.value(entry.first), entry.second);
-  }
-}
-
-TEST(LanguageOptionsTest, AnEmptyListIsHandled) {
-  EXPECT_TRUE(UI::SortedLanguageEntries({}).isEmpty());
-  EXPECT_TRUE(UI::SortedLanguageEntries({{"", "System Default"}}).isEmpty());
 }
 
 }  // namespace GpgFrontend::Test
