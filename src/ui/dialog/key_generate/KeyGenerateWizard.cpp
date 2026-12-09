@@ -767,7 +767,9 @@ auto KeyGenerateWizard::generate() -> bool {
       RunKeyGeneration(this, channel_, key_info_, subkey_info_);
   if (!fingerprint) return false;
 
-  // Closed first, so the notice is not left over a wizard about to vanish.
+  // Closed first, so the notice is not left over a wizard about to vanish;
+  // done() no longer sees it visible, so its size is remembered here.
+  save_geometry();
   hide();
   ShowKeyGenerated(parentWidget(), key_info_->GetUserid(), *fingerprint);
   return true;
