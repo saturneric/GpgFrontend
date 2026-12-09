@@ -141,6 +141,34 @@ TEST(LuaSandboxTest, ManyAffordablePatternCallsExhaustTheBudget) {
   EXPECT_LT(timer.elapsed(), 5000);
 }
 
+// A long literal or set is compared at every start position, and each step of
+// a repeated set tests its every character: charged by the pattern's length
+// alone, such calls cost about a hundred times what was paid for them.
+TEST(LuaSandboxTest, LongLiteralAndSetPatternsAreChargedTheirLength) {
+  LuaState s;
+  QElapsedTimer timer;
+  timer.start();
+  QString error;
+  EXPECT_FALSE(Lua(s,
+                   "local subject = ('a'):rep(65536) "
+                   "local pattern = ('a'):rep(127) .. 'b' "
+                   "for i = 1, 2000 do string.find(subject, pattern) end",
+                   &error));
+  EXPECT_TRUE(error.contains("budget") || error.contains("too complex"))
+      << error.toStdString();
+  EXPECT_FALSE(Lua(s,
+                   "local subject = ('a'):rep(65536) "
+                   "local set = '[' .. ('b'):rep(120) .. 'a]*c' "
+                   "for i = 1, 2000 do string.find(subject, set) end"));
+  EXPECT_LT(timer.elapsed(), 5000);
+
+  // Ordinary patterns still fit, many times over.
+  EXPECT_TRUE(Lua(s,
+                  "for i = 1, 200 do "
+                  "assert(('  some text  '):match('^%s*(.-)%s*$') == "
+                  "'some text') end"));
+}
+
 // table.move loops over the range it is given, in C, and never returned for
 // table.move({}, 1, math.maxinteger, 1).
 TEST(LuaSandboxTest, TableMoveIsBudgeted) {
