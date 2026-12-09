@@ -164,6 +164,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/EncryptQuestionAlert.qml
     qml/components/BarButton.qml
     qml/components/ListRow.qml
+    qml/components/SheetActionRow.qml
     qml/components/SectionHeader.qml
     qml/components/SearchField.qml
     qml/components/Fab.qml

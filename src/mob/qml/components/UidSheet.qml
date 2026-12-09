@@ -35,16 +35,6 @@ BottomSheet {
     interactive: !busy
     title: uid.name || uid.email || qsTr("User ID")
 
-    component SheetAction: ListRow {
-        Layout.fillWidth: true
-        Layout.leftMargin: -Theme.sheetPad
-        Layout.rightMargin: -Theme.sheetPad
-        leftPadding: Theme.sheetPad
-        symbolColor: Material.foreground
-        enabled: !sheet.busy
-        onClicked: sheet.close()
-    }
-
     Label {
         objectName: "uidState"
         Layout.fillWidth: true
@@ -86,8 +76,9 @@ BottomSheet {
         visible: makePrimary.visible || revoke.visible || remove.visible
     }
 
-    SheetAction {
+    SheetActionRow {
         id: makePrimary
+        host: sheet
         objectName: "uidPrimary"
         visible: sheet.can.setPrimaryUid === true && !sheet.primary && !sheet.revoked
         symbol: "verified"
@@ -96,8 +87,9 @@ BottomSheet {
         onClicked: sheet.primaryRequested(sheet.uid)
     }
 
-    SheetAction {
+    SheetActionRow {
         id: revoke
+        host: sheet
         objectName: "uidRevoke"
         visible: sheet.can.revokeUid === true && !sheet.primary && !sheet.revoked
         symbol: "warning"
@@ -109,8 +101,9 @@ BottomSheet {
         onClicked: sheet.revokeRequested(sheet.uid)
     }
 
-    SheetAction {
+    SheetActionRow {
         id: remove
+        host: sheet
         objectName: "uidDelete"
         Layout.bottomMargin: Theme.gapSmall
         visible: sheet.can.deleteUid === true && !sheet.primary
