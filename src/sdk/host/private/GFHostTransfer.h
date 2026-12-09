@@ -110,4 +110,15 @@ auto NewBufferFor(GpgFrontend::GFBuffer buffer, const QString& module_id,
 auto ReadBuffer(GFBufferView buf, const char* what)
     -> std::optional<GpgFrontend::GFBuffer>;
 
+/// Borrowed bytes, as a handle @p module_id may read for one call. The
+/// handle is released when this goes out of scope.
+struct LentBuffer {
+  LentBuffer(GpgFrontend::GFBuffer bytes, const QString& module_id,
+             const char* origin);
+  ~LentBuffer();
+  LentBuffer(const LentBuffer&) = delete;
+  auto operator=(const LentBuffer&) -> LentBuffer& = delete;
+  GFBufferRef ref;
+};
+
 }  // namespace gf_sdk_internal

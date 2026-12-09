@@ -89,7 +89,7 @@ void EmitResultCards(const GpgFrontend::GpgOpResultInfo& info,
   const GpgFrontend::InfoBoardSource source{
       GpgFrontend::InfoBoardSource::kOPERATION, u"op:"_s + label, label, label};
   const auto card_list = GpgFrontend::BuildOpInfoCards(info, source);
-  *cards = GFStrDup(
+  *cards = SdkStrDup(
       QString::fromUtf8(GpgFrontend::encode_info_board_cards(card_list)));
 }
 
@@ -283,7 +283,7 @@ auto OpInfoToJson(const GpgFrontend::GpgOpResultInfo& info) -> QByteArray {
 void EmitResultInfo(const GpgFrontend::GpgOpResultInfo& info,
                     const char** info_json) {
   if (info_json == nullptr) return;
-  *info_json = GFStrDup(QString::fromUtf8(OpInfoToJson(info)));
+  *info_json = SdkStrDup(QString::fromUtf8(OpInfoToJson(info)));
 }
 
 /// The error a module hands back, the GnuPG value it was given, read as the
@@ -334,7 +334,7 @@ auto AnalyseResultInfoByCapsule(int channel, uint32_t err,
 
   AnalyseT ra(channel, ModuleErrorOf(channel, err), *result);
   ra.Analyse();
-  *analyse = GFStrDup(ra.GetResultReport());
+  *analyse = SdkStrDup(ra.GetResultReport());
   EmitResultCards(ra.GetOpInfo(), cards);
   EmitResultInfo(ra.GetOpInfo(), info_json);
   return ra.GetStatus();

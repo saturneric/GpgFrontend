@@ -135,7 +135,7 @@ auto GFModuleSecStrDup(const char* src) -> char* {
   return StrDupWith(src, &GFSecAllocateMemory);
 }
 
-auto GFAppActiveLocale() -> char* { return GFStrDup(QLocale().name()); }
+auto GFAppActiveLocale() -> char* { return SdkStrDup(QLocale().name()); }
 
 auto GFAppRegisterTranslatorReader(const char* id,
                                    GFTranslatorDataReader reader) -> int {

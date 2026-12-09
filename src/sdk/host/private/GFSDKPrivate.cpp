@@ -36,7 +36,7 @@
 
 Q_LOGGING_CATEGORY(sdk, "sdk")
 
-auto GFStrDup(const QString& str) -> char* {
+auto SdkStrDup(const QString& str) -> char* {
   auto utf8_str = str.toUtf8();
   auto* c_str = static_cast<char*>(
       GpgFrontend::SMAMalloc((utf8_str.size() + 1) * sizeof(char)));
@@ -61,23 +61,8 @@ auto GFBytesDup(const QByteArray& bytes, size_t* size) -> char* {
   return c_str;
 }
 
-auto GFUnStrDup(char* str) -> QString {
-  // Guarded, like the core twin in CommonUtils.cpp. Modules do pass a null
-  // here -- GnuPGInfoGatheringModule hands nullptr as a default_value -- and
-  // an unguarded SMAFree(nullptr) reached report_invalid_free on some paths.
-  if (str == nullptr) return {};
-
-  auto qt_str = QString::fromUtf8(str);
-  GpgFrontend::SMAFree(static_cast<void*>(str));
-  return qt_str;
-}
-
 auto GFStrView(const char* str) -> QString {
   return str == nullptr ? QString() : QString::fromUtf8(str);
-}
-
-auto GFUnStrDup(const char* str) -> QString {
-  return GFUnStrDup(const_cast<char*>(str));
 }
 
 auto ConvertEventParamsToMap(GFModuleEventParam* params)

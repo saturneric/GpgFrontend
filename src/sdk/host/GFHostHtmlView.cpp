@@ -95,22 +95,6 @@ constexpr uint32_t kViewCaps =
 constexpr uint32_t kProviderCaps =
     GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM | GF_HOST_CAP_HTML_PROVIDER;
 
-auto Text(const char* s) -> QString {
-  return s == nullptr ? QString() : QString::fromUtf8(s);
-}
-
-/// Borrowed bytes, as a handle the module may read for one call.
-struct Lent {
-  Lent(const GFBuffer& bytes, const QString& module)
-      : ref(gf_sdk_internal::NewBufferFor(bytes, module, "html.lent")) {}
-  ~Lent() {
-    if (ref != nullptr) gf_host::GFBufferRelease(ref);
-  }
-  Lent(const Lent&) = delete;
-  auto operator=(const Lent&) -> Lent& = delete;
-  GFBufferRef ref;
-};
-
 /**
  * @brief A module's renderer, for the service.
  *
@@ -141,7 +125,8 @@ class ModuleRenderer : public HtmlViewRenderer {
       -> bool override {
     bool shown = false;
     EnterModule(module_, [&] {
-      const Lent lent(GFBuffer(document), QString::fromUtf8(module_));
+      const gf_sdk_internal::LentBuffer lent(
+          GFBuffer(document), QString::fromUtf8(module_), "html.lent");
       const auto name = session.toUtf8();
       shown = ops_.load(user_, view, name.constData(), lent.ref) == 0;
     });
@@ -220,8 +205,8 @@ auto Load(GFHostContextRef ctx, uint64_t view, GFBufferRef html_utf8,
     auto data =
         gf_sdk_internal::TakeIfGivenFrom(ctx, part.data, "html_view.load.part");
     if (!data.has_value()) continue;
-    taken.append(
-        HtmlViewPart{Text(part.cid), Text(part.mime), std::move(*data)});
+    taken.append(HtmlViewPart{GFStrView(part.cid), GFStrView(part.mime),
+                              std::move(*data)});
   }
 
   GATE(ctx, kViewCaps, "html_view.load", GF_HTML_VIEW_E_DENIED);

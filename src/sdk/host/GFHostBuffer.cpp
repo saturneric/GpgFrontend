@@ -195,6 +195,14 @@ auto ReadBuffer(GFBufferView buf, const char* what)
   return impl->buf;
 }
 
+LentBuffer::LentBuffer(GpgFrontend::GFBuffer bytes, const QString& module_id,
+                       const char* origin)
+    : ref(NewBufferFor(std::move(bytes), module_id, origin)) {}
+
+LentBuffer::~LentBuffer() {
+  if (ref != nullptr) gf_host::GFBufferRelease(ref);
+}
+
 auto SweepBufferHandles(const QString& module_id) -> QList<const char*> {
   QList<const char*> origins;
   for (const auto& entry :
