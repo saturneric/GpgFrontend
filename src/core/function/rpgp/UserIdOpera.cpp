@@ -50,21 +50,21 @@ auto AddUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
 auto DeleteUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                        const QString& uid) -> GFError {
   const auto uid_utf8 = uid.toUtf8();
-  return EditSecretKeyRpgp(ctx, key->Fingerprint(), "Deleting a user ID",
-                           [&](const GFKeyMetadata& meta,
-                               const Rust::GfrBuffer& block, char** out) {
-                             const auto& uids = meta.user_ids;
-                             if (std::none_of(uids.begin(), uids.end(),
-                                              [&](const GFUserId& u) {
-                                                return u.ToString() == uid;
-                                              })) {
-                               LOG_E() << "UID:" << uid
-                                       << "not found in key:" << meta.fpr;
-                               return Rust::GfrStatus::ErrorInvalidInput;
-                             }
-                             return Rust::gfr_crypto_delete_user_id(
-                                 block, uid_utf8.constData(), out);
-                           });
+  return EditSecretKeyRpgp(
+      ctx, key->Fingerprint(), "Deleting a user ID",
+      [&](const GFKeyMetadata& meta, const Rust::GfrBuffer& block, char** out) {
+        // By the raw text, as the facade and the engine match it: the
+        // reassembled parts need not give it back.
+        const auto& uids = meta.user_ids;
+        if (std::none_of(uids.begin(), uids.end(), [&](const GFUserId& u) {
+              return (u.raw.isEmpty() ? u.ToString() : u.raw) == uid;
+            })) {
+          LOG_E() << "UID:" << uid << "not found in key:" << meta.fpr;
+          return Rust::GfrStatus::ErrorInvalidInput;
+        }
+        return Rust::gfr_crypto_delete_user_id(block, uid_utf8.constData(),
+                                               out);
+      });
 }
 
 auto SetPrimaryUIDRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
