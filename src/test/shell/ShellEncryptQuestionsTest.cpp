@@ -36,7 +36,7 @@ using Shell::EncryptQuestionKind;
 using Shell::EncryptQuestions;
 
 TEST(ShellEncryptQuestionsTest, SeveralRecipientsAreConfirmedWhenAsked) {
-  const auto asked = EncryptQuestions(2, {}, true);
+  const auto asked = EncryptQuestions(kGpgFrontendDefaultChannel, 2, {}, true);
   ASSERT_EQ(asked.size(), 1);
   EXPECT_EQ(asked.first().kind, EncryptQuestionKind::kManyRecipients);
   EXPECT_EQ(asked.first().text, u"Encrypt to 2 recipients?"_s);
@@ -45,9 +45,12 @@ TEST(ShellEncryptQuestionsTest, SeveralRecipientsAreConfirmedWhenAsked) {
 }
 
 TEST(ShellEncryptQuestionsTest, OneRecipientOrTheSettingOffAsksNothing) {
-  EXPECT_TRUE(EncryptQuestions(1, {}, true).isEmpty());
-  EXPECT_TRUE(EncryptQuestions(5, {}, false).isEmpty());
-  EXPECT_TRUE(EncryptQuestions(0, {}, true).isEmpty());
+  EXPECT_TRUE(
+      EncryptQuestions(kGpgFrontendDefaultChannel, 1, {}, true).isEmpty());
+  EXPECT_TRUE(
+      EncryptQuestions(kGpgFrontendDefaultChannel, 5, {}, false).isEmpty());
+  EXPECT_TRUE(
+      EncryptQuestions(kGpgFrontendDefaultChannel, 0, {}, true).isEmpty());
 }
 
 }  // namespace GpgFrontend::Test

@@ -455,11 +455,11 @@ auto MainWindow::confirm_recipients_helper(const GpgAbstractKeyPtrList& keys)
   // The phone asks the same (Shell::EncryptQuestions).
   const auto setting_on =
       SettingItems::kConfirmMultipleRecipients.Read(GetSettings());
+  const auto channel = m_key_list_->GetCurrentGpgContextChannel();
   for (const auto& question :
-       Shell::EncryptQuestions(keys.size(), {}, setting_on)) {
+       Shell::EncryptQuestions(channel, keys.size(), {}, setting_on)) {
     const auto list = Shell::BuildRecipientConfirmHtml(
-        m_key_list_->GetCurrentGpgContextChannel(), keys,
-        MutedTextColor(palette()));
+        channel, keys, MutedTextColor(palette()));
     if (!AskEncryptQuestion(this, question, list)) return false;
   }
   return true;
@@ -467,7 +467,8 @@ auto MainWindow::confirm_recipients_helper(const GpgAbstractKeyPtrList& keys)
 
 auto MainWindow::confirm_recipient_mix_helper(const GpgAbstractKeyPtrList& keys)
     -> bool {
-  for (const auto& question : Shell::EncryptQuestions(0, keys, false)) {
+  for (const auto& question : Shell::EncryptQuestions(
+           m_key_list_->GetCurrentGpgContextChannel(), 0, keys, false)) {
     if (!AskEncryptQuestion(this, question)) return false;
   }
   return true;

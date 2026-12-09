@@ -404,18 +404,21 @@ TEST(ShellKeyPresentationTest, ThePostQuantumMixIsJudgedOnRealSubkeys) {
   const auto pinned_pq = recipient(
       QString(40, u'4'), {{u"ky768_cv25519"_s, true}, {u"cv25519"_s, false}});
 
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, classical}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq}));
+  // Keys alone: nothing is looked up on the channel.
+  const auto mixes = [](const GpgAbstractKeyPtrList& keys) {
+    return RecipientsMixPostQuantumAndClassical(kGpgFrontendDefaultChannel,
+                                                keys);
+  };
+  EXPECT_TRUE(mixes({pq, classical}));
+  EXPECT_FALSE(mixes({pq}));
   // Both kinds count as classical: the engine may pick either.
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, both}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({classical, both}));
+  EXPECT_TRUE(mixes({pq, both}));
+  EXPECT_FALSE(mixes({classical, both}));
   // A pinned subkey stands alone.
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq, pinned_pq}));
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({classical, pinned_pq}));
-  // A key group is not expanded here.
-  auto group = GpgAbstractKeyPtr(QSharedPointer<GpgKeyGroup>::create(
-      u"Team"_s, u""_s, u""_s, QStringList{}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq, group}));
+  EXPECT_FALSE(mixes({pq, pinned_pq}));
+  EXPECT_TRUE(mixes({classical, pinned_pq}));
+  // A key group's members are judged too: see
+  // CoreRecipientMixIsReadFromKeyAlgoMetadataTest, which has real keys.
 }
 
 }  // namespace GpgFrontend::Test

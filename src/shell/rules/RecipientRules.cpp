@@ -31,6 +31,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeyGroup.h"
+#include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
 
@@ -50,16 +51,13 @@ auto MixesPostQuantumAndClassical(const QList<QList<bool>>& recipients)
   return any_pq && any_classical;
 }
 
-auto RecipientsMixPostQuantumAndClassical(const GpgAbstractKeyPtrList& keys)
+auto RecipientsMixPostQuantumAndClassical(int channel,
+                                          const GpgAbstractKeyPtrList& keys)
     -> bool {
   QList<QList<bool>> recipients;
-  for (const auto& key : keys) {
-    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
-      continue;
-    }
-    auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
-    if (gpg_key == nullptr) continue;
-
+  // A group's members are recipients like any other: the engine wraps the
+  // session key to each of them.
+  for (const auto& gpg_key : ConvertKey2GpgKeyList(channel, keys)) {
     // A pinned subkey is the one used; otherwise any usable one may be.
     QList<bool> usable;
     QList<bool> pinned;

@@ -316,8 +316,8 @@ auto WorkSelection::isRecipient(const QString& fingerprint) const -> bool {
 
 auto WorkSelection::encryptQuestions() const -> QVariantList {
   if (passphrase_mode_ || recipients_.isEmpty()) return {};
-  auto& repository =
-      AbstractKeyRepository::GetInstance(UsableDefaultChannelHandle());
+  const auto channel = UsableDefaultChannelHandle();
+  auto& repository = AbstractKeyRepository::GetInstance(channel);
   GpgAbstractKeyPtrList keys;
   // Judged on the final list, after any subkey pinned (as the desktop).
   for (const auto& fingerprint : operationRecipients()) {
@@ -329,8 +329,8 @@ auto WorkSelection::encryptQuestions() const -> QVariantList {
       SettingItems::kConfirmMultipleRecipients.Read(GetSettings());
 
   QVariantList questions;
-  for (const auto& question :
-       Shell::EncryptQuestions(recipients_.size(), keys, confirm_many)) {
+  for (const auto& question : Shell::EncryptQuestions(
+           channel, recipients_.size(), keys, confirm_many)) {
     questions.append(QVariantMap{
         {QStringLiteral("title"), question.title},
         {QStringLiteral("text"), question.text},
