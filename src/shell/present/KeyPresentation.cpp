@@ -36,6 +36,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
+#include "core/model/GpgUID.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend::Shell {
@@ -191,6 +192,28 @@ auto KeyEditCapabilitiesOf(const GpgAbstractKey* key, int channel)
       .revoke_uid = IsOpSupported<RevokeUserIdOpTag>(channel),
       .delete_uid = IsOpSupported<DeleteUserIdOpTag>(channel),
   };
+}
+
+auto IsSecondaryUserId(const GpgKey& key, const QString& uid) -> bool {
+  const auto uids = key.UIDs();
+  if (uids.isEmpty() || uids.front().GetUID() == uid) return false;
+  return std::any_of(uids.cbegin(), uids.cend(),
+                     [&uid](const GpgUID& u) { return u.GetUID() == uid; });
+}
+
+auto SubkeyPositions(const GpgKey& key, const QStringList& fingerprints)
+    -> std::optional<QList<int>> {
+  const auto parts = key.SubKeys();
+  QList<int> positions;
+  for (const auto& fpr : fingerprints) {
+    const auto it = std::find_if(
+        parts.cbegin(), parts.cend(), [&fpr](const GpgSubKey& part) {
+          return part.Fingerprint().compare(fpr, Qt::CaseInsensitive) == 0;
+        });
+    if (it == parts.cend()) return std::nullopt;
+    positions.append(static_cast<int>(std::distance(parts.cbegin(), it)));
+  }
+  return positions;
 }
 
 auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {

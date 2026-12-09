@@ -342,7 +342,9 @@ void KeyPairUIDTab::slot_add_uid() {
 }
 
 void KeyPairUIDTab::slot_del_uid() {
-  const auto& target_uid = get_selected_uid();
+  // A copy: the confirmation below runs a nested event loop, and a key
+  // database refresh landing in it rebuilds the list a reference points into.
+  const auto target_uid = get_selected_uid();
 
   // GpgFrontend policy, not an OpenPGP rule: a version 4 key keeps its usage,
   // expiry and preferences in its UID self-signatures, so without any UID it
@@ -381,6 +383,9 @@ void KeyPairUIDTab::slot_del_uid() {
 
   if (ret == QMessageBox::Yes) {
     const auto uid = target_uid.GetUID();
+    // The UID the box named, as long as the key, read again meanwhile or not,
+    // still has it and it has not become the primary one.
+    if (!Shell::IsSecondaryUserId(*m_key_, uid)) return;
     auto f = [this, uid](const OperaWaitingHd& hd) {
       UserIdOperation::GetInstance(current_gpg_context_channel_)
           .DeleteUID(m_key_, uid,
@@ -396,7 +401,8 @@ void KeyPairUIDTab::slot_del_uid() {
 }
 
 void KeyPairUIDTab::slot_set_primary_uid() {
-  const auto& target_uid = get_selected_uid();
+  // A copy, as in slot_del_uid(): the list may be rebuilt under the box.
+  const auto target_uid = get_selected_uid();
 
   if (target_uid.GetUID() == buffered_uids_.front().GetUID()) {
     return;
@@ -418,6 +424,7 @@ void KeyPairUIDTab::slot_set_primary_uid() {
   if (ret != QMessageBox::Yes) return;
 
   const auto uid = target_uid.GetUID();
+  if (!Shell::IsSecondaryUserId(*m_key_, uid)) return;
   auto f = [this, uid](const OperaWaitingHd& hd) {
     UserIdOperation::GetInstance(current_gpg_context_channel_)
         .SetPrimaryUID(
@@ -596,7 +603,8 @@ void KeyPairUIDTab::slot_refresh_key() {
 }
 
 void KeyPairUIDTab::slot_rev_uid() {
-  const auto& target_uid = get_selected_uid();
+  // A copy, as in slot_del_uid(): the list may be rebuilt under the box.
+  const auto target_uid = get_selected_uid();
 
   if (target_uid.GetUID() == buffered_uids_.front().GetUID()) {
     QMessageBox::information(this, tr("Invalid Operation"),
@@ -617,6 +625,7 @@ void KeyPairUIDTab::slot_rev_uid() {
                                  QMessageBox::Cancel);
 
   if (ret != QMessageBox::Yes) return;
+  if (!Shell::IsSecondaryUserId(*m_key_, target_uid.GetUID())) return;
 
   auto* revocation_options_dialog =
       new RevocationOptionsDialog(Shell::RevocationTarget::kUserId, this);

@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "GFShellExport.h"
 #include "core/model/GpgAbstractKey.h"
 #include "core/typedef/GFError.h"
@@ -179,6 +181,32 @@ struct GF_SHELL_EXPORT KeyEditCapabilities {
  */
 auto GF_SHELL_EXPORT KeyEditCapabilitiesOf(const GpgAbstractKey* key,
                                            int channel) -> KeyEditCapabilities;
+
+/**
+ * @brief Whether @p uid is one of @p key's user IDs and not its primary one:
+ * the user IDs that are deleted, revoked or made primary on their own.
+ *
+ * Asked again once a confirmation has been answered, of the key as it is
+ * then: the list the user picked from may have been read again meanwhile.
+ */
+auto GF_SHELL_EXPORT IsSecondaryUserId(const GpgKey& key, const QString& uid)
+    -> bool;
+
+/**
+ * @brief Where each of @p fingerprints is among @p key's parts, numbered as
+ * the engines number them when they delete or revoke one: the primary is 0.
+ *
+ * A subkey is named by its fingerprint until the change is made, and its
+ * position is looked up in the key as it is then: a position taken from an
+ * older reading of the key names a different subkey once one before it has
+ * gone.
+ *
+ * @return the positions, in the order of @p fingerprints; nullopt when one of
+ * them is not on @p key
+ */
+auto GF_SHELL_EXPORT SubkeyPositions(const GpgKey& key,
+                                     const QStringList& fingerprints)
+    -> std::optional<QList<int>>;
 
 /**
  * @brief What deleting one entry means.

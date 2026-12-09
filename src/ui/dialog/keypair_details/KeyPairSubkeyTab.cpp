@@ -75,6 +75,37 @@ constexpr int kFingerprintLines = 2;
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// A key as the keyring holds it now, and where the subkeys asked for are.
+struct CurrentSubkeys {
+  GpgKeyPtr key;
+  QList<int> positions;
+};
+
+/**
+ * @brief Look up @p fingerprints in the key @p key_fpr as it is now, on the
+ * GPG runner just before the change.
+ *
+ * Not from the cache, and not from the tab's own copy of the key: that may
+ * be older than the keyring (the refresh after the last delete can still be
+ * on its way), and a position taken from it names another subkey once one
+ * before it has gone. The engines delete and revoke by position.
+ *
+ * @return nullopt when the key or one of the subkeys is no longer there
+ */
+auto LookUpCurrentSubkeys(int channel, const QString& key_fpr,
+                          const QStringList& fingerprints)
+    -> std::optional<CurrentSubkeys> {
+  auto key = GpgKeyRepository::GetInstance(channel).GetKeyPtr(key_fpr, false);
+  if (key == nullptr) return std::nullopt;
+  auto positions = Shell::SubkeyPositions(*key, fingerprints);
+  if (!positions) return std::nullopt;
+  return CurrentSubkeys{std::move(key), *std::move(positions)};
+}
+
+}  // namespace
+
 KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
     : QWidget(parent),
       current_gpg_context_channel_(channel),
@@ -801,7 +832,7 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
   const auto selected = selected_subkeys();
   if (selected.isEmpty()) return;
 
-  QList<int> indices;
+  QStringList fingerprints;
   QStringList ids;
   QString shared;
   for (const auto& s_key : selected) {
@@ -812,7 +843,7 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
           tr("Cannot delete the primary key or an invalid subkey."));
       return;
     }
-    indices.append(index);
+    fingerprints.append(s_key.Fingerprint());
     ids.append(s_key.ID());
     shared += shared_key_notice(s_key, tr("Deleting it here removes it from "
                                           "this key pair only; it stays in "
@@ -837,20 +868,23 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
 
   if (ret != QMessageBox::Yes) return;
 
-  // Highest first: each engine finds a subkey by its position in the key as
-  // it is now, and deleting one moves every later subkey up.
-  std::sort(indices.begin(), indices.end(), std::greater<>());
   const auto channel = current_gpg_context_channel_;
-  const auto key = key_;
+  const auto key_fpr = key_->Fingerprint();
   auto deleted = std::make_shared<int>(0);
   // The wait runs a nested event loop: the dialog may close in it.
   const QPointer<KeyPairSubkeyTab> self = this;
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Deleting Subkey"), channel, [=]() {
+        auto current = LookUpCurrentSubkeys(channel, key_fpr, fingerprints);
+        if (!current) return GFError::Application(GFErrorCode::kNOT_FOUND);
+        // Highest first: each engine finds a subkey by its position in the
+        // key as it is now, and deleting one moves every later subkey up.
+        auto indices = current->positions;
+        std::sort(indices.begin(), indices.end(), std::greater<>());
         for (const auto index : indices) {
           auto err =
               KeyManagementOperation::GetInstance(channel).DeleteSubkeySync(
-                  key, index);
+                  current->key, index);
           if (!err.Ok()) return err;
           ++*deleted;
         }
@@ -928,7 +962,7 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
   const auto selected = selected_subkeys();
   if (selected.isEmpty()) return;
 
-  QList<int> indices;
+  QStringList fingerprints;
   QStringList ids;
   QString shared;
   for (const auto& s_key : selected) {
@@ -939,7 +973,7 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
           tr("Cannot revoke the primary key or an invalid subkey."));
       return;
     }
-    indices.append(index);
+    fingerprints.append(s_key.Fingerprint());
     ids.append(s_key.ID());
     shared += shared_key_notice(
         s_key, tr("Revoking it here revokes it for this key pair only; those "
@@ -974,17 +1008,25 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
 
   connect(revocation_options_dialog,
           &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
-          [key = key_, indices, count, channel = current_gpg_context_channel_,
+          [key_fpr = key_->Fingerprint(), fingerprints, count,
+           channel = current_gpg_context_channel_,
            this](int code, const QString& text) {
-            // A revocation removes nothing, so every position stays valid.
             auto revoked = std::make_shared<int>(0);
             // The wait runs a nested event loop: the dialog may close in it.
             const QPointer<KeyPairSubkeyTab> self = this;
             const auto err = GpgOperaHelper::RunOffGuiThread(
                 this, tr("Revoking Subkey"), channel, [=]() {
-                  for (const auto index : indices) {
-                    auto err = KeyManagementOperation::GetInstance(channel)
-                                   .RevokeSubkeySync(key, index, code, text);
+                  // A revocation removes nothing, so the positions looked up
+                  // once stay valid for each of them.
+                  const auto current =
+                      LookUpCurrentSubkeys(channel, key_fpr, fingerprints);
+                  if (!current) {
+                    return GFError::Application(GFErrorCode::kNOT_FOUND);
+                  }
+                  for (const auto index : current->positions) {
+                    auto err =
+                        KeyManagementOperation::GetInstance(channel)
+                            .RevokeSubkeySync(current->key, index, code, text);
                     if (!err.Ok()) return err;
                     ++*revoked;
                   }

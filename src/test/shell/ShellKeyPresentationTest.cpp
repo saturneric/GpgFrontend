@@ -52,10 +52,12 @@ using Shell::DescribeOwnKeyChange;
 using Shell::ExpiryOrNull;
 using Shell::FingerprintGroups;
 using Shell::FormatFingerprint;
+using Shell::IsSecondaryUserId;
 using Shell::KeyCapabilitiesOf;
 using Shell::KeyDeletionFacts;
 using Shell::KeyIdOfFingerprint;
 using Shell::OwnKeyChange;
+using Shell::SubkeyPositions;
 
 /// A user ID from its parts: its constructors live in gf_core, unexported.
 auto UserId(const QString& name, const QString& email) -> GFUserId {
@@ -419,6 +421,62 @@ TEST(ShellKeyPresentationTest, ThePostQuantumMixIsJudgedOnRealSubkeys) {
   EXPECT_TRUE(mixes({classical, pinned_pq}));
   // A key group's members are judged too: see
   // CoreRecipientMixIsReadFromKeyAlgoMetadataTest, which has real keys.
+}
+
+// A subkey is named by its fingerprint until it is deleted or revoked, and
+// its position is read from the key as it is then: a position taken from an
+// older reading named the next subkey once one before it had gone.
+TEST(ShellKeyPresentationTest, ASubkeyIsFoundWhereItIsNow) {
+  constexpr auto kS1 = "1111111111111111111111111111111111111111";
+  constexpr auto kS2 = "2222222222222222222222222222222222222222";
+  constexpr auto kS3 = "3333333333333333333333333333333333333333";
+  auto meta = PublicKeyMeta();
+  meta.subkeys = {meta.subkeys.front(),
+                  Part(QString::fromLatin1(kS1), false, false, true, false),
+                  Part(QString::fromLatin1(kS2), false, true, false, false),
+                  Part(QString::fromLatin1(kS3), false, false, true, false)};
+  const auto before = KeyOf(meta);
+  EXPECT_EQ(SubkeyPositions(*before, {QString::fromLatin1(kS2)}),
+            QList<int>{2});
+
+  // S1 deleted: S2 is now where S1 was.
+  meta.subkeys.removeAt(1);
+  const auto after = KeyOf(meta);
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kS2)}), QList<int>{1});
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kS3),
+                                     QString::fromLatin1(kS2).toLower()}),
+            (QList<int>{2, 1}))
+      << "in the order asked, whatever the case of the fingerprint";
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kPrimaryFpr)}),
+            QList<int>{0});
+
+  // Gone: nothing is changed in its place.
+  EXPECT_FALSE(SubkeyPositions(*after, {QString::fromLatin1(kS1)}));
+  EXPECT_FALSE(SubkeyPositions(
+      *after, {QString::fromLatin1(kS2), QString::fromLatin1(kS1)}));
+}
+
+// A user ID is deleted, revoked or made primary on its own only while the key
+// still has it and it is not the primary one; the list it was picked from may
+// have been read again while the confirmation was open.
+TEST(ShellKeyPresentationTest, OnlyAPresentNonPrimaryUserIdIsChangedAlone) {
+  auto meta = PublicKeyMeta();
+  meta.user_ids.append(UserId(u"Ann Work"_s, u"ann@work.example"_s));
+  meta.user_ids.back().is_primary = false;
+  const auto key = KeyOf(meta);
+  const auto uids = key->UIDs();
+  ASSERT_EQ(uids.size(), 2);
+
+  EXPECT_FALSE(IsSecondaryUserId(*key, uids.at(0).GetUID())) << "primary";
+  EXPECT_TRUE(IsSecondaryUserId(*key, uids.at(1).GetUID()));
+  EXPECT_FALSE(IsSecondaryUserId(*key, u"Bob <bob@example.org>"_s));
+
+  // Made primary elsewhere meanwhile.
+  std::swap(meta.user_ids[0], meta.user_ids[1]);
+  EXPECT_FALSE(IsSecondaryUserId(*KeyOf(meta), uids.at(1).GetUID()));
+
+  meta.user_ids.clear();
+  EXPECT_FALSE(IsSecondaryUserId(*KeyOf(meta), uids.at(1).GetUID()));
 }
 
 }  // namespace GpgFrontend::Test
