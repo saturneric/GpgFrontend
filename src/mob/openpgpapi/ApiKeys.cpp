@@ -33,6 +33,7 @@
 
 #include "core/model/GpgSubKey.h"
 #include "core/model/GpgUID.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -53,16 +54,10 @@ auto Usable(const GpgKey& key) -> bool {
 auto KeyIdOfFingerprint(const QString& fpr) -> QString {
   const auto hex = fpr.trimmed().toUpper().remove(' ');
   if (!IsHex(hex)) return {};
-  switch (hex.size()) {
-    case 16:
-      return hex;
-    case 40:  // v4: the low 64 bits
-      return hex.right(16);
-    case 64:  // v6: the high 64 bits
-      return hex.left(16);
-    default:
-      return {};
-  }
+  // A key id, a v4 fingerprint or a v6 one; where the id sits in each is the
+  // shell's to say.
+  if (hex.size() != 16 && hex.size() != 40 && hex.size() != 64) return {};
+  return Shell::KeyIdOfFingerprint(hex);
 }
 
 auto ApiKeyIdOf(const QString& key_id_hex) -> qint64 {
