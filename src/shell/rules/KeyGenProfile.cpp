@@ -242,6 +242,30 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
       u"dsa2048"_s, u"DSA"_s, u"elg2048"_s, u"ELG-E"_s);
   deprecated.hidden = true;
 
+  // Hidden, not removed: 256-bit curves may be weaker than thought (see
+  // Curve256Warning()). Kept so they can be shown again or restored.
+  auto ed25519 = MakeProfile(
+      QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                        "Ed25519 / X25519 (Modern & Fast)"),
+      QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                        "Small, fast keys that every current OpenPGP program "
+                        "understands. Its 256-bit curve may be weaker than "
+                        "thought."),
+      u"ed25519"_s, u"EdDSA"_s, u"cv25519"_s, u"ECDH"_s);
+  ed25519.hidden = true;
+
+  auto ed25519_kem = MakeProfile(
+      QT_TRANSLATE_NOOP(
+          "GpgFrontend::KeyGenProfile",
+          "Ed25519 / ML-KEM-768 + X25519 (PQC Encryption Hybrid)"),
+      QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                        "Messages to you stay safe even against future "
+                        "quantum computers. Needs a recent OpenPGP "
+                        "program on the sender's side."),
+      u"ed25519"_s, u"EdDSA"_s, u"ky768"_s, u"HYBRID-KEM"_s, u"cv25519"_s,
+      u"ECDH"_s);
+  ed25519_kem.hidden = true;
+
   return {
       // The recommended default: a larger curve than 25519, whose 256 bits
       // may be weaker than thought (see Curve256Warning()).
@@ -252,13 +276,7 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
                                     "margin. The best choice for most people. "
                                     "Some older programs cannot use it."),
                   u"ed448"_s, u"EdDSA"_s, u"x448"_s, u"ECDH"_s),
-      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "Ed25519 / X25519 (Modern & Fast)"),
-                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "Small, fast keys that every current "
-                                    "OpenPGP program understands. Its 256-bit "
-                                    "curve may be weaker than thought."),
-                  u"ed25519"_s, u"EdDSA"_s, u"cv25519"_s, u"ECDH"_s),
+      ed25519,
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "RSA-3072 (Balanced Compatibility)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
@@ -279,23 +297,29 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
                                     "for places that require them."),
                   u"nistp384"_s, u"ECDSA"_s, u"nistp384"_s, u"ECDH"_s),
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "NIST P-521 (Strong Standard ECC)"),
+                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "The largest NIST curve, for places that "
+                                    "require NIST curves at the highest "
+                                    "level. Slower than P-384."),
+                  u"nistp521"_s, u"ECDSA"_s, u"nistp521"_s, u"ECDH"_s),
+      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Brainpool P-384 (EU Standard ECC)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Elliptic curves required by some European "
                                     "standards and authorities."),
                   u"brainpoolp384r1"_s, u"ECDSA"_s, u"brainpoolp384r1"_s,
                   u"ECDH"_s),
+      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "Brainpool P-512 (Strong EU Standard ECC)"),
+                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "The largest Brainpool curve, for European "
+                                    "standards that ask for the highest "
+                                    "level. Slower than P-384."),
+                  u"brainpoolp512r1"_s, u"ECDSA"_s, u"brainpoolp512r1"_s,
+                  u"ECDH"_s),
       // Post-quantum encryption under a classical signing primary.
-      MakeProfile(
-          QT_TRANSLATE_NOOP(
-              "GpgFrontend::KeyGenProfile",
-              "Ed25519 / ML-KEM-768 + X25519 (PQC Encryption Hybrid)"),
-          QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                            "Messages to you stay safe even against future "
-                            "quantum computers. Needs a recent OpenPGP "
-                            "program on the sender's side."),
-          u"ed25519"_s, u"EdDSA"_s, u"ky768"_s, u"HYBRID-KEM"_s, u"cv25519"_s,
-          u"ECDH"_s),
+      ed25519_kem,
       MakeProfile(
           QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                             "Ed448 / ML-KEM-1024 + X448 (PQC Encryption "
@@ -575,8 +599,8 @@ auto PickDefaultKeyGenProfile(const QList<ResolvedKeyGenProfile>& offered,
   }
 
   // Ed448 first: 256-bit curves may be weaker than thought (see
-  // Curve256Warning()). Ed25519 is left for an engine without Ed448.
-  for (const auto& id : {u"ed448"_s, u"ed25519"_s}) {
+  // Curve256Warning()). NIST P-384 is left for an engine without Ed448.
+  for (const auto& id : {u"ed448"_s, u"nistp384"_s}) {
     for (qsizetype i = 0; i < offered.size(); ++i) {
       const auto& r = offered.at(i);
       if (!r.post_quantum && r.primary.Id() == id) {

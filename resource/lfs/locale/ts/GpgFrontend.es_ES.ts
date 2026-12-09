@@ -2874,6 +2874,16 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>Curvas elípticas del estándar NIST, para entornos que las requieren.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
+        <source>NIST P-521 (Strong Standard ECC)</source>
+        <translation>NIST P-521 (ECC estándar robusta)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="316"/>
+        <source>The largest NIST curve, for places that require NIST curves at the highest level. Slower than P-384.</source>
+        <translation>La curva NIST más grande, para entornos que exigen curvas NIST del nivel más alto. Más lenta que P-384.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="260"/>
         <source>Brainpool P-256 (EU Standard ECC)</source>
         <translation>Brainpool P-256 (ECC estándar de la UE)</translation>
@@ -2947,6 +2957,16 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
         <source>Brainpool P-384 (EU Standard ECC)</source>
         <translation>Brainpool P-384 (ECC estándar de la UE)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="328"/>
+        <source>Brainpool P-512 (Strong EU Standard ECC)</source>
+        <translation>Brainpool P-512 (ECC estándar de la UE robusta)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="330"/>
+        <source>The largest Brainpool curve, for European standards that ask for the highest level. Slower than P-384.</source>
+        <translation>La curva Brainpool más grande, para estándares europeos que piden el nivel más alto. Más lenta que P-384.</translation>
     </message>
 </context>
 <context>

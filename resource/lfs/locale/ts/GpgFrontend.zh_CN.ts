@@ -2838,6 +2838,16 @@
         <translation>来自 NIST 标准的椭圆曲线，适用于要求使用它们的场景。</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
+        <source>NIST P-521 (Strong Standard ECC)</source>
+        <translation>NIST P-521（高强度标准 ECC）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="316"/>
+        <source>The largest NIST curve, for places that require NIST curves at the highest level. Slower than P-384.</source>
+        <translation>最大的 NIST 曲线，适用于要求最高级别 NIST 曲线的场景。比 P-384 慢。</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="260"/>
         <source>Brainpool P-256 (EU Standard ECC)</source>
         <translation>Brainpool P-256（欧盟标准 ECC）</translation>
@@ -2911,6 +2921,16 @@
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
         <source>Brainpool P-384 (EU Standard ECC)</source>
         <translation>Brainpool P-384（欧盟标准 ECC）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="328"/>
+        <source>Brainpool P-512 (Strong EU Standard ECC)</source>
+        <translation>Brainpool P-512（高强度欧盟标准 ECC）</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="330"/>
+        <source>The largest Brainpool curve, for European standards that ask for the highest level. Slower than P-384.</source>
+        <translation>最大的 Brainpool 曲线，适用于要求最高级别的欧洲标准。比 P-384 慢。</translation>
     </message>
 </context>
 <context>

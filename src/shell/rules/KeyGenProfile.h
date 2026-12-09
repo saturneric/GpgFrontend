@@ -133,7 +133,8 @@ auto GF_SHELL_EXPORT KeyGenProfilesToJson(const QList<KeyGenProfile>& profiles)
 /**
  * @brief The profiles a new installation starts with.
  *
- * The first is the recommended modern default (Ed25519 / X25519).
+ * The first is the recommended default (Ed448 / X448). Profiles on 256-bit
+ * curves are kept, but hidden.
  */
 auto GF_SHELL_EXPORT MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile>;
 
@@ -276,8 +277,8 @@ auto GF_SHELL_EXPORT ResolveKeyGenProfiles(const QList<KeyGenProfile>& profiles,
  * @brief Which offered profile is chosen when nothing else is said.
  *
  * The one named @p default_name (ignoring case), else the first classical
- * Ed448 one, else the first Ed25519 one (an engine without Ed448), else the
- * first.
+ * Ed448 one, else the first NIST P-384 one (an engine without Ed448), else
+ * the first.
  *
  * @return its index in @p offered, or -1 when there are none
  */

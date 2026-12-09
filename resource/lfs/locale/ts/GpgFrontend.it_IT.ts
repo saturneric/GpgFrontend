@@ -2853,6 +2853,16 @@
         <translation>Curve ellittiche dello standard NIST, per i contesti che le richiedono.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
+        <source>NIST P-521 (Strong Standard ECC)</source>
+        <translation>NIST P-521 (ECC standard rafforzata)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="316"/>
+        <source>The largest NIST curve, for places that require NIST curves at the highest level. Slower than P-384.</source>
+        <translation>La curva NIST più grande, per i contesti che richiedono curve NIST al livello più alto. Più lenta di P-384.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="260"/>
         <source>Brainpool P-256 (EU Standard ECC)</source>
         <translation>Brainpool P-256 (ECC standard UE)</translation>
@@ -2926,6 +2936,16 @@
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
         <source>Brainpool P-384 (EU Standard ECC)</source>
         <translation>Brainpool P-384 (ECC standard UE)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="328"/>
+        <source>Brainpool P-512 (Strong EU Standard ECC)</source>
+        <translation>Brainpool P-512 (ECC standard UE rafforzata)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="330"/>
+        <source>The largest Brainpool curve, for European standards that ask for the highest level. Slower than P-384.</source>
+        <translation>La curva Brainpool più grande, per gli standard europei che chiedono il livello più alto. Più lenta di P-384.</translation>
     </message>
 </context>
 <context>

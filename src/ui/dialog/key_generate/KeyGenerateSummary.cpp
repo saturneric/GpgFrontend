@@ -91,12 +91,12 @@ auto CanAdvanceKeyGenerate(KeyGenerateStep step, const KeyGenerateState& state)
 auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered,
                             const QMap<KeyGenTileRole, QString>& chosen)
     -> QList<FeaturedKeyGenProfile> {
-  // Ed448 is preferred over Ed25519 for both curve tiles: 256-bit curves may
-  // be weaker than thought (see Curve256Warning()). Ed25519 stands in for an
-  // engine without Ed448.
+  // Ed448 for both curve tiles, never a 256-bit curve on its own: those may
+  // be weaker than thought (see Curve256Warning()). NIST P-384 stands in for
+  // an engine without Ed448.
   const auto rank = [](const ResolvedKeyGenProfile& r) {
     if (r.primary.Id() == u"ed448"_s) return 2;
-    if (r.primary.Id() == u"ed25519"_s) return 1;
+    if (r.primary.Id() == u"nistp384"_s) return 1;
     return 0;
   };
   // Whether @p r is a better automatic choice for @p role than @p best.

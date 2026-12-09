@@ -176,18 +176,22 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   EXPECT_TRUE(UI::FeaturedKeyGenProfiles({}).isEmpty());
 }
 
-TEST(KeyGenerateSummaryTest, WithoutEd448TheCurveTilesAreEd25519) {
-  // GnuPG 2.2 offers no Ed448; the tiles fall back rather than vanish.
+TEST(KeyGenerateSummaryTest, WithoutEd448TheModernTileIsNistP384) {
+  // GnuPG 2.2 offers no Ed448; the tile falls back rather than vanish, and
+  // not to a 256-bit curve.
   auto primary = PrimaryAlgos();
   primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
   const auto offered = ResolveKeyGenProfiles(
       MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
   const auto featured = UI::FeaturedKeyGenProfiles(offered);
-  ASSERT_EQ(featured.size(), 3);
+  ASSERT_FALSE(featured.isEmpty());
   EXPECT_EQ(featured.at(0).role, UI::KeyGenTileRole::kModern);
-  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"ed25519"_s);
-  EXPECT_EQ(featured.at(2).role, UI::KeyGenTileRole::kHybridEncryption);
-  EXPECT_EQ(offered.at(featured.at(2).index).primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"nistp384"_s);
+  // The hybrids on offer sign with Ed448 or Ed25519, both left out here.
+  for (const auto& f : featured) {
+    EXPECT_NE(f.role, UI::KeyGenTileRole::kHybridEncryption);
+    EXPECT_TRUE(KeyGenProfileCurveWarning(offered.at(f.index)).isEmpty());
+  }
 }
 
 TEST(KeyGenerateSummaryTest, TheCompatibilityTileIsAnRsaProfile) {
@@ -273,9 +277,16 @@ TEST(KeyGenerateSummaryTest, AChoiceThatIsGoneOrOfAnotherKindIsIgnored) {
 
 TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
   const auto profiles = MakeDefaultKeyGenProfiles();
-  const auto& modern = profiles.at(1);  // Ed25519 / X25519
-  const auto& rsa = profiles.at(3);     // RSA-4096, no subkey
-  const auto& hybrid = profiles.at(6);  // Ed25519 / ML-KEM-768 + X25519
+  const auto find = [&profiles](const QString& algo, const QString& s_algo) {
+    for (const auto& p : profiles) {
+      if (p.key_algo == algo && p.s_key_algo == s_algo) return p;
+    }
+    ADD_FAILURE() << "no profile " << algo.toStdString();
+    return KeyGenProfile{};
+  };
+  const auto modern = find(u"ed25519"_s, u"cv25519"_s);
+  const auto rsa = find(u"rsa4096"_s, {});  // no subkey
+  const auto hybrid = find(u"ed25519"_s, u"ky768"_s);
 
   const auto all = UI::DescribeKeyGenProfileFacts(modern, PrimaryAlgos(),
                                                   SubkeyAlgos(), AllPairings);

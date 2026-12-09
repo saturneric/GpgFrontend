@@ -2834,6 +2834,16 @@
         <translation>Bunları gerektiren yerler için NIST standardındaki eliptik eğriler.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
+        <source>NIST P-521 (Strong Standard ECC)</source>
+        <translation>NIST P-521 (Güçlü Standart ECC)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="316"/>
+        <source>The largest NIST curve, for places that require NIST curves at the highest level. Slower than P-384.</source>
+        <translation>NIST eğrilerini en yüksek düzeyde gerektiren yerler için en büyük NIST eğrisi. P-384&apos;ten daha yavaştır.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="260"/>
         <source>Brainpool P-256 (EU Standard ECC)</source>
         <translation>Brainpool P-256 (AB Standart ECC)</translation>
@@ -2907,6 +2917,16 @@
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="281"/>
         <source>Brainpool P-384 (EU Standard ECC)</source>
         <translation>Brainpool P-384 (AB Standart ECC)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="328"/>
+        <source>Brainpool P-512 (Strong EU Standard ECC)</source>
+        <translation>Brainpool P-512 (Güçlü AB Standart ECC)</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="330"/>
+        <source>The largest Brainpool curve, for European standards that ask for the highest level. Slower than P-384.</source>
+        <translation>En yüksek düzeyi isteyen Avrupa standartları için en büyük Brainpool eğrisi. P-384&apos;ten daha yavaştır.</translation>
     </message>
 </context>
 <context>

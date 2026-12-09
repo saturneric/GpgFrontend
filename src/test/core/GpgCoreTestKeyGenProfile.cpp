@@ -252,8 +252,8 @@ TEST(KeyGenProfileTest, WhatTheEngineCannotMakeIsNotOffered) {
 
   const auto all = ResolveKeyGenProfiles(profiles, PrimaryAlgos(),
                                              SubkeyAlgos(), AllPairings);
-  // Everything but the hidden DSA profile.
-  EXPECT_EQ(all.size(), profiles.size() - 1);
+  // Everything but the hidden DSA and 256-bit curve profiles.
+  EXPECT_EQ(all.size(), profiles.size() - 3);
   for (const auto& r : all) EXPECT_FALSE(r.profile.hidden);
 
   // Without hybrids, none of the post-quantum profiles can be made.
@@ -299,25 +299,34 @@ TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd448) {
   EXPECT_EQ(PickDefaultKeyGenProfile({}, {}), -1);
 }
 
-TEST(KeyGenProfileTest, WithoutEd448TheDefaultIsEd25519) {
-  // GnuPG 2.2 offers no Ed448: the Ed25519 profile stands in.
+TEST(KeyGenProfileTest, WithoutEd448TheDefaultIsNistP384) {
+  // GnuPG 2.2 offers no Ed448: NIST P-384 stands in, not a 256-bit curve.
   auto primary = PrimaryAlgos();
   primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
   const auto offered = ResolveKeyGenProfiles(
       MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
-  const auto ed = PickDefaultKeyGenProfile(offered, {});
-  ASSERT_GE(ed, 0);
-  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed25519"_s);
-  EXPECT_FALSE(offered.at(ed).post_quantum);
+  const auto pick = PickDefaultKeyGenProfile(offered, {});
+  ASSERT_GE(pick, 0);
+  EXPECT_EQ(offered.at(pick).primary.Id(), u"nistp384"_s);
+  EXPECT_FALSE(offered.at(pick).post_quantum);
 }
 
-TEST(KeyGenProfileTest, TheBuiltInBrainpoolProfileIsP384) {
-  bool p384 = false;
+TEST(KeyGenProfileTest, TheBuiltInNamedCurvesAreAbove256Bits) {
+  QSet<QString> curves;
   for (const auto& p : MakeDefaultKeyGenProfiles()) {
     EXPECT_NE(p.key_algo, u"brainpoolp256r1"_s) << p.name.toStdString();
-    p384 = p384 || p.key_algo == u"brainpoolp384r1"_s;
+    EXPECT_NE(p.key_algo, u"nistp256"_s) << p.name.toStdString();
+    // The same curve encrypts as signs.
+    if (p.key_algo.startsWith(u"nistp"_s) ||
+        p.key_algo.startsWith(u"brainpoolp"_s)) {
+      EXPECT_EQ(p.s_key_algo, p.key_algo) << p.name.toStdString();
+      EXPECT_FALSE(p.hidden) << p.name.toStdString();
+      curves.insert(p.key_algo);
+    }
   }
-  EXPECT_TRUE(p384);
+  EXPECT_EQ(curves,
+            (QSet<QString>{u"nistp384"_s, u"nistp521"_s, u"brainpoolp384r1"_s,
+                           u"brainpoolp512r1"_s}));
 }
 
 TEST(KeyGenProfileTest, OnlyCurvesOf256BitsAreMarked) {
@@ -353,9 +362,18 @@ TEST(KeyGenProfileTest, A256BitCurveIsWarnedAboutAndNothingElse) {
   EXPECT_FALSE(Curve256Warning().isEmpty());
 }
 
-TEST(KeyGenProfileTest, ProfilesOn256BitCurvesAreWarnedAbout) {
-  const auto offered = ResolveKeyGenProfiles(
-      MakeDefaultKeyGenProfiles(), PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+TEST(KeyGenProfileTest, ProfilesOn256BitCurvesAreWarnedAboutAndHidden) {
+  // Shown again by the user, a built-in on a 256-bit curve is warned about.
+  auto profiles = MakeDefaultKeyGenProfiles();
+  QStringList hidden;
+  for (auto& p : profiles) {
+    if (p.hidden && p.key_algo != u"dsa2048"_s) {
+      hidden << p.key_algo + u'/' + p.s_key_algo;
+    }
+    p.hidden = false;
+  }
+  const auto offered = ResolveKeyGenProfiles(profiles, PrimaryAlgos(),
+                                             SubkeyAlgos(), AllPairings);
   ASSERT_FALSE(offered.isEmpty());
   QStringList warned;
   for (const auto& r : offered) {
@@ -363,10 +381,12 @@ TEST(KeyGenProfileTest, ProfilesOn256BitCurvesAreWarnedAbout) {
     EXPECT_TRUE(warning.isEmpty() || warning == Curve256Warning());
     if (!warning.isEmpty()) warned << r.primary.Id() + u'/' + r.subkey.Id();
   }
-  // Ed25519 signs in both, whatever encrypts; every other built-in profile
-  // keeps clear of 256-bit curves.
+  // Ed25519 signs in both, whatever encrypts; they are exactly the hidden
+  // ones, so nothing offered from the start is warned about.
   warned.sort();
+  hidden.sort();
   EXPECT_EQ(warned, (QStringList{u"ed25519/cv25519"_s, u"ed25519/ky768"_s}));
+  EXPECT_EQ(hidden, warned);
 }
 
 TEST(KeyGenProfileTest, AKeyOrItsSubkeyOnA256BitCurveIsWarnedAbout) {
@@ -566,7 +586,7 @@ TEST(KeyGenProfileTest, ATileTakesOnlyItsKindOfKey) {
             QList{KeyGenTileRole::kModern});
   EXPECT_EQ(fits(find(u"rsa3072"_s, {})),
             QList{KeyGenTileRole::kCompatibility});
-  EXPECT_EQ(fits(find(u"ed25519"_s, u"ky768"_s)),
+  EXPECT_EQ(fits(find(u"ed448"_s, u"kyber1024"_s)),
             QList{KeyGenTileRole::kHybridEncryption});
   // Signing post-quantum too is no "hybrid encryption".
   EXPECT_TRUE(fits(find(u"mldsa65"_s, u"ky768"_s)).isEmpty());

@@ -162,17 +162,15 @@ TEST_F(KeyActionsTest, TheRecommendedProfileComesFirst) {
       "Ed448", Qt::CaseInsensitive));
   EXPECT_TRUE(profiles.front().toMap().value("warning").toString().isEmpty());
   // Each says the name it is stored under, which tells it from another
-  // shown under the same translated name; one on a 256-bit curve says so.
-  bool ed25519 = false;
+  // shown under the same translated name. The built-ins on 256-bit curves
+  // are hidden, so none offered carries the warning.
   for (const auto& p : profiles) {
     const auto map = p.toMap();
     EXPECT_FALSE(map.value("storedName").toString().isEmpty());
-    if (map.value("storedName").toString().startsWith("Ed25519 / X25519")) {
-      ed25519 = true;
-      EXPECT_EQ(map.value("warning").toString(), Curve256Warning());
-    }
+    EXPECT_FALSE(map.value("storedName").toString().startsWith("Ed25519 /"));
+    EXPECT_TRUE(map.value("warning").toString().isEmpty())
+        << map.value("storedName").toString().toStdString();
   }
-  EXPECT_TRUE(ed25519);
 }
 
 TEST_F(KeyActionsTest, AKeyIsGeneratedWithItsPassphrase) {
@@ -926,9 +924,19 @@ TEST_F(KeyActionsTest, ProfilesAreEditedAsTheDesktopEditsThem) {
               "Phone Renamed Profile");
     EXPECT_TRUE(profiles.remove(shy_at).isEmpty());
 
+    // By stored name: a built-in may be hidden, and a hidden one is never
+    // the default.
+    const auto index_of = [&profiles](const QVariant& name) {
+      const auto all = profiles.Profiles();
+      for (int i = 0; i < all.size(); ++i) {
+        if (all.at(i).toMap().value("storedName") == name) return i;
+      }
+      return -1;
+    };
+
     // Once another is the default, it goes, and the built-ins come back when
     // asked.
-    profiles.setDefault(0);
+    EXPECT_EQ(profiles.setDefault(index_of(first.value("storedName"))), "");
     EXPECT_TRUE(profiles.Profiles()
                     .at(added)
                     .toMap()
@@ -937,14 +945,10 @@ TEST_F(KeyActionsTest, ProfilesAreEditedAsTheDesktopEditsThem) {
                     .isEmpty());
     EXPECT_TRUE(profiles.remove(added).isEmpty());
     EXPECT_EQ(profiles.Profiles().size(), list.size() - 1);
-    profiles.setDefault(1);
-    profiles.remove(0);
+    EXPECT_TRUE(profiles.remove(index_of(second)).isEmpty());
+    EXPECT_LT(index_of(second), 0);
     profiles.restoreDefaults();
-    bool back = false;
-    for (const auto& p : profiles.Profiles()) {
-      back |= p.toMap().value("storedName") == first.value("storedName");
-    }
-    EXPECT_TRUE(back);
+    EXPECT_GE(index_of(second), 0);
   });
   StoreKeyGenSettings(before);
 }
