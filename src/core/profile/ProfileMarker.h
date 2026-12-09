@@ -101,6 +101,16 @@ struct ProfileMarker {
   bool self_contained = false;  ///< ProfilePolicy, §1a
 
   /**
+   * @brief Set on a profile adopted from a package, until its first start.
+   *
+   * The module trust a package carries (trusted publisher keys, enabled
+   * modules) is somebody else's decision. It lives in sealed data objects that
+   * only open once the profile key is loaded, so adoption cannot remove it;
+   * the first start does, then clears this flag.
+   */
+  bool reset_module_trust = false;
+
+  /**
    * @brief Knob values this profile pins, overriding the user's own settings.
    *
    * The deployment overrides that used to live in an ENV.ini beside — in

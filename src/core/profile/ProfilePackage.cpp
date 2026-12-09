@@ -1551,6 +1551,44 @@ auto MoveTreeAcrossFilesystems(const QString &source,
   return true;
 }
 
+namespace {
+
+/// Remove from an extracted package tree whatever IsAcceptedFromPackage()
+/// refuses, and say what went.
+auto DropEntriesNotAcceptedFromPackage(const QString &tree) -> QStringList {
+  const QDir base(tree);
+  QStringList dropped;
+
+  // Collected first and removed afterwards, so the walk never descends into a
+  // directory it has already deleted. Links are not followed: extraction
+  // refuses them, and a walk that followed one could leave the tree.
+  QStringList doomed;
+  QDirIterator it(tree,
+                  QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot |
+                      QDir::Hidden | QDir::System,
+                  QDirIterator::Subdirectories);
+  while (it.hasNext()) {
+    const auto path = it.next();
+    const auto relative = base.relativeFilePath(path);
+    if (IsAcceptedFromPackage(relative)) continue;
+
+    // Inside a directory already being dropped: the directory covers it.
+    const bool covered = std::any_of(doomed.cbegin(), doomed.cend(),
+                                     [&relative](const QString &parent) {
+                                       return relative.startsWith(parent + "/");
+                                     });
+    if (!covered) doomed << relative;
+  }
+
+  for (const auto &relative : doomed) {
+    RemoveTreeWithoutFollowingLinks(base.filePath(relative));
+    dropped << relative;
+  }
+  return dropped;
+}
+
+}  // namespace
+
 auto AdoptExtractedProfile(const QString &staging_dir,
                            const QString &profile_root, const QString &id,
                            const QString &display_name,
@@ -1564,6 +1602,16 @@ auto AdoptExtractedProfile(const QString &staging_dir,
 
   if (!QDir().mkpath(profile_root)) {
     return "the profile folder could not be created";
+  }
+
+  // Before anything moves: the package is not ours, and an export's own rules
+  // say nothing about what a hand-made one holds. Whatever an export never
+  // writes -- native modules, logs, GnuPG option files, a top-level name the
+  // area table does not know -- is left behind rather than adopted.
+  const auto dropped = DropEntriesNotAcceptedFromPackage(tree);
+  if (!dropped.isEmpty()) {
+    LOG_W() << "profile package: left out" << dropped.size()
+            << "entries a profile package never carries:" << dropped;
   }
 
   // Moved entry by entry rather than renamed wholesale, because the destination
@@ -1609,6 +1657,11 @@ auto AdoptExtractedProfile(const QString &staging_dir,
   // them up, not to a file that arrived from somewhere else, so none of them
   // is taken over.
   marker.deployment.clear();
+
+  // The same goes for which module publishers it trusts and which modules it
+  // enabled: sealed data objects, removed at the first start (see
+  // ForgetCarriedModuleTrust()).
+  marker.reset_module_trust = true;
 
   if (!WriteProfileMarker(ProfileMarkerPathFor(profile_root), marker)) {
     return "the profile could not be recorded";

@@ -40,6 +40,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/module/ModuleDescriptor.h"
 #include "core/module/ModuleDispatchGate.h"
+#include "core/module/ModuleExternalTrust.h"
 #include "core/module/ModuleHostPolicy.h"
 #include "core/module/ModuleLoadStats.h"
 #include "core/module/ModuleManager.h"
@@ -207,6 +208,9 @@ ScanThread g_scan;  // NOLINT(cert-err58-cpp)
 }  // namespace
 
 void LoadGpgFrontendModules(ModuleInitArgs) {
+  // Before the policy is read and before anything consults the trust store.
+  ForgetCarriedModuleTrust();
+
   const auto stored = SettingItems::kModuleLoadingPolicy.Read(GetSettings());
 
   const auto parsed = ParseModuleLoadingPolicy(stored);

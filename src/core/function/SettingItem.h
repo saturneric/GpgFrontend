@@ -69,7 +69,8 @@ enum class SettingRestart : std::uint8_t {
  */
 enum class SettingLocality : std::uint8_t {
   kPROFILE,  ///< part of the profile wherever it is opened
-  kMACHINE,  ///< names something on this computer; stays here
+  kMACHINE,  ///< names something on this computer, or permits network use or
+             ///< native code here; stays here
 };
 
 /**

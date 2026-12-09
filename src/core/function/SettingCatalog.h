@@ -468,6 +468,9 @@ inline constexpr BoolSetting kAutoImportMissingKey{
      .group = kBEHAVIOUR,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
                                 "Fetch missing keys automatically"),
+     // A permission to use the network, given on this computer: a profile
+     // package must not give it on another one.
+     .locality = kMachine,
      .inheritable = true},
     false};
 
@@ -477,6 +480,9 @@ inline constexpr StringSetting kModuleLoadingPolicy{
      .title =
          QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Which modules to load"),
      .restart = kCoreRestart,
+     // Lets native code run, so it is a decision made on this computer and
+     // never one a profile package makes for whoever opens it.
+     .locality = kMachine,
      .inheritable = true},
     "only_integrated"};
 
@@ -572,7 +578,10 @@ inline constexpr BoolSetting kProhibitUpdateCheck{
     {.key = "network/prohibit_update_check",
      .group = kNETWORK,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                "Never check for updates")},
+                                "Never check for updates"),
+     // Whether to use the network is decided on this computer; a package
+     // leaves it at the default, which does not check.
+     .locality = kMachine},
     // On until the user chose otherwise: the setup wizard asks, and the update
     // module reads a key that was never stored the same way.
     true};
@@ -580,25 +589,30 @@ inline constexpr BoolSetting kProhibitUpdateCheck{
 inline constexpr BoolSetting kProxyEnable{
     {.key = "proxy/enable",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Use a proxy")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Use a proxy"),
+     // A proxy names this computer's network, like its credentials do.
+     .locality = kMachine},
     false};
 
 inline constexpr StringSetting kProxyType{
     {.key = "proxy/proxy_type",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy type")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy type"),
+     .locality = kMachine},
     ""};
 
 inline constexpr StringSetting kProxyHost{
     {.key = "proxy/proxy_host",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy host")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy host"),
+     .locality = kMachine},
     ""};
 
 inline constexpr IntSetting kProxyPort{
     {.key = "proxy/port",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy port")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy port"),
+     .locality = kMachine},
     0};
 
 inline constexpr StringSetting kProxyUsername{

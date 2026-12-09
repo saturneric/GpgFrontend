@@ -30,7 +30,9 @@
 
 #include <QDateTime>
 
+#include "core/function/DataObjectOperator.h"
 #include "core/model/SettingsObject.h"
+#include "core/profile/ProfileSession.h"
 #include "core/struct/settings_object/ModuleTrustSO.h"
 #include "core/utils/CommonUtils.h"
 
@@ -221,6 +223,26 @@ auto ModuleAuthorizationStateToString(ModuleAuthorizationState state) -> const
       return "it has not been enabled";
   }
   return "unknown";
+}
+
+auto ForgetCarriedModuleTrust() -> bool {
+  auto& session = ProfileSession::Instance();
+  if (!session.Marker().reset_module_trust) return true;
+
+  auto& store = DataObjectOperator::GetInstance();
+  const bool removed = store.RemoveDataObj(kModuleTrustedPublisherKeysObject) &&
+                       store.RemoveDataObj(kModuleAuthorizationsObject);
+  if (!removed) {
+    // Left pending: the next start tries again, and until then no module the
+    // package named is loaded, since its files never left the package.
+    LOG_W() << "the module trust a profile package carried could not be "
+               "removed; trying again at the next start";
+    return false;
+  }
+
+  LOG_I() << "removed the module trust a profile package carried";
+  return session.UpdateMarker(
+      [](ProfileMarker& marker) { marker.reset_module_trust = false; });
 }
 
 }  // namespace GpgFrontend::Module

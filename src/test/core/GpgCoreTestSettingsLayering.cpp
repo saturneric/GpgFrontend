@@ -1133,6 +1133,37 @@ TEST(SettingCatalogTest, ProxyCredentialsStayOnThisComputer) {
   }
 }
 
+// A package must not turn on the network, a proxy on the writer's network, or
+// external modules for whoever opens it: those are decided on each computer.
+TEST(SettingCatalogTest, NetworkAndModuleOptInsStayOnThisComputer) {
+  for (const auto* key :
+       {"proxy/enable", "proxy/proxy_type", "proxy/proxy_host", "proxy/port",
+        "network/prohibit_update_check", "network/auto_import_missing_key",
+        "basic/module_loading_policy"}) {
+    EXPECT_FALSE(SettingTravelsInPackage(key)) << key;
+  }
+}
+
+TEST(ProfileMarkerTest, APendingTrustResetRoundTrips) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.path() + "/profile.json";
+
+  ProfileMarker marker;
+  marker.schema_version = 3;
+  marker.reset_module_trust = true;
+  ASSERT_TRUE(WriteProfileMarker(path, marker));
+  ASSERT_TRUE(ReadProfileMarker(path)->reset_module_trust);
+
+  // Cleared, it is not written at all.
+  marker.reset_module_trust = false;
+  ASSERT_TRUE(WriteProfileMarker(path, marker));
+  EXPECT_FALSE(ReadProfileMarker(path)->reset_module_trust);
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_FALSE(file.readAll().contains("reset_module_trust"));
+}
+
 TEST(ProfileKindTest, SpellingRoundTrips) {
   for (const auto kind : {ProfileKind::kINSTALLED_ROOT,
                           ProfileKind::kPORTABLE_ROOT, ProfileKind::kPERSIST,

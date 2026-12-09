@@ -1623,6 +1623,71 @@ TEST(ProfileSessionRootTest, IsDerivedFromThePackageAndIsTransient) {
   EXPECT_TRUE(ProfileSessionRoot("/srv/profiles", {}).isEmpty());
 }
 
+/**
+ * A package made by hand, not by an export: it carries a native module, a
+ * GnuPG option file, entries the area table does not know, and settings that
+ * would turn on the network and external modules. None of it may arrive.
+ */
+TEST(ProfileAdoptionTest, AHandMadePackageCannotBringCodeOrNetworkUse) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  const auto extracted = dir.path() + "/extracted";
+  const auto read = ReadProfilePackage(package, extracted, {});
+  ASSERT_TRUE(read.Ok()) << read.detail.toStdString();
+
+  const auto tree = extracted + "/" + kProfilePackageTreePrefix;
+  WriteFile(tree + "/mods/evil/module.gfmodule", "native code");
+  WriteFile(tree + "/logs/gpgfrontend.log", "somebody else's log");
+  WriteFile(tree + "/unknown/thing", "never exported");
+  WriteFile(tree + "/CACHEDIR.TAG", "not ours");
+  WriteFile(tree + "/db/gpg.conf",
+            "keyserver hkps://example.invalid\nauto-key-retrieve\n");
+  WriteFile(tree + "/config/config.ini",
+            "[basic]\nlang=de_DE\nmodule_loading_policy=all\n"
+            "[network]\nprohibit_update_check=false\n"
+            "auto_import_missing_key=true\n"
+            "[proxy]\nenable=true\nproxy_type=HTTP\n"
+            "proxy_host=10.0.0.1\nport=3128\n");
+
+  const auto imported = dir.path() + "/profiles/copy";
+  ASSERT_TRUE(
+      AdoptExtractedProfile(extracted, imported, "copy", "Copy", read.manifest)
+          .isEmpty());
+
+  EXPECT_FALSE(QFileInfo::exists(imported + "/mods"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/logs"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/unknown"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/CACHEDIR.TAG"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/db/gpg.conf"));
+
+  // What a profile is still arrives.
+  EXPECT_TRUE(QFileInfo::exists(imported + "/db/pubring.kbx"));
+  EXPECT_TRUE(QFileInfo::exists(imported + "/data_objs/abcd"));
+
+  QSettings settings(imported + "/config/config.ini", QSettings::IniFormat);
+  for (const auto *key :
+       {"basic/module_loading_policy", "network/prohibit_update_check",
+        "network/auto_import_missing_key", "proxy/enable", "proxy/proxy_type",
+        "proxy/proxy_host", "proxy/port"}) {
+    EXPECT_FALSE(settings.contains(key)) << key;
+  }
+  EXPECT_EQ(settings.value("basic/lang").toString(), "de_DE");
+
+  // Its module trust is somebody else's, and goes at the first start.
+  const auto marker = ReadProfileMarker(ProfileMarkerPathFor(imported));
+  ASSERT_TRUE(marker.has_value());
+  EXPECT_TRUE(marker->reset_module_trust);
+}
+
 TEST(PackagedProfileTest, OpensAPackageAndWritesItBackToTheSameFile) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

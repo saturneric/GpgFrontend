@@ -44,6 +44,8 @@
 #include "core/module/ModuleNamespace.h"
 #include "core/module/ModulePublisherKey.h"
 #include "core/module/ModuleTrustRoot.h"
+#include "core/profile/ProfileMarker.h"
+#include "core/profile/ProfileSession.h"
 #include "core/utils/CommonUtils.h"
 #include "host/ModuleDescriptorArchive.h"
 #include "host/ModuleTestPackages.h"
@@ -458,6 +460,31 @@ TEST_F(ModuleExternalTrustTest, RevokingAKeyReturnsItsModulesToPending) {
       Module::ExternalModuleAuthorization(module_id_, foreign_.public_key),
       Module::ModuleAuthorizationState::kPUBLISHER_UNTRUSTED)
       << "an approval outlived the key decision it rested on";
+}
+
+// A profile adopted from a package brings the writer's trust decisions in its
+// sealed data objects; the first start removes them, and only then.
+TEST_F(ModuleExternalTrustTest, TrustCarriedInAPackageIsForgottenOnce) {
+  auto& session = ProfileSession::Instance();
+  ASSERT_TRUE(Module::TrustModulePublisherKey(foreign_.public_key, {}));
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(module_id_, foreign_.public_key, true));
+
+  // Nothing pending: the user's own decisions stay.
+  ASSERT_FALSE(session.Marker().reset_module_trust);
+  EXPECT_TRUE(Module::ForgetCarriedModuleTrust());
+  EXPECT_TRUE(Module::IsModulePublisherKeyTrusted(foreign_.public_key));
+
+  ASSERT_TRUE(session.UpdateMarker(
+      [](ProfileMarker& marker) { marker.reset_module_trust = true; }));
+  EXPECT_TRUE(Module::ForgetCarriedModuleTrust());
+
+  EXPECT_FALSE(Module::IsModulePublisherKeyTrusted(foreign_.public_key));
+  EXPECT_FALSE(
+      Module::IsExternalModuleEnabled(module_id_, foreign_.public_key));
+  EXPECT_FALSE(session.Marker().reset_module_trust);
+  EXPECT_FALSE(ReadProfileMarker(ProfileMarkerPathFor(session.Root()))
+                   ->reset_module_trust);
 }
 
 TEST_F(ModuleExternalTrustTest, AnApprovalIsNotInheritedByAReSignedModule) {

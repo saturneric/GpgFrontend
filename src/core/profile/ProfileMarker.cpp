@@ -139,6 +139,7 @@ auto ParseProfileMarkerFile(const QString& path, bool* corrupt)
 
   marker.self_contained =
       obj.value("policy").toObject().value("self_contained").toBool();
+  marker.reset_module_trust = obj.value("reset_module_trust").toBool();
 
   // Absent keys must stay absent rather than becoming default-constructed
   // QVariants: every consumer reads a missing key as "this layer has no
@@ -175,6 +176,7 @@ auto ParseProfileMarkerFile(const QString& path, bool* corrupt)
                                        "last_opened",
                                        "package_id",
                                        "credential_account",
+                                       "reset_module_trust",
                                        "policy",
                                        "deployment",
                                        "migrations"};
@@ -216,6 +218,9 @@ auto WriteProfileMarker(const QString& path, const ProfileMarker& marker)
   QJsonObject policy;
   policy["self_contained"] = marker.self_contained;
   obj["policy"] = policy;
+
+  // Written only while it is pending, so an ordinary marker never carries it.
+  if (marker.reset_module_trust) obj["reset_module_trust"] = true;
 
   // Written only when there is something to write, so a profile that pins
   // nothing keeps a marker with no empty scaffolding in it — and so the absent

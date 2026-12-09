@@ -132,4 +132,17 @@ auto GF_CORE_EXPORT ExternalModuleAuthorization(const QString& module_id,
 auto GF_CORE_EXPORT
 ModuleAuthorizationStateToString(ModuleAuthorizationState state) -> const char*;
 
+/**
+ * @brief Remove the module trust a profile package brought with it, once.
+ *
+ * A profile adopted from a package carries the writer's trusted publisher
+ * keys and enabled modules in its sealed data objects. Those are decisions
+ * made on somebody else's computer; this removes them on the first start
+ * after adoption (ProfileMarker::reset_module_trust) and clears the flag.
+ * Run before anything reads the trust store.
+ *
+ * @return true when nothing was pending or the trust store was emptied
+ */
+auto GF_CORE_EXPORT ForgetCarriedModuleTrust() -> bool;
+
 }  // namespace GpgFrontend::Module

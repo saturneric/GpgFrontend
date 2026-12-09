@@ -135,6 +135,40 @@ TEST(ProfileAreaTraitsTest, AHandPlacedKeyDatabaseDoesNotTravel) {
   EXPECT_TRUE(IsManagedKeyDatabasePath("rpgp_db"));
 }
 
+TEST(ProfileAreaTraitsTest, GnuPGOptionFilesStayWithTheirComputer) {
+  // A key server to ask, automatic key fetching, a pinentry to run: choices
+  // about one computer that a carried key database must not make on another.
+  EXPECT_TRUE(IsRefusedInsidePackagedArea("db/gpg.conf"));
+  EXPECT_TRUE(IsRefusedInsidePackagedArea("dbs/work/dirmngr.conf"));
+  EXPECT_TRUE(IsRefusedInsidePackagedArea("dbs/work/gpg-agent.conf"));
+  EXPECT_FALSE(IsIncludedInPackage("db/gpg.conf", false));
+  EXPECT_TRUE(IsIncludedInPackage("db/pubring.kbx", false));
+
+  // Only inside a key database: the user's own files are theirs.
+  EXPECT_FALSE(IsRefusedInsidePackagedArea("workspace/gpg.conf"));
+}
+
+TEST(ProfileAreaTraitsTest, AnImportAcceptsOnlyWhatAnExportWrites) {
+  EXPECT_TRUE(IsAcceptedFromPackage("profile.json"));
+  EXPECT_TRUE(IsAcceptedFromPackage("config/config.ini"));
+  EXPECT_TRUE(IsAcceptedFromPackage("data_objs/abc123"));
+  EXPECT_TRUE(IsAcceptedFromPackage("secure/app.key"));
+  EXPECT_TRUE(IsAcceptedFromPackage("db/pubring.kbx"));
+  EXPECT_TRUE(IsAcceptedFromPackage("workspace/letter.txt"));
+
+  // Native code, this computer's history, and anything the table does not
+  // name never come in, however the package was made.
+  EXPECT_FALSE(IsAcceptedFromPackage("mods"));
+  EXPECT_FALSE(IsAcceptedFromPackage("mods/evil/module.gfmodule"));
+  EXPECT_FALSE(IsAcceptedFromPackage("logs/gpgfrontend.log"));
+  EXPECT_FALSE(IsAcceptedFromPackage(".scratch/x"));
+  EXPECT_FALSE(IsAcceptedFromPackage("CACHEDIR.TAG"));
+  EXPECT_FALSE(IsAcceptedFromPackage("my-stuff/plans.pdf"));
+  EXPECT_FALSE(IsAcceptedFromPackage("db/gpg.conf"));
+  EXPECT_FALSE(IsAcceptedFromPackage("db/../mods/x"));
+  EXPECT_FALSE(IsAcceptedFromPackage(""));
+}
+
 TEST(ProfileAreaTraitsTest, TheWorkspaceTravelsOnlyWhenAsked) {
   EXPECT_FALSE(IsIncludedInPackage("workspace/letter.txt", false));
   EXPECT_TRUE(IsIncludedInPackage("workspace/letter.txt", true));

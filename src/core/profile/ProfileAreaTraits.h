@@ -185,6 +185,21 @@ auto GF_CORE_EXPORT IsRefusedInsidePackagedArea(const QString &relative_path)
     -> bool;
 
 /**
+ * @brief Whether an entry read from a package may enter a profile.
+ *
+ * The import-side twin of IsIncludedInPackage(). A package is somebody else's
+ * file, so the reader cannot rely on the writer having applied the export
+ * rules: a `mods/` directory it carries would be loaded as native code, and a
+ * name the table does not know is nothing an export ever writes. Unlike the
+ * export rule, the `secure` area and the user's own files are accepted, since
+ * a package legitimately carries both.
+ *
+ * @param relative_path path relative to the profile root, forward slashes
+ * @return true when the entry may be adopted
+ */
+auto GF_CORE_EXPORT IsAcceptedFromPackage(const QString &relative_path) -> bool;
+
+/**
  * @brief The key-database directories a package carries.
  *
  * A key database the user pointed at by hand is an arrangement on their own
