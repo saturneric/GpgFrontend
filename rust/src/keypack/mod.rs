@@ -1068,18 +1068,6 @@ fn bad_plain_key() -> GfrStatus {
     GfrStatus::ErrorInvalidInput
 }
 
-/// The tag of the first OpenPGP packet in `data` (RFC 9580 §4.2).
-pub(crate) fn first_packet_tag(data: &[u8]) -> Option<u8> {
-    let b = *data.first()?;
-    if b & 0x80 == 0 {
-        None
-    } else if b & 0x40 != 0 {
-        Some(b & 0x3f)
-    } else {
-        Some((b >> 2) & 0x0f)
-    }
-}
-
 /// Whether the secret key carries any component without a passphrase.
 pub fn has_unprotected_secret(key: &SignedSecretKey) -> bool {
     !key.primary_key.secret_params().is_encrypted()
@@ -1092,14 +1080,14 @@ pub fn has_unprotected_secret(key: &SignedSecretKey) -> bool {
 /// Whether `input` starts with a public or secret key packet.
 fn is_key_block(input: &[u8]) -> bool {
     matches!(
-        first_packet_tag(input),
+        crate::utils::first_packet_tag(input),
         Some(TAG_SECRET_KEY | TAG_PUBLIC_KEY)
     )
 }
 
 fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
     // Per component, primary first: whether its secret has a passphrase.
-    let (public, secret, unprotected, protected) = match first_packet_tag(input) {
+    let (public, secret, unprotected, protected) = match crate::utils::first_packet_tag(input) {
         Some(TAG_SECRET_KEY) => {
             let secret = SignedSecretKey::from_bytes(input).map_err(|e| {
                 set_last_error(&format!("cannot read a secret key: {e}"));

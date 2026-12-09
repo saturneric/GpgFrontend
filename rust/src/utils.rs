@@ -59,6 +59,39 @@ use std::{
     ptr::null_mut,
 };
 
+/// The KDF hash and key-wrap (KEK) symmetric algorithm of an ECDH key, which
+/// every ECDH variant carries (RFC 9580 §11.5); `None` for any other key.
+pub(crate) fn ecdh_kdf_params(
+    params: &PublicParams,
+) -> Option<(HashAlgorithm, pgp::crypto::sym::SymmetricKeyAlgorithm)> {
+    use pgp::types::EcdhPublicParams;
+    let PublicParams::ECDH(ecdh) = params else {
+        return None;
+    };
+    match ecdh {
+        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
+        | EcdhPublicParams::P256 { hash, alg_sym, .. }
+        | EcdhPublicParams::P384 { hash, alg_sym, .. }
+        | EcdhPublicParams::P521 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool256 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool384 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool512 { hash, alg_sym, .. }
+        | EcdhPublicParams::Unsupported { hash, alg_sym, .. } => Some((*hash, *alg_sym)),
+    }
+}
+
+/// The tag of the first OpenPGP packet in `data` (RFC 9580 §4.2).
+pub(crate) fn first_packet_tag(data: &[u8]) -> Option<u8> {
+    let b = *data.first()?;
+    if b & 0x80 == 0 {
+        None
+    } else if b & 0x40 != 0 {
+        Some(b & 0x3f)
+    } else {
+        Some((b >> 2) & 0x0f)
+    }
+}
+
 /// The length of the packet `packets` starts with, header included, when
 /// its header gives one: not for a partial or an indeterminate length.
 pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
@@ -103,7 +136,7 @@ pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
 /// message is when its kind is told by its first packet.
 pub(crate) fn past_filler_packets(packets: &[u8]) -> &[u8] {
     let mut rest = packets;
-    while matches!(crate::keypack::first_packet_tag(rest), Some(10 | 21)) {
+    while matches!(first_packet_tag(rest), Some(10 | 21)) {
         match packet_len(rest).and_then(|n| rest.get(n..)) {
             Some(next) => rest = next,
             None => break,

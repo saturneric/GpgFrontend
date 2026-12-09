@@ -53,8 +53,8 @@ use pgp::packet::{
     Subpacket, SubpacketData,
 };
 use pgp::types::{
-    EcdhPublicParams, ExpirationDuration, KeyDetails, KeyVersion, Password, PublicParams,
-    SecretParams, SignedUser, Tag,
+    ExpirationDuration, KeyDetails, KeyVersion, Password, PublicParams, SecretParams, SignedUser,
+    Tag,
 };
 use pgp::{
     composed::{Deserializable, SignedPublicKey, SignedSecretKey},
@@ -2798,22 +2798,10 @@ pub fn get_ecdh_kdf_params_internal(
     }
     .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let PublicParams::ECDH(ecdh) = params else {
-        return Err(GfrStatus::ErrorInvalidData);
-    };
-
-    // Every ECDH variant carries the KDF hash and the key-wrap (KEK) symmetric
-    // algorithm; that pair is the card-relevant part of the KDF parameters.
-    let (hash, alg_sym) = match ecdh {
-        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
-        | EcdhPublicParams::P256 { hash, alg_sym, .. }
-        | EcdhPublicParams::P384 { hash, alg_sym, .. }
-        | EcdhPublicParams::P521 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool256 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool384 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool512 { hash, alg_sym, .. }
-        | EcdhPublicParams::Unsupported { hash, alg_sym, .. } => (*hash, *alg_sym),
-    };
+    // The KDF hash and the key-wrap (KEK) algorithm are the card-relevant
+    // part of the KDF parameters.
+    let (hash, alg_sym) =
+        crate::utils::ecdh_kdf_params(params).ok_or(GfrStatus::ErrorInvalidData)?;
 
     // `03` = length of the parameter block, `01` = native fingerprint KDF type.
     Ok(format!(

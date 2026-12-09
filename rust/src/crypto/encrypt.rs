@@ -196,14 +196,6 @@ enum EncryptionTarget {
     Primary,
 }
 
-/// Seconds since the Unix epoch, for expiry checks.
-fn unix_now() -> u32 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as u32)
-        .unwrap_or(0)
-}
-
 /// Whether an absolute expiry (`0` = never) has passed at `now`.
 fn has_expired(expires_at: u32, now: u32) -> bool {
     expires_at != 0 && expires_at <= now
@@ -227,22 +219,12 @@ fn flags_allow_encryption(sig: &Signature) -> bool {
 /// fail the whole message rather than skip this one recipient.
 fn ecdh_kdf_hash_is_weak(params: &pgp::types::PublicParams) -> bool {
     use pgp::crypto::hash::HashAlgorithm;
-    use pgp::types::{EcdhPublicParams, PublicParams};
-    let hash = match params {
-        PublicParams::ECDH(
-            EcdhPublicParams::Curve25519Legacy { hash, .. }
-            | EcdhPublicParams::P256 { hash, .. }
-            | EcdhPublicParams::P384 { hash, .. }
-            | EcdhPublicParams::P521 { hash, .. }
-            | EcdhPublicParams::Brainpool256 { hash, .. }
-            | EcdhPublicParams::Brainpool384 { hash, .. }
-            | EcdhPublicParams::Brainpool512 { hash, .. },
-        ) => hash,
-        _ => return false,
-    };
     matches!(
-        hash,
-        HashAlgorithm::Md5 | HashAlgorithm::Sha1 | HashAlgorithm::Ripemd160
+        crate::utils::ecdh_kdf_params(params),
+        Some((
+            HashAlgorithm::Md5 | HashAlgorithm::Sha1 | HashAlgorithm::Ripemd160,
+            _
+        ))
     )
 }
 
@@ -719,7 +701,7 @@ where
 /// MDC method (2 for a v1 SEIPD, 0 for AEAD), the cipher's id, and the AEAD
 /// mode's id (0 for none). `None` when no recipient is usable.
 pub fn planned_container(public_key_blocks: &[&str]) -> Option<(u8, u8, u8)> {
-    let now = unix_now();
+    let now = now_unix_secs() as u32;
     let caps: Vec<RecipientCaps> = public_key_blocks
         .iter()
         .filter_map(|block| {
@@ -765,7 +747,7 @@ where
     // 1. Validate every recipient and resolve it to the component that receives
     // the session key, before any passphrase prompt for signing. Unusable
     // certificates are reported, not fatal, as long as one usable one remains.
-    let now = unix_now();
+    let now = now_unix_secs() as u32;
     let mut invalid_recipients = Vec::new();
     let mut targets = Vec::new();
 
@@ -834,7 +816,7 @@ where
 
     // 3. Process signing if secret keys are provided (if empty, skip signing)
     if !parsed_skeys.is_empty() {
-        let current_time = unix_now();
+        let current_time = now_unix_secs() as u32;
 
         let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
             if is_encrypted {
@@ -1243,7 +1225,7 @@ mod encrypt_tests {
         target: Option<&str>,
     ) -> Result<EncryptionTarget, GfrStatus> {
         let pref = crate::key::preference_self_signature(cert).expect("a valid self-signature");
-        choose_encryption_target(cert, pref, target, unix_now())
+        choose_encryption_target(cert, pref, target, now_unix_secs() as u32)
     }
 
     fn encrypt_to(fixture: &keys::Fixture, data: &[u8]) -> EncryptResultInternal {
@@ -1572,7 +1554,7 @@ mod encrypt_tests {
 
     /// The container [`select_container`] picks for these recipients.
     fn container_for(recipients: &[&Recipient]) -> Result<Container, GfrStatus> {
-        let now = unix_now();
+        let now = now_unix_secs() as u32;
         let caps: Vec<RecipientCaps> = recipients
             .iter()
             .map(|(public, _)| {
@@ -2019,7 +2001,7 @@ mod encrypt_tests {
         });
         let cert = SignedPublicKey::from_string(&unbound).unwrap().0;
         assert_eq!(
-            validate_recipient(&cert, None, unix_now()).err(),
+            validate_recipient(&cert, None, now_unix_secs() as u32).err(),
             Some(GfrStatus::ErrorNoKey)
         );
     }
@@ -2719,10 +2701,13 @@ mod encrypt_tests {
             &*corpus::KEY2_CERT,
         ] {
             let outcome = std::panic::catch_unwind(|| {
-                validate_recipient(cert, None, unix_now()).is_ok()
-                    && RecipientCaps::of(cert, &validate_recipient(cert, None, unix_now()).unwrap())
-                        .aead
-                        .contains(&(SymmetricKeyAlgorithm::AES128, AeadAlgorithm::Ocb))
+                validate_recipient(cert, None, now_unix_secs() as u32).is_ok()
+                    && RecipientCaps::of(
+                        cert,
+                        &validate_recipient(cert, None, now_unix_secs() as u32).unwrap(),
+                    )
+                    .aead
+                    .contains(&(SymmetricKeyAlgorithm::AES128, AeadAlgorithm::Ocb))
             });
             assert!(outcome.is_ok());
         }

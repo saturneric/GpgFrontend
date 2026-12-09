@@ -33,6 +33,7 @@ use pgp::{
     types::{KeyDetails, KeyVersion, SigningKey, Timestamp},
 };
 
+use super::cleartext;
 use super::*;
 
 /// Sign a stream or buffer with one or more secret keys.
@@ -118,11 +119,7 @@ where
 
     let mut rng = thread_rng();
     let mut created_signatures = Vec::new();
-    // A clock before 1970 panicked here, reported as an internal error.
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as u32)
-        .unwrap_or(0);
+    let current_time = now_unix_secs() as u32;
 
     // Helper closure to record successful signatures
     let mut record_sig = |fpr: String, pub_algo: String| {
@@ -281,12 +278,13 @@ where
             let mut input = BufReader::new(input_stream);
             let mut line = Vec::new();
             loop {
-                let more = cleartext_line(&mut input, &mut line).map_err(|e| {
-                    if e.kind() == std::io::ErrorKind::InvalidData {
-                        set_last_error(&e.to_string());
-                    }
-                    crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
-                })?;
+                let more = cleartext::next_line(&mut input, &mut line, cleartext::MAX_LINE)
+                    .map_err(|e| {
+                        if e.kind() == std::io::ErrorKind::InvalidData {
+                            set_last_error(&e.to_string());
+                        }
+                        crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
+                    })?;
                 if !more {
                     break;
                 }
@@ -497,52 +495,16 @@ fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
         set_last_error(&format!("cannot prepare a signature: {e}"));
         GfrStatus::ErrorInternal
     };
-    let issuer = Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))
-        .map_err(internal)?;
     let created = Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))
         .map_err(internal)?;
     let mut config = sha512_signature_config(rng, key, typ).map_err(internal)?;
-    config.hashed_subpackets = if typ == SignatureType::Text {
-        vec![created, issuer]
+    crate::utils::push_issuer(&mut config, key)?;
+    if typ == SignatureType::Text {
+        config.hashed_subpackets.insert(0, created);
     } else {
-        vec![issuer, created]
-    };
-    if key.version() <= KeyVersion::V4 {
-        config.unhashed_subpackets = vec![
-            Subpacket::regular(SubpacketData::IssuerKeyId(key.legacy_key_id()))
-                .map_err(internal)?,
-        ];
+        config.hashed_subpackets.push(created);
     }
     config.into_hasher().map_err(internal)
-}
-
-/// The longest line of text a clear-text signature takes: it is held while
-/// it is trimmed and escaped. The verifier reads lines this long too.
-const MAX_CLEARTEXT_LINE: usize = 16 << 20;
-
-/// Read the next line of `input`, with its `\n`, into `line`, replacing what
-/// it held. False at the end of the input.
-fn cleartext_line<B: std::io::BufRead>(input: &mut B, line: &mut Vec<u8>) -> std::io::Result<bool> {
-    line.clear();
-    loop {
-        let available = input.fill_buf()?;
-        if available.is_empty() {
-            return Ok(!line.is_empty());
-        }
-        let newline = available.iter().position(|&b| b == b'\n');
-        let take = newline.map_or(available.len(), |at| at + 1);
-        line.extend_from_slice(&available[..take]);
-        input.consume(take);
-        if line.len() > MAX_CLEARTEXT_LINE {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "a line of the text is too long for a clear-text signature",
-            ));
-        }
-        if newline.is_some() {
-            return Ok(true);
-        }
-    }
 }
 
 /// `line` with its line ending as CRLF, the form a text signature hashes
@@ -1467,7 +1429,7 @@ mod sign_tests {
 
     #[test]
     fn a_line_past_the_cleartext_limit_is_refused() {
-        let mut text = vec![b'a'; MAX_CLEARTEXT_LINE + 1];
+        let mut text = vec![b'a'; cleartext::MAX_LINE + 1];
         text.push(b'\n');
         let res = sign_internal(
             0,

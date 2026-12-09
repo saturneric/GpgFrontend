@@ -55,6 +55,8 @@ use crate::types::{
 };
 use crate::utils::key_armor_opts;
 
+pub(super) use crate::crypto::now_unix_secs as now;
+
 /// The engine channel gfpipe runs on; it has the process to itself.
 const CHANNEL: i32 = 0;
 /// Past this, a detached signature, the one input read into memory, is
@@ -724,7 +726,7 @@ fn kind_of_packets(packets: &[u8]) -> Kind {
     if packets.first().is_none_or(|b| b & 0x80 == 0) {
         return Kind::NotOpenPgp;
     }
-    match crate::keypack::first_packet_tag(packets) {
+    match crate::utils::first_packet_tag(packets) {
         // PKESK, SKESK, SED, SEIPD, and LibrePGP's OCB packet.
         Some(1 | 3 | 9 | 18 | 20) => Kind::Encrypted,
         Some(2) if is_detached_signature(packets) => Kind::Signature,
@@ -980,12 +982,6 @@ fn damaged() -> PipeError {
         "the key package cannot be read: {}",
         super::engine_detail()
     ))
-}
-
-pub(super) fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 /// Every key `query` names, each once.
@@ -1298,19 +1294,9 @@ fn decryption_info(sym_algo: &str) -> Option<String> {
     })
 }
 
-/// `YYYY-MM-DD` of a Unix time.
+/// `YYYY-MM-DD` of a Unix time, in UTC.
 fn date_of(unix: u32) -> String {
-    // Howard Hinnant's civil-from-days.
-    let z = i64::from(unix) / 86_400 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
+    say::utc_date(unix)
 }
 
 /// gpg's name of a key's algorithm and size in a listing: "ed25519",

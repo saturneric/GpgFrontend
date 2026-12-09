@@ -40,8 +40,9 @@ use std::io::BufRead;
 use super::*;
 
 /// The longest line of signed text that is read. A longer one is refused
-/// rather than held.
-const MAX_LINE: usize = 16 << 20;
+/// rather than held. The signer takes no longer line either, so it never
+/// makes a message this reader refuses.
+pub(super) const MAX_LINE: usize = 16 << 20;
 
 /// The most the header lines, or the signature block, may take up.
 const MAX_FRAME: usize = 16 << 20;
@@ -57,7 +58,11 @@ fn invalid(what: &str) -> GfrStatus {
 /// Read the next line of `input`, with its `\n`, into `line`, replacing what
 /// it held. False at the end of the input. A line longer than `limit` is
 /// refused.
-fn next_line<B: BufRead>(input: &mut B, line: &mut Vec<u8>, limit: usize) -> std::io::Result<bool> {
+pub(super) fn next_line<B: BufRead>(
+    input: &mut B,
+    line: &mut Vec<u8>,
+    limit: usize,
+) -> std::io::Result<bool> {
     line.clear();
     loop {
         let available = input.fill_buf()?;

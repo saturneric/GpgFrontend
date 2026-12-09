@@ -297,6 +297,12 @@ pub fn local_time(unix: u32) -> String {
     )
 }
 
+/// `YYYY-MM-DD` of a Unix time, in UTC.
+pub fn utc_date(unix: u32) -> String {
+    let t = civil_utc(unix);
+    format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
+}
+
 fn civil_utc(unix: u32) -> Civil {
     let secs = i64::from(unix);
     let days = secs.div_euclid(86_400);
