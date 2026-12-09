@@ -1298,8 +1298,9 @@ mod keygen_more_tests {
 
     #[test]
     fn a_new_keys_passphrase_is_asked_through_its_own_channel() {
-        // The primary's prompt went to channel 0 and each subkey's to its
-        // index plus one, whichever context those numbers belonged to.
+        // Every prompt, the primary's and each subkey's, goes to the channel
+        // the key is generated on (it once went to channel 0 and to each
+        // subkey's index plus one, whichever context those belonged to).
         use crate::testutil::{keys::cfg, leak_as_c_buffer};
         use crate::types::{
             GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrPassphraseState, GfrPasswordFetchStatus,
@@ -1619,8 +1620,9 @@ mod keygen_more_tests {
 
     #[test]
     fn a_backdated_expiry_at_generation_is_rejected() {
-        // §5.2.3.13 encodes a forward duration; a past absolute time is not
-        // representable.
+        // §5.2.3.13 encodes a duration from the key's creation, so an expiry
+        // before it is refused. A past expiry after the creation time is
+        // accepted when a key's expiration is changed later.
         let primary = cfg_expiring(
             GfrKeyAlgo::ED25519,
             true,

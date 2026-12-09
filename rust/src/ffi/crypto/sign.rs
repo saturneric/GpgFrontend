@@ -172,7 +172,8 @@ pub extern "C" fn gfr_crypto_sign_file(
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
-        // 3. Extract the filename from the input path to use as a PGP hint
+        // 3. The input's file name, for the log only (rPGP writes an empty
+        //    literal file name)
         let filename_hint = Path::new(in_path_str)
             .file_name()
             .unwrap_or_default()

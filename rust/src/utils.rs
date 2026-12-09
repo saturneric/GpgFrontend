@@ -566,17 +566,18 @@ pub fn check_if_quantum_hybrid_algo(algo: &GfrKeyAlgo) -> bool {
     )
 }
 
-/// Return true when any key in the request requires OpenPGP v6 format.
+/// Return true when any key in the request uses a post-quantum hybrid
+/// algorithm, for which generation always makes an OpenPGP v6 key. RFC 9980
+/// §3.5 would allow ML-KEM-768+X25519 in a v4 encryption subkey; generation
+/// makes v6 for it too, as the host does.
 pub fn check_if_should_use_key_ver_v6(
     primary_algo: &GfrKeyConfig,
     sub_algos: &[GfrKeyConfig],
 ) -> bool {
-    // If the primary key is a post-quantum hybrid, we must use V6 keys to ensure correct version byte
     if check_if_quantum_hybrid_algo(&primary_algo.algo) {
         return true;
     }
 
-    // If any subkey is a post-quantum hybrid, we must also use V6 keys
     for sub in sub_algos {
         if check_if_quantum_hybrid_algo(&sub.algo) {
             return true;
@@ -1527,6 +1528,7 @@ mod utils_tests {
 
     #[test]
     fn a_post_quantum_subkey_forces_v6() {
+        // Policy: RFC 9980 §3.5 would allow this subkey on a v4 key.
         let primary = keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4);
         let sub = keys::cfg(
             GfrKeyAlgo::KYBER768X25519,

@@ -342,8 +342,9 @@ pub struct KeyEntry {
     pub key_id: Vec<u8>,
     pub user_ids: Vec<String>,
     pub subkeys: Vec<SubkeyEntry>,
-    /// SHA-256 of the binary public certificate: tells a reader whether the
-    /// source key changed since the package was written.
+    /// SHA-256 of the binary public certificate. Written for every key but
+    /// read by nothing: the part's AEAD tag already guards the certificate,
+    /// and nothing compares the identifiers above with it either.
     #[serde(with = "serde_bytes")]
     pub digest: Vec<u8>,
     pub has_secret: bool,

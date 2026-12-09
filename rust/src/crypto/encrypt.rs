@@ -725,6 +725,10 @@ pub fn planned_container(public_key_blocks: &[&str]) -> Option<(u8, u8, u8)> {
 /// `hidden` is true is not named in the message: its session-key packet
 /// carries a wildcard key ID (RFC 9580 §5.1), as gpg's `--hidden-recipient`
 /// writes it. A missing entry is false.
+///
+/// `name` (the filename hint of the public entry points) never reaches the
+/// message: rPGP writes an empty file name into the literal packet, as RFC
+/// 9580 §5.9 recommends.
 #[allow(clippy::too_many_arguments)]
 pub fn encrypt_and_sign_stream_hiding_internal<R, W>(
     channel: i32,

@@ -1164,9 +1164,9 @@ mod user_id_tests {
     }
 
     #[test]
-    fn updating_an_unknown_user_id_fails_after_adding_the_new_one() {
-        // The operation is add-then-delete, so a bad `old` surfaces from the
-        // delete step as invalid input.
+    fn updating_an_unknown_user_id_is_invalid_input() {
+        // The old User ID is looked up first, so the update fails before any
+        // User ID is added or a passphrase is asked for.
         let block = base_key();
         assert_eq!(
             update_user_id_internal(

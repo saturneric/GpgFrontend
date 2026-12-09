@@ -6610,7 +6610,9 @@ mod key_tests {
 
         let rsa = &keys::V4_RSA1024.secret;
         let primary = &rsa.primary_key;
-        // ML-KEM-768+X25519 is the one PQ algorithm a v4 key may carry (§3.5).
+        // ML-KEM-768+X25519 is the one PQ algorithm a v4 key may carry (§3.5),
+        // though generation makes this donor v6 (see `keygen_dynamic`); only
+        // its subkey's public part is used.
         let donor = keys::generate(
             "Donor <donor@example.test>",
             &keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
