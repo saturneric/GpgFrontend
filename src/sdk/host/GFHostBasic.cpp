@@ -26,6 +26,8 @@
  *
  */
 
+#include <cstring>
+
 #include "GFHostImpl.h"
 #include "core/GFConstants.h"
 #include "core/function/CacheManager.h"
@@ -36,6 +38,7 @@
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/MemoryUtils.h"
 #include "private/GFHostContext.h"
 #include "private/GFHostEnter.h"
 #include "private/GFSDKPrivate.h"
@@ -265,13 +268,22 @@ auto LegacyHostSecretKey(const QString& module_id, int store,
 auto TakeLegacyPlaintextSecret(const QString& host_key) -> GpgFrontend::GFBuffer {
   auto settings = GpgFrontend::GetSettings();
   if (!settings.contains(host_key)) return {};
-  const auto phrase = settings.value(host_key).toString().trimmed();
+  auto stored = settings.value(host_key).toString();
   settings.remove(host_key);
   settings.sync();
-  if (phrase.isEmpty()) return {};
-  QByteArray blob(1, '\x01');  // the phrase value's version prefix
-  blob.append(phrase.toUtf8());
-  return GpgFrontend::GFBuffer(blob);
+
+  // Straight into secure memory; the plain copies on the way are wiped.
+  auto phrase = stored.trimmed();
+  auto utf8 = phrase.toUtf8();
+  GpgFrontend::WipeString(phrase);
+  GpgFrontend::WipeString(stored);
+  if (utf8.isEmpty()) return {};
+  GpgFrontend::GFBuffer blob(static_cast<size_t>(utf8.size()) + 1);
+  blob.Data()[0] = '\x01';  // the phrase value's version prefix
+  std::memcpy(blob.Data() + 1, utf8.constData(),
+              static_cast<size_t>(utf8.size()));
+  GpgFrontend::WipeByteArray(utf8);
+  return blob;
 }
 
 auto IsDurable(int store) -> bool {
