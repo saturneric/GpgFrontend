@@ -132,6 +132,8 @@ auto ListKeysGnuPG(OpenPGPContext& ctx,
 }  // namespace
 
 auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
+  // Lists the whole keyring and discards every key: the first key cache flush
+  // lists it again at once through FlushKeyCacheGnuPGImpl.
   return ListKeysGnuPG(ctx, [](gpgme_key_t key) {
     SecureCreateSharedObject<GpgKey>(AdoptGpgmeKey(key));
   });

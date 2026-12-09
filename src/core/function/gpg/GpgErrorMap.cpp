@@ -147,13 +147,4 @@ auto DescribeGpgErrCode(GpgError err) -> GpgErrorDesc {
   return {gpgme_strsource(err), GetGpgmeErrorString(err)};
 }
 
-auto CheckGpgError(GpgError err, const QString& /*comment*/) -> GpgError {
-  if (gpg_err_code(err) != GPG_ERR_NO_ERROR) {
-    LOG_W() << "[Error " << gpg_err_code(err)
-            << "] Source: " << gpgme_strsource(err)
-            << " description: " << GetGpgmeErrorString(err);
-  }
-  return err;
-}
-
 }  // namespace GpgFrontend

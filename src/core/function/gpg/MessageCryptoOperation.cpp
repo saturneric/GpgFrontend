@@ -316,17 +316,4 @@ auto DecryptVerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
   return err;
 }
 
-auto GetSignersGnuPGImpl(OpenPGPContext& ctx_, bool ascii) -> KeyArgsList {
-  auto& g_ctx = GpgCtx(ctx_);
-  auto* ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
-
-  auto count = gpgme_signers_count(ctx);
-  auto signers = KeyArgsList{};
-  for (auto i = 0U; i < count; i++) {
-    auto key = GpgKey(AdoptGpgmeKey(gpgme_signers_enum(ctx, i)));
-    signers.push_back(GpgKey(key));
-  }
-  return signers;
-}
-
 }  // namespace GpgFrontend

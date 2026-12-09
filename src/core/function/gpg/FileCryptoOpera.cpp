@@ -257,8 +257,7 @@ auto EncryptSymmetricDirGnuPGImpl(OpenPGPContext& ctx, const QString& in_path,
         return EncryptFileGpgDataImpl(c, {}, data_in, ascii, data_out,
                                       data_object, passphrase);
       },
-      "gpgme_op_encrypt_symmetric",
-      {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}});
+      "gpgme_op_encrypt_symmetric", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
 }
 
 namespace {

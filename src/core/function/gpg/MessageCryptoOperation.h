@@ -151,13 +151,4 @@ auto EncryptSignGnuPGImpl(OpenPGPContext& ctx_,
 auto DecryptVerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                             const DataObjectPtr& data_object) -> GpgError;
 
-/**
- * @brief Get the Signers Gnu P G Impl object
- *
- * @param ctx_
- * @param ascii
- * @return KeyArgsList
- */
-auto GetSignersGnuPGImpl(OpenPGPContext& ctx_, bool ascii) -> KeyArgsList;
-
 }  // namespace GpgFrontend

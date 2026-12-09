@@ -173,14 +173,6 @@ GpgContext::~GpgContext() {
   if (binary_ctx_ref_ != nullptr) {
     gpgme_release(binary_ctx_ref_);
   }
-
-  if (cms_ctx_ref_ != nullptr) {
-    gpgme_release(cms_ctx_ref_);
-  }
-
-  if (cms_binary_ctx_ref_ != nullptr) {
-    gpgme_release(cms_binary_ctx_ref_);
-  }
 }
 
 [[nodiscard]] auto GpgContext::BinaryContext() const -> gpgme_ctx_t {
@@ -464,8 +456,7 @@ auto GpgContext::init(const OpenPGPContextInitArgs& args) -> bool {
   }
 
   return agent_ok && default_ctx_initialize(args) &&
-         binary_ctx_initialize(args) && cms_default_ctx_initialize(args) &&
-         cms_binary_ctx_initialize(args);
+         binary_ctx_initialize(args);
 }
 
 auto GpgContext::set_ctx_key_list_mode(const gpgme_ctx_t& ctx) -> bool {
@@ -560,59 +551,6 @@ auto GpgContext::common_ctx_initialize(const gpgme_ctx_t& ctx,
   return true;
 }
 
-auto GpgContext::cms_default_ctx_initialize(const OpenPGPContextInitArgs& args)
-    -> bool {
-  gpgme_ctx_t p_ctx;
-  if (auto err = CheckGpgError(gpgme_new(&p_ctx)); err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  assert(p_ctx != nullptr);
-  cms_ctx_ref_ = p_ctx;
-
-  if (auto err =
-          CheckGpgError(gpgme_set_protocol(cms_ctx_ref_, GPGME_PROTOCOL_CMS));
-      err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  if (!common_ctx_initialize(cms_ctx_ref_, args)) {
-    FLOG_W("get new ctx failed, binary");
-    return false;
-  }
-
-  gpgme_set_armor(cms_ctx_ref_, 1);
-  return true;
-}
-
-auto GpgContext::cms_binary_ctx_initialize(const OpenPGPContextInitArgs& args)
-    -> bool {
-  gpgme_ctx_t p_ctx;
-  if (auto err = CheckGpgError(gpgme_new(&p_ctx)); err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  assert(p_ctx != nullptr);
-  cms_binary_ctx_ref_ = p_ctx;
-
-  if (auto err = CheckGpgError(
-          gpgme_set_protocol(cms_binary_ctx_ref_, GPGME_PROTOCOL_CMS));
-      err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  if (!common_ctx_initialize(cms_binary_ctx_ref_, args)) {
-    FLOG_W("get new ctx failed, binary");
-    return false;
-  }
-
-  gpgme_set_armor(cms_binary_ctx_ref_, 0);
-  return true;
-}
 auto GpgContext::binary_ctx_initialize(const OpenPGPContextInitArgs& args)
     -> bool {
   gpgme_ctx_t p_ctx;

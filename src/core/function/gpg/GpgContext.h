@@ -221,8 +221,6 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
  private:
   gpgme_ctx_t ctx_ref_ = nullptr;             ///<
   gpgme_ctx_t binary_ctx_ref_ = nullptr;      ///<
-  gpgme_ctx_t cms_ctx_ref_ = nullptr;         ///<
-  gpgme_ctx_t cms_binary_ctx_ref_ = nullptr;  ///<
   OpenPGPContextInitArgs
       init_args_{};  ///< args used to initialise this context
   /// The armored and unarmored contexts of each thread that asked for one,
@@ -267,10 +265,6 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
 
   auto common_ctx_initialize(const gpgme_ctx_t &ctx,
                              const OpenPGPContextInitArgs &args) -> bool;
-
-  auto cms_default_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
-
-  auto cms_binary_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
 
   auto binary_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
 
