@@ -82,6 +82,11 @@ const MAX_RAW_BYTES: usize = 64 * 1024;
 /// into a document of many megabytes.
 const MAX_RAW_TOTAL: usize = 4 * 1024 * 1024;
 
+/// The most packets listed for the whole document, nested ones included. A
+/// marker packet is two octets, so a small compressed packet can expand into
+/// millions of them; past this the walk stops rather than build them all.
+const MAX_NODES: usize = 100_000;
+
 // ---------------------------------------------------------------------------
 // The document
 // ---------------------------------------------------------------------------
@@ -222,6 +227,8 @@ pub fn inspect(data: &[u8]) -> Document {
         decompressed: MAX_BLOCK_SIZE,
         raw: MAX_RAW_TOTAL,
         raw_spent: false,
+        nodes: MAX_NODES,
+        nodes_spent: false,
     };
 
     // Armor is text, so the armored and cleartext routes both need the input
@@ -233,7 +240,7 @@ pub fn inspect(data: &[u8]) -> Document {
                 doc.blocks.push(inspect_region(text, region, &mut budget));
             }
             doc.format = doc.blocks[0].kind.clone();
-            note_raw_budget(&mut doc, &budget);
+            note_budget(&mut doc, &budget);
             return doc;
         }
     }
@@ -243,7 +250,7 @@ pub fn inspect(data: &[u8]) -> Document {
     if doc.blocks[0].packets.is_empty() && doc.blocks[0].error.is_some() {
         doc.errors.push("not OpenPGP data".to_string());
     }
-    note_raw_budget(&mut doc, &budget);
+    note_budget(&mut doc, &budget);
     doc
 }
 
@@ -255,12 +262,21 @@ struct Budget {
     raw: usize,
     /// Set once a packet got less `raw` than it had, for want of budget.
     raw_spent: bool,
+    /// Packets that may still be listed.
+    nodes: usize,
+    /// Set once the walk stopped for want of node budget.
+    nodes_spent: bool,
 }
 
-fn note_raw_budget(doc: &mut Document, budget: &Budget) {
+fn note_budget(doc: &mut Document, budget: &Budget) {
     if budget.raw_spent {
         doc.errors.push(format!(
             "more than {MAX_RAW_TOTAL} packet bytes, later packets carry no raw octets"
+        ));
+    }
+    if budget.nodes_spent {
+        doc.errors.push(format!(
+            "more than {MAX_NODES} packets, the rest are not listed"
         ));
     }
 }
@@ -567,6 +583,15 @@ fn walk_packets(
     let mut offset = 0usize;
 
     while offset < data.len() {
+        if budget.nodes == 0 {
+            budget.nodes_spent = true;
+            return (
+                nodes,
+                Some(format!(
+                    "stopped at offset {offset}: more than {MAX_NODES} packets"
+                )),
+            );
+        }
         let framing = match read_framing(&data[offset..]) {
             Ok(f) => f,
             Err(e) => {
@@ -579,6 +604,7 @@ fn walk_packets(
             }
         };
 
+        budget.nodes -= 1;
         let advance = framing.header_length + framing.body_length;
         let mut node = describe_framing(&framing, offset);
         let wire = &data[offset..offset + advance];
@@ -1213,10 +1239,14 @@ mod inspect_tests {
 
     /// Wrap `inner` in a ZIP-compressed data packet (tag 8, new framing).
     fn compress(inner: &[u8]) -> Vec<u8> {
-        use flate2::{Compression, write::DeflateEncoder};
+        compress_at(inner, flate2::Compression::default())
+    }
+
+    fn compress_at(inner: &[u8], level: flate2::Compression) -> Vec<u8> {
+        use flate2::write::DeflateEncoder;
         use std::io::Write;
 
-        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        let mut encoder = DeflateEncoder::new(Vec::new(), level);
         encoder.write_all(inner).expect("deflate");
         let deflated = encoder.finish().expect("deflate");
 
@@ -1259,5 +1289,44 @@ mod inspect_tests {
         }
         assert!(depth < MAX_DEPTH, "expansion must stop at the cap: {depth}");
         assert!(node.error.is_some(), "and must say why it stopped");
+    }
+
+    #[test]
+    fn a_compressed_marker_bomb_stops_at_the_node_budget() {
+        // 8 MiB of two-octet marker packets (new format, tag 10, length 0)
+        // deflates to about 8 KiB and would expand to four million nodes.
+        let markers = [0xcau8, 0x00].repeat(4 * 1024 * 1024);
+        let payload = compress_at(&markers, flate2::Compression::best());
+        assert!(payload.len() < 9 * 1024, "{}", payload.len());
+
+        let d = doc(&payload);
+        let nodes = &d.blocks[0].packets;
+        assert_eq!(tags(nodes), vec![8]);
+        let children = &nodes[0].children;
+        assert_eq!(children.len(), MAX_NODES - 1, "the container counts too");
+        assert!(children.iter().all(|n| n.tag == 10));
+        assert!(
+            nodes[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("packets")),
+            "{:?}",
+            nodes[0].error
+        );
+        assert!(
+            d.errors.iter().any(|e| e.contains("not listed")),
+            "{:?}",
+            d.errors
+        );
+    }
+
+    #[test]
+    fn a_flat_stream_of_markers_stops_at_the_node_budget() {
+        let data = [0xcau8, 0x00].repeat(MAX_NODES + 2);
+
+        let d = doc(&data);
+        assert_eq!(d.blocks[0].packets.len(), MAX_NODES);
+        assert!(d.blocks[0].error.is_some());
+        assert!(d.errors.iter().any(|e| e.contains("not listed")));
     }
 }
