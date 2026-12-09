@@ -40,6 +40,7 @@
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/IOUtils.h"
+#include "core/utils/MemoryUtils.h"
 #include "crypto/BiometricUnlock.h"
 #include "model/KeyActionsController.h"
 #include "shell/present/KeyImportStatus.h"
@@ -97,7 +98,7 @@ void KeyImportController::importFile(const QUrl& url) {
       return {.problem = kUnreadable};
     }
     GFBuffer block(bytes);
-    bytes.fill('\0');
+    WipeByteArray(bytes);
     return {.block = block};
   });
 }

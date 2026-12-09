@@ -255,11 +255,6 @@ auto DupCoString(const wchar_t* text) -> LPWSTR;
 
 auto TakeCoString(LPWSTR text) -> QString;
 
-inline void Wipe(QByteArray& bytes) {
-  if (!bytes.isEmpty()) bytes.fill('\0');
-  bytes.clear();
-}
-
 /// WebView2Loader.dll, beside the binaries or in System32 only, never from
 /// the working directory or PATH; null without one.
 auto LoadWebView2Loader() -> HMODULE;

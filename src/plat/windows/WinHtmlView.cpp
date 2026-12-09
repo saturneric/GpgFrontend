@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformHtmlView.h"
 #include "plat/windows/WinWebView2.h"
 #include "ui/html/HtmlViewService.h"
@@ -99,7 +100,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
  public:
   ViewHost(quint64 view, QWindow* window) : view_(view), window_(window) {}
 
-  ~ViewHost() { Wipe(document_); }
+  ~ViewHost() { WipeByteArray(document_); }
 
   /// The widget side: a QWindow the engine's HWND tree hangs off, inside a
   /// container the service may reparent freely.
@@ -148,7 +149,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
   }
 
   void Load(const QString& session, const QByteArray& document) {
-    Wipe(document_);
+    WipeByteArray(document_);
     session_ = session;
     document_ = document;
     expected_main_ = QString("%1://%2/").arg(
@@ -160,7 +161,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
 
   void Clear() {
     session_.clear();
-    Wipe(document_);
+    WipeByteArray(document_);
     awaiting_load_ = false;
     have_expected_navigation_ = false;
     expected_main_ = u"about:blank"_s;
@@ -179,7 +180,7 @@ class ViewHost : public std::enable_shared_from_this<ViewHost> {
     }
     parts_.clear();
     session_.clear();
-    Wipe(document_);
+    WipeByteArray(document_);
     awaiting_load_ = false;
     pending_url_.clear();
     if (webview_) webview_->Stop();

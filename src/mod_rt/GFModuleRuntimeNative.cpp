@@ -38,6 +38,7 @@
 #include "GFModuleRuntimeBoot.h"
 #include "include/GFModule.h"
 #include "include/GFModuleNativeWidget.h"
+#include "include/GFModuleWipe.h"
 
 /**
  * @file GFModuleRuntimeNative.cpp
@@ -340,7 +341,7 @@ void PageApplyOutput(void*, uint64_t i, uint64_t token, GFBufferView bytes) {
     // does not outlive the call.
     auto output = gf::runtime::ViewBytes(bytes);
     p->ApplyOutput(token, output);
-    output.fill('\0');
+    gf::sdk::WipeIfDetached(output);
   }
 }
 void PageApplyVerification(void*, uint64_t i, uint64_t token,

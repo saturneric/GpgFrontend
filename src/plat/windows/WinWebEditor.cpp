@@ -58,13 +58,13 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
-
 #include <map>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformWebEditor.h"
 #include "plat/windows/WinWebView2.h"
 #include "ui/html/WebEditorDocument.h"
@@ -194,7 +194,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
         window_(window) {}
 
   ~EditorHost() {
-    for (auto& json : outbox_) Wipe(json);
+    for (auto& json : outbox_) WipeByteArray(json);
   }
 
   /// The widget side: a QWindow the engine's HWND tree hangs off, inside a
@@ -287,7 +287,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     have_expected_navigation_ = false;
     load_pending_ = false;
     expected_main_.clear();
-    for (auto& json : outbox_) Wipe(json);
+    for (auto& json : outbox_) WipeByteArray(json);
     outbox_.clear();
     if (webview_) webview_->Stop();
     if (controller_) controller_->Close();
@@ -605,7 +605,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     auto early = std::exchange(outbox_, {});
     for (auto& json : early) {
       Post(json);
-      Wipe(json);
+      WipeByteArray(json);
     }
     WebEditorService::Instance().Ready(kOwner, editor_);
     // Shown only now: what the consumer posts on hearing it -- its theme,

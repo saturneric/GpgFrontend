@@ -29,6 +29,7 @@
 #include "shell/rules/KeyPackageImportRules.h"
 
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend::Shell {
@@ -351,7 +352,7 @@ auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   while (begin < end && is_space(bytes.at(begin))) ++begin;
   while (end > begin && is_space(bytes.at(end - 1))) --end;
   GFBuffer secret(bytes.constData() + begin, static_cast<size_t>(end - begin));
-  bytes.fill('\0');
+  WipeByteArray(bytes);
   return secret;
 }
 
