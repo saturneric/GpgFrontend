@@ -61,4 +61,15 @@ auto ClampRectToAvailableGeometry(QRect rect, const QRect& available) -> QRect {
   return rect;
 }
 
+auto AvailableGeometryOf(QWidget* widget) -> QRect {
+  QScreen* screen = nullptr;
+  if (widget != nullptr && widget->windowHandle() != nullptr) {
+    screen = widget->windowHandle()->screen();
+  }
+  if (screen == nullptr && widget != nullptr) screen = widget->screen();
+  if (screen == nullptr) screen = QGuiApplication::primaryScreen();
+  if (screen == nullptr) return {0, 0, 1024, 768};
+  return screen->availableGeometry();
+}
+
 }  // namespace GpgFrontend::UI

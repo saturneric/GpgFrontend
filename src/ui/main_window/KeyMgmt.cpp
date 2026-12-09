@@ -28,6 +28,7 @@
 
 #include "KeyMgmt.h"
 
+#include <algorithm>
 #include <cassert>
 #include <optional>
 
@@ -69,6 +70,7 @@
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/function/SetOwnerTrustLevel.h"
 #include "ui/function/ShowKeyDetails.h"
+#include "ui/function/WindowGeometry.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/main_window/ToolBarHelper.h"
@@ -1527,44 +1529,24 @@ void KeyMgmt::refresh_status_summary() {
           : tr("No key expires within the next %1 days.").arg(soon_days));
 }
 
-namespace {
-
-auto ClampInt(int value, int min, int max) -> int {
-  return std::clamp(value, min, max);
-}
-
-auto CurrentAvailableGeometry(QWidget* widget) -> QRect {
-  const auto* screen = widget != nullptr && widget->screen() != nullptr
-                           ? widget->screen()
-                           : QGuiApplication::primaryScreen();
-
-  if (screen == nullptr) {
-    return QRect(0, 0, 1200, 760);
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
-
 void KeyMgmt::apply_default_layout() {
-  const QRect available = CurrentAvailableGeometry(this);
+  const QRect available = AvailableGeometryOf(this);
 
   constexpr double kWindowScale = 0.88;
   constexpr double kTargetAspect = 4.0 / 3.0;
 
   int target_width =
-      ClampInt(static_cast<int>(available.width() * kWindowScale), 800, 1280);
+      std::clamp(static_cast<int>(available.width() * kWindowScale), 800, 1280);
 
   int target_height =
-      ClampInt(static_cast<int>(target_width / kTargetAspect), 600, 960);
+      std::clamp(static_cast<int>(target_width / kTargetAspect), 600, 960);
 
   if (target_height > static_cast<int>(available.height() * kWindowScale)) {
-    target_height =
-        ClampInt(static_cast<int>(available.height() * kWindowScale), 560, 900);
+    target_height = std::clamp(
+        static_cast<int>(available.height() * kWindowScale), 560, 900);
 
     target_width =
-        ClampInt(static_cast<int>(target_height * kTargetAspect), 760, 1280);
+        std::clamp(static_cast<int>(target_height * kTargetAspect), 760, 1280);
   }
 
   setMinimumSize(

@@ -251,36 +251,12 @@ void GeneralMainWindow::update_rect_cache() {
 
   if (parent_widget != nullptr) {
     parent_rect_ = parent_widget->geometry();
-
-    auto *screen = parent_widget->screen();
-
-    if (screen == nullptr && parent_widget->windowHandle() != nullptr) {
-      screen = parent_widget->windowHandle()->screen();
-    }
-
-    if (screen == nullptr) {
-      screen = QGuiApplication::primaryScreen();
-    }
-
-    screen_rect_ = screen != nullptr ? screen->availableGeometry()
-                                     : QRect(0, 0, 1024, 768);
+    screen_rect_ = AvailableGeometryOf(parent_widget);
     return;
   }
 
   parent_rect_ = QRect{0, 0, 0, 0};
-
-  auto *screen = this->screen();
-
-  if (screen == nullptr && this->windowHandle() != nullptr) {
-    screen = this->windowHandle()->screen();
-  }
-
-  if (screen == nullptr) {
-    screen = QGuiApplication::primaryScreen();
-  }
-
-  screen_rect_ =
-      screen != nullptr ? screen->availableGeometry() : QRect(0, 0, 1024, 768);
+  screen_rect_ = AvailableGeometryOf(this);
 }
 
 auto GeneralMainWindow::restoreWindowState() noexcept -> bool {

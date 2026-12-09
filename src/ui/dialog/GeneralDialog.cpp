@@ -34,32 +34,6 @@
 
 namespace GpgFrontend::UI {
 
-namespace {
-
-auto SafeAvailableGeometry(QWidget *widget) -> QRect {
-  QScreen *screen = nullptr;
-
-  if (widget != nullptr && widget->windowHandle() != nullptr) {
-    screen = widget->windowHandle()->screen();
-  }
-
-  if (screen == nullptr && widget != nullptr && widget->screen() != nullptr) {
-    screen = widget->screen();
-  }
-
-  if (screen == nullptr) {
-    screen = QGuiApplication::primaryScreen();
-  }
-
-  if (screen == nullptr) {
-    return {0, 0, 1024, 768};
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
-
 GeneralDialog::GeneralDialog(QString name, QWidget *parent)
     : QDialog(parent), name_(std::move(name)) {
   // should delete itself at closing by default
@@ -304,12 +278,12 @@ void GeneralDialog::update_rect_cache() {
     parent_rect_ =
         QRect(anchor_widget->mapToGlobal(QPoint(0, 0)), anchor_widget->size());
 
-    screen_rect_ = SafeAvailableGeometry(anchor_widget);
+    screen_rect_ = AvailableGeometryOf(anchor_widget);
     return;
   }
 
   parent_rect_ = QRect{0, 0, 0, 0};
-  screen_rect_ = SafeAvailableGeometry(this);
+  screen_rect_ = AvailableGeometryOf(this);
 }
 
 auto GeneralDialog::isRectRestored() const -> bool { return rect_restored_; }

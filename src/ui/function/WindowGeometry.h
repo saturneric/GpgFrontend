@@ -48,4 +48,15 @@ namespace GpgFrontend::UI {
 auto GF_UI_EXPORT ClampRectToAvailableGeometry(QRect rect,
                                                const QRect& available) -> QRect;
 
+/**
+ * @brief The available area of the screen @p widget is on.
+ *
+ * Falls back to the primary screen, and to 1024x768 when there is no screen
+ * at all, so a window is never placed against an empty rect.
+ *
+ * @param widget the widget whose screen counts; may be null
+ * @return the screen's available geometry
+ */
+auto GF_UI_EXPORT AvailableGeometryOf(QWidget* widget) -> QRect;
+
 }  // namespace GpgFrontend::UI

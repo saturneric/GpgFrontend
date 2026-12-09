@@ -40,13 +40,6 @@ namespace {
 /// tall ribbon; stating the width once makes everything wrap against it.
 constexpr int kWizardMinimumWidth = 520;
 
-auto AvailableGeometry(QWidget* widget) -> QRect {
-  auto* screen = widget->screen();
-  if (screen == nullptr) screen = QGuiApplication::primaryScreen();
-  if (screen == nullptr) return {0, 0, 1024, 768};
-  return screen->availableGeometry();
-}
-
 }  // namespace
 
 auto GeneralWizardPage::isComplete() const -> bool {
@@ -158,7 +151,7 @@ void GeneralWizard::fit_tallest_page() {
     const auto center = rect.center();
     rect.setHeight(needed);
     if (fit_exactly) rect.moveCenter(center);
-    setGeometry(ClampRectToAvailableGeometry(rect, AvailableGeometry(this)));
+    setGeometry(ClampRectToAvailableGeometry(rect, AvailableGeometryOf(this)));
   }
 }
 
@@ -176,7 +169,7 @@ auto GeneralWizard::restore_geometry() -> bool {
 
   QRect rect{QPoint{state.x, state.y}, QSize(state.width, state.height)};
   rect.setSize(rect.size().expandedTo(minimumSizeHint()));
-  setGeometry(ClampRectToAvailableGeometry(rect, AvailableGeometry(this)));
+  setGeometry(ClampRectToAvailableGeometry(rect, AvailableGeometryOf(this)));
   return true;
 }
 
@@ -216,7 +209,7 @@ void GeneralWizard::place_first_time() {
 
   auto* parent_widget = parentWidget();
   QWidget* anchor = parent_widget != nullptr ? parent_widget->window() : this;
-  const auto available = AvailableGeometry(anchor);
+  const auto available = AvailableGeometryOf(anchor);
 
   if (parent_widget != nullptr) {
     // The same nudge GeneralDialog gives, so a wizard over its parent is not

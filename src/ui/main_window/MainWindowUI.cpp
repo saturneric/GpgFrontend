@@ -900,28 +900,8 @@ void MainWindow::create_dock_windows() {
           [=]() { slot_update_operations_menu_by_checked_keys(~0); });
 }
 
-namespace {
-
-auto ClampInt(int value, int min, int max) -> int {
-  return std::clamp(value, min, max);
-}
-
-auto CurrentAvailableGeometry(QWidget* widget) -> QRect {
-  const auto* screen = widget != nullptr && widget->screen() != nullptr
-                           ? widget->screen()
-                           : QGuiApplication::primaryScreen();
-
-  if (screen == nullptr) {
-    return QRect(0, 0, 1200, 760);
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
-
 void MainWindow::apply_default_layout() {
-  const QRect available = CurrentAvailableGeometry(this);
+  const QRect available = AvailableGeometryOf(this);
 
   constexpr double kWindowScale = 0.82;
   constexpr double kTargetAspect = 1.45;
@@ -929,17 +909,17 @@ void MainWindow::apply_default_layout() {
   constexpr double kInfoBoardRatio = 0.30;
 
   int target_width =
-      ClampInt(static_cast<int>(available.width() * kWindowScale), 900, 1360);
+      std::clamp(static_cast<int>(available.width() * kWindowScale), 900, 1360);
 
   int target_height =
-      ClampInt(static_cast<int>(target_width / kTargetAspect), 700, 1000);
+      std::clamp(static_cast<int>(target_width / kTargetAspect), 700, 1000);
 
   if (target_height > static_cast<int>(available.height() * kWindowScale)) {
-    target_height =
-        ClampInt(static_cast<int>(available.height() * kWindowScale), 680, 960);
+    target_height = std::clamp(
+        static_cast<int>(available.height() * kWindowScale), 680, 960);
 
     target_width =
-        ClampInt(static_cast<int>(target_height * kTargetAspect), 900, 1360);
+        std::clamp(static_cast<int>(target_height * kTargetAspect), 900, 1360);
   }
 
   resize(target_width, target_height);
@@ -948,11 +928,11 @@ void MainWindow::apply_default_layout() {
     const int key_min_width = available.width() < 1100 ? 260 : 300;
 
     const int key_max_width =
-        ClampInt(static_cast<int>(target_width * 0.48), 420, 620);
+        std::clamp(static_cast<int>(target_width * 0.48), 420, 620);
 
     const int key_width =
-        ClampInt(static_cast<int>(target_width * kKeyListRatio), key_min_width,
-                 key_max_width);
+        std::clamp(static_cast<int>(target_width * kKeyListRatio),
+                   key_min_width, key_max_width);
 
     key_list_dock_->setMinimumWidth(key_min_width);
     key_list_dock_->setMaximumWidth(QWIDGETSIZE_MAX);
@@ -964,11 +944,11 @@ void MainWindow::apply_default_layout() {
     const int info_min_height = available.height() < 750 ? 110 : 135;
 
     const int info_max_height =
-        ClampInt(static_cast<int>(target_height * 0.34), 220, 340);
+        std::clamp(static_cast<int>(target_height * 0.34), 220, 340);
 
     const int info_height =
-        ClampInt(static_cast<int>(target_height * kInfoBoardRatio),
-                 info_min_height, info_max_height);
+        std::clamp(static_cast<int>(target_height * kInfoBoardRatio),
+                   info_min_height, info_max_height);
 
     // Through the presenter: a panel that is collapsed right now keeps its
     // bar, and gets this geometry when it is expanded.
