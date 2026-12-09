@@ -518,6 +518,19 @@ auto ArchiveWriteCallback(struct archive *, void *client_data,
   return ex->Write(static_cast<const std::byte *>(buffer), length);
 }
 
+/// Clear what an entry read from disk says about the sender's machine rather
+/// than about the file: owner and group (ids and names) and the access,
+/// change and creation times. The modification time and mode stay.
+void StripLocalIdentity(struct archive_entry *entry) {
+  archive_entry_set_uid(entry, 0);
+  archive_entry_set_gid(entry, 0);
+  archive_entry_set_uname(entry, nullptr);
+  archive_entry_set_gname(entry, nullptr);
+  archive_entry_unset_atime(entry);
+  archive_entry_unset_ctime(entry);
+  archive_entry_unset_birthtime(entry);
+}
+
 /**
  * @brief Tell a write handle which container to emit, and how to compress it.
  *
@@ -590,8 +603,14 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
         return -1;
       }
 
+      // What leaves with the archive is the tree and its contents, not who
+      // owns it here: no account names (so no name lookup), no extended
+      // attributes, ACLs or file flags. The extractor never restored any of
+      // them anyway.
       auto *disk = archive_read_disk_new();
-      archive_read_disk_set_standard_lookup(disk);
+      archive_read_disk_set_behavior(disk, ARCHIVE_READDISK_NO_XATTR |
+                                               ARCHIVE_READDISK_NO_ACL |
+                                               ARCHIVE_READDISK_NO_FFLAGS);
 
 #ifdef Q_OS_WINDOWS
       auto r =
@@ -648,6 +667,7 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
         archive_read_disk_descend(disk);
 
         archive_entry_set_pathname(entry, relative_path_name.toUtf8());
+        StripLocalIdentity(entry);
 
         if (is_dir) {
           // a directory carries no data, and saying so keeps libarchive from

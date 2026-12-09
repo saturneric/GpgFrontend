@@ -38,6 +38,8 @@
 #include <thread>
 
 #ifndef Q_OS_WINDOWS
+#include <grp.h>
+#include <pwd.h>
 #include <unistd.h>
 #endif
 
@@ -344,6 +346,66 @@ TEST(ArchiveFileOperatorTest, TheSynchronousPairRoundTrips) {
   ASSERT_TRUE(f.open(QIODevice::ReadOnly));
   EXPECT_EQ(f.readAll(), QByteArray("hello world 2"));
 }
+
+#ifndef Q_OS_WINDOWS
+// An encrypted folder carries its tree and contents, not who owns it on the
+// sender's machine: no account or group name, no numeric ids.
+TEST(ArchiveFileOperatorTest, AFolderArchiveCarriesNoOwner) {
+  const auto* account = getpwuid(geteuid());
+  ASSERT_NE(account, nullptr);
+  const QByteArray login(account->pw_name);
+  const auto* group = getgrgid(getegid());
+  const QByteArray group_name(group != nullptr ? group->gr_name : "");
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto src_dir = temp_dir.path() + "/src";
+  QDir().mkpath(src_dir + "/nested");
+  CreateTestFile(src_dir, "a.txt", "x");
+  CreateTestFile(src_dir + "/nested", "b.txt", "y");
+
+  auto exchanger = GpgFrontend::CreateStandardGFDataExchanger();
+  GpgFrontend::GFOperaStatus archive_error = 0;
+  std::thread producer([&]() {
+    archive_error =
+        GpgFrontend::ArchiveFileOperator::NewArchive2DataExchangerSync(
+            src_dir, exchanger, GpgFrontend::ArchiveCompression::kNONE);
+  });
+  QByteArray payload;
+  QByteArray chunk(64 * 1024, Qt::Uninitialized);
+  while (true) {
+    const auto read = exchanger->Read(
+        reinterpret_cast<std::byte*>(chunk.data()), chunk.size());
+    if (read <= 0) break;
+    payload.append(chunk.constData(), static_cast<int>(read));
+  }
+  producer.join();
+  ASSERT_EQ(archive_error, 0);
+  ASSERT_FALSE(payload.isEmpty());
+
+  // A ustar header keeps the owner's name at 265 and the group's at 297, and
+  // a pax header would name them as uname= and gname=.
+  EXPECT_FALSE(payload.contains("uname=")) << payload.toStdString();
+  EXPECT_FALSE(payload.contains("gname=")) << payload.toStdString();
+  constexpr qsizetype kBlock = 512;
+  for (qsizetype at = 0; at + kBlock <= payload.size(); at += kBlock) {
+    const auto header = payload.mid(at, kBlock);
+    if (header.mid(257, 5) != "ustar") continue;
+    EXPECT_EQ(QByteArray(header.constData() + 265), QByteArray())
+        << "owner name at " << at;
+    EXPECT_EQ(QByteArray(header.constData() + 297), QByteArray())
+        << "group name at " << at;
+    EXPECT_EQ(header.mid(108, 7).toInt(nullptr, 8), 0) << "uid at " << at;
+    EXPECT_EQ(header.mid(116, 7).toInt(nullptr, 8), 0) << "gid at " << at;
+  }
+  if (login.size() >= 3) {
+    EXPECT_FALSE(payload.contains(login));
+  }
+  if (group_name.size() >= 3) {
+    EXPECT_FALSE(payload.contains(group_name));
+  }
+}
+#endif
 
 #ifndef Q_OS_WINDOWS
 // SECURE_SYMLINKS makes libarchive judge every component of the pathname it is
