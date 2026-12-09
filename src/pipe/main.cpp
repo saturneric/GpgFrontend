@@ -34,8 +34,13 @@
 #include "GpgFrontendBuildInfo.h"
 #include "core/GFCoreRust.h"
 #include "plat/common/PipeHost.h"
+#include "plat/common/PlatformHardening.h"
 
 auto main(int argc, char* argv[]) -> int {
+  // Before a passphrase or a key is in memory: no other process of this
+  // user attaches to it, and no crash writes them to a core file.
+  GpgFrontend::HardenProcess();
+
   // The version GpgFrontend has; a pre-release suffix is left out.
   constexpr auto kVersion = VERSION_MAJOR "." VERSION_MINOR "." VERSION_PATCH;
   const auto host = GpgFrontend::MakePipeHost();

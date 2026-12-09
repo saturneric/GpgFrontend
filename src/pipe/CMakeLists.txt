@@ -28,7 +28,8 @@
 # calls it. It links the engine, the C library and the system's own key store
 # and nothing else -- no Qt, no library of GpgFrontend's -- so a copy runs on
 # its own, and it starts in about a millisecond.
-add_executable(gfpipe main.cpp PipeHost.cpp)
+add_executable(gfpipe main.cpp PipeHost.cpp
+  ${CMAKE_SOURCE_DIR}/src/plat/common/PlatformHardening.cpp)
 
 # The platform part, plain C++ like the rest: the system's key store, which
 # keeps the passphrases of the keys in a package, and the system's prompts.

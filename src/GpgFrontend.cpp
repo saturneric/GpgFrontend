@@ -43,6 +43,7 @@
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "plat/common/PlatformHardening.h"
 #include "plat/common/PlatformModule.h"
 #include "plat/common/PlatformProcess.h"
 #include "plat/common/PlatformRelaunch.h"
@@ -57,6 +58,10 @@
 #endif
 
 auto main(int argc, char* argv[]) -> int {
+  // Before any key or passphrase is in memory: no other process of this user
+  // attaches to it or reads it, and no crash writes it to a core file.
+  GpgFrontend::HardenProcess();
+
   // Before anything can load a library by plain name: on Windows the working
   // directory is otherwise searched for it.
   GpgFrontend::Platform::HardenLibrarySearchPath();

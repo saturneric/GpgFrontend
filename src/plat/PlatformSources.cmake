@@ -54,18 +54,19 @@ set(GF_PLATFORM_UI_SOURCES
   ${GF_PLATFORM_DIR}/common/StubClipboard.cpp)
 
 # Each compiles to nothing on platforms that ship a real backend below.
+# Process hardening goes into every application through gf_boot; gfpipe,
+# which links no library of GpgFrontend's, compiles it itself.
 set(GF_PLATFORM_APP_SOURCES
+  ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
   ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp
   ${GF_PLATFORM_DIR}/common/StubTlsTrust.cpp)
 
 # The mobile application's platform interfaces: sharing, sensitive clipboard
-# copies, keeping a window out of screenshots, keeping other processes out of
-# its memory, the system font scale, what other applications share with it,
-# the system's own passphrase dialog and biometric unlock, and serving other
-# applications as their OpenPGP provider.
+# copies, keeping a window out of screenshots, the system font scale, what
+# other applications share with it, the system's own passphrase dialog and
+# biometric unlock, and serving other applications as their OpenPGP provider.
 # The stubs compile to nothing where a backend below exists.
 set(GF_PLATFORM_MOBILE_SOURCES
-  ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
   ${GF_PLATFORM_DIR}/common/PlatformShare.cpp
   ${GF_PLATFORM_DIR}/common/PlatformClipboard.cpp
   ${GF_PLATFORM_DIR}/common/PlatformPrivacy.cpp
