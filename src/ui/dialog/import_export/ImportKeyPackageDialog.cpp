@@ -663,22 +663,26 @@ void ImportKeyPackageDialog::drop_opened() {
 
 void ImportKeyPackageDialog::start_open() {
   const auto current = choice();
-  const auto package_path = current.package.path;
-  const auto key_path = current.key_file.path;
-  const auto pin = entry_->Secret();
   const auto channel = current_gpg_context_channel_;
+  Shell::KeyPackageOpenRequest request;
+  request.package_path = current.package.path;
+  request.key_path = current.key_file.path;
+  request.info = info_;
   // A version 3 package without a key file opens with its plain key, or with
   // nothing when it holds public keys only.
-  const auto with_secret = !current.needs_key_file;
-  const auto with_nothing = !current.needs_unlock;
-  // What was typed, or else the plain key file beside the package.
-  // Trimmed through a view, so the only copy made is the one wiped here.
-  auto typed = QStringView(plain_key_edit_->text()).trimmed().toUtf8();
-  GFBuffer secret(typed);
-  WipeByteArray(typed);
-  if (with_secret && secret.Empty()) {
-    if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
-      secret = ReadKeyPackagePlainKey(path);
+  const auto opener = Shell::KeyPackageOpenerFor(info_);
+  if (opener == Shell::KeyPackageOpener::kKeyFile) {
+    request.secret = entry_->Secret();
+  } else if (opener == Shell::KeyPackageOpener::kPlainKey) {
+    // What was typed, or else the plain key file beside the package.
+    // Trimmed through a view, so the only copy made is the one wiped here.
+    auto typed = QStringView(plain_key_edit_->text()).trimmed().toUtf8();
+    request.secret = GFBuffer(typed);
+    WipeByteArray(typed);
+    if (request.secret.Empty()) {
+      if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
+        request.secret = ReadKeyPackagePlainKey(path);
+      }
     }
   }
 
@@ -707,13 +711,7 @@ void ImportKeyPackageDialog::start_open() {
         auto* task = new Thread::Task{
             [=](const DataObjectPtr& data_object) -> int {
               auto [err, key_data] =
-                  with_nothing
-                      ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
-                  : with_secret
-                      ? KeyPackageOperator::OpenKeyPackageWithSecret(
-                            package_path, secret)
-                      : KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
-                            package_path, key_path, pin);
+                  Shell::OpenKeyPackageForImport(channel, request);
               data_object->Swap({err, key_data});
               return 0;
             },
@@ -729,63 +727,46 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
                                          const GFBuffer& key_data) {
   set_busy(false);
 
-  if (!error.isEmpty()) {
-    const auto failure = DescribeKeyPackageImportError(error);
-    if (!info_.NeedsKey()) {
-      show_failure(error);
-      return;
-    }
-    const auto plain = !KeyPackageNeedsKeyFile(info_);
-    if (failure.retry_pin && plain &&
-        currentId() == StepIndex(KeyPackageImportStep::kFiles)) {
-      // The key file beside the package was tried from the first step and
-      // does not open it: the key is asked for on a step of its own.
-      plain_key_file_refused_ = true;
-      slot_state_changed();
-      next();
-      return;
-    }
-    if (failure.retry_pin && plain) {
-      scrub_plain_key();
-      unlock_note_->setText(tr("This key does not open the package."));
-      plain_key_edit_->setFocus();
-      return;
-    }
-    if (failure.retry_pin) {
+  const auto outcome = Shell::ClassifyKeyPackageOpen(
+      current_gpg_context_channel_, info_, error, key_data);
+  switch (outcome.verdict) {
+    case Shell::KeyPackageOpenVerdict::kOpened:
+      break;
+    case Shell::KeyPackageOpenVerdict::kWrongSecret: {
+      const auto plain = !KeyPackageNeedsKeyFile(info_);
+      if (plain && currentId() == StepIndex(KeyPackageImportStep::kFiles)) {
+        // The key file beside the package was tried from the first step and
+        // does not open it: the key is asked for on a step of its own.
+        plain_key_file_refused_ = true;
+        slot_state_changed();
+        next();
+        return;
+      }
+      if (plain) {
+        scrub_plain_key();
+        unlock_note_->setText(tr("This key does not open the package."));
+        plain_key_edit_->setFocus();
+        return;
+      }
       // Answered where the PIN was typed, with the files still chosen.
       entry_->Clear();
-      entry_->SetErrorText(failure.message);
+      entry_->SetErrorText(
+          DescribeKeyPackageImportError(outcome.error).message);
       entry_->FocusFirstField();
       return;
     }
-    show_failure(error);
-    return;
+    case Shell::KeyPackageOpenVerdict::kFailed:
+      show_failure(outcome.error);
+      return;
   }
 
-  const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
-  // How many the header says are inside; only version 3 says.
-  const auto expected = info_.IsVersion3OrLater() ? info_.key_count : 0;
-  if (keys.isEmpty()) {
-    // Nothing was ticked yet: the package holds no keys, or none that can be
-    // read.
-    show_failure(QString::fromLatin1(expected > 0
-                                         ? kKeyPackageKeysUnreadableError
-                                         : kKeyPackageHoldsNoKeysError));
-    return;
-  }
-  const auto unreadable =
-      DescribeKeyPackageUnreadableKeys(expected, static_cast<int>(keys.size()));
-  unreadable_label_->setText(unreadable);
-  unreadable_label_->setVisible(!unreadable.isEmpty());
+  unreadable_label_->setText(outcome.unreadable);
+  unreadable_label_->setVisible(!outcome.unreadable.isEmpty());
 
-  // What this key database already holds of each, so the table can say what
-  // importing it would change.
-  found_ = ResolveKeyPackageImportKeys(current_gpg_context_channel_, keys);
-
-  key_data_ = key_data;
+  found_ = outcome.keys;
+  key_data_ = outcome.key_data;
   opened_ = true;
-  unprotected_label_->setVisible(info_.IsVersion3OrLater() &&
-                                 info_.secrets_unprotected);
+  unprotected_label_->setVisible(outcome.unprotected);
   fill_key_table();
   slot_state_changed();
   next();

@@ -174,6 +174,9 @@ TEST_F(KeyPackageImportTest, PickedTogetherOpenedWithThePinAndImportedInPart) {
   ASSERT_TRUE(Read<bool>([](auto* i) { return i->Opened(); }));
   const auto keys = Read<QVariantList>([](auto* i) { return i->Keys(); });
   ASSERT_EQ(keys.size(), 2);
+  // Both keys the header counts were read: nothing to say about the rest.
+  EXPECT_TRUE(
+      Read<QString>([](auto* i) { return i->UnreadableText(); }).isEmpty());
   for (const auto& key : keys) {
     const auto row = key.toMap();
     EXPECT_TRUE(row.value("selected").toBool());

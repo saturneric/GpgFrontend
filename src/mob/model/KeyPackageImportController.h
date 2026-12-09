@@ -92,6 +92,9 @@ class KeyPackageImportController : public QObject {
   Q_PROPERTY(int selectedCount READ SelectedCount NOTIFY SignalChanged)
   /// "2 of 3 keys ticked."
   Q_PROPERTY(QString selectionText READ SelectionText NOTIFY SignalChanged)
+  /// Says how many keys in the opened package could not be read, and so
+  /// are not listed; empty when every key was read.
+  Q_PROPERTY(QString unreadableText READ UnreadableText NOTIFY SignalChanged)
   /// Some private key in the package has no passphrase of its own.
   Q_PROPERTY(bool unprotected READ Unprotected NOTIFY SignalChanged)
   /// What the import reported, as KeyImportController::Result() does.
@@ -113,6 +116,7 @@ class KeyPackageImportController : public QObject {
   [[nodiscard]] auto Keys() const -> QVariantList;
   [[nodiscard]] auto SelectedCount() const -> int;
   [[nodiscard]] auto SelectionText() const -> QString;
+  [[nodiscard]] auto UnreadableText() const -> QString;
   [[nodiscard]] auto Unprotected() const -> bool;
   [[nodiscard]] auto Result() const -> QVariantMap;
 
@@ -180,6 +184,8 @@ class KeyPackageImportController : public QObject {
   GFBuffer key_data_;
   QList<Shell::KeyPackageImportKey> found_;
   QStringList selected_;  ///< fingerprints, in the package's order
+  QString unreadable_;    ///< keys the package holds that nobody can read
+  bool unprotected_ = false;
   bool opened_ = false;
 
   bool busy_ = false;

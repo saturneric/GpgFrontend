@@ -333,6 +333,65 @@ auto ResolveKeyPackageImportKeys(int channel, const QList<KeyPackageKey>& keys)
   return found;
 }
 
+auto KeyPackageOpenerFor(const KeyPackageInfo& info) -> KeyPackageOpener {
+  if (!info.NeedsKey()) return KeyPackageOpener::kNothing;
+  return KeyPackageNeedsKeyFile(info) ? KeyPackageOpener::kKeyFile
+                                      : KeyPackageOpener::kPlainKey;
+}
+
+auto OpenKeyPackageForImport(int channel, const KeyPackageOpenRequest& request)
+    -> std::tuple<QString, GFBuffer> {
+  switch (KeyPackageOpenerFor(request.info)) {
+    case KeyPackageOpener::kNothing:
+      return KeyPackageOperator::OpenPublicKeyPackage(request.package_path);
+    case KeyPackageOpener::kPlainKey:
+      return KeyPackageOperator::OpenKeyPackageWithSecret(request.package_path,
+                                                          request.secret);
+    case KeyPackageOpener::kKeyFile:
+      break;
+  }
+  return KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
+      request.package_path, request.key_path, request.secret);
+}
+
+auto ClassifyKeyPackageOpen(int channel, const KeyPackageInfo& info,
+                            const QString& error, const GFBuffer& key_data)
+    -> KeyPackageOpenOutcome {
+  KeyPackageOpenOutcome outcome;
+
+  if (!error.isEmpty()) {
+    outcome.error = error;
+    // Nothing was typed for a package of public keys only, so nothing typed
+    // can be wrong.
+    outcome.verdict =
+        info.NeedsKey() && DescribeKeyPackageImportError(error).retry_pin
+            ? KeyPackageOpenVerdict::kWrongSecret
+            : KeyPackageOpenVerdict::kFailed;
+    return outcome;
+  }
+
+  const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
+  // How many the header says are inside; only version 3 says.
+  const auto expected = info.IsVersion3OrLater() ? info.key_count : 0;
+  if (keys.isEmpty()) {
+    // The package holds no keys, or none that can be read.
+    outcome.error =
+        QString::fromLatin1(expected > 0 ? kKeyPackageKeysUnreadableError
+                                         : kKeyPackageHoldsNoKeysError);
+    return outcome;
+  }
+
+  outcome.verdict = KeyPackageOpenVerdict::kOpened;
+  outcome.key_data = key_data;
+  // What this key database already holds of each, so each row can say what
+  // importing it would change.
+  outcome.keys = ResolveKeyPackageImportKeys(channel, keys);
+  outcome.unreadable =
+      DescribeKeyPackageUnreadableKeys(expected, static_cast<int>(keys.size()));
+  outcome.unprotected = info.IsVersion3OrLater() && info.secrets_unprotected;
+  return outcome;
+}
+
 auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return {};

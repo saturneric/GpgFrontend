@@ -144,9 +144,12 @@ auto KeyPackageImportController::SelectionText() const -> QString {
       SelectedCount(), static_cast<int>(found_.size()));
 }
 
+auto KeyPackageImportController::UnreadableText() const -> QString {
+  return opened_ ? unreadable_ : QString{};
+}
+
 auto KeyPackageImportController::Unprotected() const -> bool {
-  return opened_ && package_ != nullptr && package_->info.IsVersion3OrLater() &&
-         package_->info.secrets_unprotected;
+  return opened_ && unprotected_;
 }
 
 auto KeyPackageImportController::Result() const -> QVariantMap {
@@ -266,10 +269,8 @@ void KeyPackageImportController::take(
 void KeyPackageImportController::open(const QString& secret) {
   if (busy_ || !FilesReady()) return;
 
-  const auto package_path = package_->file.path;
   const auto with_nothing = !NeedsUnlock();
   const auto with_key_file = NeedsKeyFile();
-  const auto key_path = key_file_ != nullptr ? key_file_->file.path : QString{};
   // What was typed: the PIN, or a plain package's key; else that key's file.
   GFBuffer typed(with_key_file ? secret : secret.trimmed());
   if (!with_key_file && typed.Empty() && plain_key_ != nullptr) {
@@ -298,6 +299,11 @@ void KeyPackageImportController::open(const QString& secret) {
   // Held by the scratch copies the work reads: a reset() meanwhile leaves
   // them in place until it is done.
   const auto holders = QList{package_, key_file_, plain_key_};
+  Shell::KeyPackageOpenRequest request;
+  request.package_path = package_->file.path;
+  if (key_file_ != nullptr) request.key_path = key_file_->file.path;
+  request.info = package_->info;
+  request.secret = typed;
 
   struct Outcome {
     QString error;
@@ -308,50 +314,40 @@ void KeyPackageImportController::open(const QString& secret) {
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
       QString::fromLatin1(kTaskName),
-      [outcome, with_nothing, with_key_file, package_path, key_path, typed,
-       channel, holders]() {
-        const auto opened = [&]() {
-          if (with_nothing) {
-            return KeyPackageOperator::OpenPublicKeyPackage(package_path);
-          }
-          if (with_key_file) {
-            return KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
-                package_path, key_path, typed);
-          }
-          return KeyPackageOperator::OpenKeyPackageWithSecret(package_path,
-                                                              typed);
-        };
-        auto [error, key_data] = opened();
+      [outcome, request, channel, holders]() {
+        auto [error, key_data] =
+            Shell::OpenKeyPackageForImport(channel, request);
         outcome->error = error;
         outcome->key_data = key_data;
       },
-      [this, outcome, generation, channel, with_key_file]() {
+      [this, outcome, generation, channel, with_key_file,
+       info = request.info]() {
         set_busy(false);
         if (generation != generation_) return;
 
-        if (!outcome->error.isEmpty()) {
-          const auto failure =
-              Shell::DescribeKeyPackageImportError(outcome->error);
-          emit SignalOpenFailed(failure.retry_pin && !with_key_file
-                                    ? tr("This key does not open the package.")
-                                    : failure.message,
-                                failure.retry_pin);
-          return;
+        const auto opened = Shell::ClassifyKeyPackageOpen(
+            channel, info, outcome->error, outcome->key_data);
+        switch (opened.verdict) {
+          case Shell::KeyPackageOpenVerdict::kOpened:
+            break;
+          case Shell::KeyPackageOpenVerdict::kWrongSecret:
+            emit SignalOpenFailed(
+                with_key_file
+                    ? Shell::DescribeKeyPackageImportError(opened.error).message
+                    : tr("This key does not open the package."),
+                true);
+            return;
+          case Shell::KeyPackageOpenVerdict::kFailed:
+            emit SignalOpenFailed(
+                Shell::DescribeKeyPackageImportError(opened.error).message,
+                false);
+            return;
         }
 
-        const auto keys =
-            KeyPackageOperator::ListKeyPackageKeys(outcome->key_data);
-        if (keys.isEmpty()) {
-          emit SignalOpenFailed(
-              Shell::DescribeKeyPackageImportError(
-                  QString::fromLatin1(Shell::kKeyPackageHoldsNoKeysError))
-                  .message,
-              false);
-          return;
-        }
-
-        key_data_ = outcome->key_data;
-        found_ = Shell::ResolveKeyPackageImportKeys(channel, keys);
+        key_data_ = opened.key_data;
+        found_ = opened.keys;
+        unreadable_ = opened.unreadable;
+        unprotected_ = opened.unprotected;
         selected_.clear();
         for (const auto& found : found_) selected_.append(found.key.fpr);
         opened_ = true;
@@ -458,6 +454,8 @@ void KeyPackageImportController::drop_opened() {
   key_data_ = GFBuffer{};
   found_.clear();
   selected_.clear();
+  unreadable_.clear();
+  unprotected_ = false;
 }
 
 void KeyPackageImportController::set_busy(bool busy) {
