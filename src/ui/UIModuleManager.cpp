@@ -41,6 +41,7 @@
 #include "core/module/ModuleSdkBridge.h"
 #include "core/utils/CommonUtils.h"
 #include "plat/common/PlatformClipboard.h"
+#include "ui/main_window/MainWindow.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/TextEdit.h"
 #include "ui/widgets/TextEditTabWidget.h"
