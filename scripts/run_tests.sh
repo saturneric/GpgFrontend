@@ -1188,9 +1188,12 @@ for p in "${phases[@]}"; do
   if [[ "$p" == "rust" || "$p" == "rust-slow" || "$p" == "rust-large" ]]; then
     # cargo emits one "test result: ok. N passed; M failed; K ignored; ..."
     # line per test binary (lib, integration, doc); sum across all of them.
-    passed="$(grep -oE '[0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
-    failed="$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
-    skipped="$(grep -oE '[0-9]+ ignored' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
+    # Only those lines: a log line such as "unlocking key ...8497 failed"
+    # counted its fingerprint's last digits as failures.
+    results="$(grep -E '^test result:' "$log" || true)"
+    passed="$(grep -oE '[0-9]+ passed' <<<"$results" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
+    failed="$(grep -oE '[0-9]+ failed' <<<"$results" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
+    skipped="$(grep -oE '[0-9]+ ignored' <<<"$results" | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
   elif [[ "$p" == "mobile" ]]; then
     # GoogleTest's summary, plus Qt Quick Test's "Totals: P passed, F failed,
     # S skipped" line.
