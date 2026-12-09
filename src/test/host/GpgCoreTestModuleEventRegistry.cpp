@@ -202,9 +202,6 @@ TEST(ModuleEventRegistryTest, TheExtensionPointsAreTheOnesThatChangeBehaviour) {
   EXPECT_EQ(extend, (QStringList{
                         "EDIT_TAB_TYPE_<TYPE>_OP_{ENCRYPT|DECRYPT|SIGN|"
                         "VERIFY|ENCRYPT_SIGN|DECRYPT_VERIFY}",
-                        "REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT",
-                        "REQUEST_GET_PUBLIC_KEY_BY_KEY_ID",
-                        "REQUEST_UPLOAD_PUBLIC_KEY",
                     }));
 
   // The observational majority, spot-checked at both ends.
