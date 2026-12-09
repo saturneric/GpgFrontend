@@ -64,6 +64,9 @@
 namespace {
 
 constexpr auto kSeedFile = "module-build.seed";
+// The next two are written for a person inspecting the key directory. Nothing
+// in the build reads them: Decide() works from the seed and the generated
+// source alone.
 constexpr auto kPublicFile = "module-build.pub";
 constexpr auto kBuildIdFile = "build-id";
 
@@ -232,8 +235,9 @@ auto Decide(const QString& key_dir, const QString& source_out,
                                  static_cast<qsizetype>(derived.size())),
                       build_id);
 
-  // Same key, different build id: rewrite, which relinks the Host and
-  // re-signs every descriptor from the same key. Consistent either way.
+  // Same key, different build id: generate. main() then replaces the seed
+  // with a new one, so the Host is relinked against a new key and every
+  // descriptor is re-signed with it. Consistent either way.
   if (stored_source != derived_source) return Decision::kGenerate;
 
   return Decision::kReuse;
@@ -289,8 +293,7 @@ auto main(int argc, char** argv) -> int {
   QString reason;
   switch (Decide(key_dir, source_out, build_id, reason)) {
     case Decision::kReuse:
-      // Nothing is rewritten, so nothing downstream rebuilds. Touch the
-      // outputs instead, so the build graph sees them as satisfied.
+      // Nothing is rewritten or touched, so nothing downstream rebuilds.
       return 0;
     case Decision::kRefuse:
       err << "gf_module_keygen: " << reason << "\n";

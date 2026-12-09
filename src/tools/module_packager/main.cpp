@@ -605,7 +605,6 @@ auto main(int argc, char** argv) -> int {
       spec.resources.append(GpgFrontend::Module::ModuleResourceSource{
           archive_path, source_file, {}});
     } else if (flag == "--help" || flag == "-h") {
-      QTextStream(stdout) << "";
       PrintUsage(err);
       return 0;
     } else {
