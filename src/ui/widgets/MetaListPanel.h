@@ -166,7 +166,12 @@ class GF_UI_EXPORT MetaListPanel : public QWidget {
    *
    * For a list that reacts to a control inside itself: rebuilding would destroy
    * the checkbox whose signal is being handled. Falls back to a rebuild when
-   * the shape of the list has actually changed.
+   * the shape of the list has actually changed (row count, kind, checkable).
+   *
+   * Only each row's own item is refreshed. A link row's label, an inline
+   * detail line and the unverified caveat keep what the last SetRows() made,
+   * and a link row's value is drawn again under its label, so a list with
+   * links, inline details or unverified rows has to use SetRows().
    *
    * @param rows the same rows, with new values
    */

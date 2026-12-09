@@ -40,21 +40,9 @@
 namespace GpgFrontend::UI {
 
 KeyTreeView::KeyTreeView(QWidget* parent)
-    : QTreeView(parent),
-      checkable_detector_([](auto) { return false; }),
-      key_filter_([](auto) { return true; }),
-      model_(SecureCreateSharedObject<GpgKeyTreeModel>(
-          channel_, GpgAbstractKeyPtrList{}, checkable_detector_, this)),
-      proxy_model_(model_, GpgKeyTreeDisplayMode::kALL, key_filter_, this) {
-  // A reload of the key databases replaces the channel this works on; find
-  // the database again, or say it is gone.
-  KeepBoundToKeyDatabase(
-      this, [this]() { return channel_; },
-      [this](int channel) { SetChannel(channel); }, {},
-      [this]() { drop_model(); });
-
-  init();
-}
+    : KeyTreeView(
+          kGpgFrontendDefaultChannel, [](auto) { return false; },
+          [](auto) { return true; }, parent) {}
 
 KeyTreeView::KeyTreeView(int channel,
                          GpgKeyTreeModel::Detector checkable_detector,
@@ -219,11 +207,6 @@ void KeyTreeView::init() {
   connect(UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefreshDone, this,
           &KeyTreeView::reset_model);
-
-  connect(model_.get(), &GpgKeyTreeModel::SignalKeyCheckedChanged, this,
-          [this](GpgAbstractKey*, bool) {
-            emit SignalKeysChecked(GetAllCheckedKeys());
-          });
 
   // The constructors build an empty model so that key_provider_ does not have
   // to be alive before the member initialiser list runs; the first real build

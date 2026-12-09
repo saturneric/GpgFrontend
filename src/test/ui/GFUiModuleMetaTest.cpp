@@ -169,8 +169,8 @@ TEST(ModuleMetaTest, ALooseLibrarySaysSoAndOffersNoMetadata) {
   EXPECT_FALSE(Find(rows, QObject::tr("Author")).has_value());
   EXPECT_FALSE(Find(rows, QObject::tr("Description")).has_value());
 
-  // And no claims heading, because there are no claims to head.
-  EXPECT_EQ(IndexOf(rows, QObject::tr("Claimed by the module")), -1);
+  // And no heading for them.
+  EXPECT_EQ(IndexOf(rows, QObject::tr("Described by its package")), -1);
 }
 
 TEST(ModuleMetaTest, TheSdkAbiIsTheModulesOwnNotTheHosts) {

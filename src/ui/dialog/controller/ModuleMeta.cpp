@@ -138,45 +138,32 @@ auto BuildModuleRows(const Module::ModuleProvenance &module)
                  .path = true});
   }
 
-  // ---- what the module says about itself --------------------------------
+  // ---- what its package says about the module ---------------------------
 
-  // One source. The provenance carries the manifest's metadata for a packaged
-  // module and the module's own for a loose one, so this no longer has to know
-  // which to read -- only whether it was verified, which `packaged` says.
-  const auto name = packaged ? module.metadata.value("Name") : QString();
-  const auto description =
-      packaged ? module.metadata.value("Description") : QString();
-  const auto author = packaged ? module.metadata.value("Author") : QString();
+  // Only a packaged module's metadata is listed: a signature the host checked
+  // before any of the module's code ran covers it. A loose library's own has
+  // nothing behind it, so the identifier above is all there is, rather than a
+  // title that is really an id.
+  if (!packaged) return rows;
 
+  const auto name = module.metadata.value("Name");
+  const auto description = module.metadata.value("Description");
+  const auto author = module.metadata.value("Author");
   if (name.isEmpty() && description.isEmpty() && author.isEmpty()) {
-    // Nothing to show, and nothing to pretend about. A loose library carries
-    // no metadata at all: the identifier above is all there is, which is
-    // exactly why the list stops here rather than repeating it as a title.
     return rows;
   }
 
-  // Not claims when they are packaged: a signature the host checked before any
-  // of this module's code ran covers them. That is the whole reason the
-  // heading distinguishes the two halves rather than the rows being marked
-  // individually.
   rows.append({.kind = MetaRowKind::kSection,
-               .caption = packaged ? QObject::tr("Described by its package")
-                                   : QObject::tr("Claimed by the module")});
+               .caption = QObject::tr("Described by its package")});
 
   if (!name.isEmpty()) {
-    rows.append({.caption = QObject::tr("Name"),
-                 .value = name,
-                 .unverified = !packaged});
+    rows.append({.caption = QObject::tr("Name"), .value = name});
   }
   if (!author.isEmpty()) {
-    rows.append({.caption = QObject::tr("Author"),
-                 .value = author,
-                 .unverified = !packaged});
+    rows.append({.caption = QObject::tr("Author"), .value = author});
   }
   if (!description.isEmpty()) {
-    rows.append({.caption = QObject::tr("Description"),
-                 .value = description,
-                 .unverified = !packaged});
+    rows.append({.caption = QObject::tr("Description"), .value = description});
   }
 
   return rows;

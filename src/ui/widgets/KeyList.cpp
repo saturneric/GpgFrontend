@@ -744,7 +744,7 @@ void KeyList::init_signals() {
   connect(this, &KeyList::SignalRefreshDatabase, UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefresh);
   // A new set of key databases, not new keys: move to the new Runtime's
-  // channel in place. Unique, since init() can run more than once.
+  // channel in place.
   connect(UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRuntimeChanged, this,
           &KeyList::follow_key_database_runtime, Qt::UniqueConnection);
@@ -928,16 +928,6 @@ void KeyList::init() {
   init_ui_style();
   init_context_menu();
   init_column_menu();
-
-  pages_.clear();
-  pinned_first_id_.clear();
-  while (ui_->keyStack->count() > 0) {
-    auto* w = ui_->keyStack->widget(0);
-    ui_->keyStack->removeWidget(w);
-    w->deleteLater();
-  }
-  ui_->categoryList->clear();
-
   init_signals();
   init_texts();
   update_action_state();
