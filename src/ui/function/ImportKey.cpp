@@ -28,6 +28,8 @@
 
 #include "ui/function/ImportKey.h"
 
+#include <cstring>
+
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
@@ -270,8 +272,11 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
   // Read off the GUI thread, each file under the keyring size cap that
   // picking a file already had; dropped files used to be read whole, however
   // large, with the window frozen meanwhile.
+  // Each file straight into secure memory, as Import from File reads one:
+  // a dropped secret key export is wiped with the buffers, not left behind
+  // in the ones a growing byte array let go of.
   struct Read {
-    QByteArray data;
+    QList<GFBuffer> files;
     QStringList skipped;
   };
   auto read = std::make_shared<Read>();
@@ -282,14 +287,16 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
             [read, paths](const DataObjectPtr&) -> GFOperaStatus {
               for (const auto& path : paths) {
                 const QFileInfo info(path);
-                QFile file(path);
-                if (!info.isFile() || info.size() > kMaxKeyFileBytes ||
-                    !file.open(QIODevice::ReadOnly)) {
+                if (!info.isFile() || info.size() > kMaxKeyFileBytes) {
                   read->skipped.append(info.fileName());
                   continue;
                 }
-                read->data += file.readAll();
-                read->data += '\n';
+                auto [ok, bytes] = ReadFileGFBuffer(path);
+                if (!ok) {
+                  read->skipped.append(info.fileName());
+                  continue;
+                }
+                read->files.append(std::move(bytes));
               }
               return 0;
             },
@@ -308,9 +315,21 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
   }
   // One import for everything dropped: one refresh and one report, not one
   // per file.
-  if (!read->data.isEmpty()) {
-    ImportKeys(parent, channel, GFBuffer(read->data));
-    WipeByteArray(read->data);
+  size_t total = 0;
+  for (const auto& file : read->files) total += file.Size() + 1;
+  if (total > static_cast<size_t>(read->files.size())) {
+    // Each file on a line of its own, as they were joined before.
+    GFBuffer joined(total);
+    size_t at = 0;
+    for (const auto& file : read->files) {
+      if (file.Size() > 0) {
+        std::memcpy(joined.Data() + at, file.Data(), file.Size());
+      }
+      at += file.Size();
+      joined.Data()[at++] = '\n';
+    }
+    read->files.clear();
+    ImportKeys(parent, channel, joined);
   }
   return true;
 }
