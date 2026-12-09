@@ -33,6 +33,7 @@
 
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgData.h"
+#include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/model/GFEngineSupportIf.h"
 #include "core/model/GpgKey.h"
@@ -327,6 +328,192 @@ auto GpgAutomatonHandler::DoCardInteract(
                         std::move(next_state_handler),
                         std::move(action_handler), GPGME_INTERACT_CARD,
                         kDefaultInteractTimeoutMs);
+}
+
+namespace {
+
+/// What an edit-key dialogue ended with: gpg's error, or a general one when
+/// it ended without saying why.
+auto KeyEditResult(GpgError err, bool succ) -> GFError {
+  if (err != GPG_ERR_NO_ERROR) return FromGpgError(err);
+  return succ ? GFError{} : FromGpgError(gpg_error(GPG_ERR_GENERAL));
+}
+
+}  // namespace
+
+auto GpgAutomatonHandler::DoRemoveItem(const GpgKeyPtr& key,
+                                       const QString& select,
+                                       const QString& command,
+                                       const QString& okay) -> GFError {
+  AutomatonNextStateHandler next_state_handler =
+      [okay](AutomatonState state, const QString& status,
+             const QString& args) -> AutomatonState {
+    switch (state) {
+      case kAS_START:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_SELECT;
+        }
+        return kAS_ERROR;
+      case kAS_SELECT:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_COMMAND;
+        }
+        return kAS_ERROR;
+      case kAS_COMMAND:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        } else if (status == "GET_BOOL" && args == okay) {
+          return kAS_REALLY_ULTIMATE;
+        }
+        return kAS_ERROR;
+      case kAS_REALLY_ULTIMATE:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        }
+        return kAS_ERROR;
+      case kAS_QUIT:
+        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
+          return kAS_SAVE;
+        }
+        return kAS_ERROR;
+      case kAS_ERROR:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        }
+        return kAS_ERROR;
+      default:
+        return kAS_ERROR;
+    };
+  };
+
+  AutomatonActionHandler action_handler = [select, command](
+                                              AutomatonHandelStruct& handler,
+                                              AutomatonState state) -> QString {
+    switch (state) {
+      case kAS_SELECT:
+        return select;
+      case kAS_COMMAND:
+        return command;
+      case kAS_REALLY_ULTIMATE:
+        handler.SetSuccess(true);
+        return QString("Y");
+      case kAS_QUIT:
+        return QString("quit");
+      case kAS_SAVE:
+        handler.SetSuccess(true);
+        return QString("Y");
+      case kAS_START:
+      case kAS_ERROR:
+      default:
+        return QString("");
+    }
+  };
+
+  auto [err, succ] = DoInteract(key, next_state_handler, action_handler);
+  return KeyEditResult(err, succ);
+}
+
+auto GpgAutomatonHandler::DoRevokeItem(const GpgKeyPtr& key,
+                                       const QString& select,
+                                       const QString& command,
+                                       const QString& okay, int reason_code,
+                                       const QString& reason_text) -> GFError {
+  auto reason_text_lines = SecureCreateSharedObject<QStringList>(
+      reason_text.split('\n', Qt::SkipEmptyParts));
+
+  AutomatonNextStateHandler next_state_handler =
+      [okay](AutomatonState state, const QString& status,
+             const QString& args) -> AutomatonState {
+    switch (state) {
+      case kAS_START:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_SELECT;
+        }
+        return kAS_ERROR;
+      case kAS_SELECT:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_COMMAND;
+        }
+        return kAS_ERROR;
+      case kAS_COMMAND:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        } else if (status == "GET_BOOL" && args == okay) {
+          return kAS_REALLY_ULTIMATE;
+        }
+        return kAS_ERROR;
+      case kAS_REASON_CODE:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        } else if (status == "GET_LINE" &&
+                   args == "ask_revocation_reason.text") {
+          return kAS_REASON_TEXT;
+        }
+        return kAS_ERROR;
+      case kAS_REASON_TEXT:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        } else if (status == "GET_LINE" &&
+                   args == "ask_revocation_reason.text") {
+          return kAS_REASON_TEXT;
+        } else if (status == "GET_BOOL" &&
+                   args == "ask_revocation_reason.okay") {
+          return kAS_REALLY_ULTIMATE;
+        }
+        return kAS_ERROR;
+      case kAS_REALLY_ULTIMATE:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        } else if (status == "GET_LINE" &&
+                   args == "ask_revocation_reason.code") {
+          return kAS_REASON_CODE;
+        }
+        return kAS_ERROR;
+      case kAS_QUIT:
+        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
+          return kAS_SAVE;
+        }
+        return kAS_ERROR;
+      case kAS_ERROR:
+        if (status == "GET_LINE" && args == "keyedit.prompt") {
+          return kAS_QUIT;
+        }
+        return kAS_ERROR;
+      default:
+        return kAS_ERROR;
+    };
+  };
+
+  AutomatonActionHandler action_handler =
+      [select, command, reason_code, reason_text_lines](
+          AutomatonHandelStruct& handler, AutomatonState state) -> QString {
+    switch (state) {
+      case kAS_SELECT:
+        return select;
+      case kAS_COMMAND:
+        return command;
+      case kAS_REASON_CODE:
+        return QString::number(reason_code);
+      case kAS_REASON_TEXT:
+        return reason_text_lines->isEmpty()
+                   ? QString("")
+                   : QString(reason_text_lines->takeFirst().toUtf8());
+      case kAS_REALLY_ULTIMATE:
+        return QString("Y");
+      case kAS_QUIT:
+        return QString("quit");
+      case kAS_SAVE:
+        handler.SetSuccess(true);
+        return QString("Y");
+      case kAS_START:
+      case kAS_ERROR:
+      default:
+        return QString("");
+    }
+  };
+
+  auto [err, succ] = DoInteract(key, next_state_handler, action_handler);
+  return KeyEditResult(err, succ);
 }
 
 void GpgAutomatonHandler::AutomatonHandelStruct::NoteStatus(
