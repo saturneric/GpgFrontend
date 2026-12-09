@@ -132,7 +132,14 @@ auto ClearSessionRootContents(const QString &path) -> void {
   for (const auto &entry :
        dir.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot |
                          QDir::Hidden | QDir::System)) {
-    if (entry.fileName() == "profile.lock") continue;
+    // The lock is the live process's. The two backup-exclusion markers were
+    // written by Provision() and nothing writes them again: removing them
+    // would let a backup tool copy the plaintext session tree.
+    const auto name = entry.fileName();
+    if (name == "profile.lock" || name == "CACHEDIR.TAG" ||
+        name == ".nobackup") {
+      continue;
+    }
     RemoveTreeWithoutFollowingLinks(entry.absoluteFilePath());
   }
 }

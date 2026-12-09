@@ -1722,6 +1722,31 @@ TEST(PackagedProfileTest, OpensAPackageAndWritesItBackToTheSameFile) {
   EXPECT_FALSE(QFileInfo::exists(session_root));
 }
 
+/**
+ * Provision() marks a session root so backup tools skip it. The mount empties
+ * the root before unpacking, and must leave those markers in place.
+ */
+TEST(PackagedProfileTest, TheSessionStaysOutOfBackups) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  PackagedProfile packaged(package, dir.path());
+  const auto mounted = packaged.Mount({{}, 3});
+  ASSERT_TRUE(mounted.Ok()) << mounted.detail.toStdString();
+
+  EXPECT_TRUE(QFileInfo::exists(packaged.Root() + "/CACHEDIR.TAG"));
+  EXPECT_TRUE(QFileInfo::exists(packaged.Root() + "/.nobackup"));
+  packaged.Unmount(ProfileUnmountMode::kNORMAL);
+}
+
 TEST(PackagedProfileTest, TheWrongPassphraseLeavesNothingBehind) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
