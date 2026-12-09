@@ -88,8 +88,9 @@ MemoryAreaProfileAccessor::MemoryAreaProfileAccessor(
 }
 
 MemoryAreaProfileAccessor::~MemoryAreaProfileAccessor() {
-  // Not merely dropped. At the default GFSecureLevel of 0 the allocator frees
-  // without wiping, so a key that is only released stays legible in freed heap.
+  // Not merely dropped. The allocator wipes a buffer when its last share goes,
+  // but a caller may still hold a share from an earlier Read(); Release()
+  // zeroizes through every share, so those copies are erased too.
   Release(ProfileStorageRelease::kFAST);
 }
 

@@ -38,6 +38,8 @@ namespace GpgFrontend {
  *
  * Runtime cache: volatile in-memory LRU store with optional TTL, holding
  * strings (SaveCache/LoadCache) or raw binary (SaveSecCache/LoadSecCache).
+ * It keeps at most 100 entries across the host and every module; the least
+ * recently used one is dropped beyond that, even one with no expiry.
  *
  * Durable cache: encrypted on-disk store backed by DataObjectOperator,
  * holding JSON (SaveDurableCache/LoadDurableCache) or raw binary

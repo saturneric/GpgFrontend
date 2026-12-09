@@ -73,7 +73,9 @@ auto GF_CORE_EXPORT CallbackContextOfThisThread() -> QSharedPointer<QObject>;
  * A Task wraps a TaskRunnable (executed on the runner thread) and an optional
  * TaskCallback (invoked on the application's thread, or on the constructing
  * thread when it asked for that with DeliverCallbacksToThisThread). Subclasses
- * may override Run() instead of supplying a runnable. The return code from
+ * may override Run() instead of supplying a runnable; such a task always ends
+ * on the application's thread, whatever the constructing thread asked for.
+ * The return code from
  * Run() is stored and passed to the callback. Tasks are identified by a UUID
  * and a human-readable name.
  */
@@ -140,6 +142,9 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
 
   /**
    * @brief Construct a named task with no runnable; subclasses override Run().
+   *
+   * Ignores DeliverCallbacksToThisThread: SignalTaskEnd is delivered on the
+   * application's thread.
    *
    * @param name human-readable name for logging and identification
    */

@@ -435,6 +435,7 @@ class CacheManager::Impl : public QObject {
   GpgFrontend::DataObjectOperator& opera_ =
       GpgFrontend::DataObjectOperator::GetInstance(channel_);
 
+  /// Left at QCache's default cost limit of 100, and every entry costs 1.
   QCache<QString, CacheObject> runtime_cache_storage_;
   std::mutex runtime_cache_mutex_;  ///< guards runtime_cache_storage_
   ThreadSafeMap<QString, GFBuffer> durable_cache_storage_;
