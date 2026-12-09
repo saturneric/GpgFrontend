@@ -220,6 +220,17 @@ TEST(GFBufferTest, ZeroizeWipesThroughShares) {
   EXPECT_EQ(b.ConvertToQByteArray(), QByteArray(6, '\0'));
 }
 
+TEST(GFBufferTest, DetachedCopySurvivesZeroizeOfTheOriginal) {
+  GFBuffer a("secret");
+  GFBuffer b = a.Detached();
+
+  a.Zeroize();
+
+  EXPECT_EQ(a.ConvertToQByteArray(), QByteArray(6, '\0'));
+  EXPECT_EQ(b, "secret");
+  EXPECT_TRUE(GFBuffer().Detached().Empty());
+}
+
 TEST(GFBufferTest, AppendCharPointer) {
   GFBuffer a("abc");
   a.Append("def", 3);

@@ -136,6 +136,12 @@ auto GFBuffer::cloned_impl() const -> std::shared_ptr<Impl> {
   return fresh;
 }
 
+auto GFBuffer::Detached() const -> GFBuffer {
+  GFBuffer copy;
+  copy.impl_ = cloned_impl();
+  return copy;
+}
+
 void GFBuffer::detach() {
   // A moved-from buffer has no storage at all; it gets empty storage of its
   // own before anything writes to it.

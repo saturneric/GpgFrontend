@@ -88,6 +88,17 @@ TEST(ShellKeyBackupRulesTest, AnythingElseIsLeftAsTyped) {
             "554172363044339330759707612534347582");
 }
 
+TEST(ShellKeyBackupRulesTest, WipingTheResultLeavesWhatWasTyped) {
+  for (const bool numeric : {false, true}) {
+    KeyBackup backup;
+    backup.numeric_9x4 = numeric;
+    const GFBuffer typed("not a backup code");
+    auto code = NormalizeKeyBackupCode(backup, typed);
+    code.Zeroize();
+    EXPECT_EQ(typed, "not a backup code");
+  }
+}
+
 TEST(ShellKeyBackupRulesTest, ThePromptSaysWhatToEnter) {
   const auto okc = Shell::KeyBackupCodePrompt(
       KeyBackup{.numeric_9x4 = true, .code_begins = u"55"_s});
