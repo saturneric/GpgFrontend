@@ -173,39 +173,17 @@ auto GuiProfileLoaderDelegate::OfferPinForSealedKey() -> bool {
   return box.clickedButton() == pin;
 }
 
-auto BuildProfileLockConflictTexts(const ProfileLockResult& held)
-    -> ProfileLockConflictTexts {
-  const auto held_by =
-      held.pid != 0
-          ? QObject::tr("Process %1 on %2")
-                .arg(held.pid)
-                .arg(held.host.isEmpty() ? QObject::tr("this computer")
-                                         : held.host)
-          : QObject::tr("Another process");
-
-  return {
-      QObject::tr("Profile Is Already Open"),
-      QObject::tr("Opening it twice would corrupt its stored data."),
-      {
-          {.caption = QObject::tr("Profile"), .value = held.path, .path = true},
-          {.caption = QObject::tr("Held by"), .value = held_by},
-      },
-      // What forcing the lock actually risks. This used to be a second dialog
-      // behind the Force Unlock button; it says the same thing here, where it
-      // is read before the choice rather than after it, and where neither
-      // answer costs a second box to dismiss.
-      QObject::tr("Only do this if you are certain no other GpgFrontend "
-                  "window has this profile open. If one does, both copies "
-                  "will corrupt the profile's stored data."),
-  };
-}
-
 auto GuiProfileLoaderDelegate::ConfirmForceUnlock(const ProfileLockResult& held)
     -> bool {
   const auto texts = BuildProfileLockConflictTexts(held);
 
+  QList<MetaListRow> rows;
+  for (const auto& row : texts.rows) {
+    rows.append({.caption = row.caption, .value = row.value, .path = row.path});
+  }
+
   MetaListDialog dialog(texts.title, texts.subtitle);
-  dialog.AddSection({}, texts.rows);
+  dialog.AddSection({}, rows);
   dialog.AddNote(texts.note, /*danger=*/true);
   // Index 0, so MetaListDialog::AddButton makes it the default -- the same
   // safe default the old QMessageBox::setDefaultButton(quit) gave it.
@@ -219,61 +197,16 @@ auto GuiProfileLoaderDelegate::ConfirmForceUnlock(const ProfileLockResult& held)
 
 auto GuiProfileLoaderDelegate::ConfirmKeyReset(ProfileKeyResetReason reason)
     -> bool {
-  if (reason == ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST) {
-    QMessageBox box(QMessageBox::Critical,
-                    QObject::tr("Secure Key Unavailable"),
-                    QObject::tr("The application key is protected by a secret "
-                                "kept in the system keychain, and that secret "
-                                "could not be read."));
-    box.setInformativeText(
-        QObject::tr("This usually means the keychain is locked, was reset, or "
-                    "this profile was copied from another computer or user "
-                    "account.") +
-        "\n\n" +
-        QObject::tr("You can unlock the keychain and start the application "
-                    "again. Resetting the key instead lets the application "
-                    "start, but everything it previously encrypted becomes "
-                    "permanently unreadable."));
-
-    // This is the most destructive choice the application ever puts in front
-    // of anyone, and until now it was the only credential store dialog that
-    // gave no way to find out what actually broke. A keyring that refused to
-    // unlock and a profile carried over from another machine read identically
-    // in the prose above; only the store's own message separates them.
-    if (const auto detail = SystemSecretStoreReason(); !detail.isEmpty()) {
-      box.setDetailedText(detail);
-    }
+  // The most destructive choice the application ever offers: said with why it
+  // usually happens and what the store or the file system had to say.
+  if (const auto words = DescribeProfileKeyReset(reason)) {
+    QMessageBox box(QMessageBox::Critical, words->title, words->text);
+    box.setInformativeText(words->informative);
+    if (!words->detail.isEmpty()) box.setDetailedText(words->detail);
 
     auto* quit = box.addButton(QObject::tr("Quit"), QMessageBox::RejectRole);
-    auto* reset = box.addButton(QObject::tr("Reset Secure Key"),
-                                QMessageBox::DestructiveRole);
-    box.setDefaultButton(quit);
-    box.exec();
-
-    if (box.clickedButton() != reset) return false;
-  }
-
-  if (reason == ProfileKeyResetReason::kKEY_FILE_MISSING) {
-    const auto key_path = ProfileSession::Instance().Accessor().PathOf(
-        ProfileArea::kSecure, kProfileRootKeyName);
-
-    QMessageBox box(QMessageBox::Critical, QObject::tr("Secure Key Missing"),
-                    QObject::tr("The application key file is missing, but this "
-                                "profile still holds settings and data "
-                                "encrypted with it."));
-    box.setInformativeText(
-        QObject::tr("This usually means the data folder was restored or "
-                    "copied without the key file.") +
-        "\n\n" +
-        QObject::tr("You can quit, put the key file back from your backup, "
-                    "and start the application again. Creating a new key "
-                    "instead lets the application start, but everything it "
-                    "previously encrypted becomes permanently unreadable."));
-    box.setDetailedText(QObject::tr("Expected key file: %1").arg(key_path));
-
-    auto* quit = box.addButton(QObject::tr("Quit"), QMessageBox::RejectRole);
-    auto* reset = box.addButton(QObject::tr("Create New Key"),
-                                QMessageBox::DestructiveRole);
+    auto* reset =
+        box.addButton(words->reset_label, QMessageBox::DestructiveRole);
     box.setDefaultButton(quit);
     box.exec();
 

@@ -31,33 +31,8 @@
 #include <optional>
 
 #include "core/profile/ProfileLoader.h"
-#include "ui/widgets/MetaListPanel.h"
 
 namespace GpgFrontend::UI {
-
-/**
- * @brief What to show when another process already holds the profile.
- *
- * Split out of the dialog so the wording and the shape of the list can be
- * asserted in a test -- gtest bodies run off the GUI thread, where
- * constructing a widget is a crash, so this stays plain data, rendered by
- * MetaListDialog rather than describing its own QMessageBox paragraphs.
- */
-struct GF_UI_EXPORT ProfileLockConflictTexts {
-  QString title;                 ///< header title, and the window title
-  QString subtitle;              ///< one wrapped line saying what is wrong
-  QList<MetaListRow> rows;       ///< the profile, and who holds it
-  QString note;                  ///< what forcing the lock past this costs
-};
-
-/**
- * @brief Build the one prompt shown for a profile held by another process.
- *
- * @param held the refused lock, with whatever it knows about its holder
- * @return the strings for that prompt
- */
-auto GF_UI_EXPORT BuildProfileLockConflictTexts(const ProfileLockResult &held)
-    -> ProfileLockConflictTexts;
 
 /**
  * @brief The profile loader's questions, asked with dialogs.

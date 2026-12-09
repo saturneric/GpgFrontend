@@ -29,14 +29,11 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
-#include "ui/function/GuiProfileLoaderDelegate.h"
+#include "shell/present/ProfileLoadErrorText.h"
 
 namespace GpgFrontend::Test {
 
 namespace {
-
-using UI::BuildProfileLockConflictTexts;
-using UI::MetaListRow;
 
 auto Held(qint64 pid, const QString& host) -> ProfileLockResult {
   ProfileLockResult result;
@@ -50,7 +47,7 @@ auto Held(qint64 pid, const QString& host) -> ProfileLockResult {
 // Rows are looked up by caption rather than by index, same as
 // GFUiProfilePackageMetaTest.cpp's CaptionOf(): the assertions should survive
 // a row being reordered or another one being inserted between them.
-auto RowValue(const QList<MetaListRow>& rows, const QString& caption)
+auto RowValue(const QList<StatusRow>& rows, const QString& caption)
     -> std::optional<QString> {
   for (const auto& row : rows) {
     if (row.caption == caption) return row.value;
@@ -58,8 +55,8 @@ auto RowValue(const QList<MetaListRow>& rows, const QString& caption)
   return std::nullopt;
 }
 
-auto Row(const QList<MetaListRow>& rows, const QString& caption)
-    -> std::optional<MetaListRow> {
+auto Row(const QList<StatusRow>& rows, const QString& caption)
+    -> std::optional<StatusRow> {
   for (const auto& row : rows) {
     if (row.caption == caption) return row;
   }
@@ -127,6 +124,31 @@ TEST(ForceUnlockPromptTest, TheCorruptionWarningSurvivedTheSecondDialog) {
       "profile open."));
   EXPECT_TRUE(texts.note.contains(
       "both copies will corrupt the profile's stored data"));
+}
+
+// Resetting the profile key is offered with why it usually happens, what it
+// costs, and the button that names what it does; a forgotten PIN is not
+// explained first, since the user asked for it.
+TEST(ProfileKeyResetTextTest, EachLostKeyIsExplainedBeforeItIsReset) {
+  const auto lost =
+      DescribeProfileKeyReset(ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST);
+  ASSERT_TRUE(lost.has_value());
+  EXPECT_EQ(lost->title, "Secure Key Unavailable");
+  EXPECT_TRUE(lost->informative.contains("keychain is locked"));
+  EXPECT_TRUE(lost->informative.contains("permanently unreadable"));
+  EXPECT_EQ(lost->reset_label, "Reset Secure Key");
+
+  const auto missing =
+      DescribeProfileKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  ASSERT_TRUE(missing.has_value());
+  EXPECT_EQ(missing->title, "Secure Key Missing");
+  EXPECT_TRUE(missing->informative.contains("without the key file"));
+  EXPECT_TRUE(missing->detail.startsWith("Expected key file: "));
+  EXPECT_TRUE(missing->detail.endsWith("app.key"));
+  EXPECT_EQ(missing->reset_label, "Create New Key");
+
+  EXPECT_FALSE(DescribeProfileKeyReset(ProfileKeyResetReason::kPIN_FORGOTTEN)
+                   .has_value());
 }
 
 }  // namespace GpgFrontend::Test

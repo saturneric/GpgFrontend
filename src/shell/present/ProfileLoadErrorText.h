@@ -30,6 +30,7 @@
 
 #include "GFShellExport.h"
 #include "core/profile/ProfileLoader.h"
+#include "shell/present/ProfileStatus.h"
 
 namespace GpgFrontend {
 
@@ -47,5 +48,46 @@ struct GF_SHELL_EXPORT ProfileLoadErrorText {
  */
 auto GF_SHELL_EXPORT DescribeProfileLoadError(const ProfileLoadError &error)
     -> std::optional<ProfileLoadErrorText>;
+
+/**
+ * @brief What to show when another process already holds the profile.
+ *
+ * Plain data, so the wording and the shape of the list can be asserted in a
+ * test; the desktop renders it in a MetaListDialog.
+ */
+struct GF_SHELL_EXPORT ProfileLockConflictTexts {
+  QString title;          ///< header title, and the window title
+  QString subtitle;       ///< one wrapped line saying what is wrong
+  QList<StatusRow> rows;  ///< the profile, and who holds it
+  QString note;           ///< what forcing the lock past this costs
+};
+
+/**
+ * @brief Build the one prompt shown for a profile held by another process.
+ *
+ * @param held the refused lock, with whatever it knows about its holder
+ * @return the strings for that prompt
+ */
+auto GF_SHELL_EXPORT BuildProfileLockConflictTexts(
+    const ProfileLockResult &held) -> ProfileLockConflictTexts;
+
+/// What to say before the profile key is reset, and on the button that does.
+struct GF_SHELL_EXPORT ProfileKeyResetText {
+  QString title;        ///< the window title
+  QString text;         ///< what is wrong
+  QString informative;  ///< why it usually happens, and what resetting costs
+  QString detail;       ///< what the store said, or where the key file was
+  QString reset_label;  ///< the destructive choice
+};
+
+/**
+ * @brief The words for resetting the profile key for @p reason, the same in
+ * every interface.
+ *
+ * @return nothing for a reason that is not explained first (a forgotten PIN:
+ * the user asked for it)
+ */
+auto GF_SHELL_EXPORT DescribeProfileKeyReset(ProfileKeyResetReason reason)
+    -> std::optional<ProfileKeyResetText>;
 
 }  // namespace GpgFrontend
