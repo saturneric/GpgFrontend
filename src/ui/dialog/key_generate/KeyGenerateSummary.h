@@ -32,6 +32,7 @@
 
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/KeyGenProfileRules.h"
 #include "ui/widgets/MetaListPanel.h"
 
 namespace GpgFrontend::UI {
@@ -148,34 +149,10 @@ auto GF_UI_EXPORT KeyGenTileDescription(KeyGenTileRole role) -> QString;
  */
 auto GF_UI_EXPORT KeyGenTileRequirement(KeyGenTileRole role) -> QString;
 
-/**
- * @brief What a profile makes, said for a reader, and what of it the engine
- * at hand cannot make.
- */
-struct GF_UI_EXPORT KeyGenProfileFacts {
-  QString signing;      ///< the primary key: "Ed25519", "ML-DSA-65 + Ed25519"
-  QString encryption;   ///< the subkey, the primary key if it encrypts, "None"
-  QString validity;     ///< "2 years", or both lifetimes when they differ
-  QString algorithms;   ///< one line for a list: "Ed25519 · X25519"
-  QStringList missing;  ///< algorithms the engine cannot generate, by name
-};
-
-/**
- * @brief Describe a profile, whether or not the engine can make it.
- *
- * Names come from every algorithm the application knows, so a profile from
- * another engine still says what it is; `missing` says which of them this one
- * lacks.
- *
- * @param profile the profile
- * @param primary_algos what the engine can generate as a primary key
- * @param subkey_algos what it can generate as a subkey
- * @param sub_algos_of the pairings a hybrid algorithm allows on it
- */
-auto GF_UI_EXPORT DescribeKeyGenProfileFacts(
-    const KeyGenProfile& profile, const QList<KeyAlgo>& primary_algos,
-    const QList<KeyAlgo>& subkey_algos, const SubAlgosOf& sub_algos_of)
-    -> KeyGenProfileFacts;
+// What a profile makes and what of it this engine lacks: the shell's, which
+// the phone uses too.
+using Shell::DescribeKeyGenProfileFacts;
+using Shell::KeyGenProfileFacts;
 
 /**
  * @brief What a key may be used for: "Certify, Sign".

@@ -28,12 +28,15 @@
 
 #include <gtest/gtest.h>
 
+#include "shell/KeyGenProfileTestAlgos.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/KeyGenProfileRules.h"
 
 namespace GpgFrontend::Test {
 
+using namespace KeyGenTestAlgos;
 using Shell::CheckKeyGenProfileAction;
+using Shell::DescribeKeyGenProfileFacts;
 using Shell::DescribeKeyGenProfileRefusal;
 using Shell::KeyGenProfileAction;
 using Shell::KeyGenProfileRefusal;
@@ -150,6 +153,43 @@ TEST(ShellKeyGenProfileRulesTest, AMissingDefaultProfileIsNoticed) {
   EXPECT_FALSE(IsDefaultKeyGenProfileMissing({offered}, u" everyday "_s));
   EXPECT_TRUE(IsDefaultKeyGenProfileMissing({offered}, u"Gone"_s));
   EXPECT_TRUE(IsDefaultKeyGenProfileMissing({}, u"Gone"_s));
+}
+
+TEST(ShellKeyGenProfileRulesTest, AProfileIsDescribedWhateverTheEngine) {
+  const auto profiles = MakeDefaultKeyGenProfiles();
+  const auto& modern = profiles.at(1);  // Ed25519 / X25519
+  const auto& rsa = profiles.at(3);     // RSA-4096, no subkey
+  const auto& hybrid = profiles.at(6);  // Ed25519 / ML-KEM-768 + X25519
+
+  const auto all = DescribeKeyGenProfileFacts(modern, PrimaryAlgos(),
+                                              SubkeyAlgos(), AllPairings);
+  EXPECT_EQ(all.signing, u"Ed25519"_s);
+  EXPECT_EQ(all.encryption, u"X25519"_s);
+  EXPECT_EQ(all.algorithms, u"Ed25519 \u00b7 X25519"_s);
+  EXPECT_FALSE(all.validity.isEmpty());
+  EXPECT_TRUE(all.missing.isEmpty());
+
+  // A primary key that encrypts says so, rather than "None".
+  const auto rsa_facts = DescribeKeyGenProfileFacts(rsa, PrimaryAlgos(),
+                                                    SubkeyAlgos(), AllPairings);
+  EXPECT_TRUE(rsa_facts.encryption.contains(u"RSA-4096"_s))
+      << rsa_facts.encryption.toStdString();
+
+  // An engine without hybrids names exactly what it lacks, and still says
+  // what the profile is.
+  const auto lacking =
+      DescribeKeyGenProfileFacts(hybrid, KeyGenerateInfo::kPrimaryKeyAlgos,
+                                 KeyGenerateInfo::kSubKeyAlgos, NoPairings);
+  EXPECT_EQ(lacking.encryption, u"ML-KEM-768 + X25519"_s);
+  EXPECT_EQ(lacking.missing, QStringList{u"ML-KEM-768"_s});
+
+  // Lifetimes that differ are both given.
+  auto split = modern;
+  split.s_key_validity = u"1y"_s;
+  EXPECT_NE(DescribeKeyGenProfileFacts(split, PrimaryAlgos(), SubkeyAlgos(),
+                                       AllPairings)
+                .validity,
+            all.validity);
 }
 
 }  // namespace GpgFrontend::Test

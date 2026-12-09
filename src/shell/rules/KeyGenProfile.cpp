@@ -707,6 +707,14 @@ auto GetAlgoByIdType(const QString& id, const QString& type,
   return {};
 }
 
+auto ResolveKeyGenProfileOn(int channel, const KeyGenProfile& profile)
+    -> std::optional<ResolvedKeyGenProfile> {
+  return ResolveKeyGenProfile(
+      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel),
+      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel),
+      [channel](const KeyAlgo& algo) { return algo.SubAlgos(channel); });
+}
+
 auto OfferedKeyGenProfiles(int channel, const QList<KeyGenProfile>& profiles)
     -> QList<ResolvedKeyGenProfile> {
   return ResolveKeyGenProfiles(

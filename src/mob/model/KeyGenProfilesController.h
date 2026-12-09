@@ -57,9 +57,9 @@ class KeyGenProfilesController : public QObject {
   QML_ELEMENT
 
   /**
-   * [{index, name, storedName, description, algorithms, available, hidden,
-   * isDefault, primary {id, type}, primarySub, validity, hasSubkey, subkey,
-   * subkeySub, subkeyValidity}], in stored order.
+   * [{index, name, storedName, description, algorithms, available, missing,
+   * hidden, isDefault, primary {id, type}, primarySub, validity, hasSubkey,
+   * subkey, subkeySub, subkeyValidity}], in stored order.
    */
   Q_PROPERTY(QVariantList profiles READ Profiles NOTIFY SignalProfilesChanged)
   /// What can be made as a primary key here: [{id, type, name,

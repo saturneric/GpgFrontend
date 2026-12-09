@@ -581,18 +581,12 @@ auto KeyGenerationTab::current_row() const -> int {
 
 auto KeyGenerationTab::resolve(const KeyGenProfile& profile) const
     -> std::optional<ResolvedKeyGenProfile> {
-  return ResolveKeyGenProfile(
-      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel_),
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel_),
-      [this](const KeyAlgo& a) { return a.SubAlgos(channel_); });
+  return ResolveKeyGenProfileOn(channel_, profile);
 }
 
 auto KeyGenerationTab::facts(const KeyGenProfile& profile) const
     -> KeyGenProfileFacts {
-  return DescribeKeyGenProfileFacts(
-      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel_),
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel_),
-      [this](const KeyAlgo& a) { return a.SubAlgos(channel_); });
+  return Shell::DescribeKeyGenProfileFactsOn(channel_, profile);
 }
 
 void KeyGenerationTab::refresh_profiles(int select) {

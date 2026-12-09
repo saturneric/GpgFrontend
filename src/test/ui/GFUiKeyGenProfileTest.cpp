@@ -235,43 +235,6 @@ TEST(KeyGenerateSummaryTest, AChoiceThatIsGoneOrOfAnotherKindIsIgnored) {
   }
 }
 
-TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
-  const auto profiles = MakeDefaultKeyGenProfiles();
-  const auto& modern = profiles.at(1);  // Ed25519 / X25519
-  const auto& rsa = profiles.at(3);     // RSA-4096, no subkey
-  const auto& hybrid = profiles.at(6);  // Ed25519 / ML-KEM-768 + X25519
-
-  const auto all = UI::DescribeKeyGenProfileFacts(modern, PrimaryAlgos(),
-                                                  SubkeyAlgos(), AllPairings);
-  EXPECT_EQ(all.signing, u"Ed25519"_s);
-  EXPECT_EQ(all.encryption, u"X25519"_s);
-  EXPECT_EQ(all.algorithms, u"Ed25519 \u00b7 X25519"_s);
-  EXPECT_FALSE(all.validity.isEmpty());
-  EXPECT_TRUE(all.missing.isEmpty());
-
-  // A primary key that encrypts says so, rather than "None".
-  const auto rsa_facts = UI::DescribeKeyGenProfileFacts(
-      rsa, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
-  EXPECT_TRUE(rsa_facts.encryption.contains(u"RSA-4096"_s))
-      << rsa_facts.encryption.toStdString();
-
-  // An engine without hybrids names exactly what it lacks, and still says
-  // what the profile is.
-  const auto lacking =
-      UI::DescribeKeyGenProfileFacts(hybrid, KeyGenerateInfo::kPrimaryKeyAlgos,
-                                     KeyGenerateInfo::kSubKeyAlgos, NoPairings);
-  EXPECT_EQ(lacking.encryption, u"ML-KEM-768 + X25519"_s);
-  EXPECT_EQ(lacking.missing, QStringList{u"ML-KEM-768"_s});
-
-  // Lifetimes that differ are both given.
-  auto split = modern;
-  split.s_key_validity = u"1y"_s;
-  EXPECT_NE(UI::DescribeKeyGenProfileFacts(split, PrimaryAlgos(), SubkeyAlgos(),
-                                           AllPairings)
-                .validity,
-            all.validity);
-}
-
 TEST(KeyGenerateSummaryTest, AlgorithmsGoByTheirOwnNames) {
   const auto none = KeyGenerateInfo::kNoneAlgo;
   EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(

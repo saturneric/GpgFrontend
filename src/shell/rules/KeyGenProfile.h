@@ -380,6 +380,14 @@ auto GF_SHELL_EXPORT GetAlgoByIdType(const QString& id, const QString& type,
     -> std::tuple<bool, KeyAlgo>;
 
 /**
+ * @brief ResolveKeyGenProfile() against what the engine on @p channel can
+ * generate.
+ */
+auto GF_SHELL_EXPORT ResolveKeyGenProfileOn(int channel,
+                                            const KeyGenProfile& profile)
+    -> std::optional<ResolvedKeyGenProfile>;
+
+/**
  * @brief The profiles a channel's engine can generate, in stored order.
  */
 auto GF_SHELL_EXPORT OfferedKeyGenProfiles(int channel,
