@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "core/model/SettingsObject.h"
 #include "shell/rules/KeyGenProfile.h"
 
 namespace GpgFrontend::Test {
@@ -507,12 +508,17 @@ TEST(KeyGenSettingsTest, FirstUseMovesTheOldProfilesOver) {
       {"primary", QJsonObject{{"algo", "rsa3072"}, {"validity", "2y"}}}}};
   const auto moved = KeyGenSettingsFromStored({}, legacy);
   EXPECT_FALSE(moved.profiles_stored);  // still to be written
-  ASSERT_EQ(moved.profiles.size(), 1);
+  ASSERT_FALSE(moved.profiles.isEmpty());
   EXPECT_EQ(moved.profiles.front().name, u"Mine"_s);
+  // Brought up to date like any stored list: the newer built-ins join it.
+  EXPECT_EQ(moved.profiles_revision, kKeyGenProfilesRevision);
+  EXPECT_EQ(moved.profiles.size(), 4);
 
-  // With nothing to move, the defaults.
+  // With nothing to move, the defaults, already up to date.
   const auto fresh = KeyGenSettingsFromStored({}, {});
   EXPECT_EQ(fresh.profiles, MakeDefaultKeyGenProfiles());
+  EXPECT_EQ(fresh.profiles_revision, kKeyGenProfilesRevision);
+  EXPECT_FALSE(fresh.profiles_migrated);
 }
 
 TEST(KeyGenSettingsTest, StoredSettingsWinOverTheOldCache) {
@@ -558,6 +564,333 @@ TEST(KeyGenSettingsTest, ATileFollowsItsProfileThroughRenameAndDelete) {
   EXPECT_FALSE(settings.tile_profiles.contains(KeyGenTileRole::kModern));
   EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kCompatibility),
             u"Other"_s);
+}
+
+namespace {
+
+auto Named(const QList<KeyGenProfile>& profiles, const QString& name)
+    -> qsizetype {
+  for (qsizetype i = 0; i < profiles.size(); ++i) {
+    if (profiles.at(i).name == name) return i;
+  }
+  return -1;
+}
+
+const QString kEd25519 = u"Ed25519 / X25519 (Modern & Fast)"_s;
+const QString kEd25519Kem =
+    u"Ed25519 / ML-KEM-768 + X25519 (PQC Encryption Hybrid)"_s;
+const QString kEd448 = u"Ed448 / X448 (High Security)"_s;
+const QString kNistP384 = u"NIST P-384 (Standard ECC)"_s;
+const QString kNistP521 = u"NIST P-521 (Strong Standard ECC)"_s;
+const QString kBrainpoolP256 = u"Brainpool P-256 (EU Standard ECC)"_s;
+const QString kBrainpoolP384 = u"Brainpool P-384 (EU Standard ECC)"_s;
+const QString kBrainpoolP512 = u"Brainpool P-512 (Strong EU Standard ECC)"_s;
+
+/// The built-in profiles as v2.2.4 to v2.2.6 stored them.
+auto ShippedProfiles() -> QList<KeyGenProfile> {
+  QList<KeyGenProfile> shipped;
+  for (auto p : MakeDefaultKeyGenProfiles()) {
+    if (p.name == kNistP521 || p.name == kBrainpoolP512) continue;
+    if (p.name == kEd25519) {
+      p.description =
+          u"Small, fast keys that every current OpenPGP program understands. "
+          "The best choice for most people."_s;
+    }
+    if (p.name == kEd448) {
+      p.description =
+          u"A larger curve with a higher security margin. Some older programs "
+          "cannot use it."_s;
+    }
+    if (p.name == kBrainpoolP384) {
+      p.name = kBrainpoolP256;
+      p.key_algo = p.s_key_algo = u"brainpoolp256r1"_s;
+    }
+    if (p.key_algo == u"ed25519"_s && p.s_key_algo != u"cv25519"_s) {
+      p.hidden = false;  // the hybrid, not hidden then
+    }
+    if (p.name == kEd25519) {
+      p.hidden = false;
+      shipped.prepend(p);  // first, the recommended one then
+      continue;
+    }
+    shipped.append(p);
+  }
+  return shipped;
+}
+
+auto Shipped() -> KeyGenSO {
+  KeyGenSO settings(QJsonObject{});
+  settings.profiles = ShippedProfiles();
+  settings.profiles_stored = true;
+  return settings;
+}
+
+auto ByName(QList<KeyGenProfile> profiles) -> QList<KeyGenProfile> {
+  std::sort(profiles.begin(), profiles.end(),
+            [](const auto& a, const auto& b) { return a.name < b.name; });
+  return profiles;
+}
+
+}  // namespace
+
+TEST(KeyGenProfileUpgradeTest, TheTableIsInOrderAndNamesBuiltIns) {
+  const auto steps = KeyGenProfileUpgrades();
+  ASSERT_FALSE(steps.isEmpty());
+  const auto defaults = MakeDefaultKeyGenProfiles();
+  int last = 1;
+  for (const auto& step : steps) {
+    EXPECT_GE(step.revision, last);
+    EXPECT_LE(step.revision, kKeyGenProfilesRevision);
+    last = step.revision;
+    if (step.kind != KeyGenProfileUpgradeKind::kHide) {
+      EXPECT_GE(Named(defaults, step.to), 0) << step.to.toStdString();
+    }
+    if (step.kind != KeyGenProfileUpgradeKind::kAdd) {
+      EXPECT_FALSE(step.from.name.isEmpty());
+      EXPECT_FALSE(step.from.key_algo.isEmpty())
+          << step.from.name.toStdString();
+    }
+  }
+  EXPECT_EQ(last, kKeyGenProfilesRevision);
+}
+
+TEST(KeyGenProfileUpgradeTest, TheBuiltInsOfThisBuildNeedNothing) {
+  // Out of step with MakeDefaultKeyGenProfiles(), the table would change them.
+  KeyGenSO settings(QJsonObject{});
+  settings.profiles = MakeDefaultKeyGenProfiles();
+  EXPECT_TRUE(MigrateKeyGenSettings(settings));
+  EXPECT_EQ(settings.profiles, MakeDefaultKeyGenProfiles());
+  EXPECT_EQ(settings.profiles_revision, kKeyGenProfilesRevision);
+}
+
+TEST(KeyGenProfileUpgradeTest, AShippedListBecomesTheBuiltInsOfThisBuild) {
+  auto settings = Shipped();
+  const auto p384 = Named(settings.profiles, kNistP384);
+  const auto bp256 = Named(settings.profiles, kBrainpoolP256);
+  ASSERT_GE(p384, 0);
+  ASSERT_GE(bp256, 0);
+
+  EXPECT_TRUE(MigrateKeyGenSettings(settings));
+  const auto& profiles = settings.profiles;
+
+  // The same profiles as a new installation, in the order they had.
+  EXPECT_EQ(ByName(profiles), ByName(MakeDefaultKeyGenProfiles()));
+  EXPECT_EQ(profiles.front().name, kEd25519);
+  EXPECT_TRUE(profiles.front().hidden);
+  EXPECT_TRUE(profiles.at(Named(profiles, kEd25519Kem)).hidden);
+  // Brainpool P-256 became P-384 where it was; the new curves follow their
+  // smaller siblings.
+  EXPECT_EQ(Named(profiles, kNistP521), p384 + 1);
+  EXPECT_EQ(Named(profiles, kBrainpoolP384), bp256 + 1);
+  EXPECT_EQ(Named(profiles, kBrainpoolP512), bp256 + 2);
+  EXPECT_EQ(settings.profiles_revision, kKeyGenProfilesRevision);
+
+  // Once is enough.
+  const auto once = profiles;
+  EXPECT_FALSE(MigrateKeyGenSettings(settings));
+  EXPECT_EQ(settings.profiles, once);
+  for (const auto& step : KeyGenProfileUpgrades()) {
+    EXPECT_FALSE(ApplyKeyGenProfileUpgrade(settings, step))
+        << step.to.toStdString() << step.from.name.toStdString();
+  }
+  EXPECT_EQ(settings.profiles, once);
+}
+
+TEST(KeyGenProfileUpgradeTest, WhatTheUserChoseIsKept) {
+  auto settings = Shipped();
+  settings.default_profile = kEd25519.toUpper();
+  settings.tile_profiles.insert(KeyGenTileRole::kHybridEncryption, kEd25519Kem);
+  settings.tile_profiles.insert(KeyGenTileRole::kModern, kBrainpoolP256);
+  MigrateKeyGenSettings(settings);
+  const auto& profiles = settings.profiles;
+
+  // Shown still, though described as now.
+  const auto ed = Named(profiles, kEd25519);
+  ASSERT_GE(ed, 0);
+  EXPECT_FALSE(profiles.at(ed).hidden);
+  EXPECT_EQ(profiles.at(ed).description,
+            MakeDefaultKeyGenProfiles().at(1).description);
+  EXPECT_FALSE(profiles.at(Named(profiles, kEd25519Kem)).hidden);
+
+  // The chosen Brainpool P-256 stays; P-384 joins it.
+  const auto bp256 = Named(profiles, kBrainpoolP256);
+  ASSERT_GE(bp256, 0);
+  EXPECT_EQ(profiles.at(bp256).key_algo, u"brainpoolp256r1"_s);
+  EXPECT_GE(Named(profiles, kBrainpoolP384), 0);
+  EXPECT_GE(Named(profiles, kBrainpoolP512), 0);
+  EXPECT_EQ(settings.default_profile, kEd25519.toUpper());
+  EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kModern),
+            kBrainpoolP256);
+}
+
+TEST(KeyGenProfileUpgradeTest, WhatTheUserMadeOrChangedIsKept) {
+  auto settings = Shipped();
+  auto& profiles = settings.profiles;
+  // A renamed built-in, a description written over, a longer validity.
+  profiles[Named(profiles, kEd25519)].name = u"Everyday"_s;
+  profiles[Named(profiles, kEd448)].description = u"Mine"_s;
+  profiles[Named(profiles, kBrainpoolP256)].key_validity = u"5y"_s;
+  // One of the user's own, on the same curves as a built-in.
+  KeyGenProfile own = profiles.at(Named(profiles, u"Everyday"_s));
+  own.name = u"Own"_s;
+  profiles.append(own);
+  const auto before = profiles;
+
+  MigrateKeyGenSettings(settings);
+
+  EXPECT_EQ(profiles.at(Named(profiles, u"Everyday"_s)),
+            before.at(Named(before, u"Everyday"_s)));
+  EXPECT_EQ(profiles.at(Named(profiles, u"Own"_s)), own);
+  EXPECT_EQ(profiles.at(Named(profiles, kEd448)).description, u"Mine"_s);
+  // Replaced where it was (NIST P-521 now comes before it), keeping how long
+  // its keys live.
+  const auto bp = Named(profiles, kBrainpoolP384);
+  ASSERT_EQ(bp, Named(before, kBrainpoolP256) + 1);
+  EXPECT_EQ(profiles.at(bp).key_algo, u"brainpoolp384r1"_s);
+  EXPECT_EQ(profiles.at(bp).key_validity, u"5y"_s);
+}
+
+TEST(KeyGenProfileUpgradeTest, ARenameTakesTheChoicesAlong) {
+  KeyGenProfile old;
+  old.name = u"Old Ed448"_s;
+  old.description = u"Old words."_s;
+  old.key_algo = u"ed448"_s;
+  old.key_algo_type = u"EdDSA"_s;
+  old.has_s_key = true;
+  old.s_key_algo = u"x448"_s;
+  old.s_key_algo_type = u"ECDH"_s;
+
+  // Its new name is taken by one of the user's own.
+  KeyGenProfile taken;
+  taken.name = kEd448;
+  taken.key_algo = u"rsa3072"_s;
+  taken.key_algo_type = u"RSA"_s;
+
+  KeyGenSO settings(QJsonObject{});
+  settings.profiles = {taken, old};
+  settings.default_profile = u"old ed448"_s;
+  settings.tile_profiles.insert(KeyGenTileRole::kModern, u"Old Ed448"_s);
+
+  const KeyGenProfileUpgrade step{.revision = 1,
+                                  .kind = KeyGenProfileUpgradeKind::kRetext,
+                                  .from = old,
+                                  .to = kEd448};
+  EXPECT_TRUE(ApplyKeyGenProfileUpgrade(settings, step));
+  const auto& renamed = settings.profiles.at(1);
+  EXPECT_EQ(renamed.name, kEd448 + u" (2)"_s);
+  EXPECT_EQ(renamed.description,
+            MakeDefaultKeyGenProfiles().front().description);
+  EXPECT_EQ(settings.profiles.at(0), taken);
+  EXPECT_EQ(settings.default_profile, renamed.name);
+  EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kModern),
+            renamed.name);
+  // Not the old one any more: nothing more to do.
+  EXPECT_FALSE(ApplyKeyGenProfileUpgrade(settings, step));
+}
+
+TEST(KeyGenProfileUpgradeTest, ANewerRevisionIsLeftAlone) {
+  auto settings = Shipped();
+  settings.profiles_revision = kKeyGenProfilesRevision + 1;
+  EXPECT_FALSE(MigrateKeyGenSettings(settings));
+  EXPECT_EQ(settings.profiles, ShippedProfiles());
+  // Written back as it was, not lowered.
+  EXPECT_EQ(KeyGenSO(settings.ToJson()).profiles_revision,
+            kKeyGenProfilesRevision + 1);
+}
+
+TEST(KeyGenProfileUpgradeTest, AnEmptiedListStaysEmpty) {
+  KeyGenSO settings(QJsonObject{});
+  settings.profiles_stored = true;
+  EXPECT_TRUE(MigrateKeyGenSettings(settings));
+  EXPECT_TRUE(settings.profiles.isEmpty());
+}
+
+TEST(KeyGenSettingsTest, TheRevisionSurvivesItsStoredForm) {
+  const auto revision = [](const QJsonValue& v) {
+    return KeyGenSO(QJsonObject{{"profiles_revision", v}}).profiles_revision;
+  };
+  EXPECT_EQ(revision(2), 2);
+  EXPECT_EQ(revision(u"1"_s), 0);
+  EXPECT_EQ(revision(-3), 0);
+  EXPECT_EQ(revision(1.5), 0);
+  EXPECT_EQ(KeyGenSO(QJsonObject{}).profiles_revision, 0);
+
+  auto settings = Shipped();
+  MigrateKeyGenSettings(settings);
+  EXPECT_EQ(KeyGenSO(settings.ToJson()).profiles_revision,
+            kKeyGenProfilesRevision);
+}
+
+TEST(KeyGenSettingsTest, StoredSettingsAreUpgradedOnce) {
+  auto old = Shipped().ToJson();
+  old.remove("profiles_revision");  // as an older release wrote it
+  const auto read = KeyGenSettingsFromStored(old, {});
+  EXPECT_TRUE(read.profiles_migrated);
+  EXPECT_TRUE(read.profiles.at(Named(read.profiles, kEd25519)).hidden);
+
+  // Shown again by the user and stored: it stays shown.
+  auto shown = read;
+  shown.profiles[Named(shown.profiles, kEd25519)].hidden = false;
+  const auto again = KeyGenSettingsFromStored(shown.ToJson(), {});
+  EXPECT_FALSE(again.profiles_migrated);
+  EXPECT_FALSE(again.profiles.at(Named(again.profiles, kEd25519)).hidden);
+}
+
+TEST(KeyGenSettingsTest, UnreadableProfilesAreCounted) {
+  auto json = Shipped().ToJson();
+  auto profiles = json["profiles"].toArray();
+  profiles.append(QJsonObject{{"name", "No primary"}});
+  json["profiles"] = profiles;
+  EXPECT_EQ(KeyGenSO(json).unreadable_profiles, 1);
+  EXPECT_EQ(KeyGenSO(Shipped().ToJson()).unreadable_profiles, 0);
+}
+
+namespace {
+
+auto StoredKeyGenJson() -> QJsonObject {
+  const SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
+  return static_cast<const QJsonObject&>(so);
+}
+
+void StoreKeyGenJson(const QJsonObject& json) {
+  SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
+  so.Store(json);
+}
+
+}  // namespace
+
+TEST(KeyGenSettingsTest, AnUpgradeIsWrittenBackOnceAndOnlyWhole) {
+  // The test profile's own settings, put back at the end.
+  const auto original = StoredKeyGenJson();
+
+  auto old = Shipped().ToJson();
+  old.remove("profiles_revision");  // as an older release wrote it
+  old["from_a_newer_build"] = u"kept"_s;
+  StoreKeyGenJson(old);
+
+  const auto loaded = LoadKeyGenSettings();
+  EXPECT_EQ(loaded.profiles_revision, kKeyGenProfilesRevision);
+  auto written = StoredKeyGenJson();
+  EXPECT_EQ(written["profiles_revision"].toInt(), kKeyGenProfilesRevision);
+  EXPECT_EQ(written["from_a_newer_build"].toString(), u"kept"_s);
+  const KeyGenSO read(written);
+  EXPECT_TRUE(read.profiles.at(Named(read.profiles, kEd25519)).hidden);
+  EXPECT_GE(Named(read.profiles, kNistP521), 0);
+
+  // With an entry this build cannot read, writing would lose it: the upgrade
+  // is used, but not written.
+  auto profiles = old["profiles"].toArray();
+  profiles.append(QJsonObject{{"name", "From elsewhere"}});
+  old["profiles"] = profiles;
+  StoreKeyGenJson(old);
+  const auto in_memory = LoadKeyGenSettings();
+  EXPECT_TRUE(
+      in_memory.profiles.at(Named(in_memory.profiles, kEd25519)).hidden);
+  written = StoredKeyGenJson();
+  EXPECT_FALSE(written.contains("profiles_revision"));
+  EXPECT_EQ(written["profiles"].toArray().size(), profiles.size());
+
+  StoreKeyGenJson(original);
 }
 
 TEST(KeyGenProfileTest, ATileTakesOnlyItsKindOfKey) {

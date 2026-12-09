@@ -28,7 +28,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -696,11 +698,27 @@ struct KeyGenSO {
   /// Whether `profiles` was ever written. An installation that has deleted
   /// every profile is not one that never had any.
   bool profiles_stored = false;
+  /// The revision of the built-in profiles the stored ones were brought up to
+  /// (MigrateKeyGenSettings()); 0 for never. A newer build's revision is kept
+  /// as it is, never lowered.
+  int profiles_revision = 0;
+  /// Not stored: how many stored entries were not profiles. Writing the
+  /// settings drops them, so an upgrade is not written on its own.
+  qsizetype unreadable_profiles = 0;
+  /// Not stored: whether MigrateKeyGenSettings() moved the revision on while
+  /// reading, so the settings are to be written back.
+  bool profiles_migrated = false;
 
   explicit KeyGenSO(const QJsonObject& j) {
     if (const auto v = j["profiles"]; v.isArray()) {
-      profiles = KeyGenProfilesFromJson(v.toArray());
+      const auto array = v.toArray();
+      profiles = KeyGenProfilesFromJson(array);
+      unreadable_profiles = array.size() - profiles.size();
       profiles_stored = true;
+    }
+    // Anything but a whole positive number reads as never brought up to date.
+    if (const auto v = j["profiles_revision"]; v.isDouble()) {
+      profiles_revision = std::max(0, v.toInt(0));
     }
     if (const auto v = j["default_profile"]; v.isString()) {
       default_profile = v.toString();
@@ -723,6 +741,7 @@ struct KeyGenSO {
   [[nodiscard]] auto ToJson() const -> QJsonObject {
     QJsonObject j;
     j["profiles"] = KeyGenProfilesToJson(profiles);
+    j["profiles_revision"] = profiles_revision;
     j["default_profile"] = default_profile;
     QJsonObject tiles;
     for (auto it = tile_profiles.cbegin(); it != tile_profiles.cend(); ++it) {
@@ -760,10 +779,77 @@ struct KeyGenSO {
 };
 
 /**
+ * @brief The revision of the built-in profiles this build has: the highest in
+ * KeyGenProfileUpgrades(). Raise it with every new row there.
+ */
+constexpr int kKeyGenProfilesRevision = 1;
+
+/// What one upgrade step does to the stored profiles.
+enum class KeyGenProfileUpgradeKind : std::uint8_t {
+  /// Add the built-in `to`, unless a profile making the same keys is stored
+  /// or the user emptied the list.
+  kAdd,
+  /// Hide `from`, unless the user chose it.
+  kHide,
+  /// Give `from` the name and the description of the built-in `to`. A
+  /// description the user wrote is kept; choices follow the new name.
+  kRetext,
+  /// Give `from` the algorithms of the built-in `to`, and its texts as
+  /// kRetext does, keeping how long its keys live and whether it is hidden.
+  /// A profile the user chose, or a `to` already stored, is left alone.
+  kReplace,
+};
+
+/**
+ * @brief One step bringing stored profiles up to the built-ins of a revision.
+ *
+ * A step acts only on a profile that is still the built-in `from`: its name
+ * (ignoring case) and its algorithms. A profile the user renamed or made is
+ * theirs and never touched; nothing is deleted. Every step checks before it
+ * acts, so running it twice changes nothing.
+ */
+struct KeyGenProfileUpgrade {
+  int revision = 0;  ///< the revision it belongs to
+  KeyGenProfileUpgradeKind kind = KeyGenProfileUpgradeKind::kAdd;
+  KeyGenProfile from;  ///< a built-in as an earlier release stored it
+  QString to;          ///< the stored name of a current built-in profile
+};
+
+/**
+ * @brief Every upgrade step, oldest revision first.
+ *
+ * To change a built-in profile for existing users, add rows here under a new
+ * revision and raise kKeyGenProfilesRevision.
+ */
+auto GF_SHELL_EXPORT KeyGenProfileUpgrades() -> QList<KeyGenProfileUpgrade>;
+
+/**
+ * @brief Apply one step, whatever its revision.
+ *
+ * @return whether a profile, or a choice made of one, changed
+ */
+auto GF_SHELL_EXPORT ApplyKeyGenProfileUpgrade(KeyGenSO& settings,
+                                               const KeyGenProfileUpgrade& step)
+    -> bool;
+
+/**
+ * @brief Bring stored profiles up to this build's built-ins.
+ *
+ * Runs, in order, the steps of every revision after the stored one, then sets
+ * the revision. A revision newer than this build's is left as it is.
+ *
+ * @return whether the revision moved on, so the settings are to be written
+ * back (even when no profile changed: a profile the user shows again must
+ * not be hidden again)
+ */
+auto GF_SHELL_EXPORT MigrateKeyGenSettings(KeyGenSO& settings) -> bool;
+
+/**
  * @brief The settings as they should be, from what is stored.
  *
  * Profiles never written to the settings come from the cache the old dialog
- * kept them in, and failing that from the defaults.
+ * kept them in, and failing that from the defaults. Stored or moved profiles
+ * are brought up to date (MigrateKeyGenSettings()).
  *
  * @param stored the settings object's content
  * @param legacy the old cache's profile array; empty when there is none

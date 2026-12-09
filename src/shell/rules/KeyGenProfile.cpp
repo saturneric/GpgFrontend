@@ -99,6 +99,20 @@ void ApplyValidity(KeyGenerateInfo& info, const QString& validity,
   info.SetNonExpired(IsNeverExpiringValidity(validity));
 }
 
+/// @p base, or with " (n)" added when another profile has it.
+auto FreeKeyGenProfileName(const QString& base,
+                           const QList<KeyGenProfile>& profiles,
+                           int ignore_index = -1) -> QString {
+  auto name = base;
+  for (int n = 2; CheckKeyGenProfileName(name, profiles, ignore_index) ==
+                  KeyGenProfileNameProblem::kTaken;
+       ++n) {
+    const auto suffix = u" (%1)"_s.arg(n);
+    name = base.left(kKeyGenProfileNameMaxLen - suffix.size()) + suffix;
+  }
+  return name;
+}
+
 }  // namespace
 
 auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
@@ -398,13 +412,7 @@ auto RestoreDefaultKeyGenProfiles(const QList<KeyGenProfile>& current)
   for (auto p : MakeDefaultKeyGenProfiles()) {
     if (present.contains(KeyGenProfileFingerprint(p))) continue;
 
-    const auto base = p.name;
-    for (int n = 2; CheckKeyGenProfileName(p.name, restored) ==
-                    KeyGenProfileNameProblem::kTaken;
-         ++n) {
-      const auto suffix = u" (%1)"_s.arg(n);
-      p.name = base.left(kKeyGenProfileNameMaxLen - suffix.size()) + suffix;
-    }
+    p.name = FreeKeyGenProfileName(p.name, restored);
     restored.append(p);
   }
   return restored;
@@ -1149,40 +1157,304 @@ auto UidPatternToJson(const UidPattern& pattern) -> QJsonObject {
   };
 }
 
+// ---- Bringing stored profiles up to the built-ins of this build.
+
+namespace {
+
+auto SameAlgo(const QString& id, const QString& type, const QString& o_id,
+              const QString& o_type) -> bool {
+  // A type may be left out (an old profile); the id alone then decides.
+  return id.compare(o_id, Qt::CaseInsensitive) == 0 &&
+         (type.isEmpty() || o_type.isEmpty() ||
+          type.compare(o_type, Qt::CaseInsensitive) == 0);
+}
+
+/// Whether @p a and @p b make the same keys, whatever they are called and
+/// however long the keys live.
+auto SameAlgos(const KeyGenProfile& a, const KeyGenProfile& b) -> bool {
+  if (!SameAlgo(a.key_algo, a.key_algo_type, b.key_algo, b.key_algo_type) ||
+      !SameAlgo(a.key_sub_algo, a.key_sub_algo_type, b.key_sub_algo,
+                b.key_sub_algo_type) ||
+      a.has_s_key != b.has_s_key) {
+    return false;
+  }
+  return !a.has_s_key || (SameAlgo(a.s_key_algo, a.s_key_algo_type,
+                                   b.s_key_algo, b.s_key_algo_type) &&
+                          SameAlgo(a.s_key_sub_algo, a.s_key_sub_algo_type,
+                                   b.s_key_sub_algo, b.s_key_sub_algo_type));
+}
+
+/// Whether @p stored is still the built-in @p from: its name and its
+/// algorithms. A renamed profile, or one the user made with the same
+/// algorithms, is the user's own.
+auto IsBuiltIn(const KeyGenProfile& stored, const KeyGenProfile& from) -> bool {
+  return stored.name.trimmed().compare(from.name, Qt::CaseInsensitive) == 0 &&
+         SameAlgos(stored, from);
+}
+
+/// Whether the user chose the profile called @p name for something.
+auto IsChosen(const KeyGenSO& settings, const QString& name) -> bool {
+  const auto same = [&name](const QString& o) {
+    return o.trimmed().compare(name.trimmed(), Qt::CaseInsensitive) == 0;
+  };
+  return same(settings.default_profile) ||
+         std::any_of(settings.tile_profiles.cbegin(),
+                     settings.tile_profiles.cend(), same);
+}
+
+auto FindBuiltInKeyGenProfile(const QString& name)
+    -> std::optional<KeyGenProfile> {
+  for (const auto& p : MakeDefaultKeyGenProfiles()) {
+    if (p.name == name) return p;
+  }
+  return std::nullopt;
+}
+
+/// The name and the description of the built-in @p to, for the one at
+/// @p index that is still @p from. A description the user wrote is kept; the
+/// choices made of the profile follow its new name.
+auto Retext(KeyGenSO& settings, qsizetype index, const KeyGenProfile& from,
+            const KeyGenProfile& to) -> bool {
+  bool changed = false;
+  auto& p = settings.profiles[index];
+
+  if (from.name != to.name) {
+    const auto before = p.name;
+    p.name = FreeKeyGenProfileName(to.name, settings.profiles,
+                                   static_cast<int>(index));
+    settings.FollowRename(before, p.name);
+    changed = true;
+  }
+
+  const auto text = p.description.trimmed();
+  if ((text.isEmpty() || text == from.description) &&
+      p.description != to.description) {
+    p.description = to.description;
+    changed = true;
+  }
+  return changed;
+}
+
+/// Whether a profile making the keys @p p makes is stored.
+auto HasAlgosOf(const QList<KeyGenProfile>& profiles, const KeyGenProfile& p)
+    -> bool {
+  return std::any_of(profiles.cbegin(), profiles.cend(),
+                     [&p](const KeyGenProfile& o) { return SameAlgos(o, p); });
+}
+
+/// Add @p to after the stored profile the built-ins put before it.
+auto AddBuiltIn(KeyGenSO& settings, KeyGenProfile to) -> bool {
+  // A list the user emptied stays empty.
+  if (settings.profiles.isEmpty() || HasAlgosOf(settings.profiles, to)) {
+    return false;
+  }
+
+  auto& profiles = settings.profiles;
+  qsizetype at = profiles.size();
+  const auto defaults = MakeDefaultKeyGenProfiles();
+  const auto self =
+      std::find_if(defaults.cbegin(), defaults.cend(),
+                   [&to](const KeyGenProfile& p) { return p.name == to.name; });
+  for (auto it = self; it != defaults.cbegin() && at == profiles.size();) {
+    --it;
+    for (qsizetype i = 0; i < profiles.size(); ++i) {
+      if (IsBuiltIn(profiles.at(i), *it)) {
+        at = i + 1;
+        break;
+      }
+    }
+  }
+
+  to.name = FreeKeyGenProfileName(to.name, profiles);
+  profiles.insert(at, to);
+  return true;
+}
+
+auto ApplyUpgrade(KeyGenSO& settings, const KeyGenProfileUpgrade& step)
+    -> bool {
+  using Kind = KeyGenProfileUpgradeKind;
+
+  std::optional<KeyGenProfile> to;
+  if (step.kind != Kind::kHide) {
+    to = FindBuiltInKeyGenProfile(step.to);
+    if (!to) {
+      LOG_W() << "key generation profile upgrade names no built-in profile:"
+              << step.to;
+      return false;
+    }
+  }
+
+  if (step.kind == Kind::kAdd) return AddBuiltIn(settings, *to);
+
+  for (qsizetype i = 0; i < settings.profiles.size(); ++i) {
+    auto& p = settings.profiles[i];
+    if (!IsBuiltIn(p, step.from)) continue;
+
+    switch (step.kind) {
+      case Kind::kHide:
+        if (p.hidden || IsChosen(settings, p.name)) return false;
+        p.hidden = true;
+        return true;
+      case Kind::kRetext:
+        return Retext(settings, i, step.from, *to);
+      case Kind::kReplace: {
+        // A choice of the old keys is kept; the add that follows offers the
+        // new ones beside it.
+        if (IsChosen(settings, p.name) || HasAlgosOf(settings.profiles, *to)) {
+          return false;
+        }
+        const auto validity = p.key_validity;
+        const auto s_validity = p.s_key_validity;
+        const auto hidden = p.hidden;
+        const auto name = p.name;
+        const auto description = p.description;
+        p = *to;
+        p.key_validity = validity;
+        p.s_key_validity = to->has_s_key ? s_validity : validity;
+        p.hidden = hidden;
+        p.name = name;
+        p.description = description;
+        Retext(settings, i, step.from, *to);
+        return true;
+      }
+      case Kind::kAdd:
+        break;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+auto ApplyKeyGenProfileUpgrade(KeyGenSO& settings,
+                               const KeyGenProfileUpgrade& step) -> bool {
+  return ApplyUpgrade(settings, step);
+}
+
+auto KeyGenProfileUpgrades() -> QList<KeyGenProfileUpgrade> {
+  using Kind = KeyGenProfileUpgradeKind;
+  // The built-ins as they are now, for the steps that act on them unchanged.
+  // A name missing here leaves an empty profile, which matches nothing (and
+  // fails the test of this table).
+  const auto now = [](const char* name) {
+    return FindBuiltInKeyGenProfile(QString::fromUtf8(name))
+        .value_or(KeyGenProfile{});
+  };
+
+  // ---- Revision 1 (issue #293). As v2.2.4 to v2.2.6 shipped them; plain
+  // English, never shown.
+  const auto brainpool_p256 = MakeProfile(
+      "Brainpool P-256 (EU Standard ECC)",
+      "Elliptic curves required by some European standards and authorities.",
+      u"brainpoolp256r1"_s, u"ECDSA"_s, u"brainpoolp256r1"_s, u"ECDH"_s);
+  const auto ed448 = MakeProfile(
+      "Ed448 / X448 (High Security)",
+      "A larger curve with a higher security margin. Some older programs "
+      "cannot use it.",
+      u"ed448"_s, u"EdDSA"_s, u"x448"_s, u"ECDH"_s);
+  const auto ed25519 = MakeProfile(
+      "Ed25519 / X25519 (Modern & Fast)",
+      "Small, fast keys that every current OpenPGP program understands. The "
+      "best choice for most people.",
+      u"ed25519"_s, u"EdDSA"_s, u"cv25519"_s, u"ECDH"_s);
+
+  return {
+      {1, Kind::kReplace, brainpool_p256,
+       u"Brainpool P-384 (EU Standard ECC)"_s},
+      {1, Kind::kRetext, ed448, ed448.name},
+      {1, Kind::kRetext, ed25519, ed25519.name},
+      {1, Kind::kHide, now("Ed25519 / X25519 (Modern & Fast)"), {}},
+      {1,
+       Kind::kHide,
+       now("Ed25519 / ML-KEM-768 + X25519 (PQC Encryption Hybrid)"),
+       {}},
+      {1, Kind::kAdd, {}, u"Brainpool P-384 (EU Standard ECC)"_s},
+      {1, Kind::kAdd, {}, u"NIST P-521 (Strong Standard ECC)"_s},
+      {1, Kind::kAdd, {}, u"Brainpool P-512 (Strong EU Standard ECC)"_s},
+  };
+}
+
+auto MigrateKeyGenSettings(KeyGenSO& settings) -> bool {
+  const auto stored = settings.profiles_revision;
+  // A newer build's settings are left as they are, revision and all.
+  if (stored >= kKeyGenProfilesRevision) return false;
+
+  auto steps = KeyGenProfileUpgrades();
+  std::stable_sort(
+      steps.begin(), steps.end(),
+      [](const auto& a, const auto& b) { return a.revision < b.revision; });
+  for (const auto& step : steps) {
+    if (step.revision <= stored || step.revision > kKeyGenProfilesRevision) {
+      continue;
+    }
+    if (ApplyKeyGenProfileUpgrade(settings, step)) {
+      LOG_I() << "key generation profiles: revision" << step.revision << "step"
+              << static_cast<int>(step.kind) << "changed"
+              << (step.to.isEmpty() ? step.from.name : step.to);
+    }
+  }
+  // Moved on even when nothing changed: a profile shown again by the user is
+  // not hidden again.
+  settings.profiles_revision = kKeyGenProfilesRevision;
+  return true;
+}
+
 auto KeyGenSettingsFromStored(const QJsonObject& stored,
                               const QJsonArray& legacy) -> KeyGenSO {
   KeyGenSO settings(stored);
-  if (settings.profiles_stored) return settings;
-
-  settings.profiles = KeyGenProfilesFromJson(legacy);
-  if (settings.profiles.isEmpty()) {
-    settings.profiles = MakeDefaultKeyGenProfiles();
+  if (!settings.profiles_stored) {
+    settings.profiles = KeyGenProfilesFromJson(legacy);
+    if (settings.profiles.isEmpty()) {
+      // The built-ins of this build: nothing to bring up to date.
+      settings.profiles = MakeDefaultKeyGenProfiles();
+      settings.profiles_revision = kKeyGenProfilesRevision;
+      return settings;
+    }
   }
+  settings.profiles_migrated = MigrateKeyGenSettings(settings);
   return settings;
 }
+
+namespace {
+
+/// Store @p json, keeping the keys a newer build added rather than dropping
+/// them.
+void StoreKeepingUnknownKeys(SettingsObject& so, QJsonObject json) {
+  for (auto it = so.constBegin(); it != so.constEnd(); ++it) {
+    if (!json.contains(it.key())) json[it.key()] = it.value();
+  }
+  so.Store(json);
+}
+
+}  // namespace
 
 auto LoadKeyGenSettings() -> KeyGenSO {
   SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
 
   auto settings = KeyGenSettingsFromStored(so, LegacyKeyGenProfiles(so));
-  if (!settings.profiles_stored && !so.LoadFailed()) {
+  if (so.LoadFailed()) return settings;
+
+  if (!settings.profiles_stored) {
     // Written once, so the old cache is read only the first time. The cache is
     // left alone: a downgraded build still finds its profiles there.
     settings.profiles_stored = true;
-    so.Store(settings.ToJson());
+    StoreKeepingUnknownKeys(so, settings.ToJson());
+  } else if (settings.profiles_migrated) {
+    if (settings.unreadable_profiles > 0) {
+      // Writing would drop them: the upgrade stays in memory until the user
+      // saves the settings.
+      LOG_W() << "not storing the upgraded key generation profiles:"
+              << settings.unreadable_profiles << "stored ones are unreadable";
+    } else {
+      StoreKeepingUnknownKeys(so, settings.ToJson());
+    }
   }
   return settings;
 }
 
 void StoreKeyGenSettings(const KeyGenSO& settings) {
   SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-  auto json = settings.ToJson();
-
-  // Keys a newer build added are kept rather than dropped by an older one.
-  for (auto it = so.constBegin(); it != so.constEnd(); ++it) {
-    if (!json.contains(it.key())) json[it.key()] = it.value();
-  }
-  so.Store(json);
+  StoreKeepingUnknownKeys(so, settings.ToJson());
 }
 
 void StoreKeyGenExpertMode(bool on) {
