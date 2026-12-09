@@ -76,6 +76,9 @@ class LogViewDialog : public GeneralDialog {
  public slots:
   void ReloadLogs();
 
+ protected:
+  void changeEvent(QEvent* event) override;
+
  private slots:
   void slot_copy_to_clipboard();
   void slot_save_to_file();
@@ -100,6 +103,7 @@ class LogViewDialog : public GeneralDialog {
   QPlainTextEdit* log_text_edit_ = nullptr;
   QLineEdit* filter_edit_ = nullptr;
   QLabel* status_label_ = nullptr;
+  QSyntaxHighlighter* highlighter_ = nullptr;
   /// The newest entry shown; nullopt when the view has to be filled anew.
   std::optional<LogViewMark> last_shown_;
   /// The newest entry when Clear View was pressed: it and older stay hidden.

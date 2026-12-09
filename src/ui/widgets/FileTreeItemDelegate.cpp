@@ -30,16 +30,9 @@
 
 #include "shell/rules/FileNameRules.h"
 #include "ui/function/FileTypeUtils.h"
+#include "ui/function/UIStyle.h"
 
 namespace {
-
-auto BlendColor(const QColor& front, const QColor& back, double ratio)
-    -> QColor {
-  return QColor::fromRgbF(
-      (front.redF() * ratio) + (back.redF() * (1.0 - ratio)),
-      (front.greenF() * ratio) + (back.greenF() * (1.0 - ratio)),
-      (front.blueF() * ratio) + (back.blueF() * (1.0 - ratio)));
-}
 
 auto ItemStyle(const QStyleOptionViewItem& option) -> QStyle* {
   return option.widget != nullptr ? option.widget->style()
@@ -150,9 +143,12 @@ void FileTreeItemDelegate::paint_openpgp_badge(
 
   // On a selected row the highlight colour is the row background, so the chip
   // swaps to the highlighted-text colour to stay visible there too.
-  const auto accent = selected ? option.palette.color(QPalette::HighlightedText)
-                      : signature ? QColor::fromHsv(38, 185, 205)
-                                  : option.palette.color(QPalette::Highlight);
+  QColor accent = option.palette.color(QPalette::Highlight);
+  if (selected) {
+    accent = option.palette.color(QPalette::HighlightedText);
+  } else if (signature) {
+    accent = WarningColor(option.palette);
+  }
 
   const auto label_color =
       accent.lightnessF() > 0.6 ? QColor(0, 0, 0, 205) : QColor(255, 255, 255);
@@ -200,13 +196,11 @@ auto FileTreeItemDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view,
 }
 
 void FileTreeItemDelegate::mute_text_colors(QStyleOptionViewItem& option) {
-  const auto background = option.palette.color(QPalette::Base);
+  const auto muted = MutedTextColor(option.palette);
 
   for (const auto group : {QPalette::Active, QPalette::Inactive}) {
     for (const auto role : {QPalette::Text, QPalette::WindowText}) {
-      option.palette.setColor(group, role,
-                              BlendColor(option.palette.color(group, role),
-                                         background, kMutedTextRatio));
+      option.palette.setColor(group, role, muted);
     }
   }
 }

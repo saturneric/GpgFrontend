@@ -29,6 +29,7 @@
 #include "LogViewDialog.h"
 
 #include "ui/function/AppearanceFont.h"
+#include "ui/function/UIStyle.h"
 
 namespace {
 
@@ -48,9 +49,12 @@ auto LogTypeToString(QtMsgType type) -> QString {
   return "?";
 }
 
+/// Colours each line by its level, in colours taken from @p view's palette
+/// at the time of highlighting, so they follow a theme switch.
 class LogHighlighter : public QSyntaxHighlighter {
  public:
-  explicit LogHighlighter(QTextDocument* parent) : QSyntaxHighlighter(parent) {}
+  explicit LogHighlighter(QPlainTextEdit* view)
+      : QSyntaxHighlighter(view->document()), view_(view) {}
 
  protected:
   void highlightBlock(const QString& text) override {
@@ -60,15 +64,16 @@ class LogHighlighter : public QSyntaxHighlighter {
 
     QTextCharFormat fmt;
     const auto level = match.captured(1);
+    const auto& palette = view_->palette();
 
     if (level == "D") {
-      fmt.setForeground(QColor(130, 130, 130));
+      fmt.setForeground(GpgFrontend::UI::MutedTextColor(palette));
     } else if (level == "W") {
-      fmt.setForeground(QColor(200, 130, 0));
+      fmt.setForeground(GpgFrontend::UI::WarningColor(palette));
     } else if (level == "C") {
-      fmt.setForeground(QColor(220, 60, 60));
+      fmt.setForeground(GpgFrontend::UI::DangerColor(palette));
     } else if (level == "F") {
-      fmt.setForeground(QColor(200, 0, 0));
+      fmt.setForeground(GpgFrontend::UI::DangerColor(palette));
       fmt.setFontWeight(QFont::Bold);
     } else {
       return;
@@ -76,6 +81,9 @@ class LogHighlighter : public QSyntaxHighlighter {
 
     setFormat(0, static_cast<int>(text.length()), fmt);
   }
+
+ private:
+  QPlainTextEdit* view_;
 };
 
 }  // namespace
@@ -86,6 +94,17 @@ LogViewDialog::LogViewDialog(QWidget* parent)
     : GeneralDialog(typeid(LogViewDialog).name(), parent) {
   init_ui();
   ReloadLogs();
+}
+
+void LogViewDialog::changeEvent(QEvent* event) {
+  GeneralDialog::changeEvent(event);
+  if (event->type() != QEvent::PaletteChange) return;
+
+  // A light/dark switch: the colours were taken from the old palette.
+  if (status_label_ != nullptr) {
+    SetLabelTextColor(status_label_, MutedTextColor(palette()));
+  }
+  if (highlighter_ != nullptr) highlighter_->rehighlight();
 }
 
 void LogViewDialog::init_ui() {
@@ -100,7 +119,7 @@ void LogViewDialog::init_ui() {
   title_label->setFont(title_font);
 
   status_label_ = new QLabel(tr("No entries"), this);
-  status_label_->setStyleSheet(u"color: gray;"_s);
+  SetLabelTextColor(status_label_, MutedTextColor(palette()));
 
   auto* header_layout = new QHBoxLayout();
   header_layout->addWidget(title_label);
@@ -119,7 +138,7 @@ void LogViewDialog::init_ui() {
 
   log_text_edit_->setFont(DefaultMonospaceFont());
 
-  new LogHighlighter(log_text_edit_->document());
+  highlighter_ = new LogHighlighter(log_text_edit_);
 
   // Visual separator above button bar
   auto* separator = new QFrame(this);

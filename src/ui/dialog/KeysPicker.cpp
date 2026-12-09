@@ -38,6 +38,7 @@
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/KeyCategoryRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyTreeView.h"
 
 namespace GpgFrontend::UI {
@@ -305,11 +306,9 @@ KeysPicker::KeysPicker(const QString& name, int channel,
   auto* desc_label = new QLabel(texts.description);
   desc_label->setWordWrap(true);
 
-  auto tips_palette = desc_label->palette();
-  tips_palette.setColor(
-      QPalette::WindowText,
-      palette().color(QPalette::Disabled, QPalette::WindowText));
-  desc_label->setPalette(tips_palette);
+  // Muted, not the disabled text colour, which all but disappears in a dark
+  // palette.
+  SetLabelTextColor(desc_label, MutedTextColor(palette()));
 
   auto* button_box = new QDialogButtonBox(
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);

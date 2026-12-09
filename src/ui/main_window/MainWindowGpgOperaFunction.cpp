@@ -46,6 +46,7 @@
 #include "ui/dialog/KeysPicker.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/PassphrasePrompt.h"
+#include "ui/function/UIStyle.h"
 #include "ui/main_window/FileOperaOutcome.h"
 #include "ui/struct/GpgOperaResultContext.h"
 #include "ui/widgets/InfoBoardWidget.h"
@@ -459,7 +460,7 @@ auto MainWindow::confirm_recipients_helper(const GpgAbstractKeyPtrList& keys)
        Shell::EncryptQuestions(keys.size(), {}, setting_on)) {
     const auto list = Shell::BuildRecipientConfirmHtml(
         m_key_list_->GetCurrentGpgContextChannel(), keys,
-        palette().color(QPalette::PlaceholderText));
+        MutedTextColor(palette()));
     if (!AskEncryptQuestion(this, question, list)) return false;
   }
   return true;

@@ -278,17 +278,20 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
   main_layout->addStretch();
 
   // Footer: license notice and copyright, kept small and muted.
+  const auto muted = MutedTextColor(content->palette()).name();
   auto* license_label = CreateBodyLabel(
-      u"<div align=\"center\" style=\"color:gray;\">%1</div>"_s.arg(
+      u"<div align=\"center\" style=\"color:%2;\">%1</div>"_s.arg(
           tr("GpgFrontend is free software, licensed under "
              "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">"
-             "GPL-3.0-or-later</a>.")),
+             "GPL-3.0-or-later</a>."),
+          muted),
       content);
   license_label->setAlignment(Qt::AlignCenter);
 
   auto* copyright_label = new QLabel(
-      u"<div align=\"center\" style=\"color:gray; font-size:12px;\">"
-      "%1</div>"_s.arg(Shell::kProjectCopyright.toString().toHtmlEscaped()),
+      u"<div align=\"center\" style=\"color:%1; font-size:12px;\">"
+      "%2</div>"_s.arg(muted,
+                       Shell::kProjectCopyright.toString().toHtmlEscaped()),
       content);
   copyright_label->setTextFormat(Qt::RichText);
   copyright_label->setAlignment(Qt::AlignCenter);

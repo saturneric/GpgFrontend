@@ -43,6 +43,7 @@
 #include "shell/present/ProjectLinks.h"
 #include "ui/GpgFrontendUIInit.h"
 #include "ui/function/LanguageOptions.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 namespace {
@@ -105,8 +106,8 @@ auto CreateBrandHeader() -> BrandHeader {
   auto* name_label = new QLabel(
       u"<span style=\"font-size:24px; font-weight:600;\">GpgFrontend</span>"
       "&nbsp;&nbsp;"
-      "<span style=\"font-size:13px; color:gray;\">%1</span>"_s.arg(
-          GetProjectVersion()));
+      "<span style=\"font-size:13px; color:%2;\">%1</span>"_s.arg(
+          GetProjectVersion(), MutedTextColor(widget->palette()).name()));
   name_label->setTextFormat(Qt::RichText);
   name_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
 

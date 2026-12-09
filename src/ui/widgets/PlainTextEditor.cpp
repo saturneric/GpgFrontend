@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QTextBlock>
 
+#include "ui/function/UIStyle.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 
@@ -198,7 +199,8 @@ void PlainTextEditor::LineNumberAreaPaintEvent(QPaintEvent* event) {
       number_font.setBold(is_current);
       painter.setFont(number_font);
 
-      painter.setPen(is_current ? pal.highlight().color() : pal.mid().color());
+      painter.setPen(is_current ? pal.highlight().color()
+                                : MutedTextColor(pal));
 
       // The numbers stay next to the text, so the padding and the alignment
       // both move to the outer edge when the gutter sits on the right.

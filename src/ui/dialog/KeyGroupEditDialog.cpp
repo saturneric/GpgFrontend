@@ -66,9 +66,7 @@ KeyGroupEditDialog::KeyGroupEditDialog(const QString& name,
   SetLabelTextColor(desc_label, MutedTextColor(palette()));
 
   error_label_->setWordWrap(true);
-  auto error_palette = error_label_->palette();
-  error_palette.setColor(QPalette::WindowText, QColor("#d33"));
-  error_label_->setPalette(error_palette);
+  SetLabelTextColor(error_label_, DangerColor(palette()));
 
   auto* form_layout = new QGridLayout();
   form_layout->addWidget(new QLabel(tr("Name"), this), 0, 0);
