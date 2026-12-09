@@ -580,11 +580,11 @@ void MainWindow::SlotEncrypt() {
 
   WipeByteArray(plain_bytes);
 
-  contexts->GetContextBuffer(0).append(secure_plain_text);
+  contexts->GetContextBuffer(kFILE_CATEGORY).append(secure_plain_text);
 
   if (!same_key_database_helper(channel)) return;
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasEncrypt);
 
   exec_operas_helper(tr("Encrypting"), contexts.Base());
@@ -631,11 +631,11 @@ void MainWindow::SlotSign() {
   // The document's own bytes, as for Encrypt: a signature covers exact
   // octets, so it must be over what Save would write.
   auto plain_bytes = edit_->CurDocumentBytesForOperation();
-  contexts->GetContextBuffer(0).append(GFBuffer(plain_bytes));
+  contexts->GetContextBuffer(kFILE_CATEGORY).append(GFBuffer(plain_bytes));
   WipeByteArray(plain_bytes);
   if (!same_key_database_helper(channel)) return;
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasSign);
 
   exec_operas_helper(tr("Signing"), contexts.Base());
@@ -658,8 +658,8 @@ void MainWindow::SlotDecrypt() {
   if (decoded.kind == CodecStageResult::Kind::kHandled) {
     GpgOperaContextHolder contexts;
     contexts->ascii = true;
-    contexts->GetContextBuffer(0).append(decoded.output);
-    GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+    contexts->GetContextBuffer(kFILE_CATEGORY).append(decoded.output);
+    GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                                 GpgOperaHelper::BuildOperasDecrypt);
     exec_decoded_decrypt_helper(tr("Decrypting"), contexts.Base(), decoded);
     return;
@@ -667,9 +667,9 @@ void MainWindow::SlotDecrypt() {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
-  contexts->GetContextBuffer(0).append(
-      GFBuffer(edit_->CurPlainTextForOperation()));
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  contexts->GetContextBuffer(kFILE_CATEGORY)
+      .append(GFBuffer(edit_->CurPlainTextForOperation()));
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasDecrypt);
   exec_operas_helper(tr("Decrypting"), contexts.Base());
 }
@@ -682,9 +682,9 @@ void MainWindow::SlotVerify() {
 
   // Judged as the document holds it, line endings included: a copy
   // rewritten to LF could verify where the document does not.
-  contexts->GetContextBuffer(0).append(
-      GFBuffer(edit_->CurDocumentBytesForOperation()));
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0,
+  contexts->GetContextBuffer(kFILE_CATEGORY)
+      .append(GFBuffer(edit_->CurDocumentBytesForOperation()));
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasVerify);
 
@@ -726,11 +726,11 @@ void MainWindow::SlotEncryptSign() {
 
   WipeByteArray(plain_bytes);
 
-  contexts->GetContextBuffer(0).append(secure_plain_text);
+  contexts->GetContextBuffer(kFILE_CATEGORY).append(secure_plain_text);
 
   if (!same_key_database_helper(channel)) return;
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasEncryptSign);
 
   exec_operas_helper(tr("Encrypting and Signing"), contexts.Base());
@@ -750,8 +750,8 @@ void MainWindow::SlotDecryptVerify() {
   if (decoded.kind == CodecStageResult::Kind::kHandled) {
     GpgOperaContextHolder contexts;
     contexts->ascii = true;
-    contexts->GetContextBuffer(0).append(decoded.output);
-    GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+    contexts->GetContextBuffer(kFILE_CATEGORY).append(decoded.output);
+    GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                                 GpgOperaHelper::BuildOperasDecryptVerify);
     exec_decoded_decrypt_helper(tr("Decrypting and Verifying"),
                                 contexts.Base(), decoded);
@@ -763,9 +763,9 @@ void MainWindow::SlotDecryptVerify() {
 
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
-  contexts->GetContextBuffer(0).append(
-      GFBuffer(edit_->CurPlainTextForOperation()));
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  contexts->GetContextBuffer(kFILE_CATEGORY)
+      .append(GFBuffer(edit_->CurPlainTextForOperation()));
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasDecryptVerify);
   exec_operas_helper(tr("Decrypting and Verifying"), contexts.Base());
 
@@ -812,9 +812,9 @@ void MainWindow::exec_encoded_encrypt_helper(const QString& encoder,
   GFBuffer secure_plain_text(plain_bytes);
   WipeByteArray(plain_bytes);
 
-  contexts->GetContextBuffer(0).append(secure_plain_text);
+  contexts->GetContextBuffer(kFILE_CATEGORY).append(secure_plain_text);
   if (!same_key_database_helper(channel)) return;
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               sign ? GpgOperaHelper::BuildOperasEncryptSign
                                    : GpgOperaHelper::BuildOperasEncrypt);
   // Taken before the wait: this is the tab the input came from.
@@ -1009,8 +1009,10 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     const auto temp_path =
         PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
 
-    contexts.GetContextPath(archive ? 1 : 0).append(path);
-    contexts.GetContextOutPath(archive ? 1 : 0).append(temp_path);
+    contexts.GetContextPath(archive ? kARCHIVE_CATEGORY : kFILE_CATEGORY)
+        .append(path);
+    contexts.GetContextOutPath(archive ? kARCHIVE_CATEGORY : kFILE_CATEGORY)
+        .append(temp_path);
   }
 
   if (check_write_file_paths_helper(final_output_paths, outputs.isEmpty())) {
@@ -1061,10 +1063,10 @@ void MainWindow::SlotFileEncrypt(const QStringList& paths, bool ascii,
     return;
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasFileEncrypt);
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 1, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kARCHIVE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasDirectoryEncrypt);
 
   exec_file_operas_helper(tr("Encrypting"), contexts.Base(), safe_outputs);
@@ -1084,11 +1086,11 @@ void MainWindow::SlotFileDecrypt(const QStringList& paths,
     return;
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasFileDecrypt);
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 1,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kARCHIVE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasArchiveDecrypt);
 
@@ -1131,8 +1133,8 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii,
     const auto temp_path =
         PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
 
-    contexts->GetContextPath(0).append(path);
-    contexts->GetContextOutPath(0).append(temp_path);
+    contexts->GetContextPath(kFILE_CATEGORY).append(path);
+    contexts->GetContextOutPath(kFILE_CATEGORY).append(temp_path);
   }
 
   if (!check_write_file_paths_helper(final_output_paths, outputs.isEmpty())) {
@@ -1146,7 +1148,7 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii,
     return;
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasFileSign);
 
   exec_file_operas_helper(tr("Signing"), contexts.Base(), safe_outputs);
@@ -1160,8 +1162,8 @@ void MainWindow::SlotFileVerify(const QStringList& paths,
 
   // Already paired, by a folder batch: each signature with its data.
   for (qsizetype i = 0; i < data_paths.size() && i < paths.size(); ++i) {
-    contexts->GetContextPath(0).append(paths.at(i));
-    contexts->GetContextOutPath(0).append(data_paths.at(i));
+    contexts->GetContextPath(kFILE_CATEGORY).append(paths.at(i));
+    contexts->GetContextOutPath(kFILE_CATEGORY).append(data_paths.at(i));
   }
 
   for (const auto& path : data_paths.isEmpty() ? paths : QStringList{}) {
@@ -1216,11 +1218,11 @@ void MainWindow::SlotFileVerify(const QStringList& paths,
       data_file_info = QFileInfo(data_file_path);
     }
 
-    contexts->GetContextPath(0).append(sign_file_path);
-    contexts->GetContextOutPath(0).append(data_file_path);
+    contexts->GetContextPath(kFILE_CATEGORY).append(sign_file_path);
+    contexts->GetContextOutPath(kFILE_CATEGORY).append(data_file_path);
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasFileVerify);
 
@@ -1264,10 +1266,10 @@ void MainWindow::SlotFileEncryptSign(const QStringList& paths, bool ascii,
     return;
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasFileEncryptSign);
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 1, channel,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kARCHIVE_CATEGORY, channel,
                               GpgOperaHelper::BuildOperasDirectoryEncryptSign);
 
   exec_file_operas_helper(tr("Encrypting and Signing"), contexts.Base(),
@@ -1288,11 +1290,11 @@ void MainWindow::SlotFileDecryptVerify(const QStringList& paths,
     return;
   }
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 0,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kFILE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasFileDecryptVerify);
 
-  GpgOperaHelper::BuildOperas(contexts.Base(), 1,
+  GpgOperaHelper::BuildOperas(contexts.Base(), kARCHIVE_CATEGORY,
                               m_key_list_->GetCurrentGpgContextChannel(),
                               GpgOperaHelper::BuildOperasArchiveDecryptVerify);
 

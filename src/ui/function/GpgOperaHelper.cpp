@@ -292,14 +292,14 @@ void GpgOperaHelper::BuildOperas(
 
     for (int i = 0; i < context->paths.size(); i++) {
       context->base->operas.push_back(f(context, channel, i));
-      context->base->opera_exclusive.push_back(category == 1);
+      context->base->opera_exclusive.push_back(category == kARCHIVE_CATEGORY);
     }
   }
 
   if (!context->buffers.isEmpty()) {
     for (int i = 0; i < context->buffers.size(); i++) {
       context->base->operas.push_back(f(context, channel, i));
-      context->base->opera_exclusive.push_back(category == 1);
+      context->base->opera_exclusive.push_back(category == kARCHIVE_CATEGORY);
     }
   }
 }

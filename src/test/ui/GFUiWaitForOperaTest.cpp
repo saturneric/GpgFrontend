@@ -57,9 +57,10 @@ namespace {
 // Builds the real cycle: a context from the basement, captured by an opera
 // stored back inside that same basement.
 void MakeOperaCycle(const QSharedPointer<UI::GpgOperaContextBasement>& base) {
-  base->GetContextBuffer(0).append(GFBuffer(QString("plaintext")));
+  base->GetContextBuffer(UI::kFILE_CATEGORY)
+      .append(GFBuffer(QString("plaintext")));
 
-  auto context = UI::GetGpgOperaContextFromBasement(base, 0);
+  auto context = UI::GetGpgOperaContextFromBasement(base, UI::kFILE_CATEGORY);
   ASSERT_NE(context, nullptr);
 
   base->operas.push_back(
@@ -161,43 +162,54 @@ TEST(GpgOperaContextTest, SharedSymmetricPassphraseOnlyForSeveralItems) {
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(none));
 
   UI::GpgOperaContextBasement one_file;
-  one_file.GetContextPath(0).append("/tmp/a.txt");
+  one_file.GetContextPath(UI::kFILE_CATEGORY).append("/tmp/a.txt");
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(one_file));
 
   UI::GpgOperaContextBasement one_folder;
-  one_folder.GetContextPath(1).append("/tmp/dir");
+  one_folder.GetContextPath(UI::kARCHIVE_CATEGORY).append("/tmp/dir");
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(one_folder));
 
   UI::GpgOperaContextBasement two_files;
-  two_files.GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
+  two_files.GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
   EXPECT_TRUE(WantsSharedSymmetricPassphrase(two_files));
 
   UI::GpgOperaContextBasement file_and_folder;
-  file_and_folder.GetContextPath(0).append("/tmp/a.txt");
-  file_and_folder.GetContextPath(1).append("/tmp/dir");
+  file_and_folder.GetContextPath(UI::kFILE_CATEGORY).append("/tmp/a.txt");
+  file_and_folder.GetContextPath(UI::kARCHIVE_CATEGORY).append("/tmp/dir");
   EXPECT_TRUE(WantsSharedSymmetricPassphrase(file_and_folder));
 
   UI::GpgOperaContextBasement with_keys;
-  with_keys.GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
+  with_keys.GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
   with_keys.keys.append(GpgAbstractKeyPtr{});
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(with_keys));
+}
+
+// Building the operations of a category only reads the basement.
+TEST(GpgOperaContextTest, AMissingCategoryIsNotAdded) {
+  auto base = QSharedPointer<UI::GpgOperaContextBasement>::create();
+  EXPECT_TRUE(
+      UI::GetGpgOperaContextFromBasement(base, UI::kARCHIVE_CATEGORY).isNull());
+  EXPECT_TRUE(base->categories.isEmpty());
 }
 
 // A batch runs its archive operations one at a time on the GPG runner itself:
 // their other half (packing or unpacking) runs on the single IO thread.
 TEST(GpgOperaContextTest, ArchiveOperationsAreMarkedToRunOneAtATime) {
   UI::GpgOperaContextHolder holder;
-  holder->GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
-  holder->GetContextOutPath(0) << "/tmp/a.txt.gpg" << "/tmp/b.txt.gpg";
-  holder->GetContextPath(1) << "/tmp/dir";
-  holder->GetContextOutPath(1) << "/tmp/dir.tar.gpg";
+  holder->GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
+  holder->GetContextOutPath(UI::kFILE_CATEGORY)
+      << "/tmp/a.txt.gpg" << "/tmp/b.txt.gpg";
+  holder->GetContextPath(UI::kARCHIVE_CATEGORY) << "/tmp/dir";
+  holder->GetContextOutPath(UI::kARCHIVE_CATEGORY) << "/tmp/dir.tar.gpg";
 
   const auto factory = [](QSharedPointer<UI::GpgOperaContext>&, int,
                           int) -> UI::OperaWaitingCb {
     return [](const UI::OperaWaitingHd& hd) { hd(); };
   };
-  UI::GpgOperaHelper::BuildOperas(holder.Base(), 0, 0, factory);
-  UI::GpgOperaHelper::BuildOperas(holder.Base(), 1, 0, factory);
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), UI::kFILE_CATEGORY, 0,
+                                  factory);
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), UI::kARCHIVE_CATEGORY, 0,
+                                  factory);
 
   ASSERT_EQ(holder->operas.size(), 3);
   EXPECT_EQ(holder->opera_exclusive, (QList<bool>{false, false, true}));

@@ -37,6 +37,13 @@ namespace GpgFrontend::UI {
 using OperaWaitingHd = std::function<void()>;
 using OperaWaitingCb = std::function<void(OperaWaitingHd)>;
 
+/// The keys of GpgOperaContextBasement::categories.
+enum GpgOperaCategoryId : int {
+  kFILE_CATEGORY = 0,     ///< files or text buffers
+  kARCHIVE_CATEGORY = 1,  ///< folders, archived; their operations run
+                          ///< exclusively (see BuildOperas)
+};
+
 struct GpgOperaCategory {
   QStringList paths;
   QStringList o_paths;
@@ -68,6 +75,8 @@ struct GF_UI_EXPORT GpgOperaContextBasement {
   // archive category, whose other half runs on the single IO thread.
   QList<bool> opera_exclusive;
 
+  /// By GpgOperaCategoryId. The Get accessors add a category they are asked
+  /// for, empty.
   QMap<int, GpgOperaCategory> categories;
 
   auto GetContextPath(int category) -> QStringList&;

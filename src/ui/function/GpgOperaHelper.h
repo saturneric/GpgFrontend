@@ -143,10 +143,11 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
       OperaFunc opera_func) -> OperaWaitingCb;
 
   /**
-   * @brief
+   * @brief Add an operation for each item of one category of @p base.
    *
    * @param base
-   * @param category
+   * @param category a GpgOperaCategoryId; every kARCHIVE_CATEGORY operation is
+   *        marked to run exclusively
    * @param channel
    * @param f
    */

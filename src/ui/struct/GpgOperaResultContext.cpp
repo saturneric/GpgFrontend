@@ -39,9 +39,8 @@ auto WantsSharedSymmetricPassphrase(const GpgOperaContextBasement& base)
     -> bool {
   if (!base.keys.isEmpty()) return false;
 
-  // Category 0 holds the files, 1 the folders.
   qsizetype items = 0;
-  for (const auto category : {0, 1}) {
+  for (const auto category : {kFILE_CATEGORY, kARCHIVE_CATEGORY}) {
     const auto it = base.categories.constFind(category);
     if (it != base.categories.constEnd()) items += it->paths.size();
   }
@@ -67,18 +66,22 @@ auto GpgOperaContextBasement::GetContextBuffer(int category)
 auto GetGpgOperaContextFromBasement(
     const QSharedPointer<GpgOperaContextBasement>& base, int category)
     -> QSharedPointer<GpgOperaContext> {
-  if (!base->GetContextPath(category).isEmpty()) {
+  // Only read: a category not there is not added.
+  const auto it = base->categories.constFind(category);
+  if (it == base->categories.constEnd()) return nullptr;
+
+  if (!it->paths.isEmpty()) {
     auto context = SecureCreateSharedObject<GpgOperaContext>(base);
 
-    context->paths = base->GetContextPath(category);
-    context->o_paths = base->GetContextOutPath(category);
+    context->paths = it->paths;
+    context->o_paths = it->o_paths;
     return context;
   }
 
-  if (!base->GetContextBuffer(category).isEmpty()) {
+  if (!it->buffers.isEmpty()) {
     auto context = SecureCreateSharedObject<GpgOperaContext>(base);
 
-    context->buffers = base->GetContextBuffer(category);
+    context->buffers = it->buffers;
     return context;
   }
 
