@@ -177,10 +177,8 @@ In builds that use the GnuPG engine, the option "Fetch missing keys
 automatically" lets GnuPG download a signer's public key while verifying a
 signature. GnuPG looks the key up by key ID or fingerprint on the key server
 set in your GnuPG configuration, and may also ask the web server of the
-signer's e-mail domain (Web Key Directory). This option is off by default. You
-can turn it on in Settings > GnuPG. Older versions could store it as on without
-asking you; that stored value is no longer used, so it is off until you turn it
-on.
+signer's e-mail domain (Web Key Directory). This option is off by default and
+can be turned on in Settings > GnuPG.
 
 On the smart card page, the "Fetch" button lets GnuPG download the public key
 of the inserted card from the address stored on the card, or from a key
