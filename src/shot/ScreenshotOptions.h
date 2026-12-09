@@ -56,6 +56,7 @@ enum ExitCode : std::uint8_t {
   kEXIT_OUTPUT = 4,            ///< the image or its JSON cannot be written
   kEXIT_UNEXPECTED_MODAL = 5,  ///< a window the scenario did not expect
   kEXIT_ENVIRONMENT = 6,       ///< a rendering environment gate failed
+  kEXIT_CHECK_FAILED = 7,      ///< a battle check or expectation failed
 };
 
 enum class Theme : std::uint8_t { kLIGHT, kDARK };
