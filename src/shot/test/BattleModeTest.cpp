@@ -34,12 +34,15 @@
 
 #include <QCoreApplication>
 #include <QDialog>
+#include <QDir>
 #include <QMessageBox>
 #include <QSet>
+#include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
 #include "shot/ScreenshotOptions.h"
 #include "shot/battle/BattleScenario.h"
+#include "shot/battle/BattleSteps.h"
 
 namespace GpgFrontend::Test {
 
@@ -87,6 +90,8 @@ TEST(BattleModeTest, RegistryListsScenariosButNotSelfTests) {
     }
   }
   const auto listing = BattleListText();
+  EXPECT_TRUE(
+      listing.contains(u"text-encrypt-decrypt\tsmoke\tgnupg,rpgp\t1\n"_s));
   EXPECT_FALSE(listing.contains(u"battle-selftest"_s));
   EXPECT_NE(FindBattleScenario(u"battle-selftest-respond"_s), nullptr);
   EXPECT_EQ(FindBattleScenario(u"no-such-battle"_s), nullptr);
@@ -106,6 +111,28 @@ TEST(BattleModeTest, StagesRunInOrder) {
   EXPECT_FALSE(s.StageRun(2)(ctx));
   EXPECT_FALSE(s.StageRun(0));
   EXPECT_FALSE(s.StageRun(3));
+}
+
+// Scenario files go beside the pinentry's answer, in the run's output.
+TEST(BattleModeTest, FilesGoToTheRunsOwnFolder) {
+  QTemporaryDir out;
+  ASSERT_TRUE(out.isValid());
+  const auto old = qgetenv(kBattlePinentryAnswerEnv);
+  qputenv(kBattlePinentryAnswerEnv,
+          QDir(out.path()).filePath(u"pinentry-answer"_s).toUtf8());
+  auto ctx = Context();
+  const auto path =
+      WriteBattleFile(ctx, u"plain.bin"_s, QByteArray("\0\1x", 3));
+  EXPECT_EQ(path, QDir(out.path()).filePath(u"files/plain.bin"_s));
+  EXPECT_EQ(ReadBattleFile(path), QByteArray("\0\1x", 3));
+  EXPECT_TRUE(ReadBattleFile(path + u".missing"_s).isEmpty());
+  EXPECT_FALSE(ctx.GetFailure().has_value());
+
+  qunsetenv(kBattlePinentryAnswerEnv);
+  EXPECT_TRUE(BattleFilesDir(ctx).isEmpty());
+  ASSERT_TRUE(ctx.GetFailure().has_value());
+  EXPECT_EQ(ctx.GetFailure()->reason, u"files-dir-unavailable"_s);
+  if (!old.isNull()) qputenv(kBattlePinentryAnswerEnv, old);
 }
 
 TEST(BattleModeTest, ARestartRequestIsRecorded) {

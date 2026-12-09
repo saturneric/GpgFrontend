@@ -274,6 +274,37 @@ auto ReadFixture(BattleContext& ctx, const QString& name) -> QByteArray {
   return file.readAll();
 }
 
+auto BattleFilesDir(BattleContext& ctx) -> QString {
+  // Beside the pinentry's answer file, which battle mode puts in the run's
+  // output folder.
+  const auto answer = qEnvironmentVariable(kBattlePinentryAnswerEnv);
+  const auto dir = QFileInfo(answer).dir().filePath(u"files"_s);
+  if (answer.isEmpty() || !QDir().mkpath(dir)) {
+    ctx.Fail(kEXIT_OUTPUT, u"files-dir-unavailable"_s, dir);
+    return {};
+  }
+  return dir;
+}
+
+auto WriteBattleFile(BattleContext& ctx, const QString& name,
+                     const QByteArray& data) -> QString {
+  const auto dir = BattleFilesDir(ctx);
+  if (dir.isEmpty()) return {};
+  QFile file(QDir(dir).filePath(name));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+      file.write(data) != data.size()) {
+    ctx.Fail(kEXIT_OUTPUT, u"file-write-failed"_s, file.fileName());
+    return {};
+  }
+  return file.fileName();
+}
+
+auto ReadBattleFile(const QString& path) -> QByteArray {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) return {};
+  return file.readAll();
+}
+
 auto ImportKeyData(BattleContext& ctx, const QByteArray& data) -> bool {
   auto reported = QSharedPointer<bool>::create(false);
   ctx.Expect({u"import-report"_s, u"GpgFrontend::UI::KeyImportDetailDialog"_s,

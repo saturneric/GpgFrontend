@@ -149,6 +149,22 @@ auto ReadPinentryLog() -> PinentryLog;
 auto ReadFixture(BattleContext& ctx, const QString& name) -> QByteArray;
 
 /**
+ * @brief A folder of the run's own for the files a scenario works on, kept
+ *        with the run's output. Empty after recording the failure.
+ */
+auto BattleFilesDir(BattleContext& ctx) -> QString;
+
+/**
+ * @brief Write @p data to @p name in BattleFilesDir().
+ * @return its path, or empty after recording the failure
+ */
+auto WriteBattleFile(BattleContext& ctx, const QString& name,
+                     const QByteArray& data) -> QString;
+
+/// The bytes of @p path; empty when it cannot be read.
+auto ReadBattleFile(const QString& path) -> QByteArray;
+
+/**
  * @brief Import @p data into the database the main window shows, through
  *        the Host command a module would use, and wait for its import report
  * and close it.

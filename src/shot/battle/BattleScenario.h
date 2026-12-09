@@ -193,6 +193,8 @@ auto FindBattleScenario(const QString& name) -> const BattleScenario*;
 auto BattleListText() -> QString;
 
 // Registration, one function per battle/ file.
+void RegisterTextBattles(QList<BattleScenario>& scenarios);
+void RegisterFileBattles(QList<BattleScenario>& scenarios);
 void RegisterSelfTestBattles(QList<BattleScenario>& scenarios);
 
 }  // namespace GpgFrontend::Screenshot
