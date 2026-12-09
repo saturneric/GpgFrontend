@@ -63,6 +63,10 @@ BottomSheet {
                     x: choice.width - width - choice.rightPadding
                     anchors.verticalCenter: parent.verticalCenter
                     checked: choice.checked
+                    // The row's mark, not a second stop for a screen reader:
+                    // the row says its name and whether it is checked.
+                    focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
                     // The row's toggle() would flip it without saying so:
                     // stored here, as a tap on the row stores it.
                     onToggled: sheet.categories.setMember(choice.modelData.id,
@@ -82,7 +86,9 @@ BottomSheet {
 
                     Label {
                         Layout.fillWidth: true
-                        Layout.rightMargin: 48
+                        // Clear of the mark, as the other sheets' rows are.
+                        Layout.rightMargin: choice.indicator.width
+                                            + choice.spacing
                         text: choice.text
                         elide: Text.ElideRight
                         font.pixelSize: Theme.bodySize

@@ -175,9 +175,10 @@ BottomSheet {
             Layout.alignment: Qt.AlignRight
             Layout.maximumWidth: parent.width
             flat: true
-            topInset: 0
-            bottomInset: 0
-            implicitHeight: Theme.touch - 8
+            // A whole touch target, drawn as tall as it was.
+            topInset: 4
+            bottomInset: 4
+            implicitHeight: Theme.touch
             font.pixelSize: Theme.labelSize
             text: qsTr("Swap files")
             enabled: sheet.signatureId >= 0 || sheet.originalId >= 0

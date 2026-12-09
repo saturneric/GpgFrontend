@@ -119,10 +119,14 @@ BottomSheet {
                     readonly property bool chosen:
                         sheet.color.toLowerCase() === modelData.color.toLowerCase()
 
-                    implicitWidth: 44
-                    implicitHeight: 44
+                    // A whole touch target, the colour drawn smaller in it.
+                    implicitWidth: Theme.touch
+                    implicitHeight: Theme.touch
                     checkable: true
                     checked: chosen
+                    // A tap on the chosen one again would leave it unchecked
+                    // for a screen reader: the binding comes back at once.
+                    onToggled: checked = Qt.binding(() => chosen)
                     onClicked: {
                         sheet.color = modelData.color
                         hex.text = modelData.color
