@@ -119,19 +119,36 @@ KeyUIDSignDialog::KeyUIDSignDialog(int channel, const GpgKeyPtr& key,
   m_key_list_ =
       new KeyList(channel, KeyMenuAbility::kSEARCH_BAR, kSignerColumns, this);
   m_key_list_->SetPersistenceScope("uid_sign", kSignerColumns);
+  // The rPGP engine certifies only with a key of the target's own version:
+  // other OpenPGP programs discard a v4 certification on a v6 key and the
+  // reverse.
+  const auto same_version_only =
+      OpenPGPContext::GetInstance(channel).Engine() == OpenPGPEngine::kRPGP;
+  const auto key_version = m_key_->KeyVersion();
   m_key_list_->AddListGroupTab(
       tr("Certifying Keys"), "signers", GpgKeyTableDisplayMode::kPRIVATE_KEY,
-      [key_id](const GpgAbstractKey* key) -> bool {
+      [key_id, same_version_only,
+       key_version](const GpgAbstractKey* key) -> bool {
         if (key->KeyType() != GpgAbstractKeyType::kGPG_KEY) return false;
+        const auto* gpg_key = dynamic_cast<const GpgKey*>(key);
+        if (same_version_only && gpg_key->KeyVersion() != key_version) {
+          return false;
+        }
         return !(key->IsDisabled() || !key->IsHasCertCap() ||
-                 !dynamic_cast<const GpgKey*>(key)->IsHasMasterKey() ||
-                 key->IsExpired() || key->IsRevoked() || key_id == key->ID());
+                 !gpg_key->IsHasMasterKey() || key->IsExpired() ||
+                 key->IsRevoked() || key_id == key->ID());
       });
   m_key_list_->SetCategoryRailVisible(false);
   m_key_list_->SetChromeInset({0, 0, 0, 0}, {0, 0, 0, 0});
   m_key_list_->SetFilteredOutText(
-      tr("None of your private keys can certify. A key needs its primary "
-         "secret key, and must not be expired, revoked or disabled."));
+      same_version_only
+          ? tr("None of your private keys can certify this key. A key needs "
+               "its primary secret key, must not be expired, revoked or "
+               "disabled, and must be of the same OpenPGP key version as "
+               "this key.")
+          : tr("None of your private keys can certify. A key needs its "
+               "primary secret key, and must not be expired, revoked or "
+               "disabled."));
   m_key_list_->SlotRefresh();
   // The usual case is one key of your own: nothing to choose.
   m_key_list_->CheckSoleKey();

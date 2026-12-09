@@ -14943,6 +14943,11 @@ Faites un clic droit sur une clé dans un autre onglet et utilisez Catégorie po
         <translation>Clés de certification</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="145"/>
+        <source>None of your private keys can certify this key. A key needs its primary secret key, must not be expired, revoked or disabled, and must be of the same OpenPGP key version as this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="132"/>
         <source>None of your private keys can certify. A key needs its primary secret key, and must not be expired, revoked or disabled.</source>
         <translation>Aucune de vos clés privées ne peut certifier. Une clé a besoin de sa clé secrète primaire et ne doit être ni expirée, ni révoquée, ni désactivée.</translation>

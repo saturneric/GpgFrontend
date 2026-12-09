@@ -14946,6 +14946,11 @@ Fai clic destro su una chiave in un&apos;altra scheda e usa Categoria per archiv
         <translation>Chiavi di certificazione</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="145"/>
+        <source>None of your private keys can certify this key. A key needs its primary secret key, must not be expired, revoked or disabled, and must be of the same OpenPGP key version as this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="132"/>
         <source>None of your private keys can certify. A key needs its primary secret key, and must not be expired, revoked or disabled.</source>
         <translation>Nessuna delle tue chiavi private può certificare. Una chiave necessita della sua chiave segreta primaria e non deve essere scaduta, revocata o disabilitata.</translation>

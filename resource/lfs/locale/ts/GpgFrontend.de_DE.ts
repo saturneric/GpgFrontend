@@ -14942,6 +14942,11 @@ Klicken Sie in einem anderen Tab mit der rechten Maustaste auf einen Schlüssel 
         <translation>Beglaubigende Schlüssel</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="145"/>
+        <source>None of your private keys can certify this key. A key needs its primary secret key, must not be expired, revoked or disabled, and must be of the same OpenPGP key version as this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="132"/>
         <source>None of your private keys can certify. A key needs its primary secret key, and must not be expired, revoked or disabled.</source>
         <translation>Keiner Ihrer privaten Schlüssel kann beglaubigen. Ein Schlüssel benötigt seinen primären geheimen Schlüssel und muss gültig, nicht widerrufen und nicht deaktiviert sein.</translation>

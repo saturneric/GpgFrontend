@@ -14892,6 +14892,11 @@ Right-click a key in another tab and use Category to file it here.</source>
         <translation>认证密钥</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="145"/>
+        <source>None of your private keys can certify this key. A key needs its primary secret key, must not be expired, revoked or disabled, and must be of the same OpenPGP key version as this key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyUIDSignDialog.cpp" line="132"/>
         <source>None of your private keys can certify. A key needs its primary secret key, and must not be expired, revoked or disabled.</source>
         <translation>您的私钥均无法进行认证。密钥需要其主私钥，且不得已过期、已吊销或已禁用。</translation>

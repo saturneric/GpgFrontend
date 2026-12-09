@@ -192,6 +192,14 @@ void KeyPairUIDTab::slot_refresh_uid_list() {
     this->buffered_uids_.push_back(std::move(uid));
   }
 
+  // Listed by the engine for the key as it is now: under rPGP they are
+  // checked against the signers' keys here, not read from the key listing.
+  certifications_ =
+      IsOpSupported<ListCertificationsOpTag>(current_gpg_context_channel_)
+          ? KeyManagementOperation::GetInstance(current_gpg_context_channel_)
+                .ListCertifications(m_key_)
+          : KeyCertifications{};
+
   const int rows = static_cast<int>(buffered_uids_.size());
   uid_list_->setRowCount(rows);
 
@@ -258,8 +266,8 @@ void KeyPairUIDTab::slot_refresh_sig_list() {
       continue;
     }
 
-    auto signatures = uid.GetSignatures();
-    for (auto& sig : *signatures) {
+    auto signatures = certifications_.value(uid.GetUID());
+    for (auto& sig : signatures) {
       if (sig.IsInvalid() || sig.IsRevoked()) {
         continue;
       }
@@ -484,7 +492,7 @@ void KeyPairUIDTab::contextMenuEvent(QContextMenuEvent* event) {
   };
 
   if (in(sig_list_)) {
-    if (!sig_list_->selectedItems().isEmpty()) {
+    if (!sig_list_->selectedItems().isEmpty() && !sign_popup_menu_->isEmpty()) {
       sign_popup_menu_->exec(event->globalPos());
     }
     return;
@@ -517,6 +525,11 @@ void KeyPairUIDTab::slot_add_sign_single() {
 
 void KeyPairUIDTab::create_sign_popup_menu() {
   sign_popup_menu_ = new QMenu(this);
+
+  // Not every engine can revoke a certification; without it there is no menu.
+  if (!IsOpSupported<RevKeySignatureOpTag>(current_gpg_context_channel_)) {
+    return;
+  }
 
   auto* del_sign_act = new QAction(tr("Revoke Certification..."), this);
   connect(del_sign_act, &QAction::triggered, this,

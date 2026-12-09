@@ -126,6 +126,7 @@ class KeyPairUIDTab : public QWidget {
   QMenu* sign_popup_menu_{};                         ///<
   QList<GpgUID> buffered_uids_;                      ///<
   QList<GpgKeySignature> buffered_signatures_;       ///<
+  KeyCertifications certifications_;                 ///< of m_key_, by user ID
 
   QAction* set_primary_uid_act_;
   QAction* sign_uid_act_;
