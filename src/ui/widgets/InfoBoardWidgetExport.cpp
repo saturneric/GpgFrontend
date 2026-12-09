@@ -112,7 +112,15 @@ auto InfoBoardWidget::ExportReportPng(const QString& file_path) const -> bool {
     image.setText(u"Comment"_s, current_copy_text_);
   }
 
-  return image.save(file_path, "PNG");
+  // Written whole or not at all, like the text export: a failed write must
+  // not leave a truncated image in place of the file the user replaced.
+  QSaveFile file(file_path);
+  if (!file.open(QIODevice::WriteOnly)) return false;
+  if (!image.save(&file, "PNG")) {
+    file.cancelWriting();
+    return false;
+  }
+  return file.commit();
 }
 
 void InfoBoardWidget::export_doc_as_png(const QString& file_path) {
