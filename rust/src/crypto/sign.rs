@@ -205,16 +205,6 @@ where
                 builder.to_writer(&mut rng, &mut output_stream)
             };
 
-            if result.is_err() {
-                log::warn!("Stream signing pipeline failed. Evicting all target password caches.");
-                for (skey, _) in &parsed_keys {
-                    PASSWORD_CACHE.remove_by_fpr(&skey.primary_key.fingerprint().to_string());
-                    for sub in &skey.secret_subkeys {
-                        PASSWORD_CACHE.remove_by_fpr(&sub.key.fingerprint().to_string());
-                    }
-                }
-            }
-
             result.record_err_with(|| {
                 crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
             })?;
