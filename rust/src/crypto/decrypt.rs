@@ -321,7 +321,9 @@ fn pkesk_session_key(
     user_data: *mut c_void,
 ) -> Result<(PlainSessionKey, String, AcceptedCiphers), GfrStatus> {
     let mut tried: Vec<String> = Vec::new();
-    let mut failure: Option<GfrStatus> = None;
+    // The most telling failure so far, with the detail it set: a later key
+    // that fails less tellingly sets its own detail, which must not show.
+    let mut failure: Option<(GfrStatus, String)> = None;
 
     if let Some(cb) = fetch_seckey_cb {
         for rec in recipients {
@@ -347,6 +349,9 @@ fn pkesk_session_key(
                 }
                 tried.push(fpr);
 
+                // A failure that sets no detail of its own must not take an
+                // earlier key's.
+                crate::err::clear_last_error();
                 match pkesk_session_key_with(channel, esks, &skey, &rec.key_id, fetch_pwd_cb) {
                     Ok(session_key) => {
                         let accepted = crate::crypto::encrypt::accepted_ciphers(
@@ -355,30 +360,43 @@ fn pkesk_session_key(
                         return Ok((session_key, rec.key_id.clone(), accepted));
                     }
                     Err(GfrStatus::ErrorCanceled) => return Err(GfrStatus::ErrorCanceled),
-                    Err(status) => failure = Some(more_telling_failure(failure, status)),
+                    Err(status) => {
+                        if failure
+                            .as_ref()
+                            .is_none_or(|(kept, _)| more_telling_failure(*kept, status))
+                        {
+                            failure = Some((status, crate::err::last_error()));
+                        }
+                    }
                 }
             }
         }
     }
 
-    Err(failure.unwrap_or_else(|| {
-        set_last_error("no available secret key matches any recipient of this message");
-        GfrStatus::ErrorNoKey
-    }))
+    Err(match failure {
+        Some((status, detail)) => {
+            set_last_error(&detail);
+            status
+        }
+        None => {
+            set_last_error("no available secret key matches any recipient of this message");
+            GfrStatus::ErrorNoKey
+        }
+    })
 }
 
-/// Keep the most telling of two session-key failures: a passphrase problem
-/// over a packet that did not open or a session key that was refused, over
-/// "no packet for this key". The kept status matches the detail it set.
-fn more_telling_failure(kept: Option<GfrStatus>, next: GfrStatus) -> GfrStatus {
-    match (kept, next) {
-        (Some(GfrStatus::ErrorBadPassphrase), _) => GfrStatus::ErrorBadPassphrase,
-        (
-            Some(kept @ (GfrStatus::ErrorDecryptionFailed | GfrStatus::ErrorInvalidData)),
-            GfrStatus::ErrorNoKey,
-        ) => kept,
-        (_, next) => next,
-    }
+/// Whether the session-key failure `next` tells more than `kept`: a
+/// passphrase problem (a wrong one, or none to be had) over a packet that did
+/// not open or a session key that was refused, over "no packet for this key".
+/// Of two that tell as much, the first is kept, so the order the keys are
+/// tried in cannot swap one for the other.
+fn more_telling_failure(kept: GfrStatus, next: GfrStatus) -> bool {
+    let rank = |status| match status {
+        GfrStatus::ErrorBadPassphrase | GfrStatus::ErrorFetchPasswordFailed => 2,
+        GfrStatus::ErrorNoKey => 0,
+        _ => 1,
+    };
+    rank(next) > rank(kept)
 }
 
 /// [`pkesk_session_key`] for one secret key `skey`, found for the recipient
@@ -1554,23 +1572,101 @@ mod rfc9580_envelope_tests {
     #[test]
     fn a_refused_session_key_outranks_a_later_missing_one() {
         use GfrStatus::*;
-        assert_eq!(
-            more_telling_failure(Some(ErrorInvalidData), ErrorNoKey),
-            ErrorInvalidData
-        );
-        assert_eq!(
-            more_telling_failure(Some(ErrorDecryptionFailed), ErrorNoKey),
-            ErrorDecryptionFailed
-        );
-        assert_eq!(
-            more_telling_failure(Some(ErrorBadPassphrase), ErrorInvalidData),
+        assert!(!more_telling_failure(ErrorInvalidData, ErrorNoKey));
+        assert!(!more_telling_failure(ErrorDecryptionFailed, ErrorNoKey));
+        assert!(!more_telling_failure(ErrorBadPassphrase, ErrorInvalidData));
+        assert!(more_telling_failure(ErrorNoKey, ErrorInvalidData));
+    }
+
+    /// A passphrase that could not be had for a matching key is a passphrase
+    /// problem too: it outranks a later key's failure, and a tie keeps the
+    /// first.
+    #[test]
+    fn a_missing_passphrase_outranks_a_later_failure() {
+        use GfrStatus::*;
+        for later in [ErrorDecryptionFailed, ErrorInvalidData, ErrorNoKey] {
+            assert!(!more_telling_failure(ErrorFetchPasswordFailed, later));
+            assert!(more_telling_failure(later, ErrorFetchPasswordFailed));
+        }
+        assert!(!more_telling_failure(
+            ErrorFetchPasswordFailed,
             ErrorBadPassphrase
+        ));
+        assert!(!more_telling_failure(
+            ErrorDecryptionFailed,
+            ErrorDecryptionFailed
+        ));
+    }
+
+    /// With a hidden recipient every key is tried. The matching key's missing
+    /// passphrase, and its detail, are reported whichever key comes first.
+    #[test]
+    fn a_hidden_recipient_reports_the_missing_passphrase_in_either_key_order() {
+        use crate::testutil::{cb, keys};
+        use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+        // A fresh key: no passphrase of it can be in the cache.
+        let right = keys::generate(
+            "Hidden <hidden@example.test>",
+            &keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
+            &[keys::cfg(
+                GfrKeyAlgo::ED25519,
+                false,
+                true,
+                GfrOpenPGPKeyVersion::V4,
+            )],
         );
-        assert_eq!(more_telling_failure(None, ErrorNoKey), ErrorNoKey);
-        assert_eq!(
-            more_telling_failure(Some(ErrorNoKey), ErrorInvalidData),
-            ErrorInvalidData
-        );
+        let public = pgp::composed::SignedPublicKey::from(right.clone())
+            .to_armored_string(crate::utils::armor_opts())
+            .unwrap();
+        let mut locked = right.clone();
+        let pw = pgp::types::Password::from(cb::CORRECT_PASSPHRASE);
+        for sub in &mut locked.secret_subkeys {
+            sub.key.set_password(rand::thread_rng(), &pw).unwrap();
+        }
+        locked
+            .primary_key
+            .set_password(rand::thread_rng(), &pw)
+            .unwrap();
+
+        let mut sealed = Vec::new();
+        crate::crypto::encrypt_and_sign_stream_hiding_internal(
+            0,
+            "",
+            Cursor::new(b"hidden".to_vec()),
+            &mut sealed,
+            &[&public],
+            &[true],
+            &[],
+            None,
+            false,
+        )
+        .expect("encrypt");
+
+        // Several keys in one block, as the host hands them over.
+        let other = keys::V4_SIGN.secret.clone();
+        let mut details = Vec::new();
+        for keys in [vec![locked.clone(), other.clone()], vec![other, locked]] {
+            let mut block = Vec::new();
+            pgp::armor::write(
+                &keys,
+                pgp::armor::BlockType::PrivateKey,
+                &mut block,
+                None,
+                true,
+            )
+            .unwrap();
+            cb::set_seckey_answer(std::str::from_utf8(&block).unwrap());
+            let res = decrypt_internal(
+                0,
+                &sealed,
+                Some(cb::seckey_fetch),
+                Some(cb::pwd_failed),
+                std::ptr::null_mut(),
+            );
+            assert_eq!(res.err(), Some(GfrStatus::ErrorFetchPasswordFailed));
+            details.push(crate::err::last_error());
+        }
+        assert_eq!(details[0], details[1]);
     }
 
     /// RFC 9580 §13.7 / finding H2: a legacy Symmetrically Encrypted Data packet
