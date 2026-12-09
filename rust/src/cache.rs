@@ -141,46 +141,102 @@ fn unlock_memory(_buf: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// A passphrase buffer that zeroes its memory when dropped.
-pub struct CachedSecret {
-    data: Vec<u8>,
-    locked: bool, // if locked, the secret is currently in use and should not be evicted from the cache
+/// The granularity of memory locks.
+#[cfg(unix)]
+fn page_size() -> usize {
+    // SAFETY: sysconf only reads a system value.
+    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    usize::try_from(size)
+        .ok()
+        .filter(|&s| s > 0)
+        .unwrap_or(4096)
 }
+
+/// The granularity of memory locks: 4 KiB on every Windows this runs on.
+#[cfg(not(unix))]
+fn page_size() -> usize {
+    4096
+}
+
+/// A passphrase buffer that zeroes its memory when dropped.
+///
+/// Kept on pages of its own: memory locks do not stack, so unlocking one
+/// secret's page, when it is dropped or replaced, would unlock every other
+/// secret that shared the page.
+pub struct CachedSecret {
+    data: std::ptr::NonNull<u8>,
+    len: usize,
+    layout: std::alloc::Layout,
+    /// Whether the pages were locked, so dropping unlocks them.
+    locked: bool,
+}
+
+// SAFETY: the pages are owned by this value alone and only read through
+// `&self`, as a Vec<u8> would be.
+unsafe impl Send for CachedSecret {}
+// SAFETY: as above; nothing mutates them through a shared reference.
+unsafe impl Sync for CachedSecret {}
 
 /// Never prints the passphrase: a derived `Debug` did, into any log or
 /// panic message that formatted the cache.
 impl std::fmt::Debug for CachedSecret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CachedSecret")
-            .field("len", &self.data.len())
+            .field("len", &self.len)
             .field("locked", &self.locked)
             .finish()
     }
 }
 
 impl CachedSecret {
-    pub fn new(data: Vec<u8>) -> Self {
-        let locked = lock_memory(&data).is_ok();
-        Self { data, locked }
+    pub fn new(mut data: Vec<u8>) -> Self {
+        let page = page_size();
+        let size = data.len().div_ceil(page).max(1) * page;
+        let layout = std::alloc::Layout::from_size_align(size, page)
+            .expect("a whole number of pages is a valid layout");
+        // SAFETY: the layout's size is not zero.
+        let pages = unsafe { std::alloc::alloc_zeroed(layout) };
+        let Some(pages) = std::ptr::NonNull::new(pages) else {
+            std::alloc::handle_alloc_error(layout)
+        };
+        // SAFETY: `pages` holds `size` >= `data.len()` bytes, and the two do
+        // not overlap.
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), pages.as_ptr(), data.len()) };
+        let len = data.len();
+        data.zeroize();
+        let mut secret = Self {
+            data: pages,
+            len,
+            layout,
+            locked: false,
+        };
+        secret.locked = len > 0 && lock_memory(secret.pages()).is_ok();
+        secret
     }
 
     pub fn as_slice(&self) -> &[u8] {
-        self.data.as_slice()
+        // SAFETY: the first `len` bytes of the pages hold the secret.
+        unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.len) }
+    }
+
+    /// Every byte of the pages, the unused tail included.
+    fn pages(&self) -> &[u8] {
+        // SAFETY: the allocation is `layout.size()` bytes.
+        unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.layout.size()) }
     }
 }
 
 impl Drop for CachedSecret {
     fn drop(&mut self) {
-        // Zero the bytes where they are, keeping the length: `Vec::zeroize`
-        // also empties the Vec, and unlocking an empty one unlocked nothing,
-        // so every cached passphrase left its pages locked.
-        self.data.as_mut_slice().zeroize();
+        // SAFETY: the allocation is `layout.size()` bytes, owned by `self`.
+        unsafe { std::slice::from_raw_parts_mut(self.data.as_ptr(), self.layout.size()) }.zeroize();
 
         // Unlock the memory if it was successfully locked. This is a best-effort attempt;
         if self.locked {
-            let _ = unlock_memory(&self.data);
+            let _ = unlock_memory(self.pages());
         }
-        self.data.zeroize();
+        // SAFETY: allocated in `new` with this layout.
+        unsafe { std::alloc::dealloc(self.data.as_ptr(), self.layout) };
     }
 }
 
@@ -1021,6 +1077,24 @@ mod tests {
     fn a_cached_secret_exposes_its_bytes() {
         let s = CachedSecret::new(b"passphrase".to_vec());
         assert_eq!(s.as_slice(), b"passphrase");
+    }
+
+    #[test]
+    fn each_cached_secret_has_pages_of_its_own() {
+        // Locks do not stack: a page two secrets shared was unlocked by the
+        // first one dropped, the other still on it.
+        let page = page_size();
+        let secrets: Vec<CachedSecret> = (0..8).map(|i| CachedSecret::new(vec![i; 16])).collect();
+        let mut starts: Vec<usize> = secrets
+            .iter()
+            .map(|s| s.as_slice().as_ptr() as usize)
+            .collect();
+        for (i, s) in secrets.iter().enumerate() {
+            assert_eq!(starts[i] % page, 0);
+            assert_eq!(s.as_slice(), vec![i as u8; 16]);
+        }
+        starts.sort_unstable();
+        assert!(starts.windows(2).all(|w| w[1] - w[0] >= page));
     }
 
     #[test]
