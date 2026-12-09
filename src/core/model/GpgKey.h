@@ -197,7 +197,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto PrimaryKeyLength() const -> unsigned int;
 
   /**
-   * @brief
+   * @brief Whether a usable part of the key can encrypt; the same answer as
+   * IsHasActualEncrCap(), under the GpgAbstractKey interface name.
    *
    * @return true
    * @return false
@@ -214,7 +215,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasActualEncrCap() const -> bool;
 
   /**
-   * @brief
+   * @brief Whether a usable part of the key can sign; the same answer as
+   * IsHasActualSignCap(), under the GpgAbstractKey interface name.
    *
    * @return true
    * @return false
@@ -230,7 +232,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasActualSignCap() const -> bool;
 
   /**
-   * @brief
+   * @brief Whether a usable part of the key can certify; the same answer as
+   * IsHasActualCertCap(), under the GpgAbstractKey interface name.
    *
    * @return true
    * @return false
@@ -246,7 +249,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasActualCertCap() const -> bool;
 
   /**
-   * @brief
+   * @brief Whether a usable part of the key can authenticate; the same answer
+   * as IsHasActualAuthCap(), under the GpgAbstractKey interface name.
    *
    * @return true
    * @return false

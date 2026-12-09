@@ -42,10 +42,8 @@ namespace GpgFrontend {
 using KeyId = QString;
 using SubkeyId = QString;
 using KeyIdArgsList = QStringList;                            ///<
-using UIDArgsList = QStringList;                              ///<
 using SignIdArgsList = QList<QPair<QString, QString>>;        ///<
 using KeyArgsList = QList<GpgKey>;                            ///<
-using GpgKeyLinkList = QList<GpgKey>;                         ///<
 using GpgKeyList = QList<GpgKey>;                             ///<
 using GpgAbstractKeyPtr = QSharedPointer<GpgAbstractKey>;     ///<
 using GpgAbstractKeyPtrList = QList<GpgAbstractKeyPtr>;       ///<

@@ -81,9 +81,10 @@ auto GpgSignature::GetStatus() const -> GFError {
         return RpgpSignatureError(GFErrorCode::kSIGNATURE_EXPIRED);
       case GFSignatureStatus::kWEAK_HASH:
         return RpgpSignatureError(GFErrorCode::kUNSUPPORTED_ALGORITHM);
-      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG; that the key was
-      // still good when it signed tells them apart from kKEY_EXPIRED and
-      // kKEY_REVOKED (see IsKeyExpiredAtSigning()).
+      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG. For expiry, that
+      // the key was still good when it signed is kept apart from kKEY_EXPIRED
+      // by IsKeyExpiredAtSigning(); for revocation nothing keeps it, so
+      // kKEY_REVOKED_SINCE reads exactly like kKEY_REVOKED.
       case GFSignatureStatus::kKEY_EXPIRED_SINCE:
         return RpgpSignatureError(GFErrorCode::kKEY_EXPIRED);
       case GFSignatureStatus::kKEY_REVOKED_SINCE:
