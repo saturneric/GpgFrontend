@@ -963,6 +963,13 @@ endif()
 
 add_subdirectory(third_party)
 
+# The engine's C++ header (core/GFCoreRust.h), which rust/build.rs generates,
+# goes beside this tree's other generated headers rather than into src/: two
+# build trees would otherwise share one copy, and a read-only checkout could
+# not build. Everything that includes it already has GF_GENERATED_SOURCE_DIR
+# on its include path, ahead of src/.
+corrosion_set_env_vars(gf_rust GFR_HEADER_DIR=${GF_GENERATED_SOURCE_DIR}/core)
+
 # single source of truth for the UI locales shared by the app and all modules
 include(${CMAKE_SOURCE_DIR}/cmake/Translations.cmake)
 

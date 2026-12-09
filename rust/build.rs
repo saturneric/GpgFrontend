@@ -147,10 +147,15 @@ fn main() {
 
     emit_build_info(&crate_dir);
 
-    let mut output_file = PathBuf::from(&crate_dir);
-    output_file.pop();
-    output_file.push("src");
-    output_file.push("core");
+    // The C++ header goes into the build tree that asked for it: CMake points
+    // GFR_HEADER_DIR at its generated core/ directory, so two build trees
+    // never share one copy and a read-only checkout still builds. A plain
+    // cargo build, which no C++ reads, leaves it in OUT_DIR.
+    println!("cargo:rerun-if-env-changed=GFR_HEADER_DIR");
+    let mut output_file = match env::var_os("GFR_HEADER_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => PathBuf::from(env::var("OUT_DIR").unwrap()),
+    };
 
     if !output_file.exists() {
         fs::create_dir_all(&output_file).expect("failed to create include directory");
@@ -160,11 +165,20 @@ fn main() {
 
     let config = cbindgen::Config::from_root_or_default(&crate_dir);
 
-    cbindgen::Builder::new()
+    let written = cbindgen::Builder::new()
         .with_crate(crate_dir)
         .with_config(config)
         .with_language(cbindgen::Language::Cxx)
         .generate()
         .expect("failed to generate binding file")
-        .write_to_file(output_file);
+        .write_to_file(&output_file);
+
+    // A header that is missing, deleted by hand say, makes this script run
+    // again. Watched only when this run left it as it was: cargo takes a file
+    // written while the script runs for a changed input, and would run the
+    // script, and rebuild the crate, once more for nothing. A run that wrote
+    // it watches it from the next run on, which any source change starts.
+    if !written {
+        println!("cargo:rerun-if-changed={}", output_file.display());
+    }
 }

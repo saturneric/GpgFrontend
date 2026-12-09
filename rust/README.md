@@ -3,7 +3,8 @@
 The `rust/` directory is a self-contained Rust crate (`gf-rust`) that provides
 OpenPGP operations to the C++ core of GpgFrontend. It is compiled as a static
 library (`libgf_rust.a`) and its public C API is generated automatically at
-build time by **cbindgen** into `src/core/GFCoreRust.h`.
+build time by **cbindgen** into `core/GFCoreRust.h` under the build tree's
+`src/` (`$GFR_HEADER_DIR`, or Cargo's `OUT_DIR` when that is unset).
 
 OpenPGP is provided by the rPGP crate (`pgp`). Base behavior targets RFC 9580;
 post-quantum algorithms target RFC 9980 (the crate's `pqc` feature).
@@ -292,9 +293,10 @@ hits across unrelated symmetric messages.
 ### cbindgen generates the C header
 
 `build.rs` runs cbindgen over the entire source tree and writes
-`src/core/GFCoreRust.h`. cbindgen reads every `.rs` file — not just the
-public ones — so syntax that cbindgen's parser does not support will break the
-build even in private modules.
+`GFCoreRust.h` into `$GFR_HEADER_DIR` (CMake points it at `<build>/src/core`).
+cbindgen reads every `.rs` file, not just the public ones, so syntax that
+cbindgen's parser does not support will break the build even in private
+modules.
 
 **Known cbindgen constraint (v0.29.2):** Do **not** use `if let … && let …`
 (let-chain syntax, stabilised in Rust 1.87). Use nested `if let` instead.
@@ -315,5 +317,5 @@ Three lints are suppressed in `lib.rs` for legitimate reasons:
 2. **Implement the logic** in the appropriate `crypto/` sub-module (`encrypt.rs`, `decrypt.rs`, `sign.rs`, or `verify.rs`). Follow the existing pattern: streaming function first, then a thin in-memory wrapper that wraps the data in a `Cursor`.
 3. **Add the FFI entry point** to the appropriate `ffi/crypto/` file. Follow the `catch_unwind` + null-check + delegate + leak pattern.
 4. **Add a free function** in `ffi/mem.rs` if the new function returns heap-allocated data.
-5. **Run `cargo build`** — cbindgen regenerates the header automatically. Verify the new symbol appears in `src/core/GFCoreRust.h`.
+5. **Run `cargo build`**: cbindgen regenerates the header automatically. Verify the new symbol appears in `<build>/src/core/GFCoreRust.h`.
 6. **Run `cargo clippy`** — the baseline is zero warnings.

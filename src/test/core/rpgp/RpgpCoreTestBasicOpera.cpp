@@ -30,7 +30,7 @@
 #include <algorithm>
 
 #include "RpgpCoreTest.h"
-#include "core//GFCoreRust.h"
+#include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"

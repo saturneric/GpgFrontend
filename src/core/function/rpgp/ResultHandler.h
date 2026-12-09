@@ -28,7 +28,7 @@
 
 #pragma once
 
-#include "GFCoreRust.h"
+#include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/model/GFBuffer.h"
 #include "core/model/GpgKey.h"
