@@ -26,12 +26,8 @@
  *
  */
 
-// When the staged output of a file or archive operation may be committed.
-//
-// A warning (status 0) must keep the output: decrypting a file that was also
-// encrypted to recipients whose keys you lack used to delete the decrypted
-// file, while the same message decrypted as text was shown. A failure (< 0)
-// must still discard it.
+// Which staged outputs of a file or archive batch are kept, and what the
+// report says became of each.
 
 #include <gtest/gtest.h>
 
@@ -46,10 +42,8 @@ using GpgFrontend::GpgOperaResult;
 using GpgFrontend::OutputAction;
 using GpgFrontend::OutputFate;
 using UI::AssignFileBatchIdentity;
-using UI::IsFileOperaSuccessful;
 using UI::KeptFileOutputs;
 using UI::RecordBatchOutputs;
-using UI::RecordCommittedOutputs;
 using UI::RecordDiscardedOutputs;
 
 auto Result(int status) -> GpgOperaResult {
@@ -67,59 +61,6 @@ auto Staged(int status, const QString& staged) -> GpgOperaResult {
 }
 
 }  // namespace
-
-TEST(FileOperaOutcomeTest, NoResultsAreNotASuccess) {
-  EXPECT_FALSE(IsFileOperaSuccessful({}, 0));
-}
-
-TEST(FileOperaOutcomeTest, SuccessIsCommitted) {
-  EXPECT_TRUE(IsFileOperaSuccessful({Result(1)}, 1));
-  EXPECT_TRUE(IsFileOperaSuccessful({Result(1), Result(1)}, 2));
-}
-
-TEST(FileOperaOutcomeTest, AWarningIsCommitted) {
-  EXPECT_TRUE(IsFileOperaSuccessful({Result(0)}, 1));
-  EXPECT_TRUE(IsFileOperaSuccessful({Result(1), Result(0)}, 2));
-}
-
-TEST(FileOperaOutcomeTest, AFailureIsDiscarded) {
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(-1)}, 1));
-}
-
-TEST(FileOperaOutcomeTest, AnyFailureAmongWarningsIsDiscarded) {
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(0), Result(-1)}, 2));
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(-1), Result(0)}, 2));
-}
-
-TEST(FileOperaOutcomeTest, AnyFailureAmongSuccessesIsDiscarded) {
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(1), Result(-1), Result(1)}, 3));
-}
-
-// A decryption whose signature failed still decrypted: its output is kept and
-// the signature reported. One whose decryption failed is not.
-TEST(FileOperaOutcomeTest, ADecryptionWithABadSignatureIsCommitted) {
-  auto bad_signature = Result(-1);
-  bad_signature.op_info.outputStatus = 1;
-  EXPECT_TRUE(IsFileOperaSuccessful({bad_signature}, 1));
-
-  auto failed_decryption = Result(-1);
-  failed_decryption.op_info.outputStatus = -1;
-  EXPECT_FALSE(IsFileOperaSuccessful({failed_decryption}, 1));
-}
-
-TEST(FileOperaOutcomeTest, AMissingResultIsAFailure) {
-  // An operation that has not reported yet may still be writing into its
-  // staging directory. Committing or cleaning up around it is not safe, so a
-  // batch with fewer results than operations is never a success.
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(1)}, 2));
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(1), Result(0)}, 3));
-  EXPECT_FALSE(IsFileOperaSuccessful({}, 1));
-  EXPECT_TRUE(IsFileOperaSuccessful({Result(1), Result(0)}, 2));
-}
-
-TEST(FileOperaOutcomeTest, MoreResultsThanOperationsIsAFailure) {
-  EXPECT_FALSE(IsFileOperaSuccessful({Result(1), Result(1)}, 1));
-}
 
 TEST(FileOperaOutcomeTest, BatchIdentityComesFromTheStagedOutput) {
   // A file and a directory are both index 0 of their own category.
@@ -171,9 +112,9 @@ TEST(FileOperaOutcomeTest, ACommitFailureMarksWhatWasAndWasNotWritten) {
   const QStringList finals{u"/o/a"_s, u"/o/b"_s, u"/o/c"_s};
   const QStringList staged{u"/w/a"_s, u"/w/b"_s, u"/w/c"_s};
   GpgFrontend::InfoBoardBatchContext ctx;
-  RecordCommittedOutputs(ctx, finals, 1,
-                         SafeOutputCommitStep::kMOVE_EXISTING_ASIDE, staged,
-                         {true, true, false});
+  RecordBatchOutputs(ctx, {}, {true, true, true}, finals, 1,
+                     SafeOutputCommitStep::kMOVE_EXISTING_ASIDE, staged,
+                     {true, true, false});
 
   EXPECT_EQ(ctx.fates.value(0), OutputFate::kCOMMITTED);
   EXPECT_EQ(ctx.output_paths.value(0), u"/o/a"_s);
@@ -191,9 +132,9 @@ TEST(FileOperaOutcomeTest, ACommitFailureMarksWhatWasAndWasNotWritten) {
 
 TEST(FileOperaOutcomeTest, ASuccessfulCommitMarksEveryOutputWritten) {
   GpgFrontend::InfoBoardBatchContext ctx;
-  RecordCommittedOutputs(ctx, {u"/o/a"_s, u"/o/b"_s}, -1,
-                         SafeOutputCommitStep::kMOVE_INTO_PLACE,
-                         {u"/w/a"_s, u"/w/b"_s}, {});
+  RecordBatchOutputs(ctx, {}, {true, true}, {u"/o/a"_s, u"/o/b"_s}, -1,
+                     SafeOutputCommitStep::kMOVE_INTO_PLACE,
+                     {u"/w/a"_s, u"/w/b"_s}, {});
   EXPECT_EQ(ctx.fates.value(0), OutputFate::kCOMMITTED);
   EXPECT_EQ(ctx.fates.value(1), OutputFate::kCOMMITTED);
   EXPECT_TRUE(ctx.output_errors.isEmpty());

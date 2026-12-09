@@ -36,28 +36,6 @@
 namespace GpgFrontend::UI {
 
 /**
- * @brief Whether the staged output of a file or archive operation may be
- * committed to its final path.
- *
- * Decided by GpgOpResultInfo::OutputReleasable(): output whose production
- * succeeded is kept, warnings included (e.g. an unknown recipient or a missing
- * signer key), and so is a decryption whose signature failed, which is
- * reported; output whose production failed, a decryption or its integrity
- * check, is discarded. A successful staging and finalization step is still
- * required on top of this.
- *
- * Exposed primarily for unit testing.
- *
- * @param results the results of every operation that wrote staged output
- * @param operation_count how many operations the batch started; an operation
- *        without a result may still be writing, so it counts as a failure
- * @return true when every operation reported exactly one result and none
- *         failed
- */
-auto GF_UI_EXPORT IsFileOperaSuccessful(const QList<GpgOperaResult>& results,
-                                        qsizetype operation_count) -> bool;
-
-/**
  * @brief Which staged outputs of a file batch are kept, each on its own.
  *
  * The phone's rule (Shell::KeepsFileOutput()): an output is kept when making
@@ -107,16 +85,6 @@ void GF_UI_EXPORT RecordDiscardedOutputs(InfoBoardBatchContext& context,
                                          const QList<bool>& removed);
 
 /**
- * @brief Record what committing a batch did.
- *
- * @param final_paths each input's final output path, in batch order
- * @param failed_index the output whose commit failed; -1 when all were
- * @param failed_step which step of that commit failed
- * @param staged_paths each input's staged path, for the cleanup's errors
- * @param removed DiscardSafeOutput()'s answer per staged path after a failed
- *        commit; empty when nothing was cleaned up
- */
-/**
  * @brief Record what a batch did with each output, some kept and some not.
  *
  * The kept outputs were committed in batch order; one failing at
@@ -135,12 +103,5 @@ void GF_UI_EXPORT RecordBatchOutputs(
     const QList<bool>& kept, const QStringList& final_paths,
     qsizetype failed_index, SafeOutputCommitStep failed_step,
     const QStringList& staged_paths, const QList<bool>& removed);
-
-void GF_UI_EXPORT RecordCommittedOutputs(InfoBoardBatchContext& context,
-                                         const QStringList& final_paths,
-                                         qsizetype failed_index,
-                                         SafeOutputCommitStep failed_step,
-                                         const QStringList& staged_paths,
-                                         const QList<bool>& removed);
 
 }  // namespace GpgFrontend::UI
