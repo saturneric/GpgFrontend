@@ -776,6 +776,7 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   QAction* set_owner_trust_of_key_act_{};  ///<
 
   QAction* open_key_management_act_{};  ///< Action to open key management
+  QAction* forget_passphrases_act_{};   ///< Forget every cached passphrase
   QAction* copy_act_{};                 ///< Action to copy text
   QAction* quote_act_{};                ///< Action to quote text
   QAction* cut_act_{};                  ///< Action to cut text

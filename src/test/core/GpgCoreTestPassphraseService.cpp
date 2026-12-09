@@ -708,4 +708,27 @@ TEST_F(GFCoreTest, AnUnlockRequestWithoutAFingerprintIsRefused) {
   EXPECT_EQ(prompt.PromptCount(), 0);
 }
 
+TEST_F(GFCoreTest, ForgettingCachedPassphrasesTellsEveryHolder) {
+  int first = 0;
+  int second = 0;
+  SetPassphraseHolder(QStringLiteral("test-first"), [&first]() { ++first; });
+  // A holder may let go of itself while it is told: no deadlock.
+  SetPassphraseHolder(QStringLiteral("test-second"), [&second]() {
+    ++second;
+    SetPassphraseHolder(QStringLiteral("test-second"), {});
+  });
+
+  // Whether a gpg-agent could be told depends on the test's key databases,
+  // not on the holders.
+  (void)ForgetCachedPassphrases();
+  EXPECT_EQ(first, 1);
+  EXPECT_EQ(second, 1);
+
+  // An empty function removes a holder; one taken away is not told again.
+  SetPassphraseHolder(QStringLiteral("test-first"), {});
+  (void)ForgetCachedPassphrases();
+  EXPECT_EQ(first, 1);
+  EXPECT_EQ(second, 1);
+}
+
 }  // namespace GpgFrontend::Test

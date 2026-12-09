@@ -30,6 +30,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/Profile.h"
@@ -349,6 +350,20 @@ void MainWindow::create_actions() {
     invoke_host_command("org.gpgfrontend.keys.open_manager");
   });
 
+  // Whichever engine keeps them: the rPGP engine's cache and gpg-agent's.
+  forget_passphrases_act_ = create_action(
+      "forget_cached_passphrases", tr("Forget Cached Passphrases"), "",
+      tr("Forget every passphrase kept in memory; the next operation asks "
+         "for it again"));
+  connect(forget_passphrases_act_, &QAction::triggered, this, [this]() {
+    const bool told = ForgetCachedPassphrases();
+    statusBar()->showMessage(
+        told ? tr("Cached passphrases forgotten.")
+             : tr("Cached passphrases forgotten, but GnuPG's agent could "
+                  "not be told to forget its own."),
+        5000);
+  });
+
   module_controller_open_act_ =
       create_action("module_controller_open", tr("Open Module Controller"),
                     ":/icons/module.png", tr("Open Module Controller Dialog"));
@@ -557,6 +572,8 @@ void MainWindow::create_menus() {
   import_key_menu_->addAction(import_key_from_edit_act_);
   import_key_menu_->addAction(import_key_from_clipboard_act_);
   key_menu_->addAction(open_key_management_act_);
+  key_menu_->addSeparator();
+  key_menu_->addAction(forget_passphrases_act_);
 
   // A menu of its own rather than a corner of File. A profile is the whole of
   // what this window is looking at — its settings, its keys, its saved state —
