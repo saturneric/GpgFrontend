@@ -128,7 +128,7 @@ class AndroidSecretStore final : public SystemSecretStore {
     // afterwards: the probe removes its entry on the way out, and that call
     // records its own status over the one that mattered.
     const auto probe = availability_.Check(*this);
-    if (!probe.ok) record(probe.status, probe.detail);
+    if (!probe.ok) record(probe.detail);
     return probe.ok;
   }
 
@@ -149,12 +149,12 @@ class AndroidSecretStore final : public SystemSecretStore {
         QJniObject::fromString(account).object<jstring>()));
 
     if (answer.status == SecretReadStatus::kOK) {
-      record(answer.status, {});
+      record({});
       return {SecretReadStatus::kOK, std::move(answer.payload), {}};
     }
 
     const auto detail = answer.payload.ConvertToQByteArray();
-    record(answer.status, QString::fromUtf8(detail));
+    record(QString::fromUtf8(detail));
     return {answer.status, std::nullopt, LastError()};
   }
 
@@ -163,7 +163,7 @@ class AndroidSecretStore final : public SystemSecretStore {
     auto* array = env->NewByteArray(static_cast<jsize>(secret.Size()));
     if (array == nullptr) {
       env.checkAndClearExceptions();
-      record(SecretReadStatus::kUNAVAILABLE, u"out of memory"_s);
+      record(u"out of memory"_s);
       return false;
     }
     env->SetByteArrayRegion(array, 0, static_cast<jsize>(secret.Size()),
@@ -183,8 +183,7 @@ class AndroidSecretStore final : public SystemSecretStore {
     }
     env->DeleteLocalRef(array);
 
-    record(answer.status,
-           QString::fromUtf8(answer.payload.ConvertToQByteArray()));
+    record(QString::fromUtf8(answer.payload.ConvertToQByteArray()));
     return answer.status == SecretReadStatus::kOK;
   }
 
@@ -195,25 +194,22 @@ class AndroidSecretStore final : public SystemSecretStore {
         Context().object(), Service().object<jstring>(),
         QJniObject::fromString(account).object<jstring>()));
 
-    record(answer.status,
-           QString::fromUtf8(answer.payload.ConvertToQByteArray()));
+    record(QString::fromUtf8(answer.payload.ConvertToQByteArray()));
     return answer.status == SecretReadStatus::kOK;
   }
 
  private:
   SecretStoreAvailability availability_;
 
-  mutable std::mutex error_mutex_;  ///< guards last_status_ and last_error_
-  SecretReadStatus last_status_ = SecretReadStatus::kOK;
+  mutable std::mutex error_mutex_;  ///< guards last_error_
   QString last_error_;
 
   static auto Service() -> QJniObject {
     return QJniObject::fromString(QString::fromUtf8(SystemSecretService()));
   }
 
-  void record(SecretReadStatus status, QString detail) {
+  void record(QString detail) {
     const std::lock_guard<std::mutex> lock(error_mutex_);
-    last_status_ = status;
     last_error_ = std::move(detail);
   }
 };
