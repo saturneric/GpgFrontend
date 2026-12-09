@@ -30,48 +30,21 @@
 
 #include "core/function/SecureMemoryAllocator.h"
 
-// Volatile memory wipe — zero @p _len bytes at @p _ptr without being
-// optimised away by the compiler.
-#define wipememory2(_ptr, _set, _len)               \
-  do {                                              \
-    volatile char *_vptr = (volatile char *)(_ptr); \
-    size_t _vlen = (_len);                          \
-    while (_vlen) {                                 \
-      *_vptr = (_set);                              \
-      _vptr++;                                      \
-      _vlen--;                                      \
-    }                                               \
-  } while (0)
-
-// Zero @p _len bytes at @p _ptr without compiler optimisation.
-#define wipememory(_ptr, _len) wipememory2(_ptr, 0, _len)
-
-// Alias for wipememory — zero @p _len bytes at @p _ptr.
-#define wipe(_ptr, _len) wipememory2(_ptr, 0, _len)
-
-// Convert a hex digit character to its 4-bit integer value.
-#define xtoi_1(p)                    \
-  (*(p) <= '9'   ? (*(p) - '0')      \
-   : *(p) <= 'F' ? (*(p) - 'A' + 10) \
-                 : (*(p) - 'a' + 10))
-
-// Convert two consecutive hex digit characters to an 8-bit integer value.
-#define xtoi_2(p) ((xtoi_1(p) * 16) + xtoi_1((p) + 1))
-
 namespace GpgFrontend {
 
 /**
  * @brief Zero @p size bytes at @p ptr in a form the compiler may not elide.
  *
- * A named wrapper over the wipememory macro above, so the wipe has one call
- * site that can be unit tested and one place to change.
+ * Writes through a volatile pointer, so the wipe has one call site that can
+ * be unit tested and one place to change.
  *
  * @param ptr start of the region, may be null
  * @param size number of bytes to zero
  */
 inline void SecureWipeMemory(void *ptr, size_t size) {
   if (ptr == nullptr || size == 0) return;
-  wipememory(ptr, size);
+  auto *p = static_cast<volatile char *>(ptr);
+  while (size-- != 0) *p++ = 0;
 }
 
 /**
@@ -126,43 +99,6 @@ inline auto WipeByteArray(QByteArray &bytes) -> bool {
   SecureWipeMemory(writable, static_cast<size_t>(bytes.size()));
   bytes.clear();
   return in_place;
-}
-
-/**
- * @brief Construct a T in-place on SMAMalloc-allocated memory.
- *
- * Throws the constructor exception (and frees the memory) if construction
- * fails.
- *
- * @tparam T type to construct
- * @tparam Args constructor argument types
- * @param args arguments forwarded to the T constructor
- * @return raw pointer to the constructed object, or nullptr if allocation fails
- */
-template <typename T, typename... Args>
-static auto SecureCreateObject(Args &&...args) -> T * {
-  void *mem = SMAMalloc(sizeof(T));
-  if (!mem) return nullptr;
-
-  try {
-    return new (mem) T(std::forward<Args>(args)...);
-  } catch (...) {
-    SMAFree(mem);
-    throw;
-  }
-}
-
-/**
- * @brief Call the destructor of @p obj and free its memory with SMAFree.
- *
- * @tparam T type of the object
- * @param obj pointer to the object to destroy; no-op if nullptr
- */
-template <typename T>
-static void SecureDestroyObject(T *obj) {
-  if (!obj) return;
-  obj->~T();
-  SMAFree(obj);
 }
 
 /**
@@ -238,39 +174,6 @@ auto SecureCreateSharedObject(Args &&...args) -> QSharedPointer<T> {
     throw;
   }
 }
-
-/**
- * @brief STL-compatible allocator backed by SMAMalloc and SMAFree.
- *
- * Suitable for use with standard containers (std::vector, std::map, etc.)
- * when allocations must go through the SMA tracking layer.
- *
- * @tparam T element type
- */
-template <typename T>
-class SMAAllocator {
- public:
-  using value_type = T;
-
-  SMAAllocator() noexcept = default;
-  template <class U>
-  explicit SMAAllocator(const SMAAllocator<U> &) noexcept {}
-
-  auto allocate(std::size_t n) -> T * {
-    void *p = SMAMalloc(n * sizeof(T));
-    if (p == nullptr) throw std::bad_alloc();
-    return static_cast<T *>(p);
-  }
-
-  void deallocate(T *p, std::size_t /*n*/) noexcept {
-    SMAFree(static_cast<void *>(p));
-  }
-
-  // C++17: allocator must be equality comparable
-  auto operator==(const SMAAllocator &) const noexcept -> bool { return true; }
-
-  auto operator!=(const SMAAllocator &) const noexcept -> bool { return false; }
-};
 
 /**
  * @brief STL-compatible allocator backed by SMASecMalloc and SMASecFree.
