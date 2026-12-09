@@ -199,6 +199,28 @@ Item {
             tryVerify(() => !confirmSheet.visible)
         }
 
+        // The words come with the question: forcing open names who holds the
+        // profile and what forcing costs; a reset without words of its own
+        // says what resetting costs.
+        function test_the_words_come_with_the_question() {
+            TestSupport.askConfirmation(true)
+            tryVerify(() => confirmSheet.opened, 3000)
+            compare(findByName(confirmSheet.contentItem, "confirmWords").text,
+                    "Opening it twice would corrupt it.")
+            compare(findByName(confirmSheet.contentItem, "confirmNote").text,
+                    "Only if certain.")
+            mouseClick(findByName(confirmSheet.contentItem, "safeChoice"))
+            tryVerify(() => !confirmSheet.visible)
+
+            TestSupport.askConfirmation(false)
+            tryVerify(() => confirmSheet.opened, 3000)
+            verify(findByName(confirmSheet.contentItem, "confirmWords").text
+                   .indexOf("permanently unreadable") >= 0)
+            verify(!findByName(confirmSheet.contentItem, "confirmNote").visible)
+            mouseClick(findByName(confirmSheet.contentItem, "safeChoice"))
+            tryVerify(() => !confirmSheet.visible)
+        }
+
         // Only the deliberate choice goes ahead.
         function test_the_destructive_choice_confirms() {
             TestSupport.askConfirmation(true)

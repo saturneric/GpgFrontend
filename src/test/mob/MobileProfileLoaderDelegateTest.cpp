@@ -35,6 +35,7 @@
 #include "MobileTest.h"
 #include "core/profile/ProfileLock.h"
 #include "crypto/BiometricUnlock.h"
+#include "shell/present/ProfileLoadErrorText.h"
 #include "startup/InteractionBridge.h"
 #include "startup/MobileProfileLoaderDelegate.h"
 
@@ -236,6 +237,11 @@ TEST(MobileProfileLoaderDelegateTest, ALiveLockIsOnlyForcedByAPerson) {
     const auto question = bridge.Current();
     EXPECT_EQ(question.value("kind").toString(), "confirm_force_unlock");
     EXPECT_EQ(question.value("host").toString(), "elsewhere");
+    // In the desktop's words, from the shell.
+    const auto texts = BuildProfileLockConflictTexts(HeldBy(root.path()));
+    EXPECT_EQ(question.value("text").toString(), texts.subtitle);
+    EXPECT_EQ(question.value("note").toString(), texts.note);
+    EXPECT_EQ(question.value("rows").toList().size(), texts.rows.size());
     bridge.answer(question.value("id").toInt(), choice);
     EXPECT_EQ(decided.get(), choice);
   }
@@ -247,6 +253,27 @@ TEST(MobileProfileLoaderDelegateTest, ALiveLockIsOnlyForcedByAPerson) {
   ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
   bridge.CancelAll();
   EXPECT_FALSE(declined.get());
+}
+
+// A lost key is explained before it is reset, in the desktop's words.
+TEST(MobileProfileLoaderDelegateTest, AResetIsExplainedInTheDesktopsWords) {
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  auto decided = std::async(std::launch::async, [&]() {
+    return delegate.ConfirmKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  });
+  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  const auto question = bridge.Current();
+  const auto words =
+      DescribeProfileKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  ASSERT_TRUE(words.has_value());
+  EXPECT_EQ(question.value("reason").toString(), "key_file_missing");
+  EXPECT_EQ(question.value("text").toString(), words->text);
+  EXPECT_EQ(question.value("informative").toString(), words->informative);
+  EXPECT_EQ(question.value("detail").toString(), words->detail);
+  bridge.answer(question.value("id").toInt(), false);
+  EXPECT_FALSE(decided.get());
 }
 
 TEST(MobileProfileLoaderDelegateTest, ThePinIsWhatThePersonTyped) {
@@ -296,6 +323,8 @@ TEST(MobileProfileLoaderDelegateTest, AForgottenPinIsResetOnlyWhenConfirmed) {
       return bridge.Current().value("kind").toString() == "confirm_key_reset";
     }));
     EXPECT_EQ(bridge.Current().value("reason").toString(), "pin_forgotten");
+    // Asked for, so not explained: the sheet says only what it costs.
+    EXPECT_FALSE(bridge.Current().contains("text"));
     bridge.answer(bridge.Current().value("id").toInt(), confirm);
 
     // Declined: the PIN is asked again. Never as an empty PIN, which the

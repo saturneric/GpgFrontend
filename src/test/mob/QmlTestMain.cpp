@@ -96,7 +96,18 @@ class TestSupport : public QObject {
         {{QStringLiteral("pid"), 4242},
          {QStringLiteral("host"), QStringLiteral("phone")},
          {QStringLiteral("application"), QStringLiteral("GpgFrontend")},
-         {QStringLiteral("reason"), QStringLiteral("unreadable")}});
+         {QStringLiteral("reason"), QStringLiteral("unreadable")},
+         // The words the delegate takes from the shell; a reset for this
+         // reason has none, as for a forgotten PIN.
+         {QStringLiteral("text"),
+          forceUnlock ? QStringLiteral("Opening it twice would corrupt it.")
+                      : QString()},
+         {QStringLiteral("rows"),
+          QVariantList{QVariantMap{
+              {QStringLiteral("caption"), QStringLiteral("Held by")},
+              {QStringLiteral("value"),
+               QStringLiteral("Process 4242 on phone")}}}},
+         {QStringLiteral("note"), QStringLiteral("Only if certain.")}});
   }
 
   /// The last question's answer ("cancelled" when declined); undefined while

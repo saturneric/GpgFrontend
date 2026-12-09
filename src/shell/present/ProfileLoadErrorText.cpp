@@ -238,6 +238,26 @@ auto DescribeProfileKeyReset(ProfileKeyResetReason reason)
     -> std::optional<ProfileKeyResetText> {
   switch (reason) {
     case ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST:
+#if defined(Q_OS_ANDROID)
+      // No keychain to unlock on a phone: the key is gone from the device's
+      // secure storage, and a package exported earlier is the only copy
+      // left. In the phone's words, which its catalog keeps.
+      return ProfileKeyResetText{
+          .title = QObject::tr("Secure Key Unavailable"),
+          .text = QCoreApplication::translate(
+              "ConfirmSheet",
+              "The key that opens this profile is no longer in this "
+              "device's secure storage."),
+          .informative = QCoreApplication::translate(
+              "ConfirmSheet",
+              "Resetting the key lets the application start, but everything "
+              "it previously encrypted becomes permanently unreadable. If you "
+              "exported this profile as a package, you can import it after "
+              "resetting."),
+          .detail = SystemSecretStoreReason(),
+          .reset_label = QObject::tr("Reset Secure Key"),
+      };
+#endif
       // The store's own message is the only thing that tells a keyring that
       // refused to unlock from a profile carried over from another machine.
       return ProfileKeyResetText{

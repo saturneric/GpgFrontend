@@ -82,7 +82,8 @@ struct GF_SHELL_EXPORT ProfileKeyResetText {
 
 /**
  * @brief The words for resetting the profile key for @p reason, the same in
- * every interface.
+ * every interface. On Android a lost secret has no keychain to unlock, and is
+ * said so.
  *
  * @return nothing for a reason that is not explained first (a forgotten PIN:
  * the user asked for it)

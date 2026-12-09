@@ -41,52 +41,50 @@ Alert {
             interactive: contentHeight > height
             ScrollIndicator.vertical: ScrollIndicator {}
 
-            Label {
+            ColumnLayout {
                 id: body
 
                 width: words.width
-                wrapMode: Text.Wrap
-                color: Material.secondaryTextColor
-                text: sheet.forceUnlock
-                      ? qsTr("Another process (%1, process %2 on %3) has this profile open. "
-                             + "Forcing it open while that process runs can damage "
-                             + "your data.")
-                        .arg(sheet.request.application || qsTr("unknown"))
-                        .arg(sheet.request.pid)
-                        .arg(sheet.request.host || qsTr("this device"))
-                      : sheet.request.reason === "key_file_missing"
-                      // Why, in the desktop's words for each: what to do
-                      // instead differs (put the file back, unlock the
-                      // keychain), not only what resetting costs.
-                      ? qsTranslate("QObject", "The application key file is missing, but this "
-                                    + "profile still holds settings and data "
-                                    + "encrypted with it.") + "\n\n"
-                        + qsTranslate("QObject", "You can quit, put the key file back from your backup, "
-                                      + "and start the application again. Creating a new key "
-                                      + "instead lets the application start, but everything it "
-                                      + "previously encrypted becomes permanently unreadable.")
-                      : sheet.request.reason === "keychain_secret_lost"
-                        && Qt.platform.os === "android"
-                      // No keychain to unlock here: the key is gone from the
-                      // device's secure storage, and a package exported
-                      // earlier is the only copy left.
-                      ? qsTr("The key that opens this profile is no longer in this "
-                             + "device's secure storage.") + "\n\n"
-                        + qsTr("Resetting the key lets the application start, but "
-                               + "everything it previously encrypted becomes permanently "
-                               + "unreadable. If you exported this profile as a package, "
-                               + "you can import it after resetting.")
-                      : sheet.request.reason === "keychain_secret_lost"
-                      ? qsTranslate("QObject", "The application key is protected by a secret "
-                                    + "kept in the system keychain, and that secret "
-                                    + "could not be read.") + "\n\n"
-                        + qsTranslate("QObject", "You can unlock the keychain and start the application "
-                                      + "again. Resetting the key instead lets the application "
-                                      + "start, but everything it previously encrypted becomes "
-                                      + "permanently unreadable.")
-                      : qsTr("The key that encrypts this profile cannot be unlocked. "
-                             + "Resetting it makes everything it protected "
-                             + "permanently unreadable.")
+                spacing: 8
+
+                // The words come with the question, from the shell, the same
+                // as the desktop's: why it usually happens, what to do
+                // instead, and what forcing or resetting costs.
+                Label {
+                    objectName: "confirmWords"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Material.secondaryTextColor
+                    text: (sheet.request.text || "").length > 0
+                          ? sheet.request.text
+                            + ((sheet.request.informative || "").length > 0
+                               ? "\n\n" + sheet.request.informative : "")
+                            + ((sheet.request.detail || "").length > 0
+                               ? "\n\n" + sheet.request.detail : "")
+                          // A forgotten PIN: asked for, so only the cost.
+                          : qsTr("The key that encrypts this profile cannot be unlocked. "
+                                 + "Resetting it makes everything it protected "
+                                 + "permanently unreadable.")
+                }
+
+                // The profile, and who holds it.
+                Repeater {
+                    model: sheet.forceUnlock ? (sheet.request.rows || []) : []
+
+                    Fact {
+                        title: modelData.caption
+                        value: modelData.value
+                    }
+                }
+
+                Label {
+                    objectName: "confirmNote"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    visible: text.length > 0
+                    color: Material.secondaryTextColor
+                    text: sheet.forceUnlock ? (sheet.request.note || "") : ""
+                }
             }
         }
 
