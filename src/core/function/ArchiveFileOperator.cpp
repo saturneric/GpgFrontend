@@ -39,6 +39,7 @@
 
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/AsyncUtils.h"
+#include "core/utils/IOUtils.h"
 
 namespace {
 
@@ -1069,7 +1070,15 @@ auto ExtractArchiveSync(
       auto fail = [&](int code) -> GFOperaStatus {
         archive_read_free(archive);
         if (ext != nullptr) archive_write_free(ext);
-        if (may_remove_destination) QDir(target_path).removeRecursively();
+        // Not QDir::removeRecursively(): it cannot empty a read-only folder,
+        // and an archive can make one.
+        if (may_remove_destination) {
+          const auto left = RemoveTreeWithoutFollowingLinks(target_path);
+          if (!left.isEmpty()) {
+            FLOG_W("could not remove what a failed extraction left: %s",
+                   qPrintable(left.join(", ")));
+          }
+        }
         return code;
       };
 

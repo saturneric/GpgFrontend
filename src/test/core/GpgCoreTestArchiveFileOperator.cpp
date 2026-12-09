@@ -732,6 +732,28 @@ TEST(ArchiveFileOperatorTest, StrictRemovesDestinationOnAbort) {
   EXPECT_FALSE(QFileInfo::exists(temp_dir.path() + "/escape.txt"));
 }
 
+// The archive can make a folder read-only before the entry that is refused, and
+// what it put inside still has to go.
+TEST(ArchiveFileOperatorTest, StrictRemovesAReadOnlyFolderOnAbort) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+
+  QByteArray tar;
+  tar.append(TarHeader("d/", '5', 0, {}, 0500));
+  tar.append(TarHeader("d/pubring.kbx", '0', 4));
+  tar.append(TarPad("keys"));
+  tar.append(TarHeader("../escape.txt", '0', 5));
+  tar.append(TarPad("owned"));
+  tar.append(TarEnd());
+
+  EXPECT_NE(
+      ExtractSync(ExchangerWith(tar), dest, ArchiveExtractPolicy::Strict()), 0);
+
+  EXPECT_FALSE(QFileInfo::exists(dest + "/d/pubring.kbx"));
+  EXPECT_FALSE(QFileInfo::exists(dest));
+}
+
 TEST(ArchiveFileOperatorTest, StrictRefusesNonEmptyDestination) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());
