@@ -484,6 +484,21 @@ auto GF_SHELL_EXPORT ParseSubkeyPurpose(const QString& name)
     -> std::optional<SubkeyPurpose>;
 
 /**
+ * @brief The name ParseSubkeyPurpose() reads back: "encrypt", "sign" or
+ * "authenticate".
+ */
+auto GF_SHELL_EXPORT SubkeyPurposeName(SubkeyPurpose purpose) -> QString;
+
+/**
+ * @brief What a new subkey can be for under @p primary: the purposes
+ * SuggestSubkeyAlgo() finds an algorithm for in @p supported, encryption
+ * first. The others are offered, but cannot be chosen.
+ */
+auto GF_SHELL_EXPORT AvailableSubkeyPurposes(const QString& primary,
+                                             const QList<KeyAlgo>& supported)
+    -> QList<SubkeyPurpose>;
+
+/**
  * @brief Make @p info a subkey of @p algo for one job only: an algorithm that
  * could also sign is not made to.
  */

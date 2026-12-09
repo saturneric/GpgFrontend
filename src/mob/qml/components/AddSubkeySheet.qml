@@ -19,6 +19,9 @@ BottomSheet {
     // The key the subkey is for: what may be made under it.
     property string fingerprint: ""
     property string purpose: "encrypt"
+    // What a subkey of this key can be for (subkeyPurposesFor(), the
+    // desktop's rule); every purpose while the key is not known.
+    property var purposes: ["encrypt", "sign", "authenticate"]
     // KeyActionsController.defaultValidity: the validity offered first.
     property string defaultValidity: ""
     property string validity: defaultValidity
@@ -35,11 +38,16 @@ BottomSheet {
     signal customAccepted(var choices, bool withPassphrase)
 
     function begin() {
-        purpose = "encrypt"
+        purposes = fingerprint.length > 0
+                   ? profileStore.subkeyPurposesFor(fingerprint)
+                   : ["encrypt", "sign", "authenticate"]
+        // The usual reason to add a subkey, when it can be made here.
+        purpose = purposes.length > 0 ? purposes[0] : "encrypt"
         validity = defaultValidity
         passphrase.checked = true
-        // As it was last time, here or on the desktop.
-        expert.checked = profileStore.expertMode
+        // As it was last time, here or on the desktop. With no purpose to
+        // offer, the choice is the person's: shown, this time only.
+        expert.checked = profileStore.expertMode || purposes.length === 0
         problem = ""
         retry = false
         open()
@@ -120,6 +128,7 @@ BottomSheet {
                     required property var modelData
                     objectName: "subkeyPurpose_" + modelData.id
                     checked: sheet.purpose === modelData.id
+                    enabled: sheet.purposes.indexOf(modelData.id) >= 0
                     onClicked: {
                         sheet.purpose = modelData.id
                         sheet.changed()
@@ -226,7 +235,9 @@ BottomSheet {
             objectName: "addSubkeyRun"
             text: sheet.busy ? qsTr("Adding…")
                   : sheet.retry ? qsTr("Try again") : qsTr("Add")
-            enabled: !sheet.busy && (!expert.checked || chooser.complete)
+            enabled: !sheet.busy && (expert.checked
+                                     ? chooser.complete
+                                     : sheet.purposes.indexOf(sheet.purpose) >= 0)
             onClicked: {
                 sheet.changed()
                 if (expert.checked) sheet.customAccepted(chooser.choices, passphrase.checked)

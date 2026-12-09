@@ -190,6 +190,21 @@ auto KeyGenProfilesController::subkeyAlgosFor(const QString& fingerprint) const
   return DescribeAll(KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key));
 }
 
+auto KeyGenProfilesController::subkeyPurposesFor(
+    const QString& fingerprint) const -> QStringList {
+  const auto channel = Channel();
+  const auto key = qSharedPointerDynamicCast<GpgKey>(
+      GpgKeyRepository::GetInstance(channel).GetKeyPtr(fingerprint.toUpper()));
+  if (key == nullptr) return {};
+  QStringList names;
+  for (const auto purpose : AvailableSubkeyPurposes(
+           NormalizeKeyAlgoId(key->Algo()),
+           KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key))) {
+    names << SubkeyPurposeName(purpose);
+  }
+  return names;
+}
+
 auto KeyGenProfilesController::pairings(const QVariantMap& algo) const
     -> QVariantList {
   const auto channel = Channel();

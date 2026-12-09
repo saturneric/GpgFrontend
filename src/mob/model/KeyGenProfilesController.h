@@ -89,6 +89,12 @@ class KeyGenProfilesController : public QObject {
   [[nodiscard]] Q_INVOKABLE QVariantList
   subkeyAlgosFor(const QString& fingerprint) const;
 
+  /// What a new subkey of the key @p fingerprint can be for ("encrypt",
+  /// "sign", "authenticate"), as the desktop's subkey dialog offers them;
+  /// empty for a key not found.
+  [[nodiscard]] Q_INVOKABLE QStringList
+  subkeyPurposesFor(const QString& fingerprint) const;
+
   /// What the hybrid @p algo ({id, type}) pairs with; empty for one that is
   /// not a hybrid.
   [[nodiscard]] Q_INVOKABLE QVariantList

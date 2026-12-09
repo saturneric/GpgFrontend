@@ -137,10 +137,13 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
 
   // Each a name and one sentence; the algorithm it picks is in the tooltip
   // and, with Expert Mode, in the editor below.
+  // Which can be chosen is the shell's rule, the phone's as well.
+  const auto offered =
+      AvailableSubkeyPurposes(primary_algo_, supported_subkey_algos_);
   for (const auto& p : purposes) {
     const auto algo =
         SuggestSubkeyAlgo(p.purpose, primary_algo_, supported_subkey_algos_);
-    const auto available = algo != KeyGenerateInfo::kNoneAlgo;
+    const auto available = offered.contains(p.purpose);
     auto* tile = new ChoiceTile(
         p.title, available ? p.detail : tr("Not available for this key."), {},
         easy);

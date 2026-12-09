@@ -829,6 +829,32 @@ auto ParseSubkeyPurpose(const QString& name) -> std::optional<SubkeyPurpose> {
   return std::nullopt;
 }
 
+auto SubkeyPurposeName(SubkeyPurpose purpose) -> QString {
+  switch (purpose) {
+    case SubkeyPurpose::kEncrypt:
+      return u"encrypt"_s;
+    case SubkeyPurpose::kSign:
+      return u"sign"_s;
+    case SubkeyPurpose::kAuthenticate:
+      return u"authenticate"_s;
+  }
+  return {};
+}
+
+auto AvailableSubkeyPurposes(const QString& primary,
+                             const QList<KeyAlgo>& supported)
+    -> QList<SubkeyPurpose> {
+  QList<SubkeyPurpose> available;
+  for (const auto purpose : {SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                             SubkeyPurpose::kAuthenticate}) {
+    if (SuggestSubkeyAlgo(purpose, primary, supported) !=
+        KeyGenerateInfo::kNoneAlgo) {
+      available.append(purpose);
+    }
+  }
+  return available;
+}
+
 void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
                         const KeyAlgo& algo) {
   info.SetAlgo(algo);

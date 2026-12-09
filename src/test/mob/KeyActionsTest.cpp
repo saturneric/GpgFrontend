@@ -741,6 +741,17 @@ TEST_F(KeyActionsTest, SubkeysAreAddedReDatedRevokedAndDeleted) {
     return list;
   };
   const auto before = subkeys();
+  // What the sheet offers is the desktop's rule: anything this key's engine
+  // can make for the purpose; nothing for a key not found.
+  RunOnMainThread([&]() {
+    KeyGenProfilesController profiles;
+    const auto purposes = profiles.subkeyPurposesFor(fpr);
+    EXPECT_TRUE(purposes.contains("encrypt"));
+    EXPECT_TRUE(purposes.contains("sign"));
+    EXPECT_TRUE(
+        profiles.subkeyPurposesFor("0000000000000000000000000000000000000000")
+            .isEmpty());
+  });
   // The subkey with @p fingerprint, as the key now lists it. The new one is
   // found by its fingerprint: where the engine puts it among the others is
   // its own matter (made in the same second, it went before the key's

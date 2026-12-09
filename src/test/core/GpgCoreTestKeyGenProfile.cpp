@@ -600,6 +600,18 @@ TEST(KeyGenerateHelperTest, ASubkeyFallsBackToAnythingThatDoesTheJob) {
             KeyGenerateInfo::kNoneAlgo);
 }
 
+TEST(KeyGenerateHelperTest, OnlyAPurposeSomethingCanDoIsOffered) {
+  const QList<SubkeyPurpose> all{SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                                 SubkeyPurpose::kAuthenticate};
+  EXPECT_EQ(AvailableSubkeyPurposes(u"ed25519"_s, SubkeyAlgos()), all);
+
+  // An engine offering only an encryption algorithm under this key.
+  const QList<KeyAlgo> only_x448{Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos())};
+  EXPECT_EQ(AvailableSubkeyPurposes(u"ed448"_s, only_x448),
+            QList<SubkeyPurpose>{SubkeyPurpose::kEncrypt});
+  EXPECT_TRUE(AvailableSubkeyPurposes(u"ed25519"_s, {}).isEmpty());
+}
+
 TEST(KeyGenerateHelperTest, APurposeIsReadByItsName) {
   EXPECT_EQ(ParseSubkeyPurpose(u"encrypt"_s), SubkeyPurpose::kEncrypt);
   EXPECT_EQ(ParseSubkeyPurpose(u"sign"_s), SubkeyPurpose::kSign);
@@ -607,6 +619,11 @@ TEST(KeyGenerateHelperTest, APurposeIsReadByItsName) {
             SubkeyPurpose::kAuthenticate);
   EXPECT_FALSE(ParseSubkeyPurpose(u"launch"_s).has_value());
   EXPECT_FALSE(ParseSubkeyPurpose({}).has_value());
+  // And written back as it is read.
+  for (const auto purpose : {SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                             SubkeyPurpose::kAuthenticate}) {
+    EXPECT_EQ(ParseSubkeyPurpose(SubkeyPurposeName(purpose)), purpose);
+  }
 }
 
 TEST(KeyGenerateHelperTest, ASubkeyIsMadeForOneJobOnly) {
