@@ -250,8 +250,7 @@ struct SniffedRecipient {
 // The shared half of the two public sniffing entry points: run the packet
 // parse and copy the results out of Rust-owned memory. Kept in one place so
 // the FFI ownership rules are stated once rather than at every call site.
-auto sniff_recipients_raw(const GFBuffer& in_buffer)
-    -> QList<SniffedRecipient> {
+auto SniffRecipientsRaw(const GFBuffer& in_buffer) -> QList<SniffedRecipient> {
   // Nothing to sniff, and no pointer to hand the engine for it.
   if (in_buffer.Empty()) return {};
 
@@ -313,7 +312,7 @@ auto SniffRecipientKeyIds(const GFBuffer& in_buffer) -> QStringList {
   if (in_buffer.Empty()) return {};
 
   QStringList key_ids;
-  for (const auto& rec : sniff_recipients_raw(in_buffer)) {
+  for (const auto& rec : SniffRecipientsRaw(in_buffer)) {
     key_ids.append(rec.key_id);
   }
   return key_ids;
@@ -436,7 +435,7 @@ auto GfrKeyAlgo2KeyAlgoId(Rust::GfrKeyAlgo algo) -> QString {
 auto SniffRecipients(GFKeyDatabase& key_db, const GFBuffer& in_buffer)
     -> QList<GFRecipient> {
   QList<GFRecipient> recipients;
-  for (const auto& rec : sniff_recipients_raw(in_buffer)) {
+  for (const auto& rec : SniffRecipientsRaw(in_buffer)) {
     auto recipient = GFRecipient{rec.key_id, rec.pub_algo};
 
     // No usable secret key for this recipient: NO_SECKEY, as GnuPG reports.

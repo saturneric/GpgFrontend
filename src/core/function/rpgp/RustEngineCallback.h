@@ -43,7 +43,7 @@ extern "C" {
  * which the engine owns and frees with gfc_secure_free_cstr; nullptr when the
  * key is not there or memory runs out.
  */
-auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
+auto FetchPublicKeyCallback(const char* fpr, void* user_data) noexcept -> char*;
 
 /**
  * @brief Hand the engine the secret key block of @p fpr from the key database.
@@ -56,7 +56,7 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
  * @return a NUL-terminated copy in secure memory (SMAMalloc), which the engine
  * owns and frees with gfc_secure_free_cstr; nullptr when there is none.
  */
-auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
+auto FetchSecretKeyCallback(const char* fpr, void* user_data) noexcept -> char*;
 
 /**
  * @brief Get a passphrase for the engine: a symmetric passphrase given up
@@ -75,7 +75,7 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
 auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
                            uint8_t** out_pwd,
                            Rust::GfrPasswordFetchStatus* out_status,
-                           void* /*user_data*/) -> int;
+                           void* /*user_data*/) noexcept -> int;
 }
 
 }  // namespace GpgFrontend

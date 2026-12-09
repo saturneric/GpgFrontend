@@ -88,8 +88,8 @@ namespace {
  * An empty target_fpr re-protects the whole key -- primary and every subkey --
  * under one new passphrase; otherwise only the key at target_fpr is touched.
  */
-auto modify_key_passphrase(OpenPGPContext& ctx, const GpgKeyPtr& key,
-                           const QString& target_fpr) -> GFError {
+auto ModifyKeyPassphrase(OpenPGPContext& ctx, const GpgKeyPtr& key,
+                         const QString& target_fpr) -> GFError {
   const auto target_fpr_utf8 = target_fpr.toUtf8();
   // Reports a rejected passphrase or a cancel as such; collapsing it into a
   // general error would show "General error" for a wrong password.
@@ -125,7 +125,7 @@ auto RevocationReasonOf(int reason_code) -> Rust::GfrRevocationCode {
 
 auto ModifyKeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                                  const DataObjectPtr& data_object) -> GFError {
-  return modify_key_passphrase(ctx, key, {});
+  return ModifyKeyPassphrase(ctx, key, {});
 }
 
 auto ModifySubkeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
@@ -137,7 +137,7 @@ auto ModifySubkeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
   }
 
-  return modify_key_passphrase(ctx, key, skey_fpr);
+  return ModifyKeyPassphrase(ctx, key, skey_fpr);
 }
 
 auto DeleteSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,

@@ -113,7 +113,8 @@ void ForgetRpgpPasswordCacheScope(const QByteArray& scope) {
   Rust::gfr_clear_password_cache_scope(scope.constData());
 }
 
-auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char* {
+namespace {
+auto PublicKeyBlockFor(const char* fpr, void* user_data) -> char* {
   if ((fpr == nullptr) || (user_data == nullptr)) return nullptr;
 
   auto* key_db = static_cast<GFKeyDatabase*>(user_data);
@@ -136,7 +137,6 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char* {
   return nullptr;
 }
 
-namespace {
 /// Every secret key that may decrypt, as one armored block, for a message to
 /// a hidden recipient: such a message names no key, and the engine tries
 /// each key it is given, as gpg tries every secret key. Expired and revoked
@@ -179,9 +179,8 @@ auto AllDecryptionSecretKeys(GFKeyDatabase& key_db) -> char* {
   Rust::gfr_crypto_free_buffer(out_data, out_len);
   return c_str;
 }
-}  // namespace
 
-auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char* {
+auto SecretKeyBlockFor(const char* fpr, void* user_data) -> char* {
   if ((fpr == nullptr) || (user_data == nullptr)) return nullptr;
 
   auto* key_db = static_cast<GFKeyDatabase*>(user_data);
@@ -209,10 +208,9 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char* {
   return nullptr;
 }
 
-auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
-                           uint8_t** out_pwd,
-                           Rust::GfrPasswordFetchStatus* out_status,
-                           void* /*user_data*/) -> int {
+auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
+                 Rust::GfrPasswordFetchStatus* out_status, void* /*user_data*/)
+    -> int {
   // Default to a non-cancellation failure; success and cancellation upgrade it.
   if (out_status != nullptr) {
     *out_status = Rust::GfrPasswordFetchStatus::Failed;
@@ -296,6 +294,46 @@ auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
   }
 
   return HandOutPassword(result_pwd, out_pwd, out_status);
+}
+}  // namespace
+
+/// The engine calls these through a C ABI: an exception thrown in a key
+/// database, a passphrase source or an allocation must not unwind into it, so
+/// each ends as "nothing to give" instead.
+auto FetchPublicKeyCallback(const char* fpr, void* user_data) noexcept
+    -> char* {
+  try {
+    return PublicKeyBlockFor(fpr, user_data);
+  } catch (...) {
+    LOG_E() << "fetching a public key for the rPGP engine threw";
+    return nullptr;
+  }
+}
+
+auto FetchSecretKeyCallback(const char* fpr, void* user_data) noexcept
+    -> char* {
+  try {
+    return SecretKeyBlockFor(fpr, user_data);
+  } catch (...) {
+    LOG_E() << "fetching a secret key for the rPGP engine threw";
+    return nullptr;
+  }
+}
+
+auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
+                           uint8_t** out_pwd,
+                           Rust::GfrPasswordFetchStatus* out_status,
+                           void* user_data) noexcept -> int {
+  try {
+    return PasswordFor(channel, state, out_pwd, out_status, user_data);
+  } catch (...) {
+    LOG_E() << "fetching a passphrase for the rPGP engine threw";
+    if (out_pwd != nullptr) *out_pwd = nullptr;
+    if (out_status != nullptr) {
+      *out_status = Rust::GfrPasswordFetchStatus::Failed;
+    }
+    return 0;
+  }
 }
 
 }  // namespace GpgFrontend

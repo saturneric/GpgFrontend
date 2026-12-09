@@ -140,27 +140,6 @@ auto DecryptSymmetricRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
   return DecryptRpgpImpl(ctx_, in_buffer, data_object);
 }
 
-namespace {
-auto ExportKeyBlockForSigning(GFKeyDatabase& key_db,
-                              const GpgAbstractKeyPtrList& keys)
-    -> std::tuple<GFError, QList<GFBuffer>> {
-  QList<GFBuffer> skey_utf8_list;
-  // Fetch key blocks and safely store memory
-  for (const auto& signer : keys) {
-    auto blocks = key_db.GetKeyBlocks(signer->Fingerprint());
-    if (!blocks || blocks->secret_key.Empty()) {
-      LOG_E() << "Failed to find secret key block for FPR: "
-              << signer->Fingerprint();
-      return {RpgpError(GFErrorCode::kNO_SECRET_KEY), {}};
-    }
-
-    skey_utf8_list.push_back(PinMarkedSubkey(*signer, blocks->secret_key));
-  }
-
-  return {GFError{}, skey_utf8_list};
-}
-}  // namespace
-
 auto SignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& signers,
                   const GFBuffer& in_buffer, GpgSignMode mode, bool ascii,
                   const DataObjectPtr& data_object) -> GFError {
@@ -171,10 +150,12 @@ auto SignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& signers,
   auto key_db = ctx.KeyDatabase();
   if (!key_db) return RpgpError(GFErrorCode::kGENERAL);
 
-  auto [err, skey_utf8_list] = ExportKeyBlockForSigning(*key_db, signers);
-  if (!err.Ok()) {
+  // All or none; empty only when a signer has no secret key here, since the
+  // list of signers is not.
+  auto skey_utf8_list = GetSecretKeysByKeyIdForSigning(*key_db, signers);
+  if (skey_utf8_list.isEmpty()) {
     data_object->Swap({GpgSignResult(GFSignResult{}), GFBuffer{}});
-    return err;
+    return RpgpError(GFErrorCode::kNO_SECRET_KEY);
   }
 
   // Extract GfrBuffer structs
