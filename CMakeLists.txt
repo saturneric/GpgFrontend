@@ -974,10 +974,30 @@ set(GPGFRONTEND_MODULE_DIRECTORY_KEYS "" CACHE INTERNAL
   "module id=directory key, as CMake derives them" FORCE)
 
 if(BUILD_MODULES)
+  # Module-side code is configured without the host tree on its include path.
+  # The directory-wide include_directories() above put src/, the generated
+  # src/ and third_party/ there, and a subdirectory inherits them: a module
+  # could then include core/ or ui/ headers, and an inline host helper would
+  # compile and link with no check noticing. The SDK reaches modules through
+  # gf_sdk_headers, and anything else they need through their own targets.
+  # The platform's system directories stay.
+  get_property(_gf_host_include_dirs DIRECTORY PROPERTY INCLUDE_DIRECTORIES)
+  set(_gf_module_include_dirs ${_gf_host_include_dirs})
+  list(REMOVE_ITEM _gf_module_include_dirs
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/third_party"
+    "${GF_GENERATED_SOURCE_DIR}")
+  set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES
+    "${_gf_module_include_dirs}")
+
   # Before modules/, because every module links it.
   add_subdirectory(src/mod_rt)
   include(${CMAKE_SOURCE_DIR}/cmake/ModuleRegistry.cmake)
   add_subdirectory(modules)
+
+  # The host's own directories inherit the full path again.
+  set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES
+    "${_gf_host_include_dirs}")
 endif()
 
 # register_library() accumulates into this cache variable and nothing ever
