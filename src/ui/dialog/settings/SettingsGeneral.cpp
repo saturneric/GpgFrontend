@@ -230,9 +230,10 @@ void GeneralTab::SetSettings() {
   ui_->restoreTextEditorPageCheckBox->setCheckState(
       restore_text_editor_page ? Qt::Checked : Qt::Unchecked);
 
+  // The box says "without confirmation": ticked is the setting turned off.
   auto confirm_import_keys = SettingItems::kConfirmImportKeys.Read(settings);
   ui_->importConfirmationCheckBox->setCheckState(
-      confirm_import_keys ? Qt::Checked : Qt::Unchecked);
+      confirm_import_keys ? Qt::Unchecked : Qt::Checked);
 
   auto remember_checked_keys =
       SettingItems::kRememberCheckedKeys.Read(settings);
@@ -298,7 +299,7 @@ void GeneralTab::ApplySettings() {
   SettingItems::kRestoreTextEditorPage.Write(
       settings, ui_->restoreTextEditorPageCheckBox->isChecked());
   SettingItems::kConfirmImportKeys.Write(
-      settings, ui_->importConfirmationCheckBox->isChecked());
+      settings, !ui_->importConfirmationCheckBox->isChecked());
   SettingItems::kRememberCheckedKeys.Write(
       settings, ui_->rememberCheckedKeysCheckBox->isChecked());
   SettingItems::kSingleRecipientMode.Write(

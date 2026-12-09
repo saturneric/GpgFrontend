@@ -39,7 +39,7 @@ namespace GpgFrontend::UI {
  * @brief
  *
  */
-class GeneralTab : public QWidget {
+class GF_UI_EXPORT GeneralTab : public QWidget {
   Q_OBJECT
 
  public:
