@@ -31,8 +31,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <QByteArray>
 #include <QString>
 #include <any>
+#include <array>
 #include <optional>
 
 #include "GFSDKTypes.h"
@@ -189,10 +191,10 @@ auto GFGpgImportKeys(int channel, const char* data, int size) -> int;
 auto GFGpgImportKeysMatching(int channel, const GpgFrontend::GFBuffer& data,
                              const QStringList& wanted, int* dropped) -> int;
 
-/** The three parts of the primary UID, each owned by the caller and freed
- *  with GFFreeMemory. The struct this used to fill in is gone. */
-auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id, char** name,
-                             char** email, char** comment) -> int;
+/** The name, email and comment of the primary UID, or nothing when the
+ *  channel or the key cannot be read. */
+auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id)
+    -> std::optional<std::array<QString, 3>>;
 
 /* --- collections --------------------------------------------------------- */
 
@@ -217,11 +219,12 @@ auto GFGpgListOutstandingCount(const char* module_id) -> size_t;
 
 /* --- openpgp structure --------------------------------------------------- */
 
-auto GFPgpInspectData(GFBufferView in, char** out_json) -> int;
+/** The inspection document of @p in, or nothing on a refusal. */
+auto GFPgpInspectData(GFBufferView in) -> std::optional<QByteArray>;
 
 /* --- user interface ------------------------------------------------------ */
 
-auto GFUIDefaultUserFilePath() -> char*;
+auto GFUIDefaultUserFilePath() -> QString;
 auto GFUITakeCurrentEditorContent() -> GFBufferRef;
 /// A role colour from the application palette, or 0 for an unknown role.
 auto GFUIPaletteColor(int role) -> uint32_t;

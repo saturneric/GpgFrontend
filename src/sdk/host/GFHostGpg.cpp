@@ -119,26 +119,20 @@ auto GFGpgPublicKey(int channel, const char* key_id, int ascii) -> GFBufferRef {
   return GFBufferNewFromBytes(buffer.Data(), buffer.Size());
 }
 
-auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id, char** name,
-                             char** email, char** comment) -> int {
+auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id)
+    -> std::optional<std::array<QString, 3>> {
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
-  if (!lease) return -1;
+  if (!lease) return std::nullopt;
   auto key = GpgFrontend::GpgKeyRepository::GetInstance(channel).GetKey(
       GFStrView(key_id));
 
-  if (!key.IsGood()) return -1;
+  if (!key.IsGood()) return std::nullopt;
 
   auto uids = key.UIDs();
-  if (uids.empty()) return -1;
+  if (uids.empty()) return std::nullopt;
   const auto& primary_uid = uids.front();
-
-  // Three independent out-parameters rather than one struct whose three
-  // char* members the caller had to free one by one. A caller that wants
-  // only the address asks for only the address.
-  if (name != nullptr) *name = GFStrDup(primary_uid.GetName());
-  if (email != nullptr) *email = GFStrDup(primary_uid.GetEmail());
-  if (comment != nullptr) *comment = GFStrDup(primary_uid.GetComment());
-  return 0;
+  return std::array<QString, 3>{primary_uid.GetName(), primary_uid.GetEmail(),
+                                primary_uid.GetComment()};
 }
 
 auto GFGpgImportKeys(int channel, const char* data, int size) -> int {

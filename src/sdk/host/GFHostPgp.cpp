@@ -35,27 +35,20 @@
 
 namespace gf_host {
 
-auto GFPgpInspectData(GFBufferView in, char** out_json) -> int {
-  if (out_json == nullptr) {
-    LOG_W() << "pgp.inspect: out_json must not be null";
-    return -1;
-  }
-
+auto GFPgpInspectData(GFBufferView in) -> std::optional<QByteArray> {
   // An empty input is not an error here either: it inspects to an empty
   // document, which is what the dialog shows before anything is loaded. A
   // stale or foreign handle is, though: it used to inspect as empty too.
   std::optional<GpgFrontend::GFBuffer> bytes = GpgFrontend::GFBuffer{};
   if (in != nullptr) bytes = gf_sdk_internal::ReadBuffer(in, "pgp.inspect");
-  if (!bytes.has_value()) return -1;
+  if (!bytes.has_value()) return std::nullopt;
 
   auto json = GpgFrontend::InspectOpenPGPData(*bytes);
   if (json.isEmpty()) {
     LOG_E() << "openpgp inspection produced no document";
-    return -1;
+    return std::nullopt;
   }
-
-  *out_json = GFBytesDup(json, nullptr);
-  return 0;
+  return json;
 }
 
 }  // namespace gf_host

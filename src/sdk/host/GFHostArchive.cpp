@@ -121,11 +121,13 @@ auto ZipRead(GFHostContextRef ctx, GFBufferView in,
   // legitimately repetitive text.
   policy.max_compression_ratio = -1;
 
-  // Borrowed for the call, as ReadArchiveMembersSync() reads it in place.
-  const auto* data = static_cast<const char*>(gf_host::GFBufferData(in));
-  const auto bytes = QByteArray::fromRawData(
-      data,
-      data == nullptr ? 0 : static_cast<qsizetype>(gf_host::GFBufferSize(in)));
+  // Shared for the call, as ReadArchiveMembersSync() reads it in place. A
+  // handle that cannot be read is read as an empty archive.
+  const auto buffer = gf_sdk_internal::ReadBuffer(in, "archive.zip_read");
+  const auto bytes =
+      buffer ? QByteArray::fromRawData(buffer->Data(),
+                                       static_cast<qsizetype>(buffer->Size()))
+             : QByteArray{};
   QString why;
   bool stopped = false;
   const auto err = GpgFrontend::ArchiveFileOperator::ReadArchiveMembersSync(

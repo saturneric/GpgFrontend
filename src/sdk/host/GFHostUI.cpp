@@ -45,8 +45,8 @@
 
 namespace gf_host {
 
-auto GFUIDefaultUserFilePath() -> char* {
-  return GFStrDup(GpgFrontend::UI::GetDefaultUserFilePath());
+auto GFUIDefaultUserFilePath() -> QString {
+  return GpgFrontend::UI::GetDefaultUserFilePath();
 }
 
 auto GFUIPaletteColor(int role) -> uint32_t {

@@ -38,6 +38,7 @@
 #include "core/utils/MemoryUtils.h"
 #include "core/utils/RustUtils.h"
 #include "private/GFHostContext.h"
+#include "private/GFHostTransfer.h"
 #include "private/GFSDKGpgInternal.h"
 #include "private/GFSDKHandleRegistry.h"
 #include "private/GFSDKHandleSweep.h"
@@ -227,70 +228,62 @@ void GFGpgKeyBriefListRelease(GFGpgKeyBriefListRef l) {
 
 /* --- recipients ---------------------------------------------------------- */
 
-auto GFGpgSniffRecipients(int channel, GFBufferView in,
-                          GFGpgRecipientListRef* out) -> int {
-  if (out == nullptr) return -1;
-  *out = nullptr;
+namespace {
 
-  const auto* data = static_cast<const char*>(GFBufferData(in));
-  const auto size = GFBufferSize(in);
-  if (data == nullptr || size == 0) return -1;
-
-  try {
-    const auto buffer = GpgFrontend::GFBuffer(data, size);
-
-    // Reading the recipients needs no engine; looking them up does. A message
-    // that names none is answered on any channel, and one that does is refused
-    // on a channel that names no open database rather than reported as "no
-    // such key here".
-    const auto lease =
-        GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
-    if (!lease && !GpgFrontend::SniffRecipientKeyIds(buffer).isEmpty()) {
-      return -1;
-    }
-
-    auto* impl = NewList<GFGpgRecipientListImpl>("GFGpgSniffRecipients");
-    if (impl == nullptr) return -1;
-    impl->rows = SniffRecipientRows(channel, buffer);
-    BuildViews(impl);
-    *out = impl;
-    return 0;
-  } catch (...) {
-    LOG_E() << "GFGpgSniffRecipients: unexpected exception";
-    return -1;
-  }
-}
-
-auto GFGpgSniffSigners(int channel, GFBufferView in, GFGpgRecipientListRef* out)
+/// One sniff of @p in into a recipient list. Reading the parties needs no
+/// engine; looking them up does. Bytes that name none are answered on any
+/// channel, and bytes that do are refused on a channel that names no open
+/// database rather than reported as "no such key here".
+auto SniffParties(int channel, GFBufferView in, GFGpgRecipientListRef* out,
+                  const char* origin,
+                  bool (*names_any)(const GpgFrontend::GFBuffer&),
+                  QList<RecipientRow> (*rows_of)(int,
+                                                 const GpgFrontend::GFBuffer&))
     -> int {
   if (out == nullptr) return -1;
   *out = nullptr;
 
-  const auto* data = static_cast<const char*>(GFBufferData(in));
-  const auto size = GFBufferSize(in);
-  if (data == nullptr || size == 0) return -1;
+  // Shares the handle's storage: the sniff only reads the headers.
+  const auto buffer = gf_sdk_internal::ReadBuffer(in, origin);
+  if (!buffer || buffer->Empty()) return -1;
 
   try {
-    const auto buffer = GpgFrontend::GFBuffer(data, size);
-
-    // As for recipients: reading the issuers needs no engine, looking them up
-    // does, so only bytes that name a signer need an open database.
     const auto lease =
         GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
-    if (!lease && !GpgFrontend::SniffSignerIssuers(buffer).isEmpty()) {
-      return -1;
-    }
+    if (!lease && names_any(*buffer)) return -1;
 
-    auto* impl = NewList<GFGpgRecipientListImpl>("GFGpgSniffSigners");
+    auto* impl = NewList<GFGpgRecipientListImpl>(origin);
     if (impl == nullptr) return -1;
-    impl->rows = SniffSignerRows(channel, buffer);
+    impl->rows = rows_of(channel, *buffer);
     BuildViews(impl);
     *out = impl;
     return 0;
   } catch (...) {
-    LOG_E() << "GFGpgSniffSigners: unexpected exception";
+    LOG_E() << origin << ": unexpected exception";
     return -1;
   }
+}
+
+}  // namespace
+
+auto GFGpgSniffRecipients(int channel, GFBufferView in,
+                          GFGpgRecipientListRef* out) -> int {
+  return SniffParties(
+      channel, in, out, "GFGpgSniffRecipients",
+      [](const GpgFrontend::GFBuffer& b) {
+        return !GpgFrontend::SniffRecipientKeyIds(b).isEmpty();
+      },
+      &SniffRecipientRows);
+}
+
+auto GFGpgSniffSigners(int channel, GFBufferView in, GFGpgRecipientListRef* out)
+    -> int {
+  return SniffParties(
+      channel, in, out, "GFGpgSniffSigners",
+      [](const GpgFrontend::GFBuffer& b) {
+        return !GpgFrontend::SniffSignerIssuers(b).isEmpty();
+      },
+      &SniffSignerRows);
 }
 
 auto GFGpgRecipientListCount(GFGpgRecipientListRef l) -> size_t {

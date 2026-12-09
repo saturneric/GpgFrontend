@@ -522,27 +522,23 @@ auto GpgKeyPrimaryUid(GFHostContextRef ctx, int channel, const char* key_id,
   }
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.key_primary_uid", -1);
 
-  char* n = nullptr;
-  char* e = nullptr;
-  char* c = nullptr;
-  const auto rc = GFGpgKeyPrimaryUidParts(
-      channel, key_id, name == nullptr ? nullptr : &n,
-      email == nullptr ? nullptr : &e, comment == nullptr ? nullptr : &c);
-  if (rc != 0) return rc;
+  const auto parts = GFGpgKeyPrimaryUidParts(channel, key_id);
+  if (!parts) return -1;
 
   // A part that could not be handed over fails the call: reporting success
-  // with a NULL part would read as "this UID has no such part".
+  // with a NULL part would read as "this UID has no such part". A caller that
+  // wants only the address asks for only the address.
   auto ok = true;
-  const auto adopt = [&ok](char* text, GFBufferRef* out) {
+  const auto adopt = [&ok](const QString& text, GFBufferRef* out) {
     if (out == nullptr) return;
-    *out = text == nullptr ? GFBufferNewFromBytes("", 0)
-                           : GFBufferNewFromBytes(text, strlen(text));
-    GFFreeMemory(text);
+    const auto bytes = text.toUtf8();
+    *out = GFBufferNewFromBytes(bytes.constData(),
+                                static_cast<size_t>(bytes.size()));
     if (*out == nullptr) ok = false;
   };
-  adopt(n, name);
-  adopt(e, email);
-  adopt(c, comment);
+  adopt((*parts)[0], name);
+  adopt((*parts)[1], email);
+  adopt((*parts)[2], comment);
   if (ok) return 0;
   for (auto* out : {name, email, comment}) {
     if (out != nullptr && *out != nullptr) {
@@ -733,12 +729,11 @@ auto PgpInspect(GFHostContextRef ctx, GFBufferView in, GFBufferRef* out)
   // The reference case for the whole arrangement: the public SDK function is
   // module-side and calls this; this is the only code that may name
   // GpgFrontend::InspectOpenPGPData, and it does so one layer down.
-  char* json = nullptr;
-  const auto rc = GFPgpInspectData(in, &json);
-  if (rc != 0 || json == nullptr) return rc == 0 ? -1 : rc;
+  const auto json = GFPgpInspectData(in);
+  if (!json) return -1;
 
-  *out = GFBufferNewFromBytes(json, strlen(json));
-  GFFreeMemory(json);
+  *out = GFBufferNewFromBytes(json->constData(),
+                              static_cast<size_t>(json->size()));
   return *out == nullptr ? -1 : 0;
 }
 
@@ -807,11 +802,9 @@ auto UiCopySensitiveText(GFHostContextRef ctx, GFBufferView text,
 
 auto UiUserFilePath(GFHostContextRef ctx) -> GFBufferRef {
   GATE(ctx, GF_HOST_CAP_UI, "ui.user_file_path", nullptr);
-  auto* path = GFUIDefaultUserFilePath();
-  if (path == nullptr) return nullptr;
-  auto* buf = GFBufferNewFromBytes(path, strlen(path));
-  GFFreeMemory(path);
-  return buf;
+  const auto path = GFUIDefaultUserFilePath().toUtf8();
+  return GFBufferNewFromBytes(path.constData(),
+                              static_cast<size_t>(path.size()));
 }
 
 auto UiRegisterSettingsPage(GFHostContextRef ctx, const GFUISettingsPageSpec*)
@@ -1127,12 +1120,13 @@ auto StorageSettingSet(GFHostContextRef ctx, int scope, const char* key,
   const auto full = SettingKey(ctx, scope, key, true);
   if (full.isEmpty()) return -1;
 
-  const auto* data = static_cast<const char*>(GFBufferData(cbor));
-  const auto size = GFBufferSize(cbor);
-  if (data == nullptr || size == 0) return -1;
+  const auto bytes = gf_sdk_internal::ReadBuffer(cbor, "storage.setting_set");
+  if (!bytes || bytes->Empty()) return -1;
   QCborParserError error{};
   const auto value = QCborValue::fromCbor(
-      QByteArray(data, static_cast<qsizetype>(size)), &error);
+      QByteArray::fromRawData(bytes->Data(),
+                              static_cast<qsizetype>(bytes->Size())),
+      &error);
   if (error.error != QCborError::NoError) return -1;
 
   // A fresh QSettings per call: the object is not thread-safe, and a module
