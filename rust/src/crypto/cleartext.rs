@@ -88,7 +88,7 @@ pub(super) fn next_line<B: BufRead>(
 /// A line of signed text as it is signed (RFC 9580 §7.1): without its line
 /// ending, its dash escape or trailing spaces and tabs, as rPGP's
 /// `dash_unescape_and_trim` makes it.
-fn signed_form(line: &str) -> &str {
+pub(super) fn signed_form(line: &str) -> &str {
     let content = line
         .strip_suffix("\r\n")
         .or_else(|| line.strip_suffix('\n'))
@@ -354,6 +354,8 @@ mod cleartext_stream_tests {
             b"\n\n\n",
             b"a lone\rcarriage return\n",
             b"two carriage returns\r\r\n",
+            b"whitespace after\t\r \na carriage return\n",
+            b"whitespace around \r\t\na carriage return\n",
         ] {
             for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
                 let (res, _) = verify(&sign(text, key), key);

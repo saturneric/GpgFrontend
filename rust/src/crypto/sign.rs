@@ -235,17 +235,28 @@ where
                 }
                 let text = std::str::from_utf8(&line).record_err(GfrStatus::ErrorInvalidInput)?;
                 let text = trim_trailing_whitespace(text);
-                let signed = crlf_line(&text);
+                let written = if text.starts_with('-') || text.starts_with("From ") {
+                    format!("- {text}")
+                } else {
+                    text
+                };
+                // The hashers take the line as written, read back the way a
+                // verifier reads it, so what is signed cannot drift from what
+                // is verified (a text signature hashes line ends as CRLF).
+                let signed = cleartext::signed_form(&written);
+                let ending: &[u8] = if written.ends_with('\n') {
+                    b"\r\n"
+                } else {
+                    b""
+                };
                 for signer in &mut pending {
                     signer
                         .hasher
                         .write_all(signed.as_bytes())
+                        .and_then(|_| signer.hasher.write_all(ending))
                         .map_err(write_failed)?;
                 }
-                if text.starts_with('-') || text.starts_with("From ") {
-                    output.write_all(b"- ").map_err(write_failed)?;
-                }
-                output.write_all(text.as_bytes()).map_err(write_failed)?;
+                output.write_all(written.as_bytes()).map_err(write_failed)?;
             }
             output.write_all(b"\n").map_err(write_failed)?;
 
@@ -525,16 +536,6 @@ fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
         config.hashed_subpackets.push(created);
     }
     config.into_hasher().map_err(internal)
-}
-
-/// `line` with its line ending as CRLF, the form a text signature hashes
-/// (RFC 9580 §5.2.1.2), as rPGP's `normalize_lines` makes it: a bare CR
-/// elsewhere is left alone.
-fn crlf_line(line: &str) -> std::borrow::Cow<'_, str> {
-    match line.strip_suffix('\n') {
-        Some(content) if !content.ends_with('\r') => format!("{content}\r\n").into(),
-        _ => line.into(),
-    }
 }
 
 /// A SHA-512 signature config for `key`. The hash is chosen before the config
@@ -1746,6 +1747,27 @@ mod sign_interop_tests {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+
+    #[test]
+    fn sequoia_verifies_our_cleartext_with_whitespace_around_a_carriage_return() {
+        // §7.1: a verifier drops the CRLF, then trailing spaces and tabs; the
+        // signer must hash what it reads back from the written line.
+        let Some(sq) = interop::Sq::new() else {
+            return;
+        };
+        for text in [&b"abc\t\r \nx\n"[..], b"abc \r\t\nx\n"] {
+            for key in [&*keys::V4_NISTP256, &*keys::V6_SIGN] {
+                let signed = sign(&[&key.secret_armored], GfrSignMode::ClearText, text);
+                let out = sq.verify(&key.public_armored, &signed, None);
+                assert!(
+                    out.status.success(),
+                    "{:?}: {}",
+                    String::from_utf8_lossy(text),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
     }
 
     #[test]
