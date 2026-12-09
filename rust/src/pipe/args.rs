@@ -144,6 +144,7 @@ pub struct Args {
     pub inputs: Vec<OsString>,
     /// `--textmode` (`-t`): signatures are text signatures (0x01), made
     /// over the text with CRLF line ends, so they survive line-end changes.
+    /// Refused with an inline signature, which gfpipe makes only binary.
     pub textmode: bool,
     /// `--max-output`: the most plaintext a decryption may write.
     pub max_output: Option<u64>,
@@ -768,6 +769,18 @@ pub fn parse(argv: &[OsString]) -> Result<Args, ParseError> {
         args.recipients.retain(|r| !r.encrypt_to);
     }
     args.command = Some(resolve(&flags, !args.inputs.is_empty())?);
+    // gfpipe makes text signatures only detached or clear-text; an inline
+    // one would quietly be a binary signature.
+    if args.textmode
+        && matches!(
+            args.command,
+            Some(Command::Sign(SignKind::Inline) | Command::Encrypt { sign: true })
+        )
+    {
+        return Err(ParseError::Conflict(
+            "--textmode and an inline signature (use --detach-sign or --clearsign)".into(),
+        ));
+    }
     Ok(args)
 }
 
@@ -1361,8 +1374,22 @@ mod tests {
                 _ => {}
             }
         }
-        assert!(p(&["-t", "-z", "9", "-s"]).is_ok());
+        assert!(p(&["-t", "-z", "9", "-b"]).is_ok());
         assert!(p(&["-z9", "-s"]).is_ok());
+    }
+
+    #[test]
+    fn textmode_is_refused_where_no_text_signature_is_made() {
+        for argv in [&["-t", "-s"][..], &["--textmode", "-es", "-r", "K"]] {
+            assert!(matches!(p(argv), Err(ParseError::Conflict(_))), "{argv:?}");
+        }
+        for argv in [
+            &["-t", "-b"][..],
+            &["--textmode", "--clearsign"],
+            &["-t", "-e", "-r", "K"],
+        ] {
+            assert!(p(argv).is_ok(), "{argv:?}");
+        }
     }
 
     #[test]
