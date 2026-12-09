@@ -50,6 +50,7 @@
 #include "crypto/OperationQueue.h"
 #include "model/ChangeRelay.h"
 #include "model/KeyActionsController.h"
+#include "model/OffThread.h"
 #include "shell/models/KeyDatabaseSettingsModel.h"
 #include "shell/rules/KeyDatabaseNames.h"
 
@@ -351,37 +352,34 @@ void KeyDatabasesController::apply(const QString& id) {
   busy_ = true;
   emit SignalBusyChanged();
   auto result = QSharedPointer<KeyDatabaseApplyResult>::create();
-  QPointer<KeyDatabasesController> self(this);
-  auto* task = new Thread::Task(
-      [result](const DataObjectPtr&) -> int {
+  OffThread(
+      this, Thread::TaskRunnerGetter::kTaskRunnerType_Default,
+      u"mobile_switch_key_database"_s,
+      [result]() {
         // Opens every database again: seconds, maybe, and never on the
         // interface thread.
         *result = ApplyKeyDatabaseRuntime();
-        return 0;
       },
-      "mobile_switch_key_database", TransferParams(),
-      [self, result, id](int, const DataObjectPtr&) {
-        if (self == nullptr) return;
-        self->busy_ = false;
-        emit self->SignalBusyChanged();
-        emit self->SignalChanged();
+      [this, result, id]() {
+        busy_ = false;
+        emit SignalBusyChanged();
+        emit SignalChanged();
         // A database that would not open is passed over for another.
         const auto ok = CurrentId() == id;
-        if (!ok) self->keep_choice_in_use();
-        self->made_ = {};
-        const auto error = ok ? QString{}
-                           : result->errors.isEmpty()
-                               ? tr("This key database could not be opened.")
-                               : result->errors.join(QLatin1Char('\n'));
-        if (std::exchange(self->creating_, false)) {
-          emit self->SignalCreated(ok, error);
+        if (!ok) keep_choice_in_use();
+        made_ = {};
+        QString error;
+        if (!ok) {
+          error = result->errors.isEmpty()
+                      ? tr("This key database could not be opened.")
+                      : result->errors.join(QLatin1Char('\n'));
+        }
+        if (std::exchange(creating_, false)) {
+          emit SignalCreated(ok, error);
         } else {
-          emit self->SignalSwitched(ok, error);
+          emit SignalSwitched(ok, error);
         }
       });
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Default)
-      ->PostTask(task);
 }
 
 }  // namespace GpgFrontend::Mobile

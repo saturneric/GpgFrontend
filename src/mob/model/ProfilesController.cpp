@@ -49,6 +49,7 @@
 #include "files/ScratchFiles.h"
 #include "files/StagingArea.h"
 #include "model/ChangeRelay.h"
+#include "model/OffThread.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
 
@@ -80,24 +81,10 @@ auto ScratchFile(const QString& suffix) -> QString {
   return Mobile::ScratchFile(QString::fromLatin1(kScratchKind), suffix);
 }
 
-/// Runs @p work on a worker (never the I/O runner, which the package code
-/// may not run on), then @p done here.
-void OffThread(QObject* context, std::function<void()> work,
-               std::function<void()> done) {
-  QPointer<QObject> guard(context);
-  auto* task = new Thread::Task(
-      [work = std::move(work)](const DataObjectPtr&) -> int {
-        work();
-        return 0;
-      },
-      "mobile_profile_package", TransferParams(),
-      [guard, done = std::move(done)](int, const DataObjectPtr&) {
-        if (guard != nullptr) done();
-      });
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Default)
-      ->PostTask(task);
-}
+/// Package work runs on a worker, never the I/O runner, which the package
+/// code may not run on.
+constexpr auto kPackageRunner =
+    Thread::TaskRunnerGetter::kTaskRunnerType_Default;
 
 auto IsInstalledRoot(const ProfileRegistryEntry& entry) -> bool {
   return entry.kind == ProfileKind::kINSTALLED_ROOT;
@@ -271,7 +258,7 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
   const auto scratch = Scratch::create(written);
   auto result = QSharedPointer<ProfilePackageWriteResult>::create();
   OffThread(
-      this,
+      this, kPackageRunner, u"mobile_profile_package"_s,
       [request = std::move(request), result, scratch]() mutable {
         *result = ExportProfilePackage(std::move(request));
       },
@@ -370,7 +357,7 @@ void ProfilesController::read_package(const QString& passphrase) {
 
   auto outcome = QSharedPointer<Outcome>::create();
   OffThread(
-      this,
+      this, kPackageRunner, u"mobile_profile_package"_s,
       [outcome, package, scratch, staging, root, taken = TakenNames(),
        secret = GFBuffer(passphrase)]() {
         // Whatever happens, the extracted tree does not stay behind: it holds

@@ -40,6 +40,7 @@
 #include "files/StagingArea.h"
 #include "model/KeyActionsController.h"
 #include "model/KeyImportController.h"
+#include "model/OffThread.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -48,22 +49,8 @@ namespace {
 /// The cache folder the copies of picked files go to (ScratchFiles.h).
 constexpr auto kScratchKind = "key-packages";
 
-/// Runs @p work on the runner @p type, then @p done here, unless @p context
-/// has gone by then.
-void OffThread(QObject* context, Thread::TaskRunnerGetter::TaskRunnerType type,
-               std::function<void()> work, std::function<void()> done) {
-  QPointer<QObject> guard(context);
-  auto* task = new Thread::Task(
-      [work = std::move(work)](const DataObjectPtr&) -> int {
-        work();
-        return 0;
-      },
-      "mobile_key_package_import", TransferParams(),
-      [guard, done = std::move(done)](int, const DataObjectPtr&) {
-        if (guard != nullptr) done();
-      });
-  Thread::TaskRunnerGetter::GetInstance().GetTaskRunner(type)->PostTask(task);
-}
+/// What the work done off the interface thread is called in the log.
+constexpr auto kTaskName = "mobile_key_package_import";
 
 }  // namespace
 
@@ -205,6 +192,7 @@ void KeyPackageImportController::choose(const QList<QUrl>& urls) {
   // package code reads a path.
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_Default,
+      QString::fromLatin1(kTaskName),
       [picks, sources]() {
         for (int i = 0; i < picks.size(); ++i) {
           auto& pick = *picks.at(i);
@@ -319,16 +307,21 @@ void KeyPackageImportController::open(const QString& secret) {
   // Deliberately slow (Argon2id): on the engine's runner, as the desktop's.
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
+      QString::fromLatin1(kTaskName),
       [outcome, with_nothing, with_key_file, package_path, key_path, typed,
        channel, holders]() {
-        auto [error, key_data] =
-            with_nothing
-                ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
-            : with_key_file
-                ? KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
-                      package_path, key_path, typed)
-                : KeyPackageOperator::OpenKeyPackageWithSecret(package_path,
-                                                               typed);
+        const auto opened = [&]() {
+          if (with_nothing) {
+            return KeyPackageOperator::OpenPublicKeyPackage(package_path);
+          }
+          if (with_key_file) {
+            return KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
+                package_path, key_path, typed);
+          }
+          return KeyPackageOperator::OpenKeyPackageWithSecret(package_path,
+                                                              typed);
+        };
+        auto [error, key_data] = opened();
         outcome->error = error;
         outcome->key_data = key_data;
       },
@@ -410,6 +403,7 @@ void KeyPackageImportController::importSelected() {
   auto outcome = std::make_shared<Outcome>();
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
+      QString::fromLatin1(kTaskName),
       [outcome, channel, key_data, fprs]() {
         auto [error, info] =
             KeyPackageOperator::GetInstance(channel).ImportKeyPackageKeys(
