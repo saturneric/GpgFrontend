@@ -36,6 +36,7 @@ namespace GpgFrontend::Test {
 
 using Shell::CheckProfileName;
 using Shell::DescribeProfileNameProblem;
+using Shell::FreeProfileName;
 using Shell::kMaxProfileNameLength;
 using Shell::ProfileNameProblem;
 using Shell::ProfilePackageFileName;
@@ -122,6 +123,34 @@ TEST(ShellProfileNameRulesTest, ARootProfileTakesTheNameItIsShownUnder) {
   EXPECT_EQ(taken.count(QStringLiteral("Default")), 1);
   EXPECT_EQ(CheckProfileName(QStringLiteral("default"), taken),
             ProfileNameProblem::kTaken);
+}
+
+TEST(ShellProfileNameRulesTest, AFreeNameIsTheOneWantedWhenItIsFree) {
+  EXPECT_EQ(FreeProfileName(QStringLiteral(" Work "), {}), "Work");
+  EXPECT_EQ(FreeProfileName(QStringLiteral("Work"), {QStringLiteral("Home")}),
+            "Work");
+  EXPECT_TRUE(FreeProfileName(QStringLiteral("  "), {}).isEmpty());
+}
+
+TEST(ShellProfileNameRulesTest, AFreeNameIsNumberedPastTheTakenOnes) {
+  // Taken as CheckProfileName() sees it: whatever the case.
+  EXPECT_EQ(FreeProfileName(QStringLiteral("Work"), {QStringLiteral("work")}),
+            "Work (2)");
+  EXPECT_EQ(
+      FreeProfileName(QStringLiteral("Work"),
+                      {QStringLiteral("Work"), QStringLiteral("Work (2)")}),
+      "Work (3)");
+}
+
+TEST(ShellProfileNameRulesTest, AFreeNameFitsTheLongestName) {
+  const QString longest(kMaxProfileNameLength + 6, u'a');
+  const auto fitted = FreeProfileName(longest, {});
+  EXPECT_EQ(fitted, QString(kMaxProfileNameLength, u'a'));
+
+  const auto numbered = FreeProfileName(longest, {fitted});
+  EXPECT_EQ(CheckProfileName(numbered, {fitted}), ProfileNameProblem::kNone);
+  EXPECT_TRUE(numbered.endsWith(QStringLiteral(" (2)")));
+  EXPECT_EQ(numbered.size(), kMaxProfileNameLength);
 }
 
 }  // namespace GpgFrontend::Test

@@ -51,6 +51,27 @@ auto CheckProfileName(const QString& name, const QStringList& taken)
   return ProfileNameProblem::kNone;
 }
 
+auto FreeProfileName(const QString& name, const QStringList& taken) -> QString {
+  const auto wanted = name.trimmed();
+  if (wanted.isEmpty()) return {};
+  // Cut to leave room for what follows it, then trimmed again: a cut that
+  // ends in a space would read as a different name.
+  const auto fitted = [&wanted](const QString& suffix) {
+    return wanted.left(kMaxProfileNameLength - suffix.size()).trimmed() +
+           suffix;
+  };
+  if (const auto plain = fitted({});
+      CheckProfileName(plain, taken) == ProfileNameProblem::kNone) {
+    return plain;
+  }
+  for (int n = 2;; ++n) {
+    const auto candidate = fitted(QStringLiteral(" (%1)").arg(n));
+    if (CheckProfileName(candidate, taken) == ProfileNameProblem::kNone) {
+      return candidate;
+    }
+  }
+}
+
 auto DescribeProfileNameProblem(ProfileNameProblem problem) -> QString {
   // The desktop's words, in their QObject context, which the phone had too.
   switch (problem) {

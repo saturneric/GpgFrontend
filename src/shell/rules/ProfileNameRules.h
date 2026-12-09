@@ -52,6 +52,17 @@ auto GF_SHELL_EXPORT CheckProfileName(const QString& name,
     -> ProfileNameProblem;
 
 /**
+ * @brief A name CheckProfileName() takes for a profile without asking:
+ * @p name (trimmed), shortened to fit, or else the first of "name (2)",
+ * "name (3)" ... none of @p taken. Empty for an empty @p name.
+ *
+ * @param name the name wanted
+ * @param taken the names not to take (TakenProfileNames())
+ */
+auto GF_SHELL_EXPORT FreeProfileName(const QString& name,
+                                     const QStringList& taken) -> QString;
+
+/**
  * @brief Why a name is refused, in a sentence both interfaces show.
  *
  * @return the sentence; empty for kNone, and for kEmpty, which an interface

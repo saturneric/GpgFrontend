@@ -108,18 +108,6 @@ auto TakenNames() -> QStringList {
   return Shell::TakenProfileNames(Registry());
 }
 
-/// @p name, or the first of "name (2)", "name (3)" ... not in @p names.
-auto FreeName(const QString& name, const QStringList& names) -> QString {
-  const auto taken = [&names](const QString& candidate) {
-    return names.contains(candidate, Qt::CaseInsensitive);
-  };
-  if (!taken(name)) return name;
-  for (int n = 2;; ++n) {
-    const auto candidate = QStringLiteral("%1 (%2)").arg(name).arg(n);
-    if (!taken(candidate)) return candidate;
-  }
-}
-
 }  // namespace
 
 /// The import under way: the package's copy here, and what it said.
@@ -366,7 +354,8 @@ void ProfilesController::read_package(const QString& passphrase) {
           return;
         }
 
-        const auto name = FreeName(outcome->read.suggested_name, taken);
+        const auto name =
+            Shell::FreeProfileName(outcome->read.suggested_name, taken);
         const auto imported = Shell::AdoptImportedProfilePackage(
             tree.Path(), root, name, manifest);
         outcome->error = imported.error;
