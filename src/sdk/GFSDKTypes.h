@@ -51,6 +51,10 @@
  * with `struct_size`, written by whichever side compiled it, and grows by
  * APPENDING only. Reordering or repurposing a field makes an already-built
  * module read the wrong slot with no diagnostic anywhere.
+ *
+ * The few that shipped without one are marked FROZEN: neither side can tell
+ * how much of one the other wrote, so they never grow. A new field means a
+ * successor struct, with a struct_size, behind a new entry point.
  */
 
 #ifdef __cplusplus
@@ -310,14 +314,20 @@ typedef enum GFSettingScope {
 
 /* --- events -------------------------------------------------------------- */
 
-/** One named parameter of an event. */
+/**
+ * @brief One named parameter of an event.
+ *
+ * FROZEN (see GROWTH above). A value is a NUL-terminated string and ends at
+ * its first NUL; a binary value needs a successor node that carries its
+ * length.
+ */
 typedef struct GFModuleEventParam {
   const char* name;
   const char* value;
   struct GFModuleEventParam* next; /**< NULL at end of list */
 } GFModuleEventParam;
 
-/** One event dispatched to a module. */
+/** One event dispatched to a module. FROZEN (see GROWTH above). */
 typedef struct GFModuleEvent {
   const char* id;         /**< unique event identifier, UPPER-CASE */
   const char* trigger_id; /**< identifies which trigger to answer */
@@ -355,7 +365,13 @@ typedef struct GFModuleEventAnswer {
 typedef void (*GFCommandExecuteCallback)(void* data, int errcode,
                                          const char* out, const char* err);
 
-/** One command in a batch. Borrowed for the duration of the call. */
+/**
+ * @brief One command in a batch. Borrowed for the duration of the call.
+ *
+ * FROZEN (see GROWTH above). Its callback gets the output as NUL-terminated
+ * strings, so output with a NUL in it is cut there; a callback that takes a
+ * length needs a successor struct behind a new entry point.
+ */
 typedef struct {
   char* cmd; /**< command path or name */
   int32_t argc;
@@ -866,8 +882,8 @@ typedef int (*GFTranslatorDataReader)(const char* locale, char** data);
 /**
  * @brief One entry to write. Borrowed for the duration of the call.
  *
- * FROZEN: unlike the other structs here it carries no struct_size, so the
- * host steps an array of them by this exact layout. A new field means a new
+ * FROZEN: it carries no struct_size, so the host steps an array of them by
+ * this exact layout. A new field means a new
  * struct and a new entry point, never an appended member.
  */
 typedef struct GFArchiveEntry {
