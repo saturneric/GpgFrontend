@@ -637,7 +637,8 @@ void KeyGenerateWizard::apply_profile(int index) {
   subkey_editor_->SetInfo(subkey_info_);
   primary_editor_->Refresh();
 
-  key_info_->SetKeyVersion(0);
+  // ApplyKeyGenProfile() has set the format the profile keeps, or the one its
+  // algorithms need; sync_key_format() only fills in the default.
   sync_key_format();
   sync_passphrase();
   sync_curve_warning();
@@ -689,13 +690,10 @@ void KeyGenerateWizard::sync_key_format() {
   if (!format_choice_) return;
 
   // Post-quantum algorithms are only defined for the v6 format, so one of
-  // them pins it; otherwise the interoperable v4 stays until changed.
+  // them pins it; otherwise the format chosen, or the interoperable v4, stays
+  // until changed.
   const auto required = RequiredKeyVersion(*key_info_, subkey_info_);
-  if (required != 0) {
-    key_info_->SetKeyVersion(required);
-  } else if (key_info_->GetKeyVersion() == 0) {
-    key_info_->SetKeyVersion(4);
-  }
+  ApplyDefaultKeyVersion(*key_info_, subkey_info_);
 
   const QSignalBlocker blocker(format_combo_);
   format_combo_->setCurrentIndex(

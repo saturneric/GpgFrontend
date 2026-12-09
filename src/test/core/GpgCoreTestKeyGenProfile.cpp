@@ -439,6 +439,70 @@ TEST(KeyGenProfileTest, AChosenKeyVersionIsKeptByTheProfile) {
   EXPECT_EQ(KeyGenProfileFromJson(odd)->key_version, 0);
 }
 
+// Quick Generate and the phone fill in the default format after applying a
+// profile, and the wizard does the same when a profile is picked: that used
+// to put v4 back over the v6 the profile asked for.
+TEST(KeyGenProfileTest, AProfilesKeyVersionSurvivesTheDefault) {
+  auto profile = MakeDefaultKeyGenProfiles().front();
+  profile.key_version = 6;
+  const auto v6 =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(v6.has_value());
+  KeyGenerateInfo key;
+  QSharedPointer<KeyGenerateInfo> subkey;
+  ApplyKeyGenProfile(*v6, Now(), key, subkey);
+  ApplyDefaultKeyVersion(key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 6);
+
+  // The next profile, without a choice of its own, does not inherit it.
+  profile.key_version = 0;
+  const auto plain =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(plain.has_value());
+  ApplyKeyGenProfile(*plain, Now(), key, subkey);
+  ApplyDefaultKeyVersion(key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 4);
+}
+
+// The profile editor shows no key format. A post-quantum profile edited into
+// a classical one used to be stored with the v6 its old algorithms needed, as
+// if it had been chosen; a v6 that was chosen stays.
+TEST(KeyGenProfileTest, AnEditKeepsOnlyAChosenKeyVersion) {
+  std::optional<ResolvedKeyGenProfile> hybrid;
+  for (const auto& r :
+       ResolveKeyGenProfiles(MakeDefaultKeyGenProfiles(), PrimaryAlgos(),
+                             SubkeyAlgos(), AllPairings)) {
+    if (r.profile.has_s_key && !r.primary.IsPostQuantum() &&
+        r.subkey.IsPostQuantum()) {
+      hybrid = r;
+      break;
+    }
+  }
+  ASSERT_TRUE(hybrid.has_value()) << "a default hybrid profile is expected";
+  ASSERT_EQ(hybrid->profile.key_version, 0);
+
+  KeyGenerateInfo key;
+  QSharedPointer<KeyGenerateInfo> subkey;
+  ApplyKeyGenProfile(*hybrid, Now(), key, subkey);
+  ASSERT_EQ(key.GetKeyVersion(), 6);
+
+  // "Add a subkey" unticked: nothing post-quantum is left.
+  subkey = nullptr;
+  EXPECT_EQ(
+      KeyGenProfileFromEdit(hybrid->profile, key, subkey, Now()).key_version,
+      0);
+
+  auto chosen = hybrid->profile;
+  chosen.key_version = 6;
+  EXPECT_EQ(KeyGenProfileFromEdit(chosen, key, subkey, Now()).key_version, 6);
+
+  // Otherwise it is the profile KeyGenProfileFromInfo() describes.
+  auto edited = KeyGenProfileFromEdit(hybrid->profile, key, subkey, Now());
+  auto described = KeyGenProfileFromInfo(key, subkey, Now());
+  described.key_version = 0;
+  EXPECT_EQ(edited, described);
+}
+
 TEST(KeyGenProfileTest, PostQuantumNeedsTheV6Format) {
   KeyGenerateInfo key;
   key.SetAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()));

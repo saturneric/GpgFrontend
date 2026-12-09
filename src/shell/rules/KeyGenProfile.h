@@ -359,6 +359,19 @@ auto GF_SHELL_EXPORT KeyGenProfileFromInfo(
     const QDateTime& now) -> KeyGenProfile;
 
 /**
+ * @brief The profile an edit of @p base describes, for an editor that shows
+ * the algorithms and validity but not the key format.
+ *
+ * As KeyGenProfileFromInfo(), except for the format: the one @p base chose
+ * is kept, and one that only its old algorithms needed is dropped rather
+ * than written down as a choice nobody made.
+ */
+auto GF_SHELL_EXPORT
+KeyGenProfileFromEdit(const KeyGenProfile& base, const KeyGenerateInfo& key,
+                      const QSharedPointer<KeyGenerateInfo>& subkey,
+                      const QDateTime& now) -> KeyGenProfile;
+
+/**
  * @brief The key format a key must have to hold these algorithms.
  *
  * Post-quantum algorithms exist only in the v6 format.
@@ -517,7 +530,9 @@ void GF_SHELL_EXPORT ApplySubkeyPurpose(KeyGenerateInfo& info,
 
 /**
  * @brief Give @p key the format its algorithms need: v6 for a post-quantum
- * one (RequiredKeyVersion()), else the interoperable v4.
+ * one (RequiredKeyVersion()). Otherwise a format already chosen (a profile's,
+ * after ApplyKeyGenProfile()) stays, and no choice becomes the interoperable
+ * v4.
  */
 void GF_SHELL_EXPORT ApplyDefaultKeyVersion(
     KeyGenerateInfo& key, const QSharedPointer<KeyGenerateInfo>& subkey);

@@ -681,6 +681,18 @@ auto KeyGenProfileFromInfo(const KeyGenerateInfo& key,
   return p;
 }
 
+auto KeyGenProfileFromEdit(const KeyGenProfile& base,
+                           const KeyGenerateInfo& key,
+                           const QSharedPointer<KeyGenerateInfo>& subkey,
+                           const QDateTime& now) -> KeyGenProfile {
+  auto p = KeyGenProfileFromInfo(key, subkey, now);
+  // The editor shows no format: the one the profile chose stays written
+  // down, and one only its old algorithms needed is not carried over.
+  p.key_version =
+      base.key_version > RequiredKeyVersion(key, subkey) ? base.key_version : 0;
+  return p;
+}
+
 auto RequiredKeyVersion(const KeyGenerateInfo& key,
                         const QSharedPointer<KeyGenerateInfo>& subkey) -> int {
   bool pqc = key.GetAlgo().IsPostQuantum() || key.SubAlgo().IsPostQuantum();
@@ -874,8 +886,14 @@ void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
 
 void ApplyDefaultKeyVersion(KeyGenerateInfo& key,
                             const QSharedPointer<KeyGenerateInfo>& subkey) {
-  const auto version = RequiredKeyVersion(key, subkey);
-  key.SetKeyVersion(version != 0 ? version : 4);
+  // A format chosen already (a profile's, say) stays unless the algorithms
+  // need another; only no choice at all becomes v4.
+  const auto required = RequiredKeyVersion(key, subkey);
+  if (required != 0) {
+    key.SetKeyVersion(std::max(required, key.GetKeyVersion()));
+  } else if (key.GetKeyVersion() == 0) {
+    key.SetKeyVersion(4);
+  }
 }
 
 auto DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub) -> QString {
