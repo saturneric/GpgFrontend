@@ -116,8 +116,8 @@ void ExcludeFromIndexAndBackup(const QString &path) {
     attributes |= FILE_ATTRIBUTE_TEMPORARY;
   }
   if (SetFileAttributesW(native.c_str(), attributes) == 0) {
-    qWarning() << "cannot keep a folder out of the search index:" << path
-               << GetLastError();
+    LOG_W() << "cannot keep a folder out of the search index:" << path
+            << GetLastError();
   }
 }
 
