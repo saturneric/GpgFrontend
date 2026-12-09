@@ -139,6 +139,7 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
 
   [[nodiscard]] auto IsPrivateKey() const -> bool override;
 
+  // A subkey of a key that is expired, revoked or disabled is so too.
   [[nodiscard]] auto IsExpired() const -> bool override;
 
   [[nodiscard]] auto IsRevoked() const -> bool override;

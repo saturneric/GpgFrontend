@@ -209,6 +209,35 @@ TEST(KeyModelTest, TheKeyStateGatesEverySubkey) {
   }
 }
 
+// A subkey read on its own (a subkey row, a recipient chosen by subkey ID)
+// reads as revoked, expired or disabled when its key is, though the engine
+// left the subkey's own flags alone.
+TEST(KeyModelTest, ASubkeyTakesItsKeysState) {
+  const GpgKey usable(CapableKeyMetadata());
+  for (const auto& s_key : usable.SubKeys()) {
+    EXPECT_FALSE(s_key.IsRevoked());
+    EXPECT_FALSE(s_key.IsExpired());
+    EXPECT_FALSE(s_key.IsDisabled());
+  }
+
+  for (int which = 0; which < 4; ++which) {
+    auto meta = CapableKeyMetadata();
+    if (which == 0) meta.is_revoked = true;
+    if (which == 1) meta.is_expired = true;
+    // No expiry flag from the engine: the date decides.
+    if (which == 2) meta.expires_at = 1;
+    if (which == 3) meta.is_disabled = true;
+    const GpgKey key(meta);
+    const auto s_keys = key.SubKeys();
+    ASSERT_EQ(s_keys.size(), 2) << which;
+    for (const auto& s_key : s_keys) {
+      EXPECT_EQ(s_key.IsRevoked(), which == 0) << which;
+      EXPECT_EQ(s_key.IsExpired(), which == 1 || which == 2) << which;
+      EXPECT_EQ(s_key.IsDisabled(), which == 3) << which;
+    }
+  }
+}
+
 TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   const GpgKey key;
   EXPECT_FALSE(key.IsGood());

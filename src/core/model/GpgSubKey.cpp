@@ -44,6 +44,15 @@ auto SubMeta(const QSharedPointer<GFSubKeyMetadata>& skm_ref)
   return skm_ref != nullptr ? *skm_ref : kEmpty;
 }
 
+/// Whether the key a subkey belongs to has expired. The key's state holds for
+/// every subkey, and an engine need not copy it onto each (rPGP does not).
+auto KeyExpired(const QSharedPointer<GFKeyMetadata>& km_ref) -> bool {
+  if (km_ref == nullptr) return false;
+  if (km_ref->is_expired.has_value()) return *km_ref->is_expired;
+  return km_ref->expires_at != 0 &&
+         QDateTime::fromSecsSinceEpoch(km_ref->expires_at) < CurrentDateTime();
+}
+
 }  // namespace
 
 GpgSubKey::GpgSubKey() = default;
@@ -122,6 +131,7 @@ auto GpgSubKey::IsPrivateKey() const -> bool {
 }
 
 auto GpgSubKey::IsExpired() const -> bool {
+  if (KeyExpired(km_ref_)) return true;
   if (SubMeta(skm_ref_).is_expired.has_value())
     return *SubMeta(skm_ref_).is_expired;
   return SubMeta(skm_ref_).expires_at != 0 &&
@@ -130,11 +140,13 @@ auto GpgSubKey::IsExpired() const -> bool {
 }
 
 auto GpgSubKey::IsRevoked() const -> bool {
-  return SubMeta(skm_ref_).is_revoked;
+  return SubMeta(skm_ref_).is_revoked ||
+         (km_ref_ != nullptr && km_ref_->is_revoked);
 }
 
 auto GpgSubKey::IsDisabled() const -> bool {
-  return SubMeta(skm_ref_).is_disabled;
+  return SubMeta(skm_ref_).is_disabled ||
+         (km_ref_ != nullptr && km_ref_->is_disabled);
 }
 
 auto GpgSubKey::IsSecretKey() const -> bool {
