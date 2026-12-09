@@ -294,7 +294,10 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * Must run before DataObjectOperator is constructed, since that caches the
    * active and root keys at construction time.
    *
-   * @param pin identity PIN; empty for everything written since the split
+   * @param pin the PIN of a PIN-protected profile, empty otherwise. It both
+   * seals the key file and, for a profile written before the PIN became a pure
+   * wrap secret, names the legacy alias CalculateKeyId(pin, key); the alias is
+   * registered whenever a PIN is given, legacy profile or not
    * @param wrap secret used only to encrypt the key file at rest; empty when
    * the key is stored unprotected
    * @param rotating whether this session rotates its active key, which the
@@ -316,7 +319,9 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * nothing that depends on it.
    *
    * Only the 32-byte ID prefix is rewritten; nothing else in an object is bound
-   * to it. Idempotent, and a no-op when Load() had no PIN. Must run before
+   * to it. Idempotent, and a no-op when Load() had no PIN. With a PIN it reads
+   * every object under data_objs/ on each start to compare that prefix, even
+   * for a profile that never had anything to move. Must run before
    * DataObjectOperator starts, since nothing else may be writing objects.
    *
    * @return how many objects were re-filed
