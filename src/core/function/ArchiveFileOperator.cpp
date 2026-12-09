@@ -248,19 +248,6 @@ auto IsRefusedEntryType(mode_t filetype) -> bool {
   return filetype != AE_IFREG && filetype != AE_IFDIR && filetype != AE_IFLNK;
 }
 
-/// The destination with every symbolic link along the way resolved.
-///
-/// ARCHIVE_EXTRACT_SECURE_SYMLINKS makes libarchive walk *every* component of
-/// the pathname it is handed, and the pathname is destination-prefixed. On
-/// macOS the temporary directory sits under /var, which is a symlink to
-/// /private/var, so an unresolved prefix loses the very first entry to
-/// "Cannot extract through symlink /var/folders/.../manifest.json" -- the
-/// destination the caller chose, not anything the archive brought with it.
-///
-/// Only the part that already exists can be resolved; whatever libarchive has
-/// still to create is appended back unchanged, so the guarantee that matters
-/// is untouched: every component below the destination is still one this
-/// extraction created, and a symlink appearing among them is still refused.
 /// Whether @p component, one name of an entry path, is one Windows cannot
 /// create as itself: a device name (with any extension), a name ending in a
 /// period or a space (silently stripped, so it lands as another name), or one
@@ -388,6 +375,19 @@ auto EntrySymlink(struct archive_entry *entry) -> std::optional<QString> {
 #endif
 }
 
+/// The destination with every symbolic link along the way resolved.
+///
+/// ARCHIVE_EXTRACT_SECURE_SYMLINKS makes libarchive walk *every* component of
+/// the pathname it is handed, and the pathname is destination-prefixed. On
+/// macOS the temporary directory sits under /var, which is a symlink to
+/// /private/var, so an unresolved prefix loses the very first entry to
+/// "Cannot extract through symlink /var/folders/.../manifest.json" -- the
+/// destination the caller chose, not anything the archive brought with it.
+///
+/// Only the part that already exists can be resolved; whatever libarchive has
+/// still to create is appended back unchanged, so the guarantee that matters
+/// is untouched: every component below the destination is still one this
+/// extraction created, and a symlink appearing among them is still refused.
 auto ResolveExtractionRoot(const QString &target_path) -> QString {
   if (auto canonical = QFileInfo(target_path).canonicalFilePath();
       !canonical.isEmpty()) {
@@ -502,13 +502,12 @@ auto ValidateArchiveEntryPath(const QString &path_name,
 struct ArchiveReadClientData {
   GFDataExchanger *ex;
   std::array<std::byte, 64 * 1024> buf;
-  const std::byte *p_buf = buf.data();
 };
 
 auto ArchiveReadCallback(struct archive *, void *client_data,
                          const void **buffer) -> ssize_t {
   auto *rdata = static_cast<ArchiveReadClientData *>(client_data);
-  *buffer = reinterpret_cast<const void *>(rdata->p_buf);
+  *buffer = rdata->buf.data();
   return rdata->ex->Read(rdata->buf.data(), rdata->buf.size());
 }
 
@@ -1182,7 +1181,8 @@ auto ExtractArchiveSync(
           break;
         }
 
-        if (policy.max_entries >= 0 && ++entry_count > policy.max_entries) {
+        ++entry_count;
+        if (policy.max_entries >= 0 && entry_count > policy.max_entries) {
           FLOG_W("archive exceeds the entry limit (%d), aborting",
                  policy.max_entries);
           note(
@@ -1645,32 +1645,6 @@ auto ArchiveFileOperator::ReadArchiveMembersSync(
   return ExtractArchiveSync(
       {}, {}, &archive_bytes, {}, policy, [](const QString &) { return true; },
       {}, sink, reason);
-}
-
-void ArchiveFileOperator::ListArchive(const QString &archive_path) {
-  struct archive *a;
-  struct archive_entry *entry;
-  int r;
-
-  a = archive_read_new();
-  archive_read_support_filter_all(a);
-  archive_read_support_format_all(a);
-  r = archive_read_open_filename(a, archive_path.toUtf8(),
-                                 10240);  // Note 1
-  if (r != ARCHIVE_OK) {
-    // The handle exists whether or not the open succeeded, and every format
-    // reader registered above hangs off it -- so returning here without
-    // freeing it leaked about 150 KiB per failed open.
-    archive_read_free(a);
-    return;
-  }
-  while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
-    FLOG_D("File: %s", archive_entry_pathname(entry));
-    FLOG_D("File Path: %s", archive_entry_pathname(entry));
-    archive_read_data_skip(a);  // Note 2
-  }
-  r = archive_read_free(a);  // Note 3
-  if (r != ARCHIVE_OK) return;
 }
 
 }  // namespace GpgFrontend

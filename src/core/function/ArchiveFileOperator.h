@@ -331,13 +331,6 @@ using ArchiveChunkSink = std::function<bool(const char *data, qint64 size)>;
 class GF_CORE_EXPORT ArchiveFileOperator {
  public:
   /**
-   * @brief Log the contents of an archive on disk.
-   *
-   * @param archive_path path of the archive
-   */
-  static void ListArchive(const QString &archive_path);
-
-  /**
    * @brief Pack a directory tree into a stream.
    *
    * Directories are emitted as entries in their own right. They used to be

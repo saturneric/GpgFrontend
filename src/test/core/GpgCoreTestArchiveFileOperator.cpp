@@ -770,8 +770,22 @@ TEST(ArchiveFileOperatorTest, StrictCreatesMissingDestination) {
 
 // ------------------------------------------------------------------- legacy
 
-TEST(ArchiveFileOperatorTest, ListArchive) {
-  GpgFrontend::ArchiveFileOperator::ListArchive("/tmp/archive.tar");
+// The note on a damaged archive says how far it was read. The entries were
+// counted only under an entry ceiling, so without one it always said 0.
+TEST(ArchiveFileOperatorTest, ADamagedArchiveSaysHowFarItWasRead) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto tar = TarHeader("a.txt", '0', 3) + TarPad("abc") +
+                   TarHeader("b.txt", '0', 3) + TarPad("def") +
+                   QByteArray(kTarBlock, 'x') + TarEnd();
+
+  QString reason;
+  const auto error =
+      GpgFrontend::ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
+          ExchangerWith(tar), dir.path() + "/out",
+          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, &reason);
+  EXPECT_NE(error, 0U);
+  EXPECT_TRUE(reason.contains("past entry 2")) << reason.toStdString();
 }
 
 TEST(ArchiveFileOperatorTest, HandleInvalidInput) {
