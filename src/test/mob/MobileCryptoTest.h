@@ -117,7 +117,9 @@ inline auto RecordOfFile(int file_id) -> QVariantMap {
 inline auto GenerateKey(const QString& name, const QString& passphrase) -> QString {
   auto info = SecureCreateSharedObject<KeyGenerateInfo>();
   info->SetName(name);
-  info->SetEmail(name.toLower() + "@mobile.example.invalid");
+  // A valid address: key generation refuses a malformed one.
+  info->SetEmail(name.toLower().replace(QLatin1Char(' '), QLatin1Char('.')) +
+                 "@mobile.example.invalid");
   info->SetAlgo(std::get<1>(KeyGenerateInfo::SearchPrimaryKeyAlgo("ed25519")));
   info->SetNonPassPhrase(passphrase.isEmpty());
   info->SetNonExpired(true);
