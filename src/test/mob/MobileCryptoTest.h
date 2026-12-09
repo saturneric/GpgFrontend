@@ -65,7 +65,7 @@ inline auto CurrentRequest() -> QVariantMap {
 
 inline auto WaitForRequest(int timeout_ms = 20000) -> QVariantMap {
   QVariantMap request;
-  WaitFor(
+  PollUntil(
       [&request]() {
         request = CurrentRequest();
         return !request.isEmpty();

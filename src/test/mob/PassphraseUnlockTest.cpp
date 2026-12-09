@@ -149,7 +149,7 @@ class PassphraseUnlockTest : public ::testing::Test {
   }
 
   auto Finish() -> QVariantMap {
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = crypto_->Busy(); });
@@ -166,7 +166,7 @@ class PassphraseUnlockTest : public ::testing::Test {
 
   /// Wait for the fake to hold @p what.
   auto WaitForFake(const std::function<bool(FakeUnlock&)>& what) -> bool {
-    return WaitFor(
+    return PollUntil(
         [this, &what]() {
           bool there = false;
           RunOnMainThread([this, &what, &there]() { there = what(*fake_); });
@@ -259,7 +259,7 @@ TEST_F(PassphraseUnlockTest, ANewKeysPassphraseIsChosenInThePlatformsDialog) {
   EXPECT_TRUE(spec.remember.isEmpty());
 
   AnswerDialog(kPassphrase, false);
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&context]() { return !context->GetPassphrase().Empty(); }, 5000));
   EXPECT_EQ(context->GetPassphrase().ConvertToQString(), QString(kPassphrase));
 }

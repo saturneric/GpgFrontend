@@ -30,7 +30,6 @@
 
 #include <QCborValue>
 #include <QSemaphore>
-#include <QThread>
 #include <atomic>
 
 #include "GpgFrontendTest.h"
@@ -182,11 +181,9 @@ TEST(SdkCommandTest, APayloadChangesOwnerAcrossModules) {
   // The Host lends the provider its context for the length of the handler
   // and takes it back when the handler returns -- which is after the result
   // has already been delivered above, on the provider's thread.
-  for (int i = 0;
-       i < 100 && GFBufferOutstandingCount(provider()) != provider_before;
-       ++i) {
-    QThread::msleep(10);
-  }
+  PollUntil(
+      [&] { return GFBufferOutstandingCount(provider()) == provider_before; },
+      1000);
   EXPECT_EQ(GFBufferOutstandingCount(provider()), provider_before);
 
   EXPECT_EQ(GFCommandUnregister(caller(), kEcho), GF_CMD_E_DENIED);

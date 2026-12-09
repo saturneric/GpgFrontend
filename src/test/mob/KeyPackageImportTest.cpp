@@ -132,7 +132,7 @@ class KeyPackageImportTest : public ::testing::Test {
   /// Run @p op on the controller and wait until it is no longer busy.
   void Do(const std::function<void(KeyPackageImportController*)>& op) {
     RunOnMainThread([this, &op]() { op(importer_); });
-    ASSERT_TRUE(WaitFor(
+    ASSERT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = importer_->Busy(); });

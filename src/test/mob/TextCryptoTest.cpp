@@ -100,7 +100,7 @@ class TextCryptoTest : public ::testing::Test {
 
   /// Wait for the operation, answering nothing.
   auto Finish(int timeout_ms = 20000) -> Finished {
-    EXPECT_TRUE(WaitFor([this]() { return !Busy(); }, timeout_ms));
+    EXPECT_TRUE(PollUntil([this]() { return !Busy(); }, timeout_ms));
     Finished done;
     RunOnMainThread([this, &done]() {
       done.output = crypto_->Output();
@@ -522,7 +522,7 @@ TEST_F(TextCryptoTest, OneOperationAtATime) {
 
   // And never run afterwards either: it needs no prompt, so it would have
   // left a message to bob by now.
-  const auto ran_later = WaitFor(
+  const auto ran_later = PollUntil(
       [this]() {
         QString output;
         RunOnMainThread([this, &output]() { output = crypto_->Output(); });

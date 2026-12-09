@@ -121,7 +121,7 @@ class ProfilesTest : public ::testing::Test {
       before = static_cast<int>(events_.size());
       op(profiles_);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, before, count]() {
           int now = 0;
           RunOnMainThread(
@@ -258,7 +258,7 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   // Written (an export here takes well under a second), then gone with
   // the work, though nobody heard how it went: before, it stayed for good.
   std::this_thread::sleep_for(std::chrono::seconds(3));
-  EXPECT_TRUE(WaitFor([&]() { return packages() == 0; }, 30000))
+  EXPECT_TRUE(PollUntil([&]() { return packages() == 0; }, 30000))
       << "a package stayed in " << scratch.toStdString();
 
   // One left by a run that ended: gone at the next start.

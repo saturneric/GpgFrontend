@@ -123,7 +123,7 @@ class KeyActionsTest : public ::testing::Test {
            const QString& passphrase = {}) -> Finished {
     const int before = finished_;
     RunOnMainThread([this, &op]() { op(actions_); });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, before, &passphrase]() {
           if (!passphrase.isEmpty() && !CurrentRequest().isEmpty()) {
             Answer(passphrase);
@@ -143,7 +143,7 @@ class KeyActionsTest : public ::testing::Test {
       -> QVariantMap {
     RunOnMainThread([this, &op]() { op(importer_); });
     bool busy = true;
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, &busy]() {
           RunOnMainThread([this, &busy]() { busy = importer_->Busy(); });
           return !busy;
@@ -454,7 +454,7 @@ TEST_F(KeyActionsTest, AnImportIsKeyWorkUnderWay) {
   });
   EXPECT_TRUE(during);
   bool busy = true;
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         RunOnMainThread([&]() { busy = importer_->Busy(); });
         return !busy;
@@ -1125,9 +1125,9 @@ TEST_F(KeyActionsTest, AWrongPassphraseIsSaidAndTheUserIdIsAddedOnRetry) {
   ClearRpgpPasswordCache();
   const int before = finished_;
   RunOnMainThread([&]() { add(actions_); });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
@@ -1150,9 +1150,9 @@ TEST_F(KeyActionsTest, AWrongPassphraseIsSaidAndTheUserIdIsAddedOnRetry) {
   RunOnMainThread([&]() {
     actions_->saveRevocation(fpr, QUrl::fromLocalFile(rev_path), 0, {});
   });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
@@ -1374,7 +1374,7 @@ TEST_F(KeyActionsTest, KeyGroupsAreMadeFilledAndEncryptedTo) {
   GpgKeyRepository::GetInstance(UsableDefaultChannelHandle()).FlushKeyCache();
   // A refresh an earlier test began shows what it read when it ends; a
   // group's change is shown at once only outside one.
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       []() {
         bool busy = true;
         RunOnMainThread([&busy]() {
@@ -1655,7 +1655,7 @@ TEST_F(KeyActionsTest, ARefreshWaitsForAKeyChangeAtItsPassphrase) {
   RunOnMainThread([&]() {
     actions_->addUid(fpr, "Wes Work", "wes.work@mobile.example.invalid", "");
   });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   RunOnMainThread([&]() { keys->refresh(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(400));
   RunOnMainThread([&]() {
@@ -1665,14 +1665,14 @@ TEST_F(KeyActionsTest, ARefreshWaitsForAKeyChangeAtItsPassphrase) {
 
   // Once the change is over, a refresh that never reports is said to.
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
         return now > before;
       },
       30000));
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         bool refreshing = true;
         RunOnMainThread([&]() { refreshing = keys->Refreshing(); });

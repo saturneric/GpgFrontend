@@ -152,7 +152,7 @@ class FileWorkspaceTest : public ::testing::Test {
   }
 
   void Finish() {
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = files_->Busy(); });
@@ -204,7 +204,7 @@ class FileWorkspaceTest : public ::testing::Test {
           Qt::SingleShotConnection);
       files_->saveAs(id, QUrl::fromLocalFile(path));
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, &done]() {
           bool d = false;
           RunOnMainThread([&done, &d]() { d = done; });
@@ -433,7 +433,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -450,7 +450,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->share(picked);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         QString o;
         RunOnMainThread([&]() { o = outcome; });
@@ -489,7 +489,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->shareAll({picked, output, folder});
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = !all.isEmpty(); });
@@ -517,7 +517,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->shareAll({picked, output});
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = !all.isEmpty(); });
@@ -799,7 +799,7 @@ TEST_F(FileWorkspaceTest, AFolderIsOneItem) {
           Qt::SingleShotConnection);
       files_->addFolder(folder);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [&outcome]() {
           bool done = false;
           RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -862,7 +862,7 @@ TEST_F(FileWorkspaceTest, AFolderCalledZipIsNotNamedTwice) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -905,7 +905,7 @@ TEST_F(FileWorkspaceTest, AFolderIsATarWhenSettingsSaySo) {
     files_->addFolder(QUrl::fromLocalFile(root));
   });
   EXPECT_EQ(shown, "Old.tar.gpg");
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -960,7 +960,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -1015,7 +1015,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         files_->extract(decrypted, QUrl::fromLocalFile(destination.path()));
   });
   ASSERT_TRUE(started);
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&outcome]() {
         bool done = false;
         RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -1038,7 +1038,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         Qt::SingleShotConnection);
     files_->extract(decrypted, QUrl::fromLocalFile(destination.path()));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&outcome]() {
         bool done = false;
         RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -1069,7 +1069,7 @@ TEST_F(FileWorkspaceTest, AFolderWithAFileThatCannotBeReadIsNotEncrypted) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -1150,8 +1150,8 @@ TEST_F(FileWorkspaceTest, AFileGoneWhileAwayIsNoticedOnTheReturn) {
     lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
     lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
   });
-  EXPECT_TRUE(
-      WaitFor([&]() { return !Entry(a).value("available").toBool(); }, 10000));
+  EXPECT_TRUE(PollUntil([&]() { return !Entry(a).value("available").toBool(); },
+                        10000));
 }
 
 // Returning to the foreground is one of the store's chances to clean up.
@@ -1240,7 +1240,7 @@ TEST_F(FileWorkspaceTest, TextWaitsForTheRunningFileThenGoesFirst) {
             -1);
 
   // Every prompt answered as it comes, until all is done.
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         if (!CurrentRequest().isEmpty()) Answer("batch passphrase");
         bool busy = true;
@@ -1555,7 +1555,7 @@ TEST_F(FileWorkspaceTest, KeptFilesAreListedAgainOnTheNextRun) {
     shared =
         f->receiveFiles({QUrl::fromLocalFile(shared_path)}).value(0).toInt();
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() { return Entry(shared).value("available").toBool(); }, 30000));
   EXPECT_TRUE(Entry(shared).value("kept").toBool());
   // Kept: not one that goes with the session, though not saved either.
@@ -1635,7 +1635,7 @@ TEST_F(FileWorkspaceTest, AKeptFilesResultIsRememberedWithoutAnOutput) {
     shared =
         f->receiveFiles({QUrl::fromLocalFile(shared_path)}).value(0).toInt();
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() { return Entry(shared).value("available").toBool(); }, 30000));
   ASSERT_TRUE(Entry(shared).value("kept").toBool());
 
@@ -1794,8 +1794,8 @@ TEST_F(FileWorkspaceTest, ASharedFileIsCopiedInAndIsTheApplicationsOwn) {
     EXPECT_FALSE(entry.value("available").toBool());
     EXPECT_EQ(entry.value("progress").toDouble(), 0.0);
   });
-  EXPECT_TRUE(
-      WaitFor([&]() { return Entry(id).value("available").toBool(); }, 30000));
+  EXPECT_TRUE(PollUntil([&]() { return Entry(id).value("available").toBool(); },
+                        30000));
   const auto entry = Entry(id);
   EXPECT_EQ(entry.value("progress").toDouble(), -1.0);
   EXPECT_EQ(entry.value("size").toLongLong(), content.size());
@@ -1825,7 +1825,7 @@ TEST_F(FileWorkspaceTest, ASharedFileThatCannotBeCopiedIsTakenOffAgain) {
     files_->receiveFiles({QUrl::fromLocalFile(dir_.filePath("gone.txt"))});
     EXPECT_EQ(files_->Count(), 1);
   });
-  EXPECT_TRUE(WaitFor([&]() { return Count() == 0; }, 30000));
+  EXPECT_TRUE(PollUntil([&]() { return Count() == 0; }, 30000));
   EXPECT_EQ(failed, "gone.txt");
 }
 
@@ -1894,7 +1894,7 @@ TEST_F(FileWorkspaceTest, AFilesHashIsWorkedOutAndSaid) {
     files_->hash(999999);
     files_->hash(id);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int n = 0;
         RunOnMainThread([&]() { n = calls; });
@@ -1923,7 +1923,7 @@ TEST_F(FileWorkspaceTest, ALaterHashOrACancelStopsTheOneUnderWay) {
     files_->hash(big_id);
     files_->hash(small_id);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = reported.contains(small_id); });
@@ -1939,7 +1939,7 @@ TEST_F(FileWorkspaceTest, ALaterHashOrACancelStopsTheOneUnderWay) {
   // Hashes run one at a time, in turn: had the cancelled one gone on, it
   // would report before this later one.
   RunOnMainThread([&]() { files_->hash(small_id); });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = reported.contains(small_id); });
@@ -1980,7 +1980,7 @@ TEST_F(FileWorkspaceTest, WhatIsSharedIsTakenOnceIntoTheApplicationsList) {
   const auto id = ids.first().toInt();
   auto* files = FileWorkspace::Instance();
   ASSERT_NE(files, nullptr);
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         bool available = false;
         RunOnMainThread([&]() {
@@ -2022,7 +2022,7 @@ TEST_F(FileWorkspaceTest, SavingIntoAFolderAsksNothingButWhatIsTaken) {
           Qt::SingleShotConnection);
       files_->saveAll({out_a, out_b}, url, taken);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [&]() {
           int saved = -1;
           RunOnMainThread([&]() { saved = counts[0]; });
@@ -2078,7 +2078,7 @@ TEST_F(FileWorkspaceTest, AnOutputBeingSavedIsNotRemovedFromUnderTheCopy) {
     files_->remove({out});
     EXPECT_FALSE(files_->entry(out).isEmpty());
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int s = -1;
         RunOnMainThread([&]() { s = saved; });
@@ -2202,7 +2202,7 @@ TEST_F(FileWorkspaceTest, ASaveThatFailsLeavesWhatWasThereAndNothingEmpty) {
           Qt::SingleShotConnection);
       files_->saveAll({out}, url, QString::fromLatin1(taken));
     });
-    ASSERT_TRUE(WaitFor(
+    ASSERT_TRUE(PollUntil(
         [&]() {
           int saved = -1;
           RunOnMainThread([&]() { saved = counts[0]; });
@@ -2233,7 +2233,7 @@ TEST_F(FileWorkspaceTest, OpeningWithoutAnotherAppSaysSo) {
                      [](int, const QString&) { ADD_FAILURE(); });
     files_->openWith(output);
   });
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         QString o;
         RunOnMainThread([&]() { o = outcome; });

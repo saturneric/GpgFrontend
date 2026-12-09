@@ -194,7 +194,7 @@ class MobileScaleTest : public ::testing::Test {
                        [&done](bool, const QString&) { done = true; });
       dbs->create(name);
     });
-    WaitFor(
+    PollUntil(
         [&]() {
           bool now = false;
           RunOnMainThread([&]() { now = done; });
@@ -213,7 +213,7 @@ class MobileScaleTest : public ::testing::Test {
       QElapsedTimer import_timer;
       import_timer.start();
       RunOnMainThread([&]() { importer->importText(text); });
-      WaitFor(
+      PollUntil(
           [&]() {
             bool busy = true;
             RunOnMainThread([&]() { busy = importer->Busy(); });
@@ -265,7 +265,7 @@ class MobileScaleTest : public ::testing::Test {
     QElapsedTimer timer;
     timer.start();
     RunOnMainThread([&]() { keys->refresh(); });
-    WaitFor(
+    PollUntil(
         [&]() {
           bool busy = true;
           RunOnMainThread([&]() { busy = keys->Refreshing(); });
@@ -480,7 +480,7 @@ class MobileScaleFilesTest : public ::testing::Test {
   }
 
   void Finish(int timeout_ms) {
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = files_->Busy(); });

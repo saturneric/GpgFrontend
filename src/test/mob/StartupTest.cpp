@@ -103,7 +103,7 @@ TEST(StartupTest, TheKeyListShowsANewKey) {
   // Counted fresh: tests that ran before may have added keys without
   // refreshing the list.
   RunOnMainThread([keys]() { keys->refresh(); });
-  ASSERT_TRUE(WaitFor([keys]() { return !keys->Refreshing(); }, 10000));
+  ASSERT_TRUE(PollUntil([keys]() { return !keys->Refreshing(); }, 10000));
   const int before = keys->Keys()->rowCount();
   // The profile outlives the run: earlier runs left keys of this name.
   const auto mine = [keys]() {
@@ -131,7 +131,7 @@ TEST(StartupTest, TheKeyListShowsANewKey) {
   ASSERT_TRUE(err.Ok());
 
   RunOnMainThread([keys]() { keys->refresh(); });
-  ASSERT_TRUE(WaitFor([keys]() { return !keys->Refreshing(); }, 10000));
+  ASSERT_TRUE(PollUntil([keys]() { return !keys->Refreshing(); }, 10000));
   EXPECT_EQ(keys->Keys()->rowCount(), before + 1);
 
   EXPECT_EQ(mine(), mine_before + 1);
@@ -158,7 +158,7 @@ TEST(StartupTest, ARefreshThatNeverReportsBackStillEnds) {
 
   // Ended by the wait, showing what the default database holds, and saying
   // it did not end as it should.
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool refreshing = true;
         RunOnMainThread([&]() { refreshing = keys->Refreshing(); });
@@ -210,7 +210,7 @@ TEST(StartupTest, ARefreshQueuedBehindALostOneStillRuns) {
     EXPECT_EQ(held.size(), 1U);
   });
   // The first never reports back: its timeout starts the queued one.
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         size_t started = 0;
         RunOnMainThread([&]() { started = held.size(); });
@@ -361,7 +361,7 @@ TEST(StartupTest, ALateReportOfAnEarlierRefreshShowsNothingOfItsOwn) {
                      keys.get(), [&refreshed]() { ++refreshed; });
     keys->refresh();
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool refreshing = true;
         RunOnMainThread([&]() { refreshing = keys->Refreshing(); });

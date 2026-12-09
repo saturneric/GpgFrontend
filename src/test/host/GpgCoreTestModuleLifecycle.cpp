@@ -29,7 +29,6 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <atomic>
 #include <future>
 #include <optional>
@@ -756,11 +755,7 @@ TEST(ModuleLifecycleTest, ADeactivatedDecoderIsNeverEnteredAndDecryptGoesOn) {
                                   *kind = r.kind;
                                   ++*done;
                                 });
-    QElapsedTimer t;
-    t.start();
-    while (done->load() == 0 && t.elapsed() < 10000) {
-      QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    }
+    WaitFor([&] { return done->load() != 0; }, 10000);
     EXPECT_EQ(done->load(), 1);
     return *kind;
   };

@@ -48,7 +48,6 @@
 #include <QPlainTextEdit>
 #include <QTabWidget>
 #include <QTemporaryDir>
-#include <QThread>
 
 #include "GpgFrontendTest.h"
 #include "ui/UIModuleManager.h"
@@ -239,15 +238,17 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   // The SHA-256 shown for the document is that of the same bytes.
   const auto want =
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-  bool shown = false;
-  for (int i = 0; i < 300 && !shown; ++i) {
-    QThread::msleep(10);
-    RunOnMainThread([&] {
-      for (auto* label : edit->findChildren<QLabel*>("sha256Label")) {
-        shown = shown || label->toolTip().contains(want);
-      }
-    });
-  }
+  const auto shown = WaitFor(
+      [&] {
+        bool found = false;
+        RunOnMainThread([&] {
+          for (auto* label : edit->findChildren<QLabel*>("sha256Label")) {
+            found = found || label->toolTip().contains(want);
+          }
+        });
+        return found;
+      },
+      3000);
   EXPECT_TRUE(shown);
 
   RunOnMainThread([&] { delete edit; });
@@ -272,19 +273,23 @@ TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
 
   // Loading is asynchronous; wait until the whole file is in.
   // The editor may also restore cached tabs, so select the file's own tab.
+  // The read task runs on the Default runner, the thread this test is on,
+  // which WaitFor() keeps turning.
   QByteArray bytes;
-  for (int i = 0; i < 500 && bytes.size() < content.size(); ++i) {
-    // The read task runs on the Default runner, the thread this test is on.
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    QThread::msleep(10);
-    RunOnMainThread([&] {
-      auto* tabs = edit->findChild<QTabWidget*>();
-      for (int t = 0; tabs != nullptr && t < tabs->count(); ++t) {
-        if (tabs->tabText(t).contains("split.txt")) tabs->setCurrentIndex(t);
-      }
-      bytes = edit->CurDocumentBytesForOperation();
-    });
-  }
+  WaitFor(
+      [&] {
+        RunOnMainThread([&] {
+          auto* tabs = edit->findChild<QTabWidget*>();
+          for (int t = 0; tabs != nullptr && t < tabs->count(); ++t) {
+            if (tabs->tabText(t).contains("split.txt")) {
+              tabs->setCurrentIndex(t);
+            }
+          }
+          bytes = edit->CurDocumentBytesForOperation();
+        });
+        return bytes.size() >= content.size();
+      },
+      10000);
   EXPECT_EQ(bytes, content);
 
   RunOnMainThread([&] { delete edit; });

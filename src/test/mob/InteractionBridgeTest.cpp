@@ -46,7 +46,7 @@ auto AskAsync(InteractionBridge& bridge, InteractionBridge::Kind kind,
 }
 
 auto WaitForQuestion(InteractionBridge& bridge) -> QVariantMap {
-  WaitFor([&bridge]() { return !bridge.Current().isEmpty(); });
+  PollUntil([&bridge]() { return !bridge.Current().isEmpty(); });
   return bridge.Current();
 }
 

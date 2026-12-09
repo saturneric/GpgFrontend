@@ -98,7 +98,7 @@ class KeyDatabasesTest : public ::testing::Test {
       before = reported_;
       op(dbs_);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, before]() {
           int now = 0;
           RunOnMainThread([this, &now]() { now = reported_; });

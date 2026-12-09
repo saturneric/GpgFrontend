@@ -74,7 +74,7 @@ auto RunText(const std::function<void(TextCryptoController*)>& op)
     crypto = new TextCryptoController();
     op(crypto);
   });
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [crypto]() {
         bool busy = true;
         RunOnMainThread([crypto, &busy]() { busy = crypto->Busy(); });
