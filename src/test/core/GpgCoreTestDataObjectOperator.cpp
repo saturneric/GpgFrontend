@@ -28,6 +28,7 @@
 
 #include "core/function/DataObjectOperator.h"
 #include "core/model/SettingsObject.h"
+#include "core/profile/ProfileAreaTraits.h"
 
 namespace GpgFrontend::Test {
 
@@ -435,6 +436,227 @@ TEST(DataObjectGCTest, ASaveUnderWayIsLeftAlone) {
   EXPECT_FALSE(IsDataObjectSaveInFlight("notes.KlOdoD", now, now));
   EXPECT_FALSE(IsDataObjectSaveInFlight(ref, now, now));
   EXPECT_FALSE(IsDataObjectSaveInFlight(ref + ".", now, now));
+}
+
+namespace {
+
+// A data object folder of its own, with the quarantine and the collector's
+// state beside it as they are beside the profile's: the collector is never
+// pointed at the profile the tests run in.
+class GcScratch {
+ public:
+  GcScratch() : objects_(root_.path() + "/data_objs") {
+    QDir().mkpath(objects_);
+  }
+
+  [[nodiscard]] auto Objects() const -> QString { return objects_; }
+  [[nodiscard]] auto Quarantine() const -> QString {
+    return objects_ + ".quarantine";
+  }
+  [[nodiscard]] auto StatePath() const -> QString {
+    return objects_ + ".gc.json";
+  }
+
+  // An object the open profile can read, last written at @p when.
+  auto Put(const QString& name, const QDateTime& when, const QString& dir = {})
+      -> QString {
+    auto sealed = DataObjectOperator::GetInstance().SealDataObjForPackage(
+        name, QJsonDocument(QJsonObject{{"name", name}}));
+    if (!sealed) return {};
+    Write((dir.isEmpty() ? objects_ : dir) + "/" + sealed->first,
+          sealed->second.ConvertToQByteArray(), when);
+    return sealed->first;
+  }
+
+  // An object filed under a key this profile does not hold.
+  auto PutOrphan(const QString& name, const QDateTime& when) -> QString {
+    auto sealed = DataObjectOperator::GetInstance().SealDataObjForPackage(
+        name, QJsonDocument(QJsonObject{{"name", name}}));
+    if (!sealed) return {};
+    auto bytes = sealed->second.ConvertToQByteArray();
+    bytes.replace(0, kDataObjectKeyIdLen,
+                  QByteArray(kDataObjectKeyIdLen, static_cast<char>(0xAB)));
+    Write(objects_ + "/" + sealed->first, bytes, when);
+    return sealed->first;
+  }
+
+  static void Write(const QString& path, const QByteArray& bytes,
+                    const QDateTime& when) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    {
+      QFile f(path);
+      ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      ASSERT_EQ(f.write(bytes), bytes.size());
+    }
+    // Set once the bytes are on disk: closing a file can move its time again.
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(f.setFileTime(when, QFileDevice::FileModificationTime));
+  }
+
+  [[nodiscard]] auto InObjects(const QString& ref) const -> bool {
+    return QFileInfo::exists(objects_ + "/" + ref);
+  }
+  [[nodiscard]] auto InQuarantine(const QString& ref) const -> bool {
+    return QFileInfo::exists(Quarantine() + "/" + ref);
+  }
+
+  [[nodiscard]] auto State() const -> QJsonObject {
+    QFile f(StatePath());
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(f.readAll()).object();
+  }
+
+  [[nodiscard]] auto ActionOf(const QString& ref) const -> QString {
+    return State().value(ref).toObject().value("action").toString();
+  }
+
+  auto Run(const QDateTime& session_start, const QDateTime& now)
+      -> DataObjectGCReport {
+    return RunDataObjectGCForTesting(objects_, false, session_start, now);
+  }
+
+ private:
+  QTemporaryDir root_;
+  QString objects_;
+};
+
+}  // namespace
+
+// The collector as a whole: an object whose key is gone waits out its grace,
+// is set aside, and is deleted only once it has sat in quarantine as long.
+TEST(DataObjectGCTest, AnOrphanWaitsThenIsSetAsideThenDeleted) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  const auto healthy = gc.Put("gc-e2e-healthy", t.addDays(-1));
+  const auto orphan = gc.PutOrphan("gc-e2e-orphan", t.addDays(-1));
+  ASSERT_FALSE(healthy.isEmpty());
+  ASSERT_FALSE(orphan.isEmpty());
+
+  auto r = gc.Run(t, t);
+  EXPECT_EQ(r.ok, 1);
+  EXPECT_EQ(r.ok_from_earlier_sessions, 1);
+  EXPECT_EQ(r.missing_key, 1);
+  EXPECT_FALSE(r.key_set_suspect);
+  EXPECT_EQ(r.quarantined, 0);
+  EXPECT_EQ(gc.ActionOf(orphan), "missing_key_waiting");
+  EXPECT_TRUE(gc.InObjects(orphan));
+
+  r = gc.Run(t, t.addDays(8));
+  EXPECT_EQ(r.quarantined, 1);
+  EXPECT_FALSE(gc.InObjects(orphan));
+  EXPECT_TRUE(gc.InQuarantine(orphan));
+
+  // Its time in quarantine counts from when it was set aside.
+  r = gc.Run(t, t.addDays(8 + 29));
+  EXPECT_EQ(r.deleted, 0);
+  EXPECT_TRUE(gc.InQuarantine(orphan));
+
+  r = gc.Run(t, t.addDays(8 + 31));
+  EXPECT_EQ(r.deleted, 1);
+  EXPECT_FALSE(gc.InQuarantine(orphan));
+  EXPECT_FALSE(gc.State().contains(orphan));
+
+  EXPECT_TRUE(gc.InObjects(healthy));
+}
+
+// The application writes objects on every start under the key it has. Those
+// must not vouch for a key set that lost every older key, on this start or on
+// any later one, when this start's objects have become older ones.
+TEST(DataObjectGCTest, ObjectsWrittenThisSessionDoNotVouchForTheKeys) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  const auto orphan_a = gc.PutOrphan("gc-e2e-old-a", t.addDays(-1));
+  const auto orphan_b = gc.PutOrphan("gc-e2e-old-b", t.addDays(-1));
+  ASSERT_FALSE(gc.Put("gc-e2e-fresh", t.addSecs(1)).isEmpty());
+
+  auto r = gc.Run(t, t);
+  EXPECT_EQ(r.ok, 1);
+  EXPECT_EQ(r.ok_from_earlier_sessions, 0);
+  EXPECT_TRUE(r.key_set_suspect);
+  EXPECT_EQ(gc.ActionOf(orphan_a), "record_only");
+
+  // The next start, long past every grace period.
+  const auto next = t.addDays(1);
+  r = gc.Run(next, t.addDays(9));
+  EXPECT_EQ(r.ok_from_earlier_sessions, 1);
+  EXPECT_TRUE(r.key_set_suspect);
+  EXPECT_EQ(r.quarantined, 0);
+
+  r = gc.Run(next, t.addDays(60));
+  EXPECT_TRUE(r.key_set_suspect);
+  EXPECT_EQ(r.quarantined + r.deleted, 0);
+  EXPECT_TRUE(gc.InObjects(orphan_a));
+  EXPECT_TRUE(gc.InObjects(orphan_b));
+}
+
+// Once no object misses its key any more, the record goes and so does the
+// state file it was the last thing in.
+TEST(DataObjectGCTest, TheSuspicionEndsWhenNothingMissesItsKey) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  const auto orphan = gc.PutOrphan("gc-e2e-gone", t.addDays(-1));
+  ASSERT_FALSE(gc.Put("gc-e2e-fresh", t.addSecs(1)).isEmpty());
+  EXPECT_TRUE(gc.Run(t, t).key_set_suspect);
+  EXPECT_TRUE(QFileInfo::exists(gc.StatePath()));
+
+  ASSERT_TRUE(QFile::remove(gc.Objects() + "/" + orphan));
+  EXPECT_FALSE(gc.Run(t.addDays(1), t.addDays(1)).key_set_suspect);
+  EXPECT_FALSE(QFileInfo::exists(gc.StatePath()));
+}
+
+// What a previous run set aside is not deleted while the keys look broken.
+TEST(DataObjectGCTest, TheQuarantineIsNotSweptWhileTheKeysLookBroken) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  ASSERT_FALSE(gc.Put("gc-e2e-healthy", t.addDays(-1)).isEmpty());
+  GcScratch::Write(gc.Quarantine() + "/leftover", "junk", t.addDays(-1));
+  EXPECT_FALSE(gc.Run(t, t).key_set_suspect);
+  EXPECT_EQ(gc.ActionOf("leftover"), "quarantined_waiting_delete");
+
+  // The healthy object is this session's on this start, so nothing vouches.
+  const auto orphan = gc.PutOrphan("gc-e2e-orphan", t.addDays(-1));
+  EXPECT_TRUE(gc.Run(t.addDays(-2), t.addDays(40)).key_set_suspect);
+  EXPECT_TRUE(QFileInfo::exists(gc.Quarantine() + "/leftover"));
+
+  ASSERT_TRUE(QFile::remove(gc.Objects() + "/" + orphan));
+  const auto r = gc.Run(t, t.addDays(40));
+  EXPECT_FALSE(r.key_set_suspect);
+  EXPECT_EQ(r.deleted, 1);
+  EXPECT_FALSE(QFileInfo::exists(gc.Quarantine() + "/leftover"));
+}
+
+// An object set aside because its key was missing goes home once it opens.
+TEST(DataObjectGCTest, AQuarantinedObjectThatOpensAgainGoesHome) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  const auto ref = gc.Put("gc-e2e-back", t.addDays(-1), gc.Quarantine());
+  ASSERT_FALSE(ref.isEmpty());
+
+  gc.Run(t, t.addDays(90));
+  EXPECT_TRUE(gc.InObjects(ref));
+  EXPECT_FALSE(gc.InQuarantine(ref));
+}
+
+// A file that is no object is set aside at once; a save under way is not.
+TEST(DataObjectGCTest, ABadNameIsSetAsideButASaveUnderWayIsNot) {
+  GcScratch gc;
+  const auto t = QDateTime::currentDateTimeUtc();
+
+  ASSERT_FALSE(gc.Put("gc-e2e-healthy", t.addDays(-1)).isEmpty());
+  GcScratch::Write(gc.Objects() + "/notes.txt", "junk", t.addDays(-1));
+  const auto saving = QString(64, QLatin1Char('c')) + ".KlOdoD";
+  GcScratch::Write(gc.Objects() + "/" + saving, "half", t);
+
+  const auto r = gc.Run(t, t);
+  EXPECT_EQ(r.quarantined, 1);
+  EXPECT_TRUE(gc.InQuarantine("notes.txt"));
+  EXPECT_TRUE(gc.InObjects(saving));
 }
 
 }  // namespace GpgFrontend::Test

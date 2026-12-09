@@ -79,18 +79,7 @@ struct DataObjectGCPolicy {
   int quarantine_grace_days = 7;
 };
 
-struct DataObjectGCReport {
-  int total = 0;
-  int ok = 0;
-  int invalid_name = 0;
-  int missing_key = 0;
-  int decrypt_failed = 0;
-  int file_too_small = 0;
-  int read_failed = 0;
-  int invalid_json = 0;
-  int quarantined = 0;
-  int deleted = 0;
-};
+using GpgFrontend::DataObjectGCReport;
 
 struct DataObjectGCContext {
   DataObjectGCPolicy policy;
@@ -98,7 +87,23 @@ struct DataObjectGCContext {
   QJsonObject state;
   QString state_path;
   bool state_dirty = false;
+
+  /// The data object directory this run works through.
+  QString objects_dir;
+
+  /// When this session's first object could have been written. An object
+  /// written since then was written under the key set as it is now, so it
+  /// says nothing about whether the key set still opens older objects.
+  QDateTime session_start;
+
+  /// The time every grace period is measured against.
+  QDateTime now;
 };
+
+/// The state entry that remembers a key set found broken. Object entries are
+/// keyed by a file name, which can never hold a slash, so this one cannot
+/// collide with any of them.
+constexpr auto kKeySetSuspectEntry = "/key_set_suspect";
 
 auto DeriveObjectKey(const GpgFrontend::GFBuffer& key,
                      const GpgFrontend::GFBuffer& context)
@@ -233,21 +238,18 @@ auto IsValidRefHex(const QString& s) -> bool {
   return s.size() == 64 && QByteArray::fromHex(s.toLatin1()).size() == 32;
 }
 
-auto NowUtc() -> QDateTime { return QDateTime::currentDateTimeUtc(); }
-
 auto EnsureDir(const QString& path) -> bool {
   QDir dir(path);
   if (dir.exists()) return true;
   return dir.mkpath(".");
 }
 
-auto DataObjectQuarantineDir(GpgFrontend::GlobalSettingStation& gss)
-    -> QString {
-  return gss.GetDataObjectsDir() + ".quarantine";
+auto DataObjectQuarantineDir(const QString& objects_dir) -> QString {
+  return objects_dir + ".quarantine";
 }
 
-auto DataObjectGcStatePath(GpgFrontend::GlobalSettingStation& gss) -> QString {
-  return gss.GetDataObjectsDir() + ".gc.json";
+auto DataObjectGcStatePath(const QString& objects_dir) -> QString {
+  return objects_dir + ".gc.json";
 }
 
 auto HealthToString(DataObjectHealth h) -> QString {
@@ -348,11 +350,11 @@ auto SaveGcState(const QString& path, const QJsonObject& state) -> bool {
   return true;
 }
 
-auto DaysSince(const QString& iso_utc) -> int {
+auto DaysSince(const QString& iso_utc, const QDateTime& now) -> int {
   const auto t = QDateTime::fromString(iso_utc, Qt::ISODateWithMs);
   if (!t.isValid()) return 0;
 
-  return static_cast<int>(t.daysTo(NowUtc()));
+  return static_cast<int>(t.daysTo(now));
 }
 
 auto MoveFileReplacing(const QString& src, const QString& dst) -> bool {
@@ -385,9 +387,7 @@ auto MaybeQuarantineOrDelete(const DataObjectCheckResult& result,
   const auto ref_hex =
       result.ref_hex.isEmpty() ? src_info.fileName() : result.ref_hex;
 
-  auto& gss = GpgFrontend::GetGSS();
-
-  const auto now = NowUtc().toString(Qt::ISODateWithMs);
+  const auto now = ctx->now.toUTC().toString(Qt::ISODateWithMs);
   auto item = state.value(ref_hex).toObject();
 
   if (item.isEmpty()) {
@@ -407,7 +407,7 @@ auto MaybeQuarantineOrDelete(const DataObjectCheckResult& result,
   const auto first_seen = item.value("first_seen").toString(now);
   const auto grace_days = GraceDaysFor(result.health, policy);
 
-  const auto quarantine_dir = DataObjectQuarantineDir(gss);
+  const auto quarantine_dir = DataObjectQuarantineDir(ctx->objects_dir);
   const auto quarantine_abs = QFileInfo(quarantine_dir).absoluteFilePath();
   const bool already_quarantined = src_info.absolutePath() == quarantine_abs;
 
@@ -415,7 +415,7 @@ auto MaybeQuarantineOrDelete(const DataObjectCheckResult& result,
       already_quarantined ? item.value("quarantined_at").toString(first_seen)
                           : first_seen;
 
-  const auto age_days = DaysSince(base_time_str);
+  const auto age_days = DaysSince(base_time_str, ctx->now);
 
   // Files already in quarantine were approved for deletion on a previous run.
   // IsDeleteAllowed only applies to the decision to quarantine from the main
@@ -517,11 +517,17 @@ auto CompactGcState(DataObjectGCContext* ctx) -> void {
   if (ctx == nullptr || ctx->state.isEmpty()) return;
 
   QJsonObject compacted;
-  const auto now = NowUtc();
+  const auto now = ctx->now;
 
   for (auto it = ctx->state.begin(); it != ctx->state.end(); ++it) {
     const auto ref = it.key();
     const auto item = it.value().toObject();
+
+    // Not an object: kept for as long as the run that set it decides.
+    if (ref == QLatin1StringView(kKeySetSuspectEntry)) {
+      compacted.insert(ref, item);
+      continue;
+    }
 
     if (item.isEmpty()) {
       ctx->state_dirty = true;
@@ -543,8 +549,8 @@ auto CompactGcState(DataObjectGCContext* ctx) -> void {
     }
 
     if (src_exists && IsValidRefHex(QFileInfo(path).fileName())) {
-      const auto check =
-          CheckDataObjectByRef(QFileInfo(path).fileName(), false);
+      const auto check = CheckDataObjectByRef(QFileInfo(path).fileName(), false,
+                                              QFileInfo(path).absolutePath());
 
       if (check.health == DataObjectHealth::kOK) {
         ctx->state_dirty = true;
@@ -616,7 +622,7 @@ auto ClassifyDataObjects(const QDir& dir, DataObjectGCContext* ctx)
 
     // A writer's QSaveFile, about to be renamed into place: not ours to judge.
     if (GpgFrontend::IsDataObjectSaveInFlight(name, info.lastModified(),
-                                              QDateTime::currentDateTime())) {
+                                              ctx->now)) {
       ctx->report.total--;
       continue;
     }
@@ -624,7 +630,7 @@ auto ClassifyDataObjects(const QDir& dir, DataObjectGCContext* ctx)
     DataObjectCheckResult result;
 
     if (IsValidRefHex(name)) {
-      result = CheckDataObjectByRef(name, false);
+      result = CheckDataObjectByRef(name, false, ctx->objects_dir);
     } else {
       result.ref_hex = name;
       result.path = info.absoluteFilePath();
@@ -636,6 +642,15 @@ auto ClassifyDataObjects(const QDir& dir, DataObjectGCContext* ctx)
     switch (result.health) {
       case DataObjectHealth::kOK:
         ctx->report.ok++;
+
+        // Only an object from an earlier session shows that the keys it was
+        // written under are still here. One this session wrote shows only
+        // that the current key works, which it always does.
+        if (!ctx->session_start.isValid() ||
+            (result.last_modified.isValid() &&
+             result.last_modified < ctx->session_start)) {
+          ctx->report.ok_from_earlier_sessions++;
+        }
 
         // If the object is healthy but has an existing GC state entry, it
         // means the object was previously unhealthy but has since recovered
@@ -678,33 +693,62 @@ auto ClassifyDataObjects(const QDir& dir, DataObjectGCContext* ctx)
   return pending;
 }
 
-auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
-  auto& gss = GpgFrontend::GetGSS();
-
+auto RunDataObjectGC(const DataObjectGCPolicy& policy,
+                     const QString& objects_dir, const QDateTime& session_start,
+                     const QDateTime& now) -> DataObjectGCReport {
   DataObjectGCContext ctx;
   ctx.policy = policy;
-  ctx.state_path = DataObjectGcStatePath(gss);
+  ctx.objects_dir = objects_dir;
+  ctx.session_start = session_start;
+  ctx.now = now.toUTC();
+  ctx.state_path = DataObjectGcStatePath(objects_dir);
   ctx.state = LoadGcState(ctx.state_path);
 
   // Classification is deliberately separated from action: nothing is moved or
   // deleted until every object has been checked. The quarantine sweep below
   // still runs afterwards, so objects quarantined by this run are picked up in
   // the same pass exactly as before.
-  const auto pending = ClassifyDataObjects(QDir(gss.GetDataObjectsDir()), &ctx);
+  const auto pending = ClassifyDataObjects(QDir(objects_dir), &ctx);
 
   // Only now is there enough information to tell an orphaned leftover from a
   // profile whose active key is simply wrong. Both look identical one object
   // at a time, and they want opposite handling, so the decision has to wait
   // for the whole tally.
+  //
+  // Objects this session wrote do not count as healthy here: the application
+  // writes some on every start, under whatever key is active, so they would
+  // vouch for a key set that has lost every older key. And once found broken,
+  // the key set stays suspect for as long as objects still miss their key:
+  // the next start counts this start's objects as older ones, and without the
+  // record it would take those for proof that nothing was lost.
+  const bool was_suspect = ctx.state.contains(kKeySetSuspectEntry);
   const bool key_set_suspect =
-      GpgFrontend::IsWholesaleKeyFailure(ctx.report.ok, ctx.report.missing_key);
+      GpgFrontend::IsWholesaleKeyFailure(ctx.report.ok_from_earlier_sessions,
+                                         ctx.report.missing_key) ||
+      (was_suspect && ctx.report.missing_key > 0);
+  ctx.report.key_set_suspect = key_set_suspect;
+
+  if (key_set_suspect && !was_suspect) {
+    ctx.state.insert(
+        kKeySetSuspectEntry,
+        QJsonObject{{"since", now.toUTC().toString(Qt::ISODateWithMs)},
+                    {"missing_key", ctx.report.missing_key}});
+    ctx.state_dirty = true;
+  } else if (!key_set_suspect && was_suspect) {
+    ctx.state.remove(kKeySetSuspectEntry);
+    ctx.state_dirty = true;
+    LOG_I() << "no data object misses its key any more; collection resumes";
+  }
 
   if (key_set_suspect) {
     ctx.policy.delete_missing_key = false;
-    LOG_E() << "every data object failed to find its key (ok=" << ctx.report.ok
+    LOG_E() << "data objects failed to find their key and nothing from an "
+               "earlier session opens (ok="
+            << ctx.report.ok
+            << ", from earlier sessions=" << ctx.report.ok_from_earlier_sessions
             << ", missing_key=" << ctx.report.missing_key
             << "); treating this as a broken application key rather than stale "
-               "objects, collection is suppressed for this run";
+               "objects, collection is suppressed";
   }
 
   for (const auto& result : pending) {
@@ -721,7 +765,7 @@ auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
     auto current = result;
     if (IsValidRefHex(result.ref_hex)) {
       if (!QFileInfo::exists(result.path)) continue;
-      current = CheckDataObjectByRef(result.ref_hex, false);
+      current = CheckDataObjectByRef(result.ref_hex, false, objects_dir);
       if (current.health == DataObjectHealth::kOK) {
         if (ctx.state.contains(result.ref_hex)) {
           ctx.state.remove(result.ref_hex);
@@ -733,7 +777,7 @@ auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
     MaybeQuarantineOrDelete(current, &ctx);
   }
 
-  const auto quarantine_dir = DataObjectQuarantineDir(gss);
+  const auto quarantine_dir = DataObjectQuarantineDir(objects_dir);
   const QDir qdir(quarantine_dir);
 
   // Suppressing the policy above is not enough to protect what a previous
@@ -748,7 +792,6 @@ auto RunDataObjectGC(const DataObjectGCPolicy& policy) -> DataObjectGCReport {
     const auto quarantine_entries =
         qdir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 
-    const auto objects_dir = gss.GetDataObjectsDir();
     for (const auto& info : quarantine_entries) {
       ctx.report.total++;
 
@@ -827,6 +870,10 @@ DataObjectOperator::DataObjectOperator(int channel)
 
   auto secure_level = SecureLevelFromApp();
 
+  // Every object this session writes goes through this operator, so none can
+  // be older than its construction.
+  const auto session_start = QDateTime::currentDateTime();
+
   // Do not spawn the background GC task during shutdown. Teardown can lazily
   // reconstruct this operator (e.g. via CacheManager flush) after the task
   // runners were stopped; the GC task would then run on a freshly-started IO
@@ -840,10 +887,12 @@ DataObjectOperator::DataObjectOperator(int channel)
   Thread::TaskRunnerGetter::GetInstance()
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
       ->PostTask("data_object_gc",
-                 [secure_level](const DataObjectPtr&) -> int {
-                   auto report =
-                       RunDataObjectGC(secure_level >= 2 ? HighSecurityPolicy()
-                                                         : NormalPolicy());
+                 [secure_level, session_start](const DataObjectPtr&) -> int {
+                   auto report = RunDataObjectGC(
+                       secure_level >= 2 ? HighSecurityPolicy()
+                                         : NormalPolicy(),
+                       GetGSS().GetDataObjectsDir(), session_start,
+                       QDateTime::currentDateTimeUtc());
                    LOG_I() << "data object GC run report: total="
                            << report.total << " ok=" << report.ok
                            << " invalid_name=" << report.invalid_name
@@ -920,6 +969,15 @@ auto DataObjectOperator::RemoveDataObj(const QString& key) -> bool {
 auto IsWholesaleKeyFailure(int ok, int missing_key) -> bool {
   return missing_key > 0 && ok == 0;
 }
+
+#ifdef GF_BUILD_TESTS
+auto RunDataObjectGCForTesting(const QString& objects_dir, bool high_security,
+                               const QDateTime& session_start,
+                               const QDateTime& now) -> DataObjectGCReport {
+  return RunDataObjectGC(high_security ? HighSecurityPolicy() : NormalPolicy(),
+                         objects_dir, session_start, now);
+}
+#endif
 
 auto IsDataObjectSaveInFlight(const QString& name, const QDateTime& modified,
                               const QDateTime& now, qint64 window_secs)
