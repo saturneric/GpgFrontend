@@ -82,12 +82,35 @@ TEST(ModuleSettingsPolicyTest, OnlyAllowlistedHostSettingsAreShared) {
             HostSettingAccess::kNONE);
   EXPECT_EQ(Module::ResolveModuleSettingKey(
                 "com.example.m", ModuleSettingScope::kHOST,
-                "network/prohibit_update_check", true),
+                "network/prohibit_update_check", false),
             "network/prohibit_update_check");
   EXPECT_TRUE(Module::ResolveModuleSettingKey(
                   "com.example.m", ModuleSettingScope::kHOST,
                   "general/confirm_import_keys", false)
                   .isEmpty());
+}
+
+// Any module may read whether update checks are prohibited; only the
+// update-check module may change it, so no other module can turn the network
+// access back on.
+TEST(ModuleSettingsPolicyTest, OnlyTheUpdateModuleWritesTheUpdateSwitch) {
+  constexpr auto kKey = "network/prohibit_update_check";
+  constexpr auto kUpdater = "com.bktus.gpgfrontend.module.version_checking";
+  EXPECT_EQ(Module::HostSettingAccessFor(kUpdater, kKey),
+            HostSettingAccess::kREAD_WRITE);
+  EXPECT_EQ(Module::HostSettingAccessFor("com.example.m", kKey),
+            HostSettingAccess::kREAD);
+  EXPECT_EQ(Module::ResolveModuleSettingKey(kUpdater, ModuleSettingScope::kHOST,
+                                            kKey, true),
+            kKey);
+  EXPECT_TRUE(Module::ResolveModuleSettingKey(
+                  "com.example.m", ModuleSettingScope::kHOST, kKey, true)
+                  .isEmpty());
+  EXPECT_EQ(Module::ResolveModuleSettingKey(
+                "com.example.m", ModuleSettingScope::kHOST, kKey, false),
+            kKey);
+  EXPECT_EQ(Module::HostSettingAccessFor("com.example.m", "network/proxy/host"),
+            HostSettingAccess::kNONE);
 }
 
 // The whole path, through a real minted context: what one module writes the

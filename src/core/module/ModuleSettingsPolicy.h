@@ -63,8 +63,18 @@ enum class HostSettingAccess { kNONE, kREAD, kREAD_WRITE };
  */
 auto GF_CORE_EXPORT ModuleSettingsGroup(const QString& module_id) -> QString;
 
-/// The access a module has to Host setting @p key; kNONE unless listed.
+/// The most any module may do with Host setting @p key; kNONE unless listed.
 auto GF_CORE_EXPORT HostSettingAccessFor(const QString& key)
+    -> HostSettingAccess;
+
+/**
+ * @brief The access module @p module_id has to Host setting @p key.
+ *
+ * A listed setting names the modules that may write it; every other module
+ * may only read it.
+ */
+auto GF_CORE_EXPORT HostSettingAccessFor(const QString& module_id,
+                                         const QString& key)
     -> HostSettingAccess;
 
 /**

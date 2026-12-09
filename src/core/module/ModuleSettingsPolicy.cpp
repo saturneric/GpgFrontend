@@ -49,14 +49,26 @@ auto LegacyGroups() -> const QMap<QString, QString>& {
   return kGroups;
 }
 
+/// What modules may do with one shared Host setting: every module may read
+/// it as far as @c access allows, and only the modules in @c writers may
+/// write it.
+struct HostSettingRule {
+  HostSettingAccess access;
+  QStringList writers;
+};
+
 /// Host settings a module may share. Each is here for a stated reason.
-auto HostAllowlist() -> const QMap<QString, HostSettingAccess>& {
-  static const QMap<QString, HostSettingAccess> kAllowlist = {
+auto HostAllowlist() -> const QMap<QString, HostSettingRule>& {
+  static const QMap<QString, HostSettingRule> kAllowlist = {
       // Whether the user wants update checks at all. Asked by the setup
       // wizard and honoured by the update-check module, which also offers it
       // in its own settings page -- one switch, not two that drift apart.
+      // Only that module may change it: anyone else turning it back on would
+      // be network access the user did not choose. Its id is reserved for
+      // the modules that come with the application.
       {SettingItems::kProhibitUpdateCheck.Key(),
-       HostSettingAccess::kREAD_WRITE},
+       {HostSettingAccess::kREAD_WRITE,
+        {u"com.bktus.gpgfrontend.module.version_checking"_s}}},
   };
   return kAllowlist;
 }
@@ -70,7 +82,20 @@ auto ModuleSettingsGroup(const QString& module_id) -> QString {
 }
 
 auto HostSettingAccessFor(const QString& key) -> HostSettingAccess {
-  return HostAllowlist().value(key, HostSettingAccess::kNONE);
+  const auto rule = HostAllowlist().constFind(key);
+  if (rule == HostAllowlist().constEnd()) return HostSettingAccess::kNONE;
+  return rule->access;
+}
+
+auto HostSettingAccessFor(const QString& module_id, const QString& key)
+    -> HostSettingAccess {
+  const auto rule = HostAllowlist().constFind(key);
+  if (rule == HostAllowlist().constEnd()) return HostSettingAccess::kNONE;
+  if (rule->access == HostSettingAccess::kREAD_WRITE &&
+      !rule->writers.contains(module_id)) {
+    return HostSettingAccess::kREAD;
+  }
+  return rule->access;
 }
 
 auto IsValidModuleSettingKey(const QString& key) -> bool {
@@ -90,7 +115,7 @@ auto ResolveModuleSettingKey(const QString& module_id, ModuleSettingScope scope,
     case ModuleSettingScope::kMODULE:
       return ModuleSettingsGroup(module_id) + "/" + key;
     case ModuleSettingScope::kHOST: {
-      const auto access = HostSettingAccessFor(key);
+      const auto access = HostSettingAccessFor(module_id, key);
       if (access == HostSettingAccess::kNONE) return {};
       if (write && access != HostSettingAccess::kREAD_WRITE) return {};
       return key;
