@@ -253,6 +253,75 @@ TEST(AppKeyProtectionSettingsTest, UnknownSpellingDegradesToNoProtection) {
   EXPECT_EQ(AppKeyProtectionFromString(""), AppKeyProtection::kNONE);
 }
 
+/**
+ * Startup reads the stored spelling strictly: an empty, mangled or newer one is
+ * no answer, where "none" would take the protection off a sealed key.
+ */
+TEST(AppKeyProtectionSettingsTest, AnUnknownSpellingIsNoAnswer) {
+  EXPECT_EQ(ParseAppKeyProtection(" None "), AppKeyProtection::kNONE);
+  EXPECT_EQ(ParseAppKeyProtection("keychain"), AppKeyProtection::kKEYCHAIN);
+  EXPECT_FALSE(ParseAppKeyProtection("banana").has_value());
+  EXPECT_FALSE(ParseAppKeyProtection("").has_value());
+
+  // The ladder goes on past it: to the layer's own legacy keys, to the next
+  // layer, and to the default.
+  EXPECT_EQ(UserOnly(QVariant("banana"), kUnset, QVariant(true)),
+            AppKeyProtection::kKEYCHAIN);
+  EXPECT_EQ(
+      ProfileLoader::ResolveAppKeyProtection(
+          QVariant(""), kUnset, kUnset, QVariant("keychain"), kUnset, kUnset),
+      AppKeyProtection::kKEYCHAIN);
+  EXPECT_EQ(ProfileLoader::ResolveAppKeyProtection(
+                kUnset, kUnset, kUnset, QVariant("sealed-v2"), kUnset, kUnset,
+                AppKeyProtection::kKEYCHAIN),
+            AppKeyProtection::kKEYCHAIN);
+}
+
+/**
+ * Whether a layer said anything, so that startup can tell a stated "none" from
+ * a default one.
+ */
+TEST(AppKeyProtectionSettingsTest, TheLadderSaysWhetherItWasDecided) {
+  bool decided = true;
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset, kUnset, kUnset,
+                                         kUnset, AppKeyProtection::kNONE,
+                                         &decided);
+  EXPECT_FALSE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset,
+                                         QVariant("banana"), kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_FALSE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset,
+                                         QVariant("none"), kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_TRUE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, QVariant(false),
+                                         kUnset, kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_TRUE(decided);
+}
+
+/**
+ * Only a stated "none" takes the protection off a sealed key at startup. A
+ * default one keeps it sealed, and never seals a key that is in the clear.
+ */
+TEST(AppKeyProtectionSettingsTest, OnlyAStatedNoneUnsealsTheKey) {
+  using L = ProfileLoader;
+  const auto none = AppKeyProtection::kNONE;
+  const auto keychain = AppKeyProtection::kKEYCHAIN;
+
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/true, /*key_sealed=*/true));
+  EXPECT_TRUE(L::WrapIntentFor(none, /*decided=*/false, /*key_sealed=*/true));
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/false, /*key_sealed=*/false));
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/true, /*key_sealed=*/false));
+
+  EXPECT_TRUE(L::WrapIntentFor(keychain, true, false));
+  EXPECT_TRUE(L::WrapIntentFor(keychain, false, true));
+}
+
 TEST(AppKeyProtectionSettingsTest, SpellingRoundTrips) {
   for (const auto p : {AppKeyProtection::kNONE, AppKeyProtection::kKEYCHAIN,
                        AppKeyProtection::kPIN}) {

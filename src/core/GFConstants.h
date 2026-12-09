@@ -68,6 +68,10 @@ inline constexpr int kMinSecretLength = 8;
 // secure level 0 or no key protection, without a word.
 inline constexpr const char* kAppPropSecureLevel = "GFSecureLevel";
 inline constexpr const char* kAppPropAppKeyProtection = "GFAppKeyProtection";
+// Whether a layer, or the portability rule, stated that protection rather than
+// it being the platform's default.
+inline constexpr const char* kAppPropAppKeyProtectionDecided =
+    "GFAppKeyProtectionDecided";
 inline constexpr const char* kAppPropLogLevel = "GFLogLevel";
 inline constexpr const char* kAppPropLogRingBufferCapacity =
     "GFLogRingBufferCapacity";

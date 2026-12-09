@@ -374,6 +374,15 @@ class GF_CORE_EXPORT ProfileLoader {
   static auto AppKeyProtectionFromApp() -> AppKeyProtection;
 
   /**
+   * @brief Read from the "GFAppKeyProtectionDecided" property whether the
+   * protection was stated, by a settings layer or by the portability rule,
+   * rather than taken from the platform's default.
+   *
+   * @return true when stated; false when unset
+   */
+  static auto AppKeyProtectionDecidedInApp() -> bool;
+
+  /**
    * @brief Write the protection in effect into the "GFAppKeyProtection"
    * property.
    *
@@ -431,14 +440,36 @@ class GF_CORE_EXPORT ProfileLoader {
    * @param env_os_secret_store pinned OSSecretStore
    * @param user_protection user advanced/app_key_protection
    * @param user_secure_level user advanced/secure_level
+   * A protection value this build cannot read -- empty, mangled, or written by
+   * a later build -- says nothing, and the ladder goes on past it.
+   *
    * @param user_os_secret_store user advanced/os_secret_store
+   * @param fallback the mode when no layer says anything
+   * @param decided set to whether a layer said something, when given
    * @return the winning mode, before the portability rule is applied
    */
   static auto ResolveAppKeyProtection(
       const QVariant &env_protection, const QVariant &env_secure_level,
       const QVariant &env_os_secret_store, const QVariant &user_protection,
       const QVariant &user_secure_level, const QVariant &user_os_secret_store,
-      AppKeyProtection fallback = AppKeyProtection::kNONE) -> AppKeyProtection;
+      AppKeyProtection fallback = AppKeyProtection::kNONE,
+      bool *decided = nullptr) -> AppKeyProtection;
+
+  /**
+   * @brief Whether startup asks the credential store to keep the key sealed.
+   *
+   * Pure, for the rule that guards a sealed key: only a stated kNONE takes the
+   * protection off it. A kNONE that is merely the default -- nothing set, or
+   * nothing this build could read -- keeps a sealed key sealed, and never
+   * seals a plaintext one.
+   *
+   * @param protection the protection in effect, never kPIN here
+   * @param decided whether it was stated rather than defaulted
+   * @param key_sealed whether the key file is sealed
+   * @return whether to ask ResolveWrapSecret() to keep or make it sealed
+   */
+  static auto WrapIntentFor(AppKeyProtection protection, bool decided,
+                            bool key_sealed) -> bool;
 
   /**
    * @brief What the loader does with one outcome of resolving the wrap secret.
@@ -503,7 +534,8 @@ class GF_CORE_EXPORT ProfileLoader {
   void stamp_marker();
 
   /// Resolve the secret that opens the key file, prompting when it is a PIN.
-  auto resolve_secret(AppKeyProtection protection, GFBuffer &pin,
+  /// @p decided says whether @p protection was stated or only defaulted.
+  auto resolve_secret(AppKeyProtection protection, bool decided, GFBuffer &pin,
                       GFBuffer &wrap) -> bool;
 
   /// Discard the key material and drop the protection back to the default.

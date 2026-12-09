@@ -164,12 +164,26 @@ struct GF_CORE_EXPORT AppKeyProtectionResult {
  *
  * Case-insensitive, and anything unrecognised reads as kNONE: a typo in
  * a marker should leave the key unprotected, not demand a PIN nobody ever set.
+ * For showing a mode; startup resolves the stored one with
+ * ParseAppKeyProtection(), which does not take an unknown spelling for kNONE.
  *
  * @param s spelling from the profile marker or the settings store
  * @return the parsed mode
  */
 auto GF_CORE_EXPORT AppKeyProtectionFromString(const QString& s)
     -> AppKeyProtection;
+
+/**
+ * @brief Parse the stored spelling of a protection mode, or say it is unknown.
+ *
+ * Case-insensitive. An empty, mangled or newer spelling is no answer at all:
+ * read as kNONE, it would have startup take the protection off a sealed key.
+ *
+ * @param s spelling from the profile marker or the settings store
+ * @return the parsed mode, or nothing for a spelling this build does not know
+ */
+auto GF_CORE_EXPORT ParseAppKeyProtection(const QString& s)
+    -> std::optional<AppKeyProtection>;
 
 /**
  * @brief Canonical spelling of a protection mode, as stored.

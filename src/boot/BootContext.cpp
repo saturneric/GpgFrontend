@@ -108,13 +108,14 @@ void BootContext::load_env_conf_set_properties() {
   // than one and cannot go through resolve(). The migration stays derived — it
   // is recomputed every start and nothing is written back, because this runs
   // before the secure allocator exists.
+  bool protection_decided = false;
   auto protection = ProfileLoader::ResolveAppKeyProtection(
       env_value("AppKeyProtection"), env_value("SecureLevel"),
       env_value("OSSecretStore"),
       user.value(SettingItems::kAppKeyProtection.key),
       user.value(SettingItems::kSecureLevel.key),
       user.value(SettingItems::kOSSecretStore.key),
-      Platform::DefaultAppKeyProtection());
+      Platform::DefaultAppKeyProtection(), &protection_decided);
 
   // Any pinned key that could have decided the protection pins it, so the
   // Advanced tab shows it read-only rather than accepting an edit that would
@@ -129,10 +130,14 @@ void BootContext::load_env_conf_set_properties() {
   // Portable installs allow only "none" and "pin". Resolving that here rather
   // than at each reader keeps the startup banner, the Advanced tab, and the key
   // loader from disagreeing about what is actually in effect.
-  protection = ProfileLoader::ApplyProfilePortabilityRule(
+  const auto portable = ProfileLoader::ApplyProfilePortabilityRule(
       protection, ProfileSession::Instance().Profile().AllowsSystemKeychain());
+  protection_decided = protection_decided || portable != protection;
+  protection = portable;
 
   property(kAppPropAppKeyProtection, AppKeyProtectionToString(protection));
+  // Only a stated "none" may take the protection off a sealed key at startup.
+  property(kAppPropAppKeyProtectionDecided, protection_decided);
 
   // `--log-level` sits above every stored layer. It has to be resolved here
   // rather than merely applied in main(), because PreInit() puts the property

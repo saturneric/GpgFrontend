@@ -103,13 +103,21 @@ auto DeriveAppKeyWrapAccount(ProfileKind kind, const QString& profile_id,
                    .toHex()));
 }
 
-auto AppKeyProtectionFromString(const QString& s) -> AppKeyProtection {
+auto ParseAppKeyProtection(const QString& s)
+    -> std::optional<AppKeyProtection> {
   const auto token = s.trimmed().toLower();
   if (token == QLatin1StringView(kProtectionKeychain)) {
     return AppKeyProtection::kKEYCHAIN;
   }
   if (token == QLatin1StringView(kProtectionPin)) return AppKeyProtection::kPIN;
-  return AppKeyProtection::kNONE;
+  if (token == QLatin1StringView(kProtectionNone)) {
+    return AppKeyProtection::kNONE;
+  }
+  return std::nullopt;
+}
+
+auto AppKeyProtectionFromString(const QString& s) -> AppKeyProtection {
+  return ParseAppKeyProtection(s).value_or(AppKeyProtection::kNONE);
 }
 
 auto AppKeyProtectionToString(AppKeyProtection p) -> QString {
