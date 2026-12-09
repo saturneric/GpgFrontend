@@ -80,6 +80,25 @@ auto InspectExternalModule(const QString& path) -> ExternalModuleReport {
   report.native_status = entry.status;
   report.native_reason = entry.reason;
 
+  // The loader refuses an external module that holds anything beside its
+  // entry, so the report must not call such a module loadable.
+  if (entry.ok) {
+    const auto unbound = UnboundNativeFiles(
+        ModuleNativeRoot{ModuleNativeRootFor(report.descriptor_path)},
+        entry.path);
+    if (!unbound.isEmpty()) {
+      QStringList names;
+      for (const auto& file : unbound) names.append(QFileInfo(file).fileName());
+      report.native_binding_valid = false;
+      report.native_status = ModuleEntryStatus::kUNBOUND_NATIVE_FILE;
+      report.native_reason =
+          QString(
+              "its native directory holds files the descriptor does not "
+              "bind (%1); an external module holds only its entry")
+              .arg(names.join(", "));
+    }
+  }
+
   return report;
 }
 

@@ -233,6 +233,28 @@ class ModuleManager::Impl {
                        read.signer_public_key, true});
         return false;
       }
+
+      // An older release than one already admitted, which its publisher
+      // marked as superseded for a security reason. Signed by the same key
+      // and enabled all the same, so nothing above notices it: a copy of the
+      // old package put back in place would otherwise load in silence. Held
+      // for the user like any other decision, not refused outright, because
+      // going back can be what they want.
+      const auto admitted_epoch =
+          ExternalModuleSecurityEpoch(read.manifest.id, read.signer_public_key);
+      if (read.manifest.security_epoch < admitted_epoch) {
+        const QString why = QObject::tr(
+            "This is an older release than one that was used before, and "
+            "its publisher replaced that release for a security reason. "
+            "Enable it again to use this release anyway.");
+        LOG_W() << "module manager holds external module: " << package_path
+                << ", reason: its security epoch"
+                << read.manifest.security_epoch << "is below the admitted"
+                << admitted_epoch;
+        RecordRefusal({package_path, origin, read.manifest.id, why,
+                       read.signer_public_key, true});
+        return false;
+      }
 #endif
     }
 
@@ -279,6 +301,42 @@ class ModuleManager::Impl {
       RecordRefusal({package_path, origin, read.manifest.id, entry.reason,
                      read.signer_public_key, false});
       return false;
+    }
+
+    // An external module is its descriptor and its entry, and nothing else:
+    // the platform loader looks for the entry's dependencies beside it, so a
+    // file dropped into a namespace the user can write would run under the
+    // signed module's name with nothing signed about it.
+    if (origin == ModuleOrigin::kEXTERNAL) {
+      const auto unbound = UnboundNativeFiles(root, entry.path);
+      if (!unbound.isEmpty()) {
+        QStringList names;
+        for (const auto& file : unbound) {
+          names.append(QFileInfo(file).fileName());
+        }
+        const auto why =
+            QObject::tr(
+                "Its native folder holds files that its signature does not "
+                "cover: %1. An external module may contain only its own "
+                "library.")
+                .arg(names.join(", "));
+        LOG_W() << "module manager refuses external module: " << package_path
+                << ", reason: " << why;
+        RecordRefusal({package_path, origin, read.manifest.id, why,
+                       read.signer_public_key, false});
+        return false;
+      }
+    }
+
+    // Every check passed, so this epoch is what later releases are held to.
+    // A failure to record it is logged and does not refuse this release:
+    // the module is not a downgrade, and the mark only protects the future.
+    if (origin == ModuleOrigin::kEXTERNAL &&
+        !RaiseExternalModuleSecurityEpoch(read.manifest.id,
+                                          read.signer_public_key,
+                                          read.manifest.security_epoch)) {
+      LOG_W() << "module manager could not record the security epoch of"
+              << read.manifest.id;
     }
 
     // It loaded this time, so whatever was said about it last time is no
@@ -394,6 +452,18 @@ class ModuleManager::Impl {
     // after verification would run with the signed package's identity.
     if (CaptureModuleFileIdentity(library_path) != candidate.identity) {
       return refuse(QString("%1, reason: it changed after it was verified")
+                        .arg(library_path));
+    }
+
+    // Asked again for the same reason: a file placed beside an external entry
+    // after phase one looked would still be on the loader's search path.
+    if (candidate.origin == ModuleOrigin::kEXTERNAL &&
+        !UnboundNativeFiles(
+             ModuleNativeRoot{QFileInfo(library_path).absolutePath()},
+             library_path)
+             .isEmpty()) {
+      return refuse(QString("%1, reason: files appeared beside it after it "
+                            "was verified")
                         .arg(library_path));
     }
 

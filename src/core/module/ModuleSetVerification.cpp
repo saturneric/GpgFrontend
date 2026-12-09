@@ -96,19 +96,9 @@ auto VerifyModuleNamespace(const ModuleEntryTrustPolicy& policy,
     return result;
   }
 
-  // Compared canonically: the entry's path is resolved, the listing's is
-  // not, and a namespace reached through a link listed its own entry native
-  // as a stray helper.
-  const QDir native_dir(native.path);
-  const auto entry_canonical = QFileInfo(result.entry.path).canonicalFilePath();
-  for (const auto& file : native_dir.entryInfoList(QDir::Files)) {
-    if (file.absoluteFilePath() == result.entry.path ||
-        (!entry_canonical.isEmpty() &&
-         file.canonicalFilePath() == entry_canonical)) {
-      continue;
-    }
-    result.helpers.append(file.absoluteFilePath());
-  }
+  // The same listing the Host refuses an external module over, so what the
+  // externalizer and the loader call a stray file is one answer.
+  result.helpers = UnboundNativeFiles(native, result.entry.path);
 
   result.ok = true;
   return result;

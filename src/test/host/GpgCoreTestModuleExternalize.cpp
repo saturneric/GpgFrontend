@@ -561,6 +561,106 @@ TEST_F(ModuleExternalizeTest, TheHostAdmitsItOnlyAfterBothDecisions) {
       manager.PrepareModule(descriptor, Module::ModuleOrigin::kINTEGRATED).ok);
 }
 
+// An external module is its descriptor and its entry. Anything beside the
+// entry is on the platform loader's search path with nothing signed about
+// it, so the Host refuses the module until it is gone.
+TEST_F(ModuleExternalizeTest, AFileBesideTheEntryKeepsItOut) {
+  const auto result = Externalize(output_root_);
+  ASSERT_TRUE(result.ok) << result.reason.toStdString();
+  const auto descriptor = result.output_namespace + "/module.gfmodule";
+  ASSERT_TRUE(Module::TrustModulePublisherKey(publisher_key_, {}));
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(spec_.module_id, publisher_key_, true));
+
+  auto& manager = Module::ModuleManager::GetInstance();
+  ASSERT_TRUE(
+      manager.PrepareModule(descriptor, Module::ModuleOrigin::kEXTERNAL).ok);
+
+  const auto planted = result.output_namespace + "/native/libplanted.so";
+  {
+    QFile file(planted);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("not signed by anyone");
+  }
+  EXPECT_FALSE(
+      manager.PrepareModule(descriptor, Module::ModuleOrigin::kEXTERNAL).ok);
+  bool recorded = false;
+  for (const auto& r : manager.ListModuleRefusals()) {
+    if (r.descriptor_path != descriptor) continue;
+    recorded = true;
+    EXPECT_TRUE(r.reason.contains("libplanted.so")) << r.reason.toStdString();
+    EXPECT_FALSE(r.pending_user_action) << "nothing the user can approve";
+  }
+  EXPECT_TRUE(recorded);
+
+  const auto report = Module::InspectExternalModule(result.output_namespace);
+  EXPECT_FALSE(report.native_binding_valid);
+  EXPECT_EQ(report.native_status,
+            Module::ModuleEntryStatus::kUNBOUND_NATIVE_FILE);
+  EXPECT_FALSE(report.Loadable());
+
+  // A hidden directory counts as much as a file.
+  ASSERT_TRUE(QFile::remove(planted));
+  ASSERT_TRUE(QDir().mkpath(result.output_namespace + "/native/.cache"));
+  EXPECT_FALSE(
+      manager.PrepareModule(descriptor, Module::ModuleOrigin::kEXTERNAL).ok);
+
+  ASSERT_TRUE(
+      QDir(result.output_namespace + "/native/.cache").removeRecursively());
+  EXPECT_TRUE(
+      manager.PrepareModule(descriptor, Module::ModuleOrigin::kEXTERNAL).ok);
+}
+
+// Every release of a module is signed by the same key and enabled by the same
+// decision. The security epoch is what tells an older release apart: once a
+// release has been admitted, one with a lower epoch waits for the user.
+TEST_F(ModuleExternalizeTest, AnOlderSecurityEpochWaitsForTheUser) {
+  ASSERT_TRUE(Module::TrustModulePublisherKey(publisher_key_, {}));
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(spec_.module_id, publisher_key_, true));
+  auto& manager = Module::ModuleManager::GetInstance();
+
+  const auto release = [&](int epoch, const QString& root) -> QString {
+    spec_.security_epoch = epoch;
+    EXPECT_TRUE(BuildIntegrated(spec_));
+    const auto result = Externalize(root);
+    EXPECT_TRUE(result.ok) << result.reason.toStdString();
+    return result.output_namespace + "/module.gfmodule";
+  };
+  const auto newer = release(3, dir_.path() + "/newer");
+  const auto older = release(2, dir_.path() + "/older");
+  const auto same = release(3, dir_.path() + "/same");
+
+  ASSERT_TRUE(manager.PrepareModule(newer, Module::ModuleOrigin::kEXTERNAL).ok);
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(spec_.module_id, publisher_key_), 3);
+
+  EXPECT_FALSE(manager.PrepareModule(older, Module::ModuleOrigin::kEXTERNAL).ok)
+      << "an older release loaded in silence";
+  bool held = false;
+  for (const auto& r : manager.ListModuleRefusals()) {
+    if (r.descriptor_path != older) continue;
+    held = true;
+    EXPECT_TRUE(r.pending_user_action) << "the user can accept it";
+    EXPECT_EQ(r.publisher_key, publisher_key_);
+  }
+  EXPECT_TRUE(held);
+
+  // The same epoch is no downgrade.
+  EXPECT_TRUE(manager.PrepareModule(same, Module::ModuleOrigin::kEXTERNAL).ok);
+
+  // Enabling it again is the user accepting the older release, and its epoch
+  // is then the one later releases are held to.
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(spec_.module_id, publisher_key_, true));
+  EXPECT_TRUE(manager.PrepareModule(older, Module::ModuleOrigin::kEXTERNAL).ok);
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(spec_.module_id, publisher_key_), 2);
+  EXPECT_TRUE(manager.PrepareModule(newer, Module::ModuleOrigin::kEXTERNAL).ok);
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(spec_.module_id, publisher_key_), 3);
+}
+
 // ------------------------------------------------------------- inspection
 
 TEST_F(ModuleExternalizeTest, InspectionSeparatesValidityFromTrust) {

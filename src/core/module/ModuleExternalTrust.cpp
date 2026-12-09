@@ -29,6 +29,8 @@
 #include "core/module/ModuleExternalTrust.h"
 
 #include <QDateTime>
+#include <QMutex>
+#include <QMutexLocker>
 
 #include "core/function/DataObjectOperator.h"
 #include "core/model/SettingsObject.h"
@@ -79,6 +81,14 @@ auto StoreList(const char* name, const T& value) -> bool {
 
 auto NowUtc() -> QString {
   return QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+}
+
+/// Held across every read-modify-write of the authorization list. The loader
+/// prepares modules concurrently and records each one's security epoch, and
+/// two unguarded rewrites of one list object lose each other's change.
+auto AuthorizationsMutex() -> QMutex& {
+  static QMutex mutex;
+  return mutex;
 }
 
 }  // namespace
@@ -179,6 +189,7 @@ auto SetExternalModuleEnabled(const QString& module_id,
     -> bool {
   if (module_id.isEmpty() || publisher_key.size() != 32) return false;
 
+  const QMutexLocker lock(&AuthorizationsMutex());
   ModuleAuthorizationListSO stored;
   if (!LoadList(kModuleAuthorizationsObject, stored)) return false;
 
@@ -187,6 +198,9 @@ auto SetExternalModuleEnabled(const QString& module_id,
     if (a.module_id == module_id && a.publisher_key == text) {
       a.enabled = enabled;
       a.approved_at = enabled ? NowUtc() : QString();
+      // Enabling is the decision a held downgrade asks for: the release
+      // installed now is accepted, and the next load records its epoch.
+      if (enabled) a.security_epoch = 0;
       return StoreList(kModuleAuthorizationsObject, stored);
     }
   }
@@ -198,6 +212,42 @@ auto SetExternalModuleEnabled(const QString& module_id,
   fresh.approved_at = enabled ? NowUtc() : QString();
   stored.authorizations.append(fresh);
   return StoreList(kModuleAuthorizationsObject, stored);
+}
+
+auto ExternalModuleSecurityEpoch(const QString& module_id,
+                                 const QByteArray& publisher_key) -> int {
+  if (module_id.isEmpty() || publisher_key.size() != 32) return 0;
+
+  ModuleAuthorizationListSO stored;
+  if (!LoadList(kModuleAuthorizationsObject, stored)) return 0;
+
+  const auto text = KeyText(publisher_key);
+  for (const auto& a : stored.authorizations) {
+    if (a.module_id == module_id && a.publisher_key == text) {
+      return a.security_epoch;
+    }
+  }
+  return 0;
+}
+
+auto RaiseExternalModuleSecurityEpoch(const QString& module_id,
+                                      const QByteArray& publisher_key,
+                                      int security_epoch) -> bool {
+  if (module_id.isEmpty() || publisher_key.size() != 32) return false;
+
+  const QMutexLocker lock(&AuthorizationsMutex());
+  ModuleAuthorizationListSO stored;
+  if (!LoadList(kModuleAuthorizationsObject, stored)) return false;
+
+  const auto text = KeyText(publisher_key);
+  for (auto& a : stored.authorizations) {
+    if (a.module_id != module_id || a.publisher_key != text) continue;
+    if (!a.enabled) return false;
+    if (a.security_epoch >= security_epoch) return true;
+    a.security_epoch = security_epoch;
+    return StoreList(kModuleAuthorizationsObject, stored);
+  }
+  return false;
 }
 
 auto ExternalModuleAuthorization(const QString& module_id,

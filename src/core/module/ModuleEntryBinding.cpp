@@ -116,6 +116,8 @@ auto ModuleEntryStatusToString(ModuleEntryStatus status) -> const char* {
       return "its descriptor binds no library, and one was required";
     case ModuleEntryStatus::kIO_FAILED:
       return "the library it names could not be read";
+    case ModuleEntryStatus::kUNBOUND_NATIVE_FILE:
+      return "its native directory holds files its descriptor does not bind";
   }
   return "unknown";
 }
@@ -359,6 +361,22 @@ auto ComputeEntryVerificationValue(ModuleEntryVerificationMode mode,
 
   reason = "unknown entry verification mode";
   return false;
+}
+
+auto UnboundNativeFiles(const ModuleNativeRoot& root, const QString& entry_path)
+    -> QStringList {
+  QStringList unbound;
+  const auto entry_canonical = QFileInfo(entry_path).canonicalFilePath();
+  const QDir native_dir(root.path);
+  for (const auto& file :
+       native_dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot |
+                                QDir::Hidden | QDir::System)) {
+    const auto is_entry = file.absoluteFilePath() == entry_path ||
+                          (!file.isSymLink() && !entry_canonical.isEmpty() &&
+                           file.canonicalFilePath() == entry_canonical);
+    if (!is_entry) unbound.append(file.absoluteFilePath());
+  }
+  return unbound;
 }
 
 }  // namespace GpgFrontend::Module

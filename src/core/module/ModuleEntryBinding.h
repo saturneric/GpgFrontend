@@ -158,6 +158,7 @@ enum class ModuleEntryStatus {
   kENTRY_VERIFICATION_MISMATCH,  ///< it is not the one the descriptor binds
   kENTRY_BINDING_ABSENT,         ///< no binding recorded, and one was required
   kIO_FAILED,
+  kUNBOUND_NATIVE_FILE,  ///< the native directory holds more than the entry
 };
 
 auto GF_CORE_EXPORT ModuleEntryStatusToString(ModuleEntryStatus status) -> const
@@ -272,5 +273,22 @@ auto GF_CORE_EXPORT ResolveNativeEntry(const ModuleManifest& manifest,
 auto GF_CORE_EXPORT ResolveAndVerifyNativeEntry(
     const ModuleManifest& manifest, const ModuleNativeRoot& root,
     const ModuleEntryTrustPolicy& policy) -> VerifiedNativeEntry;
+
+/**
+ * @brief Everything in @p root other than the entry native at @p entry_path.
+ *
+ * Files, directories, links and hidden entries alike, absolute. The platform
+ * loader resolves a library's dependencies from the directory it was loaded
+ * from, so whatever sits beside the entry is something it may map, and
+ * nothing the descriptor signed vouches for it. An integrated namespace may
+ * hold such private helpers; an external module may not hold any.
+ *
+ * Only the entry itself is skipped, compared canonically so a namespace
+ * reached through a link still recognises its own entry. A link that merely
+ * points at the entry is not the entry, and is listed.
+ */
+auto GF_CORE_EXPORT UnboundNativeFiles(const ModuleNativeRoot& root,
+                                       const QString& entry_path)
+    -> QStringList;
 
 }  // namespace GpgFrontend::Module

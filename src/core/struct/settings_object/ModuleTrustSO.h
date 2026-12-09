@@ -112,6 +112,12 @@ struct ModuleAuthorizationSO {
 
   QString approved_at;
 
+  /// The highest security epoch admitted under this authorization: a module
+  /// signed with a lower one is an older release its publisher superseded
+  /// for a security reason, and is not loaded silently. Set back to 0 when
+  /// the user enables the module, which is how they accept a downgrade.
+  int security_epoch = 0;
+
   ModuleAuthorizationSO() = default;
 
   explicit ModuleAuthorizationSO(const QJsonObject& j) {
@@ -122,6 +128,9 @@ struct ModuleAuthorizationSO {
     if (const auto v = j["approved_at"]; v.isString()) {
       approved_at = v.toString();
     }
+    if (const auto v = j["security_epoch"]; v.isDouble()) {
+      security_epoch = qMax(0, v.toInt());
+    }
   }
 
   [[nodiscard]] auto ToJson() const -> QJsonObject {
@@ -130,6 +139,7 @@ struct ModuleAuthorizationSO {
     j["build_key"] = publisher_key;
     j["enabled"] = enabled;
     j["approved_at"] = approved_at;
+    j["security_epoch"] = security_epoch;
     return j;
   }
 };

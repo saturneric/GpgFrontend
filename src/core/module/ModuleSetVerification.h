@@ -99,9 +99,10 @@ struct GF_CORE_EXPORT ModuleNamespaceVerification {
   /// The verified entry native. Its path is safe to use when @c ok.
   VerifiedNativeEntry entry;
 
-  /// Every other file in the namespace's native directory, absolute. Private
-  /// helpers the descriptor does not bind: legitimate in an integrated tree,
-  /// reported so a caller with a stricter rule can refuse them.
+  /// Everything else in the namespace's native directory, absolute (see
+  /// UnboundNativeFiles()). Private helpers the descriptor does not bind:
+  /// legitimate in an integrated tree, reported so a caller with a stricter
+  /// rule can refuse them.
   QStringList helpers;
 };
 
