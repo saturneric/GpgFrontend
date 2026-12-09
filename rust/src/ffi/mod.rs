@@ -95,21 +95,13 @@ pub extern "C" fn gfr_rust_engine_build_info() -> *mut c_char {
         ),
     ];
 
-    // Keep this list and order aligned with `TRACKED_DEPS` in `build.rs`.
-    let deps: &[(&str, Option<&str>)] = &[
-        ("pgp", option_env!("GFR_DEP_PGP")),
-        ("rsa", option_env!("GFR_DEP_RSA")),
-        ("rand", option_env!("GFR_DEP_RAND")),
-        ("zeroize", option_env!("GFR_DEP_ZEROIZE")),
-        ("anyhow", option_env!("GFR_DEP_ANYHOW")),
-        ("tar", option_env!("GFR_DEP_TAR")),
-        ("env_logger", option_env!("GFR_DEP_ENV_LOGGER")),
-        ("log", option_env!("GFR_DEP_LOG")),
-        ("once_cell", option_env!("GFR_DEP_ONCE_CELL")),
-        ("tempfile", option_env!("GFR_DEP_TEMPFILE")),
-    ];
-    for (name, version) in deps {
-        let version = version.unwrap_or_default();
+    // `name=version` records separated by `;` (see `emit_build_info` in
+    // `build.rs`).
+    for (name, version) in option_env!("GFR_DEPS")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|record| record.split_once('='))
+    {
         if !version.is_empty() {
             records.push((format!("dep:{name}"), version.to_string()));
         }
@@ -396,6 +388,18 @@ mod ffi_mod_tests {
             info.lines().any(|l| l.starts_with("dep:pgp\t")),
             "build info should record the pgp crate version:\n{info}"
         );
+    }
+
+    #[test]
+    fn the_build_info_reports_the_key_package_crypto() {
+        let info = take_string(gfr_rust_engine_build_info());
+        for name in ["argon2", "chacha20poly1305", "blake2", "sha2", "ciborium"] {
+            assert!(
+                info.lines()
+                    .any(|l| l.starts_with(&format!("dep:{name}\t"))),
+                "build info should record {name}:\n{info}"
+            );
+        }
     }
 
     #[test]
