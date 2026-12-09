@@ -526,6 +526,40 @@ TEST_F(RpgpCoreTest, CorePinSubkeyIsCaseInsensitiveTest) {
   }
 }
 
+// A key picked as a whole comes back with its primary marked. That is the key
+// itself, not a pin on the primary: it signs with the subkey the engine picks,
+// as the key does unpicked. A pinned primary failed on a key whose primary may
+// not sign.
+TEST_F(RpgpCoreTest, CoreMarkedPrimarySignsAsTheWholeKeyTest) {
+  constexpr auto kPrimaryFpr = "3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497";
+  auto& repo = AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+
+  auto sign_with = [](const GpgAbstractKeyPtr& signer) -> QString {
+    auto [err, data_object] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .SignSync({signer}, GFBuffer(QString("Hello RPGP Whole Key!")),
+                      GpgSignMode::kNORMAL, true);
+    if (!err.Ok()) return {};
+    auto [err_0, data_object_0] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .VerifySync(ExtractParams<GFBuffer>(data_object, 1), GFBuffer());
+    if (!err_0.Ok()) return {};
+    auto result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
+    if (result.GetSignature().size() != 1) return {};
+    return result.GetSignature().at(0).GetFingerprint();
+  };
+
+  const auto whole = repo.GetKey(kPrimaryFpr);
+  const auto picked = repo.GetKey(QString(kPrimaryFpr) + "!");
+  ASSERT_TRUE(whole != nullptr);
+  ASSERT_TRUE(picked != nullptr);
+
+  const auto by_whole = sign_with(whole);
+  ASSERT_FALSE(by_whole.isEmpty());
+  EXPECT_NE(by_whole, kPrimaryFpr);
+  EXPECT_EQ(sign_with(picked), by_whole);
+}
+
 namespace {
 
 constexpr auto kLargeFileEnv = "GF_RUN_LARGE_FILE_TESTS";

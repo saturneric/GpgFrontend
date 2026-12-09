@@ -287,6 +287,10 @@ auto GetKeyByKeyIdsForDecryption(GFKeyDatabase& key_db,
 auto PinMarkedSubkey(const GpgKey& key, const GFBuffer& key_block) -> GFBuffer {
   for (const auto& sub : key.SubKeys()) {
     if (!sub.IsMarked()) continue;
+    // The primary marked is the key itself, as a picker returns a key picked
+    // as a whole: the engine chooses the subkey, as GnuPG does. Pinned, it
+    // failed on a key whose primary may not sign.
+    if (sub.Fingerprint() == key.Fingerprint()) return key_block;
     LOG_D() << "Using marked subkey with fpr: " << sub.Fingerprint()
             << " instead of auto-selecting for key with fpr: "
             << key.Fingerprint();

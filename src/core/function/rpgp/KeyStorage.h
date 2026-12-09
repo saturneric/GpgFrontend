@@ -111,7 +111,8 @@ auto GetKeyByKeyIdsForDecryption(GFKeyDatabase& key_db,
  *
  * When one of the key's subkeys is marked (picked with a "<fpr>!" id), the
  * block is prefixed with "<fpr>!\n" so the rPGP engine uses exactly that
- * subkey instead of auto-selecting one. Otherwise the block is returned as is.
+ * subkey instead of auto-selecting one. Otherwise, or when the marked one is
+ * the primary (the key picked as a whole), the block is returned as is.
  *
  * @param key key the block belongs to
  * @param key_block armored public or secret key block
