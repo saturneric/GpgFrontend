@@ -183,8 +183,8 @@ class Task::Impl {
   QSharedPointer<QObject> callback_context_;
 
   void init() {
-    // A task deletes itself once it ended (SignalTaskEnd below); a thread
-    // pool deleting it as well after run() would free it twice.
+    // A task deletes itself once it ended (end() below); a thread pool
+    // deleting it as well after run() would free it twice.
     parent_->setAutoDelete(false);
 
     //
@@ -210,11 +210,8 @@ class Task::Impl {
 
       LOG_D() << "task" << this->name_
               << "sending task end signal, rtn:" << rtn;
-      emit parent_->SignalTaskEnd();
+      parent_->end();
     });
-
-    //
-    connect(parent_, &Task::SignalTaskEnd, parent_, &Task::deleteLater);
   }
 
   /**
@@ -255,6 +252,15 @@ void Task::setRTN(int rtn) { p_->SetRTN(rtn); }
 
 void Task::SafelyRun() { emit SignalRun(); }
 
+void Task::end() {
+  emit SignalTaskEnd();
+  // Only now: the task lives in its runner's thread, which deletes it as soon
+  // as the request arrives, while this thread may still be calling the slots
+  // connected to the end. A slot after a slow one would find the task gone
+  // and be skipped.
+  deleteLater();
+}
+
 int Task::Run() { return p_->Run(); }
 
 void Task::run() { this->SafelyRun(); }
@@ -268,7 +274,7 @@ void Task::TaskHandler::Start() {
 void Task::TaskHandler::Cancel() {
   // Only a task that has not started: one already running emits its end on
   // its own, and deleting it here would leave that end to a freed task.
-  if (task_ != nullptr && task_->p_->BeginCancel()) emit task_->SignalTaskEnd();
+  if (task_ != nullptr && task_->p_->BeginCancel()) task_->end();
 }
 
 auto Task::TaskHandler::GetTask() -> Task * {

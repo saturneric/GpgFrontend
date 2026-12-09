@@ -896,4 +896,40 @@ TEST(TaskLifeCycleTest, CancelOnlyDropsATaskThatHasNotStarted) {
   EXPECT_EQ(kept->callbacks.load(), 1);
 }
 
+// Every slot connected to SignalTaskEnd runs, the late ones too. The task was
+// deleted on its runner thread as soon as the first connection, its own
+// deleteLater, was queued; a slot after a slow one then found the task gone
+// and was skipped (a key database refresh that never finished).
+TEST(TaskLifeCycleTest, EverySlotOnTheEndRunsBeforeTheTaskIsDeleted) {
+  struct Seen {
+    std::atomic<bool> slow{false};
+    std::atomic<bool> late{false};
+    std::atomic<bool> destroyed{false};
+  };
+  auto seen = std::make_shared<Seen>();
+
+  auto* task = new Thread::Task([](const DataObjectPtr&) { return 0; },
+                                "end_slots_task");
+  auto* main_thread_receiver = QCoreApplication::instance();
+  QObject::connect(task, &Thread::Task::SignalTaskEnd, main_thread_receiver,
+                   [seen]() {
+                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                     seen->slow = true;
+                   });
+  QObject::connect(task, &Thread::Task::SignalTaskEnd, main_thread_receiver,
+                   [seen]() { seen->late = true; });
+  QObject::connect(task, &QObject::destroyed,
+                   [seen]() { seen->destroyed = true; });
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+
+  for (int waited = 0; !seen->destroyed.load() && waited < 10000; ++waited) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_TRUE(seen->destroyed.load());
+  EXPECT_TRUE(seen->slow.load());
+  EXPECT_TRUE(seen->late.load());
+}
+
 }  // namespace GpgFrontend::Test

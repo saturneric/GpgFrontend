@@ -267,6 +267,11 @@ class GF_CORE_EXPORT Task : public QObject, public QRunnable {
   class Impl;
   SecureUniquePtr<Impl> p_;
 
+  /**
+   * @brief Emits SignalTaskEnd, then asks for the task's deletion.
+   */
+  void end();
+
   // QRunnable::run() override; calls SafelyRun(), so Run() still happens on
   // the task's own thread, through its event loop.
   void run() override;
