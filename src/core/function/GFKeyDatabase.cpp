@@ -127,6 +127,14 @@ auto TakeBlockColumn(const QSqlQuery& query, int column) -> GFBuffer {
   // Wiped in place: shared with the query's own copy, which is wiped too.
   SecureWipeMemory(const_cast<char*>(bytes.constData()),
                    static_cast<size_t>(bytes.size()));
+  // A TEXT row (written by an older release) arrives as a QString, which
+  // toByteArray() only converted. Its characters are shared with the query's
+  // copy in the same way and are wiped where they lie.
+  if (value.typeId() == QMetaType::QString) {
+    const auto text = value.toString();
+    SecureWipeMemory(const_cast<QChar*>(text.constData()),
+                     static_cast<size_t>(text.size()) * sizeof(QChar));
+  }
   return out;
 }
 }  // namespace
@@ -956,6 +964,7 @@ auto GFKeyDatabase::ensure_schema() -> bool {
   }
 
   if (!ensure_indexes()) return false;
+  store_secret_blocks_as_bytes();
 
   if (GetMeta(kMinReaderSchemaName) !=
           QString::number(kMinReaderSchemaVersion) &&
@@ -1200,5 +1209,21 @@ auto GFKeyDatabase::ensure_indexes() -> bool {
     }
   }
   return true;
+}
+
+void GFKeyDatabase::store_secret_blocks_as_bytes() {
+  // Not part of the schema version either: the bytes stay the same, and every
+  // release that may read this schema reads a BLOB.
+  QSqlQuery query(db_);
+  if (!query.exec("UPDATE key_blocks SET secret_key = CAST(secret_key AS BLOB) "
+                  "WHERE typeof(secret_key) = 'text'")) {
+    LOG_W() << "failed to store secret key blocks as bytes:"
+            << query.lastError().text();
+    return;
+  }
+  if (query.numRowsAffected() > 0) {
+    LOG_I() << "stored" << query.numRowsAffected()
+            << "secret key blocks as bytes";
+  }
 }
 }  // namespace GpgFrontend

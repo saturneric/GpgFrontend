@@ -383,6 +383,14 @@ class GF_CORE_EXPORT GFKeyDatabase {
   auto ensure_indexes() -> bool;
 
   /**
+   * @brief Turn secret key blocks stored as TEXT into BLOBs of the same bytes.
+   *
+   * Earlier releases bound the secret block as a string. A TEXT value reads
+   * back as a QString, a copy the reader cannot wipe in place.
+   */
+  void store_secret_blocks_as_bytes();
+
+  /**
    * @brief Restrict the database directory and files to the current user via OS
    * permissions.
    *

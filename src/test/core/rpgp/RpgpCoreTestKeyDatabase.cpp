@@ -605,6 +605,59 @@ TEST(RpgpKeyDatabaseTest, ASecretBlockRoundTripsByteForByte) {
   EXPECT_TRUE(scratch.db->GetKeyBlocks(kSquatter)->secret_key.Empty());
 }
 
+// Older releases stored the secret block as TEXT, which reads back as a
+// QString nobody could wipe. Opening the database turns such rows into BLOBs
+// of the same bytes.
+TEST(RpgpKeyDatabaseTest, ASecretBlockStoredAsTextIsStoredAsBytes) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+  auto key = FakeKey(kRealKey, "public");
+  key.metadata.has_secret = true;
+  key.blocks.secret_key = GFBuffer(QString("secret block"));
+  ASSERT_TRUE(scratch.db->SaveKey(key.metadata, key.blocks));
+  scratch.db.reset();
+
+  const auto file = scratch.home.canonicalPath() + "/gf_keydb.sqlite";
+  const auto storage_class = [&file]() -> QString {
+    QString type;
+    {
+      auto sql = QSqlDatabase::addDatabase("QSQLITE", "text-secret");
+      sql.setDatabaseName(file);
+      if (!sql.open()) return {};
+      QSqlQuery query(sql);
+      if (query.exec("SELECT typeof(secret_key) FROM key_blocks") &&
+          query.next()) {
+        type = query.value(0).toString();
+      }
+      query.finish();
+      sql.close();
+    }
+    QSqlDatabase::removeDatabase("text-secret");
+    return type;
+  };
+  {
+    auto sql = QSqlDatabase::addDatabase("QSQLITE", "text-secret");
+    sql.setDatabaseName(file);
+    ASSERT_TRUE(sql.open());
+    QSqlQuery query(sql);
+    query.prepare("UPDATE key_blocks SET secret_key = :text");
+    query.bindValue(":text", u"secret block"_s);
+    ASSERT_TRUE(query.exec()) << query.lastError().text().toStdString();
+    query.finish();
+    sql.close();
+  }
+  QSqlDatabase::removeDatabase("text-secret");
+  ASSERT_EQ(storage_class(), u"text"_s);
+
+  scratch.db.emplace();
+  ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
+  const auto blocks = scratch.db->GetKeyBlocks(kRealKey);
+  ASSERT_TRUE(blocks.has_value());
+  EXPECT_EQ(blocks->secret_key.ConvertToQByteArray(), "secret block");
+  scratch.db.reset();
+  EXPECT_EQ(storage_class(), u"blob"_s);
+}
+
 // User IDs were stored as reassembled from their trimmed parts: two differing
 // only in spacing became one, the UNIQUE constraint refused the key, and an
 // edit by User ID could not find the text the key carries.
