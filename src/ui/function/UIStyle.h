@@ -148,6 +148,27 @@ auto GF_UI_EXPORT PaintChip(QPainter* painter, const QPoint& top_left,
                             const QString& text, const QColor& color,
                             const QFont& font) -> QRect;
 
+/// @brief What the end of an editor tab shows.
+enum class TabCloseMark : std::uint8_t {
+  kNONE,
+  kCROSS,  ///< closes the tab
+  kDOT,    ///< the document has unsaved changes
+};
+
+/**
+ * @brief Paint the close cross or the unsaved dot of an editor tab.
+ *
+ * One drawing for the tab bar's close button and the open-tabs list, so the
+ * two marks stay the same size and weight.
+ *
+ * @param painter the painter, saved and restored around the call
+ * @param center where the mark is centred
+ * @param color the mark's colour
+ * @param mark which mark, if any
+ */
+void GF_UI_EXPORT PaintTabCloseMark(QPainter* painter, const QPointF& center,
+                                    const QColor& color, TabCloseMark mark);
+
 /**
  * @brief Recolour a plain label's text through its palette.
  *

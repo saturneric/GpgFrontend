@@ -93,22 +93,13 @@ class OpenTabDelegate : public QStyledItemDelegate {
     r.setRight(r.right() - kCloseArea + 1 - kRowPadding);
     const auto cursor = list_->viewport()->mapFromGlobal(QCursor::pos());
     const bool hovered = opt.rect.contains(cursor);
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
+    auto mark = TabCloseMark::kNONE;
     if (hovered) {
-      p->setPen(QPen(fg, 1.4, Qt::SolidLine, Qt::RoundCap));
-      const auto c = QRectF(end).center();
-      constexpr qreal kArm = 3.5;
-      p->drawLine(QPointF(c.x() - kArm, c.y() - kArm),
-                  QPointF(c.x() + kArm, c.y() + kArm));
-      p->drawLine(QPointF(c.x() + kArm, c.y() - kArm),
-                  QPointF(c.x() - kArm, c.y() + kArm));
+      mark = TabCloseMark::kCROSS;
     } else if (index.data(kModifiedRole).toBool()) {
-      p->setPen(Qt::NoPen);
-      p->setBrush(fg);
-      p->drawEllipse(QRectF(end).center(), 4.0, 4.0);
+      mark = TabCloseMark::kDOT;
     }
-    p->restore();
+    PaintTabCloseMark(p, QRectF(end).center(), fg, mark);
 
     const QFontMetrics fm(opt.font);
     const auto title = fm.elidedText(text, Qt::ElideRight, r.width());

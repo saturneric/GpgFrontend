@@ -27,6 +27,8 @@
  */
 #include "ui/widgets/EditorTabBar.h"
 
+#include "ui/function/UIStyle.h"
+
 namespace GpgFrontend::UI {
 
 namespace {
@@ -85,21 +87,12 @@ class TabCloseButton : public QAbstractButton {
 
     auto fg = palette().color(QPalette::WindowText);
     if (modified_ && !hovered) {
-      p.setPen(Qt::NoPen);
-      p.setBrush(fg);
-      constexpr qreal kDot = 4.0;
-      p.drawEllipse(r.center(), kDot, kDot);
+      PaintTabCloseMark(&p, r.center(), fg, TabCloseMark::kDOT);
       return;
     }
 
     if (!hovered) fg.setAlphaF(0.55F);
-    p.setPen(QPen(fg, 1.4, Qt::SolidLine, Qt::RoundCap));
-    const auto c = r.center();
-    constexpr qreal kArm = 3.5;
-    p.drawLine(QPointF(c.x() - kArm, c.y() - kArm),
-               QPointF(c.x() + kArm, c.y() + kArm));
-    p.drawLine(QPointF(c.x() + kArm, c.y() - kArm),
-               QPointF(c.x() - kArm, c.y() + kArm));
+    PaintTabCloseMark(&p, r.center(), fg, TabCloseMark::kCROSS);
   }
 
   void enterEvent(QEnterEvent* event) override {

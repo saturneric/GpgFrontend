@@ -110,6 +110,28 @@ auto PaintChip(QPainter* painter, const QPoint& top_left, const QString& text,
   return rect;
 }
 
+void PaintTabCloseMark(QPainter* painter, const QPointF& center,
+                       const QColor& color, TabCloseMark mark) {
+  if (mark == TabCloseMark::kNONE) return;
+
+  painter->save();
+  painter->setRenderHint(QPainter::Antialiasing, true);
+  if (mark == TabCloseMark::kDOT) {
+    constexpr qreal kDot = 4.0;
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    painter->drawEllipse(center, kDot, kDot);
+  } else {
+    constexpr qreal kArm = 3.5;
+    painter->setPen(QPen(color, 1.4, Qt::SolidLine, Qt::RoundCap));
+    painter->drawLine(QPointF(center.x() - kArm, center.y() - kArm),
+                      QPointF(center.x() + kArm, center.y() + kArm));
+    painter->drawLine(QPointF(center.x() + kArm, center.y() - kArm),
+                      QPointF(center.x() - kArm, center.y() + kArm));
+  }
+  painter->restore();
+}
+
 auto MutedTextColor(const QPalette& palette) -> QColor {
   // How much of the real text colour survives in a caption or a sub-line.
   return MixTextTowardsWindow(palette, 0.72);
