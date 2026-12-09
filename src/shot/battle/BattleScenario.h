@@ -200,6 +200,8 @@ void RegisterPassphraseBattles(QList<BattleScenario>& scenarios);
 void RegisterProfileBattles(QList<BattleScenario>& scenarios);
 void RegisterInteropBattles(QList<BattleScenario>& scenarios);
 void RegisterFileBattles(QList<BattleScenario>& scenarios);
+void RegisterAppBattles(QList<BattleScenario>& scenarios);
+void RegisterNetworkBattles(QList<BattleScenario>& scenarios);
 void RegisterSelfTestBattles(QList<BattleScenario>& scenarios);
 
 }  // namespace GpgFrontend::Screenshot

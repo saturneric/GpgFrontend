@@ -125,6 +125,35 @@ TEST(BattleModeTest, PassphraseScenariosNeedThePinentry) {
   }
 }
 
+// The smoke tier, run on every release candidate, reaches each major area.
+TEST(BattleModeTest, TheSmokeTierCoversEveryArea) {
+  QSet<QString> areas;
+  for (const auto& s : BattleScenarios()) {
+    if (s.listed && s.tags.contains(u"smoke"_s)) {
+      areas.insert(s.name.section(u'-', 0, 0));
+    }
+  }
+  for (const auto* area : {"text", "file", "key", "passphrase", "profile",
+                           "interop", "settings", "modules"}) {
+    EXPECT_TRUE(areas.contains(QString::fromLatin1(area))) << area;
+  }
+}
+
+// The runner fails a run that reaches the network without this tag.
+TEST(BattleModeTest, KeyServerScenariosMayUseTheNetwork) {
+  int found = 0;
+  for (const auto& s : BattleScenarios()) {
+    if (s.name.startsWith(u"key-server-"_s)) {
+      ++found;
+      EXPECT_TRUE(s.tags.contains(u"needs:net"_s)) << s.name.toStdString();
+    }
+    if (s.tags.contains(u"smoke"_s)) {
+      EXPECT_FALSE(s.tags.contains(u"needs:net"_s)) << s.name.toStdString();
+    }
+  }
+  EXPECT_GT(found, 0);
+}
+
 // Scenario files go beside the pinentry's answer, in the run's output.
 TEST(BattleModeTest, FilesGoToTheRunsOwnFolder) {
   QTemporaryDir out;

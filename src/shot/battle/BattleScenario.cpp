@@ -170,6 +170,8 @@ auto BattleScenarios() -> const QList<BattleScenario>& {
     RegisterProfileBattles(scenarios);
     RegisterFileBattles(scenarios);
     RegisterInteropBattles(scenarios);
+    RegisterAppBattles(scenarios);
+    RegisterNetworkBattles(scenarios);
     RegisterSelfTestBattles(scenarios);
     return scenarios;
   }();
