@@ -54,23 +54,23 @@
 
 namespace GpgFrontend {
 
-inline auto Tr(const char* t) -> QString { return QCoreApplication::tr(t); }
-
 auto PrintVersion() -> int {
   QTextStream stream(stdout);
   stream << GetProjectName() << " " << GetProjectVersion() << '\n';
   stream << QString("Copyright (©) 2021-%1 Saturneric <eric@bktus.com>")
                 .arg(QDate::currentDate().year())
          << '\n'
-         << Tr("This is free software; see the source for copying conditions.")
+         << QCoreApplication::tr(
+                "This is free software; see the source for copying conditions.")
          << '\n'
          << '\n';
 
-  stream << Tr("Build Date & Time: ")
+  stream << QCoreApplication::tr("Build Date & Time: ")
          << QLocale().toString(GetProjectBuildTimestamp()) << '\n'
-         << Tr("Build Version: ") << GetProjectBuildVersion() << '\n'
-         << Tr("Source Code Information: ") << GetProjectBuildGitVersion()
-         << '\n';
+         << QCoreApplication::tr("Build Version: ") << GetProjectBuildVersion()
+         << '\n'
+         << QCoreApplication::tr("Source Code Information: ")
+         << GetProjectBuildGitVersion() << '\n';
 
   stream << Qt::endl;
   return 0;
@@ -79,22 +79,29 @@ auto PrintVersion() -> int {
 auto PrintEnvInfo() -> int {
   QTextStream stream(stdout);
   stream << GetProjectName() << " " << GetProjectVersion() << " "
-         << Tr("Environment Information:") << '\n';
+         << QCoreApplication::tr("Environment Information:") << '\n';
 
   stream << '\n';
 
-  stream << Tr("Qt Version: ") << GetProjectQtVersion() << '\n';
-  stream << Tr("OpenSSL Version: ") << GetProjectOpenSSLVersion() << '\n';
-  stream << Tr("Libarchive Version: ") << GetProjectLibarchiveVersion() << '\n';
+  stream << QCoreApplication::tr("Qt Version: ") << GetProjectQtVersion()
+         << '\n';
+  stream << QCoreApplication::tr("OpenSSL Version: ")
+         << GetProjectOpenSSLVersion() << '\n';
+  stream << QCoreApplication::tr("Libarchive Version: ")
+         << GetProjectLibarchiveVersion() << '\n';
 
   stream << '\n';
 
   auto& setting_station = GlobalSettingStation::GetInstance();
 
-  stream << Tr("App Data Path: ") << setting_station.GetAppDataPath() << '\n';
-  stream << Tr("App Log Path: ") << setting_station.GetAppLogPath() << '\n';
-  stream << Tr("Modules Path: ") << setting_station.GetModulesDir() << '\n';
-  stream << Tr("App Binary Directory: ") << setting_station.GetAppDir() << '\n';
+  stream << QCoreApplication::tr("App Data Path: ")
+         << setting_station.GetAppDataPath() << '\n';
+  stream << QCoreApplication::tr("App Log Path: ")
+         << setting_station.GetAppLogPath() << '\n';
+  stream << QCoreApplication::tr("Modules Path: ")
+         << setting_station.GetModulesDir() << '\n';
+  stream << QCoreApplication::tr("App Binary Directory: ")
+         << setting_station.GetAppDir() << '\n';
 
   stream << '\n';
 
@@ -103,37 +110,45 @@ auto PrintEnvInfo() -> int {
   // one channel that always reaches a user asking why the system keychain is
   // greyed out in the settings.
   if (auto* store = GetSystemSecretStore(); store != nullptr) {
-    stream << Tr("System Credential Store: ") << store->Name() << '\n';
+    stream << QCoreApplication::tr("System Credential Store: ") << store->Name()
+           << '\n';
   } else {
-    stream << Tr("System Credential Store: ") << Tr("Unavailable") << '\n';
+    stream << QCoreApplication::tr("System Credential Store: ")
+           << QCoreApplication::tr("Unavailable") << '\n';
 
     // Deliberately untranslated: it carries a library name and the dynamic
     // loader's own message, which are meant to be read back verbatim.
     const auto reason = SystemSecretStoreUnavailableReason();
     if (!reason.isEmpty()) {
-      stream << Tr("Credential Store Detail: ") << reason << '\n';
+      stream << QCoreApplication::tr("Credential Store Detail: ") << reason
+             << '\n';
     }
   }
 
   stream << '\n';
 
-  stream << Tr("GnuPG: ") << '\n';
+  stream << QCoreApplication::tr("GnuPG: ") << '\n';
   stream << '\n';
 
   auto init_result = InitGpgME();
 
-  stream << Tr("GpgError Version: ") << GetProjectGpgErrorVersion() << '\n';
-  stream << Tr("Assuan Version: ") << GetProjectAssuanVersion() << '\n';
-  stream << Tr("GpgME Version: ") << GetProjectGpgMEVersion() << '\n';
+  stream << QCoreApplication::tr("GpgError Version: ")
+         << GetProjectGpgErrorVersion() << '\n';
+  stream << QCoreApplication::tr("Assuan Version: ")
+         << GetProjectAssuanVersion() << '\n';
+  stream << QCoreApplication::tr("GpgME Version: ") << GetProjectGpgMEVersion()
+         << '\n';
 
   auto gnupg_version = Module::RetrieveRTValueTypedOrDefault<>(
       "core", "gpgme.ctx.gnupg_version", QString{});
-  stream << Tr("GnuPG Version: ") << gnupg_version << '\n';
+  stream << QCoreApplication::tr("GnuPG Version: ") << gnupg_version << '\n';
 
   stream << "\n";
 
-  stream << Tr("GpgME Init Status: ")
-         << (init_result ? Tr("Success") : Tr("Failed")) << '\n';
+  stream << QCoreApplication::tr("GpgME Init Status: ")
+         << (init_result ? QCoreApplication::tr("Success")
+                         : QCoreApplication::tr("Failed"))
+         << '\n';
 
   auto gpgconf = Module::RetrieveRTValueTypedOrDefault<>(
       "core", "gpgme.engine.gpgconf", 0);
@@ -142,12 +157,18 @@ auto PrintEnvInfo() -> int {
   auto cms =
       Module::RetrieveRTValueTypedOrDefault<>("core", "gpgme.engine.cms", 0);
 
-  stream << Tr("Engine 'GPGCONF' Status: ")
-         << (gpgconf == 1 ? Tr("Found") : Tr("Not Found")) << '\n';
-  stream << Tr("Engine 'OPENPGP' Status: ")
-         << (openpgp == 1 ? Tr("Found") : Tr("Not Found")) << '\n';
-  stream << Tr("Engine 'CMS' Status: ")
-         << (cms == 1 ? Tr("Found") : Tr("Not Found")) << '\n';
+  stream << QCoreApplication::tr("Engine 'GPGCONF' Status: ")
+         << (gpgconf == 1 ? QCoreApplication::tr("Found")
+                          : QCoreApplication::tr("Not Found"))
+         << '\n';
+  stream << QCoreApplication::tr("Engine 'OPENPGP' Status: ")
+         << (openpgp == 1 ? QCoreApplication::tr("Found")
+                          : QCoreApplication::tr("Not Found"))
+         << '\n';
+  stream << QCoreApplication::tr("Engine 'CMS' Status: ")
+         << (cms == 1 ? QCoreApplication::tr("Found")
+                      : QCoreApplication::tr("Not Found"))
+         << '\n';
 
   stream << '\n';
 
@@ -163,22 +184,22 @@ auto PrintEnvInfo() -> int {
       "core", "gpgme.ctx.cms_path", QString{});
 
   if (gpgconf == 1) {
-    stream << Tr("GPGCONF Path: ") << gpgconf_path << '\n';
+    stream << QCoreApplication::tr("GPGCONF Path: ") << gpgconf_path << '\n';
   }
 
   if (openpgp == 1) {
-    stream << Tr("GnuPG Path: ") << app_path << '\n';
-    stream << Tr("Default Key Database Path: ") << default_database_path
-           << '\n';
+    stream << QCoreApplication::tr("GnuPG Path: ") << app_path << '\n';
+    stream << QCoreApplication::tr("Default Key Database Path: ")
+           << default_database_path << '\n';
   }
 
   if (cms == 1) {
-    stream << Tr("CMS Path: ") << cms_path << '\n';
+    stream << QCoreApplication::tr("CMS Path: ") << cms_path << '\n';
   }
 
   stream << '\n';
 
-  stream << Tr("Key Database(s): ") << '\n';
+  stream << QCoreApplication::tr("Key Database(s): ") << '\n';
   stream << '\n';
 
   // The list is a data object, so it is sealed with the profile's key. Reading
@@ -186,7 +207,9 @@ auto PrintEnvInfo() -> int {
   // makes this usable on a profile that will not open, which is exactly when
   // somebody runs it.
   if (!ProfileSession::Instance().KeysLoaded()) {
-    stream << Tr("Unavailable: the profile's key set is not loaded.") << '\n';
+    stream << QCoreApplication::tr(
+                  "Unavailable: the profile's key set is not loaded.")
+           << '\n';
     stream << Qt::endl;
     return 0;
   }
@@ -194,9 +217,9 @@ auto PrintEnvInfo() -> int {
   int index = 0;
   auto key_dbs = GetKeyDatabaseInfoBySettings();
   for (const auto& key_database : key_dbs) {
-    stream << Tr("Key Database [") << index++ << "] " << Tr("Name: ")
-           << key_database.name << " " << Tr("-> Path: ") << key_database.path
-           << '\n';
+    stream << QCoreApplication::tr("Key Database [") << index++ << "] "
+           << QCoreApplication::tr("Name: ") << key_database.name << " "
+           << QCoreApplication::tr("-> Path: ") << key_database.path << '\n';
   }
   stream << Qt::endl;
   return 0;
