@@ -419,6 +419,50 @@ TEST(IOUtilsWriteGFBufferTest, ExistingFileIsReplacedNotTruncatedInPlace) {
 #endif
 }
 
+// A file system without permissions (FAT on a USB stick) refuses to make a
+// file owner-only. The strict write refuses with it; the tolerant one writes
+// and says so.
+TEST(IOUtilsWriteGFBufferTest, WithoutPermissionsOnlyTheTolerantWriteGoesOn) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  RefuseOwnerOnlyForTesting(true);
+  const auto restore = qScopeGuard([] { RefuseOwnerOnlyForTesting(false); });
+
+  const QString strict = temp_dir.path() + "/strict.asc";
+  EXPECT_FALSE(WriteFileGFBuffer(strict, GFBuffer(QString("secret key"))));
+  EXPECT_FALSE(QFileInfo::exists(strict));
+
+  const QString tolerant = temp_dir.path() + "/tolerant.asc";
+  bool owner_only = true;
+  ASSERT_TRUE(WriteFileGFBufferOwnerOnlyIfPossible(
+      tolerant, GFBuffer(QString("secret key")), owner_only));
+  EXPECT_FALSE(owner_only);
+
+  auto [ok, read_back] = ReadFileGFBuffer(tolerant);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(read_back.ConvertToQByteArray(), QByteArray("secret key"));
+}
+
+TEST(IOUtilsWriteGFBufferTest, TheTolerantWriteSaysWhenItIsOwnerOnly) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  const QString path = temp_dir.path() + "/secret.asc";
+  bool owner_only = false;
+  ASSERT_TRUE(WriteFileGFBufferOwnerOnlyIfPossible(
+      path, GFBuffer(QString("secret key")), owner_only));
+  EXPECT_TRUE(owner_only);
+
+  // Nor does it write through a link.
+  const QString victim = temp_dir.path() + "/victim.txt";
+  ASSERT_TRUE(WriteFile(victim, QByteArray("keep")));
+  const QString link = temp_dir.path() + "/link.asc";
+  ASSERT_TRUE(QFile::link(victim, link));
+  EXPECT_FALSE(WriteFileGFBufferOwnerOnlyIfPossible(
+      link, GFBuffer(QString("secret key")), owner_only));
+}
+
 TEST(IOUtilsWriteGFBufferTest, ALinkAtTheTargetIsNotFollowed) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());

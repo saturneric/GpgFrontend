@@ -126,7 +126,7 @@ struct KeyPackageV3Written {
   GFBuffer plain_key;
   QString package_id;
   QString gfpipe_path;  ///< the copied gfpipe, when one was asked for
-  /// The plain key file was written, but its file system would not make it
+  /// A key file was written, but its file system would not make it
   /// owner-only (FAT, say): anyone who can read that folder can open it.
   bool key_not_owner_only = false;
   /// Keys the engine could not read, so the package was written without

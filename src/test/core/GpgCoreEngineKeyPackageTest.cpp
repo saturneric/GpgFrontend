@@ -226,6 +226,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   const auto written = opera.GenerateKeyPackageV3Sync(request);
   ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
   ASSERT_FALSE(written.plain_key.Empty());
+  EXPECT_FALSE(written.key_not_owner_only);
   EXPECT_TRUE(written.plain_key.ConvertToQString().startsWith("gfkp3:"));
   EXPECT_FALSE(QFileInfo::exists(dir.filePath("pkg.key")));
 
@@ -257,6 +258,42 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   EXPECT_TRUE(wrong_data.Empty());
 
   DeleteKey(key);
+}
+
+// On a file system without permissions (FAT on a USB stick) the package and
+// its key are written all the same, and the caller learns the key is not
+// owner-only.
+TEST_P(GpgCoreEngineTest, KeyPackageV3IsWrittenWhereFilesCannotBeOwnerOnly) {
+  auto key = GenerateFullKey("key_package_v3_fat");
+  ASSERT_TRUE(key != nullptr);
+  const auto drop_key = qScopeGuard([this, &key] { DeleteKey(key); });
+
+  RefuseOwnerOnlyForTesting(true);
+  const auto restore = qScopeGuard([] { RefuseOwnerOnlyForTesting(false); });
+
+  for (const auto protection :
+       {KeyPackageProtection::kPLAIN, KeyPackageProtection::kPIN_FILE}) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    KeyPackageV3Request request;
+    request.package_path = dir.filePath("pkg.gfpack");
+    request.key_path = dir.filePath("pkg.gfkey");
+    request.keys = {key};
+    request.protection = protection;
+    // As the two tests above write them.
+    request.secret = protection == KeyPackageProtection::kPIN_FILE;
+    if (protection == KeyPackageProtection::kPIN_FILE) {
+      request.pin = GFBuffer(QString("1234-pin"));
+    }
+
+    const auto written =
+        KeyPackageOperator::GetInstance(Channel()).GenerateKeyPackageV3Sync(
+            request);
+    ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+    EXPECT_TRUE(written.key_not_owner_only);
+    EXPECT_TRUE(QFileInfo::exists(request.package_path));
+    EXPECT_TRUE(QFileInfo::exists(request.key_path));
+  }
 }
 
 TEST_P(GpgCoreEngineTest, KeyPackageV3OfPublicKeysOpensWithNothing) {

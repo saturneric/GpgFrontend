@@ -28,6 +28,8 @@
 
 #include "IOUtils.h"
 
+#include <atomic>
+
 #include "core/utils/FilesystemUtils.h"
 #include "plat/common/PlatformFs.h"
 
@@ -215,7 +217,24 @@ auto ReadFileGFBuffer(const QString& file_name) -> std::tuple<bool, GFBuffer> {
   return {true, std::move(buf)};
 }
 
-auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
+namespace {
+
+#ifdef GF_BUILD_TESTS
+std::atomic_bool g_refuse_owner_only{false};
+#endif
+
+auto MakeOwnerOnly(QFileDevice& file) -> bool {
+#ifdef GF_BUILD_TESTS
+  if (g_refuse_owner_only) return false;
+#endif
+  return file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+}
+
+auto WriteGFBufferAtomically(const QString& file_name, const GFBuffer& data,
+                             bool require_owner_only, bool& owner_only)
+    -> bool {
+  owner_only = false;
+
   // QSaveFile writes through a link to its target. Secret material must land
   // at the path that was chosen, not wherever a link there points.
   if (QFileInfo(file_name).isSymLink()) {
@@ -232,10 +251,13 @@ auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
   QSaveFile file(file_name);
   if (!file.open(QIODevice::WriteOnly)) return false;
 
-  if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+  owner_only = MakeOwnerOnly(file);
+  if (!owner_only) {
     LOG_W() << "cannot restrict the permissions of:" << file_name;
-    file.cancelWriting();
-    return false;
+    if (require_owner_only) {
+      file.cancelWriting();
+      return false;
+    }
   }
 
   const auto size = static_cast<qint64>(data.Size());
@@ -244,8 +266,35 @@ auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
     return false;
   }
 
-  return file.commit();
+  if (!file.commit()) return false;
+
+  // A file system without permissions can also take the change and keep
+  // none of it (FAT mounted "quiet"): what counts is the mode it reports.
+  if (owner_only && !require_owner_only &&
+      Platform::OwnerOnlyPermissionsAreEnforced()) {
+    constexpr auto kOthers = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                             QFileDevice::ReadOther | QFileDevice::WriteOther;
+    owner_only = (QFileInfo(file_name).permissions() & kOthers) == 0;
+  }
+  return true;
 }
+
+}  // namespace
+
+auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
+  bool owner_only = false;
+  return WriteGFBufferAtomically(file_name, data, true, owner_only);
+}
+
+auto WriteFileGFBufferOwnerOnlyIfPossible(const QString& file_name,
+                                          const GFBuffer& data,
+                                          bool& owner_only) -> bool {
+  return WriteGFBufferAtomically(file_name, data, false, owner_only);
+}
+
+#ifdef GF_BUILD_TESTS
+void RefuseOwnerOnlyForTesting(bool refuse) { g_refuse_owner_only = refuse; }
+#endif
 
 auto CalculateFileHashInfo(const QString& file_path)
     -> QList<QPair<QString, QString>> {

@@ -306,13 +306,19 @@ void KeyPackageOperator::GenerateKeyPackage(const QString& key_package_path,
               return;
             }
 
-            auto succ = WriteFileGFBuffer(key_package_path, *encrypted);
+            // Both are sealed: on a file system without permissions (FAT on
+            // a USB stick) they are written all the same, and the dialog
+            // tells the user the folder is readable by others.
+            bool owner_only = false;
+            auto succ = WriteFileGFBufferOwnerOnlyIfPossible(
+                key_package_path, *encrypted, owner_only);
             if (!succ) {
               cb(-1, TransferParams(QString{"Write Key Package Failed"}));
               return;
             }
 
-            succ = WriteFileGFBuffer(key_path, *encrypted_phrase);
+            succ = WriteFileGFBufferOwnerOnlyIfPossible(
+                key_path, *encrypted_phrase, owner_only);
             if (!succ) {
               // A package without its key cannot be opened by anyone.
               QFile::remove(key_package_path);
@@ -522,37 +528,42 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
   // the header counts the ones it kept.
   out.left_out = std::max(0, static_cast<int>(blocks.size()) - info.key_count);
 
-  if (!WriteFileGFBuffer(
+  // Every file is meant for its owner only. A file system without
+  // permissions (FAT on a USB stick) cannot do that; the files are written
+  // all the same, and the caller tells the user when it was a key. On Windows
+  // the bits do not restrict reading at all
+  // (Platform::OwnerOnlyPermissionsAreEnforced()): the ACL of the folder the
+  // user picked decides, as it does for every file there.
+  bool owner_only = false;
+  if (!WriteFileGFBufferOwnerOnlyIfPossible(
           request.package_path,
           GFBuffer(reinterpret_cast<const char*>(written.package),
-                   written.package_len))) {
+                   written.package_len),
+          owner_only)) {
     out.error = u"Write Key Package Failed"_s;
     return out;
   }
-  if (written.key_file != nullptr &&
-      !WriteFileGFBuffer(
-          request.key_path,
-          GFBuffer(reinterpret_cast<const char*>(written.key_file),
-                   written.key_file_len))) {
-    out.error = u"Write the Key of Key Package Failed"_s;
-    return out;
+  if (written.key_file != nullptr) {
+    if (!WriteFileGFBufferOwnerOnlyIfPossible(
+            request.key_path,
+            GFBuffer(reinterpret_cast<const char*>(written.key_file),
+                     written.key_file_len),
+            owner_only)) {
+      out.error = u"Write the Key of Key Package Failed"_s;
+      return out;
+    }
+    if (!owner_only) out.key_not_owner_only = true;
   }
 
   if (written.plain_key != nullptr) {
     out.plain_key = GFBuffer(written.plain_key, std::strlen(written.plain_key));
     if (!request.key_path.isEmpty()) {
-      if (!WriteFileGFBuffer(request.key_path, out.plain_key)) {
+      if (!WriteFileGFBufferOwnerOnlyIfPossible(request.key_path, out.plain_key,
+                                                owner_only)) {
         out.error = u"Write the Key of Key Package Failed"_s;
         return out;
       }
-      // The key opens the package: readable by its owner only. A file
-      // system without permissions (FAT on a USB stick) refuses this; the
-      // key is written all the same, and the caller tells the user. On
-      // Windows the bits do not restrict reading at all
-      // (Platform::OwnerOnlyPermissionsAreEnforced()): the ACL of the folder
-      // the user picked decides, as it does for every file there.
-      if (!QFile::setPermissions(request.key_path,
-                                 QFile::ReadOwner | QFile::WriteOwner)) {
+      if (!owner_only) {
         LOG_W() << "cannot make the key package's key owner-only:"
                 << request.key_path;
         out.key_not_owner_only = true;

@@ -57,6 +57,30 @@ auto GF_CORE_EXPORT WriteFileGFBuffer(const QString& file_name, GFBuffer data)
     -> bool;
 
 /**
+ * @brief Write a GFBuffer to a file as WriteFileGFBuffer() does, also where
+ * the file system cannot make it owner-only.
+ *
+ * FAT on a USB stick, exFAT and some network shares refuse to make a file
+ * owner-only, or take the change and keep none of it. WriteFileGFBuffer()
+ * refuses to write there; this writes, and says so in @p owner_only.
+ *
+ * @param file_name destination file path
+ * @param data binary data to write
+ * @param owner_only set to whether the file is readable by its owner only
+ * (where Platform::OwnerOnlyPermissionsAreEnforced() is false, whether the
+ * bits could be set)
+ * @return true on success, false if the file could not be opened or written
+ */
+auto GF_CORE_EXPORT WriteFileGFBufferOwnerOnlyIfPossible(
+    const QString& file_name, const GFBuffer& data, bool& owner_only) -> bool;
+
+#ifdef GF_BUILD_TESTS
+/// Have every write above fail to make its file owner-only, as a file system
+/// without permissions does.
+void GF_CORE_EXPORT RefuseOwnerOnlyForTesting(bool refuse);
+#endif
+
+/**
  * @brief Read the entire contents of a file into a QByteArray.
  *
  * @param file_name path to the file to read
