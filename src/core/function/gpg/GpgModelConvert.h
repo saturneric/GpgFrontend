@@ -96,4 +96,9 @@ auto GF_CORE_EXPORT ImportInformationOf(gpgme_import_result_t result)
 /// The gpgme key a model key listed by GnuPG carries, for gpgme calls.
 auto GF_CORE_EXPORT GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t;
 
+/// The null-terminated key array gpgme's encrypt and export calls take. It
+/// borrows from @p keys, which must outlive it.
+auto GF_CORE_EXPORT GpgmeKeyArray(const QList<GpgKey>& keys)
+    -> QList<gpgme_key_t>;
+
 }  // namespace GpgFrontend

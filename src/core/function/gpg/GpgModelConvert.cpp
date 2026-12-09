@@ -329,4 +329,15 @@ auto GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t {
   return static_cast<gpgme_key_t>(key.Native().get());
 }
 
+auto GpgmeKeyArray(const QList<GpgKey>& keys) -> QList<gpgme_key_t> {
+  QList<gpgme_key_t> array;
+  array.reserve(keys.size() + 1);
+  for (const auto& key : keys) {
+    LOG_D() << "recipient key fpr: " << key.Fingerprint();
+    array.push_back(GpgmeKeyOf(key));
+  }
+  array.push_back(nullptr);
+  return array;
+}
+
 }  // namespace GpgFrontend

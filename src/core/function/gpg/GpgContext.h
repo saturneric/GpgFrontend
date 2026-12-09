@@ -266,6 +266,12 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   auto common_ctx_initialize(const gpgme_ctx_t &ctx,
                              const OpenPGPContextInitArgs &args) -> bool;
 
+  /// A new gpgme context set up from @p args with the given armor, or nullptr
+  /// (nothing left to release) when it could not be made. Every context this
+  /// class hands out is made here; the passphrase callback is the caller's.
+  auto new_configured_ctx(const OpenPGPContextInitArgs &args, int armor)
+      -> gpgme_ctx_t;
+
   auto binary_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
 
   auto default_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;

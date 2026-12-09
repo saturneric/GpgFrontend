@@ -147,12 +147,7 @@ auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   if (ssh_mode) mode |= GPGME_EXPORT_MODE_SSH;
 
   auto recipients = Convert2GpgKeyList(ctx.GetChannel(), keys);
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_out;

@@ -101,13 +101,7 @@ auto EncryptGnuPGImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
     return GPG_ERR_UNUSABLE_PUBKEY;
   }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   GpgData data_in(in_buffer);
   GpgData data_out;
@@ -266,12 +260,7 @@ auto EncryptSignGnuPGImpl(OpenPGPContext& ctx_,
     return GPG_ERR_UNUSABLE_PUBKEY;
   }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   err = SetSignersGnuPGImpl(ctx_, signers, ascii);
   if (err != GPG_ERR_NO_ERROR) {

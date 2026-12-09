@@ -178,13 +178,7 @@ auto EncryptFileGpgDataImpl(OpenPGPContext& ctx_,
     return GPG_ERR_UNUSABLE_PUBKEY;
   }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   auto* ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
 
@@ -488,13 +482,7 @@ auto EncryptSignFileGpgDataGnuPGImpl(
     return GPG_ERR_UNUSABLE_PUBKEY;
   }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   err = SetSignersGnuPGImpl(ctx_, signer_keys, ascii);
   if (err != GPG_ERR_NO_ERROR) {
