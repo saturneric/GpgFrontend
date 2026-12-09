@@ -1018,14 +1018,10 @@ auto ExtractArchiveSync(
   // derived means there is no way to ask for "no destination" and still hand
   // over a path, which is the combination that would be a lie.
   const auto to_disk = !target_path.isEmpty();
-  // Two sinks would mean two answers to "are these bytes a secret", and the
-  // caller would not know which one it got. There is no sensible way to honour
-  // both, so this is a programming error rather than a runtime condition.
+  // Two sinks would mean two answers to "are these bytes a secret". The entry
+  // points cannot ask for both: only ReadArchiveMembersSync() passes a raw
+  // sink, and it passes no other.
   Q_ASSERT(!(sink && raw_sink));
-  if (sink && raw_sink) {
-    if (reason != nullptr) *reason = "two sinks were given for one extraction";
-    return -1;
-  }
 
   // The first refusal is the one that stopped the walk; everything after it is
   // unwinding. Kept because the caller's own message is necessarily vague --
@@ -1586,10 +1582,9 @@ auto ExtractArchiveSync(
 auto ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
     const QSharedPointer<GFDataExchanger> &ex, const QString &target_path,
     const ArchiveExtractPolicy &policy, const ArchiveEntryFilter &divert,
-    const ArchiveEntrySink &sink, const ArchiveEntryRawSink &raw_sink,
-    QString *reason) -> GFOperaStatus {
+    const ArchiveEntrySink &sink, QString *reason) -> GFOperaStatus {
   return ExtractArchiveSync(ex, {}, nullptr, target_path, policy, divert, sink,
-                            raw_sink, reason);
+                            {}, reason);
 }
 
 void ArchiveFileOperator::ExtractArchiveFromDataExchanger(
@@ -1624,8 +1619,7 @@ void ArchiveFileOperator::ExtractArchiveFromDataExchanger(
 auto ArchiveFileOperator::ExtractArchiveFromFileSync(
     const QString &archive_path, const QString &target_path,
     const ArchiveExtractPolicy &policy, const ArchiveEntryFilter &divert,
-    const ArchiveEntrySink &sink, const ArchiveEntryRawSink &raw_sink,
-    QString *reason) -> GFOperaStatus {
+    const ArchiveEntrySink &sink, QString *reason) -> GFOperaStatus {
   // Readability is checked here rather than left to libarchive, which reports
   // a missing file the same way it reports a malformed one -- and a caller
   // told "this is not an archive" about a file it cannot open has been told
@@ -1640,7 +1634,7 @@ auto ArchiveFileOperator::ExtractArchiveFromFileSync(
   // decrypt into a stream -- a property a file already sitting on the disk has
   // no use for. libarchive reads files perfectly well by itself.
   return ExtractArchiveSync({}, archive_path, nullptr, target_path, policy,
-                            divert, sink, raw_sink, reason);
+                            divert, sink, {}, reason);
 }
 
 auto ArchiveFileOperator::ReadArchiveMembersSync(

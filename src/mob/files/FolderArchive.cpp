@@ -266,7 +266,7 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   policy.max_path_length = 4096;
   QString refused;
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
-          archive, staging_dir, policy, {}, {}, {}, &refused) != 0) {
+          archive, staging_dir, policy, {}, {}, &refused) != 0) {
     clean();
     result.reason =
         refused.isEmpty()

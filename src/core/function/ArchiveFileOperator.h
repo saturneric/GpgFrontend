@@ -421,9 +421,8 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * store. Diversion happens only when both @p divert and @p sink are set.
    * @param sink where diverted bytes go, in secure storage; it receives the
    * buffer rather than a copy of it, so a sink that keeps the bytes keeps that
-   * very buffer
-   * @param raw_sink the same, in ordinary storage, for entries that are not
-   * secrets. At most one of @p sink and @p raw_sink may be set.
+   * very buffer. Bytes that are not secrets and are wanted in ordinary storage
+   * come from ReadArchiveMembersSync() instead.
    * @param reason set, when given, to why the walk stopped -- the entry and the
    * verdict. Without it the only thing a caller can tell a user is that
    * something did not unpack, which is not something anyone can act on; the
@@ -434,8 +433,7 @@ class GF_CORE_EXPORT ArchiveFileOperator {
       const QSharedPointer<GFDataExchanger> &fd, const QString &target_path,
       const ArchiveExtractPolicy &policy = ArchiveExtractPolicy::Permissive(),
       const ArchiveEntryFilter &divert = {}, const ArchiveEntrySink &sink = {},
-      const ArchiveEntryRawSink &raw_sink = {}, QString *reason = nullptr)
-      -> GFOperaStatus;
+      QString *reason = nullptr) -> GFOperaStatus;
 
   /**
    * @brief Unpack an archive that is already a file on disk.
@@ -448,8 +446,6 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @param policy limits and permissions to enforce
    * @param divert entries this claims go to a sink instead of the filesystem
    * @param sink where diverted bytes go, in secure storage
-   * @param raw_sink the same, in ordinary storage, for entries that are not
-   * secrets. At most one of @p sink and @p raw_sink may be set.
    * @param reason set, when given, to why the walk stopped
    * @return 0 on success, non-zero on failure
    */
@@ -457,8 +453,7 @@ class GF_CORE_EXPORT ArchiveFileOperator {
       const QString &archive_path, const QString &target_path,
       const ArchiveExtractPolicy &policy = ArchiveExtractPolicy::Permissive(),
       const ArchiveEntryFilter &divert = {}, const ArchiveEntrySink &sink = {},
-      const ArchiveEntryRawSink &raw_sink = {}, QString *reason = nullptr)
-      -> GFOperaStatus;
+      QString *reason = nullptr) -> GFOperaStatus;
 
   /**
    * @brief Walk an archive held in memory, handing every member to a sink.
