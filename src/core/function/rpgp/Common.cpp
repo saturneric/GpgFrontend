@@ -47,7 +47,7 @@ auto BuildOpenPGPContextRpgpImpl(int channel,
       });
 
   if (!ctx.Good()) {
-    LOG_E() << "Failed to create OpenPGPContext for GnuPG engine, channel:"
+    LOG_E() << "Failed to create OpenPGPContext for rPGP engine, channel:"
             << channel;
   }
 

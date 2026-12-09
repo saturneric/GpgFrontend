@@ -33,7 +33,7 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
 #include "core/struct/cache_object/KeyGroupsCO.h"
-#include "utils/GpgUtils.h"
+#include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
 

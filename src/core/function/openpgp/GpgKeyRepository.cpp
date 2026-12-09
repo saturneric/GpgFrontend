@@ -142,21 +142,6 @@ class GpgKeyRepository::Impl
     return keys_list;
   }
 
-  auto FetchGpgKeyList() -> GpgAbstractKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
-
-    auto keys_list = GpgAbstractKeyPtrList{};
-    {
-      // get the lock
-      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
-      for (const auto& key : *keys_cache_) {
-        keys_list.push_back(key);
-      }
-    }
-
-    return keys_list;
-  }
-
   auto FlushKeyCache() -> bool {
     {
       std::lock_guard<std::mutex> lock(key_version_cache_mutex_);
@@ -250,7 +235,6 @@ class GpgKeyRepository::Impl
   OpenPGPContext& ctx_ =
       OpenPGPContext::GetInstance(SingletonFunctionObject::GetChannel());
   std::atomic<bool> first_flush_ = true;
-  mutable std::mutex ctx_mutex_;
   QSharedPointer<QMap<QString, GpgAbstractKeyPtr>> keys_search_cache_;
   QSharedPointer<GpgKeyPtrList> keys_cache_;
   /// key ID and fingerprint -> the key pairs carrying that key, for the
@@ -332,7 +316,6 @@ class GpgKeyRepository::Impl
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
 
     if (keys_search_cache_->contains(key_id)) {
-      std::lock_guard<std::mutex> lock(ctx_mutex_);
       // return a copy of the key in cache
       return keys_search_cache_->value(key_id);
     }

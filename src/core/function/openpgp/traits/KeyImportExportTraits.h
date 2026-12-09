@@ -67,6 +67,10 @@ GF_DEF_OP_IMPL_TRAITS(
 // An operation only the GnuPG engine implements, named by signature in
 // GpgFrontend's own types: an rPGP-only build has no implementation to take it
 // from, and a GnuPG build checks the implementation against it.
+//
+// Nothing dispatches this tag: an OpenSSH export runs through ExportKeysOpTag
+// with ssh_mode set, which the rPGP row refuses at run time. The tag only
+// answers IsOpSupported(), so a caller offering the export must ask it first.
 using ExportKeyAsOpenSSHFormatFn = std::tuple<GFError, GFBuffer> (*)(
     OpenPGPContext&, const GpgAbstractKeyPtrList&, bool, bool, bool, bool);
 

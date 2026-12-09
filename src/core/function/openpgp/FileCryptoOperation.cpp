@@ -27,8 +27,8 @@
  */
 #include "FileCryptoOperation.h"
 
+#include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/FileCryptoTraits.h"
-#include "function/openpgp/helper/Async.h"
 
 namespace GpgFrontend {
 

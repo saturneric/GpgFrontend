@@ -105,8 +105,10 @@ auto RunRegisteredSync(OpenPGPContext& ctx, Args&&... args)
 /**
  * @brief Call OpTraits<OpTag>::Call() directly, forwarding all arguments.
  *
- * Invokes the operation synchronously without any async dispatch or support
- * check. Asserts that an implementation exists for the context's engine.
+ * Invokes the operation synchronously, without any async dispatch. Call()
+ * still checks support: on an engine that does not support the operation it
+ * logs, asserts, answers any operation callback with kNOT_SUPPORTED and
+ * returns the not-supported result.
  *
  * @tparam OpTag operation tag whose OpTraits specialization provides Call()
  * @tparam Args  argument types forwarded to OpTraits<OpTag>::Call()
@@ -180,7 +182,7 @@ auto RunRegisteredRoutableForward(OpenPGPContext& ctx, Args&&... args) {
  * @return whatever OpTraits<OpTag>::Call() returns
  */
 template <typename OpTag, typename... Args>
-auto RunRegisteredRawForward(OpenPGPEngine& engine, Args&&... args) {
+auto RunRegisteredRawForward(OpenPGPEngine engine, Args&&... args) {
   auto stored_args =
       std::make_tuple(std::decay_t<Args>(std::forward<Args>(args))...);
 
