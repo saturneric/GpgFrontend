@@ -86,8 +86,8 @@ auto Resolve(const KeyGenProfile& p) -> std::optional<ResolvedKeyGenProfile> {
       [channel](const KeyAlgo& algo) { return algo.SubAlgos(channel); });
 }
 
-/// The name of the one Quick Generate uses, as it picks it: the stored name,
-/// else the first Ed25519 profile on offer, else the first.
+/// The name of the one Quick Generate uses, picked as the desktop picks it
+/// (PickDefaultKeyGenProfile()).
 auto DefaultName(const KeyGenSO& settings) -> QString {
   const auto offered = OfferedKeyGenProfiles(Channel(), settings.profiles);
   const auto picked =

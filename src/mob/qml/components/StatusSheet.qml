@@ -182,6 +182,7 @@ BottomSheet {
     // the heading, what was done under it, and the report's seal in the
     // corner, a postmark tilted on the page.
     RowLayout {
+        id: stamp
         objectName: "statusStamp"
         Layout.fillWidth: true
         visible: sheet.hasReport
@@ -196,8 +197,8 @@ BottomSheet {
 
             Label {
                 Layout.fillWidth: true
-                text: Wording.reportWord(parent.parent.report)
-                color: Theme.reportColor(parent.parent.report,
+                text: Wording.reportWord(stamp.report)
+                color: Theme.reportColor(stamp.report,
                                          Material.secondaryTextColor)
                 font.pixelSize: Theme.titleSize
                 wrapMode: Text.Wrap
@@ -230,15 +231,15 @@ BottomSheet {
             Layout.rightMargin: -8
             Layout.preferredWidth: 124
             Layout.preferredHeight: 72
-            kind: Theme.sealKind(parent.report)
-            accent: Theme.reportColor(parent.report, Material.secondaryTextColor)
+            kind: Theme.sealKind(stamp.report)
+            accent: Theme.reportColor(stamp.report, Material.secondaryTextColor)
             text: Material.foreground
             // A quiet shade of the text over the page, as the desktop mixes it.
             muted: Theme.mix(Material.foreground, sheet.Material.backgroundColor, 0.6)
             dark: Theme.dark
-            inscription: Wording.reportWord(parent.report).toUpperCase()
+            inscription: Wording.reportWord(stamp.report).toUpperCase()
             Accessible.role: Accessible.Graphic
-            Accessible.name: qsTr("Report status: %1").arg(Wording.reportWord(parent.report))
+            Accessible.name: qsTr("Report status: %1").arg(Wording.reportWord(stamp.report))
         }
     }
 

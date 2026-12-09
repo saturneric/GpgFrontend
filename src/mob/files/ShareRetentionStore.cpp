@@ -98,13 +98,10 @@ auto ShareRetentionStore::Retain(const QString& staged, const QString& name,
   return entry;
 }
 
-auto ShareRetentionStore::Withdraw(const QString& id, const QString& to)
-    -> bool {
+auto ShareRetentionStore::Drop(const QString& id) -> bool {
   for (auto it = entries_.begin(); it != entries_.end(); ++it) {
     if (it->id != id) continue;
-    if (revoke_) revoke_(it->path);
-    if (!inside_root(it->path) || !MoveFile(it->path, to)) return false;
-    QDir(QFileInfo(it->path).absolutePath()).removeRecursively();
+    drop(*it);
     entries_.erase(it);
     save();
     return true;

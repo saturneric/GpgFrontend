@@ -104,16 +104,15 @@ class ShareRetentionStore {
               const QDateTime& now) -> std::optional<RetainedFile>;
 
   /**
-   * @brief Take back the file recorded as @p id, moved to @p to: its share
-   * never reached anyone (the sheet could not be shown), so it is the
-   * operation's output again, to be saved instead.
+   * @brief Delete the file recorded as @p id now: its share never reached
+   * anyone (the sheet could not be shown), so nothing needs keeping for a
+   * receiver.
    *
-   * Any grant on it is revoked first, whether or not the move then works.
+   * Any grant on it is revoked first.
    *
-   * @return whether it was moved; when not (or when no file is recorded as
-   * @p id), what is recorded stays here
+   * @return whether a file was recorded as @p id
    */
-  auto Withdraw(const QString& id, const QString& to) -> bool;
+  auto Drop(const QString& id) -> bool;
 
   /// Clean what is eligible at @p now, apply the caps, drop orphans.
   void Cleanup(const QDateTime& now);

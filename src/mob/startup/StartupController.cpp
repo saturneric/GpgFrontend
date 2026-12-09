@@ -139,6 +139,8 @@ auto StartupController::create(QQmlEngine*, QJSEngine*) -> StartupController* {
   return g_instance;
 }
 
+auto StartupController::Instance() -> StartupController* { return g_instance; }
+
 void StartupController::Start(QQuickWindow* window) {
   qInfo() << "startup: interface loaded after" << clock_.elapsed() << "ms";
   if (window != nullptr) {

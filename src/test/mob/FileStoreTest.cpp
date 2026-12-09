@@ -135,20 +135,17 @@ TEST_F(RetentionTest, AFileSharedUnderAWrongClockStillGoes) {
   EXPECT_TRUE(store->Entries().isEmpty());
 }
 
-TEST_F(RetentionTest, AShareNobodySawIsTakenBack) {
+TEST_F(RetentionTest, AShareNobodySawIsDroppedAtOnce) {
   auto store = Make();
   const auto entry = store->Retain(Staged("a.txt"), "a.txt", true, T0());
   ASSERT_TRUE(entry.has_value());
 
-  const auto back = dir_.path() + "/staging/back/a.txt";
-  QDir().mkpath(QFileInfo(back).absolutePath());
-  ASSERT_TRUE(store->Withdraw(entry->id, back));
-  EXPECT_EQ(Read(back), QByteArray(4, 'x'));
-  EXPECT_FALSE(QFile::exists(entry->path));
+  ASSERT_TRUE(store->Drop(entry->id));
+  EXPECT_FALSE(QFileInfo::exists(QFileInfo(entry->path).absolutePath()));
   EXPECT_EQ(revoked_, QStringList{entry->path});
   EXPECT_TRUE(store->Entries().isEmpty());
 
-  EXPECT_FALSE(store->Withdraw(entry->id, back));
+  EXPECT_FALSE(store->Drop(entry->id));
 }
 
 TEST_F(RetentionTest, TheRecordSurvivesARestart) {

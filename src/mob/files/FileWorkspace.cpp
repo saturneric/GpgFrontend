@@ -575,10 +575,7 @@ auto FileWorkspace::pairFor(int id) const -> QVariantMap {
       signature = made;
       signature_how = QStringLiteral("linked");
     } else {
-      found = find_all(match.role == Shell::VerifyFileRole::kData
-                           ? match.partner_names
-                           : QStringList{file->name + QStringLiteral(".sig"),
-                                         file->name + QStringLiteral(".asc")});
+      found = find_all(match.partner_names);
       if (!found.isEmpty()) {
         signature = found.first();
         signature_how = QStringLiteral("suggested");
@@ -1089,12 +1086,8 @@ void FileWorkspace::hand_off(int id, bool open) {
               // Shown to no one: nothing needs keeping for a receiver.
               if (result.outcome == ShareOutcome::kFailed ||
                   result.outcome == ShareOutcome::kUnsupported) {
-                auto* store = SharedFileStore();
-                auto* staging = FileStagingArea();
-                if (store != nullptr && staging != nullptr) {
-                  StagedFile back(
-                      staging->NewPath(QStringLiteral("withdrawn")));
-                  store->Withdraw(retained_id, back.Path());
+                if (auto* store = SharedFileStore(); store != nullptr) {
+                  store->Drop(retained_id);
                 }
               }
               report(id, ShareOutcomeName(result.outcome));
@@ -1204,12 +1197,9 @@ void FileWorkspace::shareAll(const QVariantList& ids) {
               // Shown to no one: nothing needs keeping for a receiver.
               if (!shown) {
                 auto* store = SharedFileStore();
-                auto* staging = FileStagingArea();
                 for (const auto& retained_id : retained_ids) {
-                  if (store == nullptr || staging == nullptr) break;
-                  StagedFile back(
-                      staging->NewPath(QStringLiteral("withdrawn")));
-                  store->Withdraw(retained_id, back.Path());
+                  if (store == nullptr) break;
+                  store->Drop(retained_id);
                 }
               }
               if (self != nullptr) {
