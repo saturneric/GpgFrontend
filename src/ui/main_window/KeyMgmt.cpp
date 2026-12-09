@@ -1218,14 +1218,11 @@ void KeyMgmt::SlotImportKeyPackage() {
         emit self->SignalStatusBarChanged(tr("key(s) imported"));
         emit self->SignalKeyStatusUpdated();
 
-        auto* connection = new QMetaObject::Connection;
-        *connection = connect(
+        connect(
             UISignalStation::GetInstance(),
-            &UISignalStation::SignalKeyDatabaseRefreshDone, self, [=]() {
-              (new KeyImportDetailDialog(channel, info, self));
-              QObject::disconnect(*connection);
-              delete connection;
-            });
+            &UISignalStation::SignalKeyDatabaseRefreshDone, self,
+            [=]() { (new KeyImportDetailDialog(channel, info, self)); },
+            Qt::SingleShotConnection);
       });
   dialog->setModal(true);
   dialog->show();

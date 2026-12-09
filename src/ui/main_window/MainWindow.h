@@ -879,6 +879,13 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
       const std::function<void()>& on_text,
       const std::function<void(const QString&)>& on_custom);
 
+  /// The module event id a tab of @p type is sent for one operation, spelled
+  /// from the same table that decides which menu entries are enabled.
+  /// @param operation one OperationMenu bit, symmetric encryption excluded
+  static auto custom_op_event_id(const QString& type,
+                                 OperationMenu::OperationType operation)
+      -> QString;
+
   /// The tab a custom operation runs on, or nullptr after telling the user why
   /// it cannot: no tab, or no module listening for @p event_id.
   auto custom_op_page(const QString& event_id, const QString& unsupported)

@@ -837,9 +837,8 @@ void MainWindow::exec_encoded_encrypt_helper(const QString& encoder,
   }
 
   const auto& result = contexts->opera_results.first();
-  const QString op_name = !result.op_info.operation.isEmpty()
-                              ? result.op_info.operation
-                              : (sign ? tr("Encrypt Sign") : tr("Encrypt"));
+  QString op_name = result.op_info.operation;
+  if (op_name.isEmpty()) op_name = sign ? tr("Encrypt Sign") : tr("Encrypt");
 
   // The encoder may run a memory-hard derivation: off the GUI thread, behind
   // the deferred waiting dialog.
@@ -1002,10 +1001,14 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     const QFileInfo info(path);
     const bool archive =
         op == kDECRYPT ? IsOpenPGPArchiveFile(info) : info.isDir();
-    const auto final_path =
-        !outputs.isEmpty() ? outputs.at(i)
-        : archive ? SetExtensionOfOutputFileForArchive(path, op, contexts.ascii)
-                  : SetExtensionOfOutputFile(path, op, contexts.ascii);
+    QString final_path;
+    if (!outputs.isEmpty()) {
+      final_path = outputs.at(i);
+    } else if (archive) {
+      final_path = SetExtensionOfOutputFileForArchive(path, op, contexts.ascii);
+    } else {
+      final_path = SetExtensionOfOutputFile(path, op, contexts.ascii);
+    }
     const auto temp_path =
         PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
 

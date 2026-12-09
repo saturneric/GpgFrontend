@@ -562,6 +562,12 @@ auto CryptoOperationTable() -> const std::array<CryptoOperation, 6>& {
   return kOperations;
 }
 
+auto CustomOpEventIdFor(const QString& type, const CryptoOperation& operation)
+    -> QString {
+  return QString("EDIT_TAB_TYPE_%1_OP_%2")
+      .arg(type.toUpper(), operation.suffix);
+}
+
 /// The mask for a set of operation names, ignoring any name we do not know.
 auto MaskFromOperationNames(const QStringList& names) -> unsigned int {
   unsigned int mask = MainWindow::OperationMenu::kNone;
@@ -586,14 +592,24 @@ auto MainWindow::OperationsMaskForTabType(
   // ignore the menu; this makes the menu the truth.
   unsigned int mask = OperationMenu::kNone;
   for (const auto& operation : CryptoOperationTable()) {
-    const auto event_id =
-        QString("EDIT_TAB_TYPE_%1_OP_%2").arg(type.toUpper(), operation.suffix);
-    if (is_listening(event_id)) mask |= operation.bit;
+    if (is_listening(CustomOpEventIdFor(type, operation))) {
+      mask |= operation.bit;
+    }
   }
 
   // Never symmetric encryption: there is no module event to route it to, so
   // it could only ever be performed against the raw document.
   return mask & ~static_cast<unsigned int>(OperationMenu::kSymmetricEncrypt);
+}
+
+auto MainWindow::custom_op_event_id(const QString& type,
+                                    OperationMenu::OperationType operation)
+    -> QString {
+  for (const auto& entry : CryptoOperationTable()) {
+    if (entry.bit == operation) return CustomOpEventIdFor(type, entry);
+  }
+  assert(false && "not a routed crypto operation");
+  return {};
 }
 
 void MainWindow::slot_page_crypto_operations_changed() {

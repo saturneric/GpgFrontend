@@ -131,6 +131,14 @@ auto CurrentTabVerifyPayload(TextEdit* edit, quint64* token = nullptr)
   return base64;
 }
 
+/// The board's status for a module's result_status: negative is a failure,
+/// positive a success, zero a warning.
+auto InfoBoardStatusOf(int status) -> InfoBoardStatus {
+  if (status < 0) return kINFO_ERROR_CRITICAL;
+  if (status > 0) return kINFO_ERROR_OK;
+  return kINFO_ERROR_WARN;
+}
+
 }  // namespace
 
 void MainWindow::slot_find() {
@@ -365,14 +373,7 @@ void MainWindow::slot_result_analyse_show_helper(
 
 void MainWindow::slot_refresh_info_board(int status, const QString& text) {
   info_board_->SlotReset();
-
-  if (status < 0) {
-    info_board_->SlotRefresh(text, kINFO_ERROR_CRITICAL);
-  } else if (status > 0) {
-    info_board_->SlotRefresh(text, kINFO_ERROR_OK);
-  } else {
-    info_board_->SlotRefresh(text, kINFO_ERROR_WARN);
-  }
+  info_board_->SlotRefresh(text, InfoBoardStatusOf(status));
 }
 
 void MainWindow::slot_refresh_info_board_from_module(
@@ -382,9 +383,7 @@ void MainWindow::slot_refresh_info_board_from_module(
   const int status = params.value("result_status").ConvertToQString().toInt();
   const QString text = params.value("result").ConvertToQString();
 
-  const InfoBoardStatus status_enum =
-      status < 0 ? kINFO_ERROR_CRITICAL
-                 : (status > 0 ? kINFO_ERROR_OK : kINFO_ERROR_WARN);
+  const InfoBoardStatus status_enum = InfoBoardStatusOf(status);
 
   InfoBoardCardsPayload payload;
   if (params.contains("result_cards")) {
@@ -459,8 +458,7 @@ void MainWindow::run_custom_op(
 }
 
 void MainWindow::SlotCustomDecrypt(const QString& type) {
-  const auto event_id =
-      QString("EDIT_TAB_TYPE_%1_OP_DECRYPT").arg(type.toUpper());
+  const auto event_id = custom_op_event_id(type, OperationMenu::kDecrypt);
   const auto page = custom_op_page(
       event_id,
       tr("The decrypt operation for the tab type '%1' is not supported.")
@@ -482,8 +480,7 @@ void MainWindow::SlotCustomDecrypt(const QString& type) {
 }
 
 void MainWindow::SlotCustomVerify(const QString& type) {
-  const auto event_id =
-      QString("EDIT_TAB_TYPE_%1_OP_VERIFY").arg(type.toUpper());
+  const auto event_id = custom_op_event_id(type, OperationMenu::kVerify);
   const auto page = custom_op_page(
       event_id,
       tr("The verify operation for the tab type '%1' is not supported.")
@@ -535,8 +532,7 @@ auto MainWindow::preferred_signer_helper(QWidget* page, int channel)
 }
 
 void MainWindow::SlotCustomEncrypt(const QString& type) {
-  const auto event_id =
-      QString("EDIT_TAB_TYPE_%1_OP_ENCRYPT").arg(type.toUpper());
+  const auto event_id = custom_op_event_id(type, OperationMenu::kEncrypt);
   const auto page = custom_op_page(
       event_id,
       tr("The encryption operation for the tab type '%1' is not supported.")
@@ -568,7 +564,7 @@ void MainWindow::SlotCustomEncrypt(const QString& type) {
 }
 
 void MainWindow::SlotCustomSign(const QString& type) {
-  const auto event_id = QString("EDIT_TAB_TYPE_%1_OP_SIGN").arg(type.toUpper());
+  const auto event_id = custom_op_event_id(type, OperationMenu::kSign);
   const auto page =
       custom_op_page(event_id, tr("The sign operation for the tab type "
                                   "'%1' is not supported.")
@@ -625,7 +621,7 @@ void MainWindow::SlotCustomSign(const QString& type) {
 
 void MainWindow::SlotCustomEncryptSign(const QString& type) {
   const auto event_id =
-      QString("EDIT_TAB_TYPE_%1_OP_ENCRYPT_SIGN").arg(type.toUpper());
+      custom_op_event_id(type, OperationMenu::kEncryptAndSign);
   const auto page = custom_op_page(
       event_id, tr("The encrypt and sign operation for the tab type "
                    "'%1' is not supported.")
@@ -684,7 +680,7 @@ void MainWindow::SlotCustomEncryptSign(const QString& type) {
 
 void MainWindow::SlotCustomDecryptVerify(const QString& type) {
   const auto event_id =
-      QString("EDIT_TAB_TYPE_%1_OP_DECRYPT_VERIFY").arg(type.toUpper());
+      custom_op_event_id(type, OperationMenu::kDecryptAndVerify);
   const auto page = custom_op_page(
       event_id, tr("The decrypt and verify operation for the tab type "
                    "'%1' is not supported.")
