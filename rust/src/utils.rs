@@ -1253,11 +1253,15 @@ mod utils_tests {
     // -- resolve_key_type: the RFC 9580 policy rejections -------------------
 
     #[test]
-    fn resolve_rejects_rsa_1024_per_rfc9580_12_4() {
-        assert_eq!(
-            resolve_key_type(&GfrKeyAlgo::RSA1024, false),
-            Err(GfrStatus::ErrorUnsupportedAlgorithm)
-        );
+    fn resolve_rejects_rsa_below_3072_per_rfc9580_12_4() {
+        // "MUST NOT generate RSA keys of a size less than 3072 bits."
+        for algo in [GfrKeyAlgo::RSA1024, GfrKeyAlgo::RSA2048] {
+            assert_eq!(
+                resolve_key_type(&algo, false),
+                Err(GfrStatus::ErrorUnsupportedAlgorithm),
+                "{algo:?}"
+            );
+        }
     }
 
     #[test]

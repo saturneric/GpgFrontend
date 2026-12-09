@@ -741,19 +741,6 @@ mod rfc9580_tests {
         );
     }
 
-    /// RFC 9580 §12.4/§12.5: RSA < 3072 and DSA MUST NOT be generated.
-    #[test]
-    fn resolve_key_type_rejects_weak_generation() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA3072, false).is_err());
-        // Still-permitted generation targets must continue to resolve.
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA3072, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519, false).is_ok());
-    }
-
     /// RFC 9580 §9.2: a v6 key MUST NOT use the deprecated Curve25519Legacy OID.
     /// An ED25519 encryption subkey (which resolves to Curve25519Legacy ECDH on v4)
     /// must be remapped to native X25519 inside a v6 key.
@@ -922,46 +909,6 @@ mod rfc9580_tests {
         // A non-Curve25519 algorithm -> no remap.
         assert!(v6_remap_encryption_curve(&GfrKeyAlgo::RSA3072, true).is_none());
         assert!(v6_remap_encryption_curve(&GfrKeyAlgo::NISTP256, true).is_none());
-    }
-
-    // --- resolve_key_type generation policy (RFC 9580 §12.4/§12.5) --------
-
-    #[test]
-    fn resolve_key_type_rejects_all_dsa_sizes() {
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA3072, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_rsa_below_2048() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA1024, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_rsa_below_3072() {
-        // RFC 9580 §12.4: "MUST NOT generate RSA keys of a size less than
-        // 3072 bits."
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA2048, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_accepts_rsa_3072_and_above() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA3072, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA4096, false).is_ok());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_legacy_ed25519() {
-        // ED25519LEGACY uses the deprecated OID and must not be generatable for
-        // any key version at the FFI boundary.
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519LEGACY, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_accepts_modern_curves() {
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::CV25519, true).is_ok());
     }
 
     // --- requested key version is honored ---------------------------------
