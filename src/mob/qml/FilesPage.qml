@@ -225,9 +225,8 @@ Page {
             return
         }
         const urls = [url]
-        const base = entry.name.replace(/\.gfpack$/i, "")
-        for (const extension of [".key", ".gfkey"]) {
-            const ids = files.idsNamed(base + extension)
+        for (const name of files.keyPackageCompanions(entry.name)) {
+            const ids = files.idsNamed(name)
             // Two of one name: which is meant is not known.
             if (ids.length !== 1 || files.entry(ids[0]).available !== true) continue
             const keyUrl = files.readableUrl(ids[0])

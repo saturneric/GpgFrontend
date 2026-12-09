@@ -1453,6 +1453,20 @@ TEST_F(FileWorkspaceTest, FilesOfOneNameAreToldApart) {
   EXPECT_EQ(Entry(first).value("name").toString(), "notes.txt");
 }
 
+// The key files a key package is looked for with are the names the shell's
+// import and the desktop's export give them.
+TEST_F(FileWorkspaceTest, AKeyPackagesKeyFilesAreNamedAsTheShellNamesThem) {
+  Do([&](auto* f) {
+    EXPECT_EQ(f->keyPackageCompanions("keys.gfpack"),
+              (QStringList{"keys.key", "keys.gfkey"}));
+    EXPECT_EQ(f->keyPackageCompanions("Keys.GFPACK"),
+              (QStringList{"Keys.key", "Keys.gfkey"}));
+    // Not named as a package: the files beside it keep its whole name.
+    EXPECT_EQ(f->keyPackageCompanions("keys.bin"),
+              (QStringList{"keys.bin.key", "keys.bin.gfkey"}));
+  });
+}
+
 // As the desktop tells files apart: by the name, nothing read.
 // What a file is: its name a hint, its first bytes the proof, whether it
 // was added or made here.

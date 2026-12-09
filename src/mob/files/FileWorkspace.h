@@ -409,6 +409,12 @@ class FileWorkspace : public QAbstractListModel {
   /// of one name are listed. More than one: which is meant is not known.
   [[nodiscard]] Q_INVOKABLE QVariantList idsNamed(const QString& name) const;
 
+  /// The names of the key files a key package called @p name is exported
+  /// with, as the shell's import looks for them beside it: the sealed key
+  /// file, then the plain one.
+  [[nodiscard]] Q_INVOKABLE QStringList
+  keyPackageCompanions(const QString& name) const;
+
   /// The output made here by signing the file @p id; -1 when none is listed.
   [[nodiscard]] Q_INVOKABLE int signatureOf(int id) const;
 

@@ -59,6 +59,7 @@
 #include "shell/rules/FileNameRules.h"
 #include "shell/rules/FileOperationRules.h"
 #include "shell/rules/FileOutputRules.h"
+#include "shell/rules/KeyPackageImportRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -1398,6 +1399,12 @@ auto FileWorkspace::idNamed(const QString& name) const -> int {
     if (entry->name == name) return entry->id;
   }
   return -1;
+}
+
+auto FileWorkspace::keyPackageCompanions(const QString& name) const
+    -> QStringList {
+  return {Shell::KeyPackageImportKeyFileFor(name),
+          Shell::KeyPackageImportPlainKeyFileFor(name)};
 }
 
 auto FileWorkspace::idsNamed(const QString& name) const -> QVariantList {
