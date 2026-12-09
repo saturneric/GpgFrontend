@@ -338,6 +338,14 @@ auto SymlinkStaysInside(const QString &link_path, const QString &target)
   return true;
 }
 
+#ifdef Q_OS_WINDOWS
+/// @p path for libarchive's wide entry points: the narrow ones take the ANSI
+/// code page, not UTF-8.
+auto ArchiveWide(const QString &path) -> std::wstring {
+  return std::wstring(reinterpret_cast<const wchar_t *>(path.utf16()));
+}
+#endif
+
 /// An entry's name as Unicode. On Windows the narrow accessor gives the name
 /// in the ANSI code page, which read as UTF-8 garbled every name outside
 /// ASCII; the wide one is converted from what the archive says its charset is.
@@ -586,10 +594,8 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
       archive_read_disk_set_standard_lookup(disk);
 
 #ifdef Q_OS_WINDOWS
-      auto target_directory_utf16_wstr = std::wstring(
-          reinterpret_cast<const wchar_t *>((target_directory).utf16()));
       auto r =
-          archive_read_disk_open_w(disk, target_directory_utf16_wstr.c_str());
+          archive_read_disk_open_w(disk, ArchiveWide(target_directory).c_str());
 #else
       auto r = archive_read_disk_open(disk, target_directory.toUtf8());
 #endif
@@ -617,13 +623,8 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
           break;
         }
 
-#ifdef Q_OS_WINDOWS
-        auto source_path =
-            QString::fromUtf16(reinterpret_cast<const char16_t *>(
-                archive_entry_pathname_w(entry)));
-#else
-        auto source_path = QString::fromUtf8(archive_entry_pathname(entry));
-#endif
+        // A name that cannot be read is taken as the root, as before.
+        auto source_path = EntryPathName(entry).value_or(QString());
 
         const auto relative_path_name = base_path.relativeFilePath(source_path);
         const auto filetype = archive_entry_filetype(entry);
@@ -701,9 +702,8 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
         }
 
 #ifdef Q_OS_WINDOWS
-        auto source_path_utf16_wstr = std::wstring(
-            reinterpret_cast<const wchar_t *>(source_path.utf16()));
-        archive_entry_copy_sourcepath_w(entry, source_path_utf16_wstr.c_str());
+        archive_entry_copy_sourcepath_w(entry,
+                                        ArchiveWide(source_path).c_str());
 #else
         archive_entry_copy_sourcepath(entry, source_path.toUtf8());
 #endif
@@ -1105,10 +1105,8 @@ auto ExtractArchiveSync(
         // for and the wrong one for a file that is already on the disk.
 #ifdef Q_OS_WINDOWS
         // The narrow form takes the ANSI code page, not UTF-8.
-        const auto archive_file_wstr = std::wstring(
-            reinterpret_cast<const wchar_t *>(archive_file.utf16()));
-        r = archive_read_open_filename_w(archive, archive_file_wstr.c_str(),
-                                         kArchiveCopyChunk);
+        r = archive_read_open_filename_w(
+            archive, ArchiveWide(archive_file).c_str(), kArchiveCopyChunk);
 #else
         r = archive_read_open_filename(
             archive, archive_file.toUtf8().constData(), kArchiveCopyChunk);
@@ -1471,14 +1469,11 @@ auto ExtractArchiveSync(
         const auto target_path_name = write_root + "/" + relative_path;
 
 #ifdef Q_OS_WINDOWS
-        auto target_path_utf16_wstr = std::wstring(
-            reinterpret_cast<const wchar_t *>((target_path_name).utf16()));
-        archive_entry_copy_pathname_w(entry, target_path_utf16_wstr.c_str());
+        archive_entry_copy_pathname_w(entry,
+                                      ArchiveWide(target_path_name).c_str());
         if (is_hardlink) {
-          const auto link_path_name = write_root + "/" + hardlink_target;
-          auto link_utf16_wstr = std::wstring(
-              reinterpret_cast<const wchar_t *>(link_path_name.utf16()));
-          archive_entry_copy_hardlink_w(entry, link_utf16_wstr.c_str());
+          archive_entry_copy_hardlink_w(
+              entry, ArchiveWide(write_root + "/" + hardlink_target).c_str());
         }
 #else
         archive_entry_set_pathname(entry, target_path_name.toUtf8());
