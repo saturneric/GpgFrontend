@@ -34,6 +34,7 @@
 
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/RustUtils.h"
+#include "shell/present/ProjectLinks.h"
 
 #ifdef Q_OS_ANDROID
 #include <android/ndk-version.h>
@@ -177,6 +178,21 @@ auto AboutInfo::translators() const -> QString {
   QFile file(QStringLiteral(":/TRANSLATORS"));
   if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
   return QString::fromUtf8(file.readAll()).trimmed();
+}
+
+auto AboutInfo::links() const -> QVariantMap {
+  return {
+      {QStringLiteral("website"), Shell::kProjectWebsiteUrl.toString()},
+      {QStringLiteral("websiteShown"), Shell::kProjectWebsiteShown.toString()},
+      {QStringLiteral("docs"), Shell::kProjectDocsUrl.toString()},
+      {QStringLiteral("contact"), Shell::kProjectContactUrl.toString()},
+      {QStringLiteral("source"), Shell::kProjectSourceUrl.toString()},
+      {QStringLiteral("sourceShown"), Shell::kProjectSourceShown.toString()},
+      {QStringLiteral("issues"), Shell::kProjectIssuesUrl.toString()},
+      {QStringLiteral("releases"), Shell::kProjectReleasesUrl.toString()},
+      {QStringLiteral("email"), Shell::kProjectEmail.toString()},
+      {QStringLiteral("copyright"), Shell::kProjectCopyright.toString()},
+  };
 }
 
 }  // namespace GpgFrontend::Mobile

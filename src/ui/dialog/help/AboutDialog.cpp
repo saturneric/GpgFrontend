@@ -37,6 +37,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
 #include "shell/present/ProfileStatus.h"
+#include "shell/present/ProjectLinks.h"
 #include "ui/UIModuleManager.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/MetaListPanel.h"
@@ -97,7 +98,7 @@ void OpenExternalUrlWithFallback(QWidget* parent, const QString& url) {
 // wizard. The whole card is clickable; the URL is opened only on that click,
 // with a clipboard fallback, and nothing is fetched.
 auto CreateStarCard(QWidget* parent = nullptr) -> QFrame* {
-  const auto url = u"https://github.com/saturneric/GpgFrontend"_s;
+  const auto url = Shell::kProjectSourceUrl.toString();
 
   auto* frame = new ClickableFrame(
       [parent, url]() { OpenExternalUrlWithFallback(parent, url); }, parent);
@@ -241,13 +242,15 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
 
   auto* developer_label = CreateBodyLabel(
       u"%1<br/><br/>"
-      "<a href=\"https://github.com/saturneric/GpgFrontend/issues\">%2</a>"
+      "<a href=\"%4\">%2</a>"
       "<br/>"
-      "<a href=\"https://gpgfrontend.bktus.com/overview/contact/\">%3</a>"
+      "<a href=\"%5\">%3</a>"
       "<br/>"
-      "<a href=\"mailto:eric@bktus.com\">eric@bktus.com</a>"_s.arg(
+      "<a href=\"mailto:%6\">%6</a>"_s.arg(
           tr("Developed and maintained by Saturneric."),
-          tr("Report an issue on GitHub"), tr("About and contact information")),
+          tr("Report an issue on GitHub"), tr("About and contact information"),
+          Shell::kProjectIssuesUrl, Shell::kProjectContactUrl,
+          Shell::kProjectEmail),
       content);
 
   main_layout->addWidget(CreateCard(tr("Developer"), developer_label, content));
@@ -257,17 +260,17 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
   auto* resources = new MetaListPanel(content);
   resources->SetRows({
       {.caption = tr("Website:"),
-       .value = u"gpgfrontend.bktus.com"_s,
-       .link = u"https://gpgfrontend.bktus.com"_s},
+       .value = Shell::kProjectWebsiteShown.toString(),
+       .link = Shell::kProjectWebsiteUrl.toString()},
       {.caption = tr("Documentation:"),
        .value = tr("User guides and overview"),
-       .link = u"https://gpgfrontend.bktus.com/overview/glance"_s},
+       .link = Shell::kProjectDocsUrl.toString()},
       {.caption = tr("Source code:"),
-       .value = u"github.com/saturneric/GpgFrontend"_s,
-       .link = u"https://github.com/saturneric/GpgFrontend"_s},
+       .value = Shell::kProjectSourceShown.toString(),
+       .link = Shell::kProjectSourceUrl.toString()},
       {.caption = tr("Release notes:"),
        .value = tr("Changelog and downloads"),
-       .link = u"https://github.com/saturneric/GpgFrontend/releases"_s},
+       .link = Shell::kProjectReleasesUrl.toString()},
   });
 
   main_layout->addWidget(CreateCard(tr("Resources"), resources, content));
@@ -285,7 +288,7 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
 
   auto* copyright_label = new QLabel(
       u"<div align=\"center\" style=\"color:gray; font-size:12px;\">"
-      "&copy; 2021-2026 Saturneric &lt;eric@bktus.com&gt;</div>"_s,
+      "%1</div>"_s.arg(Shell::kProjectCopyright.toString().toHtmlEscaped()),
       content);
   copyright_label->setTextFormat(Qt::RichText);
   copyright_label->setAlignment(Qt::AlignCenter);

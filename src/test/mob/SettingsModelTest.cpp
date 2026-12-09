@@ -42,6 +42,7 @@
 #include "model/KeyDatabasesController.h"
 #include "model/ProfileStatus.h"
 #include "model/SettingsModel.h"
+#include "shell/present/ProjectLinks.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -360,6 +361,15 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
     EXPECT_FALSE(about.engineDependencies().isEmpty());
 
     EXPECT_FALSE(about.translators().isEmpty());
+
+    // Where the project lives: the desktop's addresses, every one there.
+    const auto links = about.links();
+    EXPECT_EQ(links.size(), 10);
+    for (const auto& value : links) EXPECT_FALSE(value.toString().isEmpty());
+    EXPECT_EQ(links.value("issues").toString(),
+              GpgFrontend::Shell::kProjectIssuesUrl.toString());
+    EXPECT_TRUE(links.value("source").toString().endsWith(
+        links.value("sourceShown").toString()));
 
     // How the Android package was built, only there.
 #ifdef Q_OS_ANDROID

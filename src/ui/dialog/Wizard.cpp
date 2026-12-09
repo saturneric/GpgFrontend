@@ -40,6 +40,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "shell/present/ProjectLinks.h"
 #include "ui/GpgFrontendUIInit.h"
 #include "ui/function/LanguageOptions.h"
 
@@ -280,8 +281,7 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
   auto* intro_label = CreateBodyLabel();
   auto* privacy_label = CreateMutedLabel();
 
-  const auto star_card =
-      CreateStarCard(u"https://github.com/saturneric/GpgFrontend"_s);
+  const auto star_card = CreateStarCard(Shell::kProjectSourceUrl.toString());
 
   // The order the manual's Getting Started gives: the basic ideas first, then
   // where things are in the main window.
@@ -445,10 +445,9 @@ ConclusionPage::ConclusionPage(QWidget* parent) : WizardPage(parent) {
   layout->setSpacing(10);
 
   const auto contact_card =
-      CreateLinkCard(u"https://gpgfrontend.bktus.com/overview/contact/"_s);
+      CreateLinkCard(Shell::kProjectContactUrl.toString());
 
-  const auto issue_card =
-      CreateLinkCard(u"https://github.com/saturneric/GpgFrontend/issues"_s);
+  const auto issue_card = CreateLinkCard(Shell::kProjectIssuesUrl.toString());
 
   check_updates_checkbox_ = new QCheckBox;
   check_updates_checkbox_->setChecked(false);
