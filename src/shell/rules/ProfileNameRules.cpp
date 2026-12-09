@@ -29,6 +29,8 @@
 #include "shell/rules/ProfileNameRules.h"
 
 #include "core/profile/ProfilePackage.h"
+#include "core/profile/ProfileRegistry.h"
+#include "shell/present/ProfileStatus.h"
 #include "shell/rules/KeyExportRules.h"
 
 namespace GpgFrontend::Shell {
@@ -47,6 +49,37 @@ auto CheckProfileName(const QString& name, const QStringList& taken)
       });
   if (clash) return ProfileNameProblem::kTaken;
   return ProfileNameProblem::kNone;
+}
+
+auto DescribeProfileNameProblem(ProfileNameProblem problem) -> QString {
+  // The desktop's words, in their QObject context, which the phone had too.
+  switch (problem) {
+    case ProfileNameProblem::kTooLong:
+      return QObject::tr("Use at most %1 characters.")
+          .arg(kMaxProfileNameLength);
+    case ProfileNameProblem::kTaken:
+      return QObject::tr("A profile with this name already exists.");
+    case ProfileNameProblem::kEmpty:
+    case ProfileNameProblem::kNone:
+      return {};
+  }
+  return {};
+}
+
+auto TakenProfileNames(const ProfileRegistryData& registry) -> QStringList {
+  QStringList taken;
+  for (const auto& entry : registry.profiles) {
+    if (const auto name = entry.name.trimmed(); !name.isEmpty()) {
+      taken << name;
+    }
+    // Shown under its kind, translated, whatever its entry is called.
+    if (entry.kind == ProfileKind::kINSTALLED_ROOT ||
+        entry.kind == ProfileKind::kPORTABLE_ROOT) {
+      taken << ProfileKindName(entry.kind);
+    }
+  }
+  taken.removeDuplicates();
+  return taken;
 }
 
 auto ProfilePackageFileName(const QString& display_name) -> QString {

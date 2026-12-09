@@ -126,8 +126,7 @@ auto Launch(const QStringList& args) -> ProfileLaunchResult {
 auto AskImportName(QWidget* parent, const QString& suggestion) -> QString {
   // The same rule as naming a new profile, the phone's included: the list
   // would otherwise show two rows nobody can tell apart.
-  QStringList taken;
-  for (const auto& entry : LoadProfiles().profiles) taken.append(entry.name);
+  const auto taken = Shell::TakenProfileNames(LoadProfiles());
 
   auto proposal = suggestion;
   for (;;) {

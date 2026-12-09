@@ -101,12 +101,10 @@ auto Registry() -> ProfileRegistryData {
   return LoadProfileRegistry(ProfilesRoot(), InstalledRoot());
 }
 
-/// What the profiles are called now. Read on the UI thread: the profiles
-/// root is the application object's property.
+/// What the profiles are called now, as the desktop counts them. Read on
+/// the UI thread: the profiles root is the application object's property.
 auto TakenNames() -> QStringList {
-  QStringList names;
-  for (const auto& entry : Registry().profiles) names << ProfileName(entry);
-  return names;
+  return Shell::TakenProfileNames(Registry());
 }
 
 /// @p name, or the first of "name (2)", "name (3)" ... not in @p names.
@@ -169,27 +167,19 @@ auto ProfilesController::Busy() const -> bool { return busy_; }
 
 auto ProfilesController::MinPassphraseLength() -> int {
   return kMinSecretLength;
+}
+
 auto ProfilesController::secretLength(const QString& text) const -> int {
   return Shell::SecretCharacterCount(text);
 }
 
-}
-
 QString ProfilesController::nameProblem(const QString& name) const {
-  QStringList taken;
-  for (const auto& entry : Registry().profiles) taken << ProfileName(entry);
-  switch (Shell::CheckProfileName(name, taken)) {
-    case Shell::ProfileNameProblem::kNone:
-      return {};
-    case Shell::ProfileNameProblem::kEmpty:
-      return tr("Give the profile a name.");
-    case Shell::ProfileNameProblem::kTooLong:
-      return tr("Use at most %1 characters.")
-          .arg(Shell::kMaxProfileNameLength);
-    case Shell::ProfileNameProblem::kTaken:
-      return tr("A profile with this name already exists.");
+  const auto problem = Shell::CheckProfileName(name, TakenNames());
+  // Said here, where the button waits for no name: the desktop says nothing.
+  if (problem == Shell::ProfileNameProblem::kEmpty) {
+    return tr("Give the profile a name.");
   }
-  return {};
+  return Shell::DescribeProfileNameProblem(problem);
 }
 
 QString ProfilesController::create(const QString& name) {

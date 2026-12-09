@@ -30,6 +30,10 @@
 
 #include "GFShellExport.h"
 
+namespace GpgFrontend {
+struct ProfileRegistryData;
+}
+
 namespace GpgFrontend::Shell {
 
 /// The longest profile name either interface takes.
@@ -46,6 +50,25 @@ enum class ProfileNameProblem { kNone, kEmpty, kTooLong, kTaken };
 auto GF_SHELL_EXPORT CheckProfileName(const QString& name,
                                       const QStringList& taken = {})
     -> ProfileNameProblem;
+
+/**
+ * @brief Why a name is refused, in a sentence both interfaces show.
+ *
+ * @return the sentence; empty for kNone, and for kEmpty, which an interface
+ * says in its own way or not at all
+ */
+auto GF_SHELL_EXPORT DescribeProfileNameProblem(ProfileNameProblem problem)
+    -> QString;
+
+/**
+ * @brief The names a new profile may not take: each profile's own, and the
+ * name a root profile is shown under (ProfileKindName()), so no two rows read
+ * alike on either interface.
+ *
+ * @param registry the profiles listed
+ */
+auto GF_SHELL_EXPORT TakenProfileNames(const ProfileRegistryData& registry)
+    -> QStringList;
 
 /**
  * @brief The file name a profile called @p display_name is offered to be

@@ -28,14 +28,18 @@
 
 #include <gtest/gtest.h>
 
+#include "core/profile/ProfileRegistry.h"
+#include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
 
 namespace GpgFrontend::Test {
 
 using Shell::CheckProfileName;
+using Shell::DescribeProfileNameProblem;
 using Shell::kMaxProfileNameLength;
 using Shell::ProfileNameProblem;
 using Shell::ProfilePackageFileName;
+using Shell::TakenProfileNames;
 
 TEST(ShellProfileNameRulesTest, ANameIsNeededAndNotTooLong) {
   EXPECT_EQ(CheckProfileName({}), ProfileNameProblem::kEmpty);
@@ -86,6 +90,38 @@ TEST(ShellProfileNameRulesTest, APackageIsNamedAfterTheProfile) {
   EXPECT_EQ(ProfilePackageFileName({}), QStringLiteral("profile.gfp"));
   EXPECT_EQ(ProfilePackageFileName(QStringLiteral("???")),
             QStringLiteral("profile.gfp"));
+}
+
+TEST(ShellProfileNameRulesTest, EveryRefusalWorthSayingHasASentence) {
+  EXPECT_TRUE(DescribeProfileNameProblem(ProfileNameProblem::kNone).isEmpty());
+  // Said by each interface in its own way, or not at all.
+  EXPECT_TRUE(DescribeProfileNameProblem(ProfileNameProblem::kEmpty).isEmpty());
+  EXPECT_TRUE(DescribeProfileNameProblem(ProfileNameProblem::kTooLong)
+                  .contains(QString::number(kMaxProfileNameLength)));
+  EXPECT_FALSE(
+      DescribeProfileNameProblem(ProfileNameProblem::kTaken).isEmpty());
+}
+
+TEST(ShellProfileNameRulesTest, ARootProfileTakesTheNameItIsShownUnder) {
+  ProfileRegistryData registry;
+  ProfileRegistryEntry installed;
+  installed.name = QStringLiteral("Default");
+  installed.kind = ProfileKind::kINSTALLED_ROOT;
+  ProfileRegistryEntry work;
+  work.name = QStringLiteral(" Work ");
+  ProfileRegistryEntry unnamed;
+  registry.profiles = {installed, work, unnamed};
+
+  const auto taken = TakenProfileNames(registry);
+  // The entry's own name and the one the phone and the status bar show.
+  EXPECT_TRUE(taken.contains(QStringLiteral("Default")));
+  EXPECT_TRUE(
+      taken.contains(Shell::ProfileKindName(ProfileKind::kINSTALLED_ROOT)));
+  EXPECT_TRUE(taken.contains(QStringLiteral("Work")));
+  EXPECT_FALSE(taken.contains(QString()));
+  EXPECT_EQ(taken.count(QStringLiteral("Default")), 1);
+  EXPECT_EQ(CheckProfileName(QStringLiteral("default"), taken),
+            ProfileNameProblem::kTaken);
 }
 
 }  // namespace GpgFrontend::Test

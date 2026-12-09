@@ -53,17 +53,8 @@ auto IsProfileNameAcceptable(const QString& name, const QStringList& taken)
 
 auto DescribeProfileNameProblem(const QString& name, const QStringList& taken)
     -> QString {
-  switch (Shell::CheckProfileName(name, taken)) {
-    case Shell::ProfileNameProblem::kTooLong:
-      return QObject::tr("Use at most %1 characters.")
-          .arg(Shell::kMaxProfileNameLength);
-    case Shell::ProfileNameProblem::kTaken:
-      return QObject::tr("A profile with this name already exists.");
-    case Shell::ProfileNameProblem::kEmpty:
-    case Shell::ProfileNameProblem::kNone:
-    default:
-      return {};
-  }
+  return Shell::DescribeProfileNameProblem(
+      Shell::CheckProfileName(name, taken));
 }
 
 auto CanAdvanceProfileCreate(ProfileCreateStep step, const QString& name,
