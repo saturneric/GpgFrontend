@@ -132,7 +132,8 @@ struct GF_SHELL_EXPORT GpgSignerInfo {
  */
 struct GF_SHELL_EXPORT GpgVerifySigInfo {
   GpgSignerInfo signer;     ///< Signer identity and algorithm details
-  GpgSigValidity validity;  ///< Parsed validity level
+  GpgSigValidity validity =
+      GpgSigValidity::kUNKNOWN;  ///< Parsed validity level
   QStringList warnings;     ///< Issues found, e.g. "Signature has expired",
                             ///<   "Signing key has been revoked"
   bool rejected = false;    ///< The signature must not be relied on although
@@ -165,7 +166,8 @@ struct GF_SHELL_EXPORT GpgRecipientInfo {
   QString fingerprint;  ///< Full fingerprint of the recipient key or subkey
   QString keyId;        ///< Key ID reported by GPGME (may be a subkey ID)
   QString pubkeyAlgo;  ///< Public-key algorithm used to encrypt the session key
-  bool keyFound;       ///< True when the key was located in the local keyring
+  bool keyFound =
+      false;  ///< True when the key was located in the local keyring
   bool algoIsPrimaryKey =
       false;  ///< True when pubkeyAlgo/keyId describe the primary key rather
               ///< than the encryption subkey actually used (GnuPG engine, which

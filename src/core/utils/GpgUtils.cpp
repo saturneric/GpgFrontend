@@ -1109,20 +1109,6 @@ auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
   return recipients;
 }
 
-auto GF_CORE_EXPORT GetUsagesByAbstractKey(const GpgAbstractKey* key)
-    -> QString {
-  QString usages;
-  if (key->IsHasCertCap()) usages += "C";
-  if (key->IsHasEncrCap()) usages += "E";
-  if (key->IsHasSignCap()) usages += "S";
-  if (key->IsHasAuthCap()) usages += "A";
-
-  if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
-    if (dynamic_cast<const GpgSubKey*>(key)->IsADSK()) usages += "R";
-  }
-  return usages;
-}
-
 auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool {
   return id.startsWith("#&");
 }

@@ -970,16 +970,6 @@ auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
     -> QList<GpgKey>;
 
 /**
- * @brief Return a string describing the usage flags of an abstract key (e.g.
- * "ESCA").
- *
- * @param key abstract key to inspect
- * @return usage string composed of capability letters
- */
-auto GF_CORE_EXPORT GetUsagesByAbstractKey(const GpgAbstractKey* key)
-    -> QString;
-
-/**
  * @brief Return whether the given key ID refers to a key group rather than a
  * single key.
  *

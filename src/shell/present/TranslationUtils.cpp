@@ -68,7 +68,7 @@ void InstallTranslations(const QLocale &locale) {
       delete translator;
     }
   }
-  qInfo() << "translations installed for" << locale.name() << ":"
+  LOG_I() << "translations installed for" << locale.name() << ":"
           << installed.size() << "catalogs";
 }
 

@@ -88,7 +88,8 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
          Usage(sub.IsHasCertCap(), sub.IsHasEncrCap(), sub.IsHasSignCap(),
                sub.IsHasAuthCap())},
         // This part's own, in GnuPG's letters, whether or not it is usable.
-        {QStringLiteral("capabilities"), GetUsagesByAbstractKey(&sub)},
+        {QStringLiteral("capabilities"),
+         Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&sub))},
         {QStringLiteral("created"), sub.CreationTime()},
         {QStringLiteral("expires"), Shell::ExpiryOrNull(sub.ExpirationTime())},
         {QStringLiteral("secret"), sub.IsSecretKey()},

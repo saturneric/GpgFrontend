@@ -191,7 +191,12 @@ auto KeyRoleModel::Capabilities(const GpgAbstractKey* key) -> QString {
     if (status != GpgKeyStatus::kOk && status != GpgKeyStatus::kExpiringSoon) {
       return {};
     }
-    return GetUsagesByAbstractKey(key);
+    Shell::KeyCapabilities own;
+    own.certify = key->IsHasCertCap();
+    own.encrypt = key->IsHasEncrCap();
+    own.sign = key->IsHasSignCap();
+    own.authenticate = key->IsHasAuthCap();
+    return Shell::CapabilityLetters(own);
   }
   // What its usable parts can do together, whoever holds their secrets; a
   // key that cannot be used gives nothing. The desktop's rule, with "R" for
