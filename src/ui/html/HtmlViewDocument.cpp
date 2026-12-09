@@ -114,9 +114,11 @@ auto RewriteCidReferences(const QString& body, const QString& session)
     return PartUrl(session, reference);
   };
 
-  // src=, background=, poster=: one URL, quoted or not.
+  // src=, background=, poster=: one URL, quoted or not. Possessive: the
+  // spaces around an absent quote must not be split every possible way
+  // before "cid:" fails, which is quadratic in a long run of them.
   static const QRegularExpression kAttribute(
-      uR"((\b(?:src|background|poster)\s*=\s*)(["']?)\s*cid:([^"'\s>]+))"_s,
+      uR"((\b(?:src|background|poster)\s*+=\s*+)(["']?+)\s*+cid:([^"'\s>]+))"_s,
       QRegularExpression::CaseInsensitiveOption);
   auto out = ReplaceEach(body, kAttribute, [&](const auto& m) {
     return m.captured(1) + m.captured(2) + part(m.captured(3));

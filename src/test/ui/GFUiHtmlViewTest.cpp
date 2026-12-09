@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QUrl>
 #include <QWidget>
@@ -473,6 +474,21 @@ TEST(HtmlViewDocumentTest, CidReferencesAreRewrittenOnlyWhereImagesAre) {
   }
   EXPECT_TRUE(out.contains("href=\"cid:link@x\"")) << "a link is not an image";
   EXPECT_TRUE(out.contains(">cid:text@x<")) << "and text is text";
+}
+
+TEST(HtmlViewDocumentTest, LongSpaceRunsAfterAnAttributeStayLinear) {
+  // Each run used to cost a quadratic backtrack before "cid:" failed: this
+  // body took over ten seconds; linear it is a few milliseconds.
+  const QString s(32, u'a');
+  const auto run = u"<img src="_s + QString(8000, u' ') + u"x:"_s;
+  const auto body = run.repeated(400) + u"<img src = ' cid:last@x'>"_s;
+
+  QElapsedTimer timer;
+  timer.start();
+  const auto out = HtmlView::RewriteCidReferences(body, s);
+  EXPECT_LT(timer.elapsed(), 2000);
+  EXPECT_TRUE(out.contains(HtmlView::PartUrl(s, "last@x")))
+      << "spaces on both sides of a quote still match";
 }
 
 TEST(HtmlViewDocumentTest, ContentIdsCompareTheWayRfc2392Says) {
