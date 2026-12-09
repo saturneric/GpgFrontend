@@ -859,11 +859,6 @@ impl From<KeyVersion> for GfrOpenPGPKeyVersion {
     }
 }
 
-/// Index of the User ID whose self-certification is in force now (see
-/// [`uid_certification_in_force`]), and whether that certification marks it
-/// primary. Expiry, preferences and capabilities follow the same signature,
-/// so the listing and the engine always agree on which User ID speaks for
-/// the key.
 /// True if `user` carries at least one verified self-certification
 /// (0x10-0x13). Anyone can append a User ID packet to someone else's public
 /// key; only one the key holder certified belongs to the key.
@@ -914,6 +909,11 @@ fn listed_user_ids(pk: &SignedPublicKey) -> Vec<ExtractUserId> {
     user_ids
 }
 
+/// Index of the User ID whose self-certification is in force now (see
+/// [`uid_certification_in_force`]), and whether that certification marks it
+/// primary. Expiry, preferences and capabilities follow the same signature,
+/// so the listing and the engine always agree on which User ID speaks for
+/// the key.
 fn primary_user_index(primary: &PublicKey, details: &SignedKeyDetails) -> (usize, bool) {
     let Some(in_force) = uid_certification_in_force(primary, details, None) else {
         return (0, false);
@@ -926,98 +926,41 @@ fn primary_user_index(primary: &PublicKey, details: &SignedKeyDetails) -> (usize
     (idx, in_force.is_primary())
 }
 
-// Helper: Extract metadata from a secret key
+/// Metadata of a secret key. Subkeys whose secret part lives elsewhere (a
+/// card, another machine) are listed in packet order: they precede the secret
+/// subkeys.
 fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
     let pk = SignedPublicKey::from(sk.clone());
-    // Subkeys whose secret part lives elsewhere (a card, another machine),
-    // listed in packet order: they precede the secret subkeys.
-    let mut subs: Vec<ExtractedSubkey> = sk
+    let primary = &pk.primary_key;
+    let public_subkeys = sk
         .public_subkeys
         .iter()
-        .filter(|sub| subkey_is_bound(&pk.primary_key, &sub.key, &sub.signatures))
-        .map(|sub| public_subkey_metadata(&pk, sub))
-        .collect();
-
-    for sub in &sk.secret_subkeys {
-        let sub_pub = sub.key.public_key();
-        if !subkey_is_bound(&pk.primary_key, sub_pub, &sub.signatures) {
-            continue;
-        }
-        let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
-            &pk.primary_key,
-            sub_pub,
-            subkey_binding_signature(&pk.primary_key, sub_pub, &sub.signatures),
-        );
-        let key_length = extract_key_length(sub.key.public_params());
-        let is_revoked = is_subkey_revoked(&pk.primary_key, sub_pub, &sub.signatures);
-        let created_at = sub.key.created_at().as_secs();
-        let expires_at = subkey_expires_at(&pk.primary_key, sub_pub, &sub.signatures);
-        subs.push(ExtractedSubkey {
-            ver: sub.version().into(),
-            fpr: sub.key.fingerprint().to_string(),
-            key_id: sub.key.legacy_key_id().to_string(),
-            algo: determine_algo(sub.key.public_params()),
-            created_at,
-            expires_at,
+        .filter(|sub| subkey_is_bound(primary, &sub.key, &sub.signatures))
+        .map(|sub| subkey_metadata(primary, &sub.key, &sub.signatures, false));
+    let secret_subkeys = sk
+        .secret_subkeys
+        .iter()
+        .filter(|sub| subkey_is_bound(primary, sub.key.public_key(), &sub.signatures))
+        .map(|sub| {
             // A GnuPG stub carries no secret (see `is_gnu_stub`).
-            has_secret: !is_gnu_stub(sub.key.secret_params()),
-            can_sign,
-            can_encrypt,
-            can_auth,
-            can_certify,
-            can_renc,
-            key_length: key_length.unwrap_or(0),
-            is_revoked,
+            let has_secret = !is_gnu_stub(sub.key.secret_params());
+            subkey_metadata(primary, sub.key.public_key(), &sub.signatures, has_secret)
         });
-    }
-
-    let user_ids = listed_user_ids(&pk);
-
-    let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-        extract_capabilities(
-            primary_sig_in_force(&pk.primary_key, &pk.details, None),
-            pk.primary_key.algorithm(),
-            true,
-        ),
-        pk.primary_key.public_params(),
-        pk.primary_key.public_params(),
-    );
-    let key_length = extract_key_length(pk.primary_key.public_params());
-    let is_revoked = is_primary_key_revoked(&pk.primary_key, &pk.details.revocation_signatures)
-        || is_primary_key_revoked(&pk.primary_key, &pk.details.direct_signatures);
-    let created_at = pk.primary_key.created_at().as_secs();
-    let expires_at = primary_key_expires_at(&pk);
+    let subkeys = public_subkeys.chain(secret_subkeys).collect();
 
     ExtractedMetadata {
-        ver: pk.version().into(),
-        fpr: pk.primary_key.fingerprint().to_string(),
-        key_id: pk.primary_key.legacy_key_id().to_string(),
-        algo: determine_algo(pk.primary_key.public_params()),
-        created_at,
-        expires_at,
         has_secret: true,
         // A primary stub holds no secret: the key signs and decrypts with its
         // subkeys but cannot certify.
         primary_has_secret: !is_gnu_stub(sk.primary_key.secret_params()),
-        is_revoked,
-        can_sign,
-        can_encrypt,
-        can_auth,
-        can_certify,
-        user_ids, // Assign the collected vector here
-        subkeys: subs,
-        public_key_block: pk
-            .to_armored_string(key_armor_opts(pk.primary_key.version()))
-            .unwrap_or_default(),
         secret_key_block: sk
             .to_armored_string(key_armor_opts(sk.primary_key.version()))
             .ok()
             .map(Zeroizing::new),
-        key_length: key_length.unwrap_or(0),
+        ..metadata_with_subkeys(&pk, subkeys)
     }
 }
 
-// Helper: metadata of a subkey whose secret part is not held
 /// True if `subkey` carries a verified binding signature from `primary`, or
 /// was revoked by it. Anyone can put someone else's subkey into their own
 /// certificate; listed anyway, the key database recorded the subkey as the
@@ -1028,45 +971,50 @@ fn subkey_is_bound(primary: &PublicKey, subkey: &PublicSubkey, signatures: &[Sig
         || is_subkey_revoked(primary, subkey, signatures)
 }
 
-fn public_subkey_metadata(pk: &SignedPublicKey, sub: &SignedPublicSubKey) -> ExtractedSubkey {
+/// Metadata of `subkey`, bound to `primary` by `signatures`; `has_secret`
+/// says whether its secret part is held.
+fn subkey_metadata(
+    primary: &PublicKey,
+    subkey: &PublicSubkey,
+    signatures: &[Signature],
+    has_secret: bool,
+) -> ExtractedSubkey {
     let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
-        &pk.primary_key,
-        &sub.key,
-        subkey_binding_signature(&pk.primary_key, &sub.key, &sub.signatures),
+        primary,
+        subkey,
+        subkey_binding_signature(primary, subkey, signatures),
     );
-    let key_length = extract_key_length(sub.key.public_params()).unwrap_or(0);
-    let is_revoked = is_subkey_revoked(&pk.primary_key, &sub.key, &sub.signatures);
-    let created_at = sub.key.created_at().as_secs();
-    let expires_at = subkey_expires_at(&pk.primary_key, &sub.key, &sub.signatures);
     ExtractedSubkey {
-        ver: sub.version().into(),
-        fpr: sub.key.fingerprint().to_string(),
-        key_id: sub.key.legacy_key_id().to_string(),
-        algo: determine_algo(sub.key.public_params()),
-        created_at,
-        expires_at,
-        has_secret: false,
+        ver: subkey.version().into(),
+        fpr: subkey.fingerprint().to_string(),
+        key_id: subkey.legacy_key_id().to_string(),
+        algo: determine_algo(subkey.public_params()),
+        created_at: subkey.created_at().as_secs(),
+        expires_at: subkey_expires_at(primary, subkey, signatures),
+        has_secret,
         can_sign,
         can_encrypt,
         can_auth,
         can_certify,
         can_renc,
-        key_length,
-        is_revoked,
+        key_length: extract_key_length(subkey.public_params()).unwrap_or(0),
+        is_revoked: is_subkey_revoked(primary, subkey, signatures),
     }
 }
 
-// Helper: Extract metadata from a public key
+/// Metadata of a public key.
 pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
-    let subs: Vec<ExtractedSubkey> = pk
+    let subkeys = pk
         .public_subkeys
         .iter()
         .filter(|sub| subkey_is_bound(&pk.primary_key, &sub.key, &sub.signatures))
-        .map(|sub| public_subkey_metadata(pk, sub))
+        .map(|sub| subkey_metadata(&pk.primary_key, &sub.key, &sub.signatures, false))
         .collect();
+    metadata_with_subkeys(pk, subkeys)
+}
 
-    let user_ids = listed_user_ids(pk);
-
+/// The metadata of `pk` as a public key, listing `subkeys`.
+fn metadata_with_subkeys(pk: &SignedPublicKey, subkeys: Vec<ExtractedSubkey>) -> ExtractedMetadata {
     // use only cryptographically valid self-signatures of the primary key and its
     // primary User ID to determine capabilities / expiry / revocation.
     let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
@@ -1078,24 +1026,20 @@ pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
         pk.primary_key.public_params(),
         pk.primary_key.public_params(),
     );
-    let key_length = extract_key_length(pk.primary_key.public_params());
-    let is_revoked = is_primary_key_revoked(&pk.primary_key, &pk.details.revocation_signatures)
-        || is_primary_key_revoked(&pk.primary_key, &pk.details.direct_signatures);
-    let created_at = pk.primary_key.created_at().as_secs();
-    let expires_at = primary_key_expires_at(&pk);
     ExtractedMetadata {
         ver: pk.version().into(),
         fpr: pk.primary_key.fingerprint().to_string(),
         key_id: pk.primary_key.legacy_key_id().to_string(),
-        user_ids,
+        user_ids: listed_user_ids(pk),
         algo: determine_algo(pk.primary_key.public_params()),
-        key_length: key_length.unwrap_or(0),
-        created_at,
-        expires_at,
+        key_length: extract_key_length(pk.primary_key.public_params()).unwrap_or(0),
+        created_at: pk.primary_key.created_at().as_secs(),
+        expires_at: primary_key_expires_at(pk),
         has_secret: false,
         primary_has_secret: false,
-        is_revoked,
-        subkeys: subs,
+        is_revoked: primary_revocation_state(&pk.primary_key, &pk.details)
+            != RevocationState::NotRevoked,
+        subkeys,
         can_sign,
         can_encrypt,
         can_auth,
