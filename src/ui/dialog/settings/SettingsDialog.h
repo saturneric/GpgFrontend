@@ -61,6 +61,11 @@ class SettingsDialog : public GeneralDialog {
    */
   explicit SettingsDialog(QWidget* parent = nullptr);
 
+  /**
+   * @brief Deletes the pages never shown, which the dialog may not own yet.
+   */
+  ~SettingsDialog() override;
+
   GeneralTab* general_tab_;        ///<
   AppearanceTab* appearance_tab_;  ///<
   NetworkTab* network_tab_;        ///<
@@ -214,6 +219,28 @@ class SettingsDialog : public GeneralDialog {
                 const QStringList& keywords);
 
   /**
+   * @brief Put the page at stack @p index into its scroll area, if it is not
+   * there yet.
+   *
+   * Pages join the dialog the first time they are shown. A page in a scroll
+   * area is laid out when it is put there, and the off-screen first render
+   * before the dialog maps (GeneralDialog) delivers pending resize events to
+   * every widget in the dialog, hidden pages included: with all twelve pages
+   * in, those two were most of what opening Settings still cost, for pages
+   * the user may never look at.
+   */
+  void attach_page(int index);
+
+  /**
+   * @brief Give every page not yet shown the dialog as its parent, hidden.
+   *
+   * Done before the pages apply or revert: one may ask the user something
+   * (Key Databases, about a list it cannot read), and a page with no parent
+   * would anchor that question to no window at all.
+   */
+  void adopt_pending_pages();
+
+  /**
    * @brief Show only the rows matching @p text, hiding emptied sections.
    *
    * Only the list is filtered: every page stays alive in the stack, so edits
@@ -234,6 +261,8 @@ class SettingsDialog : public GeneralDialog {
   QLabel* page_title_label_;              ///< heading above the page
   QList<SettingsPage> pages_;             ///< registered pages, in order
   QHash<QWidget*, int> nav_row_of_page_;  ///< page widget -> nav row
+  /// Stack index -> a page not yet shown, so not yet in its scroll area.
+  QHash<int, QWidget*> pending_pages_;
   QDialogButtonBox* button_box_;          ///<
   /// Module-owned pages, guarded: a page is destroyed with the stack it sits
   /// in, and apply runs while the dialog is on its way out.

@@ -76,19 +76,19 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
   page_stack_ = new QStackedWidget(this);
 
-  // Parented here: a page that is not offered (Network in a sandbox, an
-  // engine this build lacks) is never wrapped into the stack, and would
-  // otherwise outlive the dialog.
-  general_tab_ = new GeneralTab(this);
-  appearance_tab_ = new AppearanceTab(this);
-  network_tab_ = new NetworkTab(this);
-  key_dbs_tab_ = new KeyDatabasesTab(this);
-  key_gen_tab_ = new KeyGenerationTab(this);
+  // Built without a parent: a page joins the dialog the first time it is
+  // shown (see attach_page()), and the dialog deletes the rest when it goes.
+  // A page that is not offered is parented further down instead.
+  general_tab_ = new GeneralTab(nullptr);
+  appearance_tab_ = new AppearanceTab(nullptr);
+  network_tab_ = new NetworkTab(nullptr);
+  key_dbs_tab_ = new KeyDatabasesTab(nullptr);
+  key_gen_tab_ = new KeyGenerationTab(nullptr);
 #if GF_ENGINE_GNUPG
-  gnupg_tab_ = new GnuPGTab(this);
+  gnupg_tab_ = new GnuPGTab(nullptr);
 #endif
-  rpgp_tab_ = new RpgpTab(this);
-  advanced_tab_ = new AdvancedTab(this);
+  rpgp_tab_ = new RpgpTab(nullptr);
+  advanced_tab_ = new AdvancedTab(nullptr);
 
   // Searching by page name alone only helps someone who already knows how the
   // pages are cut up. The keywords name the settings themselves, so typing what
@@ -183,8 +183,10 @@ SettingsDialog::SettingsDialog(QWidget* parent)
              descriptor.keywords);
   }
 
-  // A page not offered stays out of sight; it is neither applied nor reloaded
-  // (see is_offered()).
+  // A page not offered (Network in a sandbox, an engine this build lacks) is
+  // never put into the stack. Parented here so it does not outlive the dialog,
+  // and kept out of sight; it is neither applied nor reloaded (see
+  // is_offered()).
   for (auto* tab :
        std::initializer_list<QWidget*>{general_tab_, appearance_tab_,
                                        network_tab_, key_dbs_tab_, key_gen_tab_,
@@ -192,7 +194,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
                                        gnupg_tab_,
 #endif
                                        rpgp_tab_, advanced_tab_}) {
-    if (!is_offered(tab)) tab->hide();
+    if (is_offered(tab)) continue;
+    tab->setParent(this);
+    tab->hide();
   }
 
   // Sized once every row exists, so the sidebar is exactly as wide as its
@@ -236,6 +240,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
   connect(nav_list_, &QListWidget::currentRowChanged, this, [this](int row) {
     if (row < 0) return;
     const auto index = nav_list_->item(row)->data(Qt::UserRole).toInt();
+    attach_page(index);
     page_stack_->setCurrentIndex(index);
     page_title_label_->setText(pages_.at(index).title);
   });
@@ -316,6 +321,8 @@ SettingsDialog::SettingsDialog(QWidget* parent)
   Module::TriggerEvent("SETTINGS_DIALOG_OPENED");
 }
 
+SettingsDialog::~SettingsDialog() { qDeleteAll(pending_pages_); }
+
 auto SettingsDialog::eventFilter(QObject* watched, QEvent* event) -> bool {
   if (watched == search_edit_ && event->type() == QEvent::KeyPress) {
     auto* key_event = static_cast<QKeyEvent*>(event);
@@ -382,18 +389,35 @@ void SettingsDialog::add_page(QWidget* page, const QString& title,
 
   // Wrap each page in a scroll area so its content never dictates a minimum
   // dialog width; the user can shrink the window and the page scrolls instead.
+  // The page itself goes in when it is first shown (see attach_page()).
   auto* area = new QScrollArea(page_stack_);
   area->setWidgetResizable(true);
   area->setFrameShape(QFrame::NoFrame);
-  area->setWidget(page);
 
   const auto index = page_stack_->addWidget(area);
+  pending_pages_.insert(index, page);
   pages_.append(SettingsPage{page, title, section, keywords});
 
   auto* item = new QListWidgetItem(title, nav_list_);
   item->setData(Qt::UserRole, index);
   item->setToolTip(title);
   nav_row_of_page_.insert(page, nav_list_->row(item));
+}
+
+void SettingsDialog::attach_page(int index) {
+  auto* page = pending_pages_.take(index);
+  if (page == nullptr) return;
+  qobject_cast<QScrollArea*>(page_stack_->widget(index))->setWidget(page);
+}
+
+void SettingsDialog::adopt_pending_pages() {
+  // Still pending: should the dialog stay open (a declined restart), showing
+  // one of these pages moves it into its scroll area as usual.
+  for (auto* page : std::as_const(pending_pages_)) {
+    if (page->parentWidget() == this) continue;
+    page->setParent(this);
+    page->hide();
+  }
 }
 
 void SettingsDialog::filter_pages(const QString& text) {
@@ -536,6 +560,9 @@ void SettingsDialog::SlotAccept() {
   if (accepting_) return;
   accepting_ = true;
   const auto accepting = qScopeGuard([this]() { accepting_ = false; });
+
+  // Before anything below can ask a question on behalf of a page.
+  adopt_pending_pages();
 
   // A temporary profile does not outlive its process, and a deep restart is a
   // new process -- so applying would quietly destroy everything in it. Refused

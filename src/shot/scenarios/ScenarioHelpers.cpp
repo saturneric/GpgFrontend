@@ -339,41 +339,42 @@ auto OpenSettingsPage(ScenarioContext& ctx, UI::MainWindow* window,
       u"settings-dialog-shown"_s);
   if (dialog == nullptr) return {nullptr, nullptr};
 
+  if (ctx.GetSize().isValid()) dialog->resize(ctx.GetSize());
+
+  // The sidebar and the page stack are the dialog's own children; pages can
+  // hold list and stacked widgets of their own deeper down.
+  auto* stack =
+      dialog->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly);
+  auto* nav =
+      dialog->findChild<QListWidget*>(QString(), Qt::FindDirectChildrenOnly);
+
+  // A page joins the dialog the first time it is shown, so the rows are
+  // stepped through until the one whose stack entry (a scroll area) holds a
+  // page of the class asked for.
   QWidget* page = nullptr;
-  for (auto* w : dialog->findChildren<QWidget*>()) {
-    if (w->inherits(page_class)) page = w;
-  }
-  // Each page sits in the stack inside a scroll area, so the stack entry is
-  // the one that holds the page.
-  QStackedWidget* stack = nullptr;
   int page_index = -1;
-  for (auto* candidate : dialog->findChildren<QStackedWidget*>()) {
-    for (int i = 0; page != nullptr && i < candidate->count(); ++i) {
-      auto* entry = candidate->widget(i);
-      if (entry == page || entry->isAncestorOf(page)) {
-        stack = candidate;
-        page_index = i;
-      }
-    }
-  }
-  QListWidget* nav = nullptr;
   int nav_row = -1;
-  for (auto* candidate : dialog->findChildren<QListWidget*>()) {
-    for (int i = 0; stack != nullptr && i < candidate->count(); ++i) {
-      const auto data = candidate->item(i)->data(Qt::UserRole);
-      if (data.isValid() && data.toInt() == page_index) {
-        nav = candidate;
-        nav_row = i;
-      }
+  for (int i = 0; stack != nullptr && nav != nullptr && page == nullptr &&
+                  i < nav->count();
+       ++i) {
+    const auto data = nav->item(i)->data(Qt::UserRole);
+    if (!data.isValid()) continue;
+    nav->setCurrentRow(i);
+    auto* entry = stack->widget(data.toInt());
+    if (entry == nullptr) continue;
+    for (auto* w : entry->findChildren<QWidget*>()) {
+      if (w->inherits(page_class)) page = w;
+    }
+    if (page != nullptr) {
+      page_index = data.toInt();
+      nav_row = i;
     }
   }
-  if (nav == nullptr) {
+  if (page == nullptr) {
     ctx.Fail(kEXIT_USAGE, u"settings-page-missing"_s,
              QString::fromLatin1(page_class));
     return {nullptr, nullptr};
   }
-
-  if (ctx.GetSize().isValid()) dialog->resize(ctx.GetSize());
   if (!ctx.WaitUntil(
           [&]() { nav->setCurrentRow(nav_row); },
           [&]() { return stack->currentIndex() == page_index; },
