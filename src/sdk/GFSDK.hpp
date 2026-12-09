@@ -34,6 +34,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -330,6 +331,26 @@ inline auto AnalyseResult(GFSDKContext* ctx, int channel, int operation,
   return out;
 }
 
+/**
+ * @brief The long key ID within a fingerprint, as the Host shows it.
+ *
+ * Where it sits depends on the key version: a v4 fingerprint (SHA-1, 40 hex
+ * digits) ends with it, a v6 one (SHA-256, 64 hex digits) starts with it
+ * (RFC 9580 5.5.4.3). Taking the last 16 digits of every fingerprint turns a
+ * v6 one into an ID that appears nowhere else. Whitespace is dropped first;
+ * anything that is neither length, a key ID included, comes back as it is.
+ */
+inline auto KeyIdOfFingerprint(const QString& fingerprint) -> QString {
+  QString digits;
+  digits.reserve(fingerprint.size());
+  for (const auto c : fingerprint) {
+    if (!c.isSpace()) digits.append(c);
+  }
+  if (digits.size() == 40) return digits.right(16);
+  if (digits.size() == 64) return digits.left(16);
+  return digits;
+}
+
 /* --- user interface --------------------------------------------------------
  *
  * The spec structs exist so the ABI can grow a field without a new entry
@@ -340,6 +361,16 @@ inline auto AnalyseResult(GFSDKContext* ctx, int channel, int operation,
 /// The directory a file dialog for user files should open in.
 inline auto UserFilePath(GFSDKContext* ctx) -> QString {
   return TakeString(ctx, GFUIDefaultUserFilePath(ctx));
+}
+
+/// A size written the way the rest of the application writes it.
+///
+/// Pure, like GFUIHumanSize: it formats into a local buffer and needs no
+/// context.
+inline auto HumanSize(qint64 bytes) -> QString {
+  std::array<char, 64> text{};
+  const auto written = GFUIHumanSize(bytes, text.data(), text.size());
+  return written < 0 ? QString() : QString::fromUtf8(text.data(), written);
 }
 
 /* --- external programs ---------------------------------------------------- */

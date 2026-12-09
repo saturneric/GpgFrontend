@@ -38,6 +38,8 @@
 #include <memory>
 #include <new>
 
+#include "GFModuleWipe.h"
+
 /**
  * @file GFModuleMemory.h
  * @brief Who frees what, and the helpers that make it obvious.

@@ -33,6 +33,7 @@
 
 add_executable(gf_module_runtime_test
   ModuleRuntimeTest.cpp
+  ModuleRuntimeHelpersTest.cpp
   ModuleRuntimeStubs.cpp)
 
 target_link_libraries(gf_module_runtime_test PRIVATE
