@@ -425,8 +425,10 @@ TEST_F(GpgCoreTest, GpgKeyTableModelExpireColumnData) {
         .toString();
   };
 
+  // The column shows the local date, as the key's expiry is a local time.
   const auto expected = QLocale().toString(
-      QDateTime::fromString("2023-09-05T04:00:00Z", Qt::ISODate), "yyyy-MM-dd");
+      QDateTime::fromString("2023-09-05T04:00:00Z", Qt::ISODate).toLocalTime(),
+      "yyyy-MM-dd");
   EXPECT_EQ(cell(8), expected);
   EXPECT_NE(cell(8), QObject::tr("Never"));
   // Renumbering guard: Algorithm and Comment must still land where expected.

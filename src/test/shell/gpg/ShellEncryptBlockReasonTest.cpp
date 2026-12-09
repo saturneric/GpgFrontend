@@ -174,7 +174,8 @@ TEST(EncryptBlockReasonTest, ADetachedKeyGroupIsNotUsable) {
   EXPECT_FALSE(DescribeEncryptBlock(group).isEmpty());
 }
 
-// The fixture key and its encryption subkey both expired on 2023-09-05.
+// The fixture key and its encryption subkey both expired on 2023-09-05 at
+// 04:00 UTC, which is the 4th west of UTC-4: the reason names the local date.
 TEST_F(GpgCoreTest, EncryptBlockReasonForExpiredFixtureKey) {
   auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
                  .GetKeyPtr("9490795B78F8AFE9F93BD09281704859182661FB");
@@ -185,9 +186,15 @@ TEST_F(GpgCoreTest, EncryptBlockReasonForExpiredFixtureKey) {
   EXPECT_EQ(facts.label, "GpgFrontendTest <gpgfrontend@gpgfrontend.pub>");
   EXPECT_EQ(facts.subkeys.size(), 2);
 
+  const auto expired_on =
+      QDateTime::fromString("2023-09-05T04:00:00Z", Qt::ISODate)
+          .toLocalTime()
+          .date()
+          .toString(Qt::ISODate);
   EXPECT_EQ(DescribeEncryptBlock(key),
-            "The key of GpgFrontendTest <gpgfrontend@gpgfrontend.pub> expired "
-            "on 2023-09-05.");
+            QString("The key of GpgFrontendTest <gpgfrontend@gpgfrontend.pub> "
+                    "expired on %1.")
+                .arg(expired_on));
 }
 
 }  // namespace GpgFrontend::Test
