@@ -125,9 +125,9 @@ void MainWindow::Init() noexcept {
     connect(edit_->TabWidget(),
             &TextEditTabWidget::SignalTextDirectionModeChanged, this,
             &MainWindow::sync_text_direction_action);
-    // A mounted tab view can offer the crypto operations from inside the
-    // document itself. It only names one; running it stays here, so there is
-    // exactly one implementation of each.
+    // A mounted tab view may name an operation (through the module SDK). It
+    // only names one: running it stays here, through the Operations menu's
+    // entry, so there is exactly one way to start each.
     connect(edit_->TabWidget(),
             &TextEditTabWidget::SignalCryptoOperationRequested, this,
             &MainWindow::slot_page_requested_crypto_operation);

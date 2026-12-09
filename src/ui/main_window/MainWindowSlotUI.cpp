@@ -634,12 +634,28 @@ auto MainWindow::current_page_state_mask() const -> unsigned int {
 
 void MainWindow::slot_page_requested_crypto_operation(
     const QString& operation) {
-  if (operation == "encrypt") return SlotGeneralEncrypt(false);
-  if (operation == "decrypt") return SlotGeneralDecrypt(false);
-  if (operation == "sign") return SlotGeneralSign(false);
-  if (operation == "verify") return SlotGeneralVerify(false);
-  if (operation == "encrypt_sign") return SlotGeneralEncryptSign(false);
-  if (operation == "decrypt_verify") return SlotGeneralDecryptVerify(false);
+  // Through the Operations menu's own entry, and only while it is enabled: a
+  // view asking for an operation gets exactly what the menu and the toolbar
+  // would give it now, the checked keys included, and never a second way in.
+  const std::array<std::pair<const char*, QAction*>, 6> actions = {{
+      {"encrypt", encrypt_act_},
+      {"decrypt", decrypt_act_},
+      {"sign", sign_act_},
+      {"verify", verify_act_},
+      {"encrypt_sign", encrypt_sign_act_},
+      {"decrypt_verify", decrypt_verify_act_},
+  }};
+
+  for (const auto& [name, action] : actions) {
+    if (operation != QLatin1StringView(name)) continue;
+    if (action == nullptr || !action->isEnabled()) {
+      LOG_I() << "a tab view asked for" << operation
+              << "while the Operations menu does not offer it";
+      return;
+    }
+    action->trigger();
+    return;
+  }
 
   LOG_W() << "a tab view asked for an unknown operation:" << operation;
 }

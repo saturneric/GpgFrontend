@@ -486,9 +486,9 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   /**
    * @brief Runs the operation a mounted tab view asked for.
    *
-   * Routed through the ordinary SlotGeneral* slots rather than reimplemented,
-   * so an operation reached from inside a message behaves exactly like the
-   * same one reached from the menu bar.
+   * Triggers the Operations menu's own entry, and only while it is enabled,
+   * so a request from inside a document is the menu bar's operation, under
+   * the menu bar's conditions, rather than a second way to start one.
    */
   void slot_page_requested_crypto_operation(const QString& operation);
 
