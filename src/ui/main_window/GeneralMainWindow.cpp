@@ -67,7 +67,7 @@ GeneralMainWindow::GeneralMainWindow(QString id, QWidget *parent)
 }
 
 void GeneralMainWindow::reloadAppearanceSettings() {
-  AppearanceSO appearance(SettingsObject("general_settings_state"));
+  AppearanceSO appearance(SettingsObject(AppearanceSO::kName));
 
   icon_size_ = {appearance.tool_bar_icon_width,
                 appearance.tool_bar_icon_height};

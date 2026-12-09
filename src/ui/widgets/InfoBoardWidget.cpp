@@ -150,7 +150,7 @@ QWidget#InfoBoardWidget QTextEdit[status="neutral"] {
 }
 
 void InfoBoardWidget::ApplyAppearanceSettings() {
-  AppearanceSO const appearance(SettingsObject("general_settings_state"));
+  AppearanceSO const appearance(SettingsObject(AppearanceSO::kName));
 
   ui_->infoBoard->setFont(ResolveAppearanceFont(
       appearance.info_board_font_family, appearance.info_board_font_size));

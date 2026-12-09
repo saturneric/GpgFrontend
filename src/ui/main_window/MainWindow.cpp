@@ -319,7 +319,7 @@ void MainWindow::restore_settings() {
 
   show_wizard_on_startup_ = SettingItems::kShowWizard.Read(settings);
 
-  AppearanceSO const appearance(SettingsObject("general_settings_state"));
+  AppearanceSO const appearance(SettingsObject(AppearanceSO::kName));
 
   // icon_size_ / icon_style_ come from the same settings object; the base class
   // owns that read so every main window agrees on the metrics.

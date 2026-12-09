@@ -33,6 +33,9 @@
 namespace GpgFrontend::UI {
 
 struct AppearanceSO {
+  /// The SettingsObject it is kept in.
+  static constexpr auto kName = "general_settings_state";
+
   QString text_editor_font_family;
   int text_editor_tab_size = 4;
   QString info_board_font_family;

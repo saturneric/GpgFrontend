@@ -237,7 +237,7 @@ void AppearanceTab::apply_font_filters(bool show_all_fonts) {
 }
 
 void AppearanceTab::SetSettings() {
-  AppearanceSO const appearance(SettingsObject("general_settings_state"));
+  AppearanceSO const appearance(SettingsObject(AppearanceSO::kName));
 
   auto icon_size =
       QSize(appearance.tool_bar_icon_width, appearance.tool_bar_icon_height);
@@ -341,7 +341,7 @@ void AppearanceTab::SetSettings() {
 }
 
 void AppearanceTab::ApplySettings() {
-  SettingsObject general_settings_state("general_settings_state");
+  SettingsObject general_settings_state(AppearanceSO::kName);
   AppearanceSO appearance(general_settings_state);
 
   int icon_size = 24;

@@ -402,7 +402,7 @@ auto ToolBarButtonFor(UI::MainWindow* window, const QString& action_name)
 }
 
 void OfferToolBarOperation(int opera) {
-  SettingsObject state(u"general_settings_state"_s);
+  SettingsObject state(UI::AppearanceSO::kName);
   UI::AppearanceSO appearance(state);
   appearance.tool_bar_crypto_operas_type |= opera;
   state.Store(appearance.ToJson());
