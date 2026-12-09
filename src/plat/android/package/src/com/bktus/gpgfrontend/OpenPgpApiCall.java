@@ -32,6 +32,9 @@ final class OpenPgpApiCall {
     byte[] detachedSignature;
     String senderAddress;
     byte[] passphrase;
+    // The request's own copy, as the intent carried it: wiped with the rest,
+    // once the reply is made and any intent copying the request is sent.
+    char[] passphraseChars;
     byte[] input;  // null: no input stream
     boolean hasOutput;
 
@@ -76,6 +79,7 @@ final class OpenPgpApiCall {
     /** Wipe what the call carried that must not linger in the Java heap. */
     void wipe() {
         if (passphrase != null) java.util.Arrays.fill(passphrase, (byte) 0);
+        if (passphraseChars != null) java.util.Arrays.fill(passphraseChars, '\0');
         if (input != null) java.util.Arrays.fill(input, (byte) 0);
         if (output != null) java.util.Arrays.fill(output, (byte) 0);
     }
