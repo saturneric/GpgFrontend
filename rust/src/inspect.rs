@@ -42,6 +42,9 @@
 //! - **Nothing is ever decrypted.** Encrypted containers are handed over as
 //!   their wire octets and never opened. Compressed containers *are* recursed
 //!   into, under a size and depth cap.
+//! - **No secret key material leaves it.** A secret key or subkey is handed
+//!   over up to the end of its protection parameters; its secret part, in the
+//!   clear or encrypted, stays here, and the copies made of it are wiped.
 //! - **It never fails wholesale.** Whatever could be parsed is reported, with
 //!   per-node and document-level `error` strings for whatever could not. Input
 //!   that is not OpenPGP at all yields an empty document and a note saying so,
@@ -55,9 +58,11 @@ use std::io::Read;
 
 use pgp::armor::{BlockType, Dearmor, DearmorOptions};
 use pgp::composed::CleartextSignedMessage;
-use pgp::packet::{CompressedData, PacketHeader};
-use pgp::types::{PacketLength, Tag};
+use pgp::packet::{CompressedData, PacketHeader, SecretKey, SecretSubkey};
+use pgp::ser::Serialize as _;
+use pgp::types::{PacketLength, SecretParams, Tag};
 use serde::Serialize;
+use zeroize::Zeroizing;
 
 /// Maximum armored block size handed to the dearmorer, and the ceiling on the
 /// total number of bytes produced by decompression across the whole document.
@@ -127,7 +132,8 @@ pub struct PacketNode {
     /// `"fixed"`, `"partial"` or `"indeterminate"`.
     pub length_type: String,
     /// The packet's wire octets, header included, as lower-case hex. Capped
-    /// at [`MAX_RAW_BYTES`], and empty once the document budget is spent.
+    /// at [`MAX_RAW_BYTES`], and empty once the document budget is spent. A
+    /// secret key's stop before its secret part ([`shareable_len`]).
     pub raw: String,
     /// Set when `raw` holds fewer octets than the packet has on the wire.
     pub raw_truncated: bool,
@@ -383,9 +389,11 @@ fn inspect_armored(body: &str, offset: usize, budget: &mut Budget) -> Block {
 
     // Whatever was decoded before the failure stays in `decoded`, so a
     // truncated or CRC-broken block still lists the packets it did carry.
-    let mut decoded = Vec::new();
+    // It may be a secret key block: sized for the whole body up front, since
+    // a Vec that grows frees its old allocation without wiping it.
+    let mut decoded = Zeroizing::new(Vec::with_capacity(body.len().min(MAX_BLOCK_SIZE)));
     let armor_error = dearmor
-        .read_to_end(&mut decoded)
+        .read_to_end(&mut *decoded)
         .err()
         .map(|e| e.to_string());
 
@@ -475,8 +483,9 @@ struct Framing {
     header_length: usize,
     /// Bytes after the header that belong to this packet.
     body_length: usize,
-    /// The body with any partial-chunk length octets removed.
-    body: Vec<u8>,
+    /// The body with any partial-chunk length octets removed. Wiped: it may
+    /// be a secret key's.
+    body: Zeroizing<Vec<u8>>,
     /// Set when the input ended inside this packet.
     truncated: bool,
 }
@@ -487,7 +496,7 @@ fn read_framing(data: &[u8]) -> std::io::Result<Framing> {
     let header = PacketHeader::try_from_reader(&mut cursor)?;
     let header_length = data.len() - cursor.len();
 
-    let mut body = Vec::new();
+    let mut body = Zeroizing::new(Vec::new());
     let mut consumed = 0usize;
     let mut truncated = false;
     let mut length = header.packet_length();
@@ -572,7 +581,8 @@ fn walk_packets(
 
         let advance = framing.header_length + framing.body_length;
         let mut node = describe_framing(&framing, offset);
-        attach_raw(&mut node, &data[offset..offset + advance], budget);
+        let wire = &data[offset..offset + advance];
+        attach_raw(&mut node, wire, shareable_len(&framing, wire.len()), budget);
 
         // The one body the walk itself has to understand: everything else is
         // decoded by the module from `raw`, but only rPGP can decompress.
@@ -675,16 +685,65 @@ fn describe_framing(framing: &Framing, offset: usize) -> PacketNode {
     }
 }
 
-/// Hand over a packet's wire octets, within both the per-packet cap and what
-/// is left of the document budget.
-fn attach_raw(node: &mut PacketNode, wire: &[u8], budget: &mut Budget) {
-    let shown = wire.len().min(MAX_RAW_BYTES).min(budget.raw);
-    if shown < wire.len().min(MAX_RAW_BYTES) {
+/// Hand over the first `shareable` of a packet's wire octets, within both the
+/// per-packet cap and what is left of the document budget.
+fn attach_raw(node: &mut PacketNode, wire: &[u8], shareable: usize, budget: &mut Budget) {
+    let wanted = shareable.min(wire.len()).min(MAX_RAW_BYTES);
+    let shown = wanted.min(budget.raw);
+    if shown < wanted {
         budget.raw_spent = true;
     }
     budget.raw -= shown;
     node.raw = to_hex(&wire[..shown]);
     node.raw_truncated = shown < wire.len();
+}
+
+/// How many of a packet's `wire_len` octets may leave the engine: all of them
+/// but for a secret key or subkey, whose secret part ends the packet and stays
+/// here. Its public key and its protection parameters go, which is all the
+/// inspector shows of it; when the two cannot be told apart, the header alone.
+fn shareable_len(framing: &Framing, wire_len: usize) -> usize {
+    let body = &framing.body[..];
+    let secret = match framing.header.tag() {
+        Tag::SecretKey => SecretKey::try_from_reader(framing.header, body)
+            .ok()
+            .map(|key| {
+                secret_len(
+                    key.secret_params(),
+                    body.len(),
+                    key.public_key().write_len(),
+                )
+            }),
+        Tag::SecretSubkey => SecretSubkey::try_from_reader(framing.header, body)
+            .ok()
+            .map(|key| {
+                secret_len(
+                    key.secret_params(),
+                    body.len(),
+                    key.public_key().write_len(),
+                )
+            }),
+        _ => return wire_len,
+    };
+    // A partial-length body is not the wire's, and a secret key never has one.
+    match secret {
+        Some(secret)
+            if !framing.truncated && body.len() == framing.body_length && secret <= body.len() =>
+        {
+            framing.header_length + body.len() - secret
+        }
+        _ => framing.header_length.min(wire_len),
+    }
+}
+
+/// The octets at the end of a secret key packet's body that are its secret
+/// part: the encrypted data, or everything after the public key and the
+/// usage octet of an unprotected key (RFC 9580 §5.5.3).
+fn secret_len(params: &SecretParams, body_len: usize, public_len: usize) -> usize {
+    match params {
+        SecretParams::Encrypted(encrypted) => encrypted.data().len(),
+        SecretParams::Plain(_) => body_len.saturating_sub(public_len + 1),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -982,12 +1041,59 @@ mod inspect_tests {
             }
             for node in d.blocks.iter().flat_map(|b| &b.packets) {
                 let end = (node.offset + node.header_length + node.body_length).min(data.len());
+                if matches!(node.tag, 5 | 7) {
+                    continue; // see `a_secret_keys_secret_part_is_never_handed_over`
+                }
                 assert_eq!(unhex(&node.raw), &data[node.offset..end], "{name}");
                 assert!(!node.raw_truncated, "{name}");
                 checked += 1;
             }
         }
         assert!(checked > 0, "the corpus carries binary vectors");
+    }
+
+    #[test]
+    fn a_secret_keys_secret_part_is_never_handed_over() {
+        // An unprotected key (the plain secret follows its usage octet) and a
+        // protected one (the encrypted data follows its S2K parameters).
+        let plain = crate::testutil::keys::V4_SIGN.secret_armored.clone();
+        let mut checked = 0;
+        for block in [plain.as_str(), corpus::AUX_V6_SECRET] {
+            let dearmored = crate::crypto::dearmor_all(block.as_bytes()).into_owned();
+            let d = doc(block.as_bytes());
+            let json = serde_json::to_string(&d).unwrap();
+            for node in d.blocks.iter().flat_map(|b| &b.packets) {
+                if !matches!(node.tag, 5 | 7) {
+                    continue;
+                }
+                let start = node.offset;
+                let wire = &dearmored[start..start + node.header_length + node.body_length];
+                let body = &wire[node.header_length..];
+                let header = pgp::packet::PacketHeader::try_from_reader(&mut &wire[..]).unwrap();
+                let (params, public_len) = if node.tag == 5 {
+                    let key = SecretKey::try_from_reader(header, body).unwrap();
+                    (key.secret_params().clone(), key.public_key().write_len())
+                } else {
+                    let key = SecretSubkey::try_from_reader(header, body).unwrap();
+                    (key.secret_params().clone(), key.public_key().write_len())
+                };
+                let secret = match &params {
+                    SecretParams::Encrypted(e) => e.data().len(),
+                    SecretParams::Plain(_) => body.len() - public_len - 1,
+                };
+                assert!(secret >= 16, "a secret part to look for");
+
+                let handed = unhex(&node.raw);
+                assert!(node.raw_truncated);
+                assert_eq!(handed, &wire[..wire.len() - secret], "all but the secret");
+                // Not a run of it anywhere in what goes to the host.
+                for run in wire[wire.len() - secret..].chunks_exact(8) {
+                    assert!(!json.contains(&to_hex(run)), "secret octets handed over");
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked >= 4, "primary keys and subkeys of both");
     }
 
     #[test]
