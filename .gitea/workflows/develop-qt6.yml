@@ -46,6 +46,10 @@ env:
   # Incremental artifacts only grow the cargo caches below; CI never reuses
   # them for the crate it rebuilds.
   CARGO_INCREMENTAL: "0"
+  # A pull request saves the caches that hold build output under keys of its
+  # own, which no push run and no other pull request restores: what its code
+  # wrote never reaches main. It still starts from main's caches.
+  CACHE_SCOPE: ${{ github.event_name == 'pull_request' && format('pr{0}-', github.event.pull_request.number) || '' }}
 
 jobs:
   build:
@@ -70,7 +74,7 @@ jobs:
 
       - name: Cache APT packages
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: /var/cache/apt/archives
           key: ${{ runner.os }}-apt-${{ hashFiles('.gitea/workflows/develop-qt6.yml') }}
@@ -104,6 +108,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           # The RelWithDebInfo objects only; the asan job keeps its own.
           max-size: 1G
 
@@ -119,7 +125,7 @@ jobs:
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -127,8 +133,9 @@ jobs:
             ~/.cargo/git/db/
             rust/target/
             build/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       # Errors only: clippy's deny-by-default lints are real faults (a loop
@@ -143,7 +150,7 @@ jobs:
       - name: Cache googletest
         id: cache-googletest
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ${{github.workspace}}/third_party/googletest
@@ -255,6 +262,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 2G
 
       - name: Install Rust
@@ -267,21 +276,22 @@ jobs:
       # is rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build-asan/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       - name: Cache googletest
         id: cache-googletest
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ${{github.workspace}}/third_party/googletest
@@ -308,11 +318,12 @@ jobs:
       # incrementally (ccache also warms ~/.ccache for the instrumented objects).
       - name: Cache ASan build
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: ${{github.workspace}}/build-asan
-          key: ${{ runner.os }}-build-asan-${{ github.sha }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-build-asan-${{ github.sha }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-build-asan-
             ${{ runner.os }}-build-asan-
 
       - name: Run ASan/UBSan Stress Tests
@@ -399,6 +410,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 1G
 
       - name: Install Rust
@@ -411,15 +424,16 @@ jobs:
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       - name: Install sq
@@ -496,6 +510,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 1G
 
       - name: Install Rust
@@ -508,15 +524,16 @@ jobs:
       # crate is rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build-android/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       # MobileScaleTest makes its thousand keys with sq, and fails without it.
