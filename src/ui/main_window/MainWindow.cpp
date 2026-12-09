@@ -39,6 +39,7 @@
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/rules/KeyCategoryRules.h"
 #include "ui/GpgFrontendApplication.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
@@ -499,7 +500,7 @@ void MainWindow::populate_key_category_menu(int channel,
   };
 
   // When viewing a custom category tab, offer to remove the key from it.
-  if (current_tab_id.startsWith("cat:") &&
+  if (IsCustomCategoryId(current_tab_id) &&
       repo.Contains(current_tab_id, key_id)) {
     auto* remove_act =
         add_key_2_category_menu_->addAction(tr("Remove From This Category"));

@@ -50,6 +50,7 @@
 #include "shell/models/GpgKeyTableModel.h"
 #include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
+#include "shell/rules/KeyCategoryRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/KeyCategoryEditDialog.h"
@@ -1431,7 +1432,7 @@ void KeyMgmt::populate_key_category_menu(int channel,
   };
 
   // When viewing a custom category tab, offer to remove the keys from it.
-  if (current_tab_id.startsWith("cat:")) {
+  if (IsCustomCategoryId(current_tab_id)) {
     const bool any_member = std::any_of(
         key_ids.cbegin(), key_ids.cend(),
         [&](const QString& id) { return repo.Contains(current_tab_id, id); });

@@ -159,4 +159,20 @@ TEST(KeyCategoryRulesTest, OnlyTheBuiltInTabsAreBuiltIn) {
   EXPECT_FALSE(MatchesBuiltinKeyCategory(u"revoked"_s, nullptr).has_value());
 }
 
+TEST(KeyCategoryRulesTest, CustomIdsAreTheCatPrefixed) {
+  EXPECT_TRUE(IsCustomCategoryId(kCustomKeyCategoryIdPrefix + u"0A1B"_s));
+  EXPECT_TRUE(IsCustomCategoryId(u"cat:0A1B"_s));
+  EXPECT_FALSE(IsCustomCategoryId(u"default"_s));
+  EXPECT_FALSE(IsCustomCategoryId(u"has_private_key"_s));
+}
+
+TEST(KeyCategoryRulesTest, OrderFollowsTheSavedOrderThenTheRest) {
+  const QStringList present{u"a"_s, u"b"_s, u"c"_s, u"d"_s};
+  // Saved ids that are gone are skipped; new ones keep their place at the end.
+  EXPECT_EQ(OrderIdsBy(present, {u"c"_s, u"gone"_s, u"a"_s}),
+            (QStringList{u"c"_s, u"a"_s, u"b"_s, u"d"_s}));
+  EXPECT_EQ(OrderIdsBy(present, {}), present);
+  EXPECT_EQ(OrderIdsBy({}, {u"a"_s}), QStringList{});
+}
+
 }  // namespace GpgFrontend::Test

@@ -30,16 +30,6 @@
 
 namespace GpgFrontend::UI {
 
-/// Whether @p id names a user-defined category (prefixed "cat:").
-auto GF_UI_EXPORT IsCustomCategoryId(const QString& id) -> bool;
-
-/**
- * @brief Order the ids that are actually present to match @p saved, appending
- * any present id that is not in @p saved at the end (in its current order).
- */
-auto GF_UI_EXPORT OrderIdsBy(const QStringList& present,
-                             const QStringList& saved) -> QStringList;
-
 /**
  * @brief The display colour of a category: the user-chosen colour (or a custom
  * category's own) from the category cache, else @p hint, else the default.

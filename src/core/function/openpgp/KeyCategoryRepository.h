@@ -39,6 +39,9 @@
 
 namespace GpgFrontend {
 
+/// The prefix of a user-defined category's id; built-in ids never have it.
+inline constexpr QLatin1StringView kCustomKeyCategoryIdPrefix{"cat:"};
+
 /**
  * @brief Singleton repository for managing key categories on a given channel.
  *

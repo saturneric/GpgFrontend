@@ -82,14 +82,7 @@ auto KeyCategoriesController::ordered_ids() const -> QStringList {
     if (!c.builtin) ids << c.id;
   }
   // The desktop's order for its custom tabs, then whatever it does not name.
-  QStringList ordered;
-  for (const auto& id : repo.GetTabOrder(OrderKey())) {
-    if (ids.contains(id) && !ordered.contains(id)) ordered << id;
-  }
-  for (const auto& id : ids) {
-    if (!ordered.contains(id)) ordered << id;
-  }
-  return ordered;
+  return OrderIdsBy(ids, repo.GetTabOrder(OrderKey()));
 }
 
 auto KeyCategoriesController::Categories() const -> QVariantList {

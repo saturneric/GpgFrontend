@@ -28,6 +28,8 @@
 
 #include "shell/rules/KeyCategoryRules.h"
 
+#include "core/function/openpgp/KeyCategoryRepository.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -186,6 +188,22 @@ auto KeyCategoryDefaultColor(const QString& id) -> QColor {
     return QColor(*it);
   }
   return KeyCategoryFallbackColor(id);
+}
+
+auto IsCustomCategoryId(const QString& id) -> bool {
+  return id.startsWith(kCustomKeyCategoryIdPrefix);
+}
+
+auto OrderIdsBy(const QStringList& present, const QStringList& saved)
+    -> QStringList {
+  QStringList result;
+  for (const auto& id : saved) {
+    if (present.contains(id) && !result.contains(id)) result << id;
+  }
+  for (const auto& id : present) {
+    if (!result.contains(id)) result << id;
+  }
+  return result;
 }
 
 }  // namespace GpgFrontend

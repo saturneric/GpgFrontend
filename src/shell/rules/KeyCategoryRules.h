@@ -107,4 +107,15 @@ auto GF_SHELL_EXPORT KeyCategoryFallbackColor(const QString& id) -> QColor;
  */
 auto GF_SHELL_EXPORT KeyCategoryDefaultColor(const QString& id) -> QColor;
 
+/// Whether @p id names a user-defined category (kCustomKeyCategoryIdPrefix).
+auto GF_SHELL_EXPORT IsCustomCategoryId(const QString& id) -> bool;
+
+/**
+ * @brief Order the ids that are actually present to match @p saved, appending
+ * any present id that is not in @p saved at the end (in its current order).
+ * The desktop's tabs and the phone's list keep the same order with it.
+ */
+auto GF_SHELL_EXPORT OrderIdsBy(const QStringList& present,
+                                const QStringList& saved) -> QStringList;
+
 }  // namespace GpgFrontend

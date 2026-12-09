@@ -1118,7 +1118,7 @@ void KeyList::RebuildCategoryTabs() {
   // Drop rows whose category no longer exists.
   for (int i = ui_->categoryList->count() - 1; i >= 0; --i) {
     const auto id = ui_->categoryList->item(i)->data(Qt::UserRole).toString();
-    if (!id.startsWith("cat:") || desired_ids.contains(id)) continue;
+    if (!IsCustomCategoryId(id) || desired_ids.contains(id)) continue;
 
     delete ui_->categoryList->takeItem(i);
     if (auto* page = pages_.take(id); page != nullptr) {
@@ -1312,7 +1312,7 @@ void KeyList::apply_saved_tab_order() {
 }
 
 void KeyList::delete_category(const QString& id, const QString& name) {
-  if (!id.startsWith("cat:")) return;  // safety: only categories are deletable
+  if (!IsCustomCategoryId(id)) return;  // safety: only categories are deletable
 
   auto ret = QMessageBox::question(
       this, tr("Delete Category"),

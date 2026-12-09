@@ -39,11 +39,9 @@ namespace GpgFrontend::Test {
 
 namespace {
 
-using UI::IsCustomCategoryId;
 using UI::KeysPickerBuiltinCategories;
 using UI::KeysPickerCategoryAccepts;
 using UI::MergePickedRecipients;
-using UI::OrderIdsBy;
 using UI::PickedKeyOwner;
 using UI::PickedKeySpec;
 using UI::PreferPickedSubkeys;
@@ -275,21 +273,6 @@ TEST(KeysPickerSubkeyTest, KeysAloneAndGroupsStayInTheOrderPicked) {
   EXPECT_TRUE(PickedKeySpec(picked.at(1)).isEmpty());
   EXPECT_EQ(PickedKeySpec(picked.at(2)), QString(39, u'B') + u"1!"_s);
   EXPECT_EQ(PickedKeySpec(picked.at(3)), QString(40, u'C'));
-}
-
-TEST(KeyCategoryRailTest, CustomIdsAreTheCatPrefixed) {
-  EXPECT_TRUE(IsCustomCategoryId(u"cat:0A1B"_s));
-  EXPECT_FALSE(IsCustomCategoryId(u"default"_s));
-  EXPECT_FALSE(IsCustomCategoryId(u"has_private_key"_s));
-}
-
-TEST(KeyCategoryRailTest, OrderFollowsTheSavedOrderThenTheRest) {
-  const QStringList present{u"a"_s, u"b"_s, u"c"_s, u"d"_s};
-  // Saved ids that are gone are skipped; new ones keep their place at the end.
-  EXPECT_EQ(OrderIdsBy(present, {u"c"_s, u"gone"_s, u"a"_s}),
-            (QStringList{u"c"_s, u"a"_s, u"b"_s, u"d"_s}));
-  EXPECT_EQ(OrderIdsBy(present, {}), present);
-  EXPECT_EQ(OrderIdsBy({}, {u"a"_s}), QStringList{});
 }
 
 }  // namespace GpgFrontend::Test

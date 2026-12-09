@@ -91,7 +91,8 @@ void KeyCategoryRepository::persist_categories() {
 auto KeyCategoryRepository::AddCategory(const QString& name,
                                         const QString& color) -> QString {
   KeyCategoryCO c;
-  c.id = "cat:" + QUuid::createUuid().toRfc4122().toHex().left(14).toUpper();
+  c.id = kCustomKeyCategoryIdPrefix +
+         QUuid::createUuid().toRfc4122().toHex().left(14).toUpper();
   c.name = name;
   c.color = color;
   c.builtin = false;

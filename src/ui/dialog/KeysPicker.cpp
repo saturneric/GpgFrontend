@@ -36,6 +36,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgSubKey.h"
 #include "shell/present/KeyStatus.h"
+#include "shell/rules/KeyCategoryRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/widgets/KeyTreeView.h"
 

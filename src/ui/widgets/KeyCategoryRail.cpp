@@ -47,22 +47,6 @@ constexpr int kRailWidth = 28;
 
 }  // namespace
 
-auto IsCustomCategoryId(const QString& id) -> bool {
-  return id.startsWith("cat:");
-}
-
-auto OrderIdsBy(const QStringList& present, const QStringList& saved)
-    -> QStringList {
-  QStringList result;
-  for (const auto& id : saved) {
-    if (present.contains(id) && !result.contains(id)) result << id;
-  }
-  for (const auto& id : present) {
-    if (!result.contains(id)) result << id;
-  }
-  return result;
-}
-
 auto ResolveKeyCategoryColor(int channel, const QString& id,
                              const QString& hint) -> QColor {
   // A user-chosen colour (or a custom category's own colour) from the category
