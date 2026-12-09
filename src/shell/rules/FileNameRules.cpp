@@ -161,4 +161,13 @@ auto SetExtensionOfOutputFileForArchive(const QString& path, GpgOperation opera,
   }
 }
 
+auto NumberedFileName(const QString& name, int n, bool folder) -> QString {
+  const auto dot = folder ? -1 : name.lastIndexOf(QLatin1Char('.'));
+  if (dot <= 0) return QStringLiteral("%1 (%2)").arg(name).arg(n);
+  return QStringLiteral("%1 (%2)%3")
+      .arg(name.left(dot))
+      .arg(n)
+      .arg(name.mid(dot));
+}
+
 }  // namespace GpgFrontend

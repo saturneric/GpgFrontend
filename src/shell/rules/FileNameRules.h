@@ -107,4 +107,19 @@ auto GF_SHELL_EXPORT SetExtensionOfOutputFileForArchive(
     const QString& path, GpgOperation opera, bool ascii,
     QStringView archive_suffix = u"tar") -> QString;
 
+/**
+ * @brief The @p n th name to try when @p name is taken: "a (2).txt".
+ *
+ * The number goes before the last extension, so the name still says what
+ * kind of file it is. A folder, a name without a dot and a dot-file
+ * (".htaccess") get it at the end: a leading dot is not an extension.
+ *
+ * @param name the name that is taken, without a directory
+ * @param n the number, from 2
+ * @param folder true for a folder, whose dots are never an extension
+ * @return the numbered name
+ */
+auto GF_SHELL_EXPORT NumberedFileName(const QString& name, int n,
+                                      bool folder = false) -> QString;
+
 }  // namespace GpgFrontend

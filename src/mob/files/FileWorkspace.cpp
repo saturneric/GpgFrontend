@@ -1553,13 +1553,8 @@ auto FileWorkspace::unique_name(const QString& name) const -> QString {
         [&candidate](const auto& entry) { return entry->name == candidate; });
   };
   if (!taken(name)) return name;
-  // Before the last extension, so the name still says what kind it is.
-  const auto dot = name.lastIndexOf(QLatin1Char('.'));
-  const auto base = dot > 0 ? name.left(dot) : name;
-  const auto extension = dot > 0 ? name.mid(dot) : QString();
   for (int n = 2;; ++n) {
-    const auto candidate =
-        QStringLiteral("%1 (%2)%3").arg(base).arg(n).arg(extension);
+    const auto candidate = NumberedFileName(name, n);
     if (!taken(candidate)) return candidate;
   }
 }
