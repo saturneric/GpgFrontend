@@ -16828,6 +16828,11 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Les phrases secrètes en cache ont été oubliées, mais l&apos;agent GnuPG n&apos;a pas pu oublier les siennes.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Exportation en cours</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

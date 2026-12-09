@@ -16832,6 +16832,11 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Le passphrase in cache sono state dimenticate, ma non è stato possibile chiedere all&apos;agente di GnuPG di dimenticare le sue.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Esportazione in corso</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

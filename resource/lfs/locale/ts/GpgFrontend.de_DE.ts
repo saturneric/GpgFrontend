@@ -16827,6 +16827,11 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Zwischengespeicherte Passphrasen vergessen, aber der GnuPG-Agent konnte nicht angewiesen werden, seine eigenen zu vergessen.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Wird exportiert</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

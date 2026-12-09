@@ -170,15 +170,27 @@ void MainWindow::slot_append_selected_keys() {
   auto keys = m_key_list_->GetSelectedKeys();
   if (keys.empty()) return;
 
-  auto [err, gf_buffer] = KeyImportExportOperation::GetInstance(
-                              m_key_list_->GetCurrentGpgContextChannel())
-                              .ExportKey(keys.front(), false, true, false);
+  // On the GPG runner: under GnuPG the export is a gpg run, which waits on
+  // the keyring lock.
+  const auto channel = m_key_list_->GetCurrentGpgContextChannel();
+  const auto key = keys.front();
+  auto gf_buffer = std::make_shared<GFBuffer>();
+  const QPointer<MainWindow> self(this);
+  const auto err = GpgOperaHelper::RunOffGuiThread(
+      this, tr("Exporting"), channel, [=]() -> GFError {
+        auto [err, buffer] =
+            KeyImportExportOperation::GetInstance(channel).ExportKey(
+                key, false, true, false);
+        *gf_buffer = buffer;
+        return err;
+      });
+  if (self == nullptr) return;
   if (!err.Ok()) {
     RaiseMessageBox(this, err);
     return;
   }
 
-  auto key_text = gf_buffer.ConvertToQByteArray();
+  auto key_text = gf_buffer->ConvertToQByteArray();
 
   // A structured document has a proper place for a key -- an
   // application/pgp-keys part -- so its view is offered the key first. Only a

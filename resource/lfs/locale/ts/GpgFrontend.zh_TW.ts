@@ -16521,6 +16521,11 @@ Would you like to fetch these keys from the key server?</source>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>已清除快取的密碼，但無法讓 GnuPG 代理清除它自己快取的密碼。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>匯出中</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

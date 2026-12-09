@@ -855,17 +855,28 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
   box.setEscapeButton(QMessageBox::No);
   const int ret = box.exec();
 
-  if (ret == QMessageBox::Yes) {
-    const auto deleted = KeyManagementOperation::GetInstance(
-                             key_list_->GetCurrentGpgContextChannel())
-                             .DeleteKeys(keys);
-    emit SignalKeyStatusUpdated();
-    if (!deleted) {
-      QMessageBox::critical(
-          this, tr("Deleting Keys"),
-          tr("Not every selected key could be deleted. The key list shows "
-             "the ones that are still there."));
-    }
+  if (ret != QMessageBox::Yes) return;
+
+  // On the GPG runner, as the other bulk actions: one gpg run per key, each
+  // waiting on the keyring lock, used to freeze the window for the whole loop.
+  const auto channel = key_list_->GetCurrentGpgContextChannel();
+  auto deleted = std::make_shared<bool>(false);
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyMgmt> self(this);
+  const auto err = GpgOperaHelper::RunOffGuiThread(
+      this, tr("Deleting Keys"), channel, [=]() -> GFError {
+        *deleted =
+            KeyManagementOperation::GetInstance(channel).DeleteKeys(keys);
+        return {};
+      });
+  if (self == nullptr) return;
+
+  emit SignalKeyStatusUpdated();
+  if (!err.Ok() || !*deleted) {
+    QMessageBox::critical(
+        this, tr("Deleting Keys"),
+        tr("Not every selected key could be deleted. The key list shows "
+           "the ones that are still there."));
   }
 }
 

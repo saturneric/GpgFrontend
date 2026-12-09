@@ -16273,6 +16273,11 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Zapamiętane hasła zostały zapomniane, ale nie udało się poprosić agenta GnuPG o zapomnienie jego własnych.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Eksportowanie</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

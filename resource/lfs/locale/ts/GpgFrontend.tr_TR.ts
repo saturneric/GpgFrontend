@@ -15776,6 +15776,11 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Önbellekteki parolalar unutuldu, ancak GnuPG ajanına kendi parolalarını unutması söylenemedi.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Dışa aktarılıyor</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

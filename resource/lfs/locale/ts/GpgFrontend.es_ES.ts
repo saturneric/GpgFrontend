@@ -16849,6 +16849,11 @@ Faltan las siguientes huellas:
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Se olvidaron las frases de contraseña en caché, pero no se pudo pedir al agente de GnuPG que olvidara las suyas.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Exportando</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>

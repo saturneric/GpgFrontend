@@ -16881,6 +16881,11 @@ Would you like to fetch these keys from the key server?</source>
         <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
         <translation>Кэшированные парольные фразы забыты, но агенту GnuPG не удалось передать команду забыть свои.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
+        <source>Exporting</source>
+        <translation>Экспорт</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
