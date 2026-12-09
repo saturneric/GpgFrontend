@@ -101,9 +101,10 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
    * Nothing is ever written through a link, so a link out of the tree cannot
    * be used by the extraction itself. It is still a door left in the
    * destination for whoever opens it later. Off, a link is kept only when its
-   * target is relative and, decided on the names alone, stays inside.
+   * target is relative and, decided on the names alone, stays inside. Off by
+   * default, so a caller has to ask for such a door.
    */
-  bool allow_escaping_symlinks = true;
+  bool allow_escaping_symlinks = false;
 
   /// Hard links are extracted rather than refused. Even then a link may only
   /// name a regular file extracted earlier from the same archive.
@@ -186,7 +187,8 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   /**
    * @brief The historical behaviour, for archives the user built themselves.
    *
-   * @return a policy with no limits and links allowed
+   * @return a policy with no limits and links allowed, as long as a symbolic
+   * link stays inside the destination
    */
   [[nodiscard]] static auto Permissive() -> ArchiveExtractPolicy;
 

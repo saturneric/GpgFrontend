@@ -55,10 +55,10 @@ auto ExtractArchiveHelper(const QString& out_path,
   auto ex = CreateStandardGFDataExchanger();
 
   // The archive came from whoever encrypted the file. Its links may stay, as
-  // the folder had them, but not one that points out of the folder: committed
-  // into the user's directory, a link to ~/.ssh is a door the sender chose.
-  auto policy = ArchiveExtractPolicy::Permissive();
-  policy.allow_escaping_symlinks = false;
+  // the folder had them, but not one that points out of the folder (the
+  // policy's default): committed into the user's directory, a link to ~/.ssh
+  // is a door the sender chose.
+  const auto policy = ArchiveExtractPolicy::Permissive();
 
   ArchiveFileOperator::ExtractArchiveFromDataExchanger(
       ex, out_path,

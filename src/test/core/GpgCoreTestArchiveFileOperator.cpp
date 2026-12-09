@@ -609,7 +609,7 @@ TEST(ArchiveFileOperatorTest, RefusesAbsoluteEntryName) {
 
 TEST(ArchiveFileOperatorTest, StrictRefusesSymlinkPermissiveAllowsIt) {
   QByteArray tar;
-  tar.append(TarHeader("link", '2', 0, "/etc/passwd"));
+  tar.append(TarHeader("link", '2', 0, "a.txt"));
   tar.append(TarEnd());
 
   {
@@ -1344,10 +1344,11 @@ TEST(ArchiveEntryPathTest, RefusesNamesWindowsCannotStoreWhenAsked) {
 
 // A folder someone sent may keep its links, but not one leading out of it:
 // committed into the user's directory, a link to ~/.ssh is a door the sender
-// chose.
-TEST(ArchiveFileOperatorTest, EscapingSymlinksAreRefusedWhenAsked) {
-  auto policy = ArchiveExtractPolicy::Permissive();
-  policy.allow_escaping_symlinks = false;
+// chose. Every policy refuses them unless the caller asks otherwise.
+TEST(ArchiveFileOperatorTest, EscapingSymlinksAreRefusedByDefault) {
+  const auto policy = ArchiveExtractPolicy::Permissive();
+  ASSERT_FALSE(policy.allow_escaping_symlinks);
+  ASSERT_FALSE(ArchiveExtractPolicy{}.allow_escaping_symlinks);
 
   const QList<QPair<QByteArray, QByteArray>> refused = {
       {"link", "/etc/passwd"},
