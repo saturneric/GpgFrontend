@@ -3203,6 +3203,11 @@
         <source>A key database is still being opened.</source>
         <translation>仍在打开密钥数据库。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyDatabaseNames.cpp" line="90"/>
+        <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
+        <translation>Windows 将此名称保留给设备，任何文件夹都不能使用它。请换一个名称。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>
@@ -16744,6 +16749,26 @@ Would you like to fetch these keys from the key server?</source>
         <source>Select Keys</source>
         <translation>选择密钥</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="355"/>
+        <source>Forget Cached Passphrases</source>
+        <translation>清除缓存的密码</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="356"/>
+        <source>Forget every passphrase kept in memory; the next operation asks for it again</source>
+        <translation>清除内存中保存的所有密码；下一次操作会重新询问</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="361"/>
+        <source>Cached passphrases forgotten.</source>
+        <translation>已清除缓存的密码。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="362"/>
+        <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
+        <translation>已清除缓存的密码，但无法让 GnuPG 代理清除它自己缓存的密码。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -26098,6 +26123,16 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
         <source>%1 keys in this package could not be read, so they are not listed.</source>
         <translation>此密钥包中有 %1 个密钥无法读取，因此未列出。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="319"/>
+        <source>Its native folder holds files that its signature does not cover: %1. An external module may contain only its own library.</source>
+        <translation>其原生文件夹中有签名未涵盖的文件：%1。外部模块只能包含它自己的库。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="247"/>
+        <source>This is an older release than one that was used before, and its publisher replaced that release for a security reason. Enable it again to use this release anyway.</source>
+        <translation>这是比之前使用过的版本更旧的版本，其发布者已出于安全原因替换了那个版本。重新启用它即可仍然使用此版本。</translation>
     </message>
 </context>
 <context>

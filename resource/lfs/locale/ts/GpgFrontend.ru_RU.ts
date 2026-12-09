@@ -3233,6 +3233,11 @@
         <source>A key database is still being opened.</source>
         <translation>База ключей ещё открывается.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyDatabaseNames.cpp" line="90"/>
+        <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
+        <translation>Windows резервирует это имя для устройства, поэтому так нельзя назвать папку. Выберите другое имя.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>
@@ -16851,6 +16856,26 @@ Would you like to fetch these keys from the key server?</source>
         <source>Select Keys</source>
         <translation>Выбрать ключи</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="355"/>
+        <source>Forget Cached Passphrases</source>
+        <translation>Забыть кэшированные парольные фразы</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="356"/>
+        <source>Forget every passphrase kept in memory; the next operation asks for it again</source>
+        <translation>Забыть все парольные фразы, хранящиеся в памяти; следующая операция запросит их снова</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="361"/>
+        <source>Cached passphrases forgotten.</source>
+        <translation>Кэшированные парольные фразы забыты.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="362"/>
+        <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
+        <translation>Кэшированные парольные фразы забыты, но агенту GnuPG не удалось передать команду забыть свои.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -26229,6 +26254,16 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
         <source>%1 keys in this package could not be read, so they are not listed.</source>
         <translation>Не удалось прочитать ключей в этом пакете: %1, поэтому они не показаны.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="319"/>
+        <source>Its native folder holds files that its signature does not cover: %1. An external module may contain only its own library.</source>
+        <translation>Его папка native содержит файлы, не охваченные его подписью: %1. Внешний модуль может содержать только свою библиотеку.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="247"/>
+        <source>This is an older release than one that was used before, and its publisher replaced that release for a security reason. Enable it again to use this release anyway.</source>
+        <translation>Это более старый выпуск, чем использовавшийся ранее, а издатель заменил тот выпуск по соображениям безопасности. Включите его снова, чтобы всё равно использовать этот выпуск.</translation>
     </message>
 </context>
 <context>

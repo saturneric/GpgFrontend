@@ -3199,6 +3199,11 @@
         <source>A key database is still being opened.</source>
         <translation>Bir anahtar veritabanı hâlâ açılıyor.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyDatabaseNames.cpp" line="90"/>
+        <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
+        <translation>Windows bu adı bir aygıt için ayırır, bu yüzden hiçbir klasör bu adı alamaz. Başka bir ad seçin.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>
@@ -15746,6 +15751,26 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <source>Select Keys</source>
         <translation>Anahtarları seç</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="355"/>
+        <source>Forget Cached Passphrases</source>
+        <translation>Önbellekteki Parolaları Unut</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="356"/>
+        <source>Forget every passphrase kept in memory; the next operation asks for it again</source>
+        <translation>Bellekte tutulan tüm parolaları unut; sonraki işlem yeniden soracak</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="361"/>
+        <source>Cached passphrases forgotten.</source>
+        <translation>Önbellekteki parolalar unutuldu.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="362"/>
+        <source>Cached passphrases forgotten, but GnuPG&apos;s agent could not be told to forget its own.</source>
+        <translation>Önbellekteki parolalar unutuldu, ancak GnuPG ajanına kendi parolalarını unutması söylenemedi.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::MetaListPanel</name>
@@ -24396,6 +24421,16 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="269"/>
         <source>%1 keys in this package could not be read, so they are not listed.</source>
         <translation>Bu paketteki %1 anahtar okunamadı, bu yüzden listelenmiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="319"/>
+        <source>Its native folder holds files that its signature does not cover: %1. An external module may contain only its own library.</source>
+        <translation>Yerel klasörü, imzasının kapsamadığı dosyalar içeriyor: %1. Harici bir modül yalnızca kendi kitaplığını içerebilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="247"/>
+        <source>This is an older release than one that was used before, and its publisher replaced that release for a security reason. Enable it again to use this release anyway.</source>
+        <translation>Bu, daha önce kullanılan bir sürümden daha eski bir sürüm ve yayıncısı o sürümü bir güvenlik nedeniyle değiştirdi. Yine de bu sürümü kullanmak için yeniden etkinleştirin.</translation>
     </message>
 </context>
 <context>
