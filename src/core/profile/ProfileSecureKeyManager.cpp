@@ -743,22 +743,34 @@ auto ProfileSecureKeyManager::fetch_time_related_key(const GFBuffer& app_key)
     return {};
   }
 
-  active_key_id_ = key_id;
-
   const auto key_name = key_id.ConvertToQByteArray().toHex().left(16) + ".key";
 
-  if (accessor_->Exists(ProfileArea::kSecure, key_name)) return key;
+  // Whether the file under that name opens to this very key. A file that is
+  // there but does not is left as it is: it is not ours to overwrite.
+  const auto file_holds_key = [&]() -> bool {
+    auto stored = accessor_->Read(ProfileArea::kSecure, key_name);
+    if (!stored) return false;
+    auto opened = GFBufferFactory::DecryptLite(app_key, *stored);
+    return opened && *opened == key;
+  };
 
-  auto e_key = GFBufferFactory::EncryptLite(app_key, key);
-  if (!e_key) {
+  bool in_place = false;
+  if (accessor_->Exists(ProfileArea::kSecure, key_name)) {
+    in_place = file_holds_key();
+  } else if (auto e_key = GFBufferFactory::EncryptLite(app_key, key); !e_key) {
     LOG_E() << "encrypt time-rotated key failed, won't write it to disk";
+  } else {
+    in_place = accessor_->Write(ProfileArea::kSecure, key_name, *e_key) &&
+               file_holds_key();
+  }
+
+  if (!in_place) {
+    LOG_E() << "the time-rotated key is not kept on disk:" << key_name
+            << "; this session keeps writing under the profile's own key";
     return key;
   }
 
-  if (!accessor_->Write(ProfileArea::kSecure, key_name, *e_key)) {
-    LOG_E() << "write time-rotated key failed:" << key_name;
-  }
-
+  active_key_id_ = key_id;
   return key;
 }
 

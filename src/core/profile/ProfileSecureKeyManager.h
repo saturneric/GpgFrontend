@@ -659,10 +659,16 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * Setting, changing or clearing a PIN must never orphan a rotated key.
    *
    * Also sets the active key ID, since in this mode new objects are written
-   * under the rotated key rather than the root one.
+   * under the rotated key rather than the root one -- but only once the key's
+   * file is in place and opens to it. A later session finds the rotated keys
+   * by their files alone, so an object written under a key with no file would
+   * lose its key when the period ends. Without the file this session keeps
+   * writing under the root key.
    *
    * @param app_key the profile's key to derive from
-   * @return key material, or an empty buffer on failure
+   * @return key material, also when it could not be made active (it still
+   * opens what this period wrote), or an empty buffer when it could not be
+   * derived
    */
   auto fetch_time_related_key(const GFBuffer& app_key) -> GFBuffer;
 

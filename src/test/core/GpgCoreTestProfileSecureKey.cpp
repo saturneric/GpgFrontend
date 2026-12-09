@@ -36,6 +36,7 @@
 #include "core/function/SecureRandomGenerator.h"
 #include "core/function/SystemSecretStore.h"
 #include "core/profile/ProfileAccessor.h"
+#include "core/profile/ProfileAreaTraits.h"
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/profile/ProfileSession.h"
@@ -2254,6 +2255,79 @@ TEST(AppSecureKeyRotationTest, RotatedKeysAreReadableWithoutRotating) {
   // Reading only: new objects still go under the root key.
   EXPECT_EQ(single.ActiveKeyId(),
             ProfileSecureKeyManager::CalculateKeyId({}, single.RootKey()));
+}
+
+namespace {
+
+/// A profile folder whose secure area takes app.key and refuses every other
+/// key file, as a full or read-only disk would at the start of a week.
+class RotatedKeyRefusingAccessor final : public FsProfileAccessor {
+ public:
+  using FsProfileAccessor::FsProfileAccessor;
+
+  auto Write(ProfileArea area, const QString& name, const GFBuffer& value)
+      -> bool override {
+    if (area == ProfileArea::kSecure && name.endsWith(u".key"_s) &&
+        name != QLatin1StringView(kProfileRootKeyName)) {
+      return false;
+    }
+    return FsProfileAccessor::Write(area, name, value);
+  }
+};
+
+}  // namespace
+
+/**
+ * A rotated key whose file could not be written is not made active: the next
+ * period finds rotated keys by their files alone, so whatever this session
+ * wrote under it would lose its key then.
+ */
+TEST(AppSecureKeyRotationTest, ARotatedKeyWithNoFileIsNotMadeActive) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<RotatedKeyRefusingAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load({}, {}, true).Ok());
+  EXPECT_EQ(keys.ActiveKeyId(),
+            ProfileSecureKeyManager::CalculateKeyId({}, keys.RootKey()));
+  EXPECT_EQ(accessor->List(ProfileArea::kSecure, u"*.key"_s),
+            QStringList{QString::fromLatin1(kProfileRootKeyName)});
+}
+
+/**
+ * Nor is one whose file is there but does not open to it. The file is left as
+ * it is, and the key still opens what this period wrote before.
+ */
+TEST(AppSecureKeyRotationTest, ARotatedKeyWhoseFileDoesNotOpenIsNotMadeActive) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  GFBuffer rotated_id;
+  {
+    ProfileSecureKeyManager rotating(accessor);
+    ASSERT_TRUE(rotating.Load({}, {}, true).Ok());
+    rotated_id = rotating.ActiveKeyId();
+  }
+  const auto name =
+      rotated_id.ConvertToQByteArray().toHex().left(16) + u".key"_s;
+  const GFBuffer damaged(QByteArray("not the key"));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, name, damaged));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load({}, {}, true).Ok());
+  EXPECT_EQ(keys.ActiveKeyId(),
+            ProfileSecureKeyManager::CalculateKeyId({}, keys.RootKey()));
+  EXPECT_FALSE(keys.KeyById(rotated_id).Empty());
+
+  auto stored = accessor->Read(ProfileArea::kSecure, name);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(*stored, damaged);
 }
 
 /**
