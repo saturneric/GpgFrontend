@@ -82,55 +82,18 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto Native() const -> std::shared_ptr<void>;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsGood() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto ID() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Name() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Email() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Comment() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Fingerprint() const -> QString override;
 
   /**
@@ -154,18 +117,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto OwnerTrustLevel() const -> int;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto PublicKeyAlgo() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Algo() const -> QString override;
 
   /**
@@ -175,11 +128,6 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto LastUpdateTime() const -> QDateTime;
 
-  /**
-   * @brief
-   *
-   * @return QDateTime
-   */
   [[nodiscard]] auto ExpirationTime() const -> QDateTime override;
 
   /**
@@ -273,36 +221,12 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto IsHasCardKey() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsPrivateKey() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsExpired() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsRevoked() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsDisabled() const -> bool override;
 
   /**
@@ -314,16 +238,16 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasMasterKey() const -> bool;
 
   /**
-   * @brief
+   * @brief The subkeys, the primary key first.
    *
-   * @return std::unique_ptr<QList<GpgSubKey>>
+   * @return QList<GpgSubKey>
    */
   [[nodiscard]] auto SubKeys() const -> QList<GpgSubKey>;
 
   /**
    * @brief
    *
-   * @return std::unique_ptr<QList<GpgUID>>
+   * @return QList<GpgUID>
    */
   [[nodiscard]] auto UIDs() const -> QList<GpgUID>;
 

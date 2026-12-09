@@ -74,18 +74,8 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
    */
   auto operator=(const GpgSubKey &) -> GpgSubKey &;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto ID() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Fingerprint() const -> QString override;
 
   /**
@@ -99,55 +89,18 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto Keygrip() const -> QString;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsGood() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Name() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Email() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Comment() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto PublicKeyAlgo() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Algo() const -> QString override;
 
   /**
@@ -176,68 +129,20 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto KeyLength() const -> unsigned int;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasEncrCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasSignCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasCertCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasAuthCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsPrivateKey() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsExpired() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsRevoked() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsDisabled() const -> bool override;
 
   /**
@@ -257,18 +162,8 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto IsCardKey() const -> bool;
 
-  /**
-   * @brief
-   *
-   * @return QDateTime
-   */
   [[nodiscard]] auto CreationTime() const -> QDateTime override;
 
-  /**
-   * @brief
-   *
-   * @return QDateTime
-   */
   [[nodiscard]] auto ExpirationTime() const -> QDateTime override;
 
   /**
