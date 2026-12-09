@@ -365,7 +365,6 @@ void StatusDockPresenter::remember_expanded_height() {
   if (settings_name_.isEmpty()) return;
   SettingsObject so(settings_name_);
   so["expanded_height"] = height;
-  so.Store(so);
 }
 
 void StatusDockPresenter::apply_deferred_geometry() {

@@ -34,6 +34,9 @@ namespace GpgFrontend {
  * @brief The SettingsObject class
  * This class is used to store data for the application securely.
  *
+ * The content is the object itself: operator[] edits it in place, and the
+ * destructor writes it out when it differs from what was loaded. Store() is
+ * only for replacing the whole content with another object.
  */
 class GF_CORE_EXPORT SettingsObject : public QJsonObject {
  public:

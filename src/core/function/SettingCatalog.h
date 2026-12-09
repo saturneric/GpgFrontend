@@ -244,8 +244,9 @@ inline constexpr StringSetting kPreferredSigner{
                                 "Preferred signing key")},
     ""};
 
-/// The phone's operation menus offer Encrypt & Sign too: off, as on the
-/// desktop's toolbar, until asked for.
+/// Retired with the phone's old operation buttons: its PGP button's menu now
+/// offers every operation, and the settings page no longer shows this. Still
+/// kept, because a profile carries it.
 inline constexpr BoolSetting kShowEncryptSign{
     {.key = "mobile/show_encrypt_sign",
      .group = kBEHAVIOUR,
@@ -277,7 +278,7 @@ inline constexpr StateSetting kOpenPgpApiApps{
     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Allowed apps"),
     .locality = kMachine};
 
-/// The phone's operation menus offer Decrypt & Verify too.
+/// Retired with the phone's old operation buttons, like kShowEncryptSign.
 inline constexpr BoolSetting kShowDecryptVerify{
     {.key = "mobile/show_decrypt_verify",
      .group = kBEHAVIOUR,
@@ -298,9 +299,8 @@ inline constexpr BoolSetting kShowSymmetricEncrypt{
          "Offer encrypting to a passphrase instead of to keys.")},
     false};
 
-/// What the phone's Encrypt button does, as the desktop's toolbar default:
-/// "encrypt", "encrypt_sign" or "symmetric". One turned off above is not
-/// used: the button then encrypts.
+/// Retired with the phone's old Encrypt button, like kShowEncryptSign. It held
+/// what that button did: "encrypt", "encrypt_sign" or "symmetric".
 inline constexpr StringSetting kDefaultEncryptOperation{
     {.key = "mobile/default_encrypt_operation",
      .group = kBEHAVIOUR,
@@ -309,7 +309,8 @@ inline constexpr StringSetting kDefaultEncryptOperation{
                                       "What the Encrypt button does.")},
     "encrypt"};
 
-/// What the phone's Decrypt button does: "decrypt" or "decrypt_verify".
+/// Retired with the phone's old Decrypt button, like kShowEncryptSign. It held
+/// what that button did: "decrypt" or "decrypt_verify".
 inline constexpr StringSetting kDefaultDecryptOperation{
     {.key = "mobile/default_decrypt_operation",
      .group = kBEHAVIOUR,
@@ -564,14 +565,6 @@ inline constexpr StringSetting kOSSecretStore{
      .deployment_key = "OSSecretStore"},
     ""};
 
-inline constexpr StringSetting kProfilePackageStorage{
-    {.key = "advanced/profile_package_storage",
-     .group = kSECURITY,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                "Where profile files are opened"),
-     .locality = kMachine},
-    ""};
-
 // ----------------------------------------------------------------- network
 
 inline constexpr BoolSetting kProhibitUpdateCheck{
@@ -667,7 +660,7 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 68> kAll = {
+inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
@@ -715,7 +708,6 @@ inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kSecureLevel,
     &kAppKeyProtection,
     &kOSSecretStore,
-    &kProfilePackageStorage,
     &kProhibitUpdateCheck,
     &kProxyEnable,
     &kProxyType,

@@ -251,7 +251,6 @@ auto InfoBoardWidget::load_persisted_view() const -> int {
 void InfoBoardWidget::persist_view(int index) const {
   SettingsObject so("info_board_state");
   so["view_index"] = index;
-  so.Store(so);
 }
 
 void InfoBoardWidget::UpdateActionButtons() {

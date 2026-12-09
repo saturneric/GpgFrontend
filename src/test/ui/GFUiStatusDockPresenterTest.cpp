@@ -1011,7 +1011,6 @@ TEST(GFUiStatusDockPresenterTest, ATallFrontTabDoesNotShrinkTheSavedPanel) {
     {
       SettingsObject so(name);
       so["expanded_height"] = 0;
-      so.Store(so);
     }
 
     QByteArray state;
@@ -1053,7 +1052,6 @@ TEST(GFUiStatusDockPresenterTest, ATallFrontTabDoesNotShrinkTheSavedPanel) {
 void Remember(const QString& name, int height) {
   SettingsObject so(name);
   so["expanded_height"] = height;
-  so.Store(so);
 }
 
 auto Remembered(const QString& name) -> int {

@@ -78,9 +78,9 @@ enum class SettingLocality : std::uint8_t {
  *
  * One row per key the application reads or writes. Every question that used
  * to be answered by a string list somewhere else -- does this travel in a
- * package, may a new profile start with it, does changing it need a restart,
- * is it secret, what was it called before -- is answered from here instead,
- * so adding a setting means answering all of them once.
+ * package, may a new profile start with it, is it secret, what was it called
+ * before -- is answered from here instead, so adding a setting means
+ * answering all of them once.
  *
  * Plain data, so a catalog of these can be constexpr and a pointer to one is
  * as good as its key.
@@ -99,6 +99,8 @@ struct SettingMeta {
   /// One sentence on what it does, untranslated; see Description().
   const char *description = "";
 
+  /// What a change needs before it takes effect. Recorded only: nothing reads
+  /// it yet, and each settings page announces its own restart.
   SettingRestart restart = SettingRestart::kNONE;
   SettingLocality locality = SettingLocality::kPROFILE;
 
@@ -112,10 +114,6 @@ struct SettingMeta {
   /// The key a deployment override in profile.json pins this with, when it
   /// can be pinned at all.
   const char *deployment_key = nullptr;
-
-  /// The release that first wrote this key; empty for anything older than
-  /// this catalog.
-  const char *since = "";
 
   /// The key this setting was stored under before, so a migration knows what
   /// to look for. A rename with a value conversion keeps its own rung in

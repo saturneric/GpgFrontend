@@ -147,10 +147,9 @@ auto ProfileStoragePolicyFromString(const QString &s) -> ProfileStoragePolicy {
 }
 
 auto ResolveProfileStoragePolicy() -> ProfileStoragePolicy {
-  // The environment first, and for now the only source: reading it from the
-  // launching profile's settings is wired up separately, because working out
-  // which profile launched this one is a different question from what the
-  // policy means.
+  // The environment is the only source. Reading it from the launching
+  // profile's settings would first need a way to tell which profile launched
+  // this one.
   const auto from_env = qEnvironmentVariable(kProfileStoragePolicyEnv);
   if (!from_env.trimmed().isEmpty()) {
     return ProfileStoragePolicyFromString(from_env);
