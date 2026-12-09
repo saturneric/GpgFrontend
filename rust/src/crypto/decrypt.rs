@@ -1418,54 +1418,38 @@ pub fn decrypt_internal(
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     user_data: *mut c_void,
 ) -> Result<DecryptResultInternal, GfrStatus> {
-    // The plaintext, wiped when it goes. Sized from the ciphertext, which an
-    // uncompressed plaintext never outgrows: a Vec that grows frees its old
-    // allocation unwiped. A compressed one can still outgrow it.
-    let mut output_data = Zeroizing::new(Vec::with_capacity(encrypted_data.len()));
-
-    // Auto-detect ASCII armor by checking for the standard PGP header.
-    // If it's not valid UTF-8, it's definitely a binary packet.
-    let is_armor = std::str::from_utf8(encrypted_data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
-
-    // RFC 9580 §6: whitespace inside the base64 is ignored.
-    let normalized = crate::utils::normalized_armor(encrypted_data);
-    let encrypted_data: &[u8] = &normalized;
-
-    // Wrap the in-memory byte slice into a Read stream
-    let input_cursor = Cursor::new(encrypted_data);
-
-    // Delegate all the heavy lifting to the stream implementation
-    let stream_result = decrypt_message_stream(
+    let result = decrypt_and_verify_internal(
         channel,
-        input_cursor,
-        &mut *output_data, // Passes as Write stream
-        is_armor,
+        encrypted_data,
         fetch_seckey_cb,
         fetch_pwd_cb,
-        None, // fetch_pubkey_cb is not needed for decryption-only
+        None, // no signature is checked on decryption only
         user_data,
-        memory_sink(encrypted_data.len()),
     )?;
-
     Ok(DecryptResultInternal {
-        data: std::mem::take(&mut *output_data),
-        filename: stream_result.filename,
-        sym_algo: stream_result.sym_algo,
-        cipher_warning: stream_result.cipher_warning,
-        recipients: stream_result.recipients,
+        data: result.data,
+        filename: result.filename,
+        sym_algo: result.sym_algo,
+        cipher_warning: result.cipher_warning,
+        recipients: result.recipients,
     })
+}
+
+/// An in-memory message ready to parse: the armor's whitespace removed (RFC
+/// 9580 §6), and whether it is armored at all (binary data is not UTF-8, or
+/// does not start with the message header).
+fn in_memory_message(data: &[u8]) -> (std::borrow::Cow<'_, [u8]>, bool) {
+    let normalized = crate::utils::normalized_armor(data);
+    let is_armor = std::str::from_utf8(&normalized)
+        .is_ok_and(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"));
+    (normalized, is_armor)
 }
 
 /// True if `data`, armored or binary, is an encrypted message only a password
 /// opens: one or more SKESK packets and no PKESK (RFC 9580 §5.1, §5.3).
 /// Nothing is decrypted; anything that is not such a message is false.
 pub fn is_password_only_message(data: &[u8]) -> bool {
-    let is_armor = std::str::from_utf8(data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
-    let normalized = crate::utils::normalized_armor(data);
+    let (normalized, is_armor) = in_memory_message(data);
     let input = Cursor::new(&normalized[..]);
     let parsed = if is_armor {
         Message::from_armor(input).map(|(msg, _)| msg)
@@ -1484,17 +1468,12 @@ pub fn decrypt_and_verify_internal(
     fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
     user_data: *mut std::ffi::c_void,
 ) -> Result<DecryptAndVerifyResultInternal, GfrStatus> {
-    // RFC 9580 §6: whitespace inside the base64 is ignored.
-    let normalized = crate::utils::normalized_armor(encrypted_data);
+    let (normalized, is_armor) = in_memory_message(encrypted_data);
     let encrypted_data: &[u8] = &normalized;
     // The plaintext, wiped when it goes. Sized from the ciphertext, which an
     // uncompressed plaintext never outgrows: a Vec that grows frees its old
     // allocation unwiped. A compressed one can still outgrow it.
     let mut output_data = Zeroizing::new(Vec::with_capacity(encrypted_data.len()));
-
-    let is_armor = std::str::from_utf8(encrypted_data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
 
     let input_cursor = Cursor::new(encrypted_data);
 
