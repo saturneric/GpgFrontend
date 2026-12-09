@@ -44,8 +44,8 @@
 //! and a 2-hour hard cap; both are reconfigurable at runtime via
 //! [`PasswordCache::set_ttl`]. The cache is bypassed when no fingerprint is known.
 
-use once_cell::sync::Lazy;
 use std::io;
+use std::sync::LazyLock;
 use std::{
     collections::HashMap,
     sync::{
@@ -347,7 +347,8 @@ impl PasswordCache {
 }
 
 /// The key database resource each channel opens, as the host registered it.
-static CHANNEL_SCOPES: Lazy<Mutex<HashMap<i32, String>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static CHANNEL_SCOPES: LazyLock<Mutex<HashMap<i32, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Record which key database resource `channel` opens, or forget it with `None`.
 ///
@@ -377,139 +378,11 @@ pub fn channel_scope(channel: i32) -> String {
 
 /// Global passphrase cache: 10-minute sliding window, 2-hour absolute cap,
 /// mirroring gpg-agent's `default-cache-ttl` / `max-cache-ttl` defaults.
-pub static PASSWORD_CACHE: Lazy<PasswordCache> =
-    Lazy::new(|| PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200)));
+pub static PASSWORD_CACHE: LazyLock<PasswordCache> =
+    LazyLock::new(|| PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200)));
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn key() -> PasswordCacheKey {
-        PasswordCacheKey {
-            scope: "channel:0".to_string(),
-            fpr: "DEADBEEF".to_string(),
-            info: "decrypt".to_string(),
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_dropped_secret_unlocks_what_it_locked() {
-        // An odd size, so the bytes counted below are this secret's own.
-        const LEN: usize = 4099;
-        let secret = CachedSecret::new(vec![0x5a; LEN]);
-        if !secret.locked {
-            // mlock refused (RLIMIT_MEMLOCK): there is nothing to unlock.
-            return;
-        }
-        let before = UNLOCKED_BYTES.load(Ordering::SeqCst);
-        drop(secret);
-        let after = UNLOCKED_BYTES.load(Ordering::SeqCst);
-        assert!(after - before >= LEN as u64, "unlocked {}", after - before);
-    }
-
-    #[test]
-    fn get_returns_stored_value() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn fpr_lookup_is_case_insensitive() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut lower = key();
-        lower.fpr = "deadbeef".to_string();
-        cache.put(lower, b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn entry_expires_after_sliding_window() {
-        let cache = PasswordCache::new(Duration::from_millis(0), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        // A zero-length idle window means the entry is already stale on next access.
-        assert_eq!(cache.get(&key()), None);
-    }
-
-    #[test]
-    fn new_clamps_hard_cap_up_to_sliding_window() {
-        // A hard cap shorter than the sliding window is nonsensical; the
-        // constructor must raise it so the cap is never the shorter of the two.
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(60));
-        assert_eq!(cache.ttl(), Duration::from_secs(600));
-        assert_eq!(cache.max_ttl(), Duration::from_secs(600));
-    }
-
-    #[test]
-    fn fresh_entry_within_both_windows_is_returned() {
-        // ttl < max_ttl: a just-inserted entry is inside both deadlines and a
-        // read both returns it and slides the idle window forward.
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn set_ttl_clamps_max_below_ttl() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.set_ttl(Duration::from_secs(900), Duration::from_secs(300));
-        // max_ttl is clamped up to ttl, so it can never be the shorter of the two.
-        assert_eq!(cache.max_ttl(), Duration::from_secs(900));
-        assert_eq!(cache.ttl(), Duration::from_secs(900));
-    }
-
-    #[test]
-    fn remove_by_fpr_evicts_all_matching_entries() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut other_info = key();
-        other_info.info = "sign".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(other_info, b"b".to_vec());
-        cache.remove_by_fpr("deadbeef");
-        assert_eq!(cache.get(&key()), None);
-    }
-
-    #[test]
-    fn remove_scope_evicts_only_that_resource() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut gone = key();
-        gone.scope = "rpgp:/dbs/gone".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(gone.clone(), b"b".to_vec());
-        cache.remove_scope("rpgp:/dbs/gone");
-        assert_eq!(cache.get(&gone), None);
-        assert!(cache.get(&key()).is_some());
-    }
-
-    #[test]
-    fn clear_evicts_every_entry() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut other_key = key();
-        other_key.fpr = "CAFEBABE".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(other_key.clone(), b"b".to_vec());
-        cache.clear();
-        assert_eq!(cache.get(&key()), None);
-        assert_eq!(cache.get(&other_key), None);
-    }
-}
-
-#[cfg(test)]
-mod cache_more_tests {
     //! The gpg-agent-style passphrase cache: sliding idle window, absolute
     //! cap, case-insensitive fingerprints, and zeroing on eviction.
     //!
@@ -531,6 +404,22 @@ mod cache_more_tests {
     }
 
     // -- keying ------------------------------------------------------------
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dropped_secret_unlocks_what_it_locked() {
+        // An odd size, so the bytes counted below are this secret's own.
+        const LEN: usize = 4099;
+        let secret = CachedSecret::new(vec![0x5a; LEN]);
+        if !secret.locked {
+            // mlock refused (RLIMIT_MEMLOCK): there is nothing to unlock.
+            return;
+        }
+        let before = UNLOCKED_BYTES.load(Ordering::SeqCst);
+        drop(secret);
+        let after = UNLOCKED_BYTES.load(Ordering::SeqCst);
+        assert!(after - before >= LEN as u64, "unlocked {}", after - before);
+    }
 
     #[test]
     fn a_miss_returns_none_rather_than_panicking() {
@@ -831,6 +720,7 @@ mod cache_more_tests {
         // A cap shorter than the idle window is nonsense; it is raised rather
         // than silently making every entry expire at once.
         let c = cache(600, 60);
+        assert_eq!(c.ttl(), Duration::from_secs(600));
         assert_eq!(c.max_ttl(), Duration::from_secs(600));
     }
 
@@ -846,6 +736,7 @@ mod cache_more_tests {
     fn set_ttl_clamps_the_cap_up_to_the_window() {
         let c = cache(60, 600);
         c.set_ttl(Duration::from_secs(900), Duration::from_secs(30));
+        assert_eq!(c.ttl(), Duration::from_secs(900));
         assert_eq!(c.max_ttl(), Duration::from_secs(900));
     }
 
@@ -903,6 +794,20 @@ mod cache_more_tests {
         assert!(c.get(&key_for(0, "AABB", "Decryption")).is_none());
         assert!(c.get(&key_for(1, "AABB", "Signing")).is_none());
         assert!(c.get(&key_for(0, "CCDD", "Decryption")).is_some());
+    }
+
+    #[test]
+    fn remove_scope_evicts_only_that_resource() {
+        let c = cache(60, 600);
+        let gone = PasswordCacheKey {
+            scope: "rpgp:/dbs/gone".to_string(),
+            ..key_for(0, "AABB", "Decryption")
+        };
+        c.put(key_for(0, "AABB", "Decryption"), b"a".to_vec());
+        c.put(gone.clone(), b"b".to_vec());
+        c.remove_scope("rpgp:/dbs/gone");
+        assert!(c.get(&gone).is_none());
+        assert!(c.get(&key_for(0, "AABB", "Decryption")).is_some());
     }
 
     #[test]

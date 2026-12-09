@@ -111,9 +111,9 @@ pub fn leak_as_c_buffer(bytes: &[u8]) -> (*mut u8, usize) {
 /// hardcoded**: the script re-mints random keys on every run, so every
 /// fingerprint a test needs is derived from the committed certificate itself.
 pub mod corpus {
-    use once_cell::sync::Lazy;
     use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
     use pgp::types::KeyDetails;
+    use std::sync::LazyLock;
 
     macro_rules! vector {
         ($name:ident, $file:literal) => {
@@ -226,16 +226,16 @@ pub mod corpus {
             .0
     }
 
-    pub static AUX_GOOD_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(AUX_GOOD));
-    pub static AUX_EXPIRED_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(AUX_EXPIRED));
-    pub static AUX_REVOKED_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(AUX_REVOKED));
-    pub static AUX_SHA1_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(AUX_SHA1));
-    pub static AUX_FORGED_REVOCATION_CERT: Lazy<SignedPublicKey> =
-        Lazy::new(|| public(AUX_FORGED_REVOCATION));
-    pub static AUX_V6_KEY: Lazy<SignedSecretKey> = Lazy::new(|| secret(AUX_V6_SECRET));
-    pub static KEY1: Lazy<SignedSecretKey> = Lazy::new(|| secret(KEY1_SECRET));
-    pub static KEY2_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(KEY2_PUBLIC));
-    pub static KEY3_CERT: Lazy<SignedPublicKey> = Lazy::new(|| public(KEY3_PUBLIC));
+    pub static AUX_GOOD_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(AUX_GOOD));
+    pub static AUX_EXPIRED_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(AUX_EXPIRED));
+    pub static AUX_REVOKED_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(AUX_REVOKED));
+    pub static AUX_SHA1_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(AUX_SHA1));
+    pub static AUX_FORGED_REVOCATION_CERT: LazyLock<SignedPublicKey> =
+        LazyLock::new(|| public(AUX_FORGED_REVOCATION));
+    pub static AUX_V6_KEY: LazyLock<SignedSecretKey> = LazyLock::new(|| secret(AUX_V6_SECRET));
+    pub static KEY1: LazyLock<SignedSecretKey> = LazyLock::new(|| secret(KEY1_SECRET));
+    pub static KEY2_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(KEY2_PUBLIC));
+    pub static KEY3_CERT: LazyLock<SignedPublicKey> = LazyLock::new(|| public(KEY3_PUBLIC));
 
     // --- derived fingerprints ----------------------------------------------
     //
@@ -540,13 +540,13 @@ wzcECQS4eJUgIG/3mcaILEJFpmJ8AQQVnZ9l7KtagdClm9UaQ/Z6M/5roklSGpGu
 
 /// Lazily generated key material shared by the entire test binary.
 ///
-/// The test harness runs as one process, so a `Lazy` static is generated once
+/// The test harness runs as one process, so a `LazyLock` static is generated once
 /// no matter how many tests read it. That is the difference between a suite
 /// that generates hundreds of keys and one that generates eight.
 pub mod keys {
-    use once_cell::sync::Lazy;
     use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
     use pgp::types::KeyDetails;
+    use std::sync::LazyLock;
 
     use crate::key::{
         generate_key_rev_cert_internal, import_rev_cert_internal, revoke_subkey_internal,
@@ -614,7 +614,7 @@ pub mod keys {
         c
     }
 
-    /// Generate a key directly. Prefer the `Lazy` fixtures below; reach for
+    /// Generate a key directly. Prefer the `LazyLock` fixtures below; reach for
     /// this only when a test needs a shape none of them provide.
     ///
     /// (Named `generate` rather than `gen` because `gen` is a reserved keyword
@@ -665,7 +665,7 @@ pub mod keys {
 
     /// v4 Ed25519 primary + Ed25519 signing subkey + encryption subkey.
     /// The workhorse fixture: unprotected, so no passphrase callback is needed.
-    pub static V4_SIGN: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_SIGN: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "V4 Fixture <v4@example.test>",
             &cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
@@ -680,7 +680,7 @@ pub mod keys {
     /// subkey) in NIST P-256, which GnuPG 2.4 reads. It cannot read a v4 key
     /// with RFC 9580's native Ed25519 (27), and rPGP never generates the
     /// legacy EdDSA (22) gpg itself would use.
-    pub static V4_SIGN_GNUPG24: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_SIGN_GNUPG24: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "V4 GnuPG 2.4 Fixture <v4-gnupg24@example.test>",
             &cfg(GfrKeyAlgo::NISTP256, true, false, GfrOpenPGPKeyVersion::V4),
@@ -692,7 +692,7 @@ pub mod keys {
     });
 
     /// v6 Ed25519 primary + Ed25519 signing subkey + native X25519 subkey.
-    pub static V6_SIGN: Lazy<Fixture> = Lazy::new(|| {
+    pub static V6_SIGN: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "V6 Fixture <v6@example.test>",
             &cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V6),
@@ -705,7 +705,7 @@ pub mod keys {
 
     /// v4 NIST P-256 ECDSA primary + ECDH subkey — exercises the SEC1 point
     /// wire format (§11.2.1) and the ECDH KDF parameters (§11.5.1).
-    pub static V4_NISTP256: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_NISTP256: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "P256 Fixture <p256@example.test>",
             &cfg(GfrKeyAlgo::NISTP256, true, false, GfrOpenPGPKeyVersion::V4),
@@ -719,7 +719,7 @@ pub mod keys {
     });
 
     /// v4 Ed25519 primary with no subkeys at all.
-    pub static V4_PRIMARY_ONLY: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_PRIMARY_ONLY: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "Bare Fixture <bare@example.test>",
             &cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
@@ -728,7 +728,7 @@ pub mod keys {
     });
 
     /// [`V4_SIGN`]'s shape with its encryption subkey revoked (§5.2.1.12).
-    pub static V4_REVOKED_SUBKEY: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_REVOKED_SUBKEY: LazyLock<Fixture> = LazyLock::new(|| {
         let base = &*V4_SIGN;
         let out = revoke_subkey_internal(
             0,
@@ -744,7 +744,7 @@ pub mod keys {
 
     /// v6 Ed25519 primary + ML-KEM-768+X25519 encryption subkey: the
     /// post-quantum shape of the original 4.86 GB SEIPD v1 report.
-    pub static V6_PQ: Lazy<Fixture> = Lazy::new(|| {
+    pub static V6_PQ: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate(
             "V6 PQ Fixture <v6-pq@example.test>",
             &cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V6),
@@ -759,7 +759,7 @@ pub mod keys {
 
     /// [`V4_SIGN`]'s shape with the primary key revoked (§5.2.1.11), produced
     /// the way a user would: generate a revocation certificate, then import it.
-    pub static V4_REVOKED_PRIMARY: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_REVOKED_PRIMARY: LazyLock<Fixture> = LazyLock::new(|| {
         let base = &*V4_SIGN;
         let rev_cert = generate_key_rev_cert_internal(
             0,
@@ -790,13 +790,15 @@ pub mod keys {
     /// generated once with GnuPG 2.4 (unprotected). Neither GF nor rPGP will
     /// generate such a key (RFC 9580 §12.4), so it stands in for an old
     /// imported key that GF must refuse to use.
-    pub static V4_RSA1024: Lazy<Fixture> = Lazy::new(|| fixture_from(reparse(RSA1024_SECRET)));
+    pub static V4_RSA1024: LazyLock<Fixture> =
+        LazyLock::new(|| fixture_from(reparse(RSA1024_SECRET)));
 
     /// v4 RSA-2048 primary (sign, certify), generated once with GnuPG 2.4
     /// (unprotected). The smallest RSA key GF may still use (RFC 9580 §12.4)
     /// though it would not generate one; also the one fixture algorithm that
     /// can carry a SHA-1 self-signature.
-    pub static V4_RSA2048: Lazy<Fixture> = Lazy::new(|| fixture_from(reparse(RSA2048_SECRET)));
+    pub static V4_RSA2048: LazyLock<Fixture> =
+        LazyLock::new(|| fixture_from(reparse(RSA2048_SECRET)));
 
     const RSA2048_SECRET: &str = r"-----BEGIN PGP PRIVATE KEY BLOCK-----
 
@@ -877,7 +879,8 @@ uYmpmBORCA==
     /// (unprotected). RFC 9580 §12.5: "An implementation MUST NOT sign or
     /// verify using DSA keys", so it stands in for an old imported key that GF
     /// must refuse to use.
-    pub static V4_DSA2048: Lazy<Fixture> = Lazy::new(|| fixture_from(reparse(DSA2048_SECRET)));
+    pub static V4_DSA2048: LazyLock<Fixture> =
+        LazyLock::new(|| fixture_from(reparse(DSA2048_SECRET)));
 
     const DSA2048_SECRET: &str = r"-----BEGIN PGP PRIVATE KEY BLOCK-----
 
@@ -940,7 +943,7 @@ kNl6eEN+fsTGbm+i2S1SGleCuh6yLEONt4TkhMjYIg==
 =u2L9
 -----END PGP PRIVATE KEY BLOCK-----";
 
-    pub static V4_SHORT_EXPIRY: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_SHORT_EXPIRY: LazyLock<Fixture> = LazyLock::new(|| {
         let base = &*V4_SIGN;
         let created = u64::from(base.secret.primary_key.created_at().as_secs());
         let out = update_key_expiration_internal(0, &base.secret_armored, None, created + 1, None)
@@ -979,14 +982,14 @@ kNl6eEN+fsTGbm+i2S1SGleCuh6yLEONt4TkhMjYIg==
 
     /// A key created a day ago, for tests about signatures, expiries and
     /// revocations in the past: none of them needs a date in the future.
-    pub static V4_DAY_OLD: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_DAY_OLD: LazyLock<Fixture> = LazyLock::new(|| {
         fixture_from(generate_created_at(
             pgp::types::Timestamp::now().as_secs() - DAY,
         ))
     });
 
     /// [`V4_DAY_OLD`] expiring one hour after its creation, so long ago.
-    pub static V4_DAY_OLD_EXPIRED: Lazy<Fixture> = Lazy::new(|| {
+    pub static V4_DAY_OLD_EXPIRED: LazyLock<Fixture> = LazyLock::new(|| {
         let base = &*V4_DAY_OLD;
         let created = u64::from(base.secret.primary_key.created_at().as_secs());
         let out =
