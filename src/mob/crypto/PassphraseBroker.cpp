@@ -368,10 +368,11 @@ void PassphraseBroker::ask_typed(
                         Shell::PassphraseEntryProblem::kMismatch)
                         .text;
   }
-  spec.error = !error.isEmpty()         ? error
-               : context->IsPreWasBad() ? tr("That passphrase was wrong. Try "
-                                             "again.")
-                                        : QString();
+  if (!error.isEmpty()) {
+    spec.error = error;
+  } else if (context->IsPreWasBad()) {
+    spec.error = tr("That passphrase was wrong. Try again.");
+  }
   spec.label = tr("Passphrase");
   spec.show = tr("Show passphrase");
   spec.ok = tr("OK");

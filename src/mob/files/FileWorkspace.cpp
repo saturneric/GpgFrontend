@@ -1777,12 +1777,14 @@ void FileWorkspace::pack(const Entry& entry, StagedFile& into,
 void FileWorkspace::copying(int id, qint64 copied, qint64 total) {
   auto* entry = find(id);
   if (entry == nullptr) return;
-  const auto progress =
-      copied < 0 ? -1.0
-      : total > 0
-          ? std::clamp(static_cast<double>(copied) / static_cast<double>(total),
-                       0.0, 1.0)
-          : 0.0;
+  // Below zero: the size is not known yet.
+  auto progress = -1.0;
+  if (copied >= 0) {
+    progress = total > 0 ? std::clamp(static_cast<double>(copied) /
+                                          static_cast<double>(total),
+                                      0.0, 1.0)
+                         : 0.0;
+  }
   if (progress == entry->progress) return;
   entry->progress = progress;
   changed(id, {kProgressRole});
@@ -1855,9 +1857,13 @@ void FileWorkspace::fail(const QString& reason) {
   if (running_.has_value()) {
     switch (running_->op) {
       case Op::kEncrypt:
-        scope = running_->symmetric          ? GpgOperation::kSYMMETRIC_ENCRYPT
-                : running_->signer.isEmpty() ? GpgOperation::kENCRYPT
-                                             : GpgOperation::kENCRYPT_SIGN;
+        if (running_->symmetric) {
+          scope = GpgOperation::kSYMMETRIC_ENCRYPT;
+        } else if (running_->signer.isEmpty()) {
+          scope = GpgOperation::kENCRYPT;
+        } else {
+          scope = GpgOperation::kENCRYPT_SIGN;
+        }
         break;
       case Op::kDecrypt:
         scope = running_->verify ? GpgOperation::kDECRYPT_VERIFY
@@ -1904,6 +1910,7 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
   // the way failed (said in its report); none, and it was not.
   if (produces) succeeded = produced;
 
+  const auto phase = EndedPhase(cancelled, succeeded);
   auto* source = find(job.id);
   // A kept file's index records its last operation and result: one that
   // made no kept output (a verify, a failure) is saved for its own sake.
@@ -1911,9 +1918,7 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
   if (source != nullptr) {
     save = source->kept;
     source->result = result;
-    source->state = cancelled   ? QStringLiteral("cancelled")
-                    : succeeded ? QStringLiteral("done")
-                                : QStringLiteral("failed");
+    source->state = PhaseName(phase);
     changed(job.id, {kStateRole, kResultRole});
   }
 
@@ -1952,7 +1957,6 @@ void FileWorkspace::end(const QVariantMap& result, bool produces,
   job_output_name_.clear();
   if (save) save_kept();
 
-  const auto phase = EndedPhase(cancelled, succeeded);
   // Recorded before it is announced, so a page that reads the record on the
   // signal finds it ended.
   if (queue_ != nullptr) {

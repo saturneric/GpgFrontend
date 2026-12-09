@@ -276,15 +276,19 @@ auto OperationLog::summarize(const QVariantList& records) const
   }
   const auto severity = AggregateSeverity(counts);
   const auto headline = AggregateHeadline(counts);
+  // As an operation's status: below zero failed, zero warned, above passed.
+  auto status = 1;
+  if (severity == kINFO_ERROR_CRITICAL) {
+    status = -1;
+  } else if (severity == kINFO_ERROR_WARN) {
+    status = 0;
+  }
   return {
-      {QStringLiteral("status"), severity == kINFO_ERROR_CRITICAL ? -1
-                                 : severity == kINFO_ERROR_WARN   ? 0
-                                                                  : 1},
+      {QStringLiteral("status"), status},
       {QStringLiteral("severity"), SeverityId(severity)},
       {QStringLiteral("headline"), HeadlineText(headline)},
       {QStringLiteral("seal"), ReportSealId(ReportSealKindFor(headline))},
-      {QStringLiteral("cancelled"),
-       headline == InfoBoardHeadline::kCANCELLED},
+      {QStringLiteral("cancelled"), headline == InfoBoardHeadline::kCANCELLED},
   };
 }
 

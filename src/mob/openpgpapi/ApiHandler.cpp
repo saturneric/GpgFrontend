@@ -783,11 +783,13 @@ auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
     const bool named = std::any_of(
         out.user_ids.begin(), out.user_ids.end(),
         [&address](const QString& id) { return AddressOf(id) == address; });
-    out.sender_status =
-        !named ? OpenPgpApiSenderStatus::kUSER_ID_MISSING
-        : out.result == OpenPgpApiSignature::kVALID_KEY_CONFIRMED
-            ? OpenPgpApiSenderStatus::kUSER_ID_CONFIRMED
-            : OpenPgpApiSenderStatus::kUSER_ID_UNCONFIRMED;
+    if (!named) {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_MISSING;
+    } else if (out.result == OpenPgpApiSignature::kVALID_KEY_CONFIRMED) {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_CONFIRMED;
+    } else {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_UNCONFIRMED;
+    }
   }
   return out;
 }
