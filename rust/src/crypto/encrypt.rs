@@ -816,73 +816,19 @@ where
     let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
     builder.partial_chunk_size(512 * 1024).into_gfr()?; // Set chunk size to 512KB for better performance on large files
 
-    let mut created_signatures = Vec::new();
-
     // 3. Process signing if secret keys are provided (if empty, skip signing)
-    if !parsed_skeys.is_empty() {
-        let current_time = now_unix_secs() as u32;
-
-        let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
-            if is_encrypted {
-                let pwd_bytes = fetch_password_with_cache(
-                    Some(&PASSWORD_CACHE),
-                    PasswordCachePolicy::Default,
-                    channel,
-                    PassphraseStateInternal {
-                        fpr: fpr.to_string(),
-                        info: "Unlock key for signing".to_string(),
-                        retry: false,
-                        ask_for_new: false,
-                        should_confirm: false,
-                    },
-                    fetch_cb,
-                )?;
-                Ok(password_from_zeroizing_bytes(pwd_bytes))
-            } else {
-                debug!("Target secret key is unlocked. Bypassing password callback for signing.");
-                Ok(Password::empty())
-            }
-        };
-
-        let mut at_least_one_signer = false;
-
-        // Iterate over all parsed secret keys and apply signatures to the builder
-        for (skey, target) in &parsed_skeys {
-            with_signing_key(skey, target.as_deref(), |selected_key| {
-                let fpr = selected_key.fpr();
-                let is_enc = selected_key.is_encrypted();
-                let algo_str = algo_to_string_simple(selected_key.algorithm());
-                let pwd = fetch_pwd_for_key(is_enc, &fpr)?;
-                selected_key.check_passphrase(&pwd)?;
-
-                // rpgp's builder API will handle the streaming signing
-                // internally, we just need to call sign() for each key
-                match selected_key {
-                    SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                    SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                };
-
-                created_signatures.push(SignatureResultInternal {
-                    fpr,
-                    status: GfrSignatureStatus::Valid,
-                    created_at: current_time,
-                    expires_at: 0,
-                    pub_algo: algo_str,
-                    hash_algo: "SHA512".to_string(),
-                    sig_type: GfrSignMode::Inline,
-                    sig_class: 0,
-                    sig_digest: Vec::new(),
-                    other_issuers: Vec::new(),
-                });
-                at_least_one_signer = true;
-                Ok(())
-            })?;
-        }
-
-        if !at_least_one_signer {
-            return Err(GfrStatus::ErrorInvalidInput);
-        }
-    }
+    let created_signatures = if parsed_skeys.is_empty() {
+        Vec::new()
+    } else {
+        let fetch_pwd_for_key =
+            signer_password_fetcher(channel, fetch_cb, "Unlock key for signing");
+        add_builder_signers(
+            &mut builder,
+            &parsed_skeys,
+            &fetch_pwd_for_key,
+            now_unix_secs() as u32,
+        )?
+    };
 
     let mut recipients = Vec::new();
 

@@ -137,27 +137,7 @@ where
         });
     };
 
-    // Helper closure to dynamically fetch passwords if the target key is locked
-    let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
-        if is_encrypted {
-            let pwd_bytes = fetch_password_with_cache(
-                Some(&PASSWORD_CACHE),
-                PasswordCachePolicy::Default,
-                channel,
-                PassphraseStateInternal {
-                    fpr: fpr.to_string(),
-                    info: "Signing".to_string(),
-                    retry: false,
-                    ask_for_new: false,
-                    should_confirm: false,
-                },
-                fetch_cb,
-            )?;
-            Ok(password_from_zeroizing_bytes(pwd_bytes))
-        } else {
-            Ok(Password::empty())
-        }
-    };
+    let fetch_pwd_for_key = signer_password_fetcher(channel, fetch_cb, "Signing");
 
     // 2. Route the operation based on the selected mode
     match mode {
@@ -168,31 +148,8 @@ where
             // Hand over the stream directly to the builder for chunked processing
             let filename_bytes = name.as_bytes().to_vec();
             let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
-            let mut at_least_one_signer = false;
-
-            for (skey, target) in &parsed_keys {
-                with_signing_key(skey, target.as_deref(), |selected_key| {
-                    let fpr = selected_key.fpr();
-                    let is_enc = selected_key.is_encrypted();
-                    let algo_str = algo_to_string_simple(selected_key.algorithm());
-                    let pwd = fetch_pwd_for_key(is_enc, &fpr)?;
-                    selected_key.check_passphrase(&pwd)?;
-
-                    // Apply the signature to the streaming pipeline
-                    match selected_key {
-                        SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                        SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                    };
-
-                    record_sig(fpr, algo_str);
-                    at_least_one_signer = true;
-                    Ok(())
-                })?;
-            }
-
-            if !at_least_one_signer {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
+            let signatures =
+                add_builder_signers(&mut builder, &parsed_keys, &fetch_pwd_for_key, current_time)?;
 
             // Execute the pipeline: read from input, sign chunks, write to output.
             // RFC 9580 §6.1: a CRC24 footer only when every signer is v4.
@@ -212,9 +169,7 @@ where
                 crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
             })?;
 
-            Ok(SignStreamResultInternal {
-                signatures: created_signatures,
-            })
+            Ok(SignStreamResultInternal { signatures })
         }
 
         // ---------------------------------------------------------
@@ -409,6 +364,81 @@ impl Write for HasherFanOut<'_> {
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// A passphrase fetcher for signing keys: a locked key's passphrase is asked
+/// for (or taken from the cache) under `info`, which is shown in the prompt
+/// and is part of the cache key; an unlocked key needs none.
+pub(super) fn signer_password_fetcher(
+    channel: i32,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+    info: &'static str,
+) -> impl Fn(bool, &str) -> Result<Password, GfrStatus> {
+    move |is_encrypted, fpr| {
+        if is_encrypted {
+            let pwd_bytes = fetch_password_with_cache(
+                Some(&PASSWORD_CACHE),
+                PasswordCachePolicy::Default,
+                channel,
+                PassphraseStateInternal {
+                    fpr: fpr.to_string(),
+                    info: info.to_string(),
+                    retry: false,
+                    ask_for_new: false,
+                    should_confirm: false,
+                },
+                fetch_cb,
+            )?;
+            Ok(password_from_zeroizing_bytes(pwd_bytes))
+        } else {
+            debug!("Target secret key is unlocked. Bypassing password callback for signing.");
+            Ok(Password::empty())
+        }
+    }
+}
+
+/// Add a SHA-512 signer to an Inline `builder` for every key in
+/// `parsed_keys`, each passphrase checked first, and return one record per
+/// signature, made at `created_at`. rPGP signs while the message is written.
+pub(super) fn add_builder_signers<'a, R: Read>(
+    builder: &mut MessageBuilder<'a, R>,
+    parsed_keys: &'a [ParsedSigner],
+    fetch_pwd: &dyn Fn(bool, &str) -> Result<Password, GfrStatus>,
+    created_at: u32,
+) -> Result<Vec<SignatureResultInternal>, GfrStatus> {
+    let mut signatures = Vec::with_capacity(parsed_keys.len());
+    for (skey, target) in parsed_keys {
+        with_signing_key(skey, target.as_deref(), |selected_key| {
+            let fpr = selected_key.fpr();
+            let algo_str = algo_to_string_simple(selected_key.algorithm());
+            let pwd = fetch_pwd(selected_key.is_encrypted(), &fpr)?;
+            selected_key.check_passphrase(&pwd)?;
+
+            match selected_key {
+                SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
+                SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
+            };
+
+            signatures.push(SignatureResultInternal {
+                fpr,
+                status: GfrSignatureStatus::Valid,
+                created_at,
+                expires_at: 0,
+                pub_algo: algo_str,
+                hash_algo: "SHA512".to_string(),
+                sig_type: GfrSignMode::Inline,
+                sig_class: 0,
+                sig_digest: Vec::new(),
+                other_issuers: Vec::new(),
+            });
+            Ok(())
+        })?;
+    }
+
+    if signatures.is_empty() {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(signatures)
 }
 
 /// Choose each signer's key, ask for its passphrase and make its hasher, all
