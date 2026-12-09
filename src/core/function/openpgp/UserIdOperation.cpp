@@ -37,22 +37,16 @@
 
 namespace GpgFrontend {
 
-namespace {
-
-/// The name and comment a new User ID is assembled from: a name is required,
-/// and neither may hold what would break the "Name (comment) <email>" form.
 auto CheckUserIdComponents(const QString& name, const QString& comment)
     -> GFError {
   if (name.trimmed().isEmpty() || !IsValidUserIdComponent(name) ||
       !IsValidUserIdComponent(comment)) {
-    LOG_E() << "refusing to add UID with empty or malformed name, or malformed "
+    LOG_E() << "refusing a UID with empty or malformed name, or malformed "
                "comment component";
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
   return {};
 }
-
-}  // namespace
 
 UserIdOperation::UserIdOperation(int channel)
     : SingletonFunctionObject<UserIdOperation>(channel) {}

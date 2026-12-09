@@ -89,6 +89,51 @@ TEST_P(GpgCoreEngineTest, GenerateKeyWithSubkey) {
   DeleteKey(key);
 }
 
+// A key's User ID is held to the rule for adding one, whichever engine makes
+// it: only the dialogs checked it, and any other caller could generate a key
+// whose User ID reads back as another name and email.
+TEST_P(GpgCoreEngineTest, GeneratingAKeyRefusesAMalformedUserId) {
+  const QList<std::tuple<QString, QString, QString>> malformed = {
+      {"", "", "nobody@gpgfrontend.bktus.com"},
+      {"a <b@c.d>", "", ""},
+      {"engine_test", "x) (y", ""},
+      {"engine_test", "", "not an address"},
+  };
+
+  auto& generation = KeyGenerationOperation::GetInstance(Channel());
+  for (const auto& [name, comment, email] : malformed) {
+    auto p_info = QSharedPointer<KeyGenerateInfo>::create();
+    p_info->SetName(name);
+    p_info->SetComment(comment);
+    p_info->SetEmail(email);
+    p_info->SetAlgo(PickPrimaryAlgo());
+    p_info->SetNonExpired(true);
+    p_info->SetNonPassPhrase(true);
+
+    {
+      auto [err, data_object] = generation.GenerateKeySync(p_info);
+      EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE) << name.toStdString();
+      ASSERT_TRUE(data_object != nullptr);
+      ASSERT_TRUE(data_object->Check<GpgGenerateKeyResult>());
+      EXPECT_FALSE(
+          ExtractParams<GpgGenerateKeyResult>(data_object, 0).IsGood());
+    }
+
+    auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
+    s_info->SetAlgo(PickEncryptionSubAlgo());
+    s_info->SetNonExpired(true);
+    s_info->SetNonPassPhrase(true);
+    {
+      auto [err, data_object] =
+          generation.GenerateKeyWithSubkeySync(p_info, s_info);
+      EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE) << name.toStdString();
+      ASSERT_TRUE(data_object != nullptr);
+      EXPECT_TRUE(
+          (data_object->Check<GpgGenerateKeyResult, GpgGenerateKeyResult>()));
+    }
+  }
+}
+
 TEST_P(GpgCoreEngineTest, GenerateSubkey) {
   auto key = GenerateFullKey("addsubkey");
   ASSERT_TRUE(key != nullptr);

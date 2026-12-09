@@ -28,13 +28,50 @@
 
 #include "KeyGenerationOperation.h"
 
+#include "core/function/openpgp/UserIdOperation.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyGenerationTraits.h"
 #include "core/model/DataObject.h"
+#include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/typedef/GpgTypedef.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
+
+namespace {
+
+/**
+ * @brief Refuses generating a key whose User ID would not read back as the
+ * name, comment and email it is made of: the rule for adding a User ID, and an
+ * email that is not an address.
+ *
+ * @param results how many generation results the operation's data object
+ *        holds: one for the primary key, and one more for a subkey
+ */
+auto UserIdGuard(const QSharedPointer<KeyGenerateInfo>& params, int results)
+    -> OpGuard {
+  return [params, results](const DataObjectPtr& data_object) -> GFError {
+    if (params == nullptr) return {};
+
+    auto err = CheckUserIdComponents(params->GetName(), params->GetComment());
+    const auto email = params->GetEmail().trimmed();
+    if (err.Ok() && !email.isEmpty() && !IsEmailAddress(email)) {
+      LOG_E() << "refusing a UID with a malformed email component";
+      err = GFError::Application(GFErrorCode::kINVALID_VALUE);
+    }
+    if (err.Ok()) return {};
+
+    DataObject refusal;
+    for (int i = 0; i < results; ++i) {
+      refusal.AppendObject(GpgGenerateKeyResult{});
+    }
+    data_object->Swap(refusal);
+    return err;
+  };
+}
+
+}  // namespace
 
 KeyGenerationOperation::KeyGenerationOperation(int channel)
     : SingletonFunctionObject<KeyGenerationOperation>(channel) {}
@@ -42,13 +79,13 @@ KeyGenerationOperation::KeyGenerationOperation(int channel)
 void KeyGenerationOperation::GenerateKey(
     const QSharedPointer<KeyGenerateInfo>& params,
     const GFOperationCallback& cb) {
-  RunRegisteredAsync<GenerateKeyTag>(ctx_, cb, params);
+  RunGuardedAsync<GenerateKeyTag>(ctx_, cb, UserIdGuard(params, 1), params);
 }
 
 auto KeyGenerationOperation::GenerateKeySync(
     const QSharedPointer<KeyGenerateInfo>& params)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<GenerateKeyTag>(ctx_, params);
+  return RunGuardedSync<GenerateKeyTag>(ctx_, UserIdGuard(params, 1), params);
 }
 
 void KeyGenerationOperation::GenerateSubkey(
@@ -67,14 +104,16 @@ void KeyGenerationOperation::GenerateKeyWithSubkey(
     const QSharedPointer<KeyGenerateInfo>& p_params,
     const QSharedPointer<KeyGenerateInfo>& s_params,
     const GFOperationCallback& cb) {
-  RunRegisteredAsync<GenerateKeyWithSubKeyTag>(ctx_, cb, p_params, s_params);
+  RunGuardedAsync<GenerateKeyWithSubKeyTag>(ctx_, cb, UserIdGuard(p_params, 2),
+                                            p_params, s_params);
 }
 
 auto KeyGenerationOperation::GenerateKeyWithSubkeySync(
     const QSharedPointer<KeyGenerateInfo>& p_params,
     const QSharedPointer<KeyGenerateInfo>& s_params)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<GenerateKeyWithSubKeyTag>(ctx_, p_params, s_params);
+  return RunGuardedSync<GenerateKeyWithSubKeyTag>(
+      ctx_, UserIdGuard(p_params, 2), p_params, s_params);
 }
 
 }  // namespace GpgFrontend
