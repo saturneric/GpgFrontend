@@ -45,6 +45,7 @@ where
     R: Read + Seek + Send + Sync,
 {
     if sig_data.is_empty() {
+        set_last_error("no signature given");
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
@@ -147,7 +148,7 @@ where
         if crate::cancel::is_cancelled(channel) {
             return GfrStatus::ErrorCanceled;
         }
-        Err::<(), _>(e).into_gfr().unwrap_err()
+        status_of_err(e)
     })?;
     if matches!(message, Message::Encrypted { .. }) {
         set_last_error("an encrypted message is not a signed message; decrypt it instead");
@@ -169,10 +170,10 @@ where
             not_literal: "the message carries no literal data (an encrypted message is not \
                           signed content)",
         },
-        |e| Err::<(), _>(e).into_gfr().unwrap_err(),
+        status_of_err,
         |err| {
             if err.raw_os_error().is_some() {
-                return Err::<(), _>(err).into_gfr().unwrap_err();
+                return status_of_err(err);
             }
             set_last_error(&format!(
                 "the signed message is truncated or malformed: {err}"
@@ -286,8 +287,7 @@ pub fn verify_internal(
                 set_last_error("an encrypted message is not a signed message; decrypt it instead");
                 return Err(GfrStatus::ErrorUnsupportedFeature);
             }
-            let (peeled, was_compressed) =
-                peel_compression(msg, |e| Err::<(), _>(e).into_gfr().unwrap_err())?;
+            let (peeled, was_compressed) = peel_compression(msg, status_of_err)?;
             msg = peeled;
             // The signed content must reach a Literal Data packet: a signed
             // (or bare) encrypted message would otherwise be read out as its
@@ -382,6 +382,7 @@ pub fn verify_internal(
         // ---------------------------------------------------------
         GfrSignMode::Detached => {
             if sig_data.is_empty() {
+                set_last_error("no signature given");
                 return Err(GfrStatus::ErrorInvalidInput);
             }
 

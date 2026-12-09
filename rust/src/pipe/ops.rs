@@ -949,12 +949,7 @@ fn engine_error(status: GfrStatus) -> String {
         let _ = super::engine_detail();
         return "No passphrase given".into();
     }
-    let detail = super::engine_detail();
-    if detail.is_empty() {
-        format!("{status:?}")
-    } else {
-        detail
-    }
+    super::engine_failure(status)
 }
 
 /// An armored block, pinned to its component `fpr`: the engine uses that one.
@@ -2515,7 +2510,8 @@ fn open_message(
                 GfrStatus::ErrorBadPassphrase
                     | GfrStatus::ErrorWrongPassword
                     | GfrStatus::ErrorFetchPasswordFailed
-            ) || (e == GfrStatus::ErrorDataCorrupted && detail.contains("wrong password")));
+            ) || (e == GfrStatus::ErrorDataCorrupted
+                && detail.contains(crate::crypto::UNCONFIRMED_PASSWORD_HINT)));
         let reason = match e {
             _ if wrong_password => {
                 status.push("ERROR symkey_decrypt.maybe_error 11_BAD_PASSPHRASE");
@@ -2545,7 +2541,7 @@ fn open_message(
             }
             GfrStatus::ErrorCanceled => "Operation cancelled".to_string(),
             _ if !detail.is_empty() => detail,
-            other => format!("{other:?}"),
+            other => super::status_words(other).to_string(),
         };
         status.push("DECRYPTION_FAILED");
         status.push("END_DECRYPTION");

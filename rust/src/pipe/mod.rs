@@ -120,6 +120,46 @@ pub(crate) fn engine_detail() -> String {
     text
 }
 
+/// The engine's own words for its last failure, or plain words for `status`
+/// when it left none.
+pub(crate) fn engine_failure(status: crate::types::GfrStatus) -> String {
+    let detail = engine_detail();
+    if detail.is_empty() {
+        status_words(status).to_string()
+    } else {
+        detail
+    }
+}
+
+/// Plain words for a status, for a failure the engine gave no detail for.
+pub(crate) fn status_words(status: crate::types::GfrStatus) -> &'static str {
+    use crate::types::GfrStatus::*;
+    match status {
+        Success => "Success",
+        ErrorInvalidInput => "Invalid argument",
+        ErrorInternal | ErrorPanic => "Internal error",
+        ErrorKeygenFailed => "Key generation failed",
+        ErrorPasswordFailed | ErrorWrongPassword | ErrorBadPassphrase => "Bad passphrase",
+        ErrorNoKey => "Key not found",
+        ErrorFetchPasswordFailed => "No passphrase given",
+        ErrorPasswordMismatch => "Passphrases do not match",
+        ErrorArmorFailed | ErrorBadArmor => "Invalid armor",
+        ErrorInvalidData | ErrorDataCorrupted => "Bad data",
+        ErrorUnsupportedAlgorithm => "Unsupported algorithm",
+        ErrorIo => "Input/output error",
+        ErrorDecryptionFailed => "Decryption failed",
+        ErrorCanceled => "Operation cancelled",
+        ErrorNoPublicKey => "No public key",
+        ErrorNoSecretKey => "No secret key",
+        ErrorBadSignature => "Bad signature",
+        ErrorExpiredKey => "Key expired",
+        ErrorRevokedKey => "Key revoked",
+        ErrorUnusableKey => "Unusable key",
+        ErrorUnsupportedFeature => "Not supported",
+        ErrorNoData => "No data",
+    }
+}
+
 /// What the host provides.
 #[derive(Default)]
 pub struct Host {
@@ -645,7 +685,7 @@ fn open(
         return open_keys_file(path, file);
     }
     let sealed = keypack::SealedPackage::from_file(file)
-        .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
+        .map_err(|e| PipeError::error(format!("{}: {}", path.display(), engine_failure(e))))?;
     let header = sealed.header();
 
     let secret: Zeroizing<Vec<u8>> = match &header.protection {
@@ -655,7 +695,9 @@ fn open(
             return sealed
                 .unlock(Unlock::NoKey)
                 .map(|pack| (pack, Vec::new()))
-                .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())));
+                .map_err(|e| {
+                    PipeError::error(format!("{}: {}", path.display(), engine_failure(e)))
+                });
         }
         Protection::PinFile => {
             return Err(PipeError::error(format!(
@@ -746,15 +788,13 @@ fn open_keys_file(
     if let Some(Ok(sealed)) = existing {
         replaceable = ours(sealed.header());
         let current = replaceable && sealed.header().source_digest.as_deref() == Some(&digest[..]);
-        if current {
-            if let Ok(pack) = sealed.unlock(Unlock::NoKey) {
-                return Ok((pack, Vec::new()));
-            }
+        if current && let Ok(pack) = sealed.unlock(Unlock::NoKey) {
+            return Ok((pack, Vec::new()));
         }
     }
 
     let made = keypack::public_package_from_key_file(&bytes, ops::now())
-        .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
+        .map_err(|e| PipeError::error(format!("{}: {}", path.display(), engine_failure(e))))?;
     let mut notes = Vec::new();
     match made.secrets_left_out {
         0 => {}
@@ -777,7 +817,7 @@ fn open_keys_file(
     }
     let pack = keypack::SealedPackage::from_bytes(made.written.package)
         .and_then(|sealed| sealed.unlock(Unlock::NoKey))
-        .map_err(|_| PipeError::error(format!("{}: {}", path.display(), engine_detail())))?;
+        .map_err(|e| PipeError::error(format!("{}: {}", path.display(), engine_failure(e))))?;
     Ok((pack, notes))
 }
 

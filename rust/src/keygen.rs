@@ -111,24 +111,29 @@ fn v6_remap_encryption_curve(algo: &GfrKeyAlgo, can_encrypt: bool) -> Option<Key
 /// Build a `SignedSecretKey` from a primary key config and a list of subkey configs.
 ///
 /// Honors the caller's requested key format (`key_config.ver`), but always
-/// forces OpenPGP v6 when any key uses a post-quantum hybrid algorithm, which is
-/// only defined for v6. For v6 keys, `CV25519`/`ED25519` encryption keys are
-/// mapped to native `X25519` and deprecated legacy OIDs are rejected (§9.2).
+/// forces OpenPGP v6 when any key uses a post-quantum hybrid algorithm. That is
+/// GpgFrontend policy, matched by the host's `RequiredKeyVersion`: RFC 9980
+/// §3.5 also allows ML-KEM-768+X25519 in a v4 encryption subkey, and
+/// [`add_subkey_internal`] accepts one on an existing v4 key. For v6 keys,
+/// `CV25519`/`ED25519` encryption keys are mapped to native `X25519` and
+/// deprecated legacy OIDs are rejected (§9.2).
 pub fn keygen_dynamic(
     uid: &str,
     key_config: &GfrKeyConfig,
     s_key_configs: &[GfrKeyConfig],
-) -> anyhow::Result<SignedSecretKey> {
+) -> Result<SignedSecretKey, GfrStatus> {
     for algo in std::iter::once(&key_config.algo).chain(s_key_configs.iter().map(|c| &c.algo)) {
         if let Some(reason) = generation_policy_rejection_reason(algo) {
-            anyhow::bail!(reason);
+            return Err(keygen_failed(reason));
         }
     }
-    let mut primary_type = resolve_key_type(&key_config.algo, false)?;
+    let mut primary_type =
+        resolve_key_type(&key_config.algo, false).map_err(|_| GfrStatus::ErrorKeygenFailed)?;
     let mut subkeys = Vec::new();
 
-    // Post-quantum hybrids mandate v6; otherwise respect the caller's explicit
-    // request, defaulting to v4 when unspecified (`Unknown`) for interoperability.
+    // A post-quantum hybrid makes a v6 key (policy, see above); otherwise
+    // respect the caller's explicit request, defaulting to v4 when unspecified
+    // (`Unknown`) for interoperability.
     let pqc_forces_v6 = check_if_should_use_key_ver_v6(key_config, s_key_configs);
     let use_v6 = pqc_forces_v6 || key_config.ver == GfrOpenPGPKeyVersion::V6;
     if pqc_forces_v6 {
@@ -144,7 +149,7 @@ pub fn keygen_dynamic(
     // encryption keys to native X25519 before building.
     if use_v6 {
         if let Some(reason) = v6_algo_rejection_reason(&key_config.algo) {
-            anyhow::bail!(reason);
+            return Err(keygen_failed(reason));
         }
         if let Some(remapped) = v6_remap_encryption_curve(&key_config.algo, false) {
             primary_type = remapped;
@@ -155,13 +160,14 @@ pub fn keygen_dynamic(
     // must self-certify). Reject encryption-only primary algorithms up front with
     // a clear error instead of letting the self-signature step fail opaquely.
     if !primary_type.can_sign() {
-        anyhow::bail!(
-            "primary key algorithm is encryption-only; RFC 9580 §10.1.5 requires a signing-capable primary"
-        );
+        return Err(keygen_failed(
+            "primary key algorithm is encryption-only; RFC 9580 §10.1.5 requires a signing-capable primary",
+        ));
     }
 
     for config in s_key_configs {
-        let mut k_type = resolve_key_type(&config.algo, config.can_encrypt)?;
+        let mut k_type = resolve_key_type(&config.algo, config.can_encrypt)
+            .map_err(|_| GfrStatus::ErrorKeygenFailed)?;
         let mut builder = SubkeyParamsBuilder::default();
 
         if use_v6 {
@@ -171,7 +177,7 @@ pub fn keygen_dynamic(
             // RFC 9580 §9.2: reject deprecated OIDs and remap ED25519/CV25519
             // encryption subkeys (which resolve to Curve25519Legacy) to X25519.
             if let Some(reason) = v6_algo_rejection_reason(&config.algo) {
-                anyhow::bail!(reason);
+                return Err(keygen_failed(reason));
             }
             if let Some(remapped) = v6_remap_encryption_curve(&config.algo, config.can_encrypt) {
                 k_type = remapped;
@@ -192,7 +198,7 @@ pub fn keygen_dynamic(
         subkeys.push(
             builder
                 .build()
-                .map_err(|e| anyhow::anyhow!("Subkey build failed: {}", e))?,
+                .map_err(|e| keygen_failed(format!("Subkey build failed: {e}")))?,
         );
     }
 
@@ -251,10 +257,21 @@ pub fn keygen_dynamic(
         .can_authenticate(key_config.can_auth)
         .primary_user_id(uid.into())
         .subkeys(subkeys)
-        .build()?
-        .generate(thread_rng())?;
+        .build()
+        .map_err(keygen_failed)?
+        .generate(thread_rng())
+        .map_err(keygen_failed)?;
 
     Ok(signed)
+}
+
+/// Why a key cannot be generated: recorded as the last error and reported as
+/// `ErrorKeygenFailed`.
+fn keygen_failed(reason: impl std::fmt::Display) -> GfrStatus {
+    let reason = reason.to_string();
+    error!("Key generation failed: {reason}");
+    set_last_error(&reason);
+    GfrStatus::ErrorKeygenFailed
 }
 
 /// Generate a new primary key with subkeys and optionally protect them with passphrases.
@@ -271,11 +288,7 @@ pub fn create_key_internal(
     s_key_configs: &[GfrKeyConfig],
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<GeneratedKeys, GfrStatus> {
-    let mut secret_key =
-        keygen_dynamic(user_id, &key_config, s_key_configs).map_err(|e: anyhow::Error| {
-            error!("Key generation failed: {}", e);
-            GfrStatus::ErrorKeygenFailed
-        })?;
+    let mut secret_key = keygen_dynamic(user_id, &key_config, s_key_configs)?;
 
     // Stamp the requested expirations while every component is still unlocked.
     // Re-issuing the self-signatures that carry the KeyExpirationTime subpacket
@@ -840,7 +853,9 @@ mod rfc9580_tests {
     fn no_new_key_or_subkey_is_generated_on_secp256k1() {
         let v4 = cfg(GfrKeyAlgo::SECP256K1, true, false, GfrOpenPGPKeyVersion::V4);
         let err = keygen_dynamic("policy <p@example.com>", &v4, &[]).unwrap_err();
-        assert!(err.to_string().contains("secp256k1"), "{err}");
+        assert_eq!(err, GfrStatus::ErrorKeygenFailed);
+        let detail = crate::err::last_error();
+        assert!(detail.contains("secp256k1"), "{detail}");
 
         let primary = cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4);
         assert!(keygen_dynamic("policy <p@example.com>", &primary, &[v4]).is_err());

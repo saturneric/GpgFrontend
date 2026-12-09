@@ -45,7 +45,7 @@ use crate::host::gfc_secure_free_cstr;
 pub(crate) use crate::key::KeyVerdict;
 pub(crate) use crate::{
     cache::{PASSWORD_CACHE, PasswordCachePolicy},
-    err::{IntoGfrResult, RecordErr, set_last_error},
+    err::{IntoGfrResult, RecordErr, set_last_error, status_of_err},
     tar::build_tar_tempfile_in,
     types::{
         GfrPasswordFetchCb, GfrPublicKeyFetchCb, GfrRecipientStatus, GfrSecretKeyFetchCb,
@@ -1566,6 +1566,7 @@ pub(crate) fn detached_signature_packets(
     let mut packets = parse_all_signature_packets(data);
     packets.retain(is_known_version);
     if packets.is_empty() {
+        set_last_error("the signature data holds no signature of a known version");
         return Err(GfrStatus::ErrorInvalidInput);
     }
     Ok(packets)

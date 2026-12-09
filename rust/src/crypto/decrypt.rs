@@ -237,6 +237,7 @@ fn skesk_session_key(
     )?;
 
     if password.is_empty() {
+        set_last_error("no password given");
         return Err(GfrStatus::ErrorBadPassphrase);
     }
 
@@ -787,12 +788,16 @@ where
         &mut unconfirmed_password,
     );
     if unconfirmed_password && result.as_ref().err() == Some(&GfrStatus::ErrorDataCorrupted) {
-        crate::err::append_last_error(
-            " (or a wrong password: this message's password packet cannot confirm it)",
-        );
+        crate::err::append_last_error(UNCONFIRMED_PASSWORD_HINT);
     }
     result
 }
+
+/// Appended to the detail of data that failed its check when the password
+/// that opened it could not be confirmed. gfpipe looks for it to report a
+/// wrong password.
+pub(crate) const UNCONFIRMED_PASSWORD_HINT: &str =
+    " (or a wrong password: this message's password packet cannot confirm it)";
 
 #[allow(clippy::too_many_arguments)]
 fn decrypt_message_stream_inner<R, W>(
@@ -919,19 +924,19 @@ where
     let decrypted = parsed_message
         .decrypt_the_ring(ring, true)
         .map(|(msg, _)| msg)
-        .or_else(|e| {
+        .map_err(|e| {
             if crate::cancel::is_cancelled(channel) {
-                return Err(GfrStatus::ErrorCanceled);
+                return GfrStatus::ErrorCanceled;
             }
             match payload_failure(&e) {
-                Some(kind) => Err(kind.report()),
+                Some(kind) => kind.report(),
                 // The session key is known, so anything else rPGP refuses
                 // here is the decrypted content itself, e.g. an unknown
                 // critical packet (RFC 9580 §4.3): an invalid message, not an
                 // internal error.
-                None => match Err::<(), _>(e).into_gfr().unwrap_err() {
-                    GfrStatus::ErrorInternal => Err(GfrStatus::ErrorInvalidData),
-                    status => Err(status),
+                None => match status_of_err(e) {
+                    GfrStatus::ErrorInternal => GfrStatus::ErrorInvalidData,
+                    status => status,
                 },
             }
         })?;
@@ -961,7 +966,7 @@ where
         },
         |err| match io_payload_failure(&err) {
             Some(kind) => kind.report(),
-            None => Err::<(), _>(err).into_gfr().unwrap_err(),
+            None => status_of_err(err),
         },
     )?;
 
