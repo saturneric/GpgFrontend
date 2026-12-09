@@ -138,6 +138,7 @@ void GeneralDialog::showEvent(QShowEvent *event) {
 GeneralDialog::~GeneralDialog() = default;
 
 void GeneralDialog::slot_restore_settings() noexcept {
+  if (name_.isEmpty()) return;
   try {
     update_rect_cache();
 
@@ -177,6 +178,7 @@ void GeneralDialog::slot_restore_settings() noexcept {
 }
 
 void GeneralDialog::slot_save_settings() noexcept {
+  if (name_.isEmpty()) return;
   try {
     SettingsObject general_windows_state(name_ + "_dialog_state");
 

@@ -32,9 +32,11 @@
 
 namespace GpgFrontend::UI {
 
+// No name for GeneralDialog: the size is fixed and showEvent() centres the
+// dialog, so a saved geometry would never be used.
 WaitingDialog::WaitingDialog(const QString& title, bool range, QWidget* parent,
                              bool cancelable)
-    : GeneralDialog("WaitingDialog", parent), pb_(new QProgressBar()) {
+    : GeneralDialog(QString(), parent), pb_(new QProgressBar()) {
   pb_->setRange(0, range ? 100 : 0);
   pb_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   pb_->setTextVisible(false);

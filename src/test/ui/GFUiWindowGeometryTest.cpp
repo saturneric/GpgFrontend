@@ -136,4 +136,10 @@ TEST(WindowGeometryTest, ADialogDismissedWithEscapeRemembersItsRect) {
   EXPECT_EQ(QSize(state.width, state.height), rect.size());
 }
 
+TEST(WindowGeometryTest, ADialogWithoutANameSavesNothing) {
+  const auto state = SavedStateAfter(QString(), QRect(100, 80, 300, 200),
+                                     [](QDialog* d) { d->reject(); });
+  EXPECT_FALSE(state.window_save);
+}
+
 }  // namespace GpgFrontend::Test
