@@ -304,6 +304,12 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
     if (lookup) return Error(OpenPgpApiError::kGENERIC, QString());
     const auto name =
         call.caller_label.isEmpty() ? call.caller : call.caller_label;
+    // The label is the app's own choice: any app can call itself
+    // "Thunderbird". What is allowed is the package (and its signer), so the
+    // message names it beside the label.
+    const auto who = name == call.caller
+                         ? name
+                         : name + QStringLiteral(" (") + call.caller + ')';
     return Ask(OpenPgpApiInteraction::kALLOW,
                {tr("Allow %1 to use your keys?").arg(name),
                 status == ApiAppStatus::kREPLACED
@@ -311,11 +317,11 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
                          "someone else. It could be another app under the "
                          "same name. Allow it only if you installed this "
                          "version yourself.")
-                          .arg(name)
+                          .arg(who)
                     : tr("%1 will be able to encrypt, decrypt and sign with "
                          "your keys. You are asked for a key's passphrase "
                          "before it is used.")
-                          .arg(name),
+                          .arg(who),
                 tr("Allow"), tr("Don't allow")});
   }
 

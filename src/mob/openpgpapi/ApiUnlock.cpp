@@ -105,8 +105,11 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
   const auto& platform = Unlock();
   if (!entry.isEmpty() && !wrong && platform.biometric_available &&
       platform.biometric_available() && platform.has_secret(entry)) {
-    const BiometricTexts texts{tr("Unlock the key"), name,
-                               tr("Use passphrase")};
+    // Who asks and what for, as the typed prompt says it: one touch unlocks
+    // the key for every allowed app, so the sheet has to tell them apart.
+    const BiometricTexts texts{
+        purpose.isEmpty() ? tr("Unlock the key") : purpose, name,
+        tr("Use passphrase")};
     platform.open(
         entry, texts,
         [fpr, key, purpose, &held, now, done](BiometricResult opened) {

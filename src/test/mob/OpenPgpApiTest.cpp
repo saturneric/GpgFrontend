@@ -153,6 +153,11 @@ TEST_F(OpenPgpApiTest, AnUnknownCallerIsAskedToBeAllowed) {
   EXPECT_EQ(reply.code, OpenPgpApiResultCode::kINTERACTION);
   EXPECT_EQ(reply.interaction, OpenPgpApiInteraction::kALLOW);
   ASSERT_EQ(reply.texts.size(), 4);
+  // Named by the label it chose and by the package that is allowed: any app
+  // can call itself "Mail".
+  EXPECT_TRUE(reply.texts.value(0).contains(QStringLiteral("Mail")));
+  EXPECT_TRUE(
+      reply.texts.value(1).contains(QStringLiteral("com.example.other")));
 
   // Signed with another certificate: asked again, in other words.
   call.caller = kCaller;
@@ -160,6 +165,7 @@ TEST_F(OpenPgpApiTest, AnUnknownCallerIsAskedToBeAllowed) {
   const auto replaced = Run(call);
   EXPECT_EQ(replaced.interaction, OpenPgpApiInteraction::kALLOW);
   EXPECT_NE(replaced.texts.value(1), reply.texts.value(1));
+  EXPECT_TRUE(replaced.texts.value(1).contains(QString(kCaller)));
 }
 
 TEST_F(OpenPgpApiTest, TurnedOffRefusesEveryCall) {
@@ -489,6 +495,39 @@ TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
         OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
                                   QStringLiteral("org.openintents.openpgp."
                                                  "action.DECRYPT_VERIFY")),
+        handler_->Passphrases(), [this]() { return now_; },
+        [&unlocked](bool ok) { unlocked = ok; });
+    EXPECT_TRUE(unlocked);
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
+  });
+  EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
+}
+
+TEST_F(OpenPgpApiTest, TheBiometricCheckSaysWhoAsksAndWhatFor) {
+  // The platform's sensor sheet, played here; it opens at once.
+  RunOnMainThread([this]() {
+    GpgFrontend::Mobile::UnlockPlatform platform;
+    platform.has_native_prompt = []() { return true; };
+    platform.biometric_available = []() { return true; };
+    platform.has_secret = [](const QString&) { return true; };
+    platform.show_prompt = [](const SecretPromptSpec&, SecretPromptCallback) {
+      ADD_FAILURE() << "typed, though the sensor could open it";
+    };
+    platform.open = [](const QString&, const BiometricTexts& texts,
+                       BiometricCallback done) {
+      EXPECT_TRUE(texts.title.contains(QStringLiteral("K-9 Mail")));
+      EXPECT_TRUE(texts.title.contains(QStringLiteral("sign")));
+      EXPECT_FALSE(texts.subtitle.isEmpty());
+      done({BiometricStatus::kOK, GFBuffer(QString(kAlicePassphrase))});
+    };
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
+
+    bool unlocked = false;
+    OpenPgpApiUnlock::Ask(
+        UsableDefaultChannelHandle(), alice_,
+        OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
+                                  QStringLiteral("org.openintents.openpgp."
+                                                 "action.DETACHED_SIGN")),
         handler_->Passphrases(), [this]() { return now_; },
         [&unlocked](bool ok) { unlocked = ok; });
     EXPECT_TRUE(unlocked);
