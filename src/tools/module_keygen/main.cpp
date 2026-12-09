@@ -79,10 +79,16 @@ auto ReadAll(const QString& path) -> QByteArray {
 }
 
 /// Write via QSaveFile so a failure leaves the previous content, not a stub.
+/// The permissions are set on the temporary file before anything is written:
+/// a new file starts out readable by everyone (umask permitting).
 auto WriteAll(const QString& path, const QByteArray& bytes,
               QFile::Permissions permissions) -> bool {
   QSaveFile out(path);
   if (!out.open(QIODevice::WriteOnly)) return false;
+  if (!out.setPermissions(permissions)) {
+    out.cancelWriting();
+    return false;
+  }
   if (out.write(bytes) != bytes.size()) {
     out.cancelWriting();
     return false;
@@ -284,7 +290,10 @@ auto main(int argc, char** argv) -> int {
     return 1;
   }
 
+  // The key directory holds the seed: owner-only, like the seed itself.
   if (!QDir().mkpath(key_dir) ||
+      !QFile::setPermissions(
+          key_dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner) ||
       !QDir().mkpath(QFileInfo(source_out).absolutePath())) {
     err << "gf_module_keygen: the output directories could not be made\n";
     return 1;
