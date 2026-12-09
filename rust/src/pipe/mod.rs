@@ -815,6 +815,14 @@ fn open_keys_file(
             path.display()
         )),
     }
+    match made.unreadable_left_out {
+        0 => {}
+        n => notes.push(format!(
+            "left out {n} key{} in {} that the rPGP engine cannot read",
+            if n == 1 { "" } else { "s" },
+            path.display()
+        )),
+    }
     if replaceable {
         // Not being able to keep it costs only the time to make it again.
         // Where it would never be read again, it is not kept.

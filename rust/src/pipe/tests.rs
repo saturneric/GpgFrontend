@@ -907,6 +907,30 @@ fn a_key_file_in_a_folder_gfpipe_cannot_write_is_read_in_memory() {
 }
 
 #[test]
+fn a_key_the_engine_cannot_read_in_a_key_file_is_named_in_a_note() {
+    // A v5 primary key packet (GnuPG's LibrePGP keys) between two keys.
+    let mut file = crate::crypto::dearmor_all(V4_SIGN.public_armored.as_bytes()).into_owned();
+    file.extend(crate::testutil::packets::packet(
+        6,
+        &[5, 0x60, 0, 0, 0, 22, 0, 0, 0, 3, 1, 2, 3],
+    ));
+    file.extend(crate::testutil::packets::packet(13, b"x@example.test"));
+    file.extend(crate::crypto::dearmor_all(V6_SIGN.public_armored.as_bytes()).into_owned());
+    let folder = Folder::new(&[("keys.gpg", &file), ("payload.sig", &v4_signature())]);
+    let out = verify_in(&folder, Some(&folder.path("keys.gpg")), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(
+        out.stderr.text().contains("left out 1 key in ")
+            && out
+                .stderr
+                .text()
+                .contains("that the rPGP engine cannot read"),
+        "{}",
+        out.stderr.text()
+    );
+}
+
+#[test]
 fn secret_keys_in_a_key_file_give_only_their_public_part() {
     let folder = Folder::new(&[
         ("keys.asc", V4_SIGN.secret_armored.as_bytes()),

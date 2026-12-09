@@ -1627,6 +1627,35 @@ pub(crate) fn dearmor_all(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
 }
 
+/// Every armor block of `data` decoded, in input order, its bytes as they
+/// are, a packet rPGP cannot read included; None when `data` holds no
+/// decodable armor. Cleartext-signed regions are left out.
+pub(crate) fn dearmor_blocks(data: &[u8]) -> Option<Vec<zeroize::Zeroizing<Vec<u8>>>> {
+    use zeroize::{Zeroize, Zeroizing};
+
+    let lossy = String::from_utf8_lossy(data);
+    let text = crate::utils::strip_armor_whitespace(&lossy);
+    let mut blocks = Vec::new();
+    for region in crate::inspect::find_armor_regions(&text) {
+        if region.cleartext {
+            continue;
+        }
+        let block = &text.as_bytes()[region.start..region.end];
+        // Wiped on drop, and sized so reading it never grows it either.
+        let mut decoded = Zeroizing::new(Vec::with_capacity(block.len()));
+        let _ = Dearmor::new(Cursor::new(block)).read_to_end(&mut decoded);
+        blocks.push(decoded);
+    }
+    // The armored text is the same secret, encoded: its copies are wiped too.
+    if let std::borrow::Cow::Owned(mut copy) = text {
+        copy.zeroize();
+    }
+    if let std::borrow::Cow::Owned(mut copy) = lossy {
+        copy.zeroize();
+    }
+    (!blocks.is_empty()).then_some(blocks)
+}
+
 /// The identifier a PKESK names its recipient by: the Key ID of a v3 PKESK,
 /// the fingerprint of a v6 one (whose `id()` errors). `None` for an
 /// anonymous v6 recipient.

@@ -1358,6 +1358,143 @@ fn a_key_file_gives_only_the_public_part_of_its_secret_keys() {
     assert!(pack.secret_key(&signer.entry).unwrap().is_none());
 }
 
+/// `packets` in a public key block's armor, as they are.
+fn armored(packets: &[u8]) -> String {
+    struct Raw<'a>(&'a [u8]);
+    impl pgp::ser::Serialize for Raw<'_> {
+        fn to_writer<W: std::io::Write>(&self, writer: &mut W) -> pgp::errors::Result<()> {
+            writer.write_all(self.0)?;
+            Ok(())
+        }
+        fn write_len(&self) -> usize {
+            self.0.len()
+        }
+    }
+    let mut out = Vec::new();
+    pgp::armor::write(
+        &Raw(packets),
+        pgp::armor::BlockType::PublicKey,
+        &mut out,
+        None,
+        true,
+    )
+    .unwrap();
+    String::from_utf8(out).unwrap()
+}
+
+/// A v5 primary key packet (GnuPG's LibrePGP keys), which rPGP refuses,
+/// with an unbound User ID after it.
+fn unreadable_v5_key() -> Vec<u8> {
+    use crate::testutil::packets::packet;
+    let mut v5 = vec![5u8, 0x60, 0, 0, 0, 22, 0, 0, 0, 3];
+    v5.extend_from_slice(&[1, 2, 3]);
+    let mut out = packet(TAG_PUBLIC_KEY, &v5);
+    out.extend(packet(13, b"Alice <alice@example.test>"));
+    out
+}
+
+#[test]
+fn a_key_the_engine_cannot_read_is_counted_and_takes_nothing_from_its_neighbour() {
+    // Its User ID joined the key before it: the address then named that key.
+    use crate::testutil::keys::V4_PRIMARY_ONLY;
+    let file = [
+        binary(&V4_PRIMARY_ONLY.public_armored),
+        unreadable_v5_key(),
+        binary(&V6_SIGN.public_armored),
+    ]
+    .concat();
+    for file in [file.clone(), armored(&file).into_bytes()] {
+        let made = public_package_from_key_file(&file, NOW).expect("made");
+        assert_eq!(made.unreadable_left_out, 1);
+        assert_eq!(made.written.header.key_count, 2);
+        let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+        assert!(pack.find("alice@example.test").unwrap().is_none());
+        let bare = pack
+            .find(&V4_PRIMARY_ONLY.primary_fpr)
+            .unwrap()
+            .expect("found");
+        assert!(!bare.entry.public_key.windows(5).any(|w| w == b"Alice"));
+        assert!(pack.find(&V6_SIGN.primary_fpr).unwrap().is_some());
+    }
+
+    let made = public_package_from_key_file(&binary(&V6_SIGN.public_armored), NOW).unwrap();
+    assert_eq!(made.unreadable_left_out, 0);
+}
+
+#[test]
+fn a_file_of_keys_the_engine_cannot_read_says_so() {
+    assert_eq!(
+        public_package_from_key_file(&unreadable_v5_key(), NOW).err(),
+        Some(GfrStatus::ErrorInvalidData)
+    );
+    assert!(crate::err::last_error().contains("cannot read any key"));
+}
+
+#[test]
+fn a_key_is_named_only_by_its_bound_user_ids_the_primary_first() {
+    // gpg finds no key by a User ID its holder never bound or has revoked.
+    use crate::testutil::cb;
+    use crate::testutil::keys::V4_PRIMARY_ONLY;
+    let block = crate::user_id::add_user_id_internal(
+        0,
+        &V4_PRIMARY_ONLY.secret_armored,
+        "Second <second@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("added");
+    let block = crate::user_id::add_user_id_internal(
+        0,
+        &block,
+        "Gone <gone@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("added");
+    let block = crate::user_id::set_primary_user_id_internal(
+        0,
+        &block,
+        "Second <second@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("primary set");
+    let block = crate::user_id::revoke_user_id_internal(
+        0,
+        &block,
+        "Gone <gone@example.test>",
+        crate::types::GfrRevocationCode::UserIdInvalid,
+        None,
+        Some(cb::pwd_correct),
+    )
+    .expect("revoked");
+    let mut file = binary(&block);
+    // Anyone can append a User ID packet without a self-signature.
+    file.extend(crate::testutil::packets::packet(
+        13,
+        b"Mallory <mallory@example.test>",
+    ));
+
+    let made = public_package_from_key_file(&file, NOW).expect("made");
+    let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+    for gone in ["mallory@example.test", "gone@example.test", "Mallory"] {
+        assert!(pack.find(gone).unwrap().is_none(), "{gone}");
+        assert!(pack.find_all(gone).unwrap().is_empty(), "{gone}");
+    }
+    let found = pack
+        .find("second@example.test")
+        .unwrap()
+        .expect("found by its bound address");
+    assert_eq!(
+        found.entry.user_ids,
+        [
+            "Second <second@example.test>",
+            "Bare Fixture <bare@example.test>"
+        ]
+    );
+    assert_eq!(
+        found.entry.primary_user_id(),
+        "Second <second@example.test>"
+    );
+}
+
 #[test]
 fn a_file_without_keys_is_no_key_file() {
     for file in [&b""[..], b"hello", b"GFSEC2 a version 2 package"] {

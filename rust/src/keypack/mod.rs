@@ -378,7 +378,7 @@ impl KeyEntry {
         self.has_secret
     }
 
-    /// The first user ID, or an empty string.
+    /// The primary user ID (listed first), or an empty string.
     pub fn primary_user_id(&self) -> &str {
         self.user_ids.first().map(String::as_str).unwrap_or("")
     }
@@ -730,6 +730,9 @@ pub struct KeyFilePackage {
     pub written: WrittenPackage,
     /// Secret keys of the file that went in as their public part only.
     pub secrets_left_out: usize,
+    /// Keys of the file the engine cannot read (a v5 key, a curve rPGP
+    /// lacks), left out of the package.
+    pub unreadable_left_out: usize,
 }
 
 /// A public-only package of the keys in an OpenPGP key file: armored or
@@ -740,7 +743,7 @@ pub fn public_package_from_key_file(
     file: &[u8],
     generated_at: u64,
 ) -> Result<KeyFilePackage, GfrStatus> {
-    let (keys, secrets_left_out) = public_keys_of_key_file(file)?;
+    let (keys, secrets_left_out, unparsed) = public_keys_of_key_file(file)?;
     let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
     let written = write_package_with(
         &keys,
@@ -750,41 +753,73 @@ pub fn public_package_from_key_file(
         PAGE_NODES,
         Some(Sha256::digest(file).to_vec()),
     )?;
+    // The writer leaves out a key it cannot read too.
+    let unwritten = keys.len().saturating_sub(written.header.key_count as usize);
     Ok(KeyFilePackage {
         written,
         secrets_left_out,
+        unreadable_left_out: unparsed + unwritten,
     })
 }
 
-/// Each key of an OpenPGP key file as one binary public key, and how many of
-/// them were secret keys. Trust packets (from a GnuPG keyring) are dropped,
-/// as rPGP would stop reading a key at one.
-fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize), GfrStatus> {
+/// Each key of an OpenPGP key file as one binary public key, how many of
+/// them were secret keys, and how many keys were left out because their
+/// primary key packet does not parse. Trust packets (from a GnuPG keyring)
+/// are dropped, as rPGP would stop reading a key at one.
+fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize, usize), GfrStatus> {
     use pgp::packet::{Packet, PacketParser};
+    use pgp::types::Tag;
 
     let not_keys = || {
         set_last_error("the file is neither a key package nor an OpenPGP key file");
         GfrStatus::ErrorInvalidData
     };
-    let binary = Zeroizing::new(crate::crypto::dearmor_all(file).into_owned());
+    // As they are: a packet rPGP cannot read must still be seen.
+    let blocks =
+        crate::crypto::dearmor_blocks(file).unwrap_or_else(|| vec![Zeroizing::new(file.to_vec())]);
     // One run per key, a primary key packet starting each; whether it had a
     // secret packet.
     let mut runs: Vec<(bool, Vec<Packet>)> = Vec::new();
-    for packet in PacketParser::new(std::io::Cursor::new(&binary[..])).flatten() {
-        let (packet, secret) = match packet {
-            Packet::SecretKey(k) => (Packet::PublicKey(k.public_key().clone()), true),
-            Packet::SecretSubkey(k) => (Packet::PublicSubkey(k.public_key().clone()), true),
-            Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_) => continue,
-            other => (other, false),
-        };
-        if matches!(packet, Packet::PublicKey(_)) {
-            runs.push((secret, vec![packet]));
-        } else if let Some((had_secret, run)) = runs.last_mut() {
-            *had_secret |= secret;
-            run.push(packet);
+    // A primary key packet that does not parse still starts a key: its
+    // packets are skipped up to the next primary key, never added to the key
+    // before it.
+    let mut unparsed = 0;
+    let mut skipping = false;
+    for binary in &blocks {
+        let mut parser = PacketParser::new(std::io::Cursor::new(&binary[..]));
+        // A packet whose framing is broken ends the block: what follows it
+        // cannot be told apart from noise.
+        while let Some(Ok(mut body)) = parser.next_ref() {
+            let header = body.packet_header();
+            let Ok(packet) = Packet::from_reader(header, &mut body) else {
+                if matches!(header.tag(), Tag::PublicKey | Tag::SecretKey) {
+                    unparsed += 1;
+                    skipping = true;
+                }
+                continue;
+            };
+            let (packet, secret) = match packet {
+                Packet::SecretKey(k) => (Packet::PublicKey(k.public_key().clone()), true),
+                Packet::SecretSubkey(k) => (Packet::PublicSubkey(k.public_key().clone()), true),
+                Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_) => continue,
+                other => (other, false),
+            };
+            if matches!(packet, Packet::PublicKey(_)) {
+                skipping = false;
+                runs.push((secret, vec![packet]));
+            } else if skipping {
+                continue;
+            } else if let Some((had_secret, run)) = runs.last_mut() {
+                *had_secret |= secret;
+                run.push(packet);
+            }
         }
     }
     if runs.is_empty() {
+        if unparsed > 0 {
+            set_last_error("the engine cannot read any key of the file");
+            return Err(GfrStatus::ErrorInvalidData);
+        }
         return Err(not_keys());
     }
     let secrets = runs.iter().filter(|(secret, _)| *secret).count();
@@ -798,7 +833,7 @@ fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize), GfrStat
         }
         keys.push(bytes);
     }
-    Ok((keys, secrets))
+    Ok((keys, secrets, unparsed))
 }
 
 /// [`write_package`] with nodes of `node_len` bytes, as a newer writer that
@@ -1214,11 +1249,13 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
     let entry = KeyEntry {
         fingerprint: public.primary_key.fingerprint().as_bytes().to_vec(),
         key_id: public.primary_key.legacy_key_id().as_ref().to_vec(),
-        user_ids: public
-            .details
-            .users
+        // As gpg names a key: by a User ID its holder bound and has not
+        // revoked, the primary one first. Anyone can append an unbound one.
+        user_ids: meta
+            .user_ids
             .iter()
-            .map(|u| String::from_utf8_lossy(u.id.id()).into_owned())
+            .filter(|u| !u.is_revoked)
+            .map(|u| u.user_id.clone())
             .collect(),
         subkeys: public
             .public_subkeys
