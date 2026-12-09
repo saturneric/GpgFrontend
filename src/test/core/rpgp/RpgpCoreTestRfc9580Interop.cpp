@@ -30,9 +30,11 @@
 //
 // These drive the engine end-to-end against sq/gpg-produced known-answer
 // vectors that reproduce the consume-side interop bugs found auditing rPGP
-// against Sequoia and GnuPG (see project_rpgp_rfc9580_verify_gaps, findings
-// B2/B4/B5/B7). Each test names the bug it guards; if the corresponding fix
-// regresses, the vector fails here rather than silently mis-verifying.
+// against Sequoia and GnuPG. B1-B7 are this suite's own labels for those bugs,
+// shared with scripts/gen_rpgp_test_vectors.sh, which describes each vector;
+// B2/B4/B5/B7 are tested here. Each test names the bug it guards; if the
+// corresponding fix regresses, the vector fails here rather than silently
+// mis-verifying.
 //
 // B1 (issuer-Key-ID-only fallback) has no sq/gpg vector -- both tools always put
 // the Issuer Fingerprint subpacket in the hashed area of a v4/v6 signature -- so

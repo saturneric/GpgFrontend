@@ -35,6 +35,15 @@
 # then commit the results. Every vector's expected structure is documented as a
 # comment beside the command that produces it.
 #
+# A run starts from nothing: it deletes the corpus and the auxiliary keys and
+# generates new aux keys, so every aux fingerprint and every vector signed by
+# one changes. The tests pin those fingerprints; after a run, update them:
+#   * src/test/core/rpgp/RpgpCoreTestRfc9580.h: kAuxGoodSignFpr,
+#     kAuxV6PrimaryFpr, kAuxV6SignFpr (signing subkeys included)
+#   * src/test/core/rpgp/RpgpCoreTestImportExport.cpp: kAuxGoodFpr, and the
+#     aux_revoked kFpr in ARevocationImportedOverAKeyIsAnUpdate
+#   * src/test/core/rpgp/RpgpCoreTestRfc9580Interop.cpp: kAuxSha1Fpr
+#
 # The corpus is encrypted to / signed by:
 #   * the canonical fixture keys resource/lfs/test/rpgp/key{1,2,3}.asc (v4,
 #     passphrase "123456"); the RpgpCoreTest keyring already holds their
@@ -301,8 +310,9 @@ PY
 # Interoperability / consume-side regression vectors
 #
 # These reproduce the consume-side interop bugs found while auditing rPGP
-# against sq/gpg (findings B1-B7). Each is a known-answer input the engine must
-# now handle correctly.
+# against sq/gpg, labelled B1-B7 here and in RpgpCoreTestRfc9580Interop.cpp;
+# each vector's comment below says which bug it reproduces. Each is a
+# known-answer input the engine must now handle correctly.
 # ===========================================================================
 
 echo ">> generating interop regression vectors"
@@ -470,7 +480,7 @@ Signature vectors (over payload.txt):
 Malformed inputs (must fail cleanly, never crash):
   garbage.bin, empty.bin, truncated_armor.asc, corrupt_crc.asc, pkesk_no_seipd.pgp
 
-Interop / consume-side regression vectors (project_rpgp_rfc9580_verify_gaps B1-B7):
+Interop / consume-side regression vectors (bugs B1-B7):
   sig_strong_weak_same_key.sig   B2: SHA-256 + SHA-1 from one key        -> weak not Valid, both surfaced
   sig_two_signer_cleartext.asc   B4: cleartext, aux_good + aux_v6        -> per-signer attribution
   sig_two_same_issuer_one_valid.sig B4: two aux_good packets, 2nd mutated -> only 1st Valid

@@ -79,9 +79,9 @@ TEST_F(GFCoreTest, CoreCacheTestB) {
 TEST_F(GFCoreTest, CoreCacheTestC) {
   // Expiry is lazy and second-granular: SaveCache stores
   // currentSecsSinceEpoch() + ttl and LoadSecCache compares with a strict '>',
-  // so a 1 s ttl needs the wait to cross two second boundaries in the worst
-  // case. 1200 ms does that; the old 4000 ms against a 2 s ttl waited twice as
-  // long as even the worst case required.
+  // so a 1 s ttl needs the wait to cross two second boundaries: a save just
+  // after a boundary expires only up to 2000 ms later. 2100 ms is that worst
+  // case plus a margin.
   CacheManager::GetInstance().SaveCache("ABCDEF", "DEFEEE", 1);
   ASSERT_EQ(CacheManager::GetInstance().LoadCache("ABCDEF"), QString("DEFEEE"));
   std::this_thread::sleep_for(std::chrono::milliseconds(2100));
