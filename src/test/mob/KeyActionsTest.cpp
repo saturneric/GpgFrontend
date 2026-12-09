@@ -57,6 +57,7 @@
 #include "model/KeyListController.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -1774,6 +1775,21 @@ TEST_F(KeyActionsTest, AKeyIsDescribedWithoutTheActions) {
   EXPECT_TRUE(subkeys.first().toMap().value("primary").toBool());
   EXPECT_TRUE(described.value("can").toMap().value("addUid").isValid());
   EXPECT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
+}
+
+// The phone offers the desktop's default validity and no-passphrase warning,
+// both taken from gf_shell.
+TEST_F(KeyActionsTest, TheDefaultsComeFromTheShell) {
+  QStringList ids;
+  for (const auto& entry : actions_->Validities()) {
+    ids << entry.toMap().value("id").toString();
+  }
+  EXPECT_TRUE(ids.contains(KeyActionsController::DefaultValidity()));
+  EXPECT_EQ(KeyActionsController::DefaultValidity(),
+            QString(GpgFrontend::kDefaultKeyValidity));
+  EXPECT_EQ(KeyActionsController::NoPassphraseWarning(),
+            GpgFrontend::Shell::NoPassphraseKeyWarning());
+  EXPECT_FALSE(KeyActionsController::NoPassphraseWarning().isEmpty());
 }
 
 // OpenKeychain's "Backup key" file is imported directly: its code is asked in

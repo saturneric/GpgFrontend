@@ -60,6 +60,7 @@ Item {
 
         choices: [{"id": "1y", "name": "1 year"}, {"id": "2y", "name": "2 years"},
                   {"id": "never", "name": "Never"}]
+        defaultChoice: "2y"
     }
 
     TestCase {

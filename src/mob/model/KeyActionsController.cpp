@@ -66,6 +66,7 @@
 #include "model/KeyRoleModel.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -438,6 +439,14 @@ auto KeyActionsController::Validities() const -> QVariantList {
                     {QStringLiteral("name"), KeyGenValidityDisplayName(id)}});
   }
   return list;
+}
+
+auto KeyActionsController::DefaultValidity() -> QString {
+  return kDefaultKeyValidity;
+}
+
+auto KeyActionsController::NoPassphraseWarning() -> QString {
+  return Shell::NoPassphraseKeyWarning();
 }
 
 auto KeyActionsController::describe(const QString& fingerprint) const

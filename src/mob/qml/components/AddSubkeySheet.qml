@@ -14,10 +14,14 @@ BottomSheet {
 
     // [{id, name}], as KeyActionsController.validities gives them.
     property var validities: []
+    // KeyActionsController.noPassphraseWarning: the desktop's sentence.
+    property string noPassphraseWarning: ""
     // The key the subkey is for: what may be made under it.
     property string fingerprint: ""
     property string purpose: "encrypt"
-    property string validity: "2y"
+    // KeyActionsController.defaultValidity: the validity offered first.
+    property string defaultValidity: ""
+    property string validity: defaultValidity
     // The key is being changed: nothing to tap twice, nothing to close.
     property bool busy: false
     // Why the last try did not work; empty when there is nothing to say.
@@ -32,7 +36,7 @@ BottomSheet {
 
     function begin() {
         purpose = "encrypt"
-        validity = "2y"
+        validity = defaultValidity
         passphrase.checked = true
         // As it was last time, here or on the desktop.
         expert.checked = profileStore.expertMode
@@ -198,10 +202,7 @@ BottomSheet {
     // Said as the desktop's wizard says it, while the passphrase is off.
     ProblemLabel {
         objectName: "subkeyNoPassphrase"
-        text: passphrase.checked ? ""
-              : qsTranslate("GpgFrontend::UI::KeyGenerateWizard",
-                              "Without a passphrase, anyone who obtains the secret key "
-                              + "file can sign and decrypt as you.")
+        text: passphrase.checked ? "" : sheet.noPassphraseWarning
     }
 
     // Why the last try failed, above the buttons and never scrolled away:

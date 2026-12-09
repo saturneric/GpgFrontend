@@ -67,6 +67,10 @@ class KeyActionsController : public QObject {
   /// [{id ("1y", "forever", ...), name ("1 year", "Never")}].
   Q_PROPERTY(
       QVariantList validities READ Validities NOTIFY SignalProfilesChanged)
+  /// The validity offered first; one of the ids in validities.
+  Q_PROPERTY(QString defaultValidity READ DefaultValidity CONSTANT)
+  /// What the desktop says while a new key is left without a passphrase.
+  Q_PROPERTY(QString noPassphraseWarning READ NoPassphraseWarning CONSTANT)
 
  public:
   explicit KeyActionsController(QObject* parent = nullptr);
@@ -74,6 +78,8 @@ class KeyActionsController : public QObject {
   [[nodiscard]] auto Busy() const -> bool;
   [[nodiscard]] auto Profiles() const -> QVariantList;
   [[nodiscard]] auto Validities() const -> QVariantList;
+  [[nodiscard]] static auto DefaultValidity() -> QString;
+  [[nodiscard]] static auto NoPassphraseWarning() -> QString;
 
   /**
    * @brief What is wrong with the user ID @p name <@p email> (@p comment),

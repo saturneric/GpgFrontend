@@ -44,18 +44,21 @@ namespace GpgFrontend {
  * under one engine survives being read under another that lacks some of its
  * algorithms: it is only hidden there, never rewritten.
  */
+/// The validity a new key or subkey is offered first, as a preset id.
+inline constexpr QLatin1StringView kDefaultKeyValidity{"2y"};
+
 struct GF_SHELL_EXPORT KeyGenProfile {
   QString name;
   QString description;  ///< what the profile is for, in a sentence or two
   QString key_algo;
   QString key_algo_type;
-  QString key_validity = u"2y"_s;
+  QString key_validity = kDefaultKeyValidity;
   QString key_sub_algo;  ///< the second half of a hybrid primary, if any
   QString key_sub_algo_type;
   bool has_s_key = false;
   QString s_key_algo;
   QString s_key_algo_type;
-  QString s_key_validity = u"2y"_s;
+  QString s_key_validity = kDefaultKeyValidity;
   QString s_key_sub_algo;  ///< the second half of a hybrid subkey, if any
   QString s_key_sub_algo_type;
   /// The key format version asked for (6 for v6), 0 for the engine's

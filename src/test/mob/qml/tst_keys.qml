@@ -138,6 +138,9 @@ Item {
         id: addSubkey
         validities: [{"id": "1y", "name": "1 year"}, {"id": "2y", "name": "2 years"},
                      {"id": "forever", "name": "Never"}]
+        // As the key detail page hands them over, from the shell.
+        defaultValidity: identityRules.defaultValidity
+        noPassphraseWarning: identityRules.noPassphraseWarning
     }
 
     TestCase {
@@ -1119,6 +1122,7 @@ Item {
             verify(!toggle.checked)
             verify(warning.visible)
             verify(warning.text.indexOf("passphrase") >= 0)
+            compare(warning.text, identityRules.noPassphraseWarning)
             toggle.toggle()
             verify(!warning.visible)
             addSubkey.close()

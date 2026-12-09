@@ -13,7 +13,9 @@ BottomSheet {
 
     // [{id, name}], as KeyActionsController.validities gives them.
     property var choices: []
-    property string chosen: "2y"
+    // The preselected id, as KeyActionsController.defaultValidity gives it.
+    property string defaultChoice: ""
+    property string chosen: defaultChoice
     // What it is for, under the title.
     property string about: ""
 
@@ -23,7 +25,7 @@ BottomSheet {
         acted = false
         sheet.title = title
         sheet.about = about
-        chosen = "2y"
+        chosen = defaultChoice
         open()
     }
 
