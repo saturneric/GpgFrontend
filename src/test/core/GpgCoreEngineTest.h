@@ -35,12 +35,24 @@
 #include "core/typedef/GFTypedef.h"
 #include "core/typedef/GpgTypedef.h"
 
+#if GF_ENGINE_GNUPG
+#include <gpgme.h>
+#endif
+
 namespace GpgFrontend::Test {
 
 /// @brief Dedicated channels for the engine-independent test suite, kept
 /// separate from the single-engine fixtures so each suite owns its own context.
 const int kEngineTestGnupgChannel = 16;
 const int kEngineTestRpgpChannel = 17;
+
+#if GF_ENGINE_GNUPG
+/// @brief Feeds the fixture passphrase to GnuPG. Generated test keys carry no
+/// passphrase, but the callback is installed defensively.
+auto TestPassphraseCb(void* opaque, const char* uid_hint,
+                      const char* passphrase_info, int last_was_bad, int fd)
+    -> gpgme_error_t;
+#endif
 
 /**
  * @brief Describes one OpenPGP engine the shared test body runs against.

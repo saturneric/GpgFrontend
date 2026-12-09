@@ -29,46 +29,14 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "shell/KeyGenProfileTestAlgos.h"
 #include "shell/rules/KeyGenProfile.h"
 
 namespace GpgFrontend::Test {
 
 namespace {
 
-auto PrimaryAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kPrimaryKeyAlgos +
-         KeyGenerateInfo::kHybridPrimaryKeyAlgo;
-}
-
-auto SubkeyAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kSubKeyAlgos + KeyGenerateInfo::kHybridSubKeyAlgos;
-}
-
-auto Find(const QString& id, const QString& type, const QList<KeyAlgo>& in)
-    -> KeyAlgo {
-  auto [found, algo] = GetAlgoByIdType(id, type, in);
-  return found ? algo : KeyGenerateInfo::kNoneAlgo;
-}
-
-/// The pairings an engine with every algorithm would allow; no channel, so
-/// nothing here touches a key database.
-auto AllPairings(const KeyAlgo& algo) -> QList<KeyAlgo> {
-  if (algo.Id() == u"ky768"_s) {
-    return {Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"kyber1024"_s) {
-    return {Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"mldsa65"_s) {
-    return {Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  if (algo.Id() == u"mldsa87"_s) {
-    return {Find(u"ed448"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  return {};
-}
-
-auto NoPairings(const KeyAlgo&) -> QList<KeyAlgo> { return {}; }
+using namespace KeyGenTestAlgos;
 
 auto Now() -> QDateTime {
   return QDateTime(QDate(2026, 1, 15), QTime(12, 0), QTimeZone::UTC);

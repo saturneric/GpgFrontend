@@ -235,6 +235,16 @@ auto RunWithTimeout(std::function<bool()> op, int timeout_ms) -> bool {
   return RunWithin(std::move(op), timeout_ms).value_or(false);
 }
 
+auto PollUntil(const std::function<bool()>& cond, int timeout_ms) -> bool {
+  QElapsedTimer clock;
+  clock.start();
+  while (!cond()) {
+    if (clock.elapsed() >= timeout_ms) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return true;
+}
+
 void RunOnMainThread(const std::function<void()>& op) {
   auto* app = QCoreApplication::instance();
 
@@ -261,6 +271,16 @@ auto GenerateRandomString(size_t length) -> QString {
   }
 
   return random_string;
+}
+
+auto MakeFixtureKeyringDir() -> QString {
+  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
+  if (db_path.exists()) db_path.rmdir(".");
+  db_path.mkpath(".");
+  Q_ASSERT(db_path.exists());
+
+  LOG_D() << "db path of unit test: " << db_path.canonicalPath();
+  return db_path.canonicalPath();
 }
 
 auto GetTempFilePath() -> QString {

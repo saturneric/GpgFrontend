@@ -56,13 +56,11 @@ Q_DECLARE_LOGGING_CATEGORY(test)
 
 #endif
 
-#define WAIT_FOR_TRUE(expr, timeout_ms)                          \
-  {                                                              \
-    int _wait_counter = 0;                                       \
-    while (!(expr) && _wait_counter++ < (timeout_ms)) {          \
-      std::this_thread::sleep_for(std::chrono::milliseconds(1)); \
-    }                                                            \
-    EXPECT_TRUE(expr);                                           \
+#define WAIT_FOR_TRUE(expr, timeout_ms)                                       \
+  {                                                                           \
+    ::GpgFrontend::Test::PollUntil([&]() { return static_cast<bool>(expr); }, \
+                                   (timeout_ms));                             \
+    EXPECT_TRUE(expr);                                                        \
   }
 
 namespace GpgFrontend::Test {
@@ -86,6 +84,17 @@ auto GF_TEST_EXPORT ExecuteAllTestCaseOffMainThread(GpgFrontendContext args)
     -> int;
 
 auto WaitFor(std::function<bool()> cond, int timeout_ms = 5000) -> bool;
+
+/**
+ * @brief Poll @p cond on this thread, sleeping between checks, until it holds
+ * or @p timeout_ms of real time has passed.
+ *
+ * Unlike WaitFor() it runs no event loop, so it is for waiting off the GUI
+ * thread on work other threads do.
+ *
+ * @return whether @p cond held
+ */
+auto PollUntil(const std::function<bool()>& cond, int timeout_ms) -> bool;
 
 #define ASSERT_WITHIN(cond, ms) \
   ASSERT_TRUE(WaitFor([&]() { return (cond); }, ms))
@@ -158,4 +167,12 @@ auto GenerateRandomString(size_t length) -> QString;
  * @return absolute path to a temporary file (not yet created)
  */
 auto GetTempFilePath() -> QString;
+
+/**
+ * @brief A new, empty directory under the temporary path for a fixture's key
+ * database.
+ *
+ * @return its canonical path
+ */
+auto MakeFixtureKeyringDir() -> QString;
 }  // namespace GpgFrontend::Test

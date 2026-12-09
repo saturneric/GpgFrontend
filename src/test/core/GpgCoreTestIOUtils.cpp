@@ -767,9 +767,7 @@ auto ReadWithFileReadTask(const QString& path)
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
       ->PostTask(task);
 
-  for (int waited = 0; !outcome->destroyed.load() && waited < 10000; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return outcome->destroyed.load(); }, 10000);
   return outcome;
 }
 
@@ -836,9 +834,7 @@ TEST(TaskLifeCycleTest, AHeldTaskThatThrowsStillEnds) {
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
       ->PostTask(task);
 
-  for (int waited = 0; !destroyed->load() && waited < 10000; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return destroyed->load(); }, 10000);
   EXPECT_TRUE(destroyed->load());
 }
 
@@ -879,11 +875,8 @@ TEST(TaskLifeCycleTest, CancelOnlyDropsATaskThatHasNotStarted) {
   started.Start();
   started.Cancel();  // already started: left alone
 
-  for (int waited = 0;
-       !(dropped->destroyed.load() && kept->destroyed.load()) && waited < 10000;
-       ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return dropped->destroyed.load() && kept->destroyed.load(); },
+            10000);
   EXPECT_TRUE(dropped->destroyed.load());
   EXPECT_EQ(dropped->runs.load(), 0);
   EXPECT_EQ(dropped->callbacks.load(), 0);

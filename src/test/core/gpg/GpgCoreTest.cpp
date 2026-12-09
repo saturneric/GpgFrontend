@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTestOperation.h"
 #include "core/GFCoreInit.h"
+#include "core/GpgCoreEngineTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
@@ -44,29 +45,6 @@ bool GpgCoreTest::is_gnupg_available = false;
 bool GpgCoreTest::context_failed = false;
 
 namespace {
-
-auto TestPassphraseCb(void* opaque, const char* uid_hint,
-                      const char* passphrase_info, int last_was_bad, int fd)
-    -> gpgme_error_t {
-  QString passphrase = "abcdefg";
-  auto pass_bytes = passphrase.toLatin1();
-  auto pass_size = pass_bytes.size();
-  const auto* p_pass_bytes = pass_bytes.constData();
-
-  qsizetype res = 0;
-  if (pass_size > 0) {
-    qsizetype off = 0;
-    qsizetype ret = 0;
-    do {
-      ret = gpgme_io_write(fd, &p_pass_bytes[off], pass_size - off);
-      if (ret > 0) off += ret;
-    } while (ret > 0 && off != pass_size);
-    res = off;
-  }
-
-  res += gpgme_io_write(fd, "\n", 1);
-  return res == pass_size + 1 ? 0 : GPG_ERR_CANCELED;
-}
 
 void ImportPrivateKeys() {
   auto key_files = QDir(":/test/gpg_keys").entryList();
@@ -166,25 +144,18 @@ void ResetKeyringToFixture() {
 }
 
 auto ConfigureGpgContext() -> bool {
-  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
-
-  if (db_path.exists()) db_path.rmdir(".");
-  db_path.mkpath(".");
-
-  LOG_D() << "db path of unit test: " << db_path.canonicalPath();
-  Q_ASSERT(db_path.exists());
+  const auto db_path = MakeFixtureKeyringDir();
 
   auto succ = GpgFrontend::BuildOpenPGPContext(
       kGpgChannelForUnitTest, GpgFrontend::OpenPGPContextInitArgs{
                                   .engine = GpgFrontend::OpenPGPEngine::kGNUPG,
                                   .db_name = "test-db",
-                                  .db_path = db_path.canonicalPath(),
+                                  .db_path = db_path,
                                   .offline_mode = true,
                                   .auto_import_missing_key = false,
                               });
 
-  LOG_D() << "configure gpg context for unit test, db path: "
-          << db_path.canonicalPath();
+  LOG_D() << "configure gpg context for unit test, db path: " << db_path;
 
   if (!succ) {
     LOG_E() << "configure gpg context for unit test failed";

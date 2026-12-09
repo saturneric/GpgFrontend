@@ -47,11 +47,7 @@
 
 namespace GpgFrontend::Test {
 
-namespace {
-
 #if GF_ENGINE_GNUPG
-/// @brief Feeds a fixed passphrase to GnuPG. Generated test keys carry no
-/// passphrase, but the callback is installed defensively.
 auto TestPassphraseCb(void* /*opaque*/, const char* /*uid_hint*/,
                       const char* /*passphrase_info*/, int /*last_was_bad*/,
                       int fd) -> gpgme_error_t {
@@ -76,15 +72,14 @@ auto TestPassphraseCb(void* /*opaque*/, const char* /*uid_hint*/,
 }
 #endif
 
+namespace {
+
 /// @brief Build the engine context for a channel exactly once per process run.
 auto EnsureEngine(const EngineTestParam& p) -> bool {
   static QSet<int> ready;
   if (ready.contains(p.channel)) return true;
 
-  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
-  if (db_path.exists()) db_path.rmdir(".");
-  db_path.mkpath(".");
-  Q_ASSERT(db_path.exists());
+  const auto db_path = MakeFixtureKeyringDir();
 
   auto succ = BuildOpenPGPContext(
       p.channel, OpenPGPContextInitArgs{
@@ -94,7 +89,7 @@ auto EnsureEngine(const EngineTestParam& p) -> bool {
                      // keyed by it.
                      .db_id = QString("test-engine-db-%1").arg(p.channel),
                      .db_name = "test-engine-db",
-                     .db_path = db_path.canonicalPath(),
+                     .db_path = db_path,
                      .offline_mode = true,
                      .auto_import_missing_key = false,
                  });

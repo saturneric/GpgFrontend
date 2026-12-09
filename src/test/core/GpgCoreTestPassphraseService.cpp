@@ -634,26 +634,9 @@ TEST_F(GFCoreTest, ATaskCallbackRunsWhereItWasAskedFor) {
   // Not asked for: the application's thread, waited for without a loop.
   called_on->store(nullptr);
   io->PostTask(make());
-  for (int waited = 0; called_on->load() == nullptr && waited < 10000;
-       ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return called_on->load() != nullptr; }, 10000);
   EXPECT_EQ(called_on->load(), QCoreApplication::instance()->thread());
 }
-
-namespace {
-
-/// Wait on this (non-GUI) thread for @p flag, up to @p ms.
-auto WaitForFlag(const std::atomic<bool>& flag, int ms) -> bool {
-  QElapsedTimer clock;
-  clock.start();
-  while (!flag && clock.elapsed() < ms) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  return flag;
-}
-
-}  // namespace
 
 /**
  * A request waited for on the GUI thread runs a nested event loop. Closing the
@@ -695,16 +678,16 @@ TEST_F(GFCoreTest, ClosingPromptsReleasesAWaiterOnTheGuiThread) {
       },
       Qt::QueuedConnection);
 
-  ASSERT_TRUE(WaitForFlag(*asked, 5000));
+  ASSERT_TRUE(PollUntil([&] { return asked->load(); }, 5000));
   PassphraseService::ClosePrompts();
-  const auto released = WaitForFlag(*done, 3000);
+  const auto released = PollUntil([&] { return done->load(); }, 3000);
 
   if (!released) {
     // Let the old code go, so the failure is reported instead of hanging.
     emit CoreSignalStation::GetInstance() -> SignalUserInputPassphraseReady(
         QSharedPointer<GpgPassphraseContext>::create(kPassphraseTestChannel,
                                                      nullptr));
-    WaitForFlag(*done, 5000);
+    PollUntil([&] { return done->load(); }, 5000);
   }
   QObject::disconnect(connection);
 

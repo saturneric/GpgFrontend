@@ -1326,13 +1326,6 @@ auto FeedFromAnotherThread(
   return finished;
 }
 
-auto WaitFor(const std::atomic<bool>& flag, int ms) -> bool {
-  for (int waited = 0; !flag.load() && waited < ms; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-  return flag.load();
-}
-
 }  // namespace
 
 TEST(ArchiveFileOperatorTest, AFailedExtractionReleasesTheWriter) {
@@ -1347,7 +1340,7 @@ TEST(ArchiveFileOperatorTest, AFailedExtractionReleasesTheWriter) {
   const auto fed = FeedFromAnotherThread(ex, QByteArray(12 * 1024 * 1024, 'x'));
 
   EXPECT_NE(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
-  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+  EXPECT_TRUE(PollUntil([&] { return fed->load(); }, kArchiveWaitMs));
 }
 
 TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
@@ -1368,7 +1361,7 @@ TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
   const auto fed = FeedFromAnotherThread(ex, stream);
 
   EXPECT_EQ(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
-  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+  EXPECT_TRUE(PollUntil([&] { return fed->load(); }, kArchiveWaitMs));
   QFile a(dest + "/a.txt");
   ASSERT_TRUE(a.open(QIODevice::ReadOnly));
   EXPECT_EQ(a.readAll(), QByteArray("abc"));

@@ -99,22 +99,15 @@ void ResetKeyringState() {
 }
 
 auto ConfigureGpgContext() -> bool {
-  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
-
-  if (db_path.exists()) db_path.rmdir(".");
-  db_path.mkpath(".");
-
-  LOG_D() << "db path of unit test: " << db_path.canonicalPath();
-  Q_ASSERT(db_path.exists());
+  const auto db_path = MakeFixtureKeyringDir();
 
   auto succ = GpgFrontend::BuildOpenPGPContext(
       kRpgpChannelForUnitTest, GpgFrontend::OpenPGPContextInitArgs{
                                    .engine = GpgFrontend::OpenPGPEngine::kRPGP,
                                    .db_name = "test-rpgp-db",
-                                   .db_path = db_path.canonicalPath()});
+                                   .db_path = db_path});
 
-  LOG_D() << "configure gpg context for unit test, db path: "
-          << db_path.canonicalPath();
+  LOG_D() << "configure gpg context for unit test, db path: " << db_path;
 
   if (!succ) {
     LOG_E() << "configure gpg context for unit test failed";
