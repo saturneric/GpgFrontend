@@ -35,6 +35,7 @@
 #include "core/function/CoreSignalStation.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/model/SettingsObject.h"
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/BuildInfoUtils.h"
@@ -425,19 +426,58 @@ void InitGpgFrontendUI(QApplication* app) {
   UISignalStation::GetInstance();
 
   // application proxy configure
-  const auto proxy =
-      ApplicationProxyFromSettings(SettingItems::kProxyEnable.Read(settings),
-                                   SettingItems::kProxyType.Read(settings),
-                                   SettingItems::kProxyHost.Read(settings),
-                                   SettingItems::kProxyPort.Read(settings),
-                                   SettingItems::kProxyUsername.Read(settings),
-                                   SettingItems::kProxyPassword.Read(settings));
+  const auto proxy = ApplicationProxyFromSettings(
+      SettingItems::kProxyEnable.Read(settings),
+      SettingItems::kProxyType.Read(settings),
+      SettingItems::kProxyHost.Read(settings),
+      SettingItems::kProxyPort.Read(settings),
+      SettingItems::kProxyUsername.Read(settings), StoredProxyPassword());
 
   // An application proxy of type DefaultProxy is not the system's proxy: it
   // means "no application proxy", and every connection went direct while the
   // settings said otherwise.
   QNetworkProxyFactory::setUseSystemConfiguration(!proxy.has_value());
   if (proxy) QNetworkProxy::setApplicationProxy(*proxy);
+}
+
+namespace {
+
+/// The encrypted settings object that holds the proxy password.
+constexpr auto kProxyCredentialObject = "proxy_credential";
+constexpr auto kProxyPasswordField = "password";
+
+}  // namespace
+
+auto StoredProxyPassword() -> QString {
+  SettingsObject credential(kProxyCredentialObject);
+
+  auto settings = GetSettings();
+  const auto legacy = SettingItems::kProxyPassword.Read(settings);
+  // Left in the file while the object cannot be written: removed now, it
+  // would be gone from both.
+  if (credential.LoadFailed()) return legacy;
+
+  if (!legacy.isEmpty()) {
+    if (!credential.contains(kProxyPasswordField)) {
+      credential[kProxyPasswordField] = legacy;
+    }
+    settings.remove(SettingItems::kProxyPassword.key);
+  }
+  return credential.value(kProxyPasswordField).toString();
+}
+
+void StoreProxyPassword(const QString& password) {
+  SettingsObject credential(kProxyCredentialObject);
+  if (password.isEmpty()) {
+    credential.remove(kProxyPasswordField);
+  } else {
+    credential[kProxyPasswordField] = password;
+  }
+
+  auto settings = GetSettings();
+  if (!credential.LoadFailed()) {
+    settings.remove(SettingItems::kProxyPassword.key);
+  }
 }
 
 auto ApplicationProxyFromSettings(bool enabled, const QString& type,

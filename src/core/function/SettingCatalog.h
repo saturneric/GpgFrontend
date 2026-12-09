@@ -621,6 +621,8 @@ inline constexpr StringSetting kProxyUsername{
      .secret = true},
     ""};
 
+/// Read only to move a password an older version left here, in plain text,
+/// into the encrypted settings objects (UI::StoredProxyPassword()).
 inline constexpr StringSetting kProxyPassword{
     {.key = "proxy/password",
      .group = kNETWORK,
