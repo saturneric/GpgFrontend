@@ -35,31 +35,11 @@
 
 #include "core/function/SystemSecretStore.h"
 #include "plat/common/PlatformSecretStore.h"
+#include "plat/macos/MacCFRef.h"
 
 namespace GpgFrontend {
 
 namespace {
-
-/// Owns a CoreFoundation reference and releases it on scope exit.
-template <typename T>
-class ScopedCFRef {
- public:
-  explicit ScopedCFRef(T ref) : ref_(ref) {}
-  ~ScopedCFRef() {
-    if (ref_ != nullptr) CFRelease(ref_);
-  }
-
-  ScopedCFRef(const ScopedCFRef&) = delete;
-  auto operator=(const ScopedCFRef&) -> ScopedCFRef& = delete;
-  ScopedCFRef(ScopedCFRef&&) = delete;
-  auto operator=(ScopedCFRef&&) -> ScopedCFRef& = delete;
-
-  [[nodiscard]] auto Get() const -> T { return ref_; }
-  explicit operator bool() const { return ref_ != nullptr; }
-
- private:
-  T ref_ = nullptr;
-};
 
 auto ToCFString(const QString& value) -> CFStringRef {
   const auto utf8 = value.toUtf8();
