@@ -32,11 +32,13 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/rpgp/KeyImportExport.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
 #include "core/function/rpgp/RustEngineCallback.h"
+#include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 
 namespace GpgFrontend {
@@ -281,6 +283,148 @@ auto SetExpireRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
             target_is_primary ? nullptr : target_fpr_utf8.constData(),
             expires_epoch, FetchPasswordCallback, out);
       });
+}
+
+auto SignKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
+                     const GpgAbstractKeyPtrList& keys, const QString& uid,
+                     const std::optional<QDateTime>& expires,
+                     const DataObjectPtr&) -> GFError {
+  if (key == nullptr) return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
+
+  // Refused here by name, as the GnuPG engine does; the engine checks again
+  // against the key itself.
+  if (key->IsRevoked()) return RpgpError(GFErrorCode::kKEY_REVOKED);
+  if (key->IsExpired()) return RpgpError(GFErrorCode::kKEY_EXPIRED);
+
+  // The engine takes an absolute time; 0 is no expiry.
+  std::uint64_t expires_epoch = 0;
+  if (expires.has_value()) {
+    if (*expires <= QDateTime::currentDateTime()) {
+      return RpgpError(GFErrorCode::kINVALID_VALUE);
+    }
+    expires_epoch = static_cast<std::uint64_t>(expires->toSecsSinceEpoch());
+  }
+
+  auto key_db = ctx.KeyDatabase();
+  if (key_db == nullptr) {
+    LOG_E() << "key database is not initialized";
+    return RpgpError(GFErrorCode::kGENERAL);
+  }
+
+  // A certification needs the certify capability and the primary's own
+  // secret; a signer left out here is never silently replaced by another.
+  QList<GFBuffer> signer_blocks;
+  for (const auto& signer : ConvertKey2GpgKeyList(ctx.GetChannel(), keys)) {
+    if (!signer->IsGood() || !signer->IsPrivateKey() ||
+        !signer->IsHasCertCap() || !signer->IsHasMasterKey()) {
+      continue;
+    }
+    auto blocks = key_db->GetKeyBlocks(signer->Fingerprint());
+    if (!blocks || blocks->secret_key.Empty()) continue;
+    signer_blocks.push_back(blocks->secret_key);
+  }
+  if (signer_blocks.isEmpty()) return RpgpError(GFErrorCode::kNO_SECRET_KEY);
+
+  std::vector<Rust::GfrBuffer> signer_buffers;
+  signer_buffers.reserve(signer_blocks.size());
+  for (const auto& block : signer_blocks) {
+    signer_buffers.push_back(
+        {reinterpret_cast<const uint8_t*>(block.Data()), block.Size()});
+  }
+
+  const auto uid_utf8 = uid.toUtf8();
+  return EditKeyRpgp(
+      ctx, key->Fingerprint(), "Certifying a key",
+      [&](const GFKeyMetadata&, const Rust::GfrBuffer& block, char** out) {
+        return Rust::gfr_crypto_certify_user_ids(
+            ctx.GetChannel(), block, signer_buffers.data(),
+            signer_buffers.size(),
+            uid.isEmpty() ? nullptr : uid_utf8.constData(), expires_epoch,
+            FetchPasswordCallback, out);
+      });
+}
+
+namespace {
+/// One certification as the engine listed it, in GpgFrontend's terms.
+auto ParseListedCertification(int channel, const QJsonObject& obj)
+    -> GFKeySignature {
+  GFKeySignature sig;
+  sig.key_id = obj.value(u"issuer_key_id"_s).toString();
+  sig.pubkey_algo = obj.value(u"pubkey_algo"_s).toString();
+  sig.created = obj.value(u"created"_s).toInteger();
+  sig.expires = obj.value(u"expires"_s).toInteger();
+  sig.exportable = obj.value(u"exportable"_s).toBool();
+  sig.revoked = obj.value(u"revoked"_s).toBool();
+  sig.expired = obj.value(u"expired"_s).toBool();
+
+  const auto status = obj.value(u"status"_s).toString();
+  if (status == u"no_key"_s) {
+    sig.status = RpgpError(GFErrorCode::kNO_PUBLIC_KEY);
+    return sig;
+  }
+  if (status != u"good"_s) {
+    sig.invalid = true;
+    sig.status = RpgpError(GFErrorCode::kBAD_SIGNATURE);
+  }
+
+  // Who certified, as the signer's own key names itself.
+  const auto issuer_fpr = obj.value(u"issuer_fpr"_s).toString();
+  const auto signer = GpgKeyRepository::GetInstance(channel).GetKeyPtr(
+      issuer_fpr.isEmpty() ? sig.key_id : issuer_fpr);
+  if (signer != nullptr && signer->IsGood()) {
+    sig.name = signer->Name();
+    sig.email = signer->Email();
+    sig.comment = signer->Comment();
+    sig.uid =
+        signer->UIDs().isEmpty() ? QString{} : signer->UIDs().front().GetUID();
+  }
+  return sig;
+}
+}  // namespace
+
+auto ListCertificationsRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key)
+    -> KeyCertifications {
+  if (key == nullptr) return {};
+
+  auto key_db = ctx.KeyDatabase();
+  if (key_db == nullptr) {
+    LOG_E() << "key database is not initialized";
+    return {};
+  }
+  const auto blocks = key_db->GetKeyBlocks(key->Fingerprint());
+  if (!blocks || blocks->public_key.Empty()) {
+    LOG_W() << "no public key block to list certifications of:"
+            << key->Fingerprint();
+    return {};
+  }
+
+  const Rust::GfrBuffer block{
+      reinterpret_cast<const uint8_t*>(blocks->public_key.Data()),
+      blocks->public_key.Size()};
+  char* out_json = nullptr;
+  const auto err = Rust::gfr_crypto_list_certifications(
+      block, FetchPublicKeyCallback, key_db.data(), &out_json);
+  if (err != Rust::GfrStatus::Success || out_json == nullptr) {
+    LOG_E() << "listing certifications failed:"
+            << TakeEngineErrorDetail(err, "list certifications");
+    if (out_json != nullptr) Rust::gfr_crypto_free_string(out_json);
+    return {};
+  }
+  const auto json = QByteArray(out_json);
+  Rust::gfr_crypto_free_string(out_json);
+
+  KeyCertifications result;
+  for (const auto& entry : QJsonDocument::fromJson(json).array()) {
+    const auto obj = entry.toObject();
+    QList<GpgKeySignature> sigs;
+    for (const auto& cert : obj.value(u"certifications"_s).toArray()) {
+      sigs.push_back(GpgKeySignature(
+          ParseListedCertification(ctx.GetChannel(), cert.toObject())));
+    }
+    // A user ID listed twice keeps the certifications of both.
+    result[obj.value(u"uid"_s).toString()].append(sigs);
+  }
+  return result;
 }
 
 auto GetEcdhKdfParamsRpgpImpl(const GFBuffer& public_key_block,

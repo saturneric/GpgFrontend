@@ -172,6 +172,19 @@ class GF_CORE_EXPORT KeyManagementOperation
       -> std::tuple<GFError, DataObjectPtr>;
 
   /**
+   * @brief The third-party certifications on each user ID of @p key, keyed by
+   * the user ID as GpgUID::GetUID() spells it.
+   *
+   * Under rPGP each signer's newest valid certification is listed, checked
+   * against the signer's key in the database; GnuPG lists what gpg listed
+   * with the key.
+   *
+   * @param key certified key
+   * @return KeyCertifications
+   */
+  auto ListCertifications(const GpgKeyPtr& key) -> KeyCertifications;
+
+  /**
    * @brief Revoke specific certifications (key signatures) on the given key
    * (async).
    *

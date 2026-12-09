@@ -289,8 +289,10 @@ auto TakeEngineErrorDetail(Rust::GfrStatus err, const char* op) -> QString {
   return detail;
 }
 
-auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
-                       const char* what, const SecretKeyEdit& edit) -> GFError {
+namespace {
+auto EditStoredKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
+                       const char* what, bool secret_required,
+                       const KeyEdit& edit) -> GFError {
   auto key_db = ctx.KeyDatabase();
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
@@ -298,14 +300,16 @@ auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
   }
 
   const auto key = key_db->GetKeyByIdentifier(fpr);
-  if (!key || key->blocks.secret_key.Empty()) {
-    LOG_E() << what << "needs a secret key the database does not hold:" << fpr;
+  if (!key || (secret_required && key->blocks.secret_key.Empty()) ||
+      (key->blocks.secret_key.Empty() && key->blocks.public_key.Empty())) {
+    LOG_E() << what << "needs a key the database does not hold:" << fpr;
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  const auto& secret = key->blocks.secret_key;
-  const Rust::GfrBuffer block{reinterpret_cast<const uint8_t*>(secret.Data()),
-                              secret.Size()};
+  const auto& stored = key->blocks.secret_key.Empty() ? key->blocks.public_key
+                                                      : key->blocks.secret_key;
+  const Rust::GfrBuffer block{reinterpret_cast<const uint8_t*>(stored.Data()),
+                              stored.Size()};
   char* out = nullptr;
   const auto status = edit(key->metadata, block, &out);
   if (status != Rust::GfrStatus::Success) {
@@ -329,6 +333,17 @@ auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
     return RpgpError(GFErrorCode::kGENERAL);
   }
   return GFError{};
+}
+}  // namespace
+
+auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
+                       const char* what, const SecretKeyEdit& edit) -> GFError {
+  return EditStoredKeyRpgp(ctx, fpr, what, true, edit);
+}
+
+auto EditKeyRpgp(OpenPGPContext& ctx, const QString& fpr, const char* what,
+                 const KeyEdit& edit) -> GFError {
+  return EditStoredKeyRpgp(ctx, fpr, what, false, edit);
 }
 
 auto NoUsableRecipientsResult(const QList<GpgKey>& recipients)

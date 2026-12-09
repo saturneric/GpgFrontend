@@ -34,7 +34,7 @@
  *
  * Defines op tags for: DeleteKeys, ModifyKeyPassphrase, ModifySubkeyPassphrase,
  * SetExpire, GenerateRevCert, RevokeSubKey, DeleteSubKey, AddADSK (GnuPG
- * >= 2.4.1), SignKey (GnuPG only), RevKeySignature (GnuPG only),
+ * >= 2.4.1), SignKey, ListCertifications, RevKeySignature (GnuPG only),
  * SetOwnerTrustLevel (GnuPG only).
  */
 
@@ -75,7 +75,12 @@ GF_DEF_OP_SUPPORT_TRAITS(AddADSKOpTag, "op_add_adsk",
                          {OpenPGPEngine::kGNUPG, "2.4.1"});
 
 GF_DEF_OP_SUPPORT_TRAITS(SignKeyOpTag, "op_sign_key",
-                         {OpenPGPEngine::kGNUPG, "2.2.0"});
+                         {OpenPGPEngine::kGNUPG, "2.2.0"},
+                         {OpenPGPEngine::kRPGP, "0.1.0"});
+
+GF_DEF_OP_SUPPORT_TRAITS(ListCertificationsOpTag, "op_list_certifications",
+                         {OpenPGPEngine::kGNUPG, "2.2.0"},
+                         {OpenPGPEngine::kRPGP, "0.1.0"});
 
 GF_DEF_OP_SUPPORT_TRAITS(RevKeySignatureOpTag, "op_rev_key_signature",
                          {OpenPGPEngine::kGNUPG, "2.2.0"});

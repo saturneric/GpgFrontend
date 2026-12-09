@@ -51,6 +51,9 @@ using GpgAbstractKeyPtr = QSharedPointer<GpgAbstractKey>;     ///<
 using GpgAbstractKeyPtrList = QList<GpgAbstractKeyPtr>;       ///<
 using GpgKeyPtr = QSharedPointer<GpgKey>;                     ///<
 using GpgKeyPtrList = QList<GpgKeyPtr>;                       ///<
+/// A key's third-party certifications, by the user ID they certify (as the
+/// key spells it, GpgUID::GetUID()).
+using KeyCertifications = QMap<QString, QList<GpgKeySignature>>;
 
 /// How a signature is made, whichever engine makes it.
 enum class GpgSignMode : std::uint8_t {

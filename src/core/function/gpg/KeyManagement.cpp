@@ -562,6 +562,16 @@ auto RevKeySignatureGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   return GPG_ERR_NO_ERROR;
 }
 
+auto ListCertificationsGnuPGImpl(OpenPGPContext&, const GpgKeyPtr& key)
+    -> KeyCertifications {
+  KeyCertifications result;
+  if (key == nullptr) return result;
+  for (const auto& uid : key->UIDs()) {
+    result[uid.GetUID()].append(*uid.GetSignatures());
+  }
+  return result;
+}
+
 auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                       const GpgAbstractKeyPtrList& keys, const QString& uid,
                       const std::optional<QDateTime>& expires,

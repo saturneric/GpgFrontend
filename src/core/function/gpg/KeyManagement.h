@@ -159,6 +159,17 @@ auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                       const DataObjectPtr& data_object) -> GpgError;
 
 /**
+ * @brief The certifications on each user ID of @p key, as gpgme listed them
+ * with the key.
+ *
+ * @param ctx
+ * @param key certified key
+ * @return KeyCertifications
+ */
+auto ListCertificationsGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key)
+    -> KeyCertifications;
+
+/**
  * @brief Revoke certifications on a key.
  *
  * @param ctx

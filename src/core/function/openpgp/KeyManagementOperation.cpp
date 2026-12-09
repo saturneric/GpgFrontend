@@ -108,6 +108,11 @@ auto KeyManagementOperation::SignKeySync(
   return RunRegisteredSync<SignKeyOpTag>(ctx_, key, keys, uid, expires);
 }
 
+auto KeyManagementOperation::ListCertifications(const GpgKeyPtr& key)
+    -> KeyCertifications {
+  return RunRegisteredForward<ListCertificationsOpTag>(ctx_, key);
+}
+
 void KeyManagementOperation::RevKeySignature(const GpgKeyPtr& key,
                                              const SignIdArgsList& signature_id,
                                              const GFOperationCallback& cb) {

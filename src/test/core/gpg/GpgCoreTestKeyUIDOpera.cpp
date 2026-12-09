@@ -266,17 +266,6 @@ auto CertifierKeys() -> GpgAbstractKeyPtrList {
   return {signer};
 }
 
-// The certifier's signatures on a user ID, ignoring revocation packets.
-auto CertificationsBy(const GpgUID& uid, const QString& signer_id)
-    -> QList<GpgKeySignature> {
-  QList<GpgKeySignature> found;
-  auto signatures = uid.GetSignatures();
-  for (const auto& sig : *signatures) {
-    if (sig.GetKeyID() == signer_id && !sig.IsRevoked()) found.push_back(sig);
-  }
-  return found;
-}
-
 auto RevocationsBy(const GpgUID& uid, const QString& signer_id) -> int {
   int count = 0;
   auto signatures = uid.GetSignatures();
@@ -294,80 +283,6 @@ void DeleteCertifyTarget() {
 
 }  // namespace
 
-TEST_F(GpgCoreTest, CoreSignKeyUIDWithExpiryTestA) {
-  auto key = ImportCertifyTarget();
-  ASSERT_TRUE(key != nullptr);
-  const auto signers = CertifierKeys();
-  ASSERT_EQ(signers.size(), 1);
-
-  const auto target_uid = key->UIDs()[1].GetUID();
-  const auto expires = QDateTime::currentDateTime().addYears(1);
-
-  auto [err, _] = KeyManagementOperation::GetInstance().SignKeySync(
-      key, signers, target_uid, expires);
-  ASSERT_TRUE(err.Ok());
-
-  key = ReloadKey(kTargetKeyId);
-  ASSERT_TRUE(key != nullptr);
-  const auto uids = key->UIDs();
-  ASSERT_EQ(uids.size(), 4);
-
-  // Only the chosen user ID is certified, by the chosen signer (not gpg's
-  // default key).
-  for (int i = 0; i < uids.size(); i++) {
-    const auto sigs = CertificationsBy(uids[i], kCertifierKeyId);
-    if (i != 1) {
-      EXPECT_TRUE(sigs.isEmpty()) << "uid " << i;
-      continue;
-    }
-    ASSERT_EQ(sigs.size(), 1);
-
-    // gpgme takes seconds from now; an absolute timestamp there would land
-    // decades later.
-    const auto delta = std::llabs(sigs.front().GetExpireTime().secsTo(expires));
-    EXPECT_LT(delta, 120)
-        << sigs.front().GetExpireTime().toString().toStdString();
-  }
-
-  DeleteCertifyTarget();
-}
-
-TEST_F(GpgCoreTest, CoreSignKeyUIDNoExpiryTestA) {
-  auto key = ImportCertifyTarget();
-  ASSERT_TRUE(key != nullptr);
-
-  auto [err, _] = KeyManagementOperation::GetInstance().SignKeySync(
-      key, CertifierKeys(), key->UIDs()[2].GetUID(), std::nullopt);
-  ASSERT_TRUE(err.Ok());
-
-  key = ReloadKey(kTargetKeyId);
-  ASSERT_TRUE(key != nullptr);
-  const auto sigs = CertificationsBy(key->UIDs()[2], kCertifierKeyId);
-  ASSERT_EQ(sigs.size(), 1);
-  EXPECT_EQ(sigs.front().GetExpireTime().toSecsSinceEpoch(), 0);
-
-  DeleteCertifyTarget();
-}
-
-TEST_F(GpgCoreTest, CoreSignKeyAllUIDsTestA) {
-  auto key = ImportCertifyTarget();
-  ASSERT_TRUE(key != nullptr);
-
-  // An empty user ID means every user ID, not a search for "".
-  auto [err, _] = KeyManagementOperation::GetInstance().SignKeySync(
-      key, CertifierKeys(), QString{}, std::nullopt);
-  ASSERT_TRUE(err.Ok());
-
-  key = ReloadKey(kTargetKeyId);
-  ASSERT_TRUE(key != nullptr);
-  for (const auto& uid : key->UIDs()) {
-    EXPECT_EQ(CertificationsBy(uid, kCertifierKeyId).size(), 1)
-        << uid.GetUID().toStdString();
-  }
-
-  DeleteCertifyTarget();
-}
-
 // GnuPG refuses to certify an expired key ("Key not changed") while gpgme
 // reports success; the refusal is told instead of a success that made
 // nothing.
@@ -382,34 +297,6 @@ TEST_F(GpgCoreTest, CoreSignKeyRefusesAnExpiredKeyTestA) {
   auto [err, _] = KeyManagementOperation::GetInstance().SignKeySync(
       key, CertifierKeys(), key->UIDs()[1].GetUID(), std::nullopt);
   EXPECT_EQ(err.code, GFErrorCode::kKEY_EXPIRED);
-
-  DeleteCertifyTarget();
-}
-
-TEST_F(GpgCoreTest, CoreSignKeyRejectsBadInputTestA) {
-  auto key = ImportCertifyTarget();
-  ASSERT_TRUE(key != nullptr);
-  const auto target_uid = key->UIDs()[1].GetUID();
-
-  // No usable signer must fail, never fall back to gpg's default key.
-  auto [no_signer_err, _1] = KeyManagementOperation::GetInstance().SignKeySync(
-      key, {}, target_uid, std::nullopt);
-  EXPECT_EQ(no_signer_err.code, GFErrorCode::kNO_SECRET_KEY);
-
-  auto [past_err, _2] = KeyManagementOperation::GetInstance().SignKeySync(
-      key, CertifierKeys(), target_uid,
-      QDateTime::currentDateTime().addDays(-1));
-  EXPECT_EQ(past_err.code, GFErrorCode::kINVALID_VALUE);
-
-  key = ReloadKey(kTargetKeyId);
-  ASSERT_TRUE(key != nullptr);
-  for (const auto& uid : key->UIDs()) {
-    auto signatures = uid.GetSignatures();
-    for (const auto& sig : *signatures) {
-      // Only the key's own self-signatures.
-      EXPECT_EQ(sig.GetKeyID(), kTargetKeyId) << uid.GetUID().toStdString();
-    }
-  }
 
   DeleteCertifyTarget();
 }

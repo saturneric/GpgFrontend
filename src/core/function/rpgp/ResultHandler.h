@@ -97,6 +97,28 @@ using SecretKeyEdit = std::function<Rust::GfrStatus(
 auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
                        const char* what, const SecretKeyEdit& edit) -> GFError;
 
+/// Runs one engine edit on a key block, secret or public: given the key's
+/// metadata and the block, sets the out pointer to the edited block of the
+/// same kind, which the engine allocated.
+using KeyEdit = SecretKeyEdit;
+
+/**
+ * @brief Edit a key in place and store the result, as EditSecretKeyRpgp()
+ * does, on its secret block when the database holds one and on its public
+ * block otherwise.
+ *
+ * For an edit that adds to the key without its own secret, such as another
+ * key's certification: a key whose secret is held is edited as its secret
+ * block, so the stored public and secret blocks stay in step.
+ *
+ * @param fpr the key to edit
+ * @param what the edit, for the log and the engine's error detail
+ * @return an Ok() GFError, the engine's own error for a refused edit, or
+ * kGENERAL when the key is not stored or storing failed
+ */
+auto EditKeyRpgp(OpenPGPContext& ctx, const QString& fpr, const char* what,
+                 const KeyEdit& edit) -> GFError;
+
 /**
  * @brief The encrypt result for an encryption that never reached the engine
  * because none of the recipients has a public key block in the key database.

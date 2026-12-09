@@ -26,6 +26,9 @@
  *
  */
 
+#include <chrono>
+#include <thread>
+
 #include "RpgpCoreTest.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
@@ -39,6 +42,7 @@
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "core/model/GpgKeySignature.h"
 #include "core/model/GpgSubKey.h"
 #include "core/utils/GpgUtils.h"
 
@@ -958,6 +962,208 @@ TEST_F(RpgpCoreTest, CoreSetExpireReportsBadPassphraseTest) {
   GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest).FlushKeyCache();
   EXPECT_TRUE(GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
                   .GetKeyPtr(kFixtureKeyFpr) != nullptr);
+}
+
+namespace {
+
+// The certifications one signer made on a user ID, as rPGP lists them.
+auto RpgpCertificationsBy(const GpgKeyPtr& key, const QString& uid,
+                          const GpgKeyPtr& signer) -> QList<GpgKeySignature> {
+  QList<GpgKeySignature> found;
+  const auto listed =
+      KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+          .ListCertifications(key);
+  for (const auto& sig : listed.value(uid)) {
+    if (sig.GetKeyID().compare(signer->ID(), Qt::CaseInsensitive) == 0) {
+      found.push_back(sig);
+    }
+  }
+  return found;
+}
+
+auto CertifySync(const GpgKeyPtr& target, const GpgKeyPtr& signer,
+                 const std::optional<QDateTime>& expires = std::nullopt)
+    -> GFError {
+  auto [err, _] = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                      .SignKeySync(target, {signer}, QString{}, expires);
+  return err;
+}
+
+}  // namespace
+
+// A target whose secret is held is edited as its secret block: certifying it
+// must not turn it into a public key.
+TEST_F(RpgpCoreTest, CoreCertifyKeepsTheTargetSecretTest) {
+  auto target =
+      GenerateRpgpKeyWithVersion(4, "cert-secret@gpgfrontend.bktus.com");
+  auto signer =
+      GenerateRpgpKeyWithVersion(4, "cert-signer@gpgfrontend.bktus.com");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  ASSERT_TRUE(target->IsPrivateKey());
+
+  ASSERT_TRUE(CertifySync(target, signer).Ok());
+
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+  EXPECT_TRUE(target->IsPrivateKey());
+  EXPECT_TRUE(target->IsHasMasterKey());
+  const auto sigs =
+      RpgpCertificationsBy(target, target->UIDs().front().GetUID(), signer);
+  ASSERT_EQ(sigs.size(), 1);
+  EXPECT_FALSE(sigs.front().IsInvalid());
+  EXPECT_EQ(sigs.front().GetEmail(), "cert-signer@gpgfrontend.bktus.com");
+
+  auto& op = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest);
+  op.DeleteKey(target);
+  op.DeleteKey(signer);
+}
+
+// Certifying someone else's key, of which only the public key is here, is
+// the common case; the key stays public.
+TEST_F(RpgpCoreTest, CoreCertifyAPublicOnlyKeyTest) {
+  auto target =
+      GenerateRpgpKeyWithVersion(4, "cert-public@gpgfrontend.bktus.com");
+  auto signer =
+      GenerateRpgpKeyWithVersion(4, "cert-signer@gpgfrontend.bktus.com");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  const auto fpr = target->Fingerprint();
+
+  auto& io = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+  auto [export_err, public_block] = io.ExportKey(target, false, true, false);
+  ASSERT_TRUE(export_err.Ok());
+  auto& op = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest);
+  ASSERT_TRUE(op.DeleteKey(target));
+  ASSERT_TRUE(io.ImportKey(public_block) != nullptr);
+  target = ReloadKey(fpr);
+  ASSERT_TRUE(target != nullptr);
+  ASSERT_FALSE(target->IsPrivateKey());
+
+  ASSERT_TRUE(CertifySync(target, signer).Ok());
+
+  target = ReloadKey(fpr);
+  ASSERT_TRUE(target != nullptr);
+  EXPECT_FALSE(target->IsPrivateKey());
+  const auto sigs =
+      RpgpCertificationsBy(target, target->UIDs().front().GetUID(), signer);
+  ASSERT_EQ(sigs.size(), 1);
+  EXPECT_FALSE(sigs.front().IsInvalid());
+
+  op.DeleteKey(target);
+  op.DeleteKey(signer);
+}
+
+// Certifying again, a second later, with a new expiry replaces the old
+// certification: only the newest from one signer is listed.
+TEST_F(RpgpCoreTest, CoreRecertifySupersedesTest) {
+  auto target =
+      GenerateRpgpKeyWithVersion(6, "recert-target@gpgfrontend.bktus.com");
+  auto signer =
+      GenerateRpgpKeyWithVersion(6, "recert-signer@gpgfrontend.bktus.com");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+
+  const auto now = QDateTime::currentDateTime();
+  ASSERT_TRUE(CertifySync(target, signer, now.addYears(1)).Ok());
+  // Certifications are dated to the second, and one made in the same second
+  // as the last would leave two equally new ones.
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+  ASSERT_TRUE(CertifySync(target, signer, now.addYears(2)).Ok());
+
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+  const auto sigs =
+      RpgpCertificationsBy(target, target->UIDs().front().GetUID(), signer);
+  ASSERT_EQ(sigs.size(), 1);
+  EXPECT_FALSE(sigs.front().IsInvalid());
+  EXPECT_LT(std::llabs(sigs.front().GetExpireTime().secsTo(now.addYears(2))),
+            120);
+
+  auto& op = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest);
+  op.DeleteKey(target);
+  op.DeleteKey(signer);
+}
+
+// A certification's version is its signer's, and OpenPGP programs take on a
+// key only signatures of the key's own version.
+TEST_F(RpgpCoreTest, CoreCertifyNeedsTheSameKeyVersionTest) {
+  auto v4 = GenerateRpgpKeyWithVersion(4, "cert-v4@gpgfrontend.bktus.com");
+  auto v6 = GenerateRpgpKeyWithVersion(6, "cert-v6@gpgfrontend.bktus.com");
+  auto v6_signer =
+      GenerateRpgpKeyWithVersion(6, "cert-v6-signer@gpgfrontend.bktus.com");
+  ASSERT_TRUE(v4 != nullptr && v6 != nullptr && v6_signer != nullptr);
+
+  EXPECT_EQ(CertifySync(v6, v4).code, GFErrorCode::kNOT_SUPPORTED);
+  EXPECT_EQ(CertifySync(v4, v6).code, GFErrorCode::kNOT_SUPPORTED);
+  ASSERT_TRUE(CertifySync(v6, v6_signer).Ok());
+
+  v6 = ReloadKey(v6->Fingerprint());
+  ASSERT_TRUE(v6 != nullptr);
+  const auto uid = v6->UIDs().front().GetUID();
+  EXPECT_TRUE(RpgpCertificationsBy(v6, uid, v4).isEmpty());
+  const auto sigs = RpgpCertificationsBy(v6, uid, v6_signer);
+  ASSERT_EQ(sigs.size(), 1);
+  EXPECT_FALSE(sigs.front().IsInvalid());
+
+  auto& op = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest);
+  op.DeleteKey(v4);
+  op.DeleteKey(v6);
+  op.DeleteKey(v6_signer);
+}
+
+// A wrong passphrase for the certifying key is told as one and certifies
+// nothing; the right one then works.
+TEST_F(RpgpCoreTest, CoreCertifyReportsBadPassphraseTest) {
+  auto signer = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                    .GetKeyPtr(kFixtureKeyFpr);
+  auto target =
+      GenerateRpgpKeyWithVersion(4, "cert-pass@gpgfrontend.bktus.com");
+  ASSERT_TRUE(signer != nullptr && target != nullptr);
+  const auto uid = target->UIDs().front().GetUID();
+
+  ClearRpgpPasswordCache();
+  InstallPassphraseScript({.unlock_default = "always-wrong"});
+  const auto wrong = CertifySync(target, signer);
+  RestoreDefaultPassphraseFetcher();
+  EXPECT_EQ(wrong.code, GFErrorCode::kBAD_PASSPHRASE);
+
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+  EXPECT_TRUE(RpgpCertificationsBy(target, uid, signer).isEmpty());
+
+  ClearRpgpPasswordCache();
+  ASSERT_TRUE(CertifySync(target, signer).Ok());
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+  EXPECT_EQ(RpgpCertificationsBy(target, uid, signer).size(), 1);
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+      .DeleteKey(target);
+}
+
+// A certification whose signer is not here is listed, unverified, as from a
+// missing key, not dropped and not called bad.
+TEST_F(RpgpCoreTest, CoreCertificationWithoutItsSignerTest) {
+  auto target =
+      GenerateRpgpKeyWithVersion(4, "cert-orphan@gpgfrontend.bktus.com");
+  auto signer =
+      GenerateRpgpKeyWithVersion(4, "cert-gone-signer@gpgfrontend.bktus.com");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  ASSERT_TRUE(CertifySync(target, signer).Ok());
+
+  auto& op = KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest);
+  ASSERT_TRUE(op.DeleteKey(signer));
+  target = ReloadKey(target->Fingerprint());
+  ASSERT_TRUE(target != nullptr);
+
+  const auto sigs =
+      RpgpCertificationsBy(target, target->UIDs().front().GetUID(), signer);
+  ASSERT_EQ(sigs.size(), 1);
+  EXPECT_EQ(sigs.front().GetStatus().code, GFErrorCode::kNO_PUBLIC_KEY);
+  EXPECT_FALSE(sigs.front().IsInvalid());
+  EXPECT_TRUE(sigs.front().GetEmail().isEmpty());
+
+  op.DeleteKey(target);
 }
 
 }  // namespace GpgFrontend::Test

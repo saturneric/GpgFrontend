@@ -53,6 +53,7 @@
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/openpgp/UserIdOperation.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
@@ -2252,5 +2253,168 @@ TEST_P(GpgCoreEngineTest, EachGnuPGLaneHasItsOwnGpgmeContexts) {
   EXPECT_FALSE(armored.intersects(binary));
 }
 #endif
+
+namespace {
+
+// The certifications one signer made on a user ID, as the engine lists them,
+// revocations aside.
+auto CertificationsBy(const KeyCertifications& listed, const QString& uid,
+                      const GpgKeyPtr& signer) -> QList<GpgKeySignature> {
+  QList<GpgKeySignature> found;
+  for (const auto& sig : listed.value(uid)) {
+    if (sig.GetKeyID().compare(signer->ID(), Qt::CaseInsensitive) == 0 &&
+        !sig.IsRevoked()) {
+      found.push_back(sig);
+    }
+  }
+  return found;
+}
+
+}  // namespace
+
+// Only the chosen user ID is certified, by the chosen signer, and the listing
+// shows it with the expiry asked for.
+TEST_P(GpgCoreEngineTest, CertifyingOneUserIdListsItWithItsExpiry) {
+  auto target = GenerateFullKey("certify_one_target");
+  auto signer = GenerateFullKey("certify_one_signer");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  ASSERT_TRUE(UserIdOperation::GetInstance(Channel()).AddUID(
+      target, "Second", "certify", "second@gpgfrontend.bktus.com"));
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  ASSERT_EQ(target->UIDs().size(), 2);
+  QString chosen;
+  for (const auto& uid : target->UIDs()) {
+    if (uid.GetEmail() == "second@gpgfrontend.bktus.com") chosen = uid.GetUID();
+  }
+  ASSERT_FALSE(chosen.isEmpty());
+
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+  const auto expires = QDateTime::currentDateTime().addYears(1);
+  auto [err, _] = op.SignKeySync(target, {signer}, chosen, expires);
+  ASSERT_TRUE(err.Ok());
+
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  const auto listed = op.ListCertifications(target);
+  for (const auto& uid : target->UIDs()) {
+    const auto sigs = CertificationsBy(listed, uid.GetUID(), signer);
+    if (uid.GetUID() != chosen) {
+      EXPECT_TRUE(sigs.isEmpty()) << uid.GetUID().toStdString();
+      continue;
+    }
+    ASSERT_EQ(sigs.size(), 1);
+    EXPECT_FALSE(sigs.front().IsInvalid());
+    EXPECT_FALSE(sigs.front().IsExpired());
+    const auto delta = std::llabs(sigs.front().GetExpireTime().secsTo(expires));
+    EXPECT_LT(delta, 120)
+        << sigs.front().GetExpireTime().toString().toStdString();
+  }
+
+  DeleteKey(target);
+  DeleteKey(signer);
+}
+
+// An empty user ID means every user ID, not a search for "".
+TEST_P(GpgCoreEngineTest, CertifyingEveryUserIdWithoutExpiry) {
+  auto target = GenerateFullKey("certify_all_target");
+  auto signer = GenerateFullKey("certify_all_signer");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  ASSERT_TRUE(UserIdOperation::GetInstance(Channel()).AddUID(
+      target, "Second", "certify", "second@gpgfrontend.bktus.com"));
+
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  auto [err, _] = op.SignKeySync(target, {signer}, QString{}, std::nullopt);
+  ASSERT_TRUE(err.Ok());
+
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  ASSERT_EQ(target->UIDs().size(), 2);
+  const auto listed = op.ListCertifications(target);
+  for (const auto& uid : target->UIDs()) {
+    const auto sigs = CertificationsBy(listed, uid.GetUID(), signer);
+    ASSERT_EQ(sigs.size(), 1) << uid.GetUID().toStdString();
+    EXPECT_FALSE(sigs.front().IsInvalid());
+    EXPECT_EQ(sigs.front().GetExpireTime().toSecsSinceEpoch(), 0);
+  }
+
+  DeleteKey(target);
+  DeleteKey(signer);
+}
+
+// No usable signer must fail, never fall back to a default key, and an expiry
+// in the past is refused; neither leaves a certification behind.
+TEST_P(GpgCoreEngineTest, CertifyingRefusesBadInput) {
+  auto target = GenerateFullKey("certify_bad_target");
+  auto signer = GenerateFullKey("certify_bad_signer");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+  const auto uid = target->UIDs().front().GetUID();
+
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+  auto [no_signer_err, _1] = op.SignKeySync(target, {}, uid, std::nullopt);
+  EXPECT_EQ(no_signer_err.code, GFErrorCode::kNO_SECRET_KEY);
+
+  auto [past_err, _2] = op.SignKeySync(
+      target, {signer}, uid, QDateTime::currentDateTime().addDays(-1));
+  EXPECT_EQ(past_err.code, GFErrorCode::kINVALID_VALUE);
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  const auto listed = op.ListCertifications(target);
+  for (const auto& sigs : listed) {
+    for (const auto& sig : sigs) {
+      // Only the key's own self-signatures, where the engine lists them.
+      EXPECT_EQ(sig.GetKeyID().compare(target->ID(), Qt::CaseInsensitive), 0)
+          << sig.GetKeyID().toStdString();
+    }
+  }
+
+  DeleteKey(target);
+  DeleteKey(signer);
+}
+
+// A revoked key is never certified.
+TEST_P(GpgCoreEngineTest, CertifyingRefusesARevokedKey) {
+  auto target = GenerateFullKey("certify_revoked_target");
+  auto signer = GenerateFullKey("certify_revoked_signer");
+  ASSERT_TRUE(target != nullptr && signer != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("key.rev");
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+  ASSERT_TRUE(op.GenerateRevokeCert(target, path, 0, "test"));
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  ASSERT_TRUE(KeyImportExportOperation::GetInstance(Channel()).ImportKey(
+                  GFBuffer(file.readAll())) != nullptr);
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  repo.FlushKeyCache();
+  target = repo.GetKeyPtr(target->Fingerprint().toUpper());
+  ASSERT_TRUE(target != nullptr);
+  ASSERT_TRUE(target->IsRevoked());
+
+  auto [err, _] = op.SignKeySync(target, {signer},
+                                 target->UIDs().front().GetUID(), std::nullopt);
+  EXPECT_EQ(err.code, GFErrorCode::kKEY_REVOKED);
+  EXPECT_TRUE(CertificationsBy(op.ListCertifications(target),
+                               target->UIDs().front().GetUID(), signer)
+                  .isEmpty());
+
+  DeleteKey(target);
+  DeleteKey(signer);
+}
 
 }  // namespace GpgFrontend::Test

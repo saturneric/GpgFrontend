@@ -34,8 +34,8 @@
  *
  * Wires DeleteKeys, ModifyKeyPassphrase, ModifySubkeyPassphrase, SetExpire,
  * GenerateRevCert,
- * RevokeSubKey, DeleteSubKey, AddADSK, SignKey, RevKeySignature,
- * SetOwnerTrustLevel op tags to their engine implementations.
+ * RevokeSubKey, DeleteSubKey, AddADSK, SignKey, ListCertifications,
+ * RevKeySignature, SetOwnerTrustLevel op tags to their engine implementations.
  */
 
 #if GF_ENGINE_GNUPG
@@ -87,10 +87,6 @@ GF_DEF_OP_IMPL_TRAITS(DeleteSubKeyOpTag, &DeleteSubKeyRpgpImpl,
 // from, and a GnuPG build checks each implementation against it.
 using AddADSKFn = GFError (*)(OpenPGPContext&, const GpgKeyPtr&,
                               const GpgSubKey&, const DataObjectPtr&);
-using SignKeyFn = GFError (*)(OpenPGPContext&, const GpgKeyPtr&,
-                              const GpgAbstractKeyPtrList&, const QString&,
-                              const std::optional<QDateTime>&,
-                              const DataObjectPtr&);
 using RevKeySignatureFn = GFError (*)(OpenPGPContext&, const GpgKeyPtr&,
                                       const SignIdArgsList&,
                                       const DataObjectPtr&);
@@ -100,8 +96,13 @@ using SetOwnerTrustLevelFn = bool (*)(OpenPGPContext&, const GpgAbstractKeyPtr&,
 GF_DEF_OP_IMPL_TRAITS(AddADSKOpTag, AddADSKFn{},
                       GF_GNUPG_IMPL(&FromGnuPGImpl<&AddADSKGnuPGIImpl>::Call));
 
-GF_DEF_OP_IMPL_TRAITS(SignKeyOpTag, SignKeyFn{},
+GF_DEF_OP_IMPL_TRAITS(SignKeyOpTag, &SignKeyRpgpImpl,
+                      {OpenPGPEngine::kRPGP, &SignKeyRpgpImpl},
                       GF_GNUPG_IMPL(&FromGnuPGImpl<&SignKeyGnuPGImpl>::Call));
+
+GF_DEF_OP_IMPL_TRAITS(ListCertificationsOpTag, &ListCertificationsRpgpImpl,
+                      {OpenPGPEngine::kRPGP, &ListCertificationsRpgpImpl},
+                      GF_GNUPG_IMPL(&ListCertificationsGnuPGImpl));
 
 GF_DEF_OP_IMPL_TRAITS(
     RevKeySignatureOpTag, RevKeySignatureFn{},
