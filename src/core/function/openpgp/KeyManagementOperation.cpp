@@ -30,6 +30,7 @@
 
 #include <optional>
 
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyManagementTraits.h"
 #include "core/model/DataObject.h"
@@ -42,7 +43,18 @@ KeyManagementOperation::KeyManagementOperation(int channel)
 
 auto KeyManagementOperation::DeleteKeys(const GpgAbstractKeyPtrList& keys)
     -> bool {
-  return RunRegisteredForward<DeleteKeysOpTag>(ctx_, keys);
+  // Key groups belong to the repository, not to an engine: they are removed
+  // here whatever the engine, and only the rest goes on to it.
+  GpgAbstractKeyPtrList engine_keys;
+  for (const auto& key : keys) {
+    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
+      KeyGroupRepository::GetInstance(GetChannel()).Remove(key->ID());
+      continue;
+    }
+    engine_keys.append(key);
+  }
+  if (engine_keys.isEmpty()) return true;
+  return RunRegisteredForward<DeleteKeysOpTag>(ctx_, engine_keys);
 }
 
 auto KeyManagementOperation::SetExpire(const GpgKeyPtr& key,

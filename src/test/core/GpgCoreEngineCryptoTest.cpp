@@ -1184,6 +1184,27 @@ TEST_P(GpgCoreEngineTest, EncryptingToAGroupWithAMissingMemberIsRefused) {
   groups.Remove(group_id);
 }
 
+// Deleting a mixed selection removes the key groups in it and hands the key
+// pairs to the engine, whichever engine it is.
+TEST_P(GpgCoreEngineTest, DeletingKeysAlsoRemovesTheGroupsAmongThem) {
+  auto key = GenerateFullKey("deleted_with_group");
+  ASSERT_TRUE(key != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("deleted group", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  auto stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  EXPECT_TRUE(
+      KeyManagementOperation::GetInstance(Channel()).DeleteKeys({stored, key}));
+  EXPECT_TRUE(groups.KeyGroup(group_id) == nullptr);
+  ASSERT_TRUE(GpgKeyRepository::GetInstance(Channel()).FlushKeyCache());
+  EXPECT_TRUE(GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(
+                  key->Fingerprint()) == nullptr);
+}
+
 // A subkey's id names the key pair carrying it, on a warm cache as on a cold
 // one. The warm path used to hand back the cached subkey cast to a key pair,
 // which is a null pointer.

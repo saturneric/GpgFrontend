@@ -32,7 +32,6 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
-#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/rpgp/KeyImportExport.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
@@ -56,11 +55,6 @@ auto DeleteKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
   auto all_deleted = true;
   for (const auto& key : keys) {
     LOG_D() << "Deleting key: " << key->ID();
-
-    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      KeyGroupRepository::GetInstance(ctx.GetChannel()).Remove(key->ID());
-      continue;
-    }
 
     // By the whole fingerprint, and only as a primary key: by the 64-bit key
     // ID, which anyone can collide with, the first key carrying it was
