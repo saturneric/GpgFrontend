@@ -541,6 +541,36 @@ auto MainWindow::resolve_encrypt_recipients_helper(
   return confirmed_mix(merged.keys);
 }
 
+auto MainWindow::usable_sign_keys_helper(const GpgAbstractKeyPtrList& keys,
+                                         bool& canceled)
+    -> GpgAbstractKeyPtrList {
+  canceled = false;
+
+  // A checked key that cannot sign is left out, and the person is told which
+  // and why rather than finding fewer signatures afterwards.
+  GpgAbstractKeyPtrList sign_keys;
+  QStringList left_out;
+  for (const auto& k : keys) {
+    const auto facts = Shell::CollectSignKeyFacts(k.get());
+    if (facts.usable) {
+      sign_keys.push_back(k);
+    } else {
+      left_out << Shell::DescribeSignBlock(facts);
+    }
+  }
+  if (!left_out.isEmpty() &&
+      QMessageBox::warning(
+          this, tr("Sign"),
+          tr("These checked keys cannot sign and are left out:") + "\n\n" +
+              left_out.join("\n"),
+          QMessageBox::Ok | QMessageBox::Cancel,
+          QMessageBox::Ok) != QMessageBox::Ok) {
+    canceled = true;
+    return {};
+  }
+  return sign_keys;
+}
+
 auto MainWindow::resolve_sign_keys_helper(int channel,
                                           const GpgAbstractKeyPtrList& keys,
                                           bool& canceled)
@@ -601,31 +631,11 @@ void MainWindow::SlotSign() {
   GpgOperaContextHolder contexts;
   contexts->ascii = true;
 
-  auto keys = m_key_list_->GetCheckedKeys();
-
-  // A checked key that cannot sign is left out, and the person is told which
-  // and why rather than finding fewer signatures afterwards.
-  GpgAbstractKeyPtrList sign_keys;
-  QStringList left_out;
-  for (const auto& k : keys) {
-    const auto facts = Shell::CollectSignKeyFacts(k.get());
-    if (facts.usable) {
-      sign_keys.push_back(k);
-    } else {
-      left_out << Shell::DescribeSignBlock(facts);
-    }
-  }
-  if (!left_out.isEmpty() &&
-      QMessageBox::warning(
-          this, tr("Sign"),
-          tr("These checked keys cannot sign and are left out:") + "\n\n" +
-              left_out.join("\n"),
-          QMessageBox::Ok | QMessageBox::Cancel,
-          QMessageBox::Ok) != QMessageBox::Ok) {
-    return;
-  }
-
   bool canceled = false;
+  const auto sign_keys =
+      usable_sign_keys_helper(m_key_list_->GetCheckedKeys(), canceled);
+  if (canceled) return;
+
   contexts->keys = resolve_sign_keys_helper(channel, sign_keys, canceled);
   if (canceled || contexts->keys.isEmpty()) return;
 
@@ -1111,38 +1121,21 @@ void MainWindow::SlotFileSign(const QStringList& paths, bool ascii,
   contexts->ascii = ascii;
   contexts->may_ask_passphrase = true;
 
-  auto keys = m_key_list_->GetCheckedKeys();
-
-  contexts->keys = check_keys_helper(
-      keys, [](const GpgAbstractKeyPtr& key) { return key->IsHasSignCap(); },
-      tr("The selected key contains a key that does not actually have a "
-         "sign usage."));
-  if (contexts->keys.empty()) return;
-
   bool canceled = false;
-  contexts->keys = resolve_sign_keys_helper(channel, contexts->keys, canceled);
+  const auto sign_keys =
+      usable_sign_keys_helper(m_key_list_->GetCheckedKeys(), canceled);
+  if (canceled) return;
+
+  contexts->keys = resolve_sign_keys_helper(channel, sign_keys, canceled);
   if (canceled || contexts->keys.isEmpty()) return;
 
   if (!check_read_file_paths_helper(paths)) return;
 
-  QStringList final_output_paths;
+  // A folder is never signed whole (the batch helper walks it), so every
+  // input lands in the file category.
   QList<SafeOutputPath> safe_outputs;
-
-  for (qsizetype i = 0; i < paths.size(); ++i) {
-    const auto& path = paths.at(i);
-    const auto final_path =
-        outputs.isEmpty()
-            ? SetExtensionOfOutputFile(path, kSIGN, contexts->ascii)
-            : outputs.value(i);
-    const auto temp_path =
-        PrepareSafeOutputPath(final_path, &final_output_paths, &safe_outputs);
-
-    contexts->GetContextPath(kFILE_CATEGORY).append(path);
-    contexts->GetContextOutPath(kFILE_CATEGORY).append(temp_path);
-  }
-
-  if (!check_write_file_paths_helper(final_output_paths, outputs.isEmpty())) {
-    RemoveSafeOutputWorkDirs(safe_outputs);
+  if (!stage_file_outputs(paths, kSIGN, *contexts.Base(), safe_outputs,
+                          outputs)) {
     return;
   }
 

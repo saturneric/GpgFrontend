@@ -1049,6 +1049,18 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
       -> GpgAbstractKeyPtrList;
 
   /**
+   * @brief The checked keys that can sign, telling the user which were left
+   * out and why.
+   *
+   * @param keys the keys checked in the key list.
+   * @param canceled set to true when the user declined to go on without the
+   * keys left out.
+   * @return the usable signing keys, possibly none.
+   */
+  auto usable_sign_keys_helper(const GpgAbstractKeyPtrList& keys,
+                               bool& canceled) -> GpgAbstractKeyPtrList;
+
+  /**
    * @brief Let the user pick the signing key(s) or a specific signing subkey
    * when none was given or a key has more than one usable signing subkey.
    *
