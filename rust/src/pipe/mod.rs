@@ -30,9 +30,11 @@
 //! pipes and for git.
 //!
 //! Read-only by design: it opens a package GpgFrontend wrote and never writes
-//! one, keeps no state of its own, and does no key management. The one thing
-//! it saves, when the user says so, is the passphrase of a key in the
-//! package, in the system's key store (see `unlock`). The keys in the package
+//! one, keeps no state of its own, and does no key management. It saves two
+//! things: when the user says so, the passphrase of a key in the package, in
+//! the system's key store (see `unlock`); and beside an OpenPGP key file it
+//! is given, the public-only package made of it, which it reads again only
+//! when nobody else can have written it (see `open_keys_file`). The keys in the package
 //! are trusted as they are; their expiry and revocation are what they were
 //! when the package was exported.
 //!
@@ -747,6 +749,12 @@ fn starts_like_package(file: &mut std::fs::File) -> bool {
 /// reads half of it. A package gfpipe did not make is never replaced, and a
 /// folder it cannot write to only means the package is made in memory each
 /// time.
+///
+/// The digest proves nothing on its own: it is a field anyone who can write
+/// the package fills in, and a package of public keys has no key that would
+/// show who wrote it. So the package is read in place only when nobody else
+/// can have written it (see [`kept_by_us`]), and is not kept at all where
+/// that cannot be told (Windows).
 fn open_keys_file(
     path: &Path,
     file: std::fs::File,
@@ -778,16 +786,18 @@ fn open_keys_file(
     let beside = path.with_extension(PACKAGE_EXTENSION);
 
     // What is beside it now: None when nothing is.
-    let existing = std::fs::File::open(&beside)
-        .ok()
-        .map(keypack::SealedPackage::from_file);
+    let existing = open_beside(&beside).map(|file| {
+        let trusted = kept_by_us(&file);
+        (keypack::SealedPackage::from_file(file), trusted)
+    });
     let ours = |header: &keypack::Header| {
         header.protection == Protection::PublicOnly && header.source_digest.is_some()
     };
     let mut replaceable = existing.is_none();
-    if let Some(Ok(sealed)) = existing {
+    if let Some((Ok(sealed), trusted)) = existing {
         replaceable = ours(sealed.header());
-        let current = replaceable && sealed.header().source_digest.as_deref() == Some(&digest[..]);
+        let current =
+            replaceable && trusted && sealed.header().source_digest.as_deref() == Some(&digest[..]);
         if current && let Ok(pack) = sealed.unlock(Unlock::NoKey) {
             return Ok((pack, Vec::new()));
         }
@@ -807,7 +817,10 @@ fn open_keys_file(
     }
     if replaceable {
         // Not being able to keep it costs only the time to make it again.
-        let _ = write_replacing(&beside, &made.written.package);
+        // Where it would never be read again, it is not kept.
+        if cfg!(unix) {
+            let _ = write_replacing(&beside, &made.written.package);
+        }
     } else {
         notes.push(format!(
             "{} was not made from {}, so it is left as it is",
@@ -821,7 +834,44 @@ fn open_keys_file(
     Ok((pack, notes))
 }
 
+/// The package beside a key file, opened without following a link, or None
+/// when there is none. A FIFO there does not stop gfpipe: it is opened
+/// without waiting, and is no package.
+fn open_beside(path: &Path) -> Option<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    options.open(path).ok()
+}
+
+/// Whether nobody but this user can have written `file`: a regular file of
+/// this user's that no one else may write. Asked of the open file, so what is
+/// read is what was asked about. Never so where that cannot be told: there
+/// are no owners and modes to ask on Windows.
+fn kept_by_us(file: &std::fs::File) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = file.metadata() else {
+            return false;
+        };
+        // SAFETY: geteuid() has no preconditions and cannot fail.
+        let euid = unsafe { libc::geteuid() };
+        meta.is_file() && meta.uid() == euid && meta.mode() & 0o022 == 0
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = file;
+        false
+    }
+}
+
 /// Write `bytes` to a temporary file beside `path`, then rename it to `path`.
+/// Nobody else may write it: [`kept_by_us`] reads it again only then.
 fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path
@@ -831,9 +881,14 @@ fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut nonce = [0u8; 8];
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce);
     let temp = dir.join(format!(".{name}.{}.tmp", hex::encode(nonce)));
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o644);
+    }
+    let written = options
         .open(&temp)
         .and_then(|mut file| {
             file.write_all(bytes)?;
@@ -933,8 +988,8 @@ gfpipe, the package and the key in a folder together when it exports a key
 package with gfpipe. A package of public keys only needs no key.
 
 --keypack may also name an OpenPGP key file (.asc, .gpg, .pgp), as
-gpg --export writes it: gfpipe uses its public keys and keeps a .gfpack of
-them beside it, made again when the file changes.
+gpg --export writes it: gfpipe uses its public keys and, except on Windows,
+keeps a .gfpack of them beside it, made again when the file changes.
 
 A secret key with a passphrase of its own: --passphrase-file or
 --passphrase-fd, else the passphrase saved in the system's key store, else

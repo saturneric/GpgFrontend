@@ -831,6 +831,58 @@ fn a_package_gfpipe_did_not_make_is_never_replaced() {
     }
 }
 
+/// The digest in a package beside a key file is a field anyone who writes the
+/// package fills in. One that someone else could have written is not read: a
+/// package of other keys naming the file's digest would otherwise stand in
+/// for the file.
+#[cfg(unix)]
+#[test]
+fn a_package_beside_a_key_file_that_others_may_write_is_not_trusted() {
+    use sha2::Digest;
+    use std::os::unix::fs::PermissionsExt;
+
+    let keys = V4_SIGN.public_armored.as_bytes();
+    let others = V6_SIGN.public_armored.as_bytes();
+    let made = crate::keypack::public_package_from_key_file(others, 1_700_000_000)
+        .unwrap()
+        .written
+        .package;
+    let (theirs, ours) = (sha2::Sha256::digest(others), sha2::Sha256::digest(keys));
+    let at = made
+        .windows(theirs.len())
+        .position(|w| w == &theirs[..])
+        .expect("the digest is in the header");
+    let mut forged = made.clone();
+    forged[at..at + ours.len()].copy_from_slice(&ours);
+    assert_eq!(keypack_header(&forged).source_digest, Some(ours.to_vec()));
+
+    let folder = Folder::new(&[
+        ("keys.asc", keys),
+        ("keys.gfpack", &forged),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let beside = folder.dir.path().join("keys.gfpack");
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o666)).unwrap();
+
+    let out = verify_in(&folder, Some(&folder.path("keys.asc")), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(out.stderr.text().contains("Good signature"));
+
+    // Made again from the file, and kept where nobody else may write it.
+    let kept = folder.read("keys.gfpack").unwrap();
+    assert_ne!(kept, forged);
+    assert_eq!(keypack_header(&kept).key_count, 1);
+    let mode = std::fs::metadata(&beside).unwrap().permissions().mode();
+    assert_eq!(mode & 0o022, 0, "{mode:o}");
+
+    // That one is read in place from then on.
+    assert_eq!(
+        verify_in(&folder, Some(&folder.path("keys.asc")), &[]).code,
+        0
+    );
+    assert_eq!(folder.read("keys.gfpack").unwrap(), kept);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_key_file_in_a_folder_gfpipe_cannot_write_is_read_in_memory() {
