@@ -31,24 +31,35 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDockWidget>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QNetworkProxy>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
 #include <QScreen>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QWizard>
 #include <memory>
 
+#include "core/function/GlobalSettingStation.h"
 #include "core/model/SettingsObject.h"
+#include "core/module/ModuleSettingsPolicy.h"
 #include "shot/ScreenshotEnv.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/struct/settings_object/AppearanceSO.h"
@@ -600,6 +611,117 @@ auto GridRowRect(QWidget* box, QWidget* value) -> std::optional<QRect> {
     }
   }
   return rect;
+}
+
+auto RouteNetworkToMock() -> bool {
+  const auto proxy = qEnvironmentVariable(kKeyServerProxyEnv).split(u':');
+  bool port_ok = false;
+  const auto port = proxy.size() == 2 ? proxy[1].toUShort(&port_ok) : 0;
+  if (!port_ok) return false;
+  QNetworkProxy::setApplicationProxy(
+      QNetworkProxy(QNetworkProxy::HttpProxy, proxy[0], port));
+  return true;
+}
+
+auto UseDemoKeyServer(ScenarioContext& ctx) -> bool {
+  if (!RouteNetworkToMock()) {
+    ctx.Fail(kEXIT_USAGE, u"keyserver-proxy-missing"_s,
+             QString::fromLatin1(kKeyServerProxyEnv));
+    return false;
+  }
+
+  const auto group =
+      Module::ModuleSettingsGroup(QString::fromLatin1(kKeyServerModule));
+  const QJsonArray servers{QJsonObject{
+      {"url", QString::fromLatin1(kDemoKeyServer)},
+      {"hkp", true},
+      {"vks", false},
+      {"state", u"verified"_s},
+      {"last_tested", ctx.GetOptions().clock.toString(Qt::ISODate)},
+      {"detail", QString()},
+  }};
+  auto settings = GetSettings();
+  settings.setValue(group + u"/schema_version"_s, 1);
+  settings.setValue(
+      group + u"/servers"_s,
+      QString::fromUtf8(QJsonDocument(servers).toJson(QJsonDocument::Compact)));
+  settings.setValue(group + u"/default_server"_s,
+                    QString::fromLatin1(kDemoKeyServer));
+  settings.sync();
+  return true;
+}
+
+/// The visible module dialog frame holding a widget named @p name. Only the
+/// frame: the widget can sit in another window before it is moved there.
+auto FrameHolding(const QString& name) -> QWidget* {
+  for (auto* w : QApplication::topLevelWidgets()) {
+    if (w->isVisible() && w->inherits(kNativeDialogClass) &&
+        w->findChild<QWidget*>(name) != nullptr) {
+      return w;
+    }
+  }
+  return nullptr;
+}
+
+auto SearchKeyServerIn(ScenarioContext& ctx, UI::MainWindow* window,
+                       const QString& email) -> QWidget* {
+  // Key Server is the Import Key entry the Host did not add itself.
+  auto* button = window->findChild<QToolButton*>(u"importKeyButton"_s);
+  const QList<QAction*> host_imports{
+      window->findChild<QAction*>(u"import_key_from_file"_s),
+      window->findChild<QAction*>(u"import_key_from_edit"_s),
+      window->findChild<QAction*>(u"import_key_from_clipboard"_s)};
+  QAction* key_server = nullptr;
+  for (auto* action : button != nullptr && button->menu() != nullptr
+                          ? button->menu()->actions()
+                          : QList<QAction*>{}) {
+    if (!action->isSeparator() && action->isVisible() &&
+        !host_imports.contains(action)) {
+      key_server = action;
+    }
+  }
+  if (key_server == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"key-server-action-missing"_s);
+    return nullptr;
+  }
+
+  QWidget* frame = nullptr;
+  if (!ctx.WaitUntil([&]() { key_server->trigger(); },
+                     [&]() {
+                       frame = FrameHolding(u"SearchKeyDialog"_s);
+                       return frame != nullptr;
+                     },
+                     {}, u"key-server-search-shown"_s)) {
+    return nullptr;
+  }
+  auto* type = frame->findChild<QComboBox*>(u"searchTypeComboBox"_s);
+  auto* edit = frame->findChild<QLineEdit*>(u"searchEdit"_s);
+  auto* search = frame->findChild<QPushButton*>(u"searchButton"_s);
+  auto* results = frame->findChild<QTableWidget*>(u"tableWidget"_s);
+  if (type == nullptr || edit == nullptr || search == nullptr ||
+      results == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"key-server-search-fields-missing"_s);
+    return nullptr;
+  }
+  type->setCurrentIndex(type->findData(u"email"_s));
+  edit->setText(email);
+  if (!ctx.WaitUntil(
+          [&]() { search->click(); },
+          [&]() { return results->rowCount() >= 1; },
+          {ScenarioContext::On(results->model(),
+                               &QAbstractItemModel::rowsInserted)},
+          u"key-server-results-listed"_s,
+          [&]() {
+            auto* error = frame->findChild<QLabel*>(u"errorLabel"_s);
+            auto* server = frame->findChild<QComboBox*>(u"keyServerComboBox"_s);
+            return u"server=%1 error=%2 rows=%3"_s.arg(
+                server != nullptr ? server->currentText() : QString(),
+                error != nullptr ? error->text() : QString(),
+                QString::number(results->rowCount()));
+          })) {
+    return nullptr;
+  }
+  return frame;
 }
 
 }  // namespace GpgFrontend::Screenshot

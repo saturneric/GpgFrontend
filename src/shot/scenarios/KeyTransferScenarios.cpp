@@ -64,61 +64,6 @@ using UI::MainWindow;
 const auto kWorkDatabase = u"Work"_s;
 /// Listed in the Work database only: a sign the switch has happened.
 const auto kWorkOnlyEmail = u"grace@example.org"_s;
-/// Where render.py's mock key server listens, as host:port.
-constexpr auto kKeyServerProxyEnv = "GF_SCREENSHOT_KEYSERVER_PROXY";
-/// The key server the demo is shown using; only the mock answers for it.
-const auto kDemoKeyServer = u"http://keys.example.org"_s;
-constexpr auto kKeyServerModule =
-    "com.bktus.gpgfrontend.module.key_server_sync";
-constexpr auto kNativeDialogClass = "GpgFrontend::UI::Lua::NativeDialog";
-
-/**
- * @brief Send key server traffic to render.py's mock and make its demo
- *        server the only one the key server module knows.
- */
-auto UseDemoKeyServer(ScenarioContext& ctx) -> bool {
-  const auto proxy = qEnvironmentVariable(kKeyServerProxyEnv).split(u':');
-  bool port_ok = false;
-  const auto port = proxy.size() == 2 ? proxy[1].toUShort(&port_ok) : 0;
-  if (!port_ok) {
-    ctx.Fail(kEXIT_USAGE, u"keyserver-proxy-missing"_s,
-             QString::fromLatin1(kKeyServerProxyEnv));
-    return false;
-  }
-  QNetworkProxy::setApplicationProxy(
-      QNetworkProxy(QNetworkProxy::HttpProxy, proxy[0], port));
-
-  const auto group =
-      Module::ModuleSettingsGroup(QString::fromLatin1(kKeyServerModule));
-  const QJsonArray servers{QJsonObject{
-      {"url", kDemoKeyServer},
-      {"hkp", true},
-      {"vks", false},
-      {"state", u"verified"_s},
-      {"last_tested", ctx.GetOptions().clock.toString(Qt::ISODate)},
-      {"detail", QString()},
-  }};
-  auto settings = GetSettings();
-  settings.setValue(group + u"/schema_version"_s, 1);
-  settings.setValue(
-      group + u"/servers"_s,
-      QString::fromUtf8(QJsonDocument(servers).toJson(QJsonDocument::Compact)));
-  settings.setValue(group + u"/default_server"_s, kDemoKeyServer);
-  settings.sync();
-  return true;
-}
-
-/// The visible module dialog frame holding a widget named @p name. Only the
-/// frame: the widget can sit in another window before it is moved there.
-auto FrameHolding(const QString& name) -> QWidget* {
-  for (auto* w : QApplication::topLevelWidgets()) {
-    if (w->isVisible() && w->inherits(kNativeDialogClass) &&
-        w->findChild<QWidget*>(name) != nullptr) {
-      return w;
-    }
-  }
-  return nullptr;
-}
 
 // --- Subkeys ---------------------------------------------------------------
 
@@ -473,64 +418,7 @@ auto SearchDemoKeyServer(ScenarioContext& ctx, QSize backdrop) -> QWidget* {
   if (!UseDemoKeyServer(ctx)) return nullptr;
   auto* window = OpenMainWindow(ctx, backdrop, u"note.txt"_s, LetterText());
   if (window == nullptr) return nullptr;
-
-  // Key Server is the Import Key entry the Host did not add itself.
-  auto* button = window->findChild<QToolButton*>(u"importKeyButton"_s);
-  const QList<QAction*> host_imports{
-      window->findChild<QAction*>(u"import_key_from_file"_s),
-      window->findChild<QAction*>(u"import_key_from_edit"_s),
-      window->findChild<QAction*>(u"import_key_from_clipboard"_s)};
-  QAction* key_server = nullptr;
-  for (auto* action : button != nullptr && button->menu() != nullptr
-                          ? button->menu()->actions()
-                          : QList<QAction*>{}) {
-    if (!action->isSeparator() && action->isVisible() &&
-        !host_imports.contains(action)) {
-      key_server = action;
-    }
-  }
-  if (key_server == nullptr) {
-    ctx.Fail(kEXIT_USAGE, u"key-server-action-missing"_s);
-    return nullptr;
-  }
-
-  QWidget* frame = nullptr;
-  if (!ctx.WaitUntil([&]() { key_server->trigger(); },
-                     [&]() {
-                       frame = FrameHolding(u"SearchKeyDialog"_s);
-                       return frame != nullptr;
-                     },
-                     {}, u"key-server-search-shown"_s)) {
-    return nullptr;
-  }
-  auto* type = frame->findChild<QComboBox*>(u"searchTypeComboBox"_s);
-  auto* edit = frame->findChild<QLineEdit*>(u"searchEdit"_s);
-  auto* search = frame->findChild<QPushButton*>(u"searchButton"_s);
-  auto* results = frame->findChild<QTableWidget*>(u"tableWidget"_s);
-  if (type == nullptr || edit == nullptr || search == nullptr ||
-      results == nullptr) {
-    ctx.Fail(kEXIT_USAGE, u"key-server-search-fields-missing"_s);
-    return nullptr;
-  }
-  type->setCurrentIndex(type->findData(u"email"_s));
-  edit->setText(u"grace@example.org"_s);
-  if (!ctx.WaitUntil(
-          [&]() { search->click(); },
-          [&]() { return results->rowCount() >= 1; },
-          {ScenarioContext::On(results->model(),
-                               &QAbstractItemModel::rowsInserted)},
-          u"key-server-results-listed"_s,
-          [&]() {
-            auto* error = frame->findChild<QLabel*>(u"errorLabel"_s);
-            auto* server = frame->findChild<QComboBox*>(u"keyServerComboBox"_s);
-            return u"server=%1 error=%2 rows=%3"_s.arg(
-                server != nullptr ? server->currentText() : QString(),
-                error != nullptr ? error->text() : QString(),
-                QString::number(results->rowCount()));
-          })) {
-    return nullptr;
-  }
-  return frame;
+  return SearchKeyServerIn(ctx, window, u"grace@example.org"_s);
 }
 
 auto KeyServerSearchScenario(ScenarioContext& ctx) -> bool {

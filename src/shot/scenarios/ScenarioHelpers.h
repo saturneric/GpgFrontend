@@ -226,4 +226,36 @@ auto AdvanceWizard(ScenarioContext& ctx, QWizard* wizard, int steps) -> bool;
  */
 auto GridRowRect(QWidget* box, QWidget* value) -> std::optional<QRect>;
 
+/// Where the mock key server (scripts/shot/hkpmock.py) listens, as host:port.
+inline constexpr auto kKeyServerProxyEnv = "GF_SCREENSHOT_KEYSERVER_PROXY";
+/// The key server the demo uses; only the mock answers for it.
+inline constexpr auto kDemoKeyServer = "http://keys.example.org";
+inline constexpr auto kKeyServerModule =
+    "com.bktus.gpgfrontend.module.key_server_sync";
+inline constexpr auto kNativeDialogClass = "GpgFrontend::UI::Lua::NativeDialog";
+
+/**
+ * @brief Send the application's network traffic through the mock named by
+ *        kKeyServerProxyEnv, which serves the demo key server and records
+ *        every other request.
+ * @return false when the variable names no host:port
+ */
+auto RouteNetworkToMock() -> bool;
+
+/**
+ * @brief Send key server traffic to the mock and make its demo server the
+ *        only one the key server module knows.
+ */
+auto UseDemoKeyServer(ScenarioContext& ctx) -> bool;
+
+/// The visible module dialog frame holding a widget named @p name.
+auto FrameHolding(const QString& name) -> QWidget*;
+
+/**
+ * @brief Import Key > Key Server in @p window, searched for @p email.
+ * @return the search dialog's window, with results listed
+ */
+auto SearchKeyServerIn(ScenarioContext& ctx, UI::MainWindow* window,
+                       const QString& email) -> QWidget*;
+
 }  // namespace GpgFrontend::Screenshot
