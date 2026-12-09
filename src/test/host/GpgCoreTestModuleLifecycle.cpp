@@ -32,6 +32,7 @@
 #include <atomic>
 #include <future>
 #include <optional>
+#include <stdexcept>
 
 #include "GpgFrontendTest.h"
 #include "core/module/GlobalRegisterTableKeys.h"
@@ -89,6 +90,11 @@ struct Probe {
   std::atomic<bool> register_command{true};
   std::atomic<bool> register_decoder{false};  ///< also provide `<id>.decode`
   std::atomic<int> decodes{0};                ///< times the decoder was entered
+
+  /// Throw out of the hook, as a module not built on the runtime could.
+  std::atomic<bool> throw_on_activate{false};
+  std::atomic<bool> throw_on_execute{false};
+  std::atomic<bool> throw_on_deactivate{false};
 
   const GFHostApi* host = nullptr;
   QByteArray id;
@@ -171,6 +177,7 @@ struct ProbeModule {
       host->command->register_command(host->context, &spec);
       host->buffer->release(host->context, buf);
     }
+    if (p.throw_on_activate) throw std::runtime_error("activate threw");
     return p.activate_rc.load();
   }
 
@@ -203,12 +210,15 @@ struct ProbeModule {
       const QMutexLocker lock(&p.mutex);
       p.last_trigger = trigger;
     }
+    if (p.throw_on_execute) throw std::runtime_error("execute threw");
     if (p.answer_events) Answer(p, trigger);
     return 0;
   }
 
   static auto Deactivate() -> int {
     ++P().deactivates;
+    // Not even a std::exception.
+    if (P().throw_on_deactivate) throw 42;  // NOLINT(hicpp-exception-baseclass)
     return P().deactivate_rc.load();
   }
 
@@ -769,6 +779,78 @@ TEST(ModuleLifecycleTest, ADeactivatedDecoderIsNeverEnteredAndDecryptGoesOn) {
 
   EXPECT_EQ(run(), UI::CodecStageResult::Kind::kNotHandled);
   EXPECT_EQ(M::P().decodes.load(), 1) << "a deactivated decoder is not";
+}
+
+// The module ABI is C. An exception a module lets out of activate() is a
+// refusal: it used to leave the module stuck in Activating, with its gate open
+// and its grant minted, and every later activation or deactivation refused.
+TEST(ModuleLifecycleTest, AnExceptionOutOfActivateIsAFailedActivation) {
+  using M = ProbeModule<23>;
+  M::P().throw_on_activate = true;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+
+  EXPECT_EQ(M::P().activates, 1);
+  const auto snapshot = SnapshotOf(M::Id());
+  ASSERT_TRUE(snapshot.has_value());
+  EXPECT_EQ(snapshot->state, Module::ModuleLifecycleState::kFAILED);
+  EXPECT_TRUE(Manager().GetModuleListening(M::Id()).isEmpty());
+  EXPECT_FALSE(HasCommand(M::Id() + ".probe"));
+  EXPECT_TRUE(Module::ModuleEntryGate(M::Id()).IsClosed());
+  EXPECT_EQ(M::P().host->buffer->new_from_bytes(M::P().host->context, "x", 1),
+            nullptr)
+      << "the grant went with the attempt";
+
+  // Not stuck: it can be activated again once it stops throwing.
+  M::P().throw_on_activate = false;
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_TRUE(Manager().IsModuleActivated(M::Id()));
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+}
+
+// A handler that throws still owes the trigger its answer: whoever waits on
+// the callback is told it failed rather than waiting forever.
+TEST(ModuleLifecycleTest, AnExceptionOutOfExecuteIsAnsweredAsAFailure) {
+  using M = ProbeModule<24>;
+  M::P().throw_on_execute = true;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  auto heard = std::make_shared<Heard>();
+  Trigger(24, heard);
+  DrainModuleRunner();
+  ASSERT_TRUE(WaitFor([&] { return heard->Count() == 1; }));
+  {
+    const QMutexLocker lock(&heard->mutex);
+    EXPECT_EQ(heard->answers[0].first, M::Id());
+    EXPECT_EQ(heard->answers[0].second.value("ret"), GFBuffer(QString("-1")));
+  }
+  EXPECT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+}
+
+TEST(ModuleLifecycleTest, AnExceptionOutOfDeactivateStillDeactivates) {
+  using M = ProbeModule<25>;
+  M::P().throw_on_deactivate = true;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+
+  EXPECT_EQ(M::P().deactivates, 1);
+  EXPECT_FALSE(Manager().IsModuleActivated(M::Id()));
+  EXPECT_FALSE(HasCommand(M::Id() + ".probe"));
+  EXPECT_TRUE(Module::ModuleEntryGate(M::Id()).IsClosed());
 }
 
 }  // namespace GpgFrontend::Test

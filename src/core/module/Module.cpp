@@ -169,10 +169,15 @@ class Module::Impl {
     ModuleSdkNotifyActivating(identifier_utf8_.constData());
     gate().Open();
 
+    // An exception out of activate() is a refusal: the module goes back to
+    // where it started below, rather than staying half activated with its
+    // gate open and its grant minted.
     int rc = -1;
     {
       const auto attributed = attribution();
-      rc = api_->activate(static_cast<const GFHostApi*>(host_api), &info);
+      CallIntoModule(identifier_, "activate", [&]() {
+        rc = api_->activate(static_cast<const GFHostApi*>(host_api), &info);
+      });
     }
 
     // A module that refused to activate is not running: it goes back to
@@ -187,7 +192,11 @@ class Module::Impl {
   auto Exec(const EventReference& event) -> int {
     if (api_ == nullptr || api_->execute == nullptr) return -1;
     const auto attributed = attribution();
-    return api_->execute(event->ToModuleEvent());
+    // A throw is a failure, so the dispatcher still answers the trigger.
+    int rc = -1;
+    CallIntoModule(identifier_, "execute",
+                   [&]() { rc = api_->execute(event->ToModuleEvent()); });
+    return rc;
   }
 
   auto Deactivate(bool revoke) -> int {
@@ -206,7 +215,9 @@ class Module::Impl {
       rc = -1;
     } else if (api_->deactivate != nullptr) {
       const auto attributed = attribution();
-      rc = api_->deactivate();
+      rc = -1;
+      CallIntoModule(identifier_, "deactivate",
+                     [&]() { rc = api_->deactivate(); });
     }
 
     if (revoke) ReleaseGrant();
@@ -217,8 +228,11 @@ class Module::Impl {
     if (api_ == nullptr) return -1;
     // Returns void in the table: final teardown has nothing useful to report.
     const auto attributed = attribution();
-    if (api_->unregister != nullptr) api_->unregister();
-    return 0;
+    if (api_->unregister == nullptr) return 0;
+    return CallIntoModule(identifier_, "unregister",
+                          [&]() { api_->unregister(); })
+               ? 0
+               : -1;
   }
 
   void ReleaseGrant() {

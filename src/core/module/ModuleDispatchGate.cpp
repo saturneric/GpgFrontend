@@ -117,4 +117,12 @@ auto ModuleEntryGate(const QString& module_id) -> ModuleDispatchGate& {
   return *gate;
 }
 
+void ReportModuleException(const QString& module_id, const char* where,
+                           const char* what) {
+  LOG_W() << "module" << module_id << "raised an exception in" << where
+          << "- stopped at the module boundary:"
+          << (what != nullptr ? QString::fromUtf8(what)
+                              : QStringLiteral("not a std::exception"));
+}
+
 }  // namespace GpgFrontend::Module
