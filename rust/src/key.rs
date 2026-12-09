@@ -42,9 +42,10 @@ use crate::types::{
 #[cfg(test)]
 use crate::utils::armor_opts;
 use crate::utils::{
-    PassphraseStateInternal, build_revocation_reason_subpacket, choose_template_self_sig,
-    determine_algo, extract_key_length, fetch_password_with_cache, is_property_self_sig, is_v4_era,
-    key_armor_opts, password_from_zeroizing_bytes, push_issuer, refresh_reissued_config,
+    PassphraseStateInternal, armored_capacity, armored_secret_key,
+    build_revocation_reason_subpacket, choose_template_self_sig, determine_algo,
+    extract_key_length, fetch_password_with_cache, is_property_self_sig, is_v4_era, key_armor_opts,
+    password_from_zeroizing_bytes, push_issuer, refresh_reissued_config, zeroizing_utf8,
 };
 use pgp::armor::{self, BlockType};
 use pgp::composed::{SignedKeyDetails, SignedPublicSubKey, SignedSecretSubKey};
@@ -953,10 +954,7 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
         // A primary stub holds no secret: the key signs and decrypts with its
         // subkeys but cannot certify.
         primary_has_secret: !is_gnu_stub(sk.primary_key.secret_params()),
-        secret_key_block: sk
-            .to_armored_string(key_armor_opts(sk.primary_key.version()))
-            .ok()
-            .map(Zeroizing::new),
+        secret_key_block: armored_secret_key(sk).ok(),
         ..metadata_with_subkeys(&pk, subkeys)
     }
 }
@@ -1056,21 +1054,26 @@ fn metadata_with_subkeys(pk: &SignedPublicKey, subkeys: Vec<ExtractedSubkey>) ->
 /// User IDs and subkeys at the first packet it does not expect, so a Trust
 /// packet from a GnuPG keyring export would silently cut the certificate
 /// short. A block without Trust packets is returned unchanged.
-fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
+fn without_trust_packets(block: &str) -> KeyText<'_> {
     use pgp::packet::PacketParser;
-    use std::borrow::Cow;
     // May hold unprotected secret key packets: wiped on drop.
     let bytes = Zeroizing::new(crate::crypto::dearmor_all(block.as_bytes()).into_owned());
     let packets: Vec<Packet> = PacketParser::new(Cursor::new(&bytes[..]))
         .flatten()
         .collect();
     if !packets.iter().any(|p| matches!(p, Packet::Trust(_))) {
-        return Cow::Borrowed(block);
+        return KeyText::Given(block);
     }
-    let mut kept = Vec::new();
-    for packet in packets.iter().filter(|p| !matches!(p, Packet::Trust(_))) {
-        if packet.to_writer(&mut kept).is_err() {
-            return Cow::Borrowed(block);
+    let kept: Vec<&Packet> = packets
+        .iter()
+        .filter(|p| !matches!(p, Packet::Trust(_)))
+        .collect();
+    // Sized up front, as every buffer here that may hold secret packets.
+    let mut packet_bytes =
+        Zeroizing::new(Vec::with_capacity(kept.iter().map(|p| p.write_len()).sum()));
+    for packet in kept {
+        if packet.to_writer(&mut *packet_bytes).is_err() {
+            return KeyText::Given(block);
         }
     }
     let typ = if block.contains("PRIVATE KEY BLOCK") {
@@ -1078,16 +1081,41 @@ fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
     } else {
         BlockType::PublicKey
     };
-    let mut out = Vec::new();
-    match armor::write(
-        &MergedRawKeys { packet_bytes: kept },
-        typ,
-        &mut out,
-        None,
-        false,
-    ) {
-        Ok(()) => String::from_utf8(out).map_or(Cow::Borrowed(block), Cow::Owned),
-        Err(_) => Cow::Borrowed(block),
+    let mut out = Zeroizing::new(Vec::with_capacity(armored_capacity(packet_bytes.len())));
+    let source = MergedRawKeys {
+        packet_bytes: std::mem::take(&mut *packet_bytes),
+    };
+    match armor::write(&source, typ, &mut *out, None, false) {
+        Ok(()) => zeroizing_utf8(out).map_or(KeyText::Given(block), KeyText::Built),
+        Err(_) => KeyText::Given(block),
+    }
+}
+
+/// `text` with its armor whitespace normalized
+/// ([`crate::utils::strip_armor_whitespace`]); a normalized copy may be a
+/// secret key block, and is wiped when it goes.
+fn stripped_key_text(text: &str) -> KeyText<'_> {
+    match crate::utils::strip_armor_whitespace(text) {
+        std::borrow::Cow::Borrowed(text) => KeyText::Given(text),
+        std::borrow::Cow::Owned(text) => KeyText::Built(Zeroizing::new(text)),
+    }
+}
+
+/// Key text as it was given, or as it was rebuilt here. What was rebuilt may
+/// hold secret key packets, and is wiped when it goes.
+pub(crate) enum KeyText<'a> {
+    Given(&'a str),
+    Built(Zeroizing<String>),
+}
+
+impl std::ops::Deref for KeyText<'_> {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            KeyText::Given(text) => text,
+            KeyText::Built(text) => text.as_str(),
+        }
     }
 }
 
@@ -1096,13 +1124,12 @@ fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
 /// re-armored, armored input is returned as is. Each key in a binary stream
 /// gets its own block, a secret key block when its primary is secret, so a
 /// stream mixing secret and public keys reads back as both.
-pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>, GfrStatus> {
+pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
     use pgp::packet::PacketParser;
-    use std::borrow::Cow;
     if let Ok(text) = std::str::from_utf8(data)
         && text.contains("-----BEGIN PGP")
     {
-        return Ok(Cow::Borrowed(text));
+        return Ok(KeyText::Given(text));
     }
     let packets: Vec<Packet> = PacketParser::new(Cursor::new(data)).flatten().collect();
     if !matches!(
@@ -1115,8 +1142,9 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
 
     // One run per key: a primary key packet starts the next one. A secret
     // subkey makes a key with a public primary a secret key too (RFC 9580
-    // §10.2), as Sequoia exports secret subkeys.
-    let mut runs: Vec<(bool, Vec<u8>)> = Vec::new();
+    // §10.2), as Sequoia exports secret subkeys. A run is its secrecy, its
+    // packets and their length on the wire.
+    let mut runs: Vec<(bool, Vec<&Packet>, usize)> = Vec::new();
     for packet in &packets {
         let starts = match packet {
             Packet::SecretKey(_) => Some(true),
@@ -1124,17 +1152,28 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
             _ => None,
         };
         match (starts, runs.last_mut()) {
-            (Some(secret), _) => runs.push((secret, Vec::new())),
-            (None, None) => runs.push((false, Vec::new())),
+            (Some(secret), _) => runs.push((secret, Vec::new(), 0)),
+            (None, None) => runs.push((false, Vec::new(), 0)),
             (None, Some(_)) => {}
         }
-        let (secret, bytes) = runs.last_mut().expect("a run was just ensured");
+        let (secret, run, len) = runs.last_mut().expect("a run was just ensured");
         *secret |= matches!(packet, Packet::SecretSubkey(_));
-        packet.to_writer(bytes).into_gfr()?;
+        run.push(packet);
+        *len += packet.write_len();
     }
 
-    let mut out = Vec::new();
-    for (secret, bytes) in runs {
+    // The packets may be secret ones, unprotected: every buffer is sized up
+    // front and wiped when it goes.
+    let capacity = runs
+        .iter()
+        .map(|(_, _, len)| armored_capacity(*len) + 1)
+        .sum();
+    let mut out = Zeroizing::new(Vec::with_capacity(capacity));
+    for (secret, run, len) in runs {
+        let mut packet_bytes = Zeroizing::new(Vec::with_capacity(len));
+        for packet in run {
+            packet.to_writer(&mut *packet_bytes).into_gfr()?;
+        }
         let typ = if secret {
             BlockType::PrivateKey
         } else {
@@ -1142,24 +1181,28 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
         };
         armor::write(
             &MergedRawKeys {
-                packet_bytes: bytes,
+                packet_bytes: std::mem::take(&mut *packet_bytes),
             },
             typ,
-            &mut out,
+            &mut *out,
             None,
             false,
         )
         .into_gfr()?;
         out.push(b'\n');
     }
-    String::from_utf8(out)
-        .map(Cow::Owned)
+    zeroizing_utf8(out)
+        .map(KeyText::Built)
         .map_err(|_| GfrStatus::ErrorArmorFailed)
 }
 
-fn split_pgp_blocks(input: &str) -> Vec<String> {
+/// The armored blocks of `input`, each wiped when it goes: they may be
+/// secret key blocks.
+fn split_pgp_blocks(input: &str) -> Vec<Zeroizing<String>> {
     let mut blocks = Vec::new();
-    let mut current_block = String::new();
+    // Room for the whole input, so it never grows: a String that grows frees
+    // its old allocation without wiping it.
+    let mut current_block = Zeroizing::new(String::with_capacity(input.len() + 1));
     let mut in_block = false;
 
     for line in input.lines() {
@@ -1175,7 +1218,9 @@ fn split_pgp_blocks(input: &str) -> Vec<String> {
 
         if line.contains("-----END PGP") {
             in_block = false;
-            blocks.push(without_trust_packets(&current_block).into_owned());
+            blocks.push(Zeroizing::new(
+                without_trust_packets(&current_block).to_string(),
+            ));
         }
     }
 
@@ -1193,7 +1238,7 @@ fn split_pgp_blocks(input: &str) -> Vec<String> {
 pub fn extract_metadata_many_internal(
     key_blocks: &str,
 ) -> Result<Vec<ExtractedMetadata>, GfrStatus> {
-    let key_blocks = crate::utils::strip_armor_whitespace(key_blocks);
+    let key_blocks = stripped_key_text(key_blocks);
     let individual_blocks = split_pgp_blocks(&key_blocks);
 
     if individual_blocks.is_empty() {
@@ -1497,9 +1542,8 @@ fn armor_key_packets(
     v4_only: bool,
 ) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
     // Armor is 4/3 of its input, plus line breaks, headers and the checksum.
-    let mut armored_output = Zeroizing::new(Vec::with_capacity(
-        packet_bytes.len() / 3 * 4 + packet_bytes.len() / 32 + 1024,
-    ));
+    let mut armored_output =
+        Zeroizing::new(Vec::with_capacity(armored_capacity(packet_bytes.len())));
     let merged_source = MergedRawKeys {
         packet_bytes: std::mem::take(&mut *packet_bytes),
     };
@@ -1558,7 +1602,7 @@ fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
 /// without their primary, and how [`write_secret_key_for_export`] writes a v6
 /// key. rPGP reads a secret key only with a secret primary, and the stub is
 /// how GpgFrontend stores one it does not hold.
-fn public_primary_as_stub(block: &str) -> Option<String> {
+fn public_primary_as_stub(block: &str) -> Option<Zeroizing<String>> {
     use pgp::packet::PacketParser;
 
     let reader = BufReader::new(armor::Dearmor::new(Cursor::new(block.as_bytes())));
@@ -1591,7 +1635,7 @@ fn public_primary_as_stub(block: &str) -> Option<String> {
         return None;
     }
     let armored = armor_key_packets(out, true, v4_only).ok()?;
-    String::from_utf8(armored.to_vec()).ok()
+    zeroizing_utf8(armored).ok()
 }
 
 /// Write `key` for others to read. A v6 key whose primary secret is a stub
@@ -1760,7 +1804,7 @@ pub fn filter_public_keys_internal(
         .filter(|w| w.len() >= 16)
         .collect();
 
-    let key_blocks = crate::utils::strip_armor_whitespace(key_blocks);
+    let key_blocks = stripped_key_text(key_blocks);
     let mut certs: Vec<SignedPublicKey> = Vec::new();
     for block in split_pgp_blocks(&key_blocks) {
         if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
@@ -2674,9 +2718,7 @@ pub fn delete_subkey_internal(
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .into_gfr()?;
+    let armored_s_key = armored_secret_key(&secret_key).into_gfr()?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -2684,7 +2726,7 @@ pub fn delete_subkey_internal(
         .into_gfr()?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint: fingerprint_str,
     })
@@ -2935,7 +2977,7 @@ fn serialize_bytes<T: Serialize>(obj: &T) -> Result<Vec<u8>, GfrStatus> {
 fn export_secret_key(sk: SignedSecretKey) -> Result<GeneratedKeys, GfrStatus> {
     let fingerprint = sk.fingerprint().to_string();
     let opts = key_armor_opts(sk.primary_key.version());
-    let secret = Zeroizing::new(sk.to_armored_string(opts.clone()).into_gfr()?);
+    let secret = armored_secret_key(&sk).into_gfr()?;
     let public = SignedPublicKey::from(sk)
         .to_armored_string(opts)
         .into_gfr()?;
@@ -3586,7 +3628,7 @@ impl WorkCert {
 
     /// The first certificate in an armored `block`, secret if it is one.
     fn parse(block: &str) -> Result<Self, GfrStatus> {
-        let block = crate::utils::strip_armor_whitespace(block);
+        let block = stripped_key_text(block);
         let block = without_trust_packets(&block);
         if let Ok((sk, _)) = SignedSecretKey::from_string(&block) {
             return Self::from_secret(sk);
@@ -6032,7 +6074,7 @@ mod key_tests {
         }
         // Armored input passes through unchanged.
         assert_eq!(
-            armored_key_input(keys::V4_SIGN.public_armored.as_bytes()).unwrap(),
+            &*armored_key_input(keys::V4_SIGN.public_armored.as_bytes()).unwrap(),
             keys::V4_SIGN.public_armored.as_str()
         );
     }
@@ -8878,7 +8920,7 @@ mod key_tests {
             sk.secret_subkeys[0].to_writer(&mut binary).unwrap();
 
             let armored = armored_key_input(&binary).unwrap();
-            assert!(armored.contains("PRIVATE KEY BLOCK"), "{armored}");
+            assert!(armored.contains("PRIVATE KEY BLOCK"), "{}", &*armored);
             let meta = meta_of(&armored);
             assert!(meta.has_secret);
             assert!(!meta.primary_has_secret);
@@ -9277,7 +9319,7 @@ mod key_tests {
         for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
             let export =
                 sq.subkey_export(&key.secret_armored, &key.primary_fpr, key.enc_subkey_fpr());
-            let export = armored_key_input(&export).unwrap().into_owned();
+            let export = armored_key_input(&export).unwrap().to_string();
             let meta = meta_of(&export);
             assert!(meta.has_secret);
             assert!(!meta.primary_has_secret);

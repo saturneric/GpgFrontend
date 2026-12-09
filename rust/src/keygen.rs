@@ -40,8 +40,8 @@ use crate::{
     key::{apply_primary_key_expiration, apply_subkey_expiration},
     types::{GfrKeyAlgo, GfrKeyConfig, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrStatus},
     utils::{
-        PassphraseStateInternal, check_if_should_use_key_ver_v6, fetch_password_with_cache,
-        key_armor_opts, password_from_zeroizing_bytes, resolve_key_type,
+        PassphraseStateInternal, armored_secret_key, check_if_should_use_key_ver_v6,
+        fetch_password_with_cache, key_armor_opts, password_from_zeroizing_bytes, resolve_key_type,
     },
 };
 use log::error;
@@ -401,9 +401,7 @@ pub fn create_key_internal(
 
     let fingerprint = secret_key.fingerprint().to_string();
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
+    let armored_s_key = armored_secret_key(&secret_key).map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -411,7 +409,7 @@ pub fn create_key_internal(
         .map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint,
     })
@@ -617,9 +615,7 @@ pub fn add_subkey_internal(
     }
 
     // 9. Armor the updated keys for export
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
+    let armored_s_key = armored_secret_key(&secret_key).map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -627,7 +623,7 @@ pub fn add_subkey_internal(
         .map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint: fingerprint_str,
     })

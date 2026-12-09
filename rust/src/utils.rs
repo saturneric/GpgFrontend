@@ -182,6 +182,39 @@ pub fn key_armor_opts(version: KeyVersion) -> ArmorOptions<'static> {
     armor_opts_for(is_v4_era(version))
 }
 
+/// Room for `packet_len` octets armored: base64 is 4/3 of its input, plus a
+/// line break every 64 characters, the armor lines and the checksum.
+pub fn armored_capacity(packet_len: usize) -> usize {
+    packet_len / 3 * 4 + packet_len / 32 + 1024
+}
+
+/// `sk` armored as [`key_armor_opts`] gives, in a buffer sized up front and
+/// wiped when it goes. rPGP's own `to_armored_string` writes into a Vec that
+/// grows, and each time it grows the old allocation, holding part of the
+/// secret key block, is freed without being wiped.
+pub fn armored_secret_key(
+    sk: &pgp::composed::SignedSecretKey,
+) -> pgp::errors::Result<Zeroizing<String>> {
+    use pgp::ser::Serialize;
+    use pgp::types::KeyDetails as _;
+    let mut out = Zeroizing::new(Vec::with_capacity(armored_capacity(sk.write_len())));
+    sk.to_armored_writer(&mut *out, key_armor_opts(sk.primary_key.version()))?;
+    zeroizing_utf8(out)
+}
+
+/// `bytes` as a string, moved rather than copied; on invalid UTF-8 the bytes
+/// are wiped as they go.
+pub fn zeroizing_utf8(mut bytes: Zeroizing<Vec<u8>>) -> pgp::errors::Result<Zeroizing<String>> {
+    match String::from_utf8(std::mem::take(&mut *bytes)) {
+        Ok(text) => Ok(Zeroizing::new(text)),
+        Err(e) => {
+            let err = e.utf8_error();
+            drop(Zeroizing::new(e.into_bytes()));
+            Err(err.into())
+        }
+    }
+}
+
 /// Describes the passphrase request context passed to the UI callback.
 pub struct PassphraseStateInternal {
     /// Fingerprint of the key being unlocked; empty for symmetric operations.
@@ -1084,6 +1117,38 @@ mod utils_tests {
     }
 
     // -- armor_opts --------------------------------------------------------
+
+    #[test]
+    fn a_secret_key_is_armored_without_its_buffer_growing() {
+        // Every reallocation would free part of the secret key block unwiped.
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            let sk = &key.secret;
+            let capacity = armored_capacity(pgp::ser::Serialize::write_len(sk));
+            let armored = armored_secret_key(sk).unwrap();
+            assert!(
+                armored.len() <= capacity,
+                "{} > {}",
+                armored.len(),
+                capacity
+            );
+            assert_eq!(armored.capacity(), capacity, "the buffer never grew");
+            // Byte for byte what rPGP writes.
+            assert_eq!(
+                *armored,
+                sk.to_armored_string(key_armor_opts(sk.primary_key.version()))
+                    .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_utf8_is_refused_not_kept() {
+        assert!(zeroizing_utf8(Zeroizing::new(vec![0xff, 0xfe])).is_err());
+        assert_eq!(
+            *zeroizing_utf8(Zeroizing::new(b"text".to_vec())).unwrap(),
+            "text"
+        );
+    }
 
     #[test]
     fn armor_opts_emits_no_headers() {

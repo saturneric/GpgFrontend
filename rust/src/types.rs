@@ -159,7 +159,7 @@ impl GfrBuffer {
     ///
     /// # Safety
     /// Same contract as [`GfrBuffer::as_str`].
-    pub unsafe fn as_key_input(&self) -> Result<std::borrow::Cow<'_, str>, GfrStatus> {
+    pub(crate) unsafe fn as_key_input(&self) -> Result<crate::key::KeyText<'_>, GfrStatus> {
         if self.is_empty() {
             return Err(GfrStatus::ErrorInvalidInput);
         }

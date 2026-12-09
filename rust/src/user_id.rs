@@ -47,8 +47,8 @@ use crate::{
     },
     types::{GfrPasswordFetchCb, GfrRevocationCode, GfrStatus},
     utils::{
-        build_revocation_reason_subpacket, is_property_self_sig, key_armor_opts, push_issuer,
-        refresh_reissued_config,
+        armored_secret_key, build_revocation_reason_subpacket, is_property_self_sig,
+        key_armor_opts, push_issuer, refresh_reissued_config,
     },
 };
 
@@ -89,10 +89,7 @@ pub fn delete_user_id_internal(
             return Err(GfrStatus::ErrorInvalidInput);
         }
         refuse_v4_without_user_ids(skey.primary_key.version(), &skey.details.users)?;
-        return skey
-            .to_armored_string(key_armor_opts(skey.primary_key.version()))
-            .into_gfr()
-            .map(Zeroizing::new);
+        return armored_secret_key(&skey).into_gfr();
     }
 
     if let Ok((mut pkey, _)) = SignedPublicKey::from_string(key_block) {
@@ -181,9 +178,7 @@ fn add_user_id_at(
         _ => skey.details.users.push(user),
     }
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 /// Replace one user ID string with another and re-sign it.
@@ -399,9 +394,7 @@ pub fn set_primary_user_id_internal(
         skey.details.users.insert(0, primary_user);
     }
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 /// Revoke a user ID by appending a `CertRevocation` self-signature.
@@ -466,9 +459,7 @@ pub fn revoke_user_id_internal(
 
     user.signatures.push(revoke_sig);
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 #[cfg(test)]
