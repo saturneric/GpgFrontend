@@ -6031,6 +6031,11 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
         <source>Exporting Private Key</source>
         <translation>Esportazione chiave privata</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>Esportazione in corso</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

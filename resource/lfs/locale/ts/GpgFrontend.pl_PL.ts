@@ -5970,6 +5970,11 @@ GpgFrontend spróbuje teraz zaimportować klucz(e).</translation>
         <source>Exporting Private Key</source>
         <translation>Eksportowanie klucza prywatnego</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>Eksportowanie</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

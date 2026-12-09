@@ -31,6 +31,7 @@
 #include "GpgFrontendTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "ui/function/GpgOperaHelper.h"
 
@@ -92,6 +93,65 @@ TEST(WaitForOperaTest, AnOperationWhoseParentDiedBeforeItStartedEndsTheWait) {
   });
 
   EXPECT_FALSE(*started);
+}
+
+// --- RunOffGuiThreadTest ----------------------------------------------------
+//
+// What the key export runs through: the work holds an operation lease on its
+// key database, so a reload cannot reclaim the context under it, and a
+// database already replaced is refused before anything runs.
+
+namespace {
+
+/// A generation no Runtime is ever current in, so the handle below never
+/// shows up among the databases a run has.
+constexpr int kNoRuntimeGeneration = 0x7fff0000;
+
+}  // namespace
+
+TEST(RunOffGuiThreadTest, ARetiredKeyDatabaseIsRefusedAndTheWorkNeverRuns) {
+  // Nothing is built on the handle, so there is nothing to reclaim.
+  const auto previous = SetRetiredChannelReclaimer([](int) {});
+  // Above every handle a run issues, as the core tests take theirs.
+  const auto handle = AllocateChannelHandle() + 0x100000;
+  ASSERT_TRUE(RegisterChannelHandle(handle, u"retired-for-test"_s, true,
+                                    kNoRuntimeGeneration));
+  ASSERT_TRUE(RetireChannelHandle(handle));
+  SetRetiredChannelReclaimer(previous);
+
+  auto ran = std::make_shared<std::atomic_bool>(false);
+  GFError err;
+  RunOnMainThread([&]() {
+    err = UI::GpgOperaHelper::RunOffGuiThread(nullptr, u"RunOffGuiThreadTest"_s,
+                                              handle, [ran]() -> GFError {
+                                                *ran = true;
+                                                return {};
+                                              });
+  });
+
+  EXPECT_FALSE(*ran);
+  EXPECT_EQ(err.code, GFErrorCode::kNOT_OPERATIONAL);
+}
+
+TEST(RunOffGuiThreadTest, TheWorkHoldsAnOperationLeaseOnItsKeyDatabase) {
+  const auto channel = kGpgFrontendDefaultChannel;
+  if (!IsLiveChannelHandle(channel)) {
+    GTEST_SKIP() << "no live default channel in this profile";
+  }
+
+  auto operations = std::make_shared<std::atomic_int>(-1);
+  GFError err;
+  RunOnMainThread([&]() {
+    err = UI::GpgOperaHelper::RunOffGuiThread(
+        nullptr, u"RunOffGuiThreadTest"_s, channel,
+        [operations, channel]() -> GFError {
+          *operations = LookupChannelHandle(channel).operations;
+          return {};
+        });
+  });
+
+  EXPECT_TRUE(err.Ok());
+  EXPECT_GE(operations->load(), 1);
 }
 
 // --- GpgOperaContextHolderTest -------------------------------------------

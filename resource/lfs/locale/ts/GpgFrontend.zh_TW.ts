@@ -5758,6 +5758,11 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         <source>Exporting Private Key</source>
         <translation>匯出私鑰</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>匯出中</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

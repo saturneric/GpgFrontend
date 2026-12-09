@@ -41,10 +41,9 @@ namespace GpgFrontend::UI {
  * way to save a key to a file was to open that dialog first. Lifted out so the
  * key list can offer it directly.
  *
- * @warning The export runs on a task runner and the callback drives the file
- * dialog, so an instance outlives the call that started it. It deletes itself
- * once done — do **not** deleteLater() it from the caller the way the
- * synchronous function widgets are used.
+ * @warning An instance deletes itself once the export is done (or refused).
+ * Do **not** deleteLater() it from the caller the way the synchronous
+ * function widgets are used.
  */
 class ExportKey : public QWidget {
   Q_OBJECT
@@ -90,9 +89,12 @@ class ExportKey : public QWidget {
    * dialog, offering @p file_name.
    *
    * The export may wait on a passphrase prompt, so it never runs on the GUI
-   * thread.
+   * thread. It runs through GpgOperaHelper::RunOffGuiThread(), under the
+   * engine lease of @p channel, behind a waiting dialog.
+   *
+   * @param channel the key database @p export_function reads
    */
-  void run_export(const ExportFunction& export_function,
+  void run_export(int channel, const ExportFunction& export_function,
                   const QString& file_name);
 };
 

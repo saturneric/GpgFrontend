@@ -6012,6 +6012,11 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <source>Exporting Private Key</source>
         <translation>导出私钥</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>正在导出</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

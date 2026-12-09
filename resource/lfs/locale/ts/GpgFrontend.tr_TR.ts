@@ -5908,6 +5908,11 @@ Devam etmek istiyor musunuz?</translation>
         <source>Exporting Private Key</source>
         <translation>Gizli anahtar dışa aktarılıyor</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>Dışa aktarılıyor</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

@@ -5505,6 +5505,11 @@ GpgFrontend will now try to import key(s).</source>
         <source>Exporting Private Key</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>

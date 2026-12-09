@@ -6046,6 +6046,11 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <source>Exporting Private Key</source>
         <translation>Экспорт закрытого ключа</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/ExportKey.cpp" line="89"/>
+        <source>Exporting</source>
+        <translation>Экспорт</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::ExportKeyPackageDialog</name>
