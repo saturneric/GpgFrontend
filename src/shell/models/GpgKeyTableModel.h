@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "GFShellExport.h"
 
 /**
@@ -174,6 +176,50 @@ class GF_SHELL_EXPORT GpgKeyTableModel : public QAbstractTableModel {
    * back to the display text wherever it is unset.
    */
   static constexpr int kSortKeyRole = Qt::UserRole + 1;
+
+  /**
+   * @brief The source columns, in the order the table has them.
+   *
+   * The column menu hides them by their GpgKeyTableColumn flag, whose bits are
+   * not in column order: ColumnFlag() maps one to the other.
+   */
+  enum Column : int {
+    kSELECT_COLUMN = 0,  ///< the check box, holding the row number
+    kTYPE_COLUMN,
+    kNAME_COLUMN,
+    kEMAIL_ADDRESS_COLUMN,
+    kUSAGE_COLUMN,
+    kOWNER_TRUST_COLUMN,
+    kKEY_ID_COLUMN,
+    kCREATE_DATE_COLUMN,
+    kEXPIRE_DATE_COLUMN,
+    kALGO_COLUMN,
+    kSUBKEYS_NUMBER_COLUMN,
+    kCOMMENT_COLUMN,
+    kSTATUS_COLUMN,
+    kCOLUMN_COUNT,
+  };
+
+  /**
+   * @brief The flag that shows or hides source column @p column.
+   *
+   * @return kNONE for the select column, which is never hidden, and for a
+   *         column that does not exist
+   */
+  static constexpr auto ColumnFlag(int column) -> GpgKeyTableColumn {
+    constexpr std::array<GpgKeyTableColumn, kCOLUMN_COUNT> kFlags{
+        GpgKeyTableColumn::kNONE,           GpgKeyTableColumn::kTYPE,
+        GpgKeyTableColumn::kNAME,           GpgKeyTableColumn::kEMAIL_ADDRESS,
+        GpgKeyTableColumn::kUSAGE,          GpgKeyTableColumn::kOWNER_TRUST,
+        GpgKeyTableColumn::kKEY_ID,         GpgKeyTableColumn::kCREATE_DATE,
+        GpgKeyTableColumn::kEXPIRE_DATE,    GpgKeyTableColumn::kALGO,
+        GpgKeyTableColumn::kSUBKEYS_NUMBER, GpgKeyTableColumn::kCOMMENT,
+        GpgKeyTableColumn::kSTATUS,
+    };
+    return column >= 0 && column < kCOLUMN_COUNT
+               ? kFlags[static_cast<std::size_t>(column)]
+               : GpgKeyTableColumn::kNONE;
+  }
 
   /**
    * @brief Construct a new Gpg Key Table Model object

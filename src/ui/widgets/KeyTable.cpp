@@ -410,8 +410,9 @@ void KeyTable::SetFilterKeyword(const QString& keyword) {
 
   // Deliberately not clearSelection(): the search box filters on a timer as the
   // user types, and dropping the selection on every batch meant the key you had
-  // just picked was gone before you could act on it. The proxy keeps persistent
-  // indexes, so a row filtered out and matched again comes back selected.
+  // just picked was gone before you could act on it. Only rows that stay
+  // visible keep their selection: a row the keyword filters out loses it, and
+  // does not get it back when it is matched again.
   emit SignalKeyChecked();
   viewport()->update();
 }
@@ -420,9 +421,8 @@ void KeyTable::apply_default_sort() {
   // Deliberately mapped from the *source* column: the Type column can be
   // hidden from the Columns menu, and visible index 2 then lands on Email, so
   // the default sort would silently change with an unrelated setting.
-  constexpr int kNameSourceColumn = 2;
   const auto visible =
-      proxy_model_.VisibleColumnForSourceColumn(kNameSourceColumn);
+      proxy_model_.VisibleColumnForSourceColumn(GpgKeyTableModel::kNAME_COLUMN);
   if (visible >= 0) sortByColumn(visible, Qt::AscendingOrder);
 }
 

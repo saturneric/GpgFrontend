@@ -280,17 +280,45 @@ TEST_F(RpgpCoreTest, GpgKeyTableModelExpireColumnRendersNever) {
   const auto rows = model->rowCount({});
   int target_row = -1;
   for (int r = 0; r < rows; ++r) {
-    if (model->data(model->index(r, 6, {}), Qt::DisplayRole).toString() ==
-        "BDB8BB6BDDFA8497") {
+    if (model
+            ->data(model->index(r, GpgKeyTableModel::kKEY_ID_COLUMN, {}),
+                   Qt::DisplayRole)
+            .toString() == "BDB8BB6BDDFA8497") {
       target_row = r;
       break;
     }
   }
   ASSERT_GE(target_row, 0);
 
-  EXPECT_EQ(
-      model->data(model->index(target_row, 8, {}), Qt::DisplayRole).toString(),
-      QObject::tr("Never"));
+  EXPECT_EQ(model
+                ->data(model->index(target_row,
+                                    GpgKeyTableModel::kEXPIRE_DATE_COLUMN, {}),
+                       Qt::DisplayRole)
+                .toString(),
+            QObject::tr("Never"));
+}
+
+// The column menu hides a column by its flag: every column but the select one
+// has a flag of its own, one bit each.
+TEST_F(RpgpCoreTest, GpgKeyTableModelColumnsHaveOneFlagEach) {
+  auto model = MakeGpgKeyTableModel(kRpgpChannelForUnitTest);
+  ASSERT_TRUE(model != nullptr);
+  EXPECT_EQ(model->columnCount({}), GpgKeyTableModel::kCOLUMN_COUNT);
+
+  using T = std::underlying_type_t<GpgKeyTableColumn>;
+  EXPECT_EQ(GpgKeyTableModel::ColumnFlag(GpgKeyTableModel::kSELECT_COLUMN),
+            GpgKeyTableColumn::kNONE);
+  EXPECT_EQ(GpgKeyTableModel::ColumnFlag(GpgKeyTableModel::kCOLUMN_COUNT),
+            GpgKeyTableColumn::kNONE);
+
+  T seen = 0;
+  for (int column = GpgKeyTableModel::kSELECT_COLUMN + 1;
+       column < GpgKeyTableModel::kCOLUMN_COUNT; ++column) {
+    const auto flag = static_cast<T>(GpgKeyTableModel::ColumnFlag(column));
+    EXPECT_TRUE(flag != 0 && (flag & (flag - 1)) == 0) << "column " << column;
+    EXPECT_EQ(seen & flag, 0U) << "column " << column;
+    seen |= flag;
+  }
 }
 
 }  // namespace GpgFrontend::Test

@@ -44,6 +44,7 @@ GpgKeyTableModel::GpgKeyTableModel(int channel,
                                    const GpgAbstractKeyPtrList &keys,
                                    QObject *parent)
     : QAbstractTableModel(parent),
+      // In Column order.
       column_headers_({/*Select*/ QString(), tr("Type"), tr("Name"),
                        tr("Email Address"), tr("Usage"), tr("Trust"),
                        tr("Key ID"), tr("Create Date"), tr("Expire Date"),
@@ -81,49 +82,49 @@ auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
   if (gpg_key == nullptr) return {};
 
   switch (index.column()) {
-    case 0: {
+    case kSELECT_COLUMN: {
       return index.row();
     }
-    case 1: {
+    case kTYPE_COLUMN: {
       QString type_sym;
       type_sym += key->IsPrivateKey() ? "pub/sec" : "pub";
       if (key->IsPrivateKey() && !gpg_key->IsHasMasterKey()) type_sym += "#";
       if (gpg_key->IsHasCardKey()) type_sym += "^";
       return type_sym;
     }
-    case 2: {
+    case kNAME_COLUMN: {
       return key->Name();
     }
-    case 3: {
+    case kEMAIL_ADDRESS_COLUMN: {
       return key->Email();
     }
-    case 4: {
+    case kUSAGE_COLUMN: {
       return Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(gpg_key));
     }
-    case 5: {
+    case kOWNER_TRUST_COLUMN: {
       return gpg_key->OwnerTrust();
     }
-    case 6: {
+    case kKEY_ID_COLUMN: {
       return key->ID();
     }
-    case 7: {
+    case kCREATE_DATE_COLUMN: {
       return QLocale().toString(key->CreationTime(), "yyyy-MM-dd");
     }
-    case 8: {
+    case kEXPIRE_DATE_COLUMN: {
       return IsKeyNeverExpires(key.get())
                  ? tr("Never")
                  : QLocale().toString(key->ExpirationTime(), "yyyy-MM-dd");
     }
-    case 9: {
+    case kALGO_COLUMN: {
       return key->Algo();
     }
-    case 10: {
+    case kSUBKEYS_NUMBER_COLUMN: {
       return static_cast<int>(gpg_key->SubKeys().size());
     }
-    case 11: {
+    case kCOMMENT_COLUMN: {
       return key->Comment();
     }
-    case 12: {
+    case kSTATUS_COLUMN: {
       return DescribeKeyStatus(GetKeyStatus(key.get()));
     }
     default:
@@ -136,22 +137,22 @@ auto GpgKeyTableModel::table_data_by_gpg_key_group(
   if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) return {};
 
   switch (index.column()) {
-    case 0: {
+    case kSELECT_COLUMN: {
       return index.row();
     }
-    case 1: {
+    case kTYPE_COLUMN: {
       return "group";
     }
-    case 2: {
+    case kNAME_COLUMN: {
       return key->Name();
     }
-    case 3: {
+    case kEMAIL_ADDRESS_COLUMN: {
       return key->Email();
     }
-    case 4: {
+    case kUSAGE_COLUMN: {
       return Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key.get()));
     }
-    case 5: {
+    case kOWNER_TRUST_COLUMN: {
       const auto gpg_keys = ConvertKey2GpgKeyList(gpg_context_channel_, {key});
 
       QString owner_trust;
@@ -163,30 +164,30 @@ auto GpgKeyTableModel::table_data_by_gpg_key_group(
       }
       return owner_trust.isEmpty() ? "/" : owner_trust;
     }
-    case 6: {
+    case kKEY_ID_COLUMN: {
       return key->ID();
     }
-    case 7: {
+    case kCREATE_DATE_COLUMN: {
       return QLocale().toString(key->CreationTime(), "yyyy-MM-dd");
     }
-    case 8: {
+    case kEXPIRE_DATE_COLUMN: {
       return IsKeyNeverExpires(key.get())
                  ? tr("Never")
                  : QLocale().toString(key->ExpirationTime(), "yyyy-MM-dd");
     }
-    case 9: {
+    case kALGO_COLUMN: {
       return key->Algo();
     }
-    case 10: {
+    case kSUBKEYS_NUMBER_COLUMN: {
       auto *key_group = dynamic_cast<GpgKeyGroup *>(key.get());
       if (key_group == nullptr) return {};
 
       return static_cast<int>(key_group->KeyIds().size());
     }
-    case 11: {
+    case kCOMMENT_COLUMN: {
       return key->Comment();
     }
-    case 12: {
+    case kSTATUS_COLUMN: {
       return DescribeKeyStatus(GetKeyStatus(key.get()));
     }
     default:
@@ -202,7 +203,7 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
                       : nullptr;
 
   switch (index.column()) {
-    case 5: {
+    case kOWNER_TRUST_COLUMN: {
       // The column shows a translated word, so sorting its text would order
       // keys differently in every language.
       if (gpg_key != nullptr) return gpg_key->OwnerTrustLevel();
@@ -214,10 +215,10 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
       }
       return AggregateOwnerTrustRank(levels);
     }
-    case 7: {
+    case kCREATE_DATE_COLUMN: {
       return key->CreationTime();
     }
-    case 8: {
+    case kEXPIRE_DATE_COLUMN: {
       // "Never" is not a date, and as text it lands wherever the alphabet puts
       // it. A sentinel far past any real expiry keeps those keys together at
       // the end of an ascending sort, which is where a reader looks for them.
@@ -225,7 +226,7 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
                  ? QDateTime(QDate(9999, 1, 1), QTime(0, 0))
                  : key->ExpirationTime();
     }
-    case 10: {
+    case kSUBKEYS_NUMBER_COLUMN: {
       // Already an int in the display role, but going through the text would
       // put "10" before "2".
       if (gpg_key != nullptr) {
@@ -235,7 +236,7 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
       return key_group != nullptr ? static_cast<int>(key_group->KeyIds().size())
                                   : 0;
     }
-    case 12: {
+    case kSTATUS_COLUMN: {
       return KeyStatusSortRank(GetKeyStatus(key.get()));
     }
     default:
@@ -287,7 +288,7 @@ auto GpgKeyTableModel::data(const QModelIndex &index, int role) const
   if (i == nullptr) return {};
 
   if (role == Qt::CheckStateRole) {
-    if (index.column() == 0) {
+    if (index.column() == kSELECT_COLUMN) {
       return i->Checked() ? Qt::Checked : Qt::Unchecked;
     }
   }
@@ -314,15 +315,15 @@ auto GpgKeyTableModel::data(const QModelIndex &index, int role) const
 
   if (role == Qt::TextAlignmentRole) {
     switch (index.column()) {
-      case 0:
-      case 1:
-      case 4:
-      case 5:
-      case 6:
-      case 7:
-      case 8:
-      case 10:
-      case 12:
+      case kSELECT_COLUMN:
+      case kTYPE_COLUMN:
+      case kUSAGE_COLUMN:
+      case kOWNER_TRUST_COLUMN:
+      case kKEY_ID_COLUMN:
+      case kCREATE_DATE_COLUMN:
+      case kEXPIRE_DATE_COLUMN:
+      case kSUBKEYS_NUMBER_COLUMN:
+      case kSTATUS_COLUMN:
         return Qt::AlignCenter;
       default:
         return {};
@@ -376,7 +377,7 @@ auto GpgKeyTableModel::headerData(int section, Qt::Orientation orientation,
 auto GpgKeyTableModel::flags(const QModelIndex &index) const -> Qt::ItemFlags {
   if (!index.isValid()) return Qt::NoItemFlags;
 
-  if (index.column() == 0) {
+  if (index.column() == kSELECT_COLUMN) {
     return Qt::ItemIsUserCheckable | Qt::ItemIsSelectable | Qt::ItemIsEnabled;
   }
 
@@ -385,7 +386,8 @@ auto GpgKeyTableModel::flags(const QModelIndex &index) const -> Qt::ItemFlags {
 
 auto GpgKeyTableModel::setData(const QModelIndex &index, const QVariant &value,
                                int role) -> bool {
-  if (!index.isValid() || index.column() != 0 || role != Qt::CheckStateRole) {
+  if (!index.isValid() || index.column() != kSELECT_COLUMN ||
+      role != Qt::CheckStateRole) {
     return false;
   }
 
