@@ -1050,7 +1050,18 @@ fn push_part(
 
 /// The wrap secret as the user sees it: `gfkp3:` and 64 hex digits.
 pub fn plain_key_text(secret: &[u8]) -> Zeroizing<String> {
-    Zeroizing::new(format!("{PLAIN_KEY_PREFIX}{}", hex::encode(secret)))
+    // Written into its final buffer: a hex::encode or format! temporary would
+    // be the secret again, freed unwiped.
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = Zeroizing::new(String::with_capacity(
+        PLAIN_KEY_PREFIX.len() + 2 * secret.len(),
+    ));
+    text.push_str(PLAIN_KEY_PREFIX);
+    for byte in secret {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    text
 }
 
 /// Parse [`plain_key_text`]; surrounding whitespace is ignored.

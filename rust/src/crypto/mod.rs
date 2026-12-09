@@ -1580,9 +1580,14 @@ pub(crate) fn detached_signature_packets(
 /// packets are kept, so a damaged block cannot swallow the next one.
 /// Cleartext-signed regions are left to their own parser.
 pub(crate) fn dearmor_all(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    let text = String::from_utf8_lossy(data);
-    let text = crate::utils::strip_armor_whitespace(&text);
-    let mut out = Vec::new();
+    use zeroize::{Zeroize, Zeroizing};
+
+    let lossy = String::from_utf8_lossy(data);
+    let text = crate::utils::strip_armor_whitespace(&lossy);
+    // May hold unprotected secret key packets. Sized so it never grows: the
+    // binary packets are shorter than their armor, and should one not be, a
+    // larger buffer is made and the old one wiped, never freed as it was.
+    let mut out = Zeroizing::new(Vec::with_capacity(text.len()));
     let mut any_block = false;
     for region in crate::inspect::find_armor_regions(&text) {
         if region.cleartext {
@@ -1590,17 +1595,33 @@ pub(crate) fn dearmor_all(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
         }
         any_block = true;
         let block = &text.as_bytes()[region.start..region.end];
-        // May hold unprotected secret key packets: wiped on drop.
-        let mut decoded = zeroize::Zeroizing::new(Vec::new());
+        // Wiped on drop, and sized so reading it never grows it either.
+        let mut decoded = Zeroizing::new(Vec::with_capacity(block.len()));
         let _ = Dearmor::new(Cursor::new(block)).read_to_end(&mut decoded);
         // Only the packets that parse completely within this block: a
         // damaged block must not lend a broken length to the next one.
         for packet in PacketParser::new(Cursor::new(&decoded[..])).flatten() {
-            let _ = packet.to_writer(&mut out);
+            let need = pgp::ser::Serialize::write_len(&packet);
+            if out.capacity() - out.len() < need {
+                let mut bigger = Zeroizing::new(Vec::with_capacity(
+                    (out.len() + need).max(out.capacity() * 2),
+                ));
+                bigger.extend_from_slice(&out);
+                out = bigger;
+            }
+            let _ = packet.to_writer(&mut *out);
         }
     }
+    // The armored text is the same secret, encoded: its copies are wiped too.
+    if let std::borrow::Cow::Owned(mut copy) = text {
+        copy.zeroize();
+    }
+    if let std::borrow::Cow::Owned(mut copy) = lossy {
+        copy.zeroize();
+    }
     if any_block {
-        std::borrow::Cow::Owned(out)
+        // Moved out, not copied: the caller holds the only buffer.
+        std::borrow::Cow::Owned(std::mem::take(&mut *out))
     } else {
         std::borrow::Cow::Borrowed(data)
     }
@@ -3363,5 +3384,24 @@ mod detached_framing_tests {
         .expect("sign")
         .data;
         assert_eq!(detached_signature_packets(&armored).map(|p| p.len()), Ok(1));
+    }
+}
+
+#[cfg(test)]
+mod dearmor_tests {
+    use super::*;
+    use crate::testutil::keys;
+
+    #[test]
+    fn a_secret_key_is_dearmored_without_its_buffer_growing() {
+        // Every reallocation would free part of the secret key packets unwiped.
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            let armored = key.secret_armored.as_bytes();
+            let binary = dearmor_all(armored).into_owned();
+            assert_eq!(binary.capacity(), armored.len(), "the buffer never grew");
+            assert!(!binary.is_empty() && binary.len() < armored.len());
+            let first = PacketParser::new(Cursor::new(&binary[..])).next();
+            assert!(matches!(first, Some(Ok(pgp::packet::Packet::SecretKey(_)))));
+        }
     }
 }

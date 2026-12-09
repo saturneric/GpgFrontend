@@ -202,6 +202,21 @@ pub fn armored_secret_key(
     zeroizing_utf8(out)
 }
 
+/// Append `bytes` to the secret in `buf`. Never by growing it in place: a
+/// grown Vec frees its old allocation, holding the secret so far, unwiped.
+/// When it is full a larger buffer is made and the old one wiped as it goes.
+pub fn extend_zeroizing(buf: &mut Zeroizing<Vec<u8>>, bytes: &[u8]) {
+    if buf.capacity() - buf.len() < bytes.len() {
+        let wanted = (buf.len() + bytes.len())
+            .max(buf.capacity().saturating_mul(2))
+            .max(64);
+        let mut bigger = Zeroizing::new(Vec::with_capacity(wanted));
+        bigger.extend_from_slice(buf);
+        *buf = bigger;
+    }
+    buf.extend_from_slice(bytes);
+}
+
 /// `bytes` as a string, moved rather than copied; on invalid UTF-8 the bytes
 /// are wiped as they go.
 pub fn zeroizing_utf8(mut bytes: Zeroizing<Vec<u8>>) -> pgp::errors::Result<Zeroizing<String>> {
@@ -713,6 +728,8 @@ pub fn strip_armor_whitespace(text: &str) -> std::borrow::Cow<'_, str> {
         lines.push_line(line, &mut out);
     }
     if out == text {
+        // A copy of what may be an armored secret key: wiped, not just freed.
+        zeroize::Zeroize::zeroize(&mut out);
         std::borrow::Cow::Borrowed(text)
     } else {
         std::borrow::Cow::Owned(out)

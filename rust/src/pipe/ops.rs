@@ -144,11 +144,12 @@ fn has_passphrase() -> bool {
 /// The first line of `reader`, read a byte at a time so nothing after it is
 /// taken from a shared stream. A CR before the LF is dropped.
 fn read_line(reader: &mut dyn Read) -> std::io::Result<Zeroizing<Vec<u8>>> {
-    let mut line = Zeroizing::new(Vec::new());
+    // Grown only by a copy whose old buffer is wiped: it is a passphrase.
+    let mut line = Zeroizing::new(Vec::with_capacity(256));
     let mut byte = [0u8; 1];
     loop {
         match reader.read(&mut byte) {
-            Ok(1) if byte[0] != b'\n' => line.push(byte[0]),
+            Ok(1) if byte[0] != b'\n' => crate::utils::extend_zeroizing(&mut line, &byte),
             Ok(_) => break,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) => return Err(e),
@@ -157,6 +158,7 @@ fn read_line(reader: &mut dyn Read) -> std::io::Result<Zeroizing<Vec<u8>>> {
     if line.last() == Some(&b'\r') {
         line.pop();
     }
+    zeroize::Zeroize::zeroize(&mut byte);
     Ok(line)
 }
 
@@ -1434,21 +1436,26 @@ extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_
             }
         }
         // Every secret key that may decrypt, in one block: the engine tries
-        // each, as gpg tries all its secret keys.
-        let mut keys = Zeroizing::new(Vec::new());
-        for c in &primaries {
-            if let Some(binary) = pack
-                .entry(c)
-                .ok()
-                .and_then(|e| pack.secret_key(&e).ok().flatten())
-            {
-                keys.extend_from_slice(&binary);
-            }
-        }
-        if keys.is_empty() {
+        // each, as gpg tries all its secret keys. Each buffer is sized before
+        // it is filled: one that grows frees the keys so far unwiped.
+        let blocks: Vec<Zeroizing<Vec<u8>>> = primaries
+            .iter()
+            .filter_map(|c| {
+                pack.entry(c)
+                    .ok()
+                    .and_then(|e| pack.secret_key(&e).ok().flatten())
+            })
+            .collect();
+        let total = blocks.iter().map(|b| b.len()).sum::<usize>();
+        if total == 0 {
             return std::ptr::null_mut();
         }
-        let mut armored = Zeroizing::new(Vec::new());
+        let mut keys = Zeroizing::new(Vec::with_capacity(total));
+        for binary in &blocks {
+            keys.extend_from_slice(binary);
+        }
+        drop(blocks);
+        let mut armored = Zeroizing::new(Vec::with_capacity(crate::utils::armored_capacity(total)));
         let packets = RawPackets(std::mem::take(&mut *keys));
         if pgp::armor::write(
             &packets,
@@ -1461,7 +1468,9 @@ extern "C" fn fetch_secret(id: *const c_char, user_data: *mut c_void) -> *mut c_
         {
             return std::ptr::null_mut();
         }
-        return CString::new(armored.to_vec()).map_or(std::ptr::null_mut(), CString::into_raw);
+        // From the slice: made with room for its NUL, so never moved to add
+        // it. Freed by the engine through gfc_secure_free_cstr.
+        return CString::new(&armored[..]).map_or(std::ptr::null_mut(), CString::into_raw);
     }
     lookup(id, user_data, |pack, entry| {
         armored_secret(&pack.secret_key(entry).ok()??)

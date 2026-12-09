@@ -337,6 +337,15 @@ fn a_header_this_reader_is_too_old_for_is_refused_whatever_its_shape() {
 }
 
 #[test]
+fn the_plain_key_is_written_without_its_buffer_growing() {
+    let secret: Vec<u8> = (0u8..32).collect();
+    let text = plain_key_text(&secret);
+    assert_eq!(*text, format!("{PLAIN_KEY_PREFIX}{}", hex::encode(&secret)));
+    assert_eq!(text.capacity(), text.len());
+    assert_eq!(*parse_plain_key(&text).unwrap(), secret);
+}
+
+#[test]
 fn a_key_file_from_a_newer_version_is_refused_as_such() {
     let pin = || ProtectionRequest::Pin(Zeroizing::new(b"4711".to_vec()));
     let written = write(&signer_and_peer(), pin()).unwrap();
