@@ -128,19 +128,10 @@ auto TypeName(const SettingsModel::Item& item) -> QString {
       item);
 }
 
-/// The rPGP cache reads its times at start; a change applies at once. The
-/// longest a passphrase stays is never shorter than how long it stays unused,
-/// as on the desktop: what is stored is what the engine does.
+/// The rPGP cache reads its times at start; a change applies at once.
 void ApplyPassphraseCacheTimes() {
   auto settings = GetSettings();
-  const auto ttl = SettingItems::kPasswordCacheTtl.Read(settings);
-  auto max_ttl = SettingItems::kPasswordCacheMaxTtl.Read(settings);
-  if (max_ttl < ttl) {
-    max_ttl = ttl;
-    SettingItems::kPasswordCacheMaxTtl.Write(settings, max_ttl);
-  }
-  SetRpgpPasswordCacheTtl(static_cast<uint64_t>(ttl),
-                          static_cast<uint64_t>(max_ttl));
+  ApplyRpgpPasswordCacheSettings(settings);
 }
 
 }  // namespace

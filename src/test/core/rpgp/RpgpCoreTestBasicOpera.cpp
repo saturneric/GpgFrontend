@@ -26,11 +26,13 @@
  *
  */
 
+#include <QTemporaryDir>
 #include <algorithm>
 
 #include "RpgpCoreTest.h"
 #include "core//GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -362,6 +364,29 @@ TEST_F(RpgpCoreTest, CoreArgon2ProfileResolvesToRfc9106Parameters) {
     ASSERT_EQ(params.p, high.p);
     ASSERT_EQ(params.m_enc, high.m_enc);
   }
+}
+
+TEST_F(RpgpCoreTest, CacheMaxTimeIsNeverShorterThanTheIdleTime) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  QSettings settings(dir.filePath(u"settings.ini"_s), QSettings::IniFormat);
+
+  SettingItems::kPasswordCacheTtl.Write(settings, qint64{1200});
+  SettingItems::kPasswordCacheMaxTtl.Write(settings, qint64{600});
+  ApplyRpgpPasswordCacheSettings(settings);
+  const auto raised = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+
+  SettingItems::kPasswordCacheMaxTtl.Write(settings, qint64{3600});
+  ApplyRpgpPasswordCacheSettings(settings);
+  const auto kept = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+
+  // Process-wide: put the defaults back before any assertion can abort.
+  SetRpgpPasswordCacheTtl(
+      static_cast<uint64_t>(SettingItems::kPasswordCacheTtl.Default()),
+      static_cast<uint64_t>(SettingItems::kPasswordCacheMaxTtl.Default()));
+
+  EXPECT_EQ(raised, 1200);
+  EXPECT_EQ(kept, 3600);
 }
 
 TEST_F(RpgpCoreTest, CoreEncryptSymmetricLowMemoryProfileRoundTrips) {

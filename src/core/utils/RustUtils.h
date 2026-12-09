@@ -50,6 +50,18 @@ void GF_CORE_EXPORT SetRpgpPasswordCacheTtl(uint64_t ttl_secs,
                                             uint64_t max_ttl_secs);
 
 /**
+ * @brief Put the stored rPGP passphrase cache times into effect.
+ *
+ * The longest a passphrase stays is never shorter than how long it stays
+ * unused: a stored maximum below the idle time is raised to it, in @p settings
+ * too, so what is stored is what the engine does. Used at start and by both
+ * settings pages.
+ *
+ * @param settings the profile's settings, read and possibly written
+ */
+void GF_CORE_EXPORT ApplyRpgpPasswordCacheSettings(QSettings& settings);
+
+/**
  * @brief Argon2id String-to-Key parameters for passphrase (symmetric)
  * encryption, as RFC 9580 section 3.7.1.4 encodes them.
  */

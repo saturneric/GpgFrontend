@@ -129,20 +129,14 @@ void RpgpTab::SetSettings() {
 void RpgpTab::ApplySettings() {
   auto settings = GpgFrontend::GetSettings();
 
-  // Convert the minute-based UI values back to seconds. The max cap can never
-  // be shorter than the sliding window; clamp here so the stored values are
-  // sane (the engine clamps again defensively).
-  qint64 cache_ttl_secs =
-      static_cast<qint64>(ui_->rpgpCacheTtlSpinBox->value()) * 60;
-  qint64 cache_max_ttl_secs = qMax<qint64>(
-      cache_ttl_secs,
-      static_cast<qint64>(ui_->rpgpCacheMaxTtlSpinBox->value()) * 60);
-  SettingItems::kPasswordCacheTtl.Write(settings, cache_ttl_secs);
-  SettingItems::kPasswordCacheMaxTtl.Write(settings, cache_max_ttl_secs);
-
-  // Apply immediately so the new timeouts take effect without a restart.
-  SetRpgpPasswordCacheTtl(static_cast<uint64_t>(cache_ttl_secs),
-                          static_cast<uint64_t>(cache_max_ttl_secs));
+  // Convert the minute-based UI values back to seconds, then apply them at
+  // once, without a restart; the max cap is raised to the sliding window
+  // there if it is shorter.
+  SettingItems::kPasswordCacheTtl.Write(
+      settings, static_cast<qint64>(ui_->rpgpCacheTtlSpinBox->value()) * 60);
+  SettingItems::kPasswordCacheMaxTtl.Write(
+      settings, static_cast<qint64>(ui_->rpgpCacheMaxTtlSpinBox->value()) * 60);
+  ApplyRpgpPasswordCacheSettings(settings);
 
   // Read fresh by PassphraseService on every request, so the next prompt
   // already uses this value.

@@ -29,6 +29,7 @@
 #include "RustUtils.h"
 
 #include "core/function/GFKeyDatabase.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/rpgp/KeyStorage.h"
 
 namespace GpgFrontend {
@@ -54,6 +55,17 @@ void SetRpgpPasswordCacheTtl(uint64_t ttl_secs, uint64_t max_ttl_secs) {
   (void)ttl_secs;
   (void)max_ttl_secs;
 #endif
+}
+
+void ApplyRpgpPasswordCacheSettings(QSettings& settings) {
+  const auto ttl = SettingItems::kPasswordCacheTtl.Read(settings);
+  auto max_ttl = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+  if (max_ttl < ttl) {
+    max_ttl = ttl;
+    SettingItems::kPasswordCacheMaxTtl.Write(settings, max_ttl);
+  }
+  SetRpgpPasswordCacheTtl(static_cast<uint64_t>(ttl),
+                          static_cast<uint64_t>(max_ttl));
 }
 
 auto RpgpArgon2ParamsOfProfile(const QString& profile) -> RpgpArgon2Params {

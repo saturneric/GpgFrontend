@@ -613,11 +613,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     // gpg-agent: a 10-minute sliding idle window capped by a 2-hour absolute
     // maximum. A ttl of 0 leaves the engine's built-in defaults untouched.
     auto settings = GetSettings();
-    auto cache_ttl =
-        static_cast<quint64>(SettingItems::kPasswordCacheTtl.Read(settings));
-    auto cache_max_ttl =
-        static_cast<quint64>(SettingItems::kPasswordCacheMaxTtl.Read(settings));
-    SetRpgpPasswordCacheTtl(cache_ttl, cache_max_ttl);
+    ApplyRpgpPasswordCacheSettings(settings);
 
     // RFC 9106 section 4 parameter choice for the Argon2id S2K used when
     // encrypting with a passphrase. The first recommendation (2 GiB) is the
