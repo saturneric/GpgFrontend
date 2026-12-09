@@ -955,7 +955,7 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     QApplication::exec();
     app->removeEventFilter(&guard);
     app->removeEventFilter(&pointer);
-#if defined(Q_OS_WINDOWS)
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
     app->removeEventFilter(&unclamp);
 #endif
   }
