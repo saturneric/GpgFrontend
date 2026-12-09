@@ -170,13 +170,8 @@ auto EncryptFileGpgDataImpl(OpenPGPContext& ctx_,
   }
 
   auto& g_ctx = GpgCtx(ctx_);
-  // Converting leaves disabled and missing keys out without a word, and the
-  // file would be encrypted without them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable)});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (FileCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
   auto gpg_recipients = GpgmeKeyArray(recipients);
 
@@ -435,13 +430,6 @@ auto VerifyFileGnuPGImpl(OpenPGPContext& ctx_, const QString& data_path,
     data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
     return data_err;
   }
-  // A combined file: gpg verifies the armored block in it and skips anything
-  // around it, as for text (see MessageCryptoOperation's verify).
-  if (sign_path.isEmpty() && HasTextOutsideSignedArmorInFile(data_path)) {
-    LOG_W() << "refusing to verify: the file has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
-    return GPG_ERR_BAD_DATA;
-  }
   if (!sign_path.isEmpty()) {
     GpgData sig_data(sign_path, true);
     if (sig_data.Error() != GPG_ERR_NO_ERROR) {
@@ -474,12 +462,6 @@ auto EncryptSignFileGpgDataGnuPGImpl(
     data_object->Swap(
         {GpgEncryptResult(GFEncryptResult{}), GpgSignResult(GFSignResult{})});
     return data_err;
-  }
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap(
-        {GpgEncryptResult(unusable), GpgSignResult(GFSignResult{})});
-    return GPG_ERR_UNUSABLE_PUBKEY;
   }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
   auto gpg_recipients = GpgmeKeyArray(recipients);

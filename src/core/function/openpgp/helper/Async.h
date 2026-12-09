@@ -36,6 +36,69 @@
 namespace GpgFrontend {
 
 /**
+ * @brief A check an operation makes before any engine is asked, the same for
+ * every engine: a recipient that may not be encrypted to, text a signature
+ * does not cover.
+ *
+ * Returns OK to go on. Anything else is the operation's result: the engine is
+ * not called, and the guard has filled the data object the way the operation
+ * fills it.
+ */
+using OpGuard = std::function<GFError(const DataObjectPtr&)>;
+
+/**
+ * @brief The runnable of an OpTraits<OpTag> operation: @p guard first, when
+ * given, then the engine's implementation.
+ */
+template <typename OpTag, typename... Args>
+auto GuardedRegisteredRunnable(OpenPGPContext& ctx, OpGuard guard,
+                               Args&&... args) -> GpgOperaRunnable {
+  auto stored_args =
+      std::make_tuple(std::decay_t<Args>(std::forward<Args>(args))...);
+
+  return [ctx_ptr = &ctx, guard = std::move(guard),
+          stored_args = std::move(stored_args)](
+             const DataObjectPtr& data_object) -> GFError {
+    if (guard) {
+      if (auto err = guard(data_object); !err.Ok()) return err;
+    }
+    return std::apply(
+        [&](auto&&... unpacked) {
+          return OpTraits<OpTag>::Call(*ctx_ptr, unpacked..., data_object);
+        },
+        stored_args);
+  };
+}
+
+/**
+ * @brief RunRegisteredAsync() with a check every engine shares in front of
+ * the engine; see OpGuard. The guard runs on the GPG task runner, where the
+ * operation would have run.
+ */
+template <typename OpTag, typename... Args>
+void RunGuardedAsync(OpenPGPContext& ctx, const GFOperationCallback& cb,
+                     OpGuard guard, Args&&... args) {
+  RunGpgOperaAsync(ctx.GetChannel(),
+                   GuardedRegisteredRunnable<OpTag>(
+                       ctx, std::move(guard), std::forward<Args>(args)...),
+                   cb, OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+}
+
+/**
+ * @brief RunRegisteredSync() with a check every engine shares in front of the
+ * engine; see OpGuard.
+ */
+template <typename OpTag, typename... Args>
+auto RunGuardedSync(OpenPGPContext& ctx, OpGuard guard, Args&&... args)
+    -> std::tuple<GFError, DataObjectPtr> {
+  return RunGpgOperaSync(
+      ctx.GetChannel(),
+      GuardedRegisteredRunnable<OpTag>(ctx, std::move(guard),
+                                       std::forward<Args>(args)...),
+      OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+}
+
+/**
  * @brief Schedule an OpTraits<OpTag> operation on the GPG task runner and
  * invoke @p cb on completion.
  *
@@ -54,20 +117,7 @@ namespace GpgFrontend {
 template <typename OpTag, typename... Args>
 void RunRegisteredAsync(OpenPGPContext& ctx, const GFOperationCallback& cb,
                         Args&&... args) {
-  auto stored_args =
-      std::make_tuple(std::decay_t<Args>(std::forward<Args>(args))...);
-
-  RunGpgOperaAsync(
-      ctx.GetChannel(),
-      [ctx_ptr = &ctx, stored_args = std::move(stored_args)](
-          const DataObjectPtr& data_object) -> GFError {
-        return std::apply(
-            [&](auto&&... unpacked) {
-              return OpTraits<OpTag>::Call(*ctx_ptr, unpacked..., data_object);
-            },
-            stored_args);
-      },
-      cb, OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+  RunGuardedAsync<OpTag>(ctx, cb, OpGuard{}, std::forward<Args>(args)...);
 }
 
 /**
@@ -86,20 +136,7 @@ void RunRegisteredAsync(OpenPGPContext& ctx, const GFOperationCallback& cb,
 template <typename OpTag, typename... Args>
 auto RunRegisteredSync(OpenPGPContext& ctx, Args&&... args)
     -> std::tuple<GFError, DataObjectPtr> {
-  auto stored_args =
-      std::make_tuple(std::decay_t<Args>(std::forward<Args>(args))...);
-
-  return RunGpgOperaSync(
-      ctx.GetChannel(),
-      [ctx_ptr = &ctx, stored_args = std::move(stored_args)](
-          const DataObjectPtr& data_object) -> GFError {
-        return std::apply(
-            [&](auto&&... unpacked) {
-              return OpTraits<OpTag>::Call(*ctx_ptr, unpacked..., data_object);
-            },
-            stored_args);
-      },
-      OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+  return RunGuardedSync<OpTag>(ctx, OpGuard{}, std::forward<Args>(args)...);
 }
 
 /**
@@ -135,6 +172,35 @@ auto RunRegisteredForward(OpenPGPContext& ctx, Args&&... args) {
         return OpTraits<OpTag>::Call(ctx, unpacked...);
       },
       stored_args);
+}
+
+/**
+ * @brief RunRegisteredForward() for an operation that schedules itself and
+ * answers @p cb (a directory or an archive), with a check every engine shares
+ * in front of the engine; see OpGuard.
+ *
+ * The guard is asked here, on the calling thread, as the operation has not
+ * been scheduled yet: it must be cheap. A refusal still reaches @p cb the way
+ * the operation's result would, from the GPG task runner and under the
+ * operation's name.
+ */
+template <typename OpTag, typename... Args>
+void RunGuardedForward(OpenPGPContext& ctx, const GFOperationCallback& cb,
+                       const OpGuard& guard, Args&&... args) {
+  if (guard) {
+    auto refusal = TransferParams();
+    if (const auto err = guard(refusal); !err.Ok()) {
+      RunGpgOperaAsync(
+          ctx.GetChannel(),
+          [refusal, err](const DataObjectPtr& data_object) -> GFError {
+            data_object->Swap(*refusal);
+            return err;
+          },
+          cb, OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+      return;
+    }
+  }
+  RunRegisteredForward<OpTag>(ctx, std::forward<Args>(args)..., cb);
 }
 
 /**

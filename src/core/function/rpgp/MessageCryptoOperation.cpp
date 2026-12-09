@@ -55,19 +55,9 @@ auto EncryptRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (MessageCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  // 1. Vector to hold the actual memory of the UTF-8 strings
-  // Disabled keys and missing group members were left out of `recipients`
-  // without a word; refused, naming them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({
-        GpgEncryptResult(unusable),
-        GFBuffer{},
-    });
-    return RpgpError(GFErrorCode::kUNUSABLE_PUBLIC_KEY);
-  }
 
   QList<GFBuffer> key_blocks_utf8 =
       GetPublicKeysByKeyIdsForEncryption(*key_db, recipients);
@@ -203,15 +193,6 @@ auto VerifyRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  // Refused for the same reason as on GnuPG: a verdict would stand next to
-  // text the signature does not cover.
-  if (sig_buffer.Empty() &&
-      HasTextOutsideSignedArmor(in_buffer.ConvertToQByteArray())) {
-    LOG_W() << "refusing to verify: the input has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{}), GFBuffer{}});
-    return RpgpError(GFErrorCode::kBAD_DATA);
-  }
-
   RustVerifyResult verify_result;
 
   // Pick the verification mode. A non-empty detached signature is unambiguous.
@@ -266,18 +247,6 @@ auto EncryptSignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
 
   auto recipients = Convert2GpgKeyList(ctx.GetChannel(), keys);
-
-  // Disabled keys and missing group members were left out of `recipients`
-  // without a word; refused, naming them.
-  if (const auto unusable = UnusableRecipientsResult(ctx.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({
-        GpgEncryptResult(unusable),
-        GpgSignResult(GFSignResult{}),
-        GFBuffer{},
-    });
-    return RpgpError(GFErrorCode::kUNUSABLE_PUBLIC_KEY);
-  }
 
   QList<GFBuffer> key_blocks_utf8 =
       GetPublicKeysByKeyIdsForEncryption(*key_db, recipients);

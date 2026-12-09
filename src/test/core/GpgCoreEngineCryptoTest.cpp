@@ -1184,6 +1184,91 @@ TEST_P(GpgCoreEngineTest, EncryptingToAGroupWithAMissingMemberIsRefused) {
   groups.Remove(group_id);
 }
 
+// The refusal is made once, before any engine is asked, for every operation
+// that encrypts to recipients: each answers with its own result shape, and
+// the directory ones answer through their callback.
+TEST_P(GpgCoreEngineTest, EveryEncryptionToAGroupWithAMissingMemberIsRefused) {
+  auto signer = GenerateFullKey("refused_signer");
+  ASSERT_TRUE(signer != nullptr);
+  auto member = GenerateFullKey("refused_member");
+  ASSERT_TRUE(member != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("refused everywhere", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(group_id, member));
+  DeleteKey(member);
+  GpgKeyRepository::GetInstance(Channel()).FlushKeyCache();
+  auto stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const auto in_file = work_dir.filePath("in.txt");
+  {
+    QFile f(in_file);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("for the group");
+  }
+  const auto in_dir = work_dir.filePath("dir");
+  ASSERT_TRUE(QDir().mkpath(in_dir));
+  const auto out = work_dir.filePath("out.gpg");
+
+  const auto refused = [](const GFError& err) {
+    return err.code == GFErrorCode::kUNUSABLE_PUBLIC_KEY;
+  };
+
+  {
+    auto [err, obj] =
+        MessageCryptoOperation::GetInstance(Channel()).EncryptSignSync(
+            {stored}, {signer}, GFBuffer(QString("for the group")), true);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult, GFBuffer>()));
+  }
+
+  auto& file_op = FileCryptoOperation::GetInstance(Channel());
+  {
+    auto [err, obj] = file_op.EncryptFileSync({stored}, in_file, true, out);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult>()));
+  }
+  {
+    auto [err, obj] =
+        file_op.EncryptSignFileSync({stored}, {signer}, in_file, true, out);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult>()));
+  }
+  {
+    const auto [err, obj] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          file_op.EncryptDirectory({stored}, in_dir, true, out, done);
+        },
+        10000);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult>()));
+  }
+  {
+    const auto [err, obj] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          file_op.EncryptSignDirectory({stored}, {signer}, in_dir, true, out,
+                                       done);
+        },
+        10000);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult>()));
+  }
+  EXPECT_FALSE(QFileInfo::exists(out)) << "a refused encryption wrote output";
+
+  groups.Remove(group_id);
+  DeleteKey(signer);
+}
+
 // Deleting a mixed selection removes the key groups in it and hands the key
 // pairs to the engine, whichever engine it is.
 TEST_P(GpgCoreEngineTest, DeletingKeysAlsoRemovesTheGroupsAmongThem) {

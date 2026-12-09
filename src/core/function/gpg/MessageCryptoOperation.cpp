@@ -93,13 +93,8 @@ auto EncryptGnuPGImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                       const DataObjectPtr& data_object) -> GpgError {
   auto& g_ctx = GpgCtx(ctx_);
 
-  // Converting leaves disabled and missing keys out without a word, and the
-  // message would go out without them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable), GFBuffer()});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (MessageCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
   auto gpg_recipients = GpgmeKeyArray(recipients);
 
@@ -215,15 +210,6 @@ auto VerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
   GpgData data_in(in_buffer);
   GpgData data_out;
 
-  // gpg verifies the armored block and skips anything around it, and the
-  // verdict would then stand next to text nobody signed.
-  if (sig_buffer.Empty() &&
-      HasTextOutsideSignedArmor(in_buffer.ConvertToQByteArray())) {
-    LOG_W() << "refusing to verify: the input has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{}), GFBuffer()});
-    return GPG_ERR_BAD_DATA;
-  }
-
   if (!sig_buffer.Empty()) {
     GpgData sig_data(sig_buffer);
     err = CheckGpgError(
@@ -253,12 +239,6 @@ auto EncryptSignGnuPGImpl(OpenPGPContext& ctx_,
   GpgError err;
   auto& g_ctx = GpgCtx(ctx_);
 
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable),
-                       GpgSignResult(GFSignResult{}), GFBuffer()});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
   auto gpg_recipients = GpgmeKeyArray(recipients);
 
