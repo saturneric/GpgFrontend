@@ -229,20 +229,10 @@ void KeyDatabasesController::switchTo(const QString& id) {
 }
 
 auto KeyDatabasesController::nameProblem(const QString& name) const -> QString {
-  const auto trimmed = name.trimmed();
-  if (trimmed.isEmpty()) return tr("Give the key database a name.");
-  // The name becomes its folder: the characters the desktop accepts.
-  if (!IsKeyDatabaseNameText(trimmed)) {
-    return tr("Use only letters A to Z, digits, spaces, \"-\" and \"_\".");
-  }
-  if (IsReservedKeyDatabaseName(trimmed)) {
-    return tr("This name is reserved for the built-in key database.");
-  }
-  if (!ProfileSession::Loaded()) return {};
-  if (IsKeyDatabaseNameTaken(trimmed, GetAllKeyDatabaseInfoBySettings())) {
-    return tr("A key database with this name already exists.");
-  }
-  return {};
+  // The name becomes its folder: the shell's rule, the desktop's too.
+  return DescribeKeyDatabaseNameProblem(CheckKeyDatabaseName(
+      name, ProfileSession::Loaded() ? GetAllKeyDatabaseInfoBySettings()
+                                     : QList<KeyDatabaseInfo>{}));
 }
 
 auto KeyDatabasesController::suggestName() const -> QString {

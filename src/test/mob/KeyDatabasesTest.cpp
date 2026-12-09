@@ -37,6 +37,7 @@
 #include "core/utils/GpgUtils.h"
 #include "crypto/OperationQueue.h"
 #include "model/KeyDatabasesController.h"
+#include "shell/rules/KeyDatabaseNames.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -209,6 +210,10 @@ TEST_F(KeyDatabasesTest, NamesItRefuses) {
     EXPECT_FALSE(dbs_->nameProblem("a/b").isEmpty());
     EXPECT_FALSE(dbs_->nameProblem("..").isEmpty());
     EXPECT_FALSE(dbs_->nameProblem("Schlüssel").isEmpty());
+    // A device's name on Windows is said to be one, not a wrong character.
+    EXPECT_EQ(
+        dbs_->nameProblem("CON"),
+        DescribeKeyDatabaseNameProblem(KeyDatabaseNameProblem::kDeviceName));
     EXPECT_FALSE(dbs_->nameProblem(QString::fromLatin1(kDefaultKeyDatabaseName))
                      .isEmpty());
     EXPECT_FALSE(dbs_->nameProblem(existing).isEmpty());
