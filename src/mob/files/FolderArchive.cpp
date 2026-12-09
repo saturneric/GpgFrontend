@@ -50,7 +50,7 @@ auto SafeComponent(const QString& name) -> QString {
   QString safe;
   safe.reserve(name.size());
   for (const auto c : name) {
-    if (c.unicode() < 0x20 || c.unicode() == 0x7f) continue;
+    if (IsHiddenNameCharacter(c)) continue;
     // A backslash is a separator to the extractor, as on Windows.
     safe.append(
         c == QLatin1Char('/') || c == QLatin1Char('\\') ? QLatin1Char('_') : c);

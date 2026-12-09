@@ -281,6 +281,16 @@ TEST(StagingAreaTest, ANameIsAlwaysOnePathComponent) {
   EXPECT_EQ(SafeFileName(".."), "file");
   EXPECT_EQ(SafeFileName("."), "file");
   EXPECT_EQ(SafeFileName(""), "file");
+  // Hidden characters go: a right-to-left override would show
+  // "invoicegpg.pdf" for a file that ends in .gpg, and a control character
+  // has no place in a name.
+  EXPECT_EQ(SafeFileName(QStringLiteral("invoice\u202Efdp.gpg")),
+            "invoicefdp.gpg");
+  EXPECT_EQ(SafeFileName(QStringLiteral("a\u2066b\u2069\u200F.txt")), "ab.txt");
+  EXPECT_EQ(SafeFileName(QStringLiteral("two\nlines\u0085.txt")),
+            "twolines.txt");
+  EXPECT_EQ(SafeFileName(QStringLiteral(".\u202E.")), "file");
+  EXPECT_EQ(SafeFileName(QStringLiteral("\u202E")), "file");
 
   QTemporaryDir root;
   StagingArea staging(root.path());
