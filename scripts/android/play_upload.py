@@ -41,7 +41,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -100,18 +99,22 @@ def b64url(data):
 
 
 def openssl_sign(pem, data):
-    """RS256: an RSASSA-PKCS1-v1_5 SHA-256 signature of `data` by `pem`."""
-    with tempfile.TemporaryDirectory() as tmp:
-        key = Path(tmp) / "key.pem"
-        fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="ascii") as f:
-            f.write(pem)
-        try:
-            done = subprocess.run(
-                ["openssl", "dgst", "-sha256", "-sign", str(key)],
-                input=data, capture_output=True, check=False)
-        finally:
-            key.unlink()
+    """RS256: an RSASSA-PKCS1-v1_5 SHA-256 signature of `data` by `pem`.
+
+    The key reaches openssl through a pipe it reads as /dev/fd/N: never on
+    disk and never on a command line. A key of a few KiB never fills it."""
+    r, w = os.pipe()
+    try:
+        os.write(w, pem.encode("ascii"))
+        os.close(w)
+        w = -1
+        done = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", f"/dev/fd/{r}"],
+            input=data, capture_output=True, check=False, pass_fds=(r,))
+    finally:
+        os.close(r)
+        if w >= 0:
+            os.close(w)
     if done.returncode != 0:
         raise PlayError("openssl could not sign with the service-account key")
     return done.stdout
