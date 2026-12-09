@@ -222,7 +222,11 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
       -> std::tuple<bool, KeyAlgo>;
 
   /**
-   * @brief
+   * @brief The subkey algorithm @p algo_id as channel 0's engine offers it,
+   * without a lease. For tests only; see the overload with a channel.
+   *
+   * An id shared by several types (nistp256, the brainpool curves) finds the
+   * ECDH entry, which sorts before ECDSA; the ECDSA one is not reachable by id.
    *
    * @param algo_id
    * @return std::tuple<bool, KeyAlgo>
@@ -239,6 +243,8 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
    * database switch retires and reclaims. The channel is leased while it is
    * asked, so it is not reclaimed under the lookup; a retired channel offers
    * nothing.
+   * As with the overload without a channel, an id shared by several types
+   * finds the ECDH entry.
    *
    * @param algo_id
    * @param channel

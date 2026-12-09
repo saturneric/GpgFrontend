@@ -60,6 +60,37 @@ auto FindPrimaryAlgo(const QString &id, const QString &type) -> KeyAlgo {
   return FindAlgoByIdAndType(KeyGenerateInfo::kPrimaryKeyAlgos, id, type);
 }
 
+/**
+ * @brief The algorithms of @p algos and @p hybrids the engine on @p channel
+ * supports, sorted by name, key length, type, then id.
+ *
+ * The order matters to an id-only lookup: of two entries sharing an id
+ * (nistp256 as ECDH and as ECDSA), "ECDH" sorts first and is the one found.
+ */
+auto SupportedSorted(int channel, const QList<KeyAlgo> &algos,
+                     const QList<KeyAlgo> &hybrids) -> QList<KeyAlgo> {
+  QList<KeyAlgo> supported;
+
+  for (const auto *list : {&algos, &hybrids}) {
+    for (const auto &algo : *list) {
+      if (!GpgContextSupportIf(channel, algo.SupportedVersion())) continue;
+      supported.append(algo);
+    }
+  }
+
+  std::sort(supported.begin(), supported.end(),
+            [](const KeyAlgo &a, const KeyAlgo &b) {
+              if (a.Name() != b.Name()) return a.Name() < b.Name();
+              if (a.KeyLength() != b.KeyLength()) {
+                return a.KeyLength() < b.KeyLength();
+              }
+              if (a.Type() != b.Type()) return a.Type() < b.Type();
+              return a.Id() < b.Id();
+            });
+
+  return supported;
+}
+
 // --- Family generators -----------------------------------------------------
 // Several families differ only by key length (and, between primary and subkey
 // use, by allowed operations). Generate them from a single source of truth
@@ -358,57 +389,12 @@ const QList<KeyAlgo> KeyGenerateInfo::kHybridSubKeyAlgos = {
 };
 
 auto KeyGenerateInfo::GetSupportedKeyAlgo(int channel) -> QList<KeyAlgo> {
-  QList<KeyAlgo> algos;
-
-  for (const auto &algo : kPrimaryKeyAlgos) {
-    if (!GpgContextSupportIf(channel, algo.SupportedVersion())) continue;
-
-    algos.append(algo);
-  }
-
-  // Add hybrid primary key algos if supported since we only have few hybrid
-  // primary key algos, we can directly add them as a normal algo temperately.
-  // Add hybrid subkey algos if supported
-  for (const auto &algo : kHybridPrimaryKeyAlgo) {
-    if (!GpgContextSupportIf(channel, algo.SupportedVersion())) continue;
-
-    algos.append(algo);
-  }
-
-  std::sort(algos.begin(), algos.end(), [](const KeyAlgo &a, const KeyAlgo &b) {
-    if (a.Name() != b.Name()) return a.Name() < b.Name();
-    if (a.KeyLength() != b.KeyLength()) return a.KeyLength() < b.KeyLength();
-    if (a.Type() != b.Type()) return a.Type() < b.Type();
-    return a.Id() < b.Id();
-  });
-
-  return algos;
+  // The hybrid primary algorithms are few, so they are offered as plain ones.
+  return SupportedSorted(channel, kPrimaryKeyAlgos, kHybridPrimaryKeyAlgo);
 }
 
 auto KeyGenerateInfo::GetSupportedSubkeyAlgo(int channel) -> QList<KeyAlgo> {
-  QList<KeyAlgo> algos;
-
-  for (const auto &algo : kSubKeyAlgos) {
-    if (!GpgContextSupportIf(channel, algo.SupportedVersion())) continue;
-
-    algos.append(algo);
-  }
-
-  // Add hybrid subkey algos if supported
-  for (const auto &algo : kHybridSubKeyAlgos) {
-    if (!GpgContextSupportIf(channel, algo.SupportedVersion())) continue;
-
-    algos.append(algo);
-  }
-
-  std::sort(algos.begin(), algos.end(), [](const KeyAlgo &a, const KeyAlgo &b) {
-    if (a.Name() != b.Name()) return a.Name() < b.Name();
-    if (a.KeyLength() != b.KeyLength()) return a.KeyLength() < b.KeyLength();
-    if (a.Type() != b.Type()) return a.Type() < b.Type();
-    return a.Id() < b.Id();
-  });
-
-  return algos;
+  return SupportedSorted(channel, kSubKeyAlgos, kHybridSubKeyAlgos);
 }
 
 auto KeyGenerateInfo::GetSupportedSubkeyAlgo(int channel, const GpgKey &key)
