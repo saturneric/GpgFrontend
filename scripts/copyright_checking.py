@@ -77,6 +77,10 @@ SOURCE_SUFFIXES = frozenset(
 SCRIPT_SUFFIXES = frozenset({".cmake"})
 SCRIPT_FILENAMES = frozenset({"CMakeLists.txt"})
 
+# Lua scripts and QML files carry the licence as a single SPDX line, in the
+# comment syntax of their language.
+LINE_COMMENT_PREFIXES = {".lua": "--", ".qml": "//"}
+
 # How far into a file a copyright notice may start before we stop believing it.
 NOTICE_SCAN_CHARS = 8192
 
@@ -120,6 +124,11 @@ def source_header(year: str) -> str:
 def script_header(year: str) -> str:
     """The CMake/shell hash-comment header."""
     return "\n".join(f"# {line}".rstrip() for line in _notice_lines(year))
+
+
+def spdx_line_header(prefix: str) -> str:
+    """The one-line header of a Lua or QML file."""
+    return f"{prefix} SPDX-License-Identifier: GPL-3.0-or-later"
 
 
 class Status(Enum):
@@ -168,7 +177,16 @@ def make_styles(year: str) -> tuple[Style, Style]:
     )
 
 
+# One per language; they hold no year, so the year passed here is unused.
+LINE_STYLES = {
+    suffix: build_style(f"spdx {suffix}", spdx_line_header(prefix), DEFAULT_YEAR)
+    for suffix, prefix in LINE_COMMENT_PREFIXES.items()
+}
+
+
 def style_for(path: Path, source: Style, script: Style) -> Style | None:
+    if path.suffix in LINE_STYLES:
+        return LINE_STYLES[path.suffix]
     if path.name in SCRIPT_FILENAMES or path.suffix in SCRIPT_SUFFIXES:
         return script
     if path.suffix in SOURCE_SUFFIXES:
