@@ -82,10 +82,20 @@ inline void ApplyTone(QWidget* label, ReportTone tone,
                       const QPalette& palette) {
   label->setProperty("reportTone", static_cast<int>(tone));
   const auto colors = ReportColors::From(palette);
-  const auto& color = tone == ReportTone::kMUTED       ? colors.muted
-                      : tone == ReportTone::kTECHNICAL ? colors.technical
-                      : tone == ReportTone::kRULE      ? colors.border
-                                                       : colors.text;
+  QColor color = colors.text;
+  switch (tone) {
+    case ReportTone::kMUTED:
+      color = colors.muted;
+      break;
+    case ReportTone::kTECHNICAL:
+      color = colors.technical;
+      break;
+    case ReportTone::kRULE:
+      color = colors.border;
+      break;
+    case ReportTone::kTEXT:
+      break;
+  }
   label->setStyleSheet(u"color: %1;"_s.arg(color.name()));
 }
 

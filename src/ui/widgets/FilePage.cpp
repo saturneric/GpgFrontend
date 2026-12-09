@@ -157,7 +157,8 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
       SettingItems::kShowTypeColumn.Read(GetSettings()));
   connect(show_type_column_act, &QAction::triggered, this, [this](bool on) {
     ui_->treeView->SetTypeColumnVisible(on);
-    GetSettings().setValue(SettingItems::kShowTypeColumn.Key(), on);
+    auto settings = GetSettings();
+    SettingItems::kShowTypeColumn.Write(settings, on);
   });
   show_popup_menu_->addAction(show_type_column_act);
   ui_->treeView->SetTypeColumnVisible(show_type_column_act->isChecked());

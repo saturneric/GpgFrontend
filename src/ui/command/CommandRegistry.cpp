@@ -77,9 +77,13 @@ auto ReadUInt(const QCborMap& m, const char* key) -> uint32_t {
   return v.isInteger() ? static_cast<uint32_t>(v.toInteger()) : 0U;
 }
 
+/// Unqualified, as in the modules: lupdate misreads a qualified type with a
+/// brace initialiser in a class body.
+using CommandMeta = gf::cmd::Meta;
+
 /// The argument and result shape every codec has.
 struct CodecShape {
-  static constexpr gf::cmd::Meta kMeta{"", "", "", "", 0, 0};
+  static constexpr CommandMeta kMeta{"", "", "", "", 0, 0};
   using Args = gf::cmd::host::CodecArgs;
   using Result = gf::cmd::host::CodecResult;
 };

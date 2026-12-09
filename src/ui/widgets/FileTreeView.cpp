@@ -280,18 +280,23 @@ void FileTreeView::paintEvent(QPaintEvent* event) {
   const bool filtered = readable && !name_filter_.isEmpty() &&
                         dir_model_->rowCount(rootIndex()) > 0;
 
-  const auto message = !readable ? tr("This folder cannot be opened")
-                       : filtered
-                           ? tr("No file matches \"%1\"").arg(name_filter_)
-                           : tr("This folder is empty");
+  QString message;
+  QString icon_name;
+  if (!readable) {
+    message = tr("This folder cannot be opened");
+    icon_name = u"dialog-warning"_s;
+  } else if (filtered) {
+    message = tr("No file matches \"%1\"").arg(name_filter_);
+    icon_name = u"edit-find"_s;
+  } else {
+    message = tr("This folder is empty");
+    icon_name = u"folder"_s;
+  }
 
   QPainter painter(viewport());
   painter.setRenderHint(QPainter::Antialiasing, true);
 
-  const auto icon = QIcon::fromTheme(!readable  ? u"dialog-warning"_s
-                                     : filtered ? u"edit-find"_s
-                                                : u"folder"_s,
-                                     QIcon(":/icons/folder.png"));
+  const auto icon = QIcon::fromTheme(icon_name, QIcon(":/icons/folder.png"));
 
   constexpr int kIconSide = 48;
   constexpr int kIconTextGap = 12;

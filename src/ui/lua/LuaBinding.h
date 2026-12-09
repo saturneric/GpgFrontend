@@ -169,10 +169,12 @@ auto Protected(lua_State* L, F&& fn, BindingOutcome* error = nullptr) -> bool {
     size_t n = 0;
     // The error value is a string for everything the Host raises; anything
     // else is not converted, because converting could itself raise.
-    const char* msg = lua_type(L, -1) == LUA_TSTRING
-                          ? lua_tolstring(L, -1, &n)
-                          : (status == LUA_ERRMEM ? "out of memory"
-                                                  : "a non-string Lua error");
+    const char* msg = "a non-string Lua error";
+    if (lua_type(L, -1) == LUA_TSTRING) {
+      msg = lua_tolstring(L, -1, &n);
+    } else if (status == LUA_ERRMEM) {
+      msg = "out of memory";
+    }
     error->Fail(msg);
   }
   lua_settop(L, base);

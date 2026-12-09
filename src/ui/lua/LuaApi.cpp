@@ -344,6 +344,18 @@ auto Caller(const LuaModuleRuntime& rt, const QString& source)
   return CommandCaller{rt.Module(), rt.Caps(), source};
 }
 
+/// A command's state flags as a script reads them, by field name; the index
+/// is the upvalue CommandFlag() is bound with.
+struct CommandFlagField {
+  const char* name;
+  uint32_t mask;
+};
+constexpr std::array<CommandFlagField, 3> kCommandFlagFields{{
+    {"enabled", GF_CMD_STATE_ENABLED},
+    {"visible", GF_CMD_STATE_VISIBLE},
+    {"checked", GF_CMD_STATE_CHECKED},
+}};
+
 constexpr const char* kPrelude = R"lua(
 local raw_anchor, raw_mount_anchor = ui._anchor, ui._mount_anchor
 ui._anchor, ui._mount_anchor = nil, nil
@@ -508,9 +520,10 @@ void LuaApi::CommandFlag(lua_State* L, BindingOutcome& out) {
       rt->commands_.value(h->id), Caller(*rt, rt->source_),
       rt->ctx_ != nullptr ? rt->CommandContextFor(*rt->ctx_)
                           : gf::cmd::CommandContext{});
-  const uint32_t mask = which == 0   ? GF_CMD_STATE_ENABLED
-                        : which == 1 ? GF_CMD_STATE_VISIBLE
-                                     : GF_CMD_STATE_CHECKED;
+  uint32_t mask = GF_CMD_STATE_CHECKED;
+  if (which >= 0 && static_cast<size_t>(which) < kCommandFlagFields.size()) {
+    mask = kCommandFlagFields.at(static_cast<size_t>(which)).mask;
+  }
   ReturnBool(L, out, (bits & mask) != 0);
 }
 
@@ -1354,10 +1367,12 @@ void LuaApi::Index(lua_State* L, BindingOutcome& out) {
       if (*key == "id") {
         return ReturnString(L, out, rt->commands_.value(self.id));
       }
-      const lua_Integer which = *key == "enabled"   ? 0
-                                : *key == "visible" ? 1
-                                : *key == "checked" ? 2
-                                                    : -1;
+      lua_Integer which = -1;
+      for (size_t i = 0; i < kCommandFlagFields.size(); ++i) {
+        if (*key == QLatin1StringView(kCommandFlagFields.at(i).name)) {
+          which = static_cast<lua_Integer>(i);
+        }
+      }
       if (which < 0) return ReturnNil(L, out);
       return Return(L, out, [which](lua_State* S) -> int {
         lua_pushinteger(S, which);
