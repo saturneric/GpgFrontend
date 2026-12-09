@@ -619,6 +619,24 @@ TEST_F(TextCryptoTest, AResultKnowsWhichTextIsItsOwn) {
   EXPECT_TRUE(other.isEmpty());
 }
 
+// The output is handed out as a copy: the controller's own string is never
+// shared with QML or the page, so clear() wipes it where it lies.
+TEST_F(TextCryptoTest, TheOutputIsHandedOutAsACopy) {
+  Start([](auto* c) { c->encrypt(kMessage, {bob_}); });
+  const auto encrypted = Finish();
+  ASSERT_FALSE(encrypted.output.isEmpty());
+  RunOnMainThread([this]() {
+    const auto read = crypto_->Output();
+    const auto bound = crypto_->property("output").toString();
+    EXPECT_EQ(read, bound);
+    EXPECT_NE(read.constData(), bound.constData());
+    crypto_->clear();
+    // What was handed out is the holder's own, untouched by the wipe.
+    EXPECT_TRUE(read.startsWith("-----BEGIN PGP MESSAGE-----"));
+    EXPECT_TRUE(crypto_->Output().isEmpty());
+  });
+}
+
 TEST_F(TextCryptoTest, ARetryIsAsItWasAsked) {
   Start([](auto* c) { c->encrypt(kMessage, {}, {}, true); });
   ASSERT_FALSE(WaitForRequest().isEmpty());

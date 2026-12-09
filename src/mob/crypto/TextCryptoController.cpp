@@ -65,6 +65,9 @@ TextCryptoController::~TextCryptoController() {
     queue->ForgetOwner(this);
   }
   // The text it held, plaintext among it, is not left to the allocator.
+  // Each string here is this controller's alone (Output(), hold() and
+  // submit() copy), so the wipes land; what the page and QML hold of the
+  // text are their own strings, which no wipe from here can reach.
   for (auto& kept : held_) WipeString(kept);
   WipeString(output_);
   WipeString(input_);
@@ -72,7 +75,11 @@ TextCryptoController::~TextCryptoController() {
 
 auto TextCryptoController::Busy() const -> bool { return busy_; }
 
-auto TextCryptoController::Output() const -> QString { return output_; }
+auto TextCryptoController::Output() const -> QString {
+  // A copy, not a share: a string QML holds would keep output_'s characters
+  // from the wipe (WipeString() cannot reach through a share).
+  return QString(output_.constData(), output_.size());
+}
 
 auto TextCryptoController::Result() const -> QVariantMap { return result_; }
 
@@ -102,8 +109,10 @@ auto TextCryptoController::encrypt(const QString& text,
   }
   const auto to = params.recipients;
   const auto by = params.signer;
+  // The work reads input_, the controller's own copy: a capture of text
+  // would be another one, freed unwiped with the queue's record.
   return submit(std::move(params), text,
-                [this, text, to, by]() { run_encrypt(text, to, by); });
+                [this, to, by]() { run_encrypt(input_, to, by); });
 }
 
 void TextCryptoController::run_encrypt(const QString& text,
@@ -147,19 +156,19 @@ auto TextCryptoController::decrypt(const QString& text, bool verify) -> bool {
   OperationParams params;
   params.op = QStringLiteral("decrypt");
   params.verify = verify;
-  return submit(std::move(params), text, [this, text, verify]() {
+  return submit(std::move(params), text, [this, verify]() {
     const auto channel = UsableDefaultChannelHandle();
     QPointer<TextCryptoController> self(this);
     if (!verify) {
       MessageCryptoOperation::GetInstance(channel).Decrypt(
-          GFBuffer(text), [self, channel](GFError err, DataObjectPtr data) {
+          GFBuffer(input_), [self, channel](GFError err, DataObjectPtr data) {
             if (self == nullptr) return;
             self->finish(AnalyseDecrypt<true>(channel, err, data), true, true);
           });
       return;
     }
     MessageCryptoOperation::GetInstance(channel).DecryptVerify(
-        GFBuffer(text), [self, channel](GFError err, DataObjectPtr data) {
+        GFBuffer(input_), [self, channel](GFError err, DataObjectPtr data) {
           if (self == nullptr) return;
           self->finish(AnalyseDecryptVerify<true>(channel, err, data), true,
                        true);
@@ -172,7 +181,7 @@ auto TextCryptoController::sign(const QString& text, const QString& signer)
   OperationParams params;
   params.op = QStringLiteral("sign");
   params.signer = signer;
-  return submit(std::move(params), text, [this, text, signer]() {
+  return submit(std::move(params), text, [this, signer]() {
     const auto channel = UsableDefaultChannelHandle();
     const auto signers = SelectKeys(channel, {signer});
     if (!signers.missing.isEmpty()) {
@@ -183,7 +192,7 @@ auto TextCryptoController::sign(const QString& text, const QString& signer)
     }
     QPointer<TextCryptoController> self(this);
     MessageCryptoOperation::GetInstance(channel).Sign(
-        signers.keys, GFBuffer(text), GpgSignMode::kCLEAR, true,
+        signers.keys, GFBuffer(input_), GpgSignMode::kCLEAR, true,
         [self, channel](GFError err, DataObjectPtr data) {
           if (self == nullptr) return;
           self->finish(AnalyseOperaOutcome<GpgSignResult, GpgSignResultAnalyse>(
@@ -196,11 +205,11 @@ auto TextCryptoController::sign(const QString& text, const QString& signer)
 auto TextCryptoController::verify(const QString& text) -> bool {
   OperationParams params;
   params.op = QStringLiteral("verify");
-  return submit(std::move(params), text, [this, text]() {
+  return submit(std::move(params), text, [this]() {
     const auto channel = UsableDefaultChannelHandle();
     QPointer<TextCryptoController> self(this);
     MessageCryptoOperation::GetInstance(channel).Verify(
-        GFBuffer(text), GFBuffer(),
+        GFBuffer(input_), GFBuffer(),
         [self, channel](GFError err, DataObjectPtr data) {
           if (self == nullptr) return;
           self->finish(
@@ -217,9 +226,13 @@ auto TextCryptoController::submit(OperationParams params, const QString& text,
   if (busy_ || queue == nullptr) return false;
   busy_ = true;
   emit SignalBusyChanged();
-  if (&text != &input_) {
+  // Already held when it is input_ or a share of it (retry()).
+  if (text.constData() != input_.constData()) {
     WipeString(input_);
-    input_ = text;
+    // A copy of its own, not a share of the page's string: what is wiped
+    // here later is then this, where it lies. The work reads it as it runs
+    // (clear() leaves it alone while busy).
+    input_ = QString(text.constData(), text.size());
   }
 
   OperationQueue::Request request;
@@ -270,7 +283,7 @@ auto TextCryptoController::retry(int id) -> bool {
   const auto* record = queue->Log()->Find(id);
   if (record == nullptr) return false;
   const auto params = record->params;
-  // A copy: the operation replaces what is held as it starts.
+  // A share of what is held, which the operation keeps as it starts.
   const auto text = input_;
   if (params.op == QStringLiteral("encrypt")) {
     return encrypt(text, params.recipients, params.signer, params.symmetric);
@@ -300,7 +313,8 @@ void TextCryptoController::clear() {
 
 auto TextCryptoController::hold(int id) -> bool {
   if (id == 0 || id != finished_id_ || !replaces_text_) return false;
-  held_.insert(id, output_);
+  // A copy of its own, so each of the two is wiped where it lies.
+  held_.insert(id, QString(output_.constData(), output_.size()));
   return true;
 }
 

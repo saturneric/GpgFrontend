@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <array>
 
+#include "core/utils/MemoryUtils.h"
 #include "shell/present/InfoBoardReport.h"
 #include "shell/present/ReportSealPainter.h"
 
@@ -67,10 +68,14 @@ auto OperationRecord::Active() const -> bool {
 }
 
 auto TextVersion(const QString& text) -> QString {
-  return QString::fromLatin1(
-      QMessageAuthenticationCode::hash(text.toUtf8(), VersionKey(),
-                                       QCryptographicHash::Sha256)
-          .toHex());
+  // The text is often plaintext: its UTF-8 copy, its own, is wiped.
+  auto bytes = text.toUtf8();
+  const auto version =
+      QString::fromLatin1(QMessageAuthenticationCode::hash(
+                              bytes, VersionKey(), QCryptographicHash::Sha256)
+                              .toHex());
+  WipeByteArray(bytes);
+  return version;
 }
 
 auto PhaseName(OperationPhase phase) -> QString {
