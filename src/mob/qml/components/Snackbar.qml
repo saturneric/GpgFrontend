@@ -37,7 +37,7 @@ Popup {
 
     background: Rectangle {
         radius: 4
-        color: Theme.dark ? "#E6E1E5" : "#313033"
+        color: Theme.inverseSurface
     }
 
     contentItem: RowLayout {
@@ -52,7 +52,7 @@ Popup {
             wrapMode: Text.Wrap
             text: bar.text
             font.pixelSize: Theme.secondarySize
-            color: Theme.dark ? "#313033" : "#F4EFF4"
+            color: Theme.inverseOnSurface
         }
 
         Button {
@@ -62,8 +62,7 @@ Popup {
             text: bar.actionText
             flat: true
             focusPolicy: Qt.NoFocus
-            Material.foreground: Theme.dark ? Qt.darker(Theme.accent, 1.3)
-                                            : Qt.lighter(Theme.accent, 1.5)
+            Material.foreground: Theme.inverseAccent
             onClicked: {
                 // Taken before closing: a new message may replace it.
                 const run = bar.handler

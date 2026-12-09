@@ -88,6 +88,13 @@ QtObject {
                        base.b + (accent.b - base.b) * a, 1)
     }
 
+    // The page's inverse, as the platform paints a snackbar: its surface,
+    // the text on it, and its action in the accent.
+    readonly property color inverseSurface: dark ? "#E6E1E5" : "#313033"
+    readonly property color inverseOnSurface: dark ? "#313033" : "#F4EFF4"
+    readonly property color inverseAccent: dark ? Qt.darker(accent, 1.3)
+                                                : Qt.lighter(accent, 1.5)
+
     // What marks the chosen one: the navigation's pill, a selected row.
     readonly property color indicator: alpha(accent, dark ? 0.32 : 0.18)
 
