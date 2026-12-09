@@ -1,0 +1,383 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+#
+# This file is part of GpgFrontend.
+#
+# GpgFrontend is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# GpgFrontend is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The battle test before a release: the major use cases, end to end in the
+# real application, on every platform. Dispatched by hand:
+#
+#   setup    checks the runs it is given and finds their commits
+#   battle   each platform runs scripts/battle/battle.py on the screenshot
+#            build of `build_run_id` (a Render Screenshots run: its
+#            screenshot-<leg> artifacts are the only tests-ON builds), at that
+#            build's commit, and uploads battle-<platform>: report.json
+#            (schema 1), junit.xml, summary.md and, for each failed run, its
+#            record, log and a picture of every window that was open. The
+#            module status report of the same build is a suite of the report.
+#   packaged-smoke
+#            with `release_run_id` (a Build run, e.g. the release
+#            candidate's), the platform smoke tests run again on the very
+#            packages it built: what a tests-ON build cannot show (the
+#            packaging, the deployed modules, gfpipe). Only the legs whose
+#            artifacts that run has: the signed macOS bundle exists only for
+#            a build that publishes.
+#
+# Before a stable release, to find problems while they can still be fixed:
+# render the candidate's screenshot builds first (Render Screenshots on its
+# commit), then dispatch this with that run's id and tier `full`. Nothing
+# checks the result for you; read the summary and the battle-<platform>
+# artifacts.
+#
+# Never a release itself, holds no secrets, and uploads nothing anywhere but
+# the run's artifacts.
+
+name: Battle Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "A Render Screenshots run whose screenshot builds to test (its run id)"
+        required: true
+        type: string
+      tier:
+        description: "smoke for a quick check, full before a stable release"
+        required: false
+        default: smoke
+        type: choice
+        options:
+          - smoke
+          - full
+      release_run_id:
+        description: "A Build run whose packages to smoke test as well (empty: none)"
+        required: false
+        default: ""
+        type: string
+
+# A newer dispatch on a ref supersedes an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.pick.outputs.commit }}
+      release_commit: ${{ steps.release.outputs.commit }}
+      smoke_legs: ${{ steps.release.outputs.legs }}
+    steps:
+      - name: Pick The Build
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          case "$BUILD_RUN_ID" in
+            ''|*[!0-9]*) echo "::error::build_run_id must be a run id"; exit 1 ;;
+          esac
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" \
+            --jq '[.path, .head_sha] | @tsv')"
+          path="${run%%$'\t'*}"
+          commit="${run#*$'\t'}"
+          if [ "$path" != .github/workflows/render-screenshots.yml ]; then
+            echo "::error::run $BUILD_RUN_ID is $path, not a Render Screenshots run"
+            exit 1
+          fi
+          echo "Testing run $BUILD_RUN_ID, built from $commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # The legs of the platform smoke tests whose packages the run has, as
+      # the packaged-smoke matrix: none without a run.
+      - name: Pick The Packages
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_RUN_ID" ]; then
+            echo "legs=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$RELEASE_RUN_ID" in
+            *[!0-9]*) echo "::error::release_run_id must be a run id"; exit 1 ;;
+          esac
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID" \
+            --jq '[.path, .head_sha] | @tsv')"
+          path="${run%%$'\t'*}"
+          commit="${run#*$'\t'}"
+          if [ "$path" != .github/workflows/build.yml ]; then
+            echo "::error::run $RELEASE_RUN_ID is $path, not a Build run"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          names="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select(.expired | not) | .name')"
+          legs='[
+            {"platform": "linux", "os": "ubuntu-22.04",
+             "package": "gpgfrontend-ubuntu-22.04-installed",
+             "buildinfo": "buildinfo-ubuntu-22.04-installed"},
+            {"platform": "windows", "os": "windows-2022",
+             "package": "gpgfrontend-windows-2022-portable",
+             "buildinfo": "buildinfo-windows-2022-portable"},
+            {"platform": "macos", "os": "macos-15",
+             "package": "gpgfrontend-macos-15-installed",
+             "buildinfo": "buildinfo-macos-15-installed"}]'
+          found="$(jq -c --arg names "$names" \
+            '($names | split("\n")) as $have
+             | map(select((.package | IN($have[])) and (.buildinfo | IN($have[]))))' \
+            <<<"$legs")"
+          echo "Smoke testing the packages of run $RELEASE_RUN_ID ($commit): $found"
+          if [ "$found" = "[]" ]; then
+            echo "::warning::run $RELEASE_RUN_ID has none of the packages the smoke tests take"
+          fi
+          echo "legs=$found" >> "$GITHUB_OUTPUT"
+
+  battle:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+            build: screenshot-ubuntu-22.04-installed
+            jobs: 2
+          # One run at a time where every window shares one desktop.
+          - platform: macos
+            os: macos-15
+            build: screenshot-macos-15
+            jobs: 1
+          - platform: windows
+            os: windows-2025
+            build: screenshot-windows-2022-portable
+            jobs: 1
+    runs-on: ${{ matrix.os }}
+    # Each run is bounded by its own timeout; this bounds the whole tier.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      # The demo data and the runner, at the build's commit; nothing is
+      # built here.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.setup.outputs.commit }}
+          persist-credentials: false
+          lfs: "false"
+
+      - name: Download Screenshot Build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ matrix.build }}
+          path: ${{ runner.temp }}/build
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      # As render-screenshots.yml: Xvfb, GnuPG (the AppImage does not carry
+      # it) and the X libraries Qt's xcb plugin loads. No fonts are named:
+      # a battle run checks outcomes, not pixels.
+      - name: Prepare Linux
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get -y install xvfb xauth gnupg \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+          cd "$RUNNER_TEMP/build"
+          appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
+          test -n "$appimage"
+          chmod +x "$appimage"
+          # Extracted, so no FUSE is needed to run it.
+          "$appimage" --appimage-extract >/dev/null
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/squashfs-root" >> "$GITHUB_ENV"
+          echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
+
+      # As render-screenshots.yml: an ad-hoc signature to launch the
+      # unsigned bundle, GnuPG and pinentry-mac from Homebrew (passphrases
+      # come from the battle's scripted pinentry; pinentry-mac only keeps
+      # the missing-pinentry warning away).
+      - name: Prepare macOS
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          brew install --formula gnupg pinentry-mac
+          cd "$RUNNER_TEMP/build"
+          ditto -x -k GpgFrontend.app.zip .
+          xattr -cr GpgFrontend.app
+          codesign --force --deep --sign - GpgFrontend.app
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/GpgFrontend.app" >> "$GITHUB_ENV"
+          echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
+
+      # The portable archive carries GnuPG. The screen is raised as
+      # render-screenshots.yml does: the runner's default is smaller than
+      # the battle's main window.
+      - name: Prepare Windows
+        if: matrix.platform == 'windows'
+        run: |
+          set -euo pipefail
+          powershell -NoProfile -Command \
+            "try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host \$_ }"
+          cd "$RUNNER_TEMP/build"
+          zip="$(find . -maxdepth 1 -name '*-portable.zip' | head -1)"
+          test -n "$zip"
+          mkdir portable
+          unzip -q "$zip" -d portable
+          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/portable" >> "$GITHUB_ENV"
+          echo "GF_PYTHON=python" >> "$GITHUB_ENV"
+
+      # Every run is attempted; a failure fails the job only after the
+      # report is uploaded.
+      - name: Battle Test
+        id: battle
+        env:
+          TIER: ${{ inputs.tier }}
+          JOBS: ${{ matrix.jobs }}
+        run: |
+          set -euo pipefail
+          rc=0
+          "$GF_PYTHON" scripts/battle/battle.py --binary "$GF_SCREENSHOT_BINARY" \
+            --out "$RUNNER_TEMP/battle" --tier "$TIER" -j "$JOBS" \
+            --suite module-status || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      # A crash leaves only its exit code in the log; macOS keeps a report.
+      - name: Keep macOS Crash Reports
+        if: always() && matrix.platform == 'macos' && steps.battle.outputs.rc != '0'
+        run: |
+          set -euo pipefail
+          crash="$RUNNER_TEMP/battle/crash"
+          mkdir -p "$crash"
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'GpgFrontend*' \
+            -exec cp {} "$crash/" \; 2>/dev/null || true
+          ls "$crash"
+
+      - name: Upload Battle Report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: battle-${{ matrix.platform }}
+          path: ${{ runner.temp }}/battle
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Fail On A Failed Battle
+        if: steps.battle.outputs.rc != '0'
+        env:
+          BATTLE_RC: ${{ steps.battle.outputs.rc }}
+        run: |
+          echo "::error::battle.py exited $BATTLE_RC; see the summary and report.json"
+          exit 1
+
+  # The smoke test each build leg runs, again, on the packages a release
+  # candidate is made of, as build.yml's macos-smoke does for the signed
+  # bundle: the same scripts, fed the downloaded artifacts where they look
+  # for a fresh build's (build/upload-artifact/ and build/artifacts/).
+  packaged-smoke:
+    needs: setup
+    if: needs.setup.outputs.smoke_legs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.smoke_legs) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Before checkout, as build-windows.yml: the scripts must keep LF.
+      - name: Set git to use LF line endings
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.setup.outputs.release_commit }}
+          persist-credentials: false
+          lfs: "false"
+
+      - name: Download Package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.platform == 'macos' && 'signed' || 'build/upload-artifact' }}
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download Build Info
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ matrix.buildinfo }}
+          path: ${{ matrix.platform == 'macos' && 'buildinfo' || 'build/artifacts' }}
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+
+      # An artifact keeps no file modes, and the script runs the AppImage.
+      - name: Smoke Test The AppImage
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x build/upload-artifact/*.AppImage
+          scripts/ci/linux/smoke_appimage.sh
+
+      # What the script runs outside the archive: unzip, python and objdump.
+      # No Qt: without the offscreen plugin the script launches the archive
+      # on its own `windows` platform plugin, which this desktop runner can
+      # show, rather than on a plugin of another Qt build.
+      - name: Set up MSYS2
+        if: matrix.platform == 'windows'
+        uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
+        with:
+          update: false
+          release: false
+          install: >-
+            unzip
+            python
+            mingw-w64-x86_64-binutils
+
+      - name: Smoke Test The Portable Archive
+        if: matrix.platform == 'windows'
+        shell: msys2 {0}
+        run: |
+          "$(cygpath -u "$GITHUB_WORKSPACE")/scripts/ci/windows/smoke_portable.sh"
+
+      - name: Mount, Assess And Launch
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: scripts/ci/macos/smoke.sh signed buildinfo
