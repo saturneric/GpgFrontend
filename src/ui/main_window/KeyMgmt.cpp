@@ -396,6 +396,7 @@ void KeyMgmt::create_actions() {
   delete_selected_keys_act_ =
       make_action(tr("Delete Selected Keys"), ":/icons/trash.png",
                   tr("Delete the Selected keys"), {QKeySequence::Delete});
+  delete_selected_keys_act_->setObjectName(u"delete_selected_keys"_s);
   delete_selected_keys_act_->setShortcutContext(Qt::WindowShortcut);
   addAction(delete_selected_keys_act_);
   connect(delete_selected_keys_act_, &QAction::triggered, this,

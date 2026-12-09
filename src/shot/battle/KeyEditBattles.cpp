@@ -1,0 +1,312 @@
+/**
+ * Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+ *
+ * This file is part of GpgFrontend.
+ *
+ * GpgFrontend is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * GpgFrontend is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * The initial version of the source code is inherited from
+ * the gpg4usb project, which is under GPL-3.0-or-later.
+ *
+ * All the source code of GpgFrontend was modified and released by
+ * Saturneric <eric@bktus.com> starting on May 12, 2021.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ */
+
+#include <QAction>
+#include <QComboBox>
+#include <QDateTimeEdit>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+
+#include "shot/battle/BattleScenario.h"
+#include "shot/battle/BattleSteps.h"
+#include "shot/scenarios/ScenarioHelpers.h"
+#include "ui/main_window/MainWindow.h"
+
+/**
+ * @file KeyEditBattles.cpp
+ * @brief Changes made to a key pair from its details: user IDs, expiry,
+ *        subkeys and passphrase.
+ */
+
+namespace GpgFrontend::Screenshot {
+
+namespace {
+
+using UI::MainWindow;
+
+constexpr auto kUIDTab = "GpgFrontend::UI::KeyPairUIDTab";
+constexpr auto kSubkeyTab = "GpgFrontend::UI::KeyPairSubkeyTab";
+constexpr auto kOperaTab = "GpgFrontend::UI::KeyPairOperaTab";
+constexpr auto kDetailTab = "GpgFrontend::UI::KeyPairDetailTab";
+
+/// Peggy's key pair, from scripts/battle/gen_fixtures.sh.
+const auto kPeggyEmail = u"peggy@example.org"_s;
+const auto kPeggyPassphrase = u"battle-secret"_s;
+const auto kPeggyKeyFile = u"battle/protected-secret.asc"_s;
+
+auto ButtonNamed(QWidget* root, const QString& text) -> QPushButton* {
+  for (auto* button : root->findChildren<QPushButton*>()) {
+    if (button->text() == text) return button;
+  }
+  return nullptr;
+}
+
+auto LineEditFor(QWidget* root, const QString& placeholder) -> QLineEdit* {
+  for (auto* edit : root->findChildren<QLineEdit*>()) {
+    if (edit->placeholderText() == placeholder) return edit;
+  }
+  return nullptr;
+}
+
+/// Press OK in the button box of @p dialog.
+void PressOk(QWidget* dialog) {
+  auto* box = dialog->findChild<QDialogButtonBox*>();
+  auto* ok = box != nullptr ? box->button(QDialogButtonBox::Ok) : nullptr;
+  if (ok != nullptr) ok->click();
+}
+
+auto TableText(QTableWidget* table) -> QString {
+  QStringList cells;
+  for (int row = 0; table != nullptr && row < table->rowCount(); ++row) {
+    for (int col = 0; col < table->columnCount(); ++col) {
+      if (const auto* item = table->item(row, col)) cells.append(item->text());
+    }
+  }
+  return cells.join(u'\n');
+}
+
+auto LabelsText(QWidget* root) -> QString {
+  QStringList texts;
+  for (auto* label : root->findChildren<QLabel*>()) texts.append(label->text());
+  return texts.join(u'\n');
+}
+
+/**
+ * @brief Key details of @p email, from the main window's key list.
+ */
+auto OpenDetailsOf(BattleContext& ctx, MainWindow* window, const QString& email)
+    -> QWidget* {
+  auto* action = window->findChild<QAction*>(u"show_key_details"_s);
+  if (!ctx.Check(action != nullptr, u"show-details-available"_s) ||
+      !SelectKeyRow(ctx, KeyTable(window), email.toLatin1().constData())) {
+    return nullptr;
+  }
+  return WaitForTopLevel(
+      ctx, [&]() { action->trigger(); }, kKeyDetailsClass,
+      u"key-details-shown"_s);
+}
+
+/// Wait until @p predicate holds, after an expected window was handled.
+auto WaitFor(BattleContext& ctx, const std::function<bool()>& predicate,
+             const QString& label) -> bool {
+  return ctx.WaitUntil({}, predicate, {}, label);
+}
+
+/// Expect the information box an edit ends with, and say when it came.
+auto ExpectDone(BattleContext& ctx, const QString& label,
+                const QString& pattern) -> QSharedPointer<bool> {
+  auto done = QSharedPointer<bool>::create(false);
+  ctx.Expect({label, u"QMessageBox"_s, QRegularExpression(pattern),
+              [done](QWidget* w) {
+                *done = true;
+                auto* box = qobject_cast<QMessageBox*>(w);
+                if (auto* ok = box != nullptr ? box->button(QMessageBox::Ok)
+                                              : nullptr) {
+                  ok->click();
+                }
+              }});
+  return done;
+}
+
+auto AddUid(BattleContext& ctx) -> bool {
+  auto* window = OpenBattleWindow(ctx, QString());
+  if (window == nullptr) return false;
+  auto* dialog = OpenDetailsOf(ctx, window, ctx.Keys().own_email);
+  auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kUIDTab) : nullptr;
+  auto* add = tab != nullptr ? ButtonNamed(tab, u"New UID"_s) : nullptr;
+  if (!ctx.Check(add != nullptr && add->isEnabled(), u"new-uid-enabled"_s)) {
+    return false;
+  }
+
+  const auto email = u"second-identity@example.org"_s;
+  ctx.Expect({u"new-uid-form"_s, u"GpgFrontend::UI::KeyNewUIDDialog"_s,
+              QRegularExpression(), [email](QWidget* form) {
+                if (auto* name = LineEditFor(form, u"Full name"_s)) {
+                  name->setText(u"Battle Second Identity"_s);
+                }
+                if (auto* mail = LineEditFor(form, u"name@example.com"_s)) {
+                  mail->setText(email);
+                }
+                PressOk(form);
+              }});
+  const auto done = ExpectDone(ctx, u"uid-added"_s, u"added a new UID"_s);
+  add->click();
+  auto* uids = tab->findChild<QTableWidget*>();
+  return WaitFor(
+             ctx, [done]() { return *done; }, u"uid-added-reported"_s) &&
+         WaitFor(
+             ctx, [&]() { return TableText(uids).contains(email); },
+             u"new-uid-listed"_s);
+}
+
+auto SetExpiry(BattleContext& ctx) -> bool {
+  auto* window = OpenBattleWindow(ctx, QString());
+  if (window == nullptr) return false;
+  auto* dialog = OpenDetailsOf(ctx, window, ctx.Keys().own_email);
+  auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kOperaTab) : nullptr;
+  auto* modify =
+      tab != nullptr
+          ? ButtonNamed(tab, u"Modify Expiration Datetime (Primary Key)"_s)
+          : nullptr;
+  if (!ctx.Check(modify != nullptr && modify->isEnabled(),
+                 u"modify-expiry-enabled"_s)) {
+    return false;
+  }
+  auto* detail = ShowTab(ctx, dialog, kDetailTab);
+  if (detail == nullptr) return false;
+  // The editor's lower bound is the real time, not the pinned clock.
+  const auto target = QDateTime::currentDateTime().addDays(400);
+  // GnuPG takes an expiry as seconds from its now, which battle runs pin.
+  const auto expected = ctx.Engine() == BattleEngine::kGNUPG
+                            ? ctx.GetOptions().clock.addDays(400)
+                            : target;
+  const auto year = QString::number(expected.date().year());
+  if (!ctx.Check(!LabelsText(detail).contains(year), u"year-not-shown-yet"_s,
+                 year)) {
+    return false;
+  }
+
+  ctx.Expect({u"expiry-form"_s, u"GpgFrontend::UI::KeySetExpireDateDialog"_s,
+              QRegularExpression(), [target](QWidget* form) {
+                // As a person does: "Custom Date" first, which enables the
+                // date; a key that never expires starts on "Never".
+                if (auto* period = form->findChild<QComboBox*>()) {
+                  period->setCurrentIndex(0);
+                }
+                auto* edit = form->findChild<QDateTimeEdit*>();
+                if (edit != nullptr && edit->isEnabled()) {
+                  edit->setDateTime(target);
+                }
+                PressOk(form);
+              }});
+  const auto done =
+      ExpectDone(ctx, u"expiry-updated"_s, u"expire date .* updated"_s);
+  modify->click();
+  return WaitFor(
+             ctx, [done]() { return *done; }, u"expiry-reported"_s) &&
+         WaitFor(
+             ctx, [&]() { return LabelsText(detail).contains(year); },
+             u"new-expiry-shown"_s);
+}
+
+auto AddSubkey(BattleContext& ctx) -> bool {
+  auto* window = OpenBattleWindow(ctx, QString());
+  if (window == nullptr) return false;
+  auto* dialog = OpenDetailsOf(ctx, window, ctx.Keys().own_email);
+  auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kSubkeyTab) : nullptr;
+  auto* action =
+      tab != nullptr ? tab->findChild<QAction*>(u"newSubkeyAction"_s) : nullptr;
+  auto* subkeys = tab != nullptr ? tab->findChild<QTableWidget*>() : nullptr;
+  if (!ctx.Check(action != nullptr && action->isEnabled() && subkeys != nullptr,
+                 u"new-subkey-enabled"_s)) {
+    return false;
+  }
+  const auto rows = subkeys->rowCount();
+  // The new subkey gets a passphrase of its own, asked for as a new key's.
+  AnswerPassphrases(ctx, u"new-subkey-passphrase"_s, {u"battle-subkey-1"_s});
+
+  ctx.Expect({u"subkey-form"_s, u"GpgFrontend::UI::SubkeyGenerateDialog"_s,
+              QRegularExpression(), [](QWidget* form) {
+                if (auto* generate =
+                        form->findChild<QPushButton*>(u"generateButton"_s)) {
+                  generate->click();
+                }
+              }});
+  const auto done = ExpectDone(ctx, u"subkey-added"_s, u"Subkey Added"_s);
+  action->trigger();
+  return WaitFor(
+             ctx, [done]() { return *done; }, u"subkey-reported"_s) &&
+         WaitFor(
+             ctx, [&]() { return subkeys->rowCount() == rows + 1; },
+             u"new-subkey-listed"_s);
+}
+
+/**
+ * @brief Change Peggy's passphrase; the new one signs, the old one is gone.
+ */
+auto ChangePassphrase(BattleContext& ctx) -> bool {
+  auto* window = OpenBattleWindow(ctx, u"Signed after a new passphrase.\n"_s);
+  const auto data = ReadFixture(ctx, kPeggyKeyFile);
+  if (window == nullptr || data.isEmpty() || !ImportKeyData(ctx, data) ||
+      !WaitKeyListed(ctx, KeyTable(window), kPeggyEmail, true,
+                     u"protected-key-listed"_s)) {
+    return false;
+  }
+  auto* dialog = OpenDetailsOf(ctx, window, kPeggyEmail);
+  auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kOperaTab) : nullptr;
+  auto* modify =
+      tab != nullptr ? ButtonNamed(tab, u"Modify Password"_s) : nullptr;
+  if (!ctx.Check(modify != nullptr && modify->isEnabled(),
+                 u"modify-password-enabled"_s)) {
+    return false;
+  }
+
+  const auto fresh = u"battle-secret-2"_s;
+  AnswerPassphrases(ctx, u"old-then-new"_s, {kPeggyPassphrase, fresh});
+  const auto done =
+      ExpectDone(ctx, u"passphrase-changed"_s, u"completed successfully"_s);
+  modify->click();
+  if (!WaitFor(ctx, [done]() { return *done; }, u"passphrase-reported"_s)) {
+    return false;
+  }
+  dialog->close();
+
+  if (!CheckOnly(ctx, window, kPeggyEmail)) return false;
+  AnswerPassphrases(ctx, u"new-passphrase"_s, {fresh});
+  const auto status =
+      RunTextOperation(ctx, window, &MainWindow::SlotSign, u"sign"_s);
+  return ctx.Check(status == kINFO_ERROR_OK, u"new-passphrase-signs"_s,
+                   status ? QString::number(*status) : u"none"_s);
+}
+
+}  // namespace
+
+void RegisterKeyEditBattles(QList<BattleScenario>& scenarios) {
+  auto windows = BattleBaseWindows();
+  windows.append(QString::fromLatin1(kKeyDetailsClass));
+  const QList<BattleEngine> both{BattleEngine::kGNUPG, BattleEngine::kRPGP};
+  scenarios.append({u"key-add-uid"_s, {u"full"_s}, both, windows, AddUid});
+  scenarios.append(
+      {u"key-set-expiry"_s, {u"full"_s}, both, windows, SetExpiry});
+  scenarios.append({u"key-add-subkey"_s,
+                    {u"full"_s, u"needs:pinentry"_s},
+                    both,
+                    windows,
+                    AddSubkey});
+  scenarios.append({u"key-change-passphrase"_s,
+                    {u"full"_s, u"needs:pinentry"_s},
+                    both,
+                    windows,
+                    ChangePassphrase});
+}
+
+}  // namespace GpgFrontend::Screenshot
