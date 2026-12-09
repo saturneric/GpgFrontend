@@ -668,25 +668,6 @@ void TextEditTabWidget::mount_module_view(PlainTextEditorPage* page,
   // is what every tab type was before module views existed.
 }
 
-void TextEditTabWidget::SlotNewTabWithGFBuffer(QString title,
-                                               const GFBuffer& buffer) {
-  QString header = NormalizeTabTitle(std::move(title));
-  if (header.isEmpty()) {
-    header = generate_new_title("untitled", "txt");
-  }
-
-  auto* page = create_plain_text_tab(header, {}, QIcon(":/icons/file.png"), {});
-
-  {
-    ScopedRecoverySuspend recovery_suspend(page);
-    page->GetTextPage()->document()->setPlainText(buffer.ConvertToQString());
-    page->GetTextPage()->document()->setModified(true);
-    RefreshTabLabels();
-  }
-
-  page->GetTextPage()->setFocus();
-}
-
 void TextEditTabWidget::SlotNewTabWithContent(QString title,
                                               const QString& content) {
   auto header = NormalizeTabTitle(std::move(title));

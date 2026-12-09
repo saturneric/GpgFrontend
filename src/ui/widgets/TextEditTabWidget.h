@@ -249,14 +249,6 @@ class GF_UI_EXPORT TextEditTabWidget : public QTabWidget {
   /**
    * @brief
    *
-   * @param title
-   * @param buffer
-   */
-  void SlotNewTabWithGFBuffer(QString title, const GFBuffer& buffer);
-
-  /**
-   * @brief
-   *
    */
   void SlotOpenDefaultPath();
 

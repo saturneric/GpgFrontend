@@ -181,9 +181,6 @@ class FilePage : public QWidget {
 
   int selected_count_ = 0;  ///< Size of the last reported selection.
 
-  QSet<QString>
-      last_volume_keys_;  ///< Volumes as of the last menu, to log changes.
-
   /**
    * @brief Updates the available main-window file operations.
    *

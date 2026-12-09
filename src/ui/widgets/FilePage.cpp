@@ -43,13 +43,6 @@ namespace GpgFrontend::UI {
 
 namespace {
 
-auto VolumeKey(const QStorageInfo& s) -> QString {
-  return QCryptographicHash::hash(
-             (s.device() + "|" + s.rootPath() + "|" + s.displayName()).toUtf8(),
-             QCryptographicHash::Sha1)
-      .toHex();
-}
-
 auto FormatStorageActionText(const QStorageInfo& storage) -> QString {
   auto name = storage.displayName().trimmed();
 
@@ -410,26 +403,6 @@ auto FilePage::IsEachFileInside() const -> bool { return each_file_inside_; }
 
 auto FilePage::update_harddisk_menu() -> void {
   const auto vols = QStorageInfo::mountedVolumes();
-
-  QSet<QString> keys;
-  keys.reserve(vols.size());
-  for (const auto& s : vols) {
-    if (!s.isValid() || !s.isReady()) continue;
-    if (s.rootPath().isEmpty()) continue;
-
-    const auto key = VolumeKey(s);
-    keys.insert(key);
-  }
-
-  const QSet<QString> added = keys - last_volume_keys_;
-  const QSet<QString> removed = last_volume_keys_ - keys;
-
-  if (!added.isEmpty() || !removed.isEmpty()) {
-    for (const auto& k : added) LOG_D() << "mounted: " << k;
-    for (const auto& k : removed) LOG_D() << "unmounted: " << k;
-  }
-
-  last_volume_keys_ = std::move(keys);
 
   LOG_D() << "updating harddisk menu...";
 

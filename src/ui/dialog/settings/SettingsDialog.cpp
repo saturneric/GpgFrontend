@@ -289,8 +289,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
   };
   connect(key_dbs_tab_, &KeyDatabasesTab::SignalRuntimeApplyNeeded, this,
           runtime_apply);
-  connect(general_tab_, &GeneralTab::SignalRuntimeApplyNeeded, this,
-          runtime_apply);
 #if GF_ENGINE_GNUPG
   connect(gnupg_tab_, &GnuPGTab::SignalRuntimeApplyNeeded, this, runtime_apply);
 

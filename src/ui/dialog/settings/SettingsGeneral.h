@@ -34,7 +34,6 @@ class Ui_GeneralSettings;
 class QLineEdit;
 
 namespace GpgFrontend::UI {
-class KeyList;
 
 /**
  * @brief
@@ -79,15 +78,7 @@ class GeneralTab : public QWidget {
    */
   void SignalDeepRestartNeeded();
 
-  /**
-   * @brief A change that takes effect once the key databases are opened
-   * again, which applying does without a restart.
-   */
-  void SignalRuntimeApplyNeeded();
-
  private:
   QSharedPointer<Ui_GeneralSettings> ui_;  ///<
-  QStringList key_ids_list_;               ///<
-  KeyList* m_key_list_{};                  ///<
 };
 }  // namespace GpgFrontend::UI

@@ -380,7 +380,6 @@ void AppearanceTab::ApplySettings() {
   }
   appearance.tool_bar_button_style = icon_style;
 
-  appearance.save_window_state = true;
   appearance.info_board_font_size =
       ui_->fontSizeInformationBoardSpinBox->value();
   appearance.info_board_font_family =
