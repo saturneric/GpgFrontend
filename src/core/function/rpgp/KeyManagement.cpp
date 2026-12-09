@@ -38,6 +38,7 @@
 #include "core/function/rpgp/ResultHandler.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/utils/IOUtils.h"
+#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
 
@@ -230,9 +231,7 @@ auto GenerateRevCertRpgpImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
   auto key_fpr_utf8 = key->Fingerprint().toUtf8();
   char* out_secret_block = nullptr;
 
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_utf8.Data()),
-      key_block_utf8.Size()};
+  const auto key_block_buffer = AsRustBuffer(key_block_utf8);
 
   auto err = Rust::gfr_crypto_generate_key_rev_cert(
       ctx_.GetChannel(), key_block_buffer,
@@ -290,9 +289,7 @@ auto GetEcdhKdfParamsRpgpImpl(const GFBuffer& public_key_block,
     return {RpgpError(GFErrorCode::kINVALID_ARGUMENT), {}};
   }
 
-  Rust::GfrBuffer block_buffer = {
-      reinterpret_cast<const uint8_t*>(public_key_block.Data()),
-      public_key_block.Size()};
+  const auto block_buffer = AsRustBuffer(public_key_block);
 
   char* out_hex = nullptr;
   auto err = Rust::gfr_crypto_get_ecdh_kdf_params(

@@ -44,6 +44,7 @@
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/utils/AsyncUtils.h"
+#include "core/utils/RustUtils.h"
 #endif
 
 namespace GpgFrontend {
@@ -64,11 +65,6 @@ auto StartsLikeV3(const QString& path) -> bool {
 }
 
 #ifdef HAS_RUST_SUPPORT
-
-auto AsRust(const GFBuffer& buffer) -> Rust::GfrBuffer {
-  return {reinterpret_cast<const uint8_t*>(buffer.Data()),
-          static_cast<uintptr_t>(buffer.Size())};
-}
 
 /// The engine's own reason for the last failure on this thread, if it gave
 /// one.
@@ -153,9 +149,9 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
 
   Rust::GfrKeypackHeaderC header{};
   Rust::GfrKeypack* pack = nullptr;
-  const auto status =
-      Rust::gfr_keypack_open(ReadKeyPackage, &file, AsRust(pin),
-                             AsRust(key_file), AsRust(secret), &header, &pack);
+  const auto status = Rust::gfr_keypack_open(
+      ReadKeyPackage, &file, AsRustBuffer(pin), AsRustBuffer(key_file),
+      AsRustBuffer(secret), &header, &pack);
   // Closed before the file it reads from.
   const auto close = qScopeGuard([&pack]() { Rust::gfr_keypack_close(pack); });
   if (status != Rust::GfrStatus::Success) {
@@ -244,7 +240,8 @@ auto ExportBlocksForPackage(int channel, const KeyPackageV3Request& request)
       uint8_t* open = nullptr;
       uintptr_t open_len = 0;
       const auto status = Rust::gfr_keypack_remove_key_password(
-          channel, AsRust(block), FetchPasswordCallback, &open, &open_len);
+          channel, AsRustBuffer(block), FetchPasswordCallback, &open,
+          &open_len);
       if (status != Rust::GfrStatus::Success || open == nullptr) {
         Rust::gfr_crypto_free_buffer(open, open_len);
         return {
@@ -494,7 +491,7 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   std::vector<Rust::GfrBuffer> rust_blocks;
   rust_blocks.reserve(blocks.size());
-  for (const auto& block : blocks) rust_blocks.push_back(AsRust(block));
+  for (const auto& block : blocks) rust_blocks.push_back(AsRustBuffer(block));
 
   const auto protection = [&]() {
     switch (request.protection) {
@@ -510,7 +507,8 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   Rust::GfrKeypackWriteResultC written{};
   const auto status = Rust::gfr_keypack_write(
-      rust_blocks.data(), rust_blocks.size(), protection, AsRust(request.pin),
+      rust_blocks.data(), rust_blocks.size(), protection,
+      AsRustBuffer(request.pin),
       static_cast<uint64_t>(QDateTime::currentSecsSinceEpoch()), &written);
   const auto release = qScopeGuard(
       [&written]() { Rust::gfr_keypack_free_write_result(&written); });

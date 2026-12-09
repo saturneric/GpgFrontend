@@ -42,8 +42,7 @@ namespace {
 auto IsRevocationCertificate(const GFBuffer& buffer) -> bool {
   char* out_fpr = nullptr;
   const auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
-      {reinterpret_cast<const uint8_t*>(buffer.Data()), buffer.Size()},
-      &out_fpr);
+      AsRustBuffer(buffer), &out_fpr);
   if (out_fpr != nullptr) Rust::gfr_crypto_free_string(out_fpr);
   return status == Rust::GfrStatus::Success;
 }
@@ -90,12 +89,8 @@ auto MergeGFKeyRpgpImpl(const QList<GFKey>& gf_keys, bool secret,
     char* out_sec = nullptr;
     char* out_pub = nullptr;
 
-    Rust::GfrBuffer base_buffer = {
-        reinterpret_cast<const uint8_t*>(current_merged_block.Data()),
-        current_merged_block.Size()};
-    Rust::GfrBuffer incoming_buffer = {
-        reinterpret_cast<const uint8_t*>(blocks_to_merge[i].Data()),
-        blocks_to_merge[i].Size()};
+    const auto base_buffer = AsRustBuffer(current_merged_block);
+    const auto incoming_buffer = AsRustBuffer(blocks_to_merge[i]);
 
     bool reached = false;
     auto err = Rust::gfr_crypto_merge_key_blocks(base_buffer,      // base
@@ -154,8 +149,7 @@ auto CanonicalizeGFKeyRpgpImpl(const GFKey& gf_key, bool& check_limit_reached)
   char* out_sec = nullptr;
   char* out_pub = nullptr;
   auto err = Rust::gfr_crypto_canonicalize_key_block(
-      {reinterpret_cast<const uint8_t*>(block.Data()), block.Size()}, &out_sec,
-      &out_pub, &check_limit_reached);
+      AsRustBuffer(block), &out_sec, &out_pub, &check_limit_reached);
   if (err != Rust::GfrStatus::Success) {
     LOG_E() << "canonicalizing a key failed, code: " << static_cast<int>(err);
     if (out_sec != nullptr) Rust::gfr_crypto_free_string(out_sec);
@@ -526,8 +520,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 
   // The bytes as given: the engine takes a binary certificate as well as an
   // armored one, and a binary one read as UTF-8 text was corrupted.
-  Rust::GfrBuffer rev_cert_buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size()};
+  const auto rev_cert_buffer = AsRustBuffer(in_buffer);
 
   auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
       rev_cert_buffer, &out_fpr);
@@ -582,9 +575,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   char* out_sec = nullptr;
   char* out_pub = nullptr;
 
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_utf8.Data()),
-      key_block_utf8.Size()};
+  const auto key_block_buffer = AsRustBuffer(key_block_utf8);
 
   status = Rust::gfr_crypto_import_rev_cert(
       key_block_buffer, rev_cert_buffer, &out_sec, &out_pub);

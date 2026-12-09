@@ -35,6 +35,7 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
 
@@ -109,9 +110,7 @@ auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey> {
   Rust::GfrKeyMetadataC* out_meta_array = nullptr;
   // Read in place: the block may be a secret key, and a QByteArray copy of
   // it was freed without being wiped.
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(buffer.Data()),
-      static_cast<uintptr_t>(buffer.Size())};
+  const auto key_block_buffer = AsRustBuffer(buffer);
 
   auto err = Rust::gfr_crypto_extract_metadata(
       key_block_buffer, &out_meta_array, &out_meta_count);

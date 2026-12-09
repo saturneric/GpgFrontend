@@ -171,10 +171,7 @@ auto DetectKeyVersionByRpgp(const GFBuffer& key_block) -> int {
   if (key_block.Empty()) return 0;
 
   auto ver = Rust::GfrOpenPGPKeyVersion::Unknown;
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(key_block.Data()),
-      static_cast<uintptr_t>(key_block.Size()),
-  };
+  const auto buffer = AsRustBuffer(key_block);
 
   auto err = Rust::gfr_crypto_detect_key_version(buffer, &ver);
   if (err != Rust::GfrStatus::Success) {
@@ -194,10 +191,7 @@ auto RevocationCertificateTarget(const GFBuffer& rev_cert) -> QString {
   return {};
 #else
   if (rev_cert.Empty()) return {};
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(rev_cert.Data()),
-      static_cast<uintptr_t>(rev_cert.Size()),
-  };
+  const auto buffer = AsRustBuffer(rev_cert);
   char* out = nullptr;
   if (Rust::gfr_crypto_extract_rev_cert_target_fpr(buffer, &out) !=
           Rust::GfrStatus::Success ||
@@ -222,10 +216,7 @@ auto FilterRequestedPublicKeys(const GFBuffer& key_block,
   if (key_block.Empty() || wanted.isEmpty()) return {};
 
   const auto wanted_utf8 = wanted.join('\n').toUtf8();
-  Rust::GfrBuffer block = {
-      reinterpret_cast<const uint8_t*>(key_block.Data()),
-      static_cast<uintptr_t>(key_block.Size()),
-  };
+  const auto block = AsRustBuffer(key_block);
   Rust::GfrBuffer ids = {
       reinterpret_cast<const uint8_t*>(wanted_utf8.constData()),
       static_cast<uintptr_t>(wanted_utf8.size()),
@@ -464,10 +455,7 @@ auto InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray {
   (void)in_buffer;
   return {};
 #else
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()),
-      static_cast<uintptr_t>(in_buffer.Size()),
-  };
+  const auto buffer = AsRustBuffer(in_buffer);
 
   char* out_json = nullptr;
   auto err = Rust::gfr_pgp_inspect(buffer, &out_json);
@@ -487,10 +475,7 @@ auto IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool {
   (void)in_buffer;
   return false;
 #else
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()),
-      static_cast<uintptr_t>(in_buffer.Size()),
-  };
+  const auto buffer = AsRustBuffer(in_buffer);
 
   bool password_only = false;
   auto err = Rust::gfr_crypto_is_password_only_message(buffer, &password_only);
@@ -528,9 +513,7 @@ auto GetArmoredKeyBlocksForKeys(GFKeyDatabase& key_db,
       auto secret_key_block = key_block->secret_key;
       char* public_key = nullptr;
 
-      Rust::GfrBuffer key_block_buffer = {
-          reinterpret_cast<const uint8_t*>(secret_key_block.Data()),
-          secret_key_block.Size()};
+      const auto key_block_buffer = AsRustBuffer(secret_key_block);
 
       auto err =
           Rust::gfr_crypto_extract_public_key(key_block_buffer, &public_key);

@@ -304,8 +304,7 @@ auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
   }
 
   const auto& secret = key->blocks.secret_key;
-  const Rust::GfrBuffer block{reinterpret_cast<const uint8_t*>(secret.Data()),
-                              secret.Size()};
+  const auto block = AsRustBuffer(secret);
   char* out = nullptr;
   const auto status = edit(key->metadata, block, &out);
   if (status != Rust::GfrStatus::Success) {

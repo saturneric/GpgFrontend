@@ -230,11 +230,70 @@ auto GF_CORE_EXPORT InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray;
 
 #ifdef HAS_RUST_SUPPORT
 
+#include <cstring>
+
 #include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/typedef/GFTypedef.h"
 
 namespace GpgFrontend {
+
+/**
+ * @brief View @p buffer as a Rust::GfrBuffer for an FFI call.
+ *
+ * The view borrows: @p buffer must outlive every use of it.
+ */
+inline auto AsRustBuffer(const GFBuffer& buffer) -> Rust::GfrBuffer {
+  return {reinterpret_cast<const uint8_t*>(buffer.Data()),
+          static_cast<uintptr_t>(buffer.Size())};
+}
+
+/**
+ * @brief An engine result struct, zeroed for the engine to fill and handed to
+ * @p Free when it goes out of scope, so every path frees (and wipes) it.
+ *
+ * @tparam T the result struct, e.g. Rust::GfrEncryptResultC
+ * @tparam Free its free function, e.g. Rust::gfr_crypto_free_encrypt_result,
+ * which must accept a struct the engine never filled
+ */
+template <typename T, void (*Free)(T*)>
+class RustResult {
+ public:
+  RustResult() { std::memset(&value_, 0, sizeof(value_)); }
+  ~RustResult() { Free(&value_); }
+
+  RustResult(const RustResult&) = delete;
+  auto operator=(const RustResult&) -> RustResult& = delete;
+  RustResult(RustResult&&) = delete;
+  auto operator=(RustResult&&) -> RustResult& = delete;
+
+  /// Where the engine writes its result.
+  auto Out() -> T* { return &value_; }
+
+  auto operator*() -> T& { return value_; }
+  auto operator->() -> T* { return &value_; }
+
+ private:
+  T value_;
+};
+
+using RustEncryptResult =
+    RustResult<Rust::GfrEncryptResultC, Rust::gfr_crypto_free_encrypt_result>;
+using RustDecryptResult =
+    RustResult<Rust::GfrDecryptResultC, Rust::gfr_crypto_free_decrypt_result>;
+using RustSignResult =
+    RustResult<Rust::GfrSignResultC, Rust::gfr_crypto_free_sign_result>;
+using RustVerifyResult =
+    RustResult<Rust::GfrVerifyResultC, Rust::gfr_crypto_free_verify_result>;
+using RustEncryptAndSignResult =
+    RustResult<Rust::GfrEncryptAndSignResultC,
+               Rust::gfr_crypto_free_encrypt_and_sign_result>;
+using RustDecryptAndVerifyResult =
+    RustResult<Rust::GfrDecryptAndVerifyResultC,
+               Rust::gfr_crypto_free_decrypt_and_verify_result>;
+using RustKeyGenerateResult =
+    RustResult<Rust::GfrKeyGenerateResult,
+               Rust::gfr_crypto_free_key_generate_result>;
 
 /**
  * @brief Return the version string of the embedded Rust crypto engine.
