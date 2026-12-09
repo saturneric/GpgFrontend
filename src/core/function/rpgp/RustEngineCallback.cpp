@@ -58,7 +58,7 @@ thread_local const PassphraseSource* t_passphrase_source = nullptr;
  */
 auto HandOutPassword(const GFBuffer& password, uint8_t** out_pwd,
                      Rust::GfrPasswordFetchStatus* out_status) -> int {
-  auto* c_pwd = reinterpret_cast<uint8_t*>(SMAMalloc(password.Size()));
+  auto* c_pwd = reinterpret_cast<uint8_t*>(SMASecMalloc(password.Size()));
   if (c_pwd == nullptr) {
     *out_pwd = nullptr;
     return 0;  // out_status stays Failed
@@ -125,9 +125,10 @@ auto PublicKeyBlockFor(const char* fpr, void* user_data) -> char* {
   auto key_block = key_db->GetKeyBlocks(fingerprint);
   if (key_block && !key_block->public_key.Empty()) {
     // Secure memory the engine owns from here: it wipes and frees the string
-    // through gfc_secure_free_cstr.
-    char* c_str = reinterpret_cast<char*>(
-        SMAMalloc(key_block->public_key.Size() + 1));  // +1 for null terminator
+    // through gfc_secure_free_cstr. Public, but from the same tier as the
+    // secret blocks, so that one free fits every string handed over.
+    char* c_str = reinterpret_cast<char*>(SMASecMalloc(
+        key_block->public_key.Size() + 1));  // +1 for null terminator
     if (c_str == nullptr) return nullptr;
     std::memcpy(c_str, key_block->public_key.Data(),
                 key_block->public_key.Size());
@@ -171,7 +172,7 @@ auto AllDecryptionSecretKeys(GFKeyDatabase& key_db) -> char* {
                                       &out_len) != Rust::GfrStatus::Success) {
     return nullptr;
   }
-  auto* c_str = reinterpret_cast<char*>(SMAMalloc(out_len + 1));
+  auto* c_str = reinterpret_cast<char*>(SMASecMalloc(out_len + 1));
   if (c_str != nullptr) {
     std::memcpy(c_str, out_data, out_len);
     c_str[out_len] = '\0';
@@ -197,8 +198,8 @@ auto SecretKeyBlockFor(const char* fpr, void* user_data) -> char* {
   if (key_block && !key_block->secret_key.Empty()) {
     // Secure memory the engine owns from here: it wipes and frees the string
     // through gfc_secure_free_cstr.
-    char* c_str = reinterpret_cast<char*>(
-        SMAMalloc(key_block->secret_key.Size() + 1));  // +1 for null terminator
+    char* c_str = reinterpret_cast<char*>(SMASecMalloc(
+        key_block->secret_key.Size() + 1));  // +1 for null terminator
     if (c_str == nullptr) return nullptr;
     std::memcpy(c_str, key_block->secret_key.Data(),
                 key_block->secret_key.Size());

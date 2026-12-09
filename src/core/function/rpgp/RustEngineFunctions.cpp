@@ -45,7 +45,7 @@ void gfc_secure_free_cstr(char *cstr) {
     // gfc_secure_free_buffer() instead: strlen() here would read past the end.
     // sodium_memzero, as a memset before a free may be optimized away.
     sodium_memzero(cstr, std::strlen(cstr));
-    GpgFrontend::SMAFree(cstr);
+    GpgFrontend::SMASecFree(cstr);
   }
 }
 
@@ -56,5 +56,5 @@ void gfc_secure_free_buffer(uint8_t *ptr, size_t len) {
   // optimizer and we never scan for a terminator, so this cannot over-read the
   // allocation.
   if (len > 0) sodium_memzero(ptr, len);
-  GpgFrontend::SMAFree(ptr);
+  GpgFrontend::SMASecFree(ptr);
 }

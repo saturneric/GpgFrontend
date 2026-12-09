@@ -26,7 +26,10 @@
  *
  */
 
+#include <QScopeGuard>
+
 #include "RpgpCoreTest.h"
+#include "core/function/SecureMemoryAllocator.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
@@ -356,6 +359,40 @@ TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
             .DecryptSync(cipher);
     ASSERT_TRUE(err_1.Ok());
+    EXPECT_EQ(ExtractParams<GFBuffer>(data_object_1, 1), plain);
+  }
+  ClearRpgpPasswordCache();
+}
+
+// The passphrase and the secret key handed to the engine come from the
+// secure tier, guarded at level 2, at every level, and the engine gives them
+// back through the matching free: a mismatch is an invalid free, fatal in a
+// debug build.
+TEST_F(RpgpCoreTest, CoreEngineHandOffsUseTheSecureTierTest) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+
+  auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                 .GetPubkeyPtr(kFixtureKeyFpr);
+  ASSERT_TRUE(key != nullptr);
+  const auto plain = GFBuffer(QString("handed over securely"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSync({key}, plain, true);
+  ASSERT_TRUE(err.Ok());
+  const auto cipher = ExtractParams<GFBuffer>(data_object, 1);
+
+  for (const int level : {2, 0}) {
+    SMASetSecureLevel(level);
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource given(
+        [](const PassphraseState&) -> std::optional<GFBuffer> {
+          return GFBuffer(QString(kDefaultPassphrase));
+        });
+    auto [err_1, data_object_1] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    ASSERT_TRUE(err_1.Ok()) << "at secure level " << level;
     EXPECT_EQ(ExtractParams<GFBuffer>(data_object_1, 1), plain);
   }
   ClearRpgpPasswordCache();
