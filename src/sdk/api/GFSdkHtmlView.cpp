@@ -36,8 +36,9 @@
  * @brief HTML views and their renderers, module-side.
  *
  * A module without the capability gets E_DENIED, with the reason logged,
- * except from GFHtmlViewAvailable(): "is there a view for me" is honestly
- * answered "no" by a module that may not have one.
+ * except from GFHtmlViewAvailable(): "is there a view for me" is answered
+ * E_UNAVAILABLE rather than E_DENIED for a module that may not have one. The
+ * missing capability is still logged as an error, as for every other call.
  */
 
 auto GFHtmlViewAvailable(GFSDKContext* ctx, int preset) -> int {

@@ -38,8 +38,13 @@
  * @brief Octets, and the two allocators they can come from.
  *
  * OWNERSHIP, the three rules the whole SDK follows:
- *   - an argument is BORROWED. Pass a pointer straight through and keep
- *     owning it; nothing on the other side frees it.
+ *   - an argument is BORROWED unless its function says TRANSFERRED. Pass a
+ *     pointer straight through and keep owning it; nothing on the other side
+ *     frees it. The calls that take an argument over say so in their own
+ *     header: every buffer handed to GFCommandInvoke(), GFCommandComplete()
+ *     (GFSDKCommand.h) and GFHtmlViewLoad() (GFSDKHtmlView.h), the data of
+ *     GFWebEditorPutResource() (GFSDKWebEditor.h), the params of an event
+ *     answer and the buffer a GFTranslatorDataReader fills (GFSDKTypes.h).
  *   - an owned handle comes back only from an out-parameter or a name that
  *     says *Take*.
  *   - every accessor returns a BORROWED view valid until the owner is

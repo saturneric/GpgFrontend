@@ -60,11 +60,20 @@ int GFWebEditorAvailable(GFSDKContext* ctx);
 /**
  * @brief Make an editor in @p slot, an empty widget inside native widget
  *        @p instance, and load the module's index.html into it.
+ *
+ * @p out_editor is set to the new editor's id on GF_HTML_VIEW_OK and to 0
+ * otherwise. @p fn, if given, hears the editor's GF_WEB_EDITOR_EVENT_*.
  */
 int GFWebEditorCreate(GFSDKContext* ctx, uint64_t instance, void* slot,
                       GFWebEditorEventFn fn, void* user, uint64_t* out_editor);
 
-/** @brief Send one JSON object to the page. */
+/**
+ * @brief Send one JSON object to the page.
+ *
+ * @p json is BORROWED and copied before this returns. More than
+ * GF_WEB_EDITOR_MAX_MESSAGE_BYTES answers GF_HTML_VIEW_E_TOO_LARGE; anything
+ * but a JSON object with a string "type" answers GF_HTML_VIEW_E_INVALID.
+ */
 int GFWebEditorPost(GFSDKContext* ctx, uint64_t editor, const char* json,
                     size_t len);
 
@@ -83,16 +92,50 @@ int GFWebEditorDestroy(GFSDKContext* ctx, uint64_t editor);
 
 /* --- engines (capability "web.editor.provider") -------------------------- */
 
+/*
+ * An engine answers for the editors the Host gives it; @p editor names one
+ * of those, and a call about any other answers GF_HTML_VIEW_E_DENIED. Every
+ * argument is BORROWED. Return codes are GF_HTML_VIEW_*.
+ */
+
+/**
+ * @brief Provide an engine. @p spec and its ops are copied; @p spec->ops
+ *        needs at least `create` and `post`, or GF_HTML_VIEW_E_INVALID.
+ */
 int GFWebEditorProviderRegister(GFSDKContext* ctx,
                                 const GFWebEditorProviderSpec* spec);
+
+/** @brief Withdraw the engine registered under @p name. */
 int GFWebEditorProviderUnregister(GFSDKContext* ctx, const char* name);
+
+/**
+ * @brief Answer the page's request for @p url (gfasset:// or gfres://).
+ *
+ * On GF_HTML_VIEW_OK, @p out_data (the bytes) and @p out_mime (the MIME type,
+ * UTF-8) are both OWNED by the caller: release each with GFBufferRelease().
+ * On any other code both are NULL. GF_HTML_VIEW_E_NOT_FOUND means the editor
+ * does not serve @p url, which includes another editor's session; the engine
+ * then answers the page with "not found".
+ */
 int GFWebEditorProviderResolve(GFSDKContext* ctx, uint64_t editor,
                                const char* url, GFBufferRef* out_data,
                                GFBufferRef* out_mime);
+
+/**
+ * @brief Pass one message from the page to the consumer, unaltered.
+ *
+ * Checked as GFWebEditorPost() checks: too large answers
+ * GF_HTML_VIEW_E_TOO_LARGE, malformed GF_HTML_VIEW_E_INVALID, and neither
+ * reaches the consumer.
+ */
 int GFWebEditorProviderMessage(GFSDKContext* ctx, uint64_t editor,
                                const char* json, size_t len);
+
+/** @brief The user activated a link in the page. The Host decides. */
 int GFWebEditorProviderLinkActivated(GFSDKContext* ctx, uint64_t editor,
                                      const char* url);
+
+/** @brief The page has loaded; the consumer hears GF_WEB_EDITOR_EVENT_READY. */
 int GFWebEditorProviderReady(GFSDKContext* ctx, uint64_t editor);
 
 #ifdef __cplusplus
