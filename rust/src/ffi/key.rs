@@ -32,6 +32,7 @@
 //! passphrase changes, subkey deletion/revocation, revocation certificate
 //! generation and import, and key block merging.
 
+use crate::certify::{certify_user_ids_internal, list_certifications_internal};
 use crate::crypto::{sniff_recipients, sniff_signers};
 use crate::err::clear_last_error;
 use crate::key::{
@@ -42,12 +43,12 @@ use crate::key::{
 };
 use crate::key::{export_merged_keys, export_secret_subkeys, extract_public_key_internal};
 use crate::types::{
-    GfrBuffer, GfrKeyMetadataC, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrRecipientResultC,
-    GfrRevocationCode, GfrStatus, GfrSubkeyMetadataC, GfrUserIdC,
+    GfrBuffer, GfrKeyMetadataC, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrPublicKeyFetchCb,
+    GfrRecipientResultC, GfrRevocationCode, GfrStatus, GfrSubkeyMetadataC, GfrUserIdC,
 };
 use std::slice;
 use std::{
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, CString, c_char, c_void},
     panic::catch_unwind,
 };
 
@@ -808,6 +809,159 @@ pub extern "C" fn gfr_crypto_update_key_expiration(
             *out_secret_block = secret_cstr.into_raw();
         }
 
+        Ok(())
+    });
+
+    match result {
+        Ok(Ok(())) => GfrStatus::Success,
+        Ok(Err(e)) => e,
+        Err(_) => GfrStatus::ErrorPanic,
+    }
+}
+
+/// Certify User IDs of the key in `target_block` with the primary key of each
+/// of the `signer_count` secret key blocks at `signer_blocks`.
+///
+/// `uid` names one User ID by its exact bytes; null or empty certifies every
+/// valid one. `expires_epoch` is the absolute expiry of the certifications in
+/// Unix seconds, or `0` for none. Each certifier's passphrase is fetched via
+/// `fetch_pwd_cb`. On success `*out_block` is set to the updated armored key
+/// block, secret when `target_block` was a secret key, else public. Free with
+/// `gfr_crypto_free_string`.
+///
+/// # Safety
+/// `target_block`, every buffer of `signer_blocks` and `out_block` must be
+/// valid; `signer_blocks` must point to `signer_count` buffers. `uid` may be
+/// null.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_crypto_certify_user_ids(
+    channel: i32,
+    target_block: GfrBuffer,
+    signer_blocks: *const GfrBuffer,
+    signer_count: usize,
+    uid: *const c_char,
+    expires_epoch: u64,
+    fetch_pwd_cb: GfrPasswordFetchCb,
+    out_block: *mut *mut c_char,
+) -> GfrStatus {
+    clear_last_error();
+
+    if !out_block.is_null() {
+        unsafe {
+            *out_block = std::ptr::null_mut();
+        }
+    }
+
+    let result = catch_unwind(|| -> Result<(), GfrStatus> {
+        if out_block.is_null() || (signer_blocks.is_null() && signer_count != 0) {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
+
+        let target = unsafe { target_block.as_str() }?;
+        let signers: &[GfrBuffer] = if signer_count == 0 {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(signer_blocks, signer_count) }
+        };
+        let signer_strs = signers
+            .iter()
+            .map(|block| unsafe { block.as_str() })
+            .collect::<Result<Vec<&str>, GfrStatus>>()?;
+
+        let uid_str = if uid.is_null() {
+            None
+        } else {
+            let s = unsafe { CStr::from_ptr(uid) }
+                .to_str()
+                .map_err(|_| GfrStatus::ErrorInvalidInput)?;
+            if s.is_empty() { None } else { Some(s) }
+        };
+
+        let block = certify_user_ids_internal(
+            channel,
+            target,
+            &signer_strs,
+            uid_str,
+            expires_epoch,
+            pgp::types::Timestamp::now().as_secs(),
+            Some(fetch_pwd_cb),
+        )?;
+
+        let cstr = CString::new(block.as_bytes()).map_err(|_| GfrStatus::ErrorInternal)?;
+        unsafe {
+            *out_block = cstr.into_raw();
+        }
+        Ok(())
+    });
+
+    match result {
+        Ok(Ok(())) => GfrStatus::Success,
+        Ok(Err(e)) => e,
+        Err(_) => GfrStatus::ErrorPanic,
+    }
+}
+
+/// List the third-party certifications on each User ID of the key in
+/// `key_block`, as JSON:
+/// `[{"uid": "...", "certifications": [{"issuer_fpr", "issuer_key_id",
+/// "pubkey_algo", "created", "expires", "exportable", "revoked", "expired",
+/// "status": "good" | "bad" | "no_key"}]}]`.
+///
+/// Issuers' certificates are fetched with `fetch_pubkey_cb`, given an issuer
+/// fingerprint or key ID and `user_data`. On success `*out_json` is set to the
+/// JSON text. Free with `gfr_crypto_free_string`.
+///
+/// # Safety
+/// `key_block` and `out_json` must be valid; `user_data` is passed through.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_crypto_list_certifications(
+    key_block: GfrBuffer,
+    fetch_pubkey_cb: GfrPublicKeyFetchCb,
+    user_data: *mut c_void,
+    out_json: *mut *mut c_char,
+) -> GfrStatus {
+    clear_last_error();
+
+    if !out_json.is_null() {
+        unsafe {
+            *out_json = std::ptr::null_mut();
+        }
+    }
+
+    let result = catch_unwind(|| -> Result<(), GfrStatus> {
+        if out_json.is_null() {
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
+        let block = unsafe { key_block.as_key_input() }?;
+
+        let lookup = |id: &str| -> Vec<pgp::composed::SignedPublicKey> {
+            use pgp::composed::Deserializable;
+            let Ok(c_id) = CString::new(id) else {
+                return Vec::new();
+            };
+            let raw = fetch_pubkey_cb(c_id.as_ptr(), user_data);
+            if raw.is_null() {
+                return Vec::new();
+            }
+            let certs = unsafe { CStr::from_ptr(raw) }
+                .to_str()
+                .ok()
+                .and_then(|text| pgp::composed::SignedPublicKey::from_string_many(text).ok())
+                .map(|(many, _)| many.flatten().collect())
+                .unwrap_or_default();
+            unsafe {
+                crate::host::gfc_secure_free_cstr(raw);
+            }
+            certs
+        };
+
+        let listed =
+            list_certifications_internal(&block, pgp::types::Timestamp::now().as_secs(), lookup)?;
+        let json = serde_json::to_string(&listed).map_err(|_| GfrStatus::ErrorInternal)?;
+        let cstr = CString::new(json).map_err(|_| GfrStatus::ErrorInternal)?;
+        unsafe {
+            *out_json = cstr.into_raw();
+        }
         Ok(())
     });
 

@@ -138,7 +138,7 @@ pub(crate) fn is_user_id_revoked(primary: &PublicKey, user: &SignedUser) -> bool
 /// A User ID revoked later was still certified when an earlier signature was
 /// made, and one whose revocation has passed its Signature Expiration Time
 /// (RFC 9580 §5.2.3.18) is certified again.
-fn user_id_revoked_at(primary: &PublicKey, user: &SignedUser, at: Option<u32>) -> bool {
+pub(crate) fn user_id_revoked_at(primary: &PublicKey, user: &SignedUser, at: Option<u32>) -> bool {
     let t = at.unwrap_or_else(|| pgp::types::Timestamp::now().as_secs());
     user.signatures.iter().any(|sig| {
         matches!(sig.typ(), Some(SignatureType::CertRevocation))
@@ -334,7 +334,7 @@ pub(crate) fn refuse_forbidden_signer(params: &PublicParams) -> Result<(), GfrSt
     Ok(())
 }
 
-fn created_secs(sig: &Signature) -> u32 {
+pub(crate) fn created_secs(sig: &Signature) -> u32 {
     sig.created().map(|t| t.as_secs()).unwrap_or(0)
 }
 
@@ -370,7 +370,7 @@ fn sig_in_force<'a>(sigs: Vec<&'a Signature>, at: Option<u32>) -> Option<&'a Sig
 
 /// False once `sig`'s Signature Expiration Time (§5.2.3.18) has passed at
 /// `t`. Zero or absent means it never expires.
-fn sig_alive_at(sig: &Signature, t: u32) -> bool {
+pub(crate) fn sig_alive_at(sig: &Signature, t: u32) -> bool {
     sig.signature_expiration_time()
         .and_then(ExpirationDuration::as_secs)
         .is_none_or(|secs| created_secs(sig).saturating_add(secs) > t)
@@ -788,8 +788,38 @@ pub(crate) fn primary_signing_verdict(
     KeyVerdict::Authorized
 }
 
+/// May `cert`'s primary key make a User ID certification at `t`?
+/// [`primary_signing_verdict`] with the Certify flag (0x01, RFC 9580
+/// §5.2.3.29) in place of the signing one. A self-signature without Key
+/// Flags defers to the algorithm, as for signing: a primary that can sign
+/// may certify. Only asked of a key about to certify, as sq asks it:
+/// readers of a certification (sequoia-wot, GnuPG) ask the issuer only to
+/// be valid then, [`primary_verdict`].
+pub(crate) fn primary_certifying_verdict(
+    primary: &PublicKey,
+    details: &SignedKeyDetails,
+    t: u32,
+) -> KeyVerdict {
+    let verdict = primary_verdict(primary, details, t);
+    if verdict != KeyVerdict::Authorized {
+        return verdict;
+    }
+    let certifies = match primary_sig_in_force(primary, details, Some(t)) {
+        Some(sig) if has_key_flags(sig) => sig.key_flags().certify(),
+        _ => primary.algorithm().can_sign(),
+    };
+    if !certifies {
+        return KeyVerdict::NotAuthorized;
+    }
+    KeyVerdict::Authorized
+}
+
 /// The primary-key conditions every key of the certificate inherits at `t`.
-fn primary_verdict(primary: &PublicKey, details: &SignedKeyDetails, t: u32) -> KeyVerdict {
+pub(crate) fn primary_verdict(
+    primary: &PublicKey,
+    details: &SignedKeyDetails,
+    t: u32,
+) -> KeyVerdict {
     if key_forbidden(primary.public_params()) || t < primary.created_at().as_secs() {
         return KeyVerdict::NotAuthorized;
     }
@@ -867,7 +897,7 @@ impl From<KeyVersion> for GfrOpenPGPKeyVersion {
 /// True if `user` carries at least one verified self-certification
 /// (0x10-0x13). Anyone can append a User ID packet to someone else's public
 /// key; only one the key holder certified belongs to the key.
-fn has_verified_uid_certification(primary: &PublicKey, user: &SignedUser) -> bool {
+pub(crate) fn has_verified_uid_certification(primary: &PublicKey, user: &SignedUser) -> bool {
     verified_uid_self_sigs(primary, user).iter().any(|sig| {
         matches!(
             sig.typ(),

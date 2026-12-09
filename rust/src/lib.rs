@@ -67,6 +67,7 @@ pub mod ffi;
 pub mod types;
 
 mod cancel;
+mod certify;
 mod crypto;
 mod err;
 mod inspect;

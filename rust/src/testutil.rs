@@ -2340,6 +2340,70 @@ pub mod interop {
             .expect("armored")
         }
 
+        /// `sq pki vouch add`: the unprotected secret key `certifier`
+        /// certifies the User ID `userid` of the certificate `cert`. Returns
+        /// the certified certificate, armored.
+        pub fn vouch_add(&self, certifier: &str, cert: &str, userid: &str) -> String {
+            let certifier = self.file("certifier.asc", certifier.as_bytes());
+            let cert = self.file("certified.asc", cert.as_bytes());
+            let out = tempfile::tempdir_in(self.dir.path())
+                .expect("tempdir")
+                .keep()
+                .join("vouched.asc");
+            check(
+                self.sq([
+                    OsStr::new("pki"),
+                    OsStr::new("vouch"),
+                    OsStr::new("add"),
+                    OsStr::new("--certifier-file"),
+                    certifier.as_os_str(),
+                    OsStr::new("--cert-file"),
+                    cert.as_os_str(),
+                    OsStr::new("--userid"),
+                    OsStr::new(userid),
+                    OsStr::new("--output"),
+                    out.as_os_str(),
+                ]),
+                "sq pki vouch add",
+            );
+            std::fs::read_to_string(out).expect("armored")
+        }
+
+        /// `sq pki vouch list` of the certifications `certifier_fpr` made on
+        /// `cert_fpr`, with `certs` imported into a certificate store of
+        /// their own. Returns the report: "Certified the binding" for one sq
+        /// verified, "Invalid certification" otherwise.
+        pub fn vouch_list(&self, certs: &[&str], certifier_fpr: &str, cert_fpr: &str) -> String {
+            let store = tempfile::tempdir_in(self.dir.path()).expect("tempdir");
+            let run = |args: &[&OsStr]| {
+                Command::new("sq")
+                    .args(["--batch", "--key-store=none"])
+                    .arg("--cert-store")
+                    .arg(store.path())
+                    .args(args)
+                    .output()
+                    .expect("run sq")
+            };
+            for (n, cert) in certs.iter().enumerate() {
+                let input = self.file(&format!("vouch-list-{n}.asc"), cert.as_bytes());
+                check(
+                    run(&[OsStr::new("cert"), OsStr::new("import"), input.as_os_str()]),
+                    "sq cert import",
+                );
+            }
+            let out = run(&[
+                OsStr::new("pki"),
+                OsStr::new("vouch"),
+                OsStr::new("list"),
+                OsStr::new("--certifier"),
+                OsStr::new(certifier_fpr),
+                OsStr::new("--cert"),
+                OsStr::new(cert_fpr),
+            ]);
+            String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr)
+        }
+
         /// `sq key subkey export` of the subkey `sub_fpr` of the secret key
         /// `key` (armored), whose primary is `fpr`: the whole certificate with
         /// only that subkey's secret, its primary a public key.
