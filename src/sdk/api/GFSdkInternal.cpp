@@ -49,11 +49,11 @@ void GFSdkReportUnavailable(const GFSDKContext* ctx, const char* group,
   const auto* log = ctx->host->log;
   if (log == nullptr || log->write == nullptr) return;
 
-  // Which capabilities put each grantable group into the table -- the same
-  // rule FillHostApiGroups() applies on the host side. The rest are always
-  // present, so a missing one means the host is too old or broken, not that
-  // the manifest forgot something, and telling the author to declare it
-  // would mislead.
+  // Which capabilities put each grantable group into the table -- the
+  // GF_HOST_GROUP_NEEDS_* rule FillHostApiGroups() applies on the host side.
+  // The rest are always present, so a missing one means the host is too old or
+  // broken, not that the manifest forgot something, and telling the author to
+  // declare it would mislead.
   struct Grantable {
     const char* group;
     const char* capabilities;
@@ -66,18 +66,16 @@ void GFSdkReportUnavailable(const GFSDKContext* ctx, const char* group,
       {"editor", "editor", GF_HOST_CAP_EDITOR},
       {"storage", "storage", GF_HOST_CAP_STORAGE},
       {"process", "process", GF_HOST_CAP_PROCESS},
-      {"script", "ui", GF_HOST_CAP_UI},
-      {"native", "ui\" and \"ui.custom",
-       GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM},
+      {"script", "ui", GF_HOST_GROUP_NEEDS_SCRIPT},
+      {"native", "ui\" and \"ui.custom", GF_HOST_GROUP_NEEDS_NATIVE},
       {"html_view", "ui\", \"ui.custom\" and \"html.view",
-       GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM | GF_HOST_CAP_HTML_VIEW},
+       GF_HOST_GROUP_NEEDS_HTML_VIEW},
       {"html_provider", "ui\", \"ui.custom\" and \"html.provider",
-       GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM | GF_HOST_CAP_HTML_PROVIDER},
+       GF_HOST_GROUP_NEEDS_HTML_PROVIDER},
       {"web_editor", "ui\", \"ui.custom\" and \"web.editor",
-       GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM | GF_HOST_CAP_WEB_EDITOR},
+       GF_HOST_GROUP_NEEDS_WEB_EDITOR},
       {"web_editor_provider", "ui\", \"ui.custom\" and \"web.editor.provider",
-       GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM |
-           GF_HOST_CAP_WEB_EDITOR_PROVIDER},
+       GF_HOST_GROUP_NEEDS_WEB_EDITOR_PROVIDER},
   }};
   const Grantable* grantable = nullptr;
   for (const auto& g : kGrantable) {

@@ -209,6 +209,46 @@ TEST(ModuleCapabilityTest, AWithheldGroupIsAbsentFromTheMintedTable) {
   EXPECT_EQ(ui_only.host()->process, nullptr);
 }
 
+// The groups that need several capabilities appear with exactly the bits the
+// module's SDK reads as their requirement, and not with any one missing.
+TEST(ModuleCapabilityTest, AGroupAppearsWithExactlyTheCapabilitiesItNeeds) {
+  using Group = auto (*)(const GFHostApi&)->const void*;
+  struct Row {
+    const char* name;
+    uint32_t needs;
+    Group group;
+  };
+  const std::array<Row, 6> rows = {{
+      {"script", GF_HOST_GROUP_NEEDS_SCRIPT,
+       [](const GFHostApi& h) -> const void* { return h.script; }},
+      {"native", GF_HOST_GROUP_NEEDS_NATIVE,
+       [](const GFHostApi& h) -> const void* { return h.native; }},
+      {"html_view", GF_HOST_GROUP_NEEDS_HTML_VIEW,
+       [](const GFHostApi& h) -> const void* { return h.html_view; }},
+      {"html_provider", GF_HOST_GROUP_NEEDS_HTML_PROVIDER,
+       [](const GFHostApi& h) -> const void* { return h.html_provider; }},
+      {"web_editor", GF_HOST_GROUP_NEEDS_WEB_EDITOR,
+       [](const GFHostApi& h) -> const void* { return h.web_editor; }},
+      {"web_editor_provider", GF_HOST_GROUP_NEEDS_WEB_EDITOR_PROVIDER,
+       [](const GFHostApi& h) -> const void* { return h.web_editor_provider; }},
+  }};
+
+  for (const auto& row : rows) {
+    {
+      const Granted all("com.example.cap.needs.all", row.needs);
+      ASSERT_NE(all.host(), nullptr) << row.name;
+      EXPECT_NE(row.group(*all.host()), nullptr) << row.name;
+    }
+    for (uint32_t bit = 1; bit != 0 && bit <= row.needs; bit <<= 1) {
+      if ((row.needs & bit) == 0) continue;
+      const Granted short_one("com.example.cap.needs.short", row.needs & ~bit);
+      ASSERT_NE(short_one.host(), nullptr) << row.name;
+      EXPECT_EQ(row.group(*short_one.host()), nullptr)
+          << row.name << " without bit " << bit;
+    }
+  }
+}
+
 // Absence from the table is the visible half. This is the other half: the
 // primitives themselves refuse a context that does not hold the capability,
 // so obtaining a group pointer some other way buys nothing.

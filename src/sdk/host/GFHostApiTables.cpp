@@ -1204,19 +1204,19 @@ void FillHostApiGroups(GFHostApi& table, uint32_t granted) {
   // Always present: every command states the capabilities its CALLER needs,
   // and the registry checks them per call.
   table.command = &kCommandApi;
-  table.script = (granted & GF_HOST_CAP_UI) != 0 ? &kScriptApi : nullptr;
-  constexpr uint32_t kCustom = GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM;
-  table.native = (granted & kCustom) == kCustom ? &kNativeApi : nullptr;
-  constexpr uint32_t kView = kCustom | GF_HOST_CAP_HTML_VIEW;
-  table.html_view = (granted & kView) == kView ? &kHtmlViewApi : nullptr;
-  constexpr uint32_t kProvider = kCustom | GF_HOST_CAP_HTML_PROVIDER;
+  // The groups that need more than one capability get them all or nothing.
+  const auto has = [granted](uint32_t needs) {
+    return (granted & needs) == needs;
+  };
+  table.script = has(GF_HOST_GROUP_NEEDS_SCRIPT) ? &kScriptApi : nullptr;
+  table.native = has(GF_HOST_GROUP_NEEDS_NATIVE) ? &kNativeApi : nullptr;
+  table.html_view =
+      has(GF_HOST_GROUP_NEEDS_HTML_VIEW) ? &kHtmlViewApi : nullptr;
   table.html_provider =
-      (granted & kProvider) == kProvider ? &kHtmlProviderApi : nullptr;
-  constexpr uint32_t kEditor = kCustom | GF_HOST_CAP_WEB_EDITOR;
-  table.web_editor = (granted & kEditor) == kEditor ? &kWebEditorApi : nullptr;
-  constexpr uint32_t kEditorProvider =
-      kCustom | GF_HOST_CAP_WEB_EDITOR_PROVIDER;
-  table.web_editor_provider = (granted & kEditorProvider) == kEditorProvider
+      has(GF_HOST_GROUP_NEEDS_HTML_PROVIDER) ? &kHtmlProviderApi : nullptr;
+  table.web_editor =
+      has(GF_HOST_GROUP_NEEDS_WEB_EDITOR) ? &kWebEditorApi : nullptr;
+  table.web_editor_provider = has(GF_HOST_GROUP_NEEDS_WEB_EDITOR_PROVIDER)
                                   ? &kWebEditorProviderApi
                                   : nullptr;
 }
