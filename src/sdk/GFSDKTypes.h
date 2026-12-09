@@ -175,6 +175,16 @@ typedef struct GFStringListImpl* GFStringListRef;
  *
  * Every pointer is BORROWED and dies with the owning list. Never free one.
  */
+/** @name GFGpgKeyBriefRow::usability values
+ *  The one condition worth reporting about a key, in severity order. */
+/**@{*/
+#define GF_KEY_USABLE 0
+#define GF_KEY_EXPIRING_SOON 1
+#define GF_KEY_EXPIRED 2
+#define GF_KEY_REVOKED 3
+#define GF_KEY_DISABLED 4
+/**@}*/
+
 typedef struct GFGpgKeyBriefRow {
   size_t struct_size;
   const char* fingerprint;
@@ -182,8 +192,7 @@ typedef struct GFGpgKeyBriefRow {
   const char* uid;           /**< primary UID, "Name (Comment) <email>" */
   const char* matched_email; /**< the UID email that matched the query */
   int64_t expires_at;        /**< seconds since the epoch; 0 means never */
-  /** Mirrors GpgFrontend::GpgKeyStatus:
-   *  0 ok, 1 expiring soon, 2 expired, 3 revoked, 4 disabled. */
+  /** One of GF_KEY_USABLE ... GF_KEY_DISABLED. */
   int usability;
   int can_encrypt;
   int can_sign;

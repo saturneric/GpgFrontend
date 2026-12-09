@@ -76,6 +76,18 @@
 #include "private/GFSDKPrivate.h"
 #include "shell/present/KeyStatus.h"
 
+// GFGpgKeyBriefRow::usability is a GpgKeyStatus passed through as a number.
+static_assert(GF_KEY_USABLE ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kOk));
+static_assert(GF_KEY_EXPIRING_SOON ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kExpiringSoon));
+static_assert(GF_KEY_EXPIRED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kExpired));
+static_assert(GF_KEY_REVOKED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kRevoked));
+static_assert(GF_KEY_DISABLED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kDisabled));
+
 namespace {
 
 // Convert an analysed result into the Info Board card JSON modules forward to
