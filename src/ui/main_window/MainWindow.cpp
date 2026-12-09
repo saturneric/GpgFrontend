@@ -33,18 +33,16 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
-#include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
-#include "shell/rules/KeyCategoryRules.h"
 #include "ui/GpgFrontendApplication.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
-#include "ui/dialog/KeyCategoryEditDialog.h"
 #include "ui/function/ApplicationRestart.h"
+#include "ui/function/KeyCategoryMenu.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ProfileController.h"
 #include "ui/lua/LuaPlacements.h"
@@ -479,74 +477,13 @@ void MainWindow::slot_popup_menu_by_key_list(QContextMenuEvent* event,
 
 void MainWindow::populate_key_category_menu(int channel,
                                             const QString& current_tab_id) {
-  if (add_key_2_category_menu_ == nullptr) return;
-  add_key_2_category_menu_->clear();
-
   auto key = m_key_list_->GetSelectedKey();
-  add_key_2_category_menu_->setDisabled(key == nullptr);
-  if (key == nullptr) return;
-
-  const auto key_id = key->ID();
-  auto& repo = KeyCategoryRepository::GetInstance(channel);
-
-  // Asked when an entry is chosen, not when the menu was filled: a reload of
-  // the key databases can land while the menu or the name prompt is open, and
-  // the channel it was filled from is then reclaimed. The same database is
-  // found again by id; -1 when it is gone.
-  const auto database_id = LookupChannelHandle(channel).database_id;
-  const auto live_channel = [channel, database_id]() -> int {
-    if (!IsRetiredChannelHandle(channel)) return channel;
-    return database_id.isEmpty() ? -1 : ResolveDatabaseHandle(database_id);
-  };
-
-  // When viewing a custom category tab, offer to remove the key from it.
-  if (IsCustomCategoryId(current_tab_id) &&
-      repo.Contains(current_tab_id, key_id)) {
-    auto* remove_act =
-        add_key_2_category_menu_->addAction(tr("Remove From This Category"));
-    connect(remove_act, &QAction::triggered, this, [=]() {
-      const auto target = live_channel();
-      if (target < 0) return;
-      KeyCategoryRepository::GetInstance(target).RemoveKeyFromCategory(
-          current_tab_id, key_id);
-      emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-      emit SignalUIRefresh();
-    });
-    add_key_2_category_menu_->addSeparator();
-  }
-
-  for (const auto& c : repo.Fetch()) {
-    if (c.builtin) continue;  // built-in tabs are not repository categories
-
-    auto* act = add_key_2_category_menu_->addAction(c.name);
-    act->setCheckable(true);
-    act->setChecked(repo.Contains(c.id, key_id));
-    const auto category_id = c.id;
-    connect(act, &QAction::triggered, this, [=](bool checked) {
-      const auto target = live_channel();
-      if (target < 0) return;
-      auto& r = KeyCategoryRepository::GetInstance(target);
-      if (checked) {
-        r.AddKey2Category(category_id, key_id);
-      } else {
-        r.RemoveKeyFromCategory(category_id, key_id);
-      }
-      emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-      emit SignalUIRefresh();
-    });
-  }
-
-  add_key_2_category_menu_->addSeparator();
-  auto* new_act = add_key_2_category_menu_->addAction(tr("New Category..."));
-  connect(new_act, &QAction::triggered, this, [=]() {
-    const auto target = live_channel();
-    if (target < 0) return;
-    auto* dialog = new KeyCategoryEditDialog(
-        target, {}, {key_id}, m_key_list_->GetCategoryColors(), this);
-    connect(dialog, &KeyCategoryEditDialog::SignalSaved, this,
-            &MainWindow::SignalUIRefresh);
-    dialog->show();
-  });
+  const QStringList key_ids =
+      key == nullptr ? QStringList{} : QStringList{key->ID()};
+  PopulateKeyCategoryMenu(
+      add_key_2_category_menu_, channel, current_tab_id, key_ids, m_key_list_,
+      this, {tr("Remove From This Category"), tr("New Category...")},
+      [this]() { emit SignalUIRefresh(); });
 }
 
 auto MainWindow::GetCurrentGpgContextChannel() const -> int {

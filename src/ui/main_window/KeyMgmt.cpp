@@ -36,7 +36,6 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
@@ -54,7 +53,6 @@
 #include "shell/rules/KeyCategoryRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
-#include "ui/dialog/KeyCategoryEditDialog.h"
 #include "ui/dialog/import_export/ExportKeyPackageDialog.h"
 #include "ui/dialog/import_export/ImportKeyPackageDialog.h"
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
@@ -67,6 +65,7 @@
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/ImportKey.h"
+#include "ui/function/KeyCategoryMenu.h"
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/function/SetOwnerTrustLevel.h"
 #include "ui/function/ShowKeyDetails.h"
@@ -1406,88 +1405,22 @@ void KeyMgmt::populate_key_category_menu(int channel,
                                          const QString& current_tab_id,
                                          const GpgAbstractKeyPtrList& keys) {
   if (add_key_2_category_menu_ == nullptr) return;
-  add_key_2_category_menu_->clear();
-
-  add_key_2_category_menu_->setDisabled(keys.isEmpty());
-  if (keys.isEmpty()) return;
 
   QStringList key_ids;
   for (const auto& k : keys) {
     if (k != nullptr) key_ids << k->ID();
   }
 
-  const int key_count = static_cast<int>(key_ids.size());
-  add_key_2_category_menu_->setTitle(
-      key_count > 1 ? tr("Category (%n keys)", nullptr, key_count)
-                    : tr("Category"));
-
-  auto& repo = KeyCategoryRepository::GetInstance(channel);
-
-  // Asked when an entry is chosen, as the main window's menu does: a reload of
-  // the key databases can land while the menu or a prompt is open, and the
-  // channel it was filled from is then reclaimed. The same database is found
-  // again by id; -1 when it is gone.
-  const auto database_id = LookupChannelHandle(channel).database_id;
-  const auto live_channel = [channel, database_id]() -> int {
-    if (!IsRetiredChannelHandle(channel)) return channel;
-    return database_id.isEmpty() ? -1 : ResolveDatabaseHandle(database_id);
-  };
-
-  // When viewing a custom category tab, offer to remove the keys from it.
-  if (IsCustomCategoryId(current_tab_id)) {
-    const bool any_member = std::any_of(
-        key_ids.cbegin(), key_ids.cend(),
-        [&](const QString& id) { return repo.Contains(current_tab_id, id); });
-    if (any_member) {
-      auto* remove_act =
-          add_key_2_category_menu_->addAction(tr("Remove From This Category"));
-      connect(remove_act, &QAction::triggered, this, [=]() {
-        const auto target = live_channel();
-        if (target < 0) return;
-        auto& r = KeyCategoryRepository::GetInstance(target);
-        for (const auto& id : key_ids)
-          r.RemoveKeyFromCategory(current_tab_id, id);
-        emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-      });
-      add_key_2_category_menu_->addSeparator();
-    }
+  if (!keys.isEmpty()) {
+    const int key_count = static_cast<int>(key_ids.size());
+    add_key_2_category_menu_->setTitle(
+        key_count > 1 ? tr("Category (%n keys)", nullptr, key_count)
+                      : tr("Category"));
   }
 
-  for (const auto& c : repo.Fetch()) {
-    if (c.builtin) continue;
-
-    const auto category_id = c.id;
-    const bool all_members = std::all_of(
-        key_ids.cbegin(), key_ids.cend(),
-        [&](const QString& id) { return repo.Contains(category_id, id); });
-
-    auto* act = add_key_2_category_menu_->addAction(c.name);
-    act->setCheckable(true);
-    act->setChecked(all_members);
-    connect(act, &QAction::triggered, this, [=](bool checked) {
-      const auto target = live_channel();
-      if (target < 0) return;
-      auto& r = KeyCategoryRepository::GetInstance(target);
-      for (const auto& id : key_ids) {
-        if (checked) {
-          r.AddKey2Category(category_id, id);
-        } else {
-          r.RemoveKeyFromCategory(category_id, id);
-        }
-      }
-      emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-    });
-  }
-
-  add_key_2_category_menu_->addSeparator();
-  auto* new_act = add_key_2_category_menu_->addAction(tr("New Category..."));
-  connect(new_act, &QAction::triggered, this, [=]() {
-    const auto target = live_channel();
-    if (target < 0) return;
-    (new KeyCategoryEditDialog(target, {}, key_ids,
-                               key_list_->GetCategoryColors(), this))
-        ->show();
-  });
+  PopulateKeyCategoryMenu(
+      add_key_2_category_menu_, channel, current_tab_id, key_ids, key_list_,
+      this, {tr("Remove From This Category"), tr("New Category...")}, {});
 }
 
 void KeyMgmt::refresh_status_summary() {
