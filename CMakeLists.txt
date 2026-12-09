@@ -463,8 +463,9 @@ if(MINGW)
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
     /mingw64/include
   )
+  # No directory of the source tree: whatever lies there would be linked,
+  # and searched at run time, before the libraries the build makes.
   link_directories(
-    ${CMAKE_SOURCE_DIR}/lib/mingw
     /mingw64/lib
   )
 
@@ -552,10 +553,10 @@ if(LINUX)
     /usr/include
     /usr/local/include
   )
-  link_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib/)
+  # /lib and /usr/lib are searched anyway. No directory of the source tree:
+  # it came first in every binary's run path, ahead of the libraries the
+  # build makes, so a library dropped there was loaded instead.
   link_directories(
-    /lib/
-    /usr/lib/
     /usr/local/lib/
   )
 
