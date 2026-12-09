@@ -1036,16 +1036,22 @@ void CollectUnusableKeyIds(int channel, const GpgAbstractKeyPtrList& keys,
       unusable.append(QString());
       continue;
     }
-    if (key->IsDisabled()) {
-      unusable.append(key->ID());
+    // A group is looked into even when it is disabled: what to name is the
+    // member that made it so.
+    const auto is_group = key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
+    if (!is_group) {
+      if (key->IsDisabled()) unusable.append(key->ID());
       continue;
     }
-    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) continue;
     if (seen_groups.contains(key->ID())) continue;
     seen_groups.insert(key->ID());
 
+    const auto named_before = unusable.size();
     auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
-    if (group == nullptr) continue;
+    if (group == nullptr) {
+      if (key->IsDisabled()) unusable.append(key->ID());
+      continue;
+    }
 
     // A member missing from the repository is as unusable as a disabled one.
     const auto key_ids = group->KeyIds();
@@ -1058,6 +1064,12 @@ void CollectUnusableKeyIds(int channel, const GpgAbstractKeyPtrList& keys,
       if (!found) unusable.append(id);
     }
     CollectUnusableKeyIds(channel, members, seen_groups, unusable);
+
+    // Disabled for a reason no member shows (one that cannot encrypt): the
+    // group itself is named.
+    if (unusable.size() == named_before && key->IsDisabled()) {
+      unusable.append(key->ID());
+    }
   }
 }
 

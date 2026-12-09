@@ -28,6 +28,7 @@
 
 #include "KeyImportExportOperation.h"
 
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyImportExportTraits.h"
 #include "core/model/GpgImportInformation.h"
@@ -41,12 +42,24 @@ KeyImportExportOperation::KeyImportExportOperation(int channel)
 
 auto KeyImportExportOperation::ImportKey(const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation> {
-  return RunRegisteredForward<ImportKeyOpTag>(ctx_, in_buffer);
+  auto info = RunRegisteredForward<ImportKeyOpTag>(ctx_, in_buffer);
+  // The keyring changed under the cache, whichever engine changed it and
+  // whoever asked: rPGP refreshed it itself, GnuPG did not, and a caller that
+  // was not a window then read the keys as they were before.
+  if (info != nullptr) {
+    AbstractKeyRepository::GetInstance(GetChannel()).FlushCache();
+  }
+  return info;
 }
 
 auto KeyImportExportOperation::ImportRevCert(const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation> {
-  return RunRegisteredForward<ImportRevCertOpTag>(ctx_, in_buffer);
+  auto info = RunRegisteredForward<ImportRevCertOpTag>(ctx_, in_buffer);
+  // See ImportKey().
+  if (info != nullptr) {
+    AbstractKeyRepository::GetInstance(GetChannel()).FlushCache();
+  }
+  return info;
 }
 
 auto KeyImportExportOperation::ExportKey(const GpgAbstractKeyPtr& key,

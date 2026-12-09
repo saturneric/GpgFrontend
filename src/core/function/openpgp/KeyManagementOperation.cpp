@@ -30,6 +30,7 @@
 
 #include <optional>
 
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyManagementTraits.h"
@@ -72,7 +73,12 @@ auto KeyManagementOperation::DeleteKeys(const GpgAbstractKeyPtrList& keys)
     engine_keys.append(key);
   }
   if (engine_keys.isEmpty()) return true;
-  return RunRegisteredForward<DeleteKeysOpTag>(ctx_, engine_keys);
+  const auto deleted = RunRegisteredForward<DeleteKeysOpTag>(ctx_, engine_keys);
+  // Also after a partial failure: the keys that did go are gone. Neither
+  // engine refreshed the cache, and the deleted keys were still listed to
+  // anyone who was not a window.
+  AbstractKeyRepository::GetInstance(GetChannel()).FlushCache();
+  return deleted;
 }
 
 auto KeyManagementOperation::SetExpire(const GpgKeyPtr& key,

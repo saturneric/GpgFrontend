@@ -364,7 +364,7 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     }
   }
 
-  GpgKeyRepository::GetInstance(ctx.GetChannel()).FlushKeyCache();
+  // The cache is refreshed by KeyImportExportOperation, for every engine.
   return info;
 }
 

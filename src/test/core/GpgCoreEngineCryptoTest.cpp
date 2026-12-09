@@ -1639,6 +1639,40 @@ TEST_P(GpgCoreEngineTest, DeletingAKeyReportsWhetherItWasDeleted) {
   EXPECT_FALSE(op.DeleteKey(key)) << "a key already gone was reported deleted";
 }
 
+// Importing and deleting refresh the key cache themselves, for every engine:
+// a caller that is not a window, which nobody refreshes for, used to list a
+// deleted key, and on GnuPG miss an imported one.
+TEST_P(GpgCoreEngineTest, ImportAndDeleteRefreshTheKeyCache) {
+  auto key = GenerateFullKey("cache_refresh");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  const auto listed = [&]() {
+    const auto keys = repo.Fetch();
+    return std::any_of(keys.begin(), keys.end(), [&](const auto& k) {
+      return k->Fingerprint().compare(fpr, Qt::CaseInsensitive) == 0;
+    });
+  };
+  ASSERT_TRUE(listed());
+
+  auto [exp_err, exported] =
+      KeyImportExportOperation::GetInstance(Channel()).ExportKey(key, false,
+                                                                 true, false);
+  ASSERT_TRUE(exp_err.Ok());
+  ASSERT_FALSE(exported.Empty());
+
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(Channel()).DeleteKey(key));
+  EXPECT_FALSE(listed()) << "a deleted key is still listed";
+
+  auto info =
+      KeyImportExportOperation::GetInstance(Channel()).ImportKey(exported);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_TRUE(listed()) << "an imported key is not listed";
+
+  DeleteKey(repo.GetKeyPtr(fpr));
+}
+
 // A file that could not be opened reached gpgme as a NULL stream. Every file
 // operation must report it as a failure instead.
 TEST_P(GpgCoreEngineTest, FileOperationsOnAMissingFileFail) {
