@@ -332,20 +332,6 @@ pub fn fetch_password_with_cache(
         }
 
         PasswordCachePolicy::Bypass => fetch_password_internal(channel, state, fetch_cb),
-
-        PasswordCachePolicy::Refresh => {
-            if let Some(cache) = cache {
-                cache.remove(&key);
-            }
-
-            let pwd = fetch_password_internal(channel, state, fetch_cb)?;
-
-            if let Some(cache) = cache {
-                cache.put(key, pwd.to_vec());
-            }
-
-            Ok(pwd)
-        }
     }
 }
 
@@ -1827,35 +1813,6 @@ mod utils_tests {
             cache.get(&key).as_deref().map(Vec::as_slice),
             Some(&b"cached"[..]),
             "and must not overwrite it either"
-        );
-    }
-
-    #[test]
-    fn the_refresh_policy_evicts_the_stale_entry_first() {
-        // This is the retry path: the cached passphrase was wrong, so it must
-        // be dropped rather than handed back again.
-        let cache = fresh_cache();
-        let key = crate::cache::PasswordCacheKey {
-            scope: crate::cache::channel_scope(0),
-            fpr: "REFRESHME".to_string(),
-            info: "DECRYPTION".to_string(),
-        };
-        cache.put(key.clone(), b"stale".to_vec());
-
-        let got = fetch_password_with_cache(
-            Some(&cache),
-            PasswordCachePolicy::Refresh,
-            0,
-            state_for("REFRESHME"),
-            Some(cb_counting),
-        )
-        .expect("fetch");
-
-        assert_eq!(got.as_slice(), b"hunter2");
-        assert_eq!(
-            cache.get(&key).as_deref().map(Vec::as_slice),
-            Some(&b"hunter2"[..]),
-            "the fresh value replaces the stale one"
         );
     }
 

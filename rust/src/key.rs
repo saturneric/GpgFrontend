@@ -2005,10 +2005,70 @@ where
     Err(GfrStatus::ErrorBadPassphrase)
 }
 
+/// Remove the passphrase from every component of `secret_key` that has one.
+/// The key's passphrase is asked for once (`purpose` completes the prompts,
+/// e.g. "to change password") and reused; a component that rejects it is
+/// asked for on its own. A GnuPG stub holds no secret, so it has no
+/// passphrase to remove: it is kept as it is.
+fn unlock_all_components(
+    channel: i32,
+    secret_key: &mut SignedSecretKey,
+    purpose: &str,
+    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
+) -> Result<(), GfrStatus> {
+    let primary_fpr = secret_key
+        .primary_key
+        .fingerprint()
+        .to_string()
+        .to_uppercase();
+    let any_encrypted = is_locked(secret_key.primary_key.secret_params())
+        || secret_key
+            .secret_subkeys
+            .iter()
+            .any(|s| is_locked(s.key.secret_params()));
+    let old_pw = if any_encrypted {
+        Some(fetch_old_password(
+            channel,
+            &primary_fpr,
+            &format!("Unlock Key {purpose}"),
+            fetch_pwd_cb,
+        )?)
+    } else {
+        None
+    };
+
+    if is_locked(secret_key.primary_key.secret_params()) {
+        let primary = &mut secret_key.primary_key;
+        remove_password_with_retry(
+            channel,
+            &primary_fpr,
+            &format!("Unlock Primary Key {purpose}"),
+            old_pw.as_ref(),
+            fetch_pwd_cb,
+            |pw| primary.remove_password(pw),
+        )?;
+    }
+    for subkey in secret_key.secret_subkeys.iter_mut() {
+        if is_locked(subkey.key.secret_params()) {
+            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
+            let key = &mut subkey.key;
+            remove_password_with_retry(
+                channel,
+                &sub_fpr,
+                &format!("Unlock Subkey {purpose}"),
+                old_pw.as_ref(),
+                fetch_pwd_cb,
+                |pw| key.remove_password(pw),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Check that `pwd` unlocks `key` before anything is signed with it.
 ///
-/// A wrong passphrase is then reported as such — `ErrorBadPassphrase`, which
-/// the C++ side reads as a bad passphrase — rather than as whatever the
+/// A wrong passphrase is then reported as such (`ErrorBadPassphrase`, which
+/// the C++ side reads as a bad passphrase) rather than as whatever the
 /// signing step fails with (an invalid-data error the user would see as
 /// "General error"), and it is dropped from the cache so the next try asks
 /// again. A key whose secret is not encrypted needs no passphrase.
@@ -2029,7 +2089,43 @@ pub(crate) fn require_unlocking_passphrase(
     Err(GfrStatus::ErrorBadPassphrase)
 }
 
-/// Re-protect every secret key in the block — primary and all subkeys — under a
+/// Ask for the passphrase of the primary key `key` through the cache, with
+/// `info` as the prompt's purpose, and check that it unlocks the key (see
+/// [`require_unlocking_passphrase`]). A key without a passphrase is not asked
+/// for one; a GnuPG stub (see [`is_gnu_stub`]) has no secret to sign with.
+pub(crate) fn unlock_primary_password(
+    channel: i32,
+    key: &pgp::packet::SecretKey,
+    info: &str,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+) -> Result<Password, GfrStatus> {
+    if is_gnu_stub(key.secret_params()) {
+        crate::err::set_last_error("the primary key's secret is not held, only its stub");
+        return Err(GfrStatus::ErrorUnusableKey);
+    }
+    if !key.secret_params().is_encrypted() {
+        return Ok(Password::empty());
+    }
+    let fpr = key.fingerprint().to_string();
+    let bytes = fetch_password_with_cache(
+        Some(&PASSWORD_CACHE),
+        PasswordCachePolicy::Default,
+        channel,
+        PassphraseStateInternal {
+            fpr: fpr.clone(),
+            info: info.to_string(),
+            retry: false,
+            ask_for_new: false,
+            should_confirm: false,
+        },
+        fetch_cb,
+    )?;
+    let pwd = password_from_zeroizing_bytes(bytes);
+    require_unlocking_passphrase(key, &pwd, &fpr)?;
+    Ok(pwd)
+}
+
+/// Re-protect every secret key in the block, primary and all subkeys, under a
 /// single new passphrase.
 ///
 /// This mirrors `gpg --passwd` (what `gpgme_op_passwd` runs), which re-protects
@@ -2047,53 +2143,10 @@ fn change_whole_key_password(
         .to_string()
         .to_uppercase();
 
-    let any_encrypted = is_locked(secret_key.primary_key.secret_params())
-        || secret_key
-            .secret_subkeys
-            .iter()
-            .any(|s| is_locked(s.key.secret_params()));
-
     // Unlock everything first, so the new passphrase is only asked for once the
-    // key is proven to open — never prompt for a new password before the old one
-    // is verified. The old passphrase is fetched once and reused across keys; a
-    // key that rejects it is re-prompted on its own.
-    let old_pw = if any_encrypted {
-        Some(fetch_old_password(
-            channel,
-            &primary_fpr,
-            "Unlock Key to change password",
-            fetch_pwd_cb,
-        )?)
-    } else {
-        None
-    };
-
-    if is_locked(secret_key.primary_key.secret_params()) {
-        let primary = &mut secret_key.primary_key;
-        remove_password_with_retry(
-            channel,
-            &primary_fpr,
-            "Unlock Primary Key to change password",
-            old_pw.as_ref(),
-            fetch_pwd_cb,
-            |pw| primary.remove_password(pw),
-        )?;
-    }
-
-    for subkey in secret_key.secret_subkeys.iter_mut() {
-        if is_locked(subkey.key.secret_params()) {
-            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
-            let key = &mut subkey.key;
-            remove_password_with_retry(
-                channel,
-                &sub_fpr,
-                "Unlock Subkey to change password",
-                old_pw.as_ref(),
-                fetch_pwd_cb,
-                |pw| key.remove_password(pw),
-            )?;
-        }
-    }
+    // key is proven to open: never prompt for a new password before the old one
+    // is verified.
+    unlock_all_components(channel, secret_key, "to change password", fetch_pwd_cb)?;
 
     // Everything is open; now collect the single new passphrase and apply it.
     // None leaves every key unprotected.
@@ -2266,56 +2319,12 @@ pub fn remove_key_password_internal(
         log::error!("Failed to parse the binary secret key: {}", e);
         GfrStatus::ErrorInvalidData
     })?;
-    let primary_fpr = secret_key
-        .primary_key
-        .fingerprint()
-        .to_string()
-        .to_uppercase();
-
-    // A GnuPG stub holds no secret, so it has no passphrase to remove: it is
-    // kept as it is.
-    let locked = is_locked;
-    let any_encrypted = locked(secret_key.primary_key.secret_params())
-        || secret_key
-            .secret_subkeys
-            .iter()
-            .any(|s| locked(s.key.secret_params()));
-    let old_pw = if any_encrypted {
-        Some(fetch_old_password(
-            channel,
-            &primary_fpr,
-            "Unlock Key to export it without a passphrase",
-            fetch_pwd_cb,
-        )?)
-    } else {
-        None
-    };
-
-    if locked(secret_key.primary_key.secret_params()) {
-        let primary = &mut secret_key.primary_key;
-        remove_password_with_retry(
-            channel,
-            &primary_fpr,
-            "Unlock Primary Key to export it without a passphrase",
-            old_pw.as_ref(),
-            fetch_pwd_cb,
-            |pw| primary.remove_password(pw),
-        )?;
-    }
-    for subkey in secret_key.secret_subkeys.iter_mut() {
-        if locked(subkey.key.secret_params()) {
-            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
-            let key = &mut subkey.key;
-            remove_password_with_retry(
-                channel,
-                &sub_fpr,
-                "Unlock Subkey to export it without a passphrase",
-                old_pw.as_ref(),
-                fetch_pwd_cb,
-                |pw| key.remove_password(pw),
-            )?;
-        }
-    }
+    unlock_all_components(
+        channel,
+        &mut secret_key,
+        "to export it without a passphrase",
+        fetch_pwd_cb,
+    )?;
 
     Ok(Zeroizing::new(secret_key.to_bytes().into_gfr()?))
 }
@@ -2553,34 +2562,14 @@ pub fn update_key_expiration_internal(
         Some(fpr) => fpr == primary_fpr,
     };
 
-    let is_enc = matches!(
-        secret_key.primary_key.secret_params(),
-        SecretParams::Encrypted(_)
-    );
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: primary_fpr.clone(),
-                info: "Unlock Primary Key to change expiration".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-
     // Check the passphrase before re-signing, so a wrong one is reported as
     // such rather than as whatever the signing step fails with.
-    if is_enc {
-        require_unlocking_passphrase(&secret_key.primary_key, &pwd, &primary_fpr)?;
-    }
+    let pwd = unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to change expiration",
+        fetch_cb,
+    )?;
 
     if is_primary_target {
         let created_at = secret_key.primary_key.created_at().as_secs();
@@ -2775,6 +2764,7 @@ pub fn revoke_subkey_internal(
     }
     let (mut secret_key, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
 
+    // Only a subkey matches, so the primary's fingerprint is refused here too.
     let target_fpr = target_subkey_fpr.to_uppercase();
     if subkey_entry_mut(
         &mut secret_key.secret_subkeys,
@@ -2786,41 +2776,12 @@ pub fn revoke_subkey_internal(
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    if secret_key
-        .primary_key
-        .fingerprint()
-        .to_string()
-        .to_uppercase()
-        == target_subkey_fpr.to_uppercase()
-    {
-        return Err(GfrStatus::ErrorInvalidInput);
-    }
-
-    let fpr = secret_key.primary_key.fingerprint().to_string();
-    let is_enc = matches!(
-        secret_key.primary_key.secret_params(),
-        SecretParams::Encrypted(_)
-    );
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Unlock Primary Key to revoke subkey".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&secret_key.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to revoke subkey",
+        fetch_cb,
+    )?;
 
     let pk = secret_key.primary_key.public_key();
 
@@ -2870,20 +2831,7 @@ pub fn revoke_subkey_internal(
 
     signatures.push(revoke_sig);
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
-
-    let public_key = SignedPublicKey::from(secret_key);
-    let armored_p_key = public_key
-        .to_armored_string(key_armor_opts(public_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
-
-    Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
-        public: armored_p_key,
-        fingerprint: fpr,
-    })
+    export_secret_key(secret_key)
 }
 
 /// Generate a standalone revocation certificate for the primary key.
@@ -2910,35 +2858,12 @@ pub fn generate_key_rev_cert_internal(
 
     let (skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Generate Key Revocation Certificate".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-
-    if is_enc {
-        let inner = skey
-            .primary_key
-            .unlock(&pwd, |_, _| Ok(()))
-            .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
-        inner.map_err(|_| GfrStatus::ErrorPasswordFailed)?;
-    }
+    let pwd = unlock_primary_password(
+        channel,
+        &skey.primary_key,
+        "Generate Key Revocation Certificate",
+        fetch_cb,
+    )?;
 
     let pk = skey.primary_key.public_key();
 

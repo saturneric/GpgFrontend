@@ -312,7 +312,8 @@ pub fn create_key_internal(
     let primary_pwd_bytes = if key_config.has_passphrase {
         fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            // A new passphrase, never cached.
+            PasswordCachePolicy::Bypass,
             // The prompt belongs to the context generating the key: a fixed
             // number asked through whichever context had that number.
             channel,
@@ -364,7 +365,7 @@ pub fn create_key_internal(
         }
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            PasswordCachePolicy::Bypass,
             channel,
             PassphraseStateInternal {
                 fpr: String::new(), // No fingerprint yet for a new key
@@ -426,41 +427,14 @@ pub fn add_subkey_internal(
 
     let fingerprint_str = secret_key.fingerprint().to_string();
 
-    // 2. Fetch the primary key password if it is encrypted.
-    // We don't permanently remove the password; we just hold it to pass to the signing function,
-    // which will use the `unlock(pw, closure)` pattern internally.
-    let mut primary_pw = Password::empty();
-    if secret_key.primary_key.secret_params().is_encrypted() {
-        let pwd_bytes = fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
-            channel,
-            PassphraseStateInternal {
-                fpr: fingerprint_str.clone(),
-                info: "Unlock Primary Key to generate subkey".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_pwd_cb,
-        )?;
-
-        if pwd_bytes.is_empty() {
-            log::error!("Password required to unlock primary key but none provided.");
-            return Err(GfrStatus::ErrorFetchPasswordFailed);
-        }
-        primary_pw = password_from_zeroizing_bytes(pwd_bytes);
-
-        // Dry-run unlock to verify the password is correct before we proceed
-        if secret_key
-            .primary_key
-            .unlock(&primary_pw, |_, _| Ok(()))
-            .is_err()
-        {
-            crate::err::set_last_error("the passphrase does not unlock the primary key");
-            return Err(GfrStatus::ErrorPasswordFailed);
-        }
-    }
+    // 2. The primary key's passphrase, checked before anything is generated.
+    // It is only held to sign the binding, never removed from the key.
+    let primary_pw = crate::key::unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to generate subkey",
+        fetch_pwd_cb,
+    )?;
 
     // RFC 9980 §3.5: "All PQ(/T) asymmetric algorithms are to be used only in
     // v6 (and newer) keys and certificates, with the single exception of
@@ -577,7 +551,7 @@ pub fn add_subkey_internal(
     if config.has_passphrase {
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            PasswordCachePolicy::Bypass,
             channel,
             PassphraseStateInternal {
                 fpr: String::new(),

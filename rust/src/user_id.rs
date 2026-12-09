@@ -36,23 +36,18 @@ use pgp::{
     composed::{Deserializable, SignedPublicKey, SignedSecretKey},
     crypto::hash::HashAlgorithm,
     packet::{Signature, SignatureConfig, SignatureType, Subpacket, SubpacketData},
-    types::{
-        KeyDetails, KeyVersion, PacketHeaderVersion, SecretParams, SignedUser, Tag, Timestamp,
-    },
+    types::{KeyDetails, KeyVersion, PacketHeaderVersion, SignedUser, Tag, Timestamp},
 };
 use zeroize::Zeroizing;
 
 use crate::{
-    cache::{PASSWORD_CACHE, PasswordCachePolicy},
     err::IntoGfrResult,
     key::{
-        is_user_id_revoked, names_primary_as_issuer, require_unlocking_passphrase,
-        uid_reissue_template,
+        is_user_id_revoked, names_primary_as_issuer, uid_reissue_template, unlock_primary_password,
     },
     types::{GfrPasswordFetchCb, GfrRevocationCode, GfrStatus},
     utils::{
-        PassphraseStateInternal, build_revocation_reason_subpacket, fetch_password_with_cache,
-        is_property_self_sig, key_armor_opts, password_from_zeroizing_bytes, push_issuer,
+        build_revocation_reason_subpacket, is_property_self_sig, key_armor_opts, push_issuer,
         refresh_reissued_config,
     },
 };
@@ -154,28 +149,7 @@ fn add_user_id_at(
 ) -> Result<Zeroizing<String>, GfrStatus> {
     let (mut skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
     crate::key::refuse_forbidden_signer(skey.primary_key.public_params())?;
-    let fpr = skey.primary_key.fingerprint().to_string();
-
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Add User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Add User ID", fetch_cb)?;
 
     let new_uid = pgp::packet::UserId::from_str(PacketHeaderVersion::New, new_uid_str)
         .map_err(|_| GfrStatus::ErrorInternal)?;
@@ -362,28 +336,7 @@ pub fn set_primary_user_id_internal(
         .position(|u| String::from_utf8_lossy(u.id.id()) == target_uid_str)
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Set Primary User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Set Primary User ID", fetch_cb)?;
 
     let pk = skey.primary_key.public_key();
     let primary_hash = pgp::types::SigningKey::hash_alg(&skey.primary_key);
@@ -478,28 +431,7 @@ pub fn revoke_user_id_internal(
         .position(|u| String::from_utf8_lossy(u.id.id()) == target_uid_str)
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Revoke User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Revoke User ID", fetch_cb)?;
 
     let pk = skey.primary_key.public_key();
 

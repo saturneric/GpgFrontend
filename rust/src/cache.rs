@@ -217,10 +217,6 @@ pub enum PasswordCachePolicy {
     /// Used for symmetric operations where no fingerprint is available to key
     /// the cache on, and for the "set new password" flow.
     Bypass,
-    /// Evict the existing entry, re-prompt the user, then store the new value.
-    ///
-    /// Used after a bad-passphrase error to force the user to re-enter.
-    Refresh,
 }
 
 /// Cache lookup key: a combination of resource scope, key fingerprint, and operation context.
@@ -319,6 +315,8 @@ impl PasswordCache {
         );
     }
 
+    /// Production evicts by key ([`Self::remove_by_fpr`]) or by scope.
+    #[cfg(test)]
     pub fn remove(&self, key: &PasswordCacheKey) {
         let mut key = key.clone();
         key.fpr = key.fpr.to_uppercase(); // Ensure FPR is case-insensitive
