@@ -191,6 +191,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/ProfileSheet.qml
     qml/components/OperationFlow.qml
     qml/components/ProblemLabel.qml
+    qml/components/IdentityFields.qml
     qml/components/KeyPartFacts.qml
     qml/components/KeyChoiceFace.qml
     qml/components/KeyChoiceRow.qml

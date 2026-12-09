@@ -19,13 +19,10 @@ BottomSheet {
     readonly property bool working: actions.busy || quickRunning
     // What is wrong with the user ID typed, by the desktop's rule: a name,
     // an email only if wanted, no mail delimiters in the name or comment.
-    readonly property var identity: actions.checkIdentity(name.text, email.text,
-                                                          comment.text)
+    readonly property var identity: fields.identity
 
     function begin() {
-        name.text = ""
-        email.text = ""
-        comment.text = ""
+        fields.clear()
         // Settings may have changed the profiles since.
         actions.reloadProfiles()
         profile.currentIndex = 0
@@ -42,9 +39,9 @@ BottomSheet {
     // settings: for a key nobody needs to recognise.
     function fillAnonymously() {
         const uid = profileStore.anonymousUid()
-        name.text = uid.name
-        email.text = uid.email
-        comment.text = uid.comment
+        fields.name = uid.name
+        fields.email = uid.email
+        fields.comment = uid.comment
     }
 
     // Quick Generate, as the desktop's: an anonymous key from the default
@@ -100,13 +97,13 @@ BottomSheet {
     function create() {
         problem.text = ""
         if (!expert.checked) {
-            actions.generate(name.text, email.text, profile.currentIndex,
-                             protect.checked, comment.text)
+            actions.generate(fields.name, fields.email, profile.currentIndex,
+                             protect.checked, fields.comment)
             return
         }
-        actions.generateCustom(name.text, email.text, primaryChooser.choices,
+        actions.generateCustom(fields.name, fields.email, primaryChooser.choices,
                                withSubkey.checked ? subkeyChooser.choices : ({}),
-                               protect.checked, comment.text)
+                               protect.checked, fields.comment)
     }
 
     function finished(action, succeeded, detail) {
@@ -144,42 +141,13 @@ BottomSheet {
     // A stand-in is told by its test when it finishes.
     Component.onCompleted: engine.SignalFinished.connect(sheet.finished)
 
-    TextField {
-        id: name
-        objectName: "generateName"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Name")
-    }
-
-    // As the desktop: a name not typed yet is not yet wrong.
-    ProblemLabel {
-        objectName: "generateNameProblem"
-        text: name.text.length > 0 ? sheet.identity.name : ""
-    }
-
-    TextField {
-        id: email
-        objectName: "generateEmail"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Email (optional)")
-        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
-    }
-
-    ProblemLabel {
-        objectName: "generateEmailProblem"
-        text: sheet.identity.email
-    }
-
-    TextField {
-        id: comment
-        objectName: "generateComment"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Comment (optional)")
-    }
-
-    ProblemLabel {
-        objectName: "generateCommentProblem"
-        text: sheet.identity.comment
+    IdentityFields {
+        id: fields
+        checker: sheet.actions
+        prefix: "generate"
+        namePlaceholder: qsTr("Name")
+        emailPlaceholder: qsTr("Email (optional)")
+        commentPlaceholder: qsTr("Comment (optional)")
     }
 
     Button {
