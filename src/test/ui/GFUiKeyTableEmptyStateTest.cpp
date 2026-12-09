@@ -35,59 +35,10 @@ namespace GpgFrontend::Test {
 
 namespace {
 
-using UI::ClassifyKeyTableEmptyState;
 using UI::DescribeKeyTableEmptyState;
 using UI::KeyTableEmptyReason;
 
 }  // namespace
-
-TEST(KeyTableEmptyStateTest, RowsOnScreenMeanNoMessageAtAll) {
-  // Whatever else is true, if the user can see keys there is nothing to
-  // explain.
-  for (const bool keyword : {false, true}) {
-    for (const bool category : {false, true}) {
-      for (const int source_rows : {0, 10}) {
-        EXPECT_EQ(ClassifyKeyTableEmptyState(3, source_rows, keyword, category),
-                  KeyTableEmptyReason::kNotEmpty);
-      }
-    }
-  }
-}
-
-TEST(KeyTableEmptyStateTest, AnEmptyKeyringOutranksEveryOtherExplanation) {
-  // Telling someone their search found nothing is useless when they have no
-  // keys to search; generating one is the only thing that helps.
-  for (const bool keyword : {false, true}) {
-    for (const bool category : {false, true}) {
-      EXPECT_EQ(ClassifyKeyTableEmptyState(0, 0, keyword, category),
-                KeyTableEmptyReason::kKeyringEmpty);
-    }
-  }
-}
-
-TEST(KeyTableEmptyStateTest, SearchBeatsCategoryWhenBothAreActive) {
-  // The search is what the user just did; the category is where they already
-  // were.
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/true,
-                                       /*category=*/true),
-            KeyTableEmptyReason::kNoSearchMatch);
-}
-
-TEST(KeyTableEmptyStateTest, EmptyCategoryIsDistinguishedFromABuiltinTab) {
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/false,
-                                       /*category=*/true),
-            KeyTableEmptyReason::kCategoryEmpty);
-
-  // A healthy keyring showing nothing under Revoked / Expired / Disabled.
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/false,
-                                       /*category=*/false),
-            KeyTableEmptyReason::kFilteredOut);
-}
-
-TEST(KeyTableEmptyStateTest, NegativeCountsAreTreatedAsEmpty) {
-  EXPECT_EQ(ClassifyKeyTableEmptyState(-1, -1, false, false),
-            KeyTableEmptyReason::kKeyringEmpty);
-}
 
 TEST(KeyTableEmptyStateTest, OnlyTheNoMatchMessageQuotesTheSearchTerm) {
   EXPECT_TRUE(

@@ -568,14 +568,18 @@ Item {
             compare(list.flickDeceleration, Theme.flickDeceleration)
         }
 
-        function test_a_search_with_no_match_says_what_was_searched() {
+        // In the desktop's order: an empty keyring is said first, a search
+        // typed or not. What a search with no match says is the model's
+        // reason (KeyModelsTest).
+        function test_an_empty_keyring_is_said_while_searching() {
             keys.loading = false
             var search = findByName(keys, "keySearch")
-            search.text = "nobody"
             var empty = findByName(keys, "emptyKeys")
-            verify(empty.text.indexOf("nobody") >= 0)
-            search.clear()
+            compare(empty.reason, "keyring_empty")
+            search.text = "nobody"
+            compare(empty.reason, "keyring_empty")
             verify(empty.text.indexOf("nobody") < 0)
+            search.clear()
         }
     }
 

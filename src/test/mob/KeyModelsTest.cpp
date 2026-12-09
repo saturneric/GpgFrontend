@@ -233,6 +233,24 @@ TEST(KeyModelsTest, SearchMatchesNameEmailIdAndFingerprint) {
   EXPECT_EQ(f.filtered.rowCount(), 4);
 }
 
+TEST(KeyModelsTest, WhyNothingIsShownIsDecidedAsOnTheDesktop) {
+  Fixture f;
+  EXPECT_TRUE(f.filtered.EmptyReason().isEmpty());
+  f.filtered.SetSearchText("nobody at all");
+  EXPECT_EQ(f.filtered.rowCount(), 0);
+  EXPECT_EQ(f.filtered.EmptyReason(), "no_search_match");
+
+  // No keys at all outranks a search that found nothing: there was nothing
+  // to search.
+  GpgKeyTableModel none{0, GpgAbstractKeyPtrList{}};
+  KeyRoleModel roles;
+  roles.setSourceModel(&none);
+  KeyFilterModel filtered;
+  filtered.setSourceModel(&roles);
+  filtered.SetSearchText("nobody at all");
+  EXPECT_EQ(filtered.EmptyReason(), "keyring_empty");
+}
+
 TEST(KeyModelsTest, NarrowingToOwnOrEncryptableKeys) {
   Fixture f;
   f.filtered.SetOnlySecret(true);
