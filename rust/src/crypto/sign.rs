@@ -44,6 +44,11 @@ use super::*;
 ///   trimmed CRLF form of each line while its dash-escaped form is written.
 /// - **Detached** — true streaming; every key's hasher is fed in one pass and
 ///   their signature packets are concatenated.
+///
+/// `name` only names the operation in the log: rPGP writes an empty file name
+/// into an Inline message's literal packet whatever it is given, as RFC 9580
+/// §5.9 recommends.
+#[allow(clippy::too_many_arguments)]
 pub fn sign_stream_internal<R, W>(
     channel: i32,
     name: &str,

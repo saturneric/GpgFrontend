@@ -121,10 +121,10 @@ impl StagedFile {
     pub(crate) fn commit(self) -> io::Result<()> {
         let file = self.tmp.as_file();
         file.sync_all()?;
-        if let Ok(meta) = fs::metadata(&self.dest) {
-            if meta.is_file() {
-                file.set_permissions(meta.permissions())?;
-            }
+        if let Ok(meta) = fs::metadata(&self.dest)
+            && meta.is_file()
+        {
+            file.set_permissions(meta.permissions())?;
         }
         self.tmp.persist(&self.dest).map_err(|e| e.error)?;
         Ok(())

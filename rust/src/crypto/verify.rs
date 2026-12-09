@@ -957,7 +957,7 @@ mod verify_tests {
             let (msg, _) =
                 pgp::composed::CleartextSignedMessage::from_string(rfc9580::A6_CLEARTEXT)
                     .expect("parse A.6");
-            msg.signatures().iter().cloned().collect()
+            msg.signatures().to_vec()
         } else {
             sigs
         };

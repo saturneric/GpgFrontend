@@ -160,7 +160,7 @@ impl CachedSecret {
     }
 
     pub fn as_slice(&self) -> &[u8] {
-        &self.data.as_slice()
+        self.data.as_slice()
     }
 }
 

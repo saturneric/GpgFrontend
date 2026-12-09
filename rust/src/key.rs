@@ -358,7 +358,7 @@ where
 /// A self-signature past its own Signature Expiration Time at that instant is
 /// no longer valid (§5.2.3.18), so it yields `None` rather than letting an
 /// older one speak again.
-fn sig_in_force<'a>(sigs: Vec<&'a Signature>, at: Option<u32>) -> Option<&'a Signature> {
+fn sig_in_force(sigs: Vec<&Signature>, at: Option<u32>) -> Option<&Signature> {
     let chosen = match at {
         None => newest_sig(sigs),
         Some(t) => newest_sig(sigs.iter().copied().filter(|sig| created_secs(sig) <= t))
@@ -1155,10 +1155,10 @@ fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
 pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>, GfrStatus> {
     use pgp::packet::PacketParser;
     use std::borrow::Cow;
-    if let Ok(text) = std::str::from_utf8(data) {
-        if text.contains("-----BEGIN PGP") {
-            return Ok(Cow::Borrowed(text));
-        }
+    if let Ok(text) = std::str::from_utf8(data)
+        && text.contains("-----BEGIN PGP")
+    {
+        return Ok(Cow::Borrowed(text));
     }
     let packets: Vec<Packet> = PacketParser::new(Cursor::new(data)).flatten().collect();
     if !matches!(
@@ -1287,13 +1287,12 @@ pub fn extract_metadata_many_internal(
                 }
             }
         }
-        if !secret_found {
-            if let Some(stubbed) = public_primary_as_stub(&block) {
-                if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed) {
-                    for sk in sk_iter.flatten() {
-                        add(WorkCert::from_secret(sk)?)?;
-                    }
-                }
+        if !secret_found
+            && let Some(stubbed) = public_primary_as_stub(&block)
+            && let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed)
+        {
+            for sk in sk_iter.flatten() {
+                add(WorkCert::from_secret(sk)?)?;
             }
         }
 
@@ -1348,16 +1347,16 @@ pub fn detect_key_version_internal(key_block: &str) -> Result<GfrOpenPGPKeyVersi
         .next()
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
-        if let Some(pk) = pk_iter.flatten().next() {
-            return Ok(pk.primary_key.version().into());
-        }
+    if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block)
+        && let Some(pk) = pk_iter.flatten().next()
+    {
+        return Ok(pk.primary_key.version().into());
     }
 
-    if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
-        if let Some(sk) = sk_iter.flatten().next() {
-            return Ok(sk.primary_key.version().into());
-        }
+    if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block)
+        && let Some(sk) = sk_iter.flatten().next()
+    {
+        return Ok(sk.primary_key.version().into());
     }
 
     peek_primary_key_version(&block).ok_or(GfrStatus::ErrorInvalidInput)
@@ -2470,17 +2469,17 @@ fn update_primary_expiration(
     let default_hash = pgp::types::SigningKey::hash_alg(&secret_key.primary_key);
 
     if secret_key.primary_key.version() == KeyVersion::V6 {
-        let template = direct_reissue_template(&pk, &secret_key.details.direct_signatures)
+        let template = direct_reissue_template(pk, &secret_key.details.direct_signatures)
             .cloned()
             .ok_or(GfrStatus::ErrorInvalidData)?;
 
-        let cfg = build_expiration_sig_config(&template, &pk, default_hash, duration)?;
+        let cfg = build_expiration_sig_config(&template, pk, default_hash, duration)?;
         let new_sig = cfg.sign_key(&secret_key.primary_key, pwd, &pk).into_gfr()?;
 
         secret_key
             .details
             .direct_signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
         secret_key.details.direct_signatures.push(new_sig);
 
         return Ok(());
@@ -2491,21 +2490,21 @@ fn update_primary_expiration(
     // would un-revoke it for GnuPG and Sequoia.
     let mut updated_any = false;
     for user in secret_key.details.users.iter_mut() {
-        if is_user_id_revoked(&pk, user) {
+        if is_user_id_revoked(pk, user) {
             continue;
         }
-        let Some(template) = uid_reissue_template(&pk, user).cloned() else {
+        let Some(template) = uid_reissue_template(pk, user).cloned() else {
             continue;
         };
 
-        let cfg = build_expiration_sig_config(&template, &pk, default_hash, duration)?;
+        let cfg = build_expiration_sig_config(&template, pk, default_hash, duration)?;
         let new_sig = cfg
             .sign_certification(&secret_key.primary_key, &pk, pwd, Tag::UserId, &user.id)
             .into_gfr()?;
 
         // Replace the certifications only: a 0x30 revocation must survive.
         user.signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
         user.signatures.push(new_sig);
         updated_any = true;
     }
@@ -3366,7 +3365,7 @@ fn adopt_issuers(kept: &mut Signature, other: &Signature) {
     for subpacket in &config.unhashed_subpackets {
         match &subpacket.data {
             SubpacketData::IssuerKeyId(id) => {
-                let named = kept.issuer_key_id().iter().any(|k| *k == id);
+                let named = kept.issuer_key_id().contains(&id);
                 let agrees = kept
                     .issuer_fingerprint()
                     .iter()
@@ -3467,28 +3466,28 @@ fn union_signatures(
         let key = normalized_sig_bytes(&sig)?;
         if let Some(&i) = index.get(&key) {
             adopt_issuers(&mut dst[i], &sig);
-            if let Some((primary, subkey)) = ctx.subkey {
-                if backsig_tried.insert(i) {
-                    adopt_backsig(&mut dst[i], &sig, primary, subkey, ctx.budget);
-                }
+            if let Some((primary, subkey)) = ctx.subkey
+                && backsig_tried.insert(i)
+            {
+                adopt_backsig(&mut dst[i], &sig, primary, subkey, ctx.budget);
             }
             continue;
         }
-        if let Some(cap) = ctx.cap {
-            if !cap.verified.contains(&key) {
-                let (count, limit) = if cap.unverifiable.contains(&key) {
-                    (&mut uncheckable, MAX_UNVERIFIABLE_SELF_SIGNATURES)
-                } else if is_revocation(&sig) {
-                    (&mut revocations, MAX_MERGED_REVOCATIONS)
-                } else {
-                    (&mut others, MAX_MERGED_SIGNATURES)
-                };
-                if *count >= limit {
-                    capped += 1;
-                    continue;
-                }
-                *count += 1;
+        if let Some(cap) = ctx.cap
+            && !cap.verified.contains(&key)
+        {
+            let (count, limit) = if cap.unverifiable.contains(&key) {
+                (&mut uncheckable, MAX_UNVERIFIABLE_SELF_SIGNATURES)
+            } else if is_revocation(&sig) {
+                (&mut revocations, MAX_MERGED_REVOCATIONS)
+            } else {
+                (&mut others, MAX_MERGED_SIGNATURES)
+            };
+            if *count >= limit {
+                capped += 1;
+                continue;
             }
+            *count += 1;
         }
         index.insert(key, dst.len());
         dst.push(sig);
@@ -3609,6 +3608,9 @@ fn repairs_mislabelled_usage(stored: &SecretParams, incoming: &SecretParams) -> 
 }
 
 /// A subkey of a certificate being merged, with or without its secret part.
+/// Held only while one certificate is merged, so the size of the variants
+/// does not matter.
+#[allow(clippy::large_enum_variant)]
 enum WorkSubkey {
     Public(SignedPublicSubKey),
     Secret(SignedSecretSubKey),
@@ -3954,13 +3956,13 @@ impl WorkCert {
         // A subkey stub holds no secret: stored as a public subkey. A primary
         // stub is kept only to hold a real subkey secret.
         for sub in &mut self.subkeys {
-            if let WorkSubkey::Secret(secret) = sub {
-                if is_gnu_stub(secret.key.secret_params()) {
-                    *sub = WorkSubkey::Public(SignedPublicSubKey::new(
-                        secret.key.public_key().clone(),
-                        std::mem::take(&mut secret.signatures),
-                    ));
-                }
+            if let WorkSubkey::Secret(secret) = sub
+                && is_gnu_stub(secret.key.secret_params())
+            {
+                *sub = WorkSubkey::Public(SignedPublicSubKey::new(
+                    secret.key.public_key().clone(),
+                    std::mem::take(&mut secret.signatures),
+                ));
             }
         }
         if self
@@ -4350,6 +4352,8 @@ impl WorkCert {
     }
 }
 
+/// The result of a merge, held only until it is exported.
+#[allow(clippy::large_enum_variant)]
 enum SignedSecretKeyOrPublic {
     Secret(SignedSecretKey),
     Public(SignedPublicKey),
@@ -6394,7 +6398,7 @@ mod key_tests {
                 .expect("the certificate imports");
             let sk = SignedSecretKey::from_string(&revoked.secret).unwrap().0;
             assert!(is_primary_key_revoked(
-                &sk.primary_key.public_key(),
+                sk.primary_key.public_key(),
                 &sk.details.revocation_signatures
             ));
         }
@@ -6710,19 +6714,19 @@ mod key_tests {
                 .unwrap()
         };
 
-        let classical = [sha1_binding(&rsa_sub)];
+        let classical = [sha1_binding(rsa_sub)];
         assert!(
-            subkey_binding_signature(primary.public_key(), &rsa_sub, &classical).is_some(),
+            subkey_binding_signature(primary.public_key(), rsa_sub, &classical).is_some(),
             "control: a pre-cutoff SHA-1 binding over a classical subkey counts"
         );
-        let pq = [sha1_binding(&pq_sub)];
+        let pq = [sha1_binding(pq_sub)];
         assert!(
             pq[0]
                 .verify_subkey_binding(primary.public_key(), &pq_sub)
                 .is_ok(),
             "precondition: the PQ binding is mathematically valid"
         );
-        assert!(subkey_binding_signature(primary.public_key(), &pq_sub, &pq).is_none());
+        assert!(subkey_binding_signature(primary.public_key(), pq_sub, &pq).is_none());
     }
 
     #[test]
@@ -7753,7 +7757,7 @@ mod key_tests {
         let mut incoming = genuine.clone();
         for sig in &mut incoming.details.users[0].signatures {
             strip_unhashed(sig);
-            for id in [me.clone(), stranger.clone()] {
+            for id in [me, stranger] {
                 sig.unhashed_subpacket_push(
                     Subpacket::regular(SubpacketData::IssuerKeyId(id)).unwrap(),
                 )
@@ -7769,15 +7773,11 @@ mod key_tests {
             let ids: Vec<_> = unhashed
                 .iter()
                 .filter_map(|p| match &p.data {
-                    SubpacketData::IssuerKeyId(id) => Some(id.clone()),
+                    SubpacketData::IssuerKeyId(id) => Some(*id),
                     _ => None,
                 })
                 .collect();
-            assert_eq!(
-                ids,
-                vec![me.clone()],
-                "only an agreeing issuer is taken over"
-            );
+            assert_eq!(ids, vec![me], "only an agreeing issuer is taken over");
         }
 
         // Re-importing what is stored changes nothing, byte for byte.

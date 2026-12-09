@@ -656,22 +656,20 @@ fn select_container(recipients: &[RecipientCaps]) -> Result<Container, GfrStatus
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    if recipients.iter().all(|r| r.seipd_v2) {
-        if let Some(&(sym, aead)) = AEAD_RANKING
+    if recipients.iter().all(|r| r.seipd_v2)
+        && let Some(&(sym, aead)) = AEAD_RANKING
             .iter()
             .find(|suite| recipients.iter().all(|r| r.aead.contains(suite)))
-        {
-            return Ok(Container::SeipdV2(sym, aead));
-        }
+    {
+        return Ok(Container::SeipdV2(sym, aead));
     }
 
-    if recipients.iter().all(|r| r.seipd_v1) {
-        if let Some(&sym) = SYMMETRIC_RANKING
+    if recipients.iter().all(|r| r.seipd_v1)
+        && let Some(&sym) = SYMMETRIC_RANKING
             .iter()
             .find(|alg| recipients.iter().all(|r| r.symmetric.contains(alg)))
-        {
-            return Ok(Container::SeipdV1(sym));
-        }
+    {
+        return Ok(Container::SeipdV1(sym));
     }
 
     set_last_error(
@@ -688,6 +686,7 @@ fn select_container(recipients: &[RecipientCaps]) -> Result<Container, GfrStatus
 /// [`select_container`]: SEIPD v2 with v6 PKESKs when every recipient supports
 /// it, else SEIPD v1 with v3 PKESKs, with ciphers all recipients prefer. Uses
 /// 512 KiB partial packets for streaming efficiency on large payloads.
+#[allow(clippy::too_many_arguments)]
 pub fn encrypt_and_sign_stream_internal<R, W>(
     channel: i32,
     name: &str,

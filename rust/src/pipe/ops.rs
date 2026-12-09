@@ -1915,11 +1915,11 @@ fn max_output_exceeded(limit: u64) -> PipeError {
 
 impl Write for Counting<'_> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if let Some(limit) = self.limit {
-            if self.written.saturating_add(buf.len() as u64) > limit {
-                self.exceeded = true;
-                return Err(std::io::Error::other("the plaintext exceeds --max-output"));
-            }
+        if let Some(limit) = self.limit
+            && self.written.saturating_add(buf.len() as u64) > limit
+        {
+            self.exceeded = true;
+            return Err(std::io::Error::other("the plaintext exceeds --max-output"));
         }
         let n = self.inner.write(buf)?;
         self.written += n as u64;
@@ -2641,10 +2641,10 @@ fn open_message(
         ));
     }
     begin(status);
-    if early_info.is_none() {
-        if let Some(info) = decryption_info(&result.sym_algo) {
-            status.push(format!("DECRYPTION_INFO {info}"));
-        }
+    if early_info.is_none()
+        && let Some(info) = decryption_info(&result.sym_algo)
+    {
+        status.push(format!("DECRYPTION_INFO {info}"));
     }
     plaintext(
         status,
@@ -2725,10 +2725,10 @@ fn show_keys(mut file: File, head: &Head, io: &mut Io) -> Result<(), PipeError> 
                 .map(|k| (SignedPublicKey::from(k), true)),
         );
     }
-    if certs.is_empty() {
-        if let Ok(public) = SignedPublicKey::from_bytes_many(&binary[..]) {
-            certs.extend(public.filter_map(Result::ok).map(|k| (k, false)));
-        }
+    if certs.is_empty()
+        && let Ok(public) = SignedPublicKey::from_bytes_many(&binary[..])
+    {
+        certs.extend(public.filter_map(Result::ok).map(|k| (k, false)));
     }
     if certs.is_empty() {
         say::line(&mut *io.stderr, "no valid OpenPGP data found.");

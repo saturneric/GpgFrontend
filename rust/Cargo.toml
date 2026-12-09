@@ -5,6 +5,8 @@ name = "gf-rust"
 # the fallback for a plain cargo build.
 version = "0.3.2"
 edition = "2024"
+# The pgp crate needs 1.88; let chains need it too.
+rust-version = "1.88"
 description = "Rust Engine for GpgFrontend"
 authors = ["saturneric <eric@bktus.com>"]
 license = "GPL-3.0-or-later"

@@ -282,11 +282,11 @@ pub fn fetch_password_with_cache(
 
     match policy {
         PasswordCachePolicy::Default => {
-            if let Some(cache) = cache {
-                if let Some(pwd) = cache.get(&key) {
-                    log::debug!("Password cache hit");
-                    return Ok(pwd);
-                }
+            if let Some(cache) = cache
+                && let Some(pwd) = cache.get(&key)
+            {
+                log::debug!("Password cache hit");
+                return Ok(pwd);
             }
 
             let pwd = fetch_password_internal(channel, state, fetch_cb)?;
@@ -1544,7 +1544,7 @@ mod utils_tests {
             .expect("a user id self-signature");
         assert!(crate::key::names_primary_as_issuer(
             sig,
-            &key.primary_key.public_key()
+            key.primary_key.public_key()
         ));
     }
 
@@ -1558,7 +1558,7 @@ mod utils_tests {
             .expect("a user id self-signature");
         assert!(!crate::key::names_primary_as_issuer(
             sig,
-            &other.primary_key.public_key()
+            other.primary_key.public_key()
         ));
     }
 
@@ -1621,11 +1621,7 @@ mod utils_tests {
         let sigs: Vec<&Signature> = key.details.users[0].signatures.iter().collect();
         let a = choose_template_self_sig(&sigs).expect("a");
         let b = choose_template_self_sig(&sigs).expect("b");
-        assert_eq!(
-            std::ptr::eq(a, b),
-            true,
-            "same input must pick the same sig"
-        );
+        assert!(std::ptr::eq(a, b), "same input must pick the same sig");
     }
 
     // -- revocation reason subpackets (RFC 9580 §5.2.3.31) ------------------

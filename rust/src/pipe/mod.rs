@@ -288,14 +288,13 @@ pub fn run(argv: &[OsString], host: &Host, io: &mut Io) -> i32 {
     };
 
     let mut result = dispatch(&parsed, host, io, &mut status, &err);
-    if let Err(e) = io.stdout.flush() {
-        if result.is_ok() {
-            result = Err(PipeError::error(format!(
-                "[stdout]: write error: {}",
-                say::io_reason(&e)
-            ))
-            .failure("write", code::system(&e)));
-        }
+    if let Err(e) = io.stdout.flush()
+        && result.is_ok()
+    {
+        result = Err(
+            PipeError::error(format!("[stdout]: write error: {}", say::io_reason(&e)))
+                .failure("write", code::system(&e)),
+        );
     }
 
     match result {

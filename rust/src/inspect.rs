@@ -292,14 +292,14 @@ pub(crate) fn find_armor_regions(text: &str) -> Vec<Region> {
                 let cleartext = rest.starts_with("PGP SIGNED MESSAGE");
                 open = Some((offset, cleartext));
             }
-        } else if trimmed.starts_with("-----END ") {
-            if let Some((start, cleartext)) = open.take() {
-                regions.push(Region {
-                    start,
-                    end: offset + line.len(),
-                    cleartext,
-                });
-            }
+        } else if trimmed.starts_with("-----END ")
+            && let Some((start, cleartext)) = open.take()
+        {
+            regions.push(Region {
+                start,
+                end: offset + line.len(),
+                cleartext,
+            });
         }
     }
 

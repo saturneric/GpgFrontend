@@ -1099,14 +1099,12 @@ pub(crate) fn attribute_entries<F>(
         if !certs
             .iter()
             .any(|cert| cert_contains_issuer(cert, &entry.fpr))
-        {
-            if let Some(id) = entry
+            && let Some(id) = entry
                 .other_issuers
                 .iter()
                 .find(|id| certs.iter().any(|cert| cert_contains_issuer(cert, id)))
-            {
-                entry.fpr = id.clone();
-            }
+        {
+            entry.fpr = id.clone();
         }
         let matching: Vec<&SignedPublicKey> = certs
             .iter()
@@ -1927,15 +1925,15 @@ pub fn sniff_signers(data: &[u8]) -> Vec<String> {
         }
     };
 
-    if let Ok(text) = std::str::from_utf8(data) {
-        if let Ok((msg, _)) = CleartextSignedMessage::from_string(text) {
-            for sig in msg.signatures() {
-                for id in signature_issuer_ids(sig) {
-                    push(id, &mut issuers);
-                }
+    if let Ok(text) = std::str::from_utf8(data)
+        && let Ok((msg, _)) = CleartextSignedMessage::from_string(text)
+    {
+        for sig in msg.signatures() {
+            for id in signature_issuer_ids(sig) {
+                push(id, &mut issuers);
             }
-            return issuers;
         }
+        return issuers;
     }
 
     let payload = dearmor_all(data);
@@ -1975,15 +1973,15 @@ pub fn get_signature_issuers_internal(data: &[u8]) -> Result<(String, String), G
     let mut issuers = Vec::new();
 
     // 1. First, attempt to parse as a Cleartext Signed Message
-    if let Ok(text_str) = std::str::from_utf8(data) {
-        if let Ok((msg, _)) = CleartextSignedMessage::from_string(text_str) {
-            for sig in msg.signatures().iter() {
-                issuers.extend(signature_issuer_ids(sig));
-            }
-            issuers.sort();
-            issuers.dedup();
-            return Ok((recipients.join(","), issuers.join(",")));
+    if let Ok(text_str) = std::str::from_utf8(data)
+        && let Ok((msg, _)) = CleartextSignedMessage::from_string(text_str)
+    {
+        for sig in msg.signatures().iter() {
+            issuers.extend(signature_issuer_ids(sig));
         }
+        issuers.sort();
+        issuers.dedup();
+        return Ok((recipients.join(","), issuers.join(",")));
     }
 
     // 2. Un-armor if necessary for standard encrypted or detached/inline signed data
@@ -2097,19 +2095,19 @@ pub fn sniff_recipients(data: &[u8]) -> Vec<RecipientResultInternal> {
 
     let parser = PacketParser::new(Cursor::new(&payload[..]));
     for packet_result in parser {
-        if let Ok(Packet::PublicKeyEncryptedSessionKey(pkesk)) = packet_result {
-            if let Some(key_id) = pkesk_recipient_id(&pkesk) {
-                let algo = if let Ok(algo_id) = pkesk.algorithm() {
-                    algo_to_string_simple(algo_id)
-                } else {
-                    String::new()
-                };
-                results.push(RecipientResultInternal {
-                    key_id,
-                    pub_algo: algo,
-                    status: GfrRecipientStatus::NoKey,
-                });
-            }
+        if let Ok(Packet::PublicKeyEncryptedSessionKey(pkesk)) = packet_result
+            && let Some(key_id) = pkesk_recipient_id(&pkesk)
+        {
+            let algo = if let Ok(algo_id) = pkesk.algorithm() {
+                algo_to_string_simple(algo_id)
+            } else {
+                String::new()
+            };
+            results.push(RecipientResultInternal {
+                key_id,
+                pub_algo: algo,
+                status: GfrRecipientStatus::NoKey,
+            });
         }
     }
     results
@@ -2243,7 +2241,7 @@ mod packet_syntax_tests {
         // Guards the hand-rolled builder itself: if it drifted from the spec,
         // every negative test built on it would be meaningless.
         for len in [0u32, 1, 191, 192, 1723, 8383, 8384, 100_000] {
-            let ours = packets::packet(11, &vec![0u8; 0]);
+            let ours = packets::packet(11, &[0u8; 0]);
             let _ = ours; // shape only; the comparison below is the real check
             let theirs = packets::new_hdr_via_rpgp(Tag::LiteralData, PacketLength::Fixed(len));
             let mine = if len < 192 {
@@ -2742,7 +2740,7 @@ mod packet_syntax_tests {
     fn the_text_format_octet_is_preserved() {
         // §5.9: 'b' is binary, 'u' is UTF-8 text. The engine must not rewrite
         // one into the other.
-        for format in [b'b', b'u'] {
+        for format in *b"bu" {
             let data = packets::literal(format, b"", 0, b"x");
             let msg = Message::from_bytes(std::io::Cursor::new(data)).expect("parse");
             assert!(

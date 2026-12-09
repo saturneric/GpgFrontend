@@ -31,13 +31,6 @@
 // the `unsafe` keyword) and all unsafe operations are guarded by explicit
 // `unsafe {}` blocks. Suppressing per-function is impractical at this scale.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
-// FFI boundary functions that map 1-to-1 to C API entry points necessarily
-// have as many arguments as the C signature requires; grouping into structs
-// would break the ABI contract with the C++ caller.
-#![allow(clippy::too_many_arguments)]
-// Some nested if-let patterns are clearer when left as two separate conditions
-// rather than merged with `&&`, particularly when the bodies are large.
-#![allow(clippy::collapsible_if)]
 
 //! Rust crypto engine for GpgFrontend (rPGP backend).
 //!

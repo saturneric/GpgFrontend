@@ -188,7 +188,7 @@ fn add_user_id_at(
     // `build_updated_self_sig_config` clones the template's subpackets and
     // refreshes the issuer/creation-time.
     let template_sig: Option<Signature> =
-        crate::key::uid_certification_in_force(&pk, &skey.details, None).cloned();
+        crate::key::uid_certification_in_force(pk, &skey.details, None).cloned();
 
     let cfg = build_updated_self_sig_config(
         template_sig.as_ref(),
@@ -248,7 +248,7 @@ pub fn update_user_id_internal(
         .position(|u| u.id.id() == old_uid.as_bytes())
         .ok_or(GfrStatus::ErrorInvalidInput)?;
     let was_primary =
-        crate::key::uid_certification_in_force(&pk, &skey.details, None).is_some_and(|sig| {
+        crate::key::uid_certification_in_force(pk, &skey.details, None).is_some_and(|sig| {
             sig.is_primary()
                 && skey.details.users[index]
                     .signatures
@@ -391,15 +391,15 @@ pub fn set_primary_user_id_internal(
     // Templates come from verified self-certifications only (see
     // `uid_reissue_template`). The target keeps its own properties; it falls
     // back to the certification in force when it has none of its own.
-    let in_force = crate::key::uid_certification_in_force(&pk, &skey.details, None).cloned();
+    let in_force = crate::key::uid_certification_in_force(pk, &skey.details, None).cloned();
     let plan: Vec<(bool, Option<Signature>, bool)> = skey
         .details
         .users
         .iter()
         .map(|user| {
-            let template = uid_reissue_template(&pk, user).cloned();
+            let template = uid_reissue_template(pk, user).cloned();
             let marked_primary = template.as_ref().is_some_and(|sig| sig.is_primary());
-            (is_user_id_revoked(&pk, user), template, marked_primary)
+            (is_user_id_revoked(pk, user), template, marked_primary)
         })
         .collect();
 
@@ -436,7 +436,7 @@ pub fn set_primary_user_id_internal(
 
         // Replace the certifications only: a 0x30 revocation must survive.
         user.signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
 
         user.signatures.push(new_sig);
     }
@@ -1029,7 +1029,7 @@ mod user_id_tests {
             .find(|u| String::from_utf8_lossy(u.id.id()) == "Issuer <issuer@example.test>")
             .expect("the new uid");
         let sig = added.signatures.first().expect("a self-signature");
-        assert!(names_primary_as_issuer(sig, &key.primary_key.public_key()));
+        assert!(names_primary_as_issuer(sig, key.primary_key.public_key()));
     }
 
     #[test]
@@ -1210,7 +1210,7 @@ mod user_id_tests {
         assert_eq!(key.details.users[0].id.id(), b"Renamed <r@example.test>");
         let pk = key.primary_key.public_key();
         let in_force =
-            crate::key::uid_certification_in_force(&pk, &key.details, None).expect("in force");
+            crate::key::uid_certification_in_force(pk, &key.details, None).expect("in force");
         assert!(in_force.is_primary());
         assert!(
             key.details.users[0]

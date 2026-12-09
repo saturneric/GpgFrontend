@@ -704,11 +704,11 @@ fn container_description(parsed: &Message, session_key: &PlainSessionKey) -> Str
                 sym_alg, aead, ..
             }),
             _,
-        ) => format!("{}.{}", name(&sym_alg), format!("{aead:?}").to_uppercase()),
+        ) => format!("{}.{}", name(sym_alg), format!("{aead:?}").to_uppercase()),
         (
             ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V1),
             PlainSessionKey::V3_4 { sym_alg, .. },
-        ) => format!("{}.CFB", name(&sym_alg)),
+        ) => format!("{}.CFB", name(sym_alg)),
         _ => String::new(),
     }
 }
@@ -2400,7 +2400,7 @@ mod decrypt_tests {
         let mut out = Vec::new();
         let builder = MessageBuilder::from_reader(b"direct.txt".to_vec(), &b"x"[..]);
         builder
-            .to_writer(&mut rand::thread_rng(), &mut out)
+            .to_writer(rand::thread_rng(), &mut out)
             .expect("build");
         let msg = Message::from_bytes(std::io::Cursor::new(out)).expect("parse");
         let name = msg

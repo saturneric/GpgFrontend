@@ -93,13 +93,13 @@ impl Pinentry {
                 return Pin::Unavailable;
             }
         }
-        if let Some(error) = error {
-            if !matches!(
+        if let Some(error) = error
+            && !matches!(
                 self.command(&format!("SETERROR {}", escape(error))),
                 Ok(Reply::Ok(_))
-            ) {
-                return Pin::Unavailable;
-            }
+            )
+        {
+            return Pin::Unavailable;
         }
         match self.command("GETPIN") {
             Ok(Reply::Ok(pin)) => Pin::Given(pin),
@@ -202,12 +202,13 @@ fn unescape_into(data: &[u8], out: &mut Vec<u8>) {
     let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
     let mut i = 0;
     while i < data.len() {
-        if data[i] == b'%' && i + 2 < data.len() {
-            if let (Some(hi), Some(lo)) = (hex(data[i + 1]), hex(data[i + 2])) {
-                out.push(hi << 4 | lo);
-                i += 3;
-                continue;
-            }
+        if data[i] == b'%'
+            && i + 2 < data.len()
+            && let (Some(hi), Some(lo)) = (hex(data[i + 1]), hex(data[i + 2]))
+        {
+            out.push(hi << 4 | lo);
+            i += 3;
+            continue;
         }
         out.push(data[i]);
         i += 1;

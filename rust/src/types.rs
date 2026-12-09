@@ -1154,7 +1154,7 @@ mod abi_tests {
 
     #[test]
     fn as_str_rejects_a_zero_length_buffer() {
-        let data = [b'x'];
+        let data = *b"x";
         let b = GfrBuffer {
             data: data.as_ptr(),
             len: 0,

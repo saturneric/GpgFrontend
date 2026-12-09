@@ -1855,15 +1855,15 @@ impl OpenPackage {
             }));
         }
 
-        if let Some(email) = email_of(q) {
-            if let Some(node) = self.find_node(KIND_EMAIL, &email_id(&email))? {
-                let component = Component::decode(&node);
-                return Ok(Some(Found {
-                    entry: self.entry(&component)?,
-                    component,
-                    exact: None,
-                }));
-            }
+        if let Some(email) = email_of(q)
+            && let Some(node) = self.find_node(KIND_EMAIL, &email_id(&email))?
+        {
+            let component = Component::decode(&node);
+            return Ok(Some(Found {
+                entry: self.entry(&component)?,
+                component,
+                exact: None,
+            }));
         }
 
         let needle = q.to_lowercase();
