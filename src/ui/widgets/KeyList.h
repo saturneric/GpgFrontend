@@ -81,11 +81,6 @@ inline auto operator~(KeyMenuAbility hs) -> KeyMenuAbility {
   return static_cast<KeyMenuAbility>(~static_cast<T>(hs));
 }
 
-// The colour of a category with none of its own: the shell's
-// (shell/rules/KeyCategoryRules.h), which the phone application shares.
-using GpgFrontend::KeyCategoryDefaultColor;
-using GpgFrontend::KeyCategoryFallbackColor;
-
 /**
  * @brief
  *

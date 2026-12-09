@@ -148,11 +148,6 @@ auto GF_UI_EXPORT KeyGenTileDescription(KeyGenTileRole role) -> QString;
  */
 auto GF_UI_EXPORT KeyGenTileRequirement(KeyGenTileRole role) -> QString;
 
-// How an algorithm and a profile's algorithms are called: in the shell
-// (shell/rules/KeyGenProfile.h), which the phone application shares.
-using GpgFrontend::DescribeKeyAlgo;
-using GpgFrontend::DescribeKeyGenProfileAlgos;
-
 /**
  * @brief What a profile makes, said for a reader, and what of it the engine
  * at hand cannot make.

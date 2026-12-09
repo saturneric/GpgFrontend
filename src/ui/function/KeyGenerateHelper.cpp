@@ -33,12 +33,12 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/KeyPresentation.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/dialog/key_generate/KeyGenerateWizard.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
-#include "ui/function/KeyGenSettings.h"
 
 namespace GpgFrontend::UI {
 

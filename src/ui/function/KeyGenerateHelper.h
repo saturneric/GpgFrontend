@@ -180,10 +180,4 @@ void ShowKeyGenerated(QWidget* parent, const QString& uid,
  */
 void QuickGenerateKey(int channel, QWidget* parent);
 
-// What a new subkey is for, and the algorithm to suggest for it: in the shell
-// (shell/rules/KeyGenProfile.h), which the phone application shares.
-using GpgFrontend::NormalizeKeyAlgoId;
-using GpgFrontend::SubkeyPurpose;
-using GpgFrontend::SuggestSubkeyAlgo;
-
 }  // namespace GpgFrontend::UI

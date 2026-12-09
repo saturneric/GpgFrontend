@@ -35,12 +35,12 @@ namespace GpgFrontend::Test {
 
 namespace {
 
+using GpgFrontend::DescribeKeyGroupMetadataProblem;
+using GpgFrontend::KeyGroupMetadataProblem;
+using GpgFrontend::ValidateKeyGroupMetadata;
 using UI::DescribeKeyGroupCreation;
 using UI::DescribeKeyGroupDeletion;
 using UI::DescribeKeyGroupMembership;
-using UI::DescribeKeyGroupMetadataProblem;
-using UI::KeyGroupMetadataProblem;
-using UI::ValidateKeyGroupMetadata;
 
 }  // namespace
 

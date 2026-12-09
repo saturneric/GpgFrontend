@@ -29,8 +29,8 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
-#include "ui/function/KeyGenSettings.h"
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/widgets/ExpiryPicker.h"
 
@@ -310,22 +310,23 @@ TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
 
 TEST(KeyGenerateSummaryTest, AlgorithmsGoByTheirOwnNames) {
   const auto none = KeyGenerateInfo::kNoneAlgo;
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()), none),
-      u"Ed25519"_s);
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos()), none),
-      u"X25519"_s);
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"rsa4096"_s, u"RSA"_s, PrimaryAlgos()), none),
-      u"RSA-4096"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()), none),
+            u"Ed25519"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos()), none),
+            u"X25519"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"rsa4096"_s, u"RSA"_s, PrimaryAlgos()), none),
+            u"RSA-4096"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
                 Find(u"brainpoolp256r1"_s, u"ECDSA"_s, PrimaryAlgos()), none),
             u"Brainpool P-256"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(Find(u"ky768"_s, {}, SubkeyAlgos()),
-                                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())),
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"ky768"_s, {}, SubkeyAlgos()),
+                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())),
             u"ML-KEM-768 + X25519"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(none, none), QObject::tr("None"));
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(none, none), QObject::tr("None"));
 }
 
 TEST(KeyGenerateSummaryTest, TheReviewNamesWhatIsAboutToBeMade) {

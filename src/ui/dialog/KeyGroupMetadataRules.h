@@ -32,13 +32,6 @@
 
 namespace GpgFrontend::UI {
 
-// What is wrong with the metadata a user typed for a key group, and the
-// check itself: the core's, so the creation and edit forms here and the
-// mobile app's cannot drift apart on what counts as a valid group.
-using GpgFrontend::DescribeKeyGroupMetadataProblem;
-using GpgFrontend::KeyGroupMetadataProblem;
-using GpgFrontend::ValidateKeyGroupMetadata;
-
 /**
  * @brief Summarise what a key group holds.
  *
