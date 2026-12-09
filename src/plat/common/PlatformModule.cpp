@@ -47,6 +47,8 @@ ScopedLibrarySearchDirectory::ScopedLibrarySearchDirectory(
 
 ScopedLibrarySearchDirectory::~ScopedLibrarySearchDirectory() = default;
 
+void HardenLibrarySearchPath() {}
+
 }  // namespace GpgFrontend::Platform
 
 #endif  // Q_OS_WINDOWS

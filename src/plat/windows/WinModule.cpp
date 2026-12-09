@@ -85,6 +85,16 @@ auto PeImageDigestSha256(const QString &path, QString &reason) -> QString {
   return QString::fromLatin1(hash.result().toHex());
 }
 
+void HardenLibrarySearchPath() {
+  // An empty string, unlike nullptr, removes the current working directory
+  // from the search order and leaves the rest of it as it was.
+  if (SetDllDirectoryW(L"") == 0) {
+    LOG_W() << "cannot remove the working directory from the library search "
+               "path, error"
+            << GetLastError();
+  }
+}
+
 ScopedLibrarySearchDirectory::ScopedLibrarySearchDirectory(
     const QString &directory) {
   if (directory.isEmpty()) return;

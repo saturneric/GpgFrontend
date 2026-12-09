@@ -43,6 +43,7 @@
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "plat/common/PlatformModule.h"
 #include "plat/common/PlatformProcess.h"
 #include "plat/common/PlatformRelaunch.h"
 #include "res/GpgFrontendResource.h"
@@ -56,6 +57,10 @@
 #endif
 
 auto main(int argc, char* argv[]) -> int {
+  // Before anything can load a library by plain name: on Windows the working
+  // directory is otherwise searched for it.
+  GpgFrontend::Platform::HardenLibrarySearchPath();
+
   // The host half of the module SDK, before anything else can load a module.
   //
   // It is an OBJECT library inside this binary, so nothing drags it in and
