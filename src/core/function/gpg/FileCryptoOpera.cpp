@@ -49,7 +49,7 @@ namespace GpgFrontend {
 
 namespace {
 
-auto ExtractArchiveHelper(const QString& out_path,
+auto ExtractArchiveHelper(const QString& out_path, qint64 ciphertext_bytes,
                           std::function<void(GFOperaStatus)> on_done)
     -> QSharedPointer<GFDataExchanger> {
   auto ex = CreateStandardGFDataExchanger();
@@ -57,8 +57,8 @@ auto ExtractArchiveHelper(const QString& out_path,
   // The archive came from whoever encrypted the file. Its links may stay, as
   // the folder had them, but not one that points out of the folder (the
   // policy's default): committed into the user's directory, a link to ~/.ssh
-  // is a door the sender chose.
-  const auto policy = ArchiveExtractPolicy::Permissive();
+  // is a door the sender chose. Nor may a few bytes unpack to a full disk.
+  const auto policy = ArchiveExtractPolicy::DecryptedFolder(ciphertext_bytes);
 
   ArchiveFileOperator::ExtractArchiveFromDataExchanger(
       ex, out_path,
@@ -304,9 +304,9 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
   std::shared_future<GFOperaStatus> extract_future =
       extract_done->get_future().share();
 
-  auto ex = ExtractArchiveHelper(out_path, [extract_done](GFOperaStatus err) {
-    extract_done->set_value(err);
-  });
+  auto ex = ExtractArchiveHelper(
+      out_path, QFileInfo(in_path).size(),
+      [extract_done](GFOperaStatus err) { extract_done->set_value(err); });
 
   RunGpgOperaAsync(
       ctx_.GetChannel(),

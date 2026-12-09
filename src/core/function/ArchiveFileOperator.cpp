@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <thread>
 
@@ -420,6 +421,22 @@ auto ResolveExtractionRoot(const QString &target_path) -> QString {
 namespace GpgFrontend {
 
 auto ArchiveExtractPolicy::Permissive() -> ArchiveExtractPolicy { return {}; }
+
+auto ArchiveExtractPolicy::DecryptedFolder(qint64 ciphertext_bytes)
+    -> ArchiveExtractPolicy {
+  // As rust/src/crypto/mod.rs: MAX_DECOMPRESSED_OUTPUT_BYTES and
+  // DECOMPRESSION_RATIO.
+  constexpr qint64 kFloorBytes = 4LL * 1024 * 1024 * 1024;
+  constexpr qint64 kRatio = 4096;
+
+  ArchiveExtractPolicy p;
+  p.plain_tar_only = true;
+  const auto bytes = std::max<qint64>(ciphertext_bytes, 0);
+  p.max_total_bytes = bytes > std::numeric_limits<qint64>::max() / kRatio
+                          ? std::numeric_limits<qint64>::max()
+                          : std::max(kFloorBytes, bytes * kRatio);
+  return p;
+}
 
 auto ArchiveExtractPolicy::Strict(qint64 max_total_bytes, int max_entries)
     -> ArchiveExtractPolicy {
@@ -1102,14 +1119,17 @@ auto ExtractArchiveSync(
         return code;
       };
 
-      auto r = archive_read_support_filter_all(archive);
+      // With no filter registered, only uncompressed input is read.
+      auto r = policy.plain_tar_only ? ARCHIVE_OK
+                                     : archive_read_support_filter_all(archive);
       if (r != ARCHIVE_OK) {
         FLOG_W("archive_read_support_filter_all(), ret: %d, reason: %s", r,
                archive_error_string(archive));
         return fail(r);
       }
 
-      r = archive_read_support_format_all(archive);
+      r = policy.plain_tar_only ? archive_read_support_format_tar(archive)
+                                : archive_read_support_format_all(archive);
       if (r != ARCHIVE_OK) {
         FLOG_W("archive_read_support_format_all(), ret: %d, reason: %s", r,
                archive_error_string(archive));

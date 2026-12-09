@@ -1269,6 +1269,47 @@ TEST(ArchiveZipTest, ACompressionBombIsRefusedByRatio) {
   EXPECT_NE(WalkWithPolicy(gz, generous), 0U);
 }
 
+// A folder decrypted from a message is an uncompressed tar, as every engine
+// writes one. Its sender chose the bytes: a decompression filter would turn a
+// small message into a full disk, so only a plain tar is read, and the files
+// may hold no more than the rPGP engine would decompress from it.
+TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOnly) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QList<QPair<QString, QByteArray>> members = {
+      {"a.txt", QByteArray("alpha")}, {"sub/b.txt", QByteArray(4096, 'b')}};
+
+  constexpr qint64 kGiB = 1024LL * 1024 * 1024;
+  const auto policy = GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024);
+  EXPECT_TRUE(policy.plain_tar_only);
+  EXPECT_EQ(policy.max_total_bytes, 4 * kGiB);
+  const auto large =
+      GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(8 * kGiB);
+  EXPECT_EQ(large.max_total_bytes, 8 * kGiB * 4096);
+  EXPECT_FALSE(policy.allow_escaping_symlinks);
+
+  const auto tar = dir.path() + "/plain.tar";
+  ASSERT_TRUE(
+      PackMembers(members, GpgFrontend::ArchiveFormat::kPAX_RESTRICTED, tar));
+  EXPECT_EQ(WalkWithPolicy(tar, policy), 0U);
+
+  const auto gz = dir.path() + "/packed.tar.gz";
+  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kPAX_RESTRICTED,
+                          gz, GpgFrontend::ArchiveCompression::kGZIP));
+  EXPECT_EQ(WalkWithPolicy(gz, GpgFrontend::ArchiveExtractPolicy::Permissive()),
+            0U);
+  EXPECT_NE(WalkWithPolicy(gz, policy), 0U);
+
+  const auto zip = dir.path() + "/packed.zip";
+  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kZIP, zip));
+  EXPECT_NE(WalkWithPolicy(zip, policy), 0U);
+
+  // A plain tar with more file data than allowed is refused as it streams.
+  auto small = policy;
+  small.max_total_bytes = 1024;
+  EXPECT_NE(WalkWithPolicy(tar, small), 0U);
+}
+
 TEST(ArchiveZipTest, NamesOneFileSystemStoresAsOneFileCollide) {
   // The same name in two Unicode normal forms is one file on macOS, and
   // trailing periods are dropped by Windows; both are the case-collision split

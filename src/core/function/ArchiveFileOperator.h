@@ -185,12 +185,33 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   qint64 max_compression_ratio = -1;
 
   /**
+   * @brief Read an uncompressed tar only: no decompression filter, no other
+   * format. Each filter and format is a decompressor or parser that untrusted
+   * bytes would reach, and a filter turns a few bytes into gigabytes.
+   */
+  bool plain_tar_only = false;
+
+  /**
    * @brief The historical behaviour, for archives the user built themselves.
    *
    * @return a policy with no limits and links allowed, as long as a symbolic
    * link stays inside the destination
    */
   [[nodiscard]] static auto Permissive() -> ArchiveExtractPolicy;
+
+  /**
+   * @brief The policy for a folder decrypted from a message, which whoever
+   * encrypted it chose.
+   *
+   * Folders are encrypted as an uncompressed tar, so nothing else is read.
+   * OpenPGP's own compression is undone by the engine before the tar is seen,
+   * so the files may hold at most 4096 times @p ciphertext_bytes, and never
+   * less than 4 GiB: the bound the rPGP engine puts on what it decompresses.
+   *
+   * @param ciphertext_bytes size of the encrypted file
+   */
+  [[nodiscard]] static auto DecryptedFolder(qint64 ciphertext_bytes)
+      -> ArchiveExtractPolicy;
 
   /**
    * @brief The policy for profile packages.
@@ -381,9 +402,9 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @brief Unpack a stream into a directory.
    *
    * Every entry is validated against @p policy before anything is written, and
-   * the limits are enforced as the data streams rather than after it lands, so
-   * an archive that claims to be small and is not dies before it fills the
-   * disk.
+   * the limits it sets (Permissive() sets none) are enforced as the data
+   * streams rather than after it lands, so an archive that claims to be small
+   * and is not dies before it fills the disk.
    *
    * The writer of the stream is never left waiting: when extraction fails the
    * stream is closed, so the writer's next write fails instead of blocking on
