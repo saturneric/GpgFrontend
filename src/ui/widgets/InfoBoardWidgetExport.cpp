@@ -27,6 +27,7 @@
  */
 
 #include "ui/dialog/DocViewerDialog.h"
+#include "ui/function/FilePanelPath.h"
 #include "ui/widgets/InfoBoardWidget.h"
 #include "ui_InfoBoard.h"
 
@@ -138,9 +139,12 @@ void InfoBoardWidget::slot_save() {
     const QString suggested = u"GpgFrontend_%1.png"_s.arg(
         current_report_.ref_id.isEmpty() ? u"Document"_s
                                          : current_report_.ref_id);
-    QString file_path =
-        QFileDialog::getSaveFileName(this, tr("Export Certificate"), suggested,
-                                     tr("PNG Image (*.png);;All Files (*)"));
+    // In the folder every other export dialog opens at, not the process's
+    // working directory.
+    QString file_path = QFileDialog::getSaveFileName(
+        this, tr("Export Certificate"),
+        QDir(GetDefaultUserFilePath()).filePath(suggested),
+        tr("PNG Image (*.png);;All Files (*)"));
     if (file_path.isEmpty()) return;
     if (!file_path.endsWith(u".png"_s, Qt::CaseInsensitive)) {
       // A name typed without the suffix: the file written is another one
@@ -163,9 +167,9 @@ void InfoBoardWidget::slot_save() {
   const auto text = ui_->infoBoard->toPlainText();
   if (text.trimmed().isEmpty()) return;
 
-  auto file_path =
-      QFileDialog::getSaveFileName(this, tr("Save Status Panel Content"), {},
-                                   tr("Text Files (*.txt);;All Files (*)"));
+  auto file_path = QFileDialog::getSaveFileName(
+      this, tr("Save Status Panel Content"), GetDefaultUserFilePath(),
+      tr("Text Files (*.txt);;All Files (*)"));
   if (file_path.isEmpty()) return;
 
   // Written whole or not at all, and a failed write is reported like a file
