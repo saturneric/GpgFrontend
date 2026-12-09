@@ -36,6 +36,7 @@
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/MessageCryptoOperation.h"
 #include "core/function/gpg/ScopedLoopbackPassphrase.h"
+#include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgSignResult.h"
@@ -218,7 +219,8 @@ auto EncryptDirGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
         return EncryptFileGpgDataImpl(c, keys, data_in, ascii, data_out,
                                       data_object);
       },
-      "gpgme_op_encrypt", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      OpSupportTraits<DirEncryptOpTag>::kOpName,
+      OpSupportTraits<DirEncryptOpTag>::Versions());
 }
 
 auto EncryptSymmetricFileGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
@@ -246,7 +248,8 @@ auto EncryptSymmetricDirGnuPGImpl(OpenPGPContext& ctx, const QString& in_path,
         return EncryptFileGpgDataImpl(c, {}, data_in, ascii, data_out,
                                       data_object, passphrase);
       },
-      "gpgme_op_encrypt_symmetric", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      OpSupportTraits<DirEncryptSymmetricOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSymmetricOpTag>::Versions());
 }
 
 namespace {
@@ -291,7 +294,8 @@ using GpgDataOpera = GpgError (*)(OpenPGPContext&, GpgData&, GpgData&,
 /// reads the plaintext from the exchanger and writes the files to disk.
 auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
                         const QString& out_path, const GFOperationCallback& cb,
-                        GpgDataOpera opera, const QString& name) -> GpgError {
+                        GpgDataOpera opera, const QString& name,
+                        const QList<EngineSupportIf>& support_ifs) -> GpgError {
   // gpgme finishing only means all bytes have been pushed into the queue; the
   // extractor may still be draining it and writing the trailing files. Join on
   // the extractor so the opera does not report completion (and the caller does
@@ -323,7 +327,7 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
         ex->CloseWrite();
         if (cb) cb(err, data_object);
       },
-      name, {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      name, support_ifs);
   return GPG_ERR_NO_ERROR;  // The actual result will be delivered via callback
 }
 }  // namespace
@@ -331,9 +335,10 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
 auto DecryptVerifyArchiveGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
                                    const QString& out_path,
                                    const GFOperationCallback& cb) -> GpgError {
-  return DecryptIntoArchive(ctx_, in_path, out_path, cb,
-                            DecryptVerifyFileGpgDataImpl,
-                            "gpgme_op_decrypt_verify");
+  return DecryptIntoArchive(
+      ctx_, in_path, out_path, cb, DecryptVerifyFileGpgDataImpl,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::Versions());
 }
 
 namespace {
@@ -369,7 +374,8 @@ auto DecryptArchiveGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
                              const QString& out_path,
                              const GFOperationCallback& cb) -> GpgError {
   return DecryptIntoArchive(ctx_, in_path, out_path, cb, DecryptFileGpgDataImpl,
-                            "gpgme_op_decrypt");
+                            OpSupportTraits<ArchiveDecryptOpTag>::kOpName,
+                            OpSupportTraits<ArchiveDecryptOpTag>::Versions());
 }
 
 auto SignFileGpgDataGnuPGImpl(OpenPGPContext& ctx_,
@@ -515,7 +521,8 @@ auto EncryptSignDirGnuPGImpl(OpenPGPContext& ctx,
         return EncryptSignFileGpgDataGnuPGImpl(c, keys, signer_keys, data_in,
                                                ascii, data_out, data_object);
       },
-      "gpgme_op_encrypt_sign_dir", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      OpSupportTraits<DirEncryptSignOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSignOpTag>::Versions());
 }
 
 }  // namespace GpgFrontend

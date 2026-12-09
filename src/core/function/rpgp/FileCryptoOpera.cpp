@@ -29,6 +29,7 @@
 #include "FileCryptoOpera.h"
 
 #include "core/GFCoreRust.h"
+#include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/PasswordFetcher.h"
@@ -107,13 +108,15 @@ auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
                         const QString& out_path, const GFOperationCallback& cb)
     -> GFError {
-  RunGpgOperaAsync(ctx_.GetChannel(),
-                   [ctx_ptr = &ctx_, keys, in_path, ascii,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return EncryptFileRpgpImpl(*ctx_ptr, keys, in_path, ascii,
-                                                out_path, data_object);
-                   },
-                   cb, "rpgp_op_encrypt", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx_.GetChannel(),
+      [ctx_ptr = &ctx_, keys, in_path, ascii,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return EncryptFileRpgpImpl(*ctx_ptr, keys, in_path, ascii, out_path,
+                                   data_object);
+      },
+      cb, OpSupportTraits<DirEncryptOpTag>::kOpName,
+      OpSupportTraits<DirEncryptOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -196,14 +199,15 @@ auto DecryptFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto DecryptArchiveRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                             const QString& out_path,
                             const GFOperationCallback& cb) -> GFError {
-  RunGpgOperaAsync(ctx_.GetChannel(),
-                   [ctx_ptr = &ctx_, in_path,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return DecryptFileGeneralRpgpImpl(*ctx_ptr, true, in_path,
-                                                       out_path, data_object);
-                   },
-                   cb, "rpgp_op_decrypt_archive",
-                   {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx_.GetChannel(),
+      [ctx_ptr = &ctx_, in_path,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return DecryptFileGeneralRpgpImpl(*ctx_ptr, true, in_path, out_path,
+                                          data_object);
+      },
+      cb, OpSupportTraits<ArchiveDecryptOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -406,7 +410,8 @@ auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
         return EncryptSignFileRpgpImpl(*ctx_ptr, enc_keys, sign_keys, in_path,
                                        ascii, out_path, data_object);
       },
-      cb, "rpgp_op_encrypt_sign_dir", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+      cb, OpSupportTraits<DirEncryptSignOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSignOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -477,14 +482,15 @@ auto DecryptVerifyFileRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
 auto DecryptVerifyArchiveRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
                                   const QString& out_path,
                                   const GFOperationCallback& cb) -> GFError {
-  RunGpgOperaAsync(ctx.GetChannel(),
-                   [ctx_ptr = &ctx, in_path,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return DecryptVerifyFileGeneralRpgpImpl(
-                         *ctx_ptr, true, in_path, out_path, data_object);
-                   },
-                   cb, "rpgp_op_decrypt_archive",
-                   {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx.GetChannel(),
+      [ctx_ptr = &ctx, in_path,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return DecryptVerifyFileGeneralRpgpImpl(*ctx_ptr, true, in_path,
+                                                out_path, data_object);
+      },
+      cb, OpSupportTraits<ArchiveDecryptVerifyOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -535,7 +541,8 @@ auto EncryptSymmetricDirRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
         return EncryptSymmetricFileRpgpImpl(*ctx_ptr, in_path, ascii, out_path,
                                             passphrase, data_object);
       },
-      cb, "rpgp_op_encrypt_symmetric_dir", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+      cb, OpSupportTraits<DirEncryptSymmetricOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSymmetricOpTag>::Versions());
 
   return GFError{};  // The actual result will be delivered via callback
 }
