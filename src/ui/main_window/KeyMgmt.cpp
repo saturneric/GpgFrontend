@@ -740,8 +740,18 @@ void KeyMgmt::init_window_style() {
   // happens to be parented to the MainWindow and a style sheet cascades down
   // the parent chain — and, as the note beside the status-bar hookup says,
   // nothing enforces that parenting.
-  setStyleSheet(MainWindowChromeStyleSheet() +
-                uR"(
+  //
+  // The status bar is only created further down the constructor; asked for
+  // here so it exists to be styled. This window always shows one.
+  statusBar();
+  initWindowStyle();
+
+  // Set on the row itself, like the chrome on the bars: on the window it would
+  // cascade into every dialog this window opens.
+  auto* key_list_menu = key_list_->findChild<QWidget*>(u"KeyListMenu"_s);
+  if (key_list_menu == nullptr) return;
+  key_list_menu->setStyleSheet(
+      uR"(
 /* The key list's tool row is the lower half of this window's chrome, not
    content: same surface as the tool bar above it, with a single hairline under
    the pair, so the two strips read as one block instead of two competing bars.
@@ -767,16 +777,17 @@ void KeyMgmt::align_chrome_insets() {
     return;
   }
 
-  const int handle = key_tool_bar_->isMovable()
-                         ? style()->pixelMetric(QStyle::PM_ToolBarHandleExtent,
+  const int handle =
+      key_tool_bar_->isMovable()
+          ? key_tool_bar_->style()->pixelMetric(QStyle::PM_ToolBarHandleExtent,
                                                 nullptr, key_tool_bar_)
-                         : 0;
+          : 0;
 
   // 2px of that is the tool bar padding from the chrome style sheet; the rest
   // is whatever the active style puts around a tool bar item.
   const int inset = handle + 2 +
-                    style()->pixelMetric(QStyle::PM_ToolBarItemMargin, nullptr,
-                                         key_tool_bar_);
+                    key_tool_bar_->style()->pixelMetric(
+                        QStyle::PM_ToolBarItemMargin, nullptr, key_tool_bar_);
 
   key_list_->SetChromeInset({0, 0, 0, 0}, {inset, 4, inset, 4});
 }

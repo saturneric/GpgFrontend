@@ -104,10 +104,11 @@ class GeneralMainWindow : public QMainWindow {
   /**
    * @brief Wear the shared chrome.
    *
-   * Subclasses that need extra rules should append to
-   * MainWindowChromeStyleSheet() themselves rather than growing the shared
-   * string: a style sheet cascades down the parent chain, so a rule added here
-   * for one window reaches every widget the others own too.
+   * Sets MainWindowChromeStyleSheet() on this window's tool bars and status
+   * bars, which must exist by then, and not on the window: a style sheet
+   * cascades down the parent chain, dialogs included, and every widget under
+   * one pays for the style sheet style. Subclasses that need extra rules set
+   * them on the widget they style, for the same reason.
    */
   void initWindowStyle();
 

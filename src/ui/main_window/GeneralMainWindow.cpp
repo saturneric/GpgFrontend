@@ -79,7 +79,18 @@ void GeneralMainWindow::reloadAppearanceSettings() {
 }
 
 void GeneralMainWindow::initWindowStyle() {
-  setStyleSheet(MainWindowChromeStyleSheet());
+  // On the bars themselves, never on the window. A style sheet cascades to
+  // every descendant, the dialogs this window parents included, and each widget
+  // under one is styled through the style sheet style: that made building a
+  // dialog (Settings most of all) slow for rules that only ever match these
+  // bars. Children of a bar still inherit it, so its buttons look the same.
+  const auto chrome = MainWindowChromeStyleSheet();
+  for (auto *bar : findChildren<QToolBar *>()) {
+    if (bar->window() == this) bar->setStyleSheet(chrome);
+  }
+  for (auto *bar : findChildren<QStatusBar *>()) {
+    if (bar->window() == this) bar->setStyleSheet(chrome);
+  }
 }
 
 GeneralMainWindow::~GeneralMainWindow() = default;
