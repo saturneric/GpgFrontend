@@ -146,7 +146,8 @@ auto TextResult(ScenarioContext& ctx, const QString& tab_title,
 
 auto TextDecryptScenario(ScenarioContext& ctx) -> bool {
   return TextResult(ctx, u"message.asc"_s, Fixture(ctx, u"decrypt.asc"_s),
-                    nullptr, &MainWindow::SlotDecrypt, u"the meeting moved"_s);
+                    nullptr, &MainWindow::SlotDecrypt,
+                    u"I imported your key"_s);
 }
 
 auto TextSignScenario(ScenarioContext& ctx) -> bool {

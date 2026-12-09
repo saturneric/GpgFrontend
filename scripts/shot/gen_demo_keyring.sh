@@ -148,10 +148,10 @@ mkdir -p "$OUT_DIR/fixtures"
 printf 'Hello Alice,\n\nthe quarterly report is attached as agreed.\n\nBob\n' |
   at "$H" "$T_FIXTURE" --armor --local-user "$BOB" --recipient "$ALICE" \
     --sign --encrypt >"$OUT_DIR/fixtures/decrypt-verify.asc"
-printf 'Hello Alice,\n\nthe meeting moved to Thursday at 10:00.\n\nBob\n' |
+printf 'Hello Alice,\n\nI imported your key from the key package with GpgFrontend and\nchecked its fingerprint with you, so this is the first message I\nencrypt to you.\n\nSee you on Thursday for the release.\n\nBob\n' |
   at "$H" "$T_FIXTURE" --armor --recipient "$ALICE" --encrypt \
     >"$OUT_DIR/fixtures/decrypt.asc"
-printf 'The release notes for version 2.0 are final.\n\nAlice\n' |
+printf 'The release notes for GpgFrontend 2.3 are final. Please check this\nsignature before you publish them.\n\nAlice\n' |
   at "$H" "$T_FIXTURE" --local-user "$ALICE" --clearsign \
     >"$OUT_DIR/fixtures/verify.asc"
 printf 'Clock probe message signed by Dave.\n' |
