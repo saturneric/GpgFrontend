@@ -315,7 +315,6 @@ elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
   endif()
 
   message(STATUS "Build System Using Compiler GCC, VERSION: ${CMAKE_CXX_COMPILER_VERSION}")
-  set(USING_COMPILER_GCC 1)
 
 elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
   # using Intel C++
@@ -349,12 +348,6 @@ endif()
 # build. Decided per configuration, so a multi-config generator (Xcode) gets
 # the right one for each, as GF_BUILD_DEBUG already does.
 add_compile_definitions($<IF:$<CONFIG:Debug>,DEBUG,RELEASE>)
-
-# use xcode archive build at macos release at default
-if(CMAKE_BUILD_TYPE STREQUAL "Release" AND APPLE)
-  set(GPGFRONTEND_GENERATE_LINUX_INSTALL_SOFTWARE 0)
-  set(LINUX_INSTALL_SOFTWARE 0)
-endif()
 
 # if enable ASAN
 if(GPGFRONTEND_ENABLE_ASAN)
@@ -465,14 +458,6 @@ if(MINGW)
   message(STATUS "GpgFrontend Configuration For OS Platform Microsoft Windows")
   message(STATUS "Build Environment MINGW")
 
-  set(OS_PLATFORM 0)
-
-  # for mingw, we will always use the system openssl, since it's easier to get
-  # it working on windows and the openssl project provides official pre-built
-  # binaries for windows. And in the msys2 environment, the openssl is also
-  # available as a package, and it's often the latest version.
-  set(USE_SYSTEM_OPENSSL 1)
-
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
@@ -490,8 +475,6 @@ endif()
 # macOS
 if(APPLE)
   message(STATUS "GpgFrontend Configuration For OS Platform MacOS")
-
-  set(OS_PLATFORM 1)
 
   if(XCODE_BUILD)
     # For macOS sandbox, we need to define APPLE_SANDBOX for the source code to
@@ -526,8 +509,6 @@ endif()
 if(ANDROID)
   message(STATUS "GpgFrontend Configuration For OS Platform Android")
 
-  set(OS_PLATFORM 3)
-
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
@@ -547,8 +528,6 @@ endif()
 
 if(LINUX)
   message(STATUS "GpgFrontend Configuration For OS Platform Linux")
-
-  set(OS_PLATFORM 2)
 
   # Get Env Info
   find_program(UNAME_PROGRAM uname)
