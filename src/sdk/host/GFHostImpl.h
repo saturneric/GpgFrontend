@@ -224,6 +224,8 @@ auto GFUIDefaultUserFilePath() -> char*;
 auto GFUITakeCurrentEditorContent() -> GFBufferRef;
 /// A role colour from the application palette, or 0 for an unknown role.
 auto GFUIPaletteColor(int role) -> uint32_t;
+/// The application's sensitive copy (PlatformClipboard.h); 0 or -1.
+auto GFUICopySensitiveText(GFBufferView text, int64_t expiry_seconds) -> int;
 
 /* --- storage ------------------------------------------------------------- */
 

@@ -558,6 +558,10 @@ Editing rich text is not this interface, and will not become flags on it.
   `GFModuleTheme.h` has the C++ side for a module's widgets (`ThemeColor`,
   `Blend`, `IsRestyle`, `SetLabelColor`); it needs QtWidgets, so it is not
   part of `GFModule.h`.
+- **Sensitive copy.** `GFUICopySensitiveText(ctx, text, expiry_seconds)` puts
+  a secret on the clipboard as the application's own dialogs do: marked as
+  sensitive where the platform can, and cleared after the expiry or at quit
+  if it is still there. GUI thread only.
 - **Current document.** `GFEditorCurrentDocument`: id, type, title, path,
   modified. Never the content.
 - **Dragging files out.** A module widget that drags files it holds in

@@ -32,6 +32,8 @@
 #include <QMap>
 #include <QObject>
 #include <QString>
+#include <QThread>
+#include <chrono>
 
 #include "GFHostImpl.h"
 #include "private/GFHostContext.h"
@@ -65,6 +67,21 @@ auto GFUIPaletteColor(int role) -> uint32_t {
     default:
       return 0U;
   }
+}
+
+auto GFUICopySensitiveText(GFBufferView text, int64_t expiry_seconds) -> int {
+  // The clipboard belongs to the GUI thread, as do the expiry timer and the
+  // state it checks.
+  auto* app = QCoreApplication::instance();
+  if (app == nullptr || QThread::currentThread() != app->thread()) {
+    LOG_W() << "GFUICopySensitiveText called off the GUI thread; not copied";
+    return -1;
+  }
+  const auto bytes = GFBufferViewToCore(text);
+  if (bytes.Empty() || expiry_seconds <= 0) return -1;
+  GpgFrontend::UI::UIModuleManager::CopySensitiveText(
+      bytes.ConvertToQString(), std::chrono::seconds(expiry_seconds));
+  return 0;
 }
 
 auto GFUITakeCurrentEditorContent() -> GFBufferRef {

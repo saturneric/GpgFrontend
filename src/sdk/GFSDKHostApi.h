@@ -421,6 +421,11 @@ typedef struct GFHostUiApi {
 
   /** A role colour from the application palette; no widget involved. */
   uint32_t (*theme_color_role)(GFHostContextRef ctx, int role);
+
+  /** Sensitive text onto the clipboard, cleared again after the expiry;
+   *  0 or -1. @p text is borrowed. */
+  int (*copy_sensitive_text)(GFHostContextRef ctx, GFBufferView text,
+                             int64_t expiry_seconds);
 } GFHostUiApi;
 
 /**

@@ -804,6 +804,12 @@ auto UiThemeColorRole(GFHostContextRef ctx, int role) -> uint32_t {
   return GFUIPaletteColor(role);
 }
 
+auto UiCopySensitiveText(GFHostContextRef ctx, GFBufferView text,
+                         int64_t expiry_seconds) -> int {
+  GATE(ctx, GF_HOST_CAP_UI, "ui.copy_sensitive_text", -1);
+  return GFUICopySensitiveText(text, expiry_seconds);
+}
+
 auto UiUserFilePath(GFHostContextRef ctx) -> GFBufferRef {
   GATE(ctx, GF_HOST_CAP_UI, "ui.user_file_path", nullptr);
   auto* path = GFUIDefaultUserFilePath();
@@ -859,6 +865,7 @@ const GFHostUiApi kUiApi = {
     &UiUnregisterTabView,
     &UiRegisterFileExtension,
     &UiThemeColorRole,
+    &UiCopySensitiveText,
 };
 
 /* --- editor -------------------------------------------------------------- */

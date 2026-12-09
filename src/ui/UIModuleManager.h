@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QMutex>
+#include <chrono>
 #include <optional>
 
 #include "core/function/basic/GpgFunctionObject.h"
@@ -85,6 +86,14 @@ class GF_UI_EXPORT UIModuleManager
    * Called at the start of each loop.
    */
   static void MarkGuiLoopStarted();
+
+  /**
+   * @brief Copy a module's secret to the clipboard, cleared after @p expiry
+   * and at quit, marked sensitive where the platform knows how: the same
+   * copy the application's own secrets get. GUI thread only.
+   */
+  static void CopySensitiveText(const QString& text,
+                                std::chrono::seconds expiry);
 
   /**
    * @brief Record a module's translator data reader, and install its
