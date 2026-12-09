@@ -34,7 +34,6 @@ use crate::types::{
 };
 use std::fs::File;
 use std::path::Path;
-use std::slice;
 use std::{
     ffi::{CStr, CString, c_char},
     panic::catch_unwind,
@@ -105,8 +104,8 @@ fn out_sign_meta(
 /// On success `out_result` is populated; free with `gfr_crypto_free_encrypt_result`.
 ///
 /// # Safety
-/// `name`, `in_data`, `pub_keys`, and `out_result` must be non-null;
-/// `in_data` must point to at least `in_len` bytes.
+/// `name`, `pub_keys`, and `out_result` must be non-null; `in_data` must
+/// point to at least `in_len` bytes, and may be null only when `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_encrypt_data(
     channel: i32,
@@ -122,7 +121,7 @@ pub extern "C" fn gfr_crypto_encrypt_data(
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
         // Null pointer checks
-        if name.is_null() || in_data.is_null() || pub_keys.is_null() || out_result.is_null() {
+        if name.is_null() || pub_keys.is_null() || out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
@@ -130,8 +129,7 @@ pub extern "C" fn gfr_crypto_encrypt_data(
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
-        // Convert the plaintext C string to a Rust string slice
-        let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         // Convert the C array of GfrBuffer into a Rust Vec<&str>
         let key_blocks = unsafe { super::key_blocks_arg(pub_keys, pub_keys_count) }?;
@@ -345,7 +343,9 @@ pub extern "C" fn gfr_crypto_encrypt_directory(
 /// Free with `gfr_crypto_free_encrypt_and_sign_result`.
 ///
 /// # Safety
-/// `name`, `in_data`, `pub_keys`, `secret_keys`, and `out_result` must be non-null.
+/// `name`, `pub_keys`, `secret_keys`, and `out_result` must be non-null;
+/// `in_data` must point to at least `in_len` bytes, and may be null only when
+/// `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_encrypt_and_sign_data(
     channel: i32,
@@ -363,12 +363,7 @@ pub extern "C" fn gfr_crypto_encrypt_and_sign_data(
     clear_last_error();
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        if name.is_null()
-            || in_data.is_null()
-            || pub_keys.is_null()
-            || secret_keys.is_null()
-            || out_result.is_null()
-        {
+        if name.is_null() || pub_keys.is_null() || secret_keys.is_null() || out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
@@ -377,7 +372,7 @@ pub extern "C" fn gfr_crypto_encrypt_and_sign_data(
         let name_str = unsafe { CStr::from_ptr(name) }
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
-        let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         // Safely extract public keys
         let pkey_blocks = unsafe { super::key_blocks_arg(pub_keys, pub_keys_count) }?;
@@ -679,7 +674,8 @@ pub extern "C" fn gfr_crypto_encrypt_and_sign_directory(
 /// Free with `gfr_crypto_free_encrypt_result`.
 ///
 /// # Safety
-/// `name`, `in_data`, and `out_result` must be non-null; `in_data` must be at least `in_len` bytes.
+/// `name` and `out_result` must be non-null; `in_data` must be at least
+/// `in_len` bytes, and may be null only when `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_encrypt_data_symmetric(
     channel: i32,
@@ -693,7 +689,7 @@ pub extern "C" fn gfr_crypto_encrypt_data_symmetric(
     clear_last_error();
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        if name.is_null() || in_data.is_null() || out_result.is_null() {
+        if name.is_null() || out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
@@ -701,7 +697,7 @@ pub extern "C" fn gfr_crypto_encrypt_data_symmetric(
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
-        let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         let mut out_buf = Vec::new();
 
@@ -916,7 +912,7 @@ mod ffi_encrypt_tests {
                 0,
                 name.as_ptr(),
                 std::ptr::null(),
-                0,
+                1,
                 certs.as_ptr(),
                 1,
                 true,
@@ -1186,7 +1182,7 @@ mod ffi_encrypt_tests {
                 0,
                 name.as_ptr(),
                 std::ptr::null(),
-                0,
+                1,
                 true,
                 cb::pwd_correct,
                 out.as_mut_ptr()
@@ -1205,6 +1201,66 @@ mod ffi_encrypt_tests {
             ),
             GfrStatus::ErrorInvalidInput
         );
+    }
+
+    #[test]
+    fn a_null_pointer_with_length_0_is_an_empty_text() {
+        // An empty `GFBuffer` hands out null: its zero bytes are encrypted,
+        // as GnuPG encrypts them.
+        let name = CString::new("").expect("no NUL");
+        let key = &keys::V4_SIGN;
+        let certs = [kbuf(&key.public_armored)];
+        let signers = [kbuf(&key.secret_armored)];
+
+        let mut out = MaybeUninit::<GfrEncryptResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_encrypt_data(
+                0,
+                name.as_ptr(),
+                std::ptr::null(),
+                0,
+                certs.as_ptr(),
+                certs.len(),
+                true,
+                out.as_mut_ptr()
+            ),
+            GfrStatus::Success
+        );
+        crate::ffi::mem::gfr_crypto_free_encrypt_result(&mut unsafe { out.assume_init() });
+
+        let mut out = MaybeUninit::<GfrEncryptResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_encrypt_data_symmetric(
+                0,
+                name.as_ptr(),
+                std::ptr::null(),
+                0,
+                true,
+                cb::pwd_correct,
+                out.as_mut_ptr()
+            ),
+            GfrStatus::Success
+        );
+        crate::ffi::mem::gfr_crypto_free_encrypt_result(&mut unsafe { out.assume_init() });
+
+        let mut out = MaybeUninit::<GfrEncryptAndSignResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_encrypt_and_sign_data(
+                0,
+                name.as_ptr(),
+                std::ptr::null(),
+                0,
+                certs.as_ptr(),
+                certs.len(),
+                signers.as_ptr(),
+                signers.len(),
+                cb::pwd_correct,
+                true,
+                out.as_mut_ptr()
+            ),
+            GfrStatus::Success
+        );
+        crate::ffi::mem::gfr_crypto_free_encrypt_and_sign_result(&mut unsafe { out.assume_init() });
     }
 
     #[test]

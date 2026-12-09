@@ -107,12 +107,12 @@ TEST_F(RpgpCoreTest, Rfc9580EncryptDecryptRoundTripBinary) {
   EXPECT_EQ(out, plain);
 }
 
-TEST_F(RpgpCoreTest, Rfc9580EncryptRejectsEmptyPayload) {
-  // The engine deliberately refuses to encrypt an empty payload ("No data to
-  // encrypt"): there is nothing to protect, so the operation is an input error.
-  auto [err, obj] = MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
-                        .EncryptSync({Key1Pub()}, GFBuffer(QByteArray()), true);
-  EXPECT_FALSE(err.Ok());
+TEST_F(RpgpCoreTest, Rfc9580EncryptsAnEmptyPayload) {
+  // An empty text is encrypted, as GnuPG does, and decrypts to nothing.
+  GFError err;
+  auto out = EncryptThenDecrypt(GFBuffer(QByteArray()), true, &err);
+  ASSERT_TRUE(err.Ok()) << DescribeGFError(err).second.toStdString();
+  EXPECT_TRUE(out.Empty());
 }
 
 TEST_F(RpgpCoreTest, Rfc9580EncryptDecryptBinaryPayloadWithNul) {
@@ -246,13 +246,21 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyDetachedTamperedDataFails) {
             GFErrorCode::kBAD_SIGNATURE);
 }
 
-TEST_F(RpgpCoreTest, Rfc9580SignRejectsEmptyPayload) {
-  // Signing an empty payload is rejected as an input error, matching encrypt.
+TEST_F(RpgpCoreTest, Rfc9580SignsAnEmptyPayload) {
+  // An empty text is signed, as GnuPG does, and the signature verifies.
+  const auto empty = GFBuffer(QByteArray());
   auto [s_err, s_obj] =
       MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
-          .SignSync({Key1Secret()}, GFBuffer(QByteArray()),
-                    GpgSignMode::kDETACH, true);
-  EXPECT_FALSE(s_err.Ok());
+          .SignSync({Key1Secret()}, empty, GpgSignMode::kDETACH, true);
+  ASSERT_TRUE(s_err.Ok());
+  auto sig = ExtractParams<GFBuffer>(s_obj, 1);
+  auto [v_err, v_obj] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .VerifySync(empty, sig);
+  ASSERT_TRUE(v_err.Ok());
+  auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
+  ASSERT_FALSE(r.GetSignature().empty());
+  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignVerifyBinaryPayload) {
@@ -345,22 +353,19 @@ TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyBinaryPayload) {
 }
 
 TEST_F(RpgpCoreTest, Rfc9580EncryptSignEmptyPayloadIsSafe) {
-  // Encrypt-only and sign-only reject an empty payload as an input error.
-  // The combined path must do the same: reporting success for a ciphertext
-  // that then fails to decrypt hands the user a message nobody can read.
+  // An empty payload encrypted and signed must decrypt and verify: success
+  // for a ciphertext nobody can read would be worse than a refusal.
   auto [e_err, e_obj] =
       MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
           .EncryptSignSync({Key1Pub()}, {Key1Secret()}, GFBuffer(QByteArray()),
                            true);
-  if (e_err.Ok() && e_obj->Check<GpgEncryptResult, GpgSignResult, GFBuffer>()) {
-    auto [d_err, d_obj] =
-        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
-            .DecryptVerifySync(ExtractParams<GFBuffer>(e_obj, 2));
-    ADD_FAILURE() << "empty payload encrypted and signed with success; "
-                     "decrypt-verify of the result returned "
-                  << DescribeGFError(d_err).second.toStdString();
-  }
-  EXPECT_EQ(e_err.code, GFErrorCode::kINVALID_DATA);
+  ASSERT_TRUE(e_err.Ok());
+  ASSERT_TRUE((e_obj->Check<GpgEncryptResult, GpgSignResult, GFBuffer>()));
+  auto [d_err, d_obj] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .DecryptVerifySync(ExtractParams<GFBuffer>(e_obj, 2));
+  ASSERT_TRUE(d_err.Ok()) << DescribeGFError(d_err).second.toStdString();
+  EXPECT_TRUE(ExtractParams<GFBuffer>(d_obj, 2).Empty());
 }
 
 // --- symmetric round-trips --------------------------------------------------
