@@ -84,22 +84,17 @@ constexpr uint32_t kEverything =
     GF_HTML_POLICY_NO_PERSISTENCE | GF_HTML_POLICY_NO_PERMISSIONS |
     GF_HTML_POLICY_NO_DNS_PREFETCH | GF_HTML_POLICY_NO_PLUGINS;
 
-void OnGui(const std::function<void()>& fn) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), fn,
-                            Qt::BlockingQueuedConnection);
-}
-
 /// Let whatever is already queued on the GUI thread run: part answers are
 /// posted, never delivered inside the request.
 void Settle() {
-  OnGui([] {});
-  OnGui([] {});
+  RunOnMainThread([] {});
+  RunOnMainThread([] {});
 }
 
 /// Whether the Host's own renderer -- the empty owner -- is registered.
 auto HasHostRenderer() -> bool {
   bool has = false;
-  OnGui([&] {
+  RunOnMainThread([&] {
     has = HtmlViewService::Instance().ProviderOwners().contains(QString());
   });
   return has;
@@ -115,7 +110,8 @@ auto WaitForHostRenderer() -> bool {
     // WebKit answers on the main run loop, which the offscreen platform the
     // tests run under never spins on its own; the application, on Cocoa,
     // always does.
-    OnGui([] { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false); });
+    RunOnMainThread(
+        [] { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false); });
   }
   waited = true;
 #endif
@@ -243,7 +239,7 @@ class HtmlViewTest : public ::testing::Test {
     // The Host's own renderer outranks any module's: detached for the test,
     // and put back after it.
     host_renderer_ = WaitForHostRenderer();
-    OnGui([this] {
+    RunOnMainThread([this] {
       // The process may have a real renderer: gf_test starts the
       // application, modules and all, and a tree built with the WebEngine
       // module activates it. These tests are about the fake alone.
@@ -261,7 +257,7 @@ class HtmlViewTest : public ::testing::Test {
   }
 
   void TearDown() override {
-    OnGui([this] {
+    RunOnMainThread([this] {
       auto& service = HtmlViewService::Instance();
       for (const auto* m :
            {kConsumer, kOtherConsumer, kProvider, kOtherProvider}) {
@@ -272,7 +268,7 @@ class HtmlViewTest : public ::testing::Test {
       service.SetLinkHandler({});
       if (host_renderer_) UI::RegisterPlatformHtmlViewRenderer();
     });
-    OnGui([this] {
+    RunOnMainThread([this] {
       for (const auto& root : roots_) delete root.data();
     });
     Settle();
@@ -289,7 +285,7 @@ class HtmlViewTest : public ::testing::Test {
     s.create = &CreateRoot;
     s.dialog = &kDlg;
     quint64 id = 0;
-    OnGui([&] {
+    RunOnMainThread([&] {
       GFNativeWidgetRegister(ctx(), &s);  // once per module; later: refused
       const auto instance = UI::NativeInstances::Instance().Create(
           module + ".mail", {}, &container_);
@@ -306,7 +302,7 @@ class HtmlViewTest : public ::testing::Test {
     QWidget* slot = nullptr;
     const auto instance = make_instance(consumer_, kConsumer, &slot);
     uint64_t view = 0;
-    OnGui([&] {
+    RunOnMainThread([&] {
       EXPECT_EQ(
           GFHtmlViewCreate(consumer_(), instance, slot,
                            GF_HTML_VIEW_PRESET_MAIL, &OnEvent, nullptr, &view),
@@ -318,7 +314,7 @@ class HtmlViewTest : public ::testing::Test {
   void register_fake(uint32_t enforceable = kEverything,
                      uint32_t features = 0) {
     const auto spec = Spec(enforceable, features);
-    OnGui([&] {
+    RunOnMainThread([&] {
       ASSERT_EQ(GFHtmlProviderRegister(provider_(), &spec), GF_HTML_VIEW_OK);
     });
   }
@@ -327,7 +323,7 @@ class HtmlViewTest : public ::testing::Test {
 
   /// Already on the GUI thread. The GUI thread keeps running between two
   /// blocking calls from here, so a step that must follow another with no
-  /// queued answer in between is made inside one OnGui() with these.
+  /// queued answer in between is made inside one RunOnMainThread() with these.
   auto load_now(uint64_t view, const QByteArray& body, const Parts& parts,
                 size_t* dropped = nullptr) -> int {
     auto* body_ref = GFBufferNewFromBytes(consumer_(), body.constData(),
@@ -359,14 +355,14 @@ class HtmlViewTest : public ::testing::Test {
   auto load_body(uint64_t view, const QByteArray& body, const Parts& parts,
                  size_t* dropped = nullptr) -> int {
     int rc = 0;
-    OnGui([&] { rc = load_now(view, body, parts, dropped); });
+    RunOnMainThread([&] { rc = load_now(view, body, parts, dropped); });
     return rc;
   }
 
   auto request_part(uint64_t view, const QString& session, const char* cid,
                     SdkTestContext* who = nullptr) -> std::pair<int, uint64_t> {
     std::pair<int, uint64_t> out{};
-    OnGui([&] { out = ask(view, session, cid, who); });
+    RunOnMainThread([&] { out = ask(view, session, cid, who); });
     return out;
   }
 
@@ -502,7 +498,7 @@ TEST_F(HtmlViewTest, WithoutARendererEverythingAnswersUnavailable) {
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
   ASSERT_NE(instance, 0U);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_E_UNAVAILABLE);
     uint64_t view = 7;
@@ -524,7 +520,7 @@ TEST_F(HtmlViewTest, TheTablesNeedTheirCapabilities) {
       << "embedding a view does not make a module a renderer";
 
   const auto spec = Spec(kEverything);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(plain(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_E_UNAVAILABLE);
     EXPECT_EQ(GFHtmlProviderRegister(consumer_(), &spec),
@@ -536,7 +532,7 @@ TEST_F(HtmlViewTest, ARendererThatCannotEnforceEveryBitIsNeverUsed) {
   register_fake(kEverything & ~GF_HTML_POLICY_NO_DNS_PREFETCH);
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_E_POLICY);
     uint64_t view = 0;
@@ -553,7 +549,7 @@ TEST_F(HtmlViewTest, ARendererThatRefusesAtRunTimeCreatesNothing) {
   g_renderer.refuse_create = true;
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
-  OnGui([&] {
+  RunOnMainThread([&] {
     uint64_t view = 0;
     EXPECT_EQ(
         GFHtmlViewCreate(consumer_(), instance, slot, GF_HTML_VIEW_PRESET_MAIL,
@@ -571,7 +567,7 @@ TEST_F(HtmlViewTest, ARendererMayRegisterFromItsActivationThread) {
   EXPECT_TRUE(Module::IsModuleLibraryPinned(kProvider))
       << "pinned at once, before any deactivation could race it";
   Settle();
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_OK);
   });
@@ -580,7 +576,7 @@ TEST_F(HtmlViewTest, ARendererMayRegisterFromItsActivationThread) {
 TEST_F(HtmlViewTest, AnUnknownInterfaceGenerationIsRefused) {
   auto spec = Spec(kEverything);
   spec.interface_version = GF_HTML_VIEW_PROVIDER_V1 + 1;
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlProviderRegister(provider_(), &spec),
               GF_HTML_VIEW_E_INVALID);
   });
@@ -590,7 +586,7 @@ TEST_F(HtmlViewTest, ARendererThatNeedsARestartIsListedButNeverUsed) {
   register_fake(kEverything, GF_HTML_PROVIDER_FEATURE_RESTART_REQUIRED);
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_E_RESTART_REQUIRED)
         << "never served on a scheme its engine does not know";
@@ -603,7 +599,7 @@ TEST_F(HtmlViewTest, ARendererThatNeedsARestartIsListedButNeverUsed) {
   });
   EXPECT_EQ(g_renderer.created, 0);
   register_fake();
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_OK);
   });
@@ -621,7 +617,7 @@ TEST_F(HtmlViewTest, AViewGoesOnlyIntoTheCallersOwnInstanceAndSlot) {
   ASSERT_NE(mine, 0U);
   ASSERT_NE(theirs, 0U);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     uint64_t view = 0;
     // Someone else's instance, even with its real slot.
     EXPECT_EQ(
@@ -669,7 +665,7 @@ TEST_F(HtmlViewTest, AViewAnswersOnlyToItsConsumerAndItsRenderer) {
             GF_HTML_VIEW_OK);
   const auto session = HtmlViewService::Instance().CurrentSession(view);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* body = GFBufferNewFromBytes(other_consumer_(), "x", 1);
     EXPECT_EQ(
         GFHtmlViewLoad(other_consumer_(), view, body, nullptr, 0, nullptr),
@@ -697,7 +693,7 @@ TEST_F(HtmlViewTest, ALoadNeverTakesAnotherModulesBuffer) {
   const auto view = make_view();
   ASSERT_NE(view, 0U);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* theirs = GFBufferNewFromBytes(other_consumer_(), "theirs", 6);
     ASSERT_NE(theirs, nullptr);
     const auto before = GFBufferOutstandingCount(other_consumer_());
@@ -769,7 +765,7 @@ TEST_F(HtmlViewTest, APartIsServedOnlyForTheCurrentSessionOfItsOwnView) {
 
   std::pair<int, uint64_t> ok;
   std::pair<int, uint64_t> missing;
-  OnGui([&] {
+  RunOnMainThread([&] {
     ok = ask(view, session, "cid:p%40x");
     missing = ask(view, session, "nope@x");
     EXPECT_TRUE(g_parts.isEmpty()) << "never answered inside the request";
@@ -793,7 +789,7 @@ TEST_F(HtmlViewTest, ANewDocumentMakesEveryRequestOnTheOldOneStale) {
             GF_HTML_VIEW_OK);
   const auto old_session = HtmlViewService::Instance().CurrentSession(view);
   // Replaced before the answer arrives.
-  OnGui([&] {
+  RunOnMainThread([&] {
     ASSERT_EQ(ask(view, old_session, "p@x").first, GF_HTML_VIEW_OK);
     ASSERT_EQ(load_now(view, "b", {{"<p@x>", "image/png", "PNG"}}),
               GF_HTML_VIEW_OK);
@@ -807,7 +803,7 @@ TEST_F(HtmlViewTest, ANewDocumentMakesEveryRequestOnTheOldOneStale) {
 
   // Clearing retires the session just the same.
   const auto current = HtmlViewService::Instance().CurrentSession(view);
-  OnGui([&] {
+  RunOnMainThread([&] {
     ASSERT_EQ(ask(view, current, "p@x").first, GF_HTML_VIEW_OK);
     EXPECT_EQ(GFHtmlViewClear(consumer_(), view), GF_HTML_VIEW_OK);
   });
@@ -825,7 +821,7 @@ TEST_F(HtmlViewTest, ACancelledRequestIsNeverAnsweredAndCancelsOnce) {
   ASSERT_EQ(load_body(view, "a", {{"<p@x>", "image/png", "PNG"}}),
             GF_HTML_VIEW_OK);
   const auto session = HtmlViewService::Instance().CurrentSession(view);
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto request = ask(view, session, "p@x");
     ASSERT_EQ(request.first, GF_HTML_VIEW_OK);
     EXPECT_EQ(GFHtmlProviderCancelPart(other_provider_(), request.second),
@@ -846,7 +842,7 @@ TEST_F(HtmlViewTest, DestroyingAViewDropsWhatItsRendererAskedFor) {
   ASSERT_EQ(load_body(view, "a", {{"<p@x>", "image/png", "PNG"}}),
             GF_HTML_VIEW_OK);
   const auto session = HtmlViewService::Instance().CurrentSession(view);
-  OnGui([&] {
+  RunOnMainThread([&] {
     ASSERT_EQ(ask(view, session, "p@x").first, GF_HTML_VIEW_OK);
     EXPECT_EQ(GFHtmlViewDestroy(consumer_(), view), GF_HTML_VIEW_OK);
   });
@@ -862,7 +858,7 @@ TEST_F(HtmlViewTest, DestroyingAViewDropsWhatItsRendererAskedFor) {
 TEST_F(HtmlViewTest, ALinkIsTheHostsToOpenAndTheConsumersToHearAbout) {
   register_fake();
   const auto view = make_view();
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlProviderLinkActivated(provider_(), view,
                                           "https://example.com/a?b=c"),
               GF_HTML_VIEW_OK);
@@ -885,7 +881,7 @@ TEST_F(HtmlViewTest, AWithdrawnRendererIsDrainedInOrderAndStaysMapped) {
   ASSERT_EQ(load_body(view, "a", {{"<p@x>", "image/png", "PNG"}}),
             GF_HTML_VIEW_OK);
   const auto session = HtmlViewService::Instance().CurrentSession(view);
-  OnGui([&] {
+  RunOnMainThread([&] {
     ASSERT_EQ(ask(view, session, "p@x").first, GF_HTML_VIEW_OK);
     HtmlViewService::Instance().WithdrawModule(kProvider);
   });
@@ -898,7 +894,7 @@ TEST_F(HtmlViewTest, AWithdrawnRendererIsDrainedInOrderAndStaysMapped) {
   EXPECT_EQ(HtmlViewService::Instance().PendingPartCount(), 0);
   EXPECT_TRUE(Module::IsModuleLibraryPinned(kProvider))
       << "an engine is never unmapped from a live process";
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
               GF_HTML_VIEW_E_UNAVAILABLE);
   });
@@ -908,7 +904,7 @@ TEST_F(HtmlViewTest, AnInstanceThatGoesTakesItsViewsWithIt) {
   register_fake();
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
-  OnGui([&] {
+  RunOnMainThread([&] {
     uint64_t view = 0;
     ASSERT_EQ(
         GFHtmlViewCreate(consumer_(), instance, slot, GF_HTML_VIEW_PRESET_MAIL,
@@ -928,7 +924,7 @@ TEST(HtmlViewPlatformTest, TheHostsOwnEngineRendererServesTheMailPreset) {
   ASSERT_TRUE(WaitForHostRenderer())
       << "the platform's engine never registered its renderer";
   int available = HtmlViewService::kFAILED;
-  OnGui([&] {
+  RunOnMainThread([&] {
     available = HtmlViewService::Instance().Available(GF_HTML_VIEW_PRESET_MAIL);
   });
   EXPECT_EQ(available, HtmlViewService::kOK);

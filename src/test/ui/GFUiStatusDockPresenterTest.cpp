@@ -65,13 +65,6 @@ using UI::InfoBoardWidget;
 using UI::StatusDockPresentation;
 using UI::StatusDockPresenter;
 
-/// Run @p work on the GUI thread and wait for it.
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 /// No upper limit. QWIDGETSIZE_MAX is what the presenter sets; once the
 /// dock's own layout has run, it reports the layout's QLAYOUTSIZE_MAX instead,
 /// and both mean the same thing.
@@ -182,7 +175,7 @@ struct PresenterFixture {
 }  // namespace
 
 TEST(GFUiStatusDockPresenterTest, CollapseKeepsTheDockVisibleAsAThinBar) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     const int expanded = f.dock->height();
 
@@ -204,7 +197,7 @@ TEST(GFUiStatusDockPresenterTest, CollapseKeepsTheDockVisibleAsAThinBar) {
 }
 
 TEST(GFUiStatusDockPresenterTest, CollapsedBarKeepsOnlyTheEssentialControls) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
 
@@ -226,7 +219,7 @@ TEST(GFUiStatusDockPresenterTest, CollapsedBarKeepsOnlyTheEssentialControls) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ExpandBringsBackTheSameResult) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.board->SetInfoBoard(u"bad signature"_s, kINFO_ERROR_CRITICAL);
     const auto text = f.RawText();
@@ -248,7 +241,7 @@ TEST(GFUiStatusDockPresenterTest, ExpandBringsBackTheSameResult) {
 }
 
 TEST(GFUiStatusDockPresenterTest, IndicatorKeepsTheResultColourWhileCollapsed) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.board->SetInfoBoard(u"bad"_s, kINFO_ERROR_CRITICAL);
     f.Collapse();
@@ -274,7 +267,7 @@ TEST(GFUiStatusDockPresenterTest, IndicatorKeepsTheResultColourWhileCollapsed) {
 }
 
 TEST(GFUiStatusDockPresenterTest, TheBarsCloseButtonIsTheDocksX) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
 
@@ -288,7 +281,7 @@ TEST(GFUiStatusDockPresenterTest, TheBarsCloseButtonIsTheDocksX) {
 }
 
 TEST(GFUiStatusDockPresenterTest, OnlyANewResultExpands) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     int expansions = 0;
     QObject::connect(f.presenter,
@@ -319,7 +312,7 @@ TEST(GFUiStatusDockPresenterTest, OnlyANewResultExpands) {
 }
 
 TEST(GFUiStatusDockPresenterTest, TheXHidesAndDoesNotCollapse) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.UserCloses();
 
@@ -330,7 +323,7 @@ TEST(GFUiStatusDockPresenterTest, TheXHidesAndDoesNotCollapse) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ViewMenuTogglesTheWholeDock) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
     auto* view = f.dock->toggleViewAction();
@@ -352,7 +345,7 @@ TEST(GFUiStatusDockPresenterTest, ViewMenuTogglesTheWholeDock) {
 }
 
 TEST(GFUiStatusDockPresenterTest, EnteringACompactContextCollapses) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetCompactContext(true);
     EXPECT_TRUE(f.presenter->InCompactContext());
@@ -362,7 +355,7 @@ TEST(GFUiStatusDockPresenterTest, EnteringACompactContextCollapses) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AHiddenDockIsNotTurnedIntoACollapsedOne) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.UserCloses();
 
@@ -376,7 +369,7 @@ TEST(GFUiStatusDockPresenterTest, AHiddenDockIsNotTurnedIntoACollapsedOne) {
 
 TEST(GFUiStatusDockPresenterTest,
      AFloatingPanelIsNotCollapsedByACompactContext) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.dock->setFloating(true);
     PresenterFixture::Settle();
@@ -392,7 +385,7 @@ TEST(GFUiStatusDockPresenterTest,
 }
 
 TEST(GFUiStatusDockPresenterTest, FloatingAnAutoCollapsedPanelExpandsIt) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetCompactContext(true);
     ASSERT_TRUE(f.Collapsed());
@@ -409,7 +402,7 @@ TEST(GFUiStatusDockPresenterTest, FloatingAnAutoCollapsedPanelExpandsIt) {
 
 TEST(GFUiStatusDockPresenterTest,
      RedockingInsideACompactContextCollapsesAgain) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetCompactContext(true);
     f.dock->setFloating(true);
@@ -437,7 +430,7 @@ TEST(GFUiStatusDockPresenterTest,
 }
 
 TEST(GFUiStatusDockPresenterTest, AUserCollapseOfAFloatingPanelIsKept) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.dock->setFloating(true);
     PresenterFixture::Settle();
@@ -452,7 +445,7 @@ TEST(GFUiStatusDockPresenterTest, AUserCollapseOfAFloatingPanelIsKept) {
 
 TEST(GFUiStatusDockPresenterTest,
      RedockingAfterTheUserExpandedDoesNotCollapse) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.dock->setFloating(true);
     PresenterFixture::Settle();
@@ -466,7 +459,7 @@ TEST(GFUiStatusDockPresenterTest,
 }
 
 TEST(GFUiStatusDockPresenterTest, CompactToCompactKeepsTheUsersChoice) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetCompactContext(true);  // ordinary -> Email A
     f.Expand();                            // the user opens it
@@ -478,7 +471,7 @@ TEST(GFUiStatusDockPresenterTest, CompactToCompactKeepsTheUsersChoice) {
 }
 
 TEST(GFUiStatusDockPresenterTest, LeavingTheCompactContextRestoresThePrevious) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
 
     // Expanded before; the user expanded and collapsed again inside.
@@ -499,7 +492,7 @@ TEST(GFUiStatusDockPresenterTest, LeavingTheCompactContextRestoresThePrevious) {
 }
 
 TEST(GFUiStatusDockPresenterTest, EachPageGetsBackWhatItWasLeftShowing) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject a;
     QObject b;
@@ -517,7 +510,7 @@ TEST(GFUiStatusDockPresenterTest, EachPageGetsBackWhatItWasLeftShowing) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ACompactPageTheUserExpandedStaysExpanded) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject ordinary;
     QObject note;
@@ -543,7 +536,7 @@ TEST(GFUiStatusDockPresenterTest, ACompactPageTheUserExpandedStaysExpanded) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ANewPageStartsFromItsOwnConfiguration) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject ordinary;
     QObject other_ordinary;
@@ -569,7 +562,7 @@ TEST(GFUiStatusDockPresenterTest, ANewPageStartsFromItsOwnConfiguration) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AFloatingPanelWaitsToCollapseForANewNote) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject note;
     f.dock->setFloating(true);
@@ -584,7 +577,7 @@ TEST(GFUiStatusDockPresenterTest, AFloatingPanelWaitsToCollapseForANewNote) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ComingBackToAPageKeepsAHiddenDockHidden) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject a;
     QObject b;
@@ -600,7 +593,7 @@ TEST(GFUiStatusDockPresenterTest, ComingBackToAPageKeepsAHiddenDockHidden) {
 }
 
 TEST(GFUiStatusDockPresenterTest, APageThatGoesAwayIsForgotten) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     QObject stays;
     auto* gone = new QObject();
@@ -619,7 +612,7 @@ TEST(GFUiStatusDockPresenterTest, APageThatGoesAwayIsForgotten) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ResetChangesNeitherAxis) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.board->SetInfoBoard(u"x"_s, kINFO_ERROR_OK);
 
@@ -640,7 +633,7 @@ TEST(GFUiStatusDockPresenterTest, ResetChangesNeitherAxis) {
 }
 
 TEST(GFUiStatusDockPresenterTest, SavedStateCarriesTheExpandedHeight) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     QByteArray state;
     int bar = 0;
     {
@@ -664,7 +657,7 @@ TEST(GFUiStatusDockPresenterTest, SavedStateCarriesTheExpandedHeight) {
 }
 
 TEST(GFUiStatusDockPresenterTest, SavedStateKeepsAHiddenDockHidden) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     QByteArray state;
     {
       PresenterFixture f;
@@ -682,7 +675,7 @@ TEST(GFUiStatusDockPresenterTest, SavedStateKeepsAHiddenDockHidden) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ACancelledCloseKeepsTheBar) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
     const int bar = f.dock->height();
@@ -704,7 +697,7 @@ TEST(GFUiStatusDockPresenterTest, ACancelledCloseKeepsTheBar) {
 }
 
 TEST(GFUiStatusDockPresenterTest, PagesDoNotPreferCompactUnlessTheyOptIn) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     auto* edit = new UI::TextEdit(nullptr);
     edit->SlotNewTab();
     auto* page = edit->CurPageTextEdit();
@@ -717,7 +710,7 @@ TEST(GFUiStatusDockPresenterTest, PagesDoNotPreferCompactUnlessTheyOptIn) {
 // ------------------------------------------------------------ transitions
 
 TEST(GFUiStatusDockPresenterTest, AnimatedCollapseEndsAsTheBar) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetTransitionDuration(StatusDockPresenter::kTransitionMs);
     const int expanded = f.dock->height();
@@ -738,7 +731,7 @@ TEST(GFUiStatusDockPresenterTest, AnimatedCollapseEndsAsTheBar) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AnimatedExpandRestoresTheRememberedPanel) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     const int expanded = f.dock->height();
     const int min_height = f.dock->minimumHeight();
@@ -760,7 +753,7 @@ TEST(GFUiStatusDockPresenterTest, AnimatedExpandRestoresTheRememberedPanel) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ACollapseMidExpansionTurnsAround) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
     const int bar = f.dock->height();
@@ -781,7 +774,7 @@ TEST(GFUiStatusDockPresenterTest, ACollapseMidExpansionTurnsAround) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AnExpandMidCollapseTurnsAround) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     const int expanded = f.dock->height();
     f.presenter->SetTransitionDuration(StatusDockPresenter::kTransitionMs);
@@ -801,7 +794,7 @@ TEST(GFUiStatusDockPresenterTest, AnExpandMidCollapseTurnsAround) {
 }
 
 TEST(GFUiStatusDockPresenterTest, ANewResultExpandsSmoothlyToo) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.Collapse();
     f.presenter->SetTransitionDuration(StatusDockPresenter::kTransitionMs);
@@ -815,7 +808,7 @@ TEST(GFUiStatusDockPresenterTest, ANewResultExpandsSmoothlyToo) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AnimatedAndInstantEndInTheSameLayout) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     struct Final {
       int height, min, max;
       bool collapsed, board;
@@ -849,7 +842,7 @@ TEST(GFUiStatusDockPresenterTest, AnimatedAndInstantEndInTheSameLayout) {
 }
 
 TEST(GFUiStatusDockPresenterTest, SavingMidTransitionSavesARealState) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     f.presenter->SetTransitionDuration(StatusDockPresenter::kTransitionMs);
     f.presenter->Collapse();
@@ -865,7 +858,7 @@ TEST(GFUiStatusDockPresenterTest, SavingMidTransitionSavesARealState) {
 }
 
 TEST(GFUiStatusDockPresenterTest, DestroyingMidTransitionLeavesNothingRunning) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     {
       PresenterFixture f;
       f.presenter->SetTransitionDuration(StatusDockPresenter::kTransitionMs);
@@ -895,7 +888,7 @@ auto SavedLayout(int height, int* actual) -> QByteArray {
 }
 
 TEST(GFUiStatusDockPresenterTest, ARestoredPanelKeepsItsSavedHeight) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     int saved = 0;
     const auto state = SavedLayout(330, &saved);
     ASSERT_GT(saved, 200);
@@ -916,7 +909,7 @@ TEST(GFUiStatusDockPresenterTest, ARestoredPanelKeepsItsSavedHeight) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AStartupInCompactExpandsToTheSavedHeight) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     int saved = 0;
     const auto state = SavedLayout(330, &saved);
 
@@ -935,7 +928,7 @@ TEST(GFUiStatusDockPresenterTest, AStartupInCompactExpandsToTheSavedHeight) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AnExpandWhileTheWindowIsHiddenLandsOnShow) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     PresenterFixture f;
     const int expanded = f.dock->height();
     f.Collapse();
@@ -953,7 +946,7 @@ TEST(GFUiStatusDockPresenterTest, AnExpandWhileTheWindowIsHiddenLandsOnShow) {
 }
 
 TEST(GFUiStatusDockPresenterTest, TheSavedHeightIsTheOneTheUserDragged) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     QByteArray state;
     int dragged = 0;
     {
@@ -981,7 +974,7 @@ TEST(GFUiStatusDockPresenterTest, TheSavedHeightIsTheOneTheUserDragged) {
 
 TEST(GFUiStatusDockPresenterTest,
      QuittingWhileCollapsedSavesTheExpandedHeight) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     QByteArray state;
     int expanded = 0;
     {
@@ -1005,7 +998,7 @@ TEST(GFUiStatusDockPresenterTest,
 }
 
 TEST(GFUiStatusDockPresenterTest, ATallFrontTabDoesNotShrinkTheSavedPanel) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     // Its own settings name, emptied first, so no other run leaks in.
     const auto name = u"test_status_dock_tall_front_tab"_s;
     {
@@ -1060,7 +1053,7 @@ auto Remembered(const QString& name) -> int {
 }
 
 TEST(GFUiStatusDockPresenterTest, APanelStuckAtItsMinimumIsHealedOnStart) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     // What an earlier build left behind: the layout AND the remembered height
     // both at the dock's minimum, so every start restored it there.
     const auto name = u"test_status_dock_stuck_minimum"_s;
@@ -1089,7 +1082,7 @@ TEST(GFUiStatusDockPresenterTest, APanelStuckAtItsMinimumIsHealedOnStart) {
 }
 
 TEST(GFUiStatusDockPresenterTest, AHeightTheDockWasPushedToIsNeverRemembered) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     const auto name = u"test_status_dock_pushed"_s;
     Remember(name, 0);
 

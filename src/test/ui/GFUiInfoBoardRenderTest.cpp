@@ -59,12 +59,6 @@ namespace {
 using GpgFrontend::GpgOperaResult;
 using UI::InfoBoardWidget;
 
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 auto Key(const char* text) -> QString {
   return QCoreApplication::translate("GpgFrontend::InfoBoardReport", text);
 }
@@ -201,7 +195,7 @@ auto EngineError(const QString& text, const QString& detail)
 }  // namespace
 
 TEST(GFUiInfoBoardRenderTest, EverySourceSitsAtTheRightOfItsCardsHeader) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     GpgOpResultInfo info;
     info.status = 1;
@@ -239,7 +233,7 @@ TEST(GFUiInfoBoardRenderTest, EverySourceSitsAtTheRightOfItsCardsHeader) {
 
 TEST(GFUiInfoBoardRenderTest,
      ALongSourceIsCutInTheMiddleAndLeavesTheTitleRoom) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     const auto long_path = u"/"_s + QString(300, u'd') + u"/end-of-path.txt"_s;
     f.board->SetInfoBoardFromResults({}, GpgFrontend::kINFO_ERROR_OK,
@@ -265,7 +259,7 @@ TEST(GFUiInfoBoardRenderTest,
 }
 
 TEST(GFUiInfoBoardRenderTest, ResultReasonAndEngineErrorsAreShownInFull) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     const auto detail = u"detail "_s.repeated(80).trimmed();
     f.board->SetInfoBoardFromResults(
@@ -305,7 +299,7 @@ TEST(GFUiInfoBoardRenderTest, ResultReasonAndEngineErrorsAreShownInFull) {
 }
 
 TEST(GFUiInfoBoardRenderTest, ItemsBeyondTheFirstSixExpandWithOneClick) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     QList<GpgOperaResult> results;
     for (int i = 0; i < 8; ++i) {
@@ -339,7 +333,7 @@ TEST(GFUiInfoBoardRenderTest, ItemsBeyondTheFirstSixExpandWithOneClick) {
 }
 
 TEST(GFUiInfoBoardRenderTest, AnItemsManyCardsExpandWithinItsGroup) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     GpgOpResultInfo info;
     info.status = 1;
@@ -366,7 +360,7 @@ TEST(GFUiInfoBoardRenderTest, AnItemsManyCardsExpandWithinItsGroup) {
 // A report whose item has no Outcome card (a neutral one) still says it is
 // collapsed when a card is hidden; one Outcome and four others is not.
 TEST(GFUiInfoBoardRenderTest, CollapsedCountsOnlyTheCardsThatCollapse) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     const auto report_with = [](int domain_cards, bool outcome) {
       InfoBoardReport report;
@@ -399,7 +393,7 @@ TEST(GFUiInfoBoardRenderTest, CollapsedCountsOnlyTheCardsThatCollapse) {
 }
 
 TEST(GFUiInfoBoardRenderTest, CopyDetailsAndPngCarryTheWholeReport) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     QList<GpgOperaResult> results;
     for (int i = 0; i < 8; ++i) {
@@ -447,7 +441,7 @@ TEST(GFUiInfoBoardRenderTest, CopyDetailsAndPngCarryTheWholeReport) {
 }
 
 TEST(GFUiInfoBoardRenderTest, ACancelledPostingNeverRendersAnEmptyCard) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     GpgOpResultInfo info;
     info.status = -1;
@@ -518,7 +512,7 @@ void PostDemandingReport(InfoBoardWidget* board) {
 }  // namespace
 
 TEST(GFUiInfoBoardRenderTest, FieldsStayReadableAtEveryWidth) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     for (const int width : {340, 640, 1100}) {
       RenderFixture f;
       f.window.resize(width, 2400);
@@ -579,7 +573,7 @@ TEST(GFUiInfoBoardRenderTest, FieldsStayReadableAtEveryWidth) {
 
 TEST(GFUiInfoBoardRenderTest,
      MessagesAreSetForReadingAndIdentifiersMonospaced) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     PostDemandingReport(f.board);
     RenderFixture::Settle();
@@ -602,7 +596,7 @@ TEST(GFUiInfoBoardRenderTest,
 }
 
 TEST(GFUiInfoBoardRenderTest, TheFooterShortensTheHashButKeepsItWhole) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     PostDemandingReport(f.board);
     RenderFixture::Settle();
@@ -633,7 +627,7 @@ TEST(GFUiInfoBoardRenderTest, TheFooterShortensTheHashButKeepsItWhole) {
 }
 
 TEST(GFUiInfoBoardRenderTest, EachItemOfABatchKeepsItsOwnReasonOnScreen) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     f.board->SetInfoBoardFromResults(
         {}, GpgFrontend::kINFO_ERROR_CRITICAL,
@@ -646,7 +640,7 @@ TEST(GFUiInfoBoardRenderTest, EachItemOfABatchKeepsItsOwnReasonOnScreen) {
 }
 
 TEST(GFUiInfoBoardRenderTest, IdentitiesThatLookLikeMarkupShowInFull) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     GpgOpResultInfo info;
     info.status = 1;
@@ -674,7 +668,7 @@ TEST(GFUiInfoBoardRenderTest, IdentitiesThatLookLikeMarkupShowInFull) {
 }
 
 TEST(GFUiInfoBoardRenderTest, AThemeSwitchRecoloursTheReportOnTheBoard) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     f.board->SetInfoBoardFromResults(
         {}, GpgFrontend::kINFO_ERROR_CRITICAL,
@@ -723,7 +717,7 @@ TEST(GFUiInfoBoardRenderTest, AThemeSwitchRecoloursTheReportOnTheBoard) {
 }
 
 TEST(GFUiInfoBoardRenderTest, APlainSuccessDoesNotRepeatItsStatus) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     f.board->SetInfoBoardFromResults({}, GpgFrontend::kINFO_ERROR_OK,
                                      {FileResult(1, 0, u"/in/a.txt"_s)});
@@ -738,7 +732,7 @@ TEST(GFUiInfoBoardRenderTest, APlainSuccessDoesNotRepeatItsStatus) {
 }
 
 TEST(GFUiInfoBoardRenderTest, TheSealShowsTheOutcomeAndNeverApprovesAFailure) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     auto* seal = dynamic_cast<UI::ReportSeal*>(
         f.board->findChild<QWidget*>(u"InfoBoardSeal"_s));
@@ -784,7 +778,7 @@ TEST(GFUiInfoBoardRenderTest, TheSealShowsTheOutcomeAndNeverApprovesAFailure) {
 }
 
 TEST(GFUiInfoBoardRenderTest, ANarrowPanelDropsTheSealBeforeAnyText) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     f.window.resize(340, 2400);
     f.board->SetInfoBoardFromResults({}, GpgFrontend::kINFO_ERROR_OK,
@@ -801,7 +795,7 @@ TEST(GFUiInfoBoardRenderTest, ANarrowPanelDropsTheSealBeforeAnyText) {
 }
 
 TEST(GFUiInfoBoardRenderTest, TheOperationKeepsOneLineBesideItsStatus) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RenderFixture f;
     GpgOpResultInfo info;
     info.status = 1;

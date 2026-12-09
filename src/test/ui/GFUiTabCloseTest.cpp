@@ -58,12 +58,6 @@ namespace {
 
 constexpr auto kOwner = "com.example.tabclose.owner";
 
-template <typename F>
-void OnGui(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 /// The user's answers, given without a dialog, and what was asked.
 struct Answers {
   UI::SaveChoice one = UI::SaveChoice::kDISCARD;
@@ -274,7 +268,7 @@ class TabCloseTest : public ::testing::Test {
     box.page = &kBoxOps;
     ASSERT_EQ(GFNativeWidgetRegister((*owner_)(), &box), 0);
 
-    OnGui([this] {
+    RunOnMainThread([this] {
       edit_ = new UI::TextEdit(nullptr);
       edit_->SetTabClosePrompter(std::make_unique<FakePrompter>(answers_));
       // Only what each test opens: the default workspace tab goes.
@@ -283,7 +277,7 @@ class TabCloseTest : public ::testing::Test {
   }
 
   void TearDown() override {
-    OnGui([this] {
+    RunOnMainThread([this] {
       // Nothing a quit cached here may come back in the profile's next start.
       Tabs()->clear();
       Tabs()->SlotRefreshRecoveryCache();
@@ -357,7 +351,7 @@ class TabCloseTest : public ::testing::Test {
 }  // namespace
 
 TEST_F(TabCloseTest, CancelLeavesEveryTargetOpenAndUntouched) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     const auto a = Plain(u"a.txt"_s, u"alpha"_s);
     const auto b = Plain(u"b.txt"_s, u"beta"_s);
     const auto n = Note(u"n.textpack"_s);
@@ -387,7 +381,7 @@ TEST_F(TabCloseTest, AMixedBulkCloseAsksOnceAndCarriesOutEachAnswer) {
   ASSERT_TRUE(dir.isValid());
   const auto path = dir.filePath(u"a.txt"_s);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"saved text"_s, false, path);
     const auto b = Plain(u"b.txt"_s, u"thrown away"_s);
     const auto n = Note(u"n.textpack"_s);
@@ -420,7 +414,7 @@ TEST_F(TabCloseTest, AFailedSaveKeepsThatTabWithItsContent) {
   // A folder that does not exist: the write fails.
   const auto path = dir.filePath(u"missing/a.txt"_s);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"precious"_s, false, path);
     const auto c = Plain(u"c.txt"_s, u"clean"_s, true);
     answers_->one = UI::SaveChoice::kSAVE;
@@ -437,7 +431,7 @@ TEST_F(TabCloseTest, AFailedSaveKeepsThatTabWithItsContent) {
 }
 
 TEST_F(TabCloseTest, ACancelledSaveAsKeepsAnUntitledTab) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"untitled9.txt"_s, u"draft"_s);
     answers_->one = UI::SaveChoice::kSAVE;
     answers_->save_path.clear();  // the user cancels the file dialog
@@ -454,7 +448,7 @@ TEST_F(TabCloseTest, ANoteSavedFromAnOlderCiphertextStaysOpenAndModified) {
   // snapshot, and the newer edits are still unsaved.
   g_view.save_result = 1;
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
     const auto c = Plain(u"c.txt"_s, u"clean"_s, true);
 
@@ -482,7 +476,7 @@ TEST_F(TabCloseTest, ANoteSavedFromAnOlderCiphertextStaysOpenAndModified) {
 }
 
 TEST_F(TabCloseTest, ATabThatDisappearsDuringTheQuestionIsLeftAlone) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"one"_s);
     const auto b = Plain(u"b.txt"_s, u"two"_s);
     const auto c = Plain(u"c.txt"_s, u"three"_s, true);
@@ -502,7 +496,7 @@ TEST_F(TabCloseTest, ATabThatDisappearsDuringTheQuestionIsLeftAlone) {
 }
 
 TEST_F(TabCloseTest, ClosingABackgroundTabKeepsTheActiveDocument) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
     const auto b = Plain(u"b.txt"_s, u"b"_s, true);
     const auto c = Plain(u"c.txt"_s, u"c"_s, true);
@@ -515,7 +509,7 @@ TEST_F(TabCloseTest, ClosingABackgroundTabKeepsTheActiveDocument) {
 }
 
 TEST_F(TabCloseTest, ClosingTheActiveTabShowsTheOneUsedBeforeIt) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
     const auto b = Plain(u"b.txt"_s, u"b"_s, true);
     const auto c = Plain(u"c.txt"_s, u"c"_s, true);
@@ -531,7 +525,7 @@ TEST_F(TabCloseTest, ClosingTheActiveTabShowsTheOneUsedBeforeIt) {
 }
 
 TEST_F(TabCloseTest, AModuleDocumentIsAskedAboutInTheHostsDialog) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
     answers_->one = UI::SaveChoice::kDISCARD;
 
@@ -546,7 +540,7 @@ TEST_F(TabCloseTest, AModuleDocumentIsAskedAboutInTheHostsDialog) {
 }
 
 TEST_F(TabCloseTest, QuittingWithAModifiedNoteAndCancelKeepsEverything) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
     const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
     answers_->one = UI::SaveChoice::kCANCEL;
@@ -561,7 +555,7 @@ TEST_F(TabCloseTest, QuittingWithAModifiedNoteAndCancelKeepsEverything) {
 TEST_F(TabCloseTest, QuittingKeepsANoteInTheRecoveryCacheWithoutAsking) {
   SetRestore(true);
   g_view.recovery_result = 0;
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
 
     EXPECT_TRUE(edit_->MaybeSaveAnyTab());
@@ -592,7 +586,7 @@ TEST_F(TabCloseTest, AWithdrawnNoteIsHeldUntilItsModuleReturns) {
   ASSERT_TRUE(dir.isValid());
   const auto target = dir.filePath(u"n.json"_s);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
     auto* page = Page(n);
     ASSERT_NE(page, nullptr);
@@ -650,7 +644,7 @@ TEST_F(TabCloseTest, AWithdrawnNoteIsHeldUntilItsModuleReturns) {
 // restore off it is asked about, and Discard lets it go.
 TEST_F(TabCloseTest, AHeldNoteIsKeptOnQuitOrAskedAbout) {
   SetRestore(true);
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = Note(u"n.textpack"_s);
     g_view.dirty = true;
     Page(n)->FlushPrimaryView();
@@ -662,7 +656,7 @@ TEST_F(TabCloseTest, AHeldNoteIsKeptOnQuitOrAskedAbout) {
   });
 
   SetRestore(false);
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto n = UI::TextEditTabWidget::TabIdOf(Tabs()->CurTextPage());
     answers_->one = UI::SaveChoice::kDISCARD;
     edit_->CloseTabs({n});
@@ -687,7 +681,7 @@ TEST_F(TabCloseTest, AnEntryThatCouldNotBeRestoredIsKept) {
   CacheManager::GetInstance().SaveDurableCache(u"editor_pages_cache"_s,
                                                QJsonDocument(root), true);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     Tabs()->SlotRestoreTextEditorsCacheNow();
     EXPECT_EQ(Tabs()->count(), 0) << "nothing to restore it with";
 
@@ -726,7 +720,7 @@ TEST_F(TabCloseTest, AnEntryThatCouldNotBeRestoredIsKept) {
 // so the cache, stays exactly as it was.
 TEST_F(TabCloseTest, AnUnchangedTabKeepsItsRecoveryEntry) {
   SetRestore(true);
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"alpha"_s);
     Tabs()->SlotRefreshRecoveryCache();
     const auto load = [] {
@@ -763,7 +757,7 @@ TEST(TabRecoveryCacheTest, ASnapshotWaitsForAPauseButNotPastTheCeiling) {
 // one that made the tab modified; a snapshot clears it.
 TEST_F(TabCloseTest, EveryViewEditKeepsTheRecoverySnapshotPending) {
   SetRestore(true);
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* page = Page(Note(u"n.textpack"_s));
     Tabs()->SlotRefreshRecoveryCache();
     EXPECT_FALSE(Tabs()->RecoveryCachePending());
@@ -784,7 +778,7 @@ TEST_F(TabCloseTest, EveryViewEditKeepsTheRecoverySnapshotPending) {
 // DOCUMENT_CHANGED, and no new snapshot scheduled by the snapshot itself.
 TEST_F(TabCloseTest, AViewFlushIsNotANewModification) {
   SetRestore(true);
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* page = Page(Note(u"n.textpack"_s));
     Tabs()->SlotRefreshRecoveryCache();
 
@@ -815,7 +809,7 @@ TEST_F(TabCloseTest, AViewFlushIsNotANewModification) {
 
 TEST_F(TabCloseTest, QuittingAsksAboutANoteThatCannotHandItsCopyOver) {
   SetRestore(true);
-  OnGui([&] {
+  RunOnMainThread([&] {
     Note(u"n.textpack"_s);
     answers_->one = UI::SaveChoice::kDISCARD;
 
@@ -829,7 +823,7 @@ TEST_F(TabCloseTest, QuittingAsksAboutANoteThatCannotHandItsCopyOver) {
 TEST_F(TabCloseTest, QuittingWithRestoreOffAsksAboutANote) {
   SetRestore(false);
   g_view.recovery_result = 0;
-  OnGui([&] {
+  RunOnMainThread([&] {
     Note(u"n.textpack"_s);
     answers_->one = UI::SaveChoice::kDISCARD;
 
@@ -841,7 +835,7 @@ TEST_F(TabCloseTest, QuittingWithRestoreOffAsksAboutANote) {
 }
 
 TEST_F(TabCloseTest, ACtrlTabSessionStepsOverATabClosedDuringIt) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
     const auto b = Plain(u"b.txt"_s, u"b"_s, true);
     const auto c = Plain(u"c.txt"_s, u"c"_s, true);
@@ -868,7 +862,7 @@ TEST_F(TabCloseTest, ACtrlTabSessionStepsOverATabClosedDuringIt) {
 }
 
 TEST_F(TabCloseTest, TabIdsFollowTheTabsWhenDragged) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
     const auto b = Plain(u"b.txt"_s, u"b"_s, true);
     const auto c = Plain(u"c.txt"_s, u"c"_s, true);
@@ -885,7 +879,7 @@ TEST_F(TabCloseTest, TabIdsFollowTheTabsWhenDragged) {
 }
 
 TEST_F(TabCloseTest, TitlesKeepTheirOwnMarksAndSameNamesAreToldApart) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto star = Plain(u"*draft"_s, u"x"_s);
     const auto dot = Plain(u"● notes"_s, u"y"_s);
     auto* star_page = Tabs()->PageForTab(star);
@@ -919,7 +913,7 @@ TEST_F(TabCloseTest, OpeningAnOpenFileByAnotherPathActivatesItsTab) {
   const auto link = dir.filePath(u"link.txt"_s);
   ASSERT_TRUE(QFile::link(file, link));
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     Tabs()->SlotOpenFile(file);
     ASSERT_EQ(Tabs()->count(), 1);
     const auto first = UI::TextEditTabWidget::TabIdOf(Tabs()->currentWidget());
@@ -939,7 +933,7 @@ TEST_F(TabCloseTest, OpeningAnOpenFileByAnotherPathActivatesItsTab) {
 // The bar draws its own close buttons, so QTabWidget does not relay its close
 // requests by itself; a middle click and a close button both depend on that.
 TEST_F(TabCloseTest, AMiddleClickOrTheCloseButtonClosesThatTab) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
     const auto b = Plain(u"b.txt"_s, u"b"_s, true);
     auto* bar = Tabs()->tabBar();
@@ -968,7 +962,7 @@ TEST_F(TabCloseTest, AMiddleClickOrTheCloseButtonClosesThatTab) {
 }
 
 TEST_F(TabCloseTest, TheEmptyViewReplacesTheTabsWhenTheLastOneCloses) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* empty = edit_->findChild<UI::EditorEmptyView*>();
     ASSERT_NE(empty, nullptr);
     const auto a = Plain(u"a.txt"_s, u"a"_s, true);
@@ -986,7 +980,7 @@ TEST_F(TabCloseTest, TheEmptyViewReplacesTheTabsWhenTheLastOneCloses) {
 }
 
 TEST_F(TabCloseTest, TheOpenTabsListSearchesAndClosesWithoutLeaving) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto alpha = Plain(u"alpha.txt"_s, u"a"_s, true);
     const auto beta = Plain(u"beta.txt"_s, u"b"_s, true);
     const auto alphabet = Plain(u"alphabet.txt"_s, u"c"_s, true);
@@ -1012,7 +1006,7 @@ TEST_F(TabCloseTest, TheOpenTabsListSearchesAndClosesWithoutLeaving) {
 
 // A page is one tab per mount: opening it again raises it.
 TEST_F(TabCloseTest, AModulePageIsOneTabThatAnotherOpenRaises) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     const auto box = Box();
     ASSERT_NE(box, 0U);
     EXPECT_EQ(Tabs()->tabText(Tabs()->currentIndex()), u"Mailbox"_s);
@@ -1035,7 +1029,7 @@ TEST_F(TabCloseTest, AModulePageIsOneTabThatAnotherOpenRaises) {
 // The Operations menu runs only what reads a page's subject: it is never
 // written back, so there is nowhere for an encrypted or signed copy to go.
 TEST_F(TabCloseTest, AModulePageOffersOnlyOperationsThatReadItsSubject) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     Box();
     bool has_opinion = false;
     EXPECT_EQ(Tabs()->CurPageCryptoOperations(has_opinion),
@@ -1057,7 +1051,7 @@ TEST_F(TabCloseTest, AModulePageOffersOnlyOperationsThatReadItsSubject) {
 // and is asked by the operation's own bit; an operation that is not one a
 // page may offer never reaches it.
 TEST_F(TabCloseTest, AModulePageMayCarryOutAnOperationItself) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     Box();
     g_box.takes = GF_CRYPTO_OP_VERIFY;
     EXPECT_TRUE(Tabs()->CurPageCryptoRequested(u"verify"));
@@ -1073,7 +1067,7 @@ TEST_F(TabCloseTest, AModulePageMayCarryOutAnOperationItself) {
 // Nothing in a page is the user's unsaved work: it closes without the Host's
 // question, asking only the module, and forgets what it showed.
 TEST_F(TabCloseTest, AModulePageClosesWithoutAQuestionAndIsWiped) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     const auto box = Box();
     const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
 
@@ -1094,7 +1088,7 @@ TEST_F(TabCloseTest, AModulePageClosesWithoutAQuestionAndIsWiped) {
 }
 
 TEST_F(TabCloseTest, AModulePageIsWipedWithEveryTab) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     Box();
     edit_->WipeAllTabs();
   });
@@ -1104,7 +1098,7 @@ TEST_F(TabCloseTest, AModulePageIsWipedWithEveryTab) {
 // An operation's output goes to the page it was asked on, with the token of
 // the subject it was made from; to a page that has closed, nowhere.
 TEST_F(TabCloseTest, AnOperationResultReachesThePageWithItsToken) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     const auto box = Box();
     const QPointer<QWidget> page = Tabs()->PageForTab(box);
     Plain(u"a.txt"_s, u"alpha"_s, true);  // not the current tab any more
@@ -1121,13 +1115,13 @@ TEST_F(TabCloseTest, AnOperationResultReachesThePageWithItsToken) {
 
 // A module that goes takes its page with it.
 TEST_F(TabCloseTest, AWithdrawnModulesPageCloses) {
-  OnGui([this] {
+  RunOnMainThread([this] {
     Box();
     UI::NativeInstances::Instance().WithdrawAll(kOwner);
   });
   // The close is queued behind the withdrawal; this call runs after it.
-  OnGui([this] { EXPECT_EQ(Tabs()->CurModulePage(), nullptr); });
-  OnGui([this] { EXPECT_EQ(Tabs()->count(), 0); });
+  RunOnMainThread([this] { EXPECT_EQ(Tabs()->CurModulePage(), nullptr); });
+  RunOnMainThread([this] { EXPECT_EQ(Tabs()->count(), 0); });
 }
 
 }  // namespace GpgFrontend::Test

@@ -64,8 +64,7 @@ auto Choosing(int length, bool matches) -> SecretEntryInput {
 // Clearing a secret field zeroes the field's own copy of the text, not only a
 // copy of it: the field lets go first, so the wipe lands where it lay.
 TEST(SecretEntryStateTest, ScrubbingAFieldZeroesItsOwnBuffer) {
-  QMetaObject::invokeMethod(
-      QCoreApplication::instance(),
+  RunOnMainThread(
       [] {
         for (const auto mode : {QLineEdit::Password, QLineEdit::Normal}) {
           QLineEdit edit;
@@ -83,8 +82,7 @@ TEST(SecretEntryStateTest, ScrubbingAFieldZeroesItsOwnBuffer) {
           EXPECT_FALSE(edit.isUndoAvailable());
           EXPECT_EQ(changes, 0) << "silent";
         }
-      },
-      Qt::BlockingQueuedConnection);
+      });
 }
 
 // A character outside the BMP is one character, not the two UTF-16 units it

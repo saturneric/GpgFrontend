@@ -69,11 +69,6 @@ namespace {
 constexpr auto kOwner = "com.example.native.owner";
 constexpr auto kOther = "com.example.native.other";
 
-auto OnGui(const std::function<void()>& fn) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), fn,
-                            Qt::BlockingQueuedConnection);
-}
-
 auto CreateWidget(void*, uint64_t, GFBufferView) -> void* {
   return new QWidget();  // only ever called on the GUI thread here
 }
@@ -224,7 +219,7 @@ TEST(NativeWidgetTest, AModulePersistedDocumentIsTheViewsToOpenSaveAndClose) {
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
 
   UI::PlainTextEditorPage* page = nullptr;
-  OnGui([&] {
+  RunOnMainThread([&] {
     page = new UI::PlainTextEditorPage();
     ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".persisted"));
     page->SetModulePersisted(true);
@@ -232,7 +227,7 @@ TEST(NativeWidgetTest, AModulePersistedDocumentIsTheViewsToOpenSaveAndClose) {
   ASSERT_NE(page, nullptr);
 
   QStringList saved;
-  OnGui([&] {
+  RunOnMainThread([&] {
     QObject::connect(page, &UI::PlainTextEditorPage::SignalModuleSaved, page,
                      [&saved](const QString& path, const QString& title) {
                        saved << path << title;
@@ -292,7 +287,7 @@ TEST(NativeWidgetTest, AModulePersistedDocumentIsTheViewsToOpenSaveAndClose) {
   EXPECT_EQ(g_persisted.bytes_asked, 1);
   EXPECT_EQ(saved, (QStringList{u"/tmp/b.textpack.gpg"_s, u"b"_s}));
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(page->GetFilePath(), u"/tmp/b.textpack.gpg"_s);
     delete page;
   });
@@ -314,7 +309,7 @@ TEST_F(GpgCoreTest, NativeViewCryptoResultIsReportedAsTheHostsOwn) {
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
 
   UI::PlainTextEditorPage* page = nullptr;
-  OnGui([&] {
+  RunOnMainThread([&] {
     page = new UI::PlainTextEditorPage();
     ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".reporting"));
     page->SetModulePersisted(true);
@@ -324,7 +319,7 @@ TEST_F(GpgCoreTest, NativeViewCryptoResultIsReportedAsTheHostsOwn) {
   QList<std::pair<QList<GpgFrontend::GpgOperaResult>,
                   GpgFrontend::InfoBoardBatchContext>>
       posted;
-  OnGui([&] {
+  RunOnMainThread([&] {
     QObject::connect(
         page, &UI::PlainTextEditorPage::SignalModuleResult, page,
         [&posted](const QList<GpgFrontend::GpgOperaResult>& results,
@@ -391,7 +386,7 @@ TEST_F(GpgCoreTest, NativeViewCryptoResultIsReportedAsTheHostsOwn) {
   EXPECT_EQ(second_context.output_errors.value(0).first().message,
             u"not a note"_s);
 
-  OnGui([&] { delete page; });
+  RunOnMainThread([&] { delete page; });
   GFNativeWidgetUnregister(owner(), "reporting");
 }
 
@@ -424,7 +419,7 @@ TEST_P(GpgCoreEngineTest, NativeViewEncryptResultIsAnalysedByTheHost) {
   UI::PlainTextEditorPage* page = nullptr;
   QList<GpgFrontend::GpgOperaResult> posted;
   GpgFrontend::InfoBoardBatchContext context;
-  OnGui([&] {
+  RunOnMainThread([&] {
     page = new UI::PlainTextEditorPage();
     ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".engine_reporting"));
     page->SetModulePersisted(true);
@@ -459,7 +454,7 @@ TEST_P(GpgCoreEngineTest, NativeViewEncryptResultIsAnalysedByTheHost) {
   EXPECT_EQ(info.inputHash, u"feed"_s);
   EXPECT_EQ(context.fates.value(0), GpgFrontend::OutputFate::kAPPLIED);
 
-  OnGui([&] { delete page; });
+  RunOnMainThread([&] { delete page; });
   GFNativeWidgetUnregister(owner(), "engine_reporting");
   DeleteKey(key);
 }
@@ -517,7 +512,7 @@ TEST(NativeWidgetTest, AModulePersistedViewOwnsDecryptItsTipAndSave) {
   spec.document = &kOps;
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* page = new UI::PlainTextEditorPage();
     ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".crypto_view"));
     page->SetModulePersisted(true);
@@ -572,7 +567,7 @@ TEST(NativeWidgetTest, AViewMayNameTheKeyToSignItWith) {
   auto without = Spec("plain_view", GF_NATIVE_DOCUMENT);
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &without), 0);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* page = new UI::PlainTextEditorPage();
     ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".signer_view"));
     EXPECT_EQ(page->PrimaryViewPreferredSigner(), u"AA11BB22"_s);
@@ -601,7 +596,7 @@ TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
 
   Recorder recorder;
   quint64 id = 0;
-  OnGui([&] {
+  RunOnMainThread([&] {
     const auto instance = UI::NativeInstances::Instance().Create(
         QString(kOwner) + ".dialog", {}, &recorder);
     ASSERT_TRUE(instance.has_value());
@@ -610,7 +605,7 @@ TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   ASSERT_NE(id, 0U);
 
   // Wrong module: refused. Wrong kind: refused. Owner and kind: delivered.
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_NE(GFNativeDialogClose(other(), id), 0);
     EXPECT_NE(GFNativeDocumentModified(owner(), id), 0);
     EXPECT_EQ(GFNativeDialogClose(owner(), id), 0);
@@ -619,14 +614,14 @@ TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   EXPECT_EQ(recorder.modified, 0);
   EXPECT_EQ(UI::NativeInstances::Instance().CountFor(kOwner), 1);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto instance = UI::NativeInstances::Instance().Find(id);
     ASSERT_TRUE(instance.has_value());
     delete instance->widget.data();
     UI::NativeInstances::Instance().Destroy(id);
   });
   EXPECT_EQ(UI::NativeInstances::Instance().CountFor(kOwner), 0);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_NE(GFNativeDialogClose(owner(), id), 0);
   });  // gone: nothing to address
 
@@ -785,11 +780,11 @@ TEST(NativeWidgetTest, APageTabHandsOverItsSubjectAndTakesResultsByToken) {
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
 
   UI::Lua::NativePageTab* tab = nullptr;
-  OnGui(
+  RunOnMainThread(
       [&] { tab = new UI::Lua::NativePageTab(kOwner, PageMount("page"), {}); });
   ASSERT_NE(tab, nullptr);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     ASSERT_TRUE(tab->Ok());
     EXPECT_EQ(tab->MountKey(), QString(kOwner) + "/mailbox");
     EXPECT_EQ(tab->CryptoType(), u"email"_s);
@@ -829,10 +824,10 @@ TEST(NativeWidgetTest, APageTabHandsOverItsSubjectAndTakesResultsByToken) {
   EXPECT_EQ(g_page.close_asked, 2);
   EXPECT_EQ(g_page.wiped, 1);
 
-  OnGui([&] { tab->Opened({}); });
+  RunOnMainThread([&] { tab->Opened({}); });
   EXPECT_EQ(g_page.opened, 2) << "raised again by another open";
 
-  OnGui([&] { delete tab; });
+  RunOnMainThread([&] { delete tab; });
   EXPECT_EQ(UI::NativeInstances::Instance().CountFor(kOwner), 0);
   GFNativeWidgetUnregister(owner(), "page");
 }
@@ -848,14 +843,14 @@ TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
   UI::Lua::NativePageTab* tab = nullptr;
   PageSignals seen;
   quint64 id = 0;
-  OnGui([&] {
+  RunOnMainThread([&] {
     tab = new UI::Lua::NativePageTab(kOwner, PageMount("page"), {});
     Watch(tab, seen);
     id = tab->InstanceId();
   });
   ASSERT_NE(id, 0U);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_NE(GFNativePageSubjectChanged(other(), id), 0);
     EXPECT_NE(GFNativePageClose(other(), id), 0);
     EXPECT_NE(GFNativePageTitleNote(other(), id, "3"), 0);
@@ -866,7 +861,7 @@ TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
   EXPECT_TRUE(seen.notes.isEmpty());
 
   // A note after the title: one short line, or none.
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFNativePageTitleNote(owner(), id, " 3\n "), 0);
     EXPECT_EQ(GFNativePageTitleNote(owner(), id, nullptr), 0);
     EXPECT_EQ(
@@ -878,7 +873,7 @@ TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
   EXPECT_TRUE(seen.notes.at(1).isEmpty());
   EXPECT_EQ(seen.notes.at(2).size(), 32) << "a note, not a second title";
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFNativePageOpsChanged(owner(), id), 0);
     EXPECT_EQ(GFNativePageSubjectChanged(owner(), id), 0);
   });
@@ -886,13 +881,13 @@ TEST(NativeWidgetTest, APageHearsOnlyItsOwnerAndOnlyPageNotifications) {
   EXPECT_EQ(seen.ops_changed, 2) << "another subject has other operations";
   EXPECT_EQ(seen.close_requested, 0);
 
-  OnGui([&] { EXPECT_EQ(GFNativePageClose(owner(), id), 0); });
+  RunOnMainThread([&] { EXPECT_EQ(GFNativePageClose(owner(), id), 0); });
   EXPECT_EQ(seen.close_requested, 1);
 
   // A module that goes takes its page with it.
-  OnGui([&] { UI::NativeInstances::Instance().WithdrawAll(kOwner); });
+  RunOnMainThread([&] { UI::NativeInstances::Instance().WithdrawAll(kOwner); });
   EXPECT_EQ(seen.close_requested, 2);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_FALSE(tab->Ok());
     EXPECT_TRUE(tab->CloseAllowed()) << "a module that is gone cannot object";
     EXPECT_FALSE(tab->CryptoSubject().has_value());
@@ -913,7 +908,7 @@ TEST(NativeWidgetTest, AWithdrawnModulesInstancesAreDroppedByTheirContainers) {
   Recorder second;
   QPointer<QWidget> widget;
   QPointer<QWidget> widget_b;
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto a = UI::NativeInstances::Instance().Create(
         QString(kModule) + ".dialog", {}, &first);
     auto b = UI::NativeInstances::Instance().Create(
@@ -924,13 +919,14 @@ TEST(NativeWidgetTest, AWithdrawnModulesInstancesAreDroppedByTheirContainers) {
   });
   ASSERT_EQ(UI::NativeInstances::Instance().CountFor(kModule), 2);
 
-  OnGui([&] { UI::NativeInstances::Instance().WithdrawAll(kModule); });
+  RunOnMainThread(
+      [&] { UI::NativeInstances::Instance().WithdrawAll(kModule); });
   EXPECT_EQ(first.withdrawn, 1);
   EXPECT_EQ(second.withdrawn, 1);
   EXPECT_EQ(UI::NativeInstances::Instance().CountFor(kModule), 0);
 
   // A container destroyed afterwards has nothing left to tell the module.
-  OnGui([&] {
+  RunOnMainThread([&] {
     delete widget.data();
     delete widget_b.data();
     UI::NativeInstances::Instance().WithdrawAll(kModule);  // idempotent
@@ -953,10 +949,10 @@ TEST(NativeWidgetTest,
   spec.width = 900;
   spec.height = 650;
   ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
-  OnGui([&] { SettingsObject(state_name).Store(QJsonObject{}); });
+  RunOnMainThread([&] { SettingsObject(state_name).Store(QJsonObject{}); });
 
   const QRect left_at(40, 30, 700, 520);  // fits the offscreen screen
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* dialog = new UI::Lua::NativeDialog("main", widget_id, {}, nullptr);
     ASSERT_TRUE(dialog->Ok());
     EXPECT_GE(dialog->width(), 900);
@@ -973,7 +969,7 @@ TEST(NativeWidgetTest,
     delete dialog;
   });
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* dialog = new UI::Lua::NativeDialog("main", widget_id, {}, nullptr);
     ASSERT_TRUE(dialog->Ok());
     dialog->show();
@@ -1031,7 +1027,7 @@ TEST(NativeWidgetTest, ModuleUiTeardownWithdrawsAtOnceFromAModuleThread) {
       << "a reopened module registers again";
   // Let the GUI half of the two teardowns run: it must not take the new
   // registration with it.
-  OnGui([] {});
+  RunOnMainThread([] {});
   EXPECT_TRUE(UI::NativeWidgetRegistry::Instance()
                   .Find(QString(kModule) + ".dialog")
                   .has_value());

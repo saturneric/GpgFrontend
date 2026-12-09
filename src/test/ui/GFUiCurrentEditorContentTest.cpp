@@ -59,13 +59,6 @@ namespace GpgFrontend::Test {
 
 namespace {
 
-/// Run @p work on the GUI thread and wait for it.
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 struct CapturedMessages {
   static inline QStringList lines;
   static inline QtMessageHandler previous = nullptr;
@@ -87,7 +80,7 @@ struct CapturedMessages {
 
 TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   UI::TextEdit* edit = nullptr;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
   });
@@ -97,7 +90,7 @@ TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   bool deadlocked = false;
   {
     const CapturedMessages captured;
-    OnGuiThread(
+    RunOnMainThread(
         [&] { bytes = UI::CurrentEditorContent().value_or(QByteArray()); });
     deadlocked = std::any_of(
         CapturedMessages::lines.cbegin(), CapturedMessages::lines.cend(),
@@ -107,13 +100,13 @@ TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   EXPECT_FALSE(deadlocked)
       << "a blocking queued call to the caller's own thread is a deadlock";
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, ReturnsWhatTheCurrentTabHolds) {
   UI::TextEdit* edit = nullptr;
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     // The default workspace tab is not a plain-text page; the fill slot
@@ -126,7 +119,7 @@ TEST(GFUiCurrentEditorContentTest, ReturnsWhatTheCurrentTabHolds) {
   EXPECT_TRUE(bytes.contains("BEGIN PGP MESSAGE"))
       << "got: " << bytes.toStdString();
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
@@ -134,7 +127,7 @@ TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
   // no text page to write to, which used to be a null dereference.
   UI::TextEdit* edit = nullptr;
   bool has_text_page = true;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     has_text_page = edit->CurTextPage() != nullptr;
     edit->SlotFillTextEditWithText(QString("plain"));
@@ -144,7 +137,7 @@ TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
   EXPECT_FALSE(has_text_page)
       << "the default workspace tab is expected not to be a text page";
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, NoEditorIsReportedAsAbsentNotACrash) {
@@ -157,7 +150,7 @@ TEST(GFUiCurrentEditorContentTest, NoEditorIsReportedAsAbsentNotACrash) {
 TEST(GFUiCurrentEditorContentTest, NoTextTabIsReportedAsAbsent) {
   UI::TextEdit* edit = nullptr;
   std::optional<QByteArray> bytes = QByteArray("unset");
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     // Only the default workspace tab, which is not a plain-text page.
@@ -166,7 +159,7 @@ TEST(GFUiCurrentEditorContentTest, NoTextTabIsReportedAsAbsent) {
 
   EXPECT_FALSE(bytes.has_value());
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 namespace {
@@ -174,7 +167,7 @@ namespace {
 /// A plain-text tab in a fresh editor, built on the GUI thread.
 auto NewTextTab() -> UI::TextEdit* {
   UI::TextEdit* edit = nullptr;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     edit->SlotNewTab();
@@ -198,7 +191,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
   const auto typed = u"a\u00A0b\u2028c\nd"_s;
   QString text;
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     CurrentTextWidget(edit)->insertPlainText(typed);
     text = edit->CurPlainText();
     bytes = edit->CurDocumentBytesForOperation();
@@ -207,7 +200,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
   EXPECT_EQ(text, typed);
   EXPECT_EQ(bytes, typed.toUtf8());
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 // Shift+Enter is a line break to the person typing it. Qt stores it as
@@ -216,7 +209,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
 TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
   auto* edit = NewTextTab();
   QString text;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     auto* page = CurrentTextWidget(edit);
     page->insertPlainText(u"a"_s);
     QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::ShiftModifier,
@@ -228,7 +221,7 @@ TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
 
   EXPECT_EQ(text, u"a\nb"_s);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 // A document that came in with CRLF is encrypted with CRLF, the same bytes
@@ -236,7 +229,7 @@ TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
 TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   auto* edit = NewTextTab();
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit->SlotFillTextEditWithText(GFBuffer(QByteArray("one\r\ntwo\r\n")));
     bytes = edit->CurDocumentBytesForOperation();
   });
@@ -249,7 +242,7 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   bool shown = false;
   for (int i = 0; i < 300 && !shown; ++i) {
     QThread::msleep(10);
-    OnGuiThread([&] {
+    RunOnMainThread([&] {
       for (auto* label : edit->findChildren<QLabel*>("sha256Label")) {
         shown = shown || label->toolTip().contains(want);
       }
@@ -257,7 +250,7 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   }
   EXPECT_TRUE(shown);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 // A file is read in 8 KiB chunks. A UTF-8 character split across two of them
@@ -275,7 +268,7 @@ TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
   }
 
   auto* edit = NewTextTab();
-  OnGuiThread([&] { edit->SlotOpenFile(path); });
+  RunOnMainThread([&] { edit->SlotOpenFile(path); });
 
   // Loading is asynchronous; wait until the whole file is in.
   // The editor may also restore cached tabs, so select the file's own tab.
@@ -284,7 +277,7 @@ TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
     // The read task runs on the Default runner, the thread this test is on.
     QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     QThread::msleep(10);
-    OnGuiThread([&] {
+    RunOnMainThread([&] {
       auto* tabs = edit->findChild<QTabWidget*>();
       for (int t = 0; tabs != nullptr && t < tabs->count(); ++t) {
         if (tabs->tabText(t).contains("split.txt")) tabs->setCurrentIndex(t);
@@ -294,7 +287,7 @@ TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
   }
   EXPECT_EQ(bytes, content);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 }  // namespace GpgFrontend::Test
