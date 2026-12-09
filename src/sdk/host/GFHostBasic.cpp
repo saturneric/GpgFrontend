@@ -385,7 +385,7 @@ auto GFAppKeyProtectionLevel() -> int {
   // this has to be answerable at any time, including before one is loaded.
   if (qApp == nullptr) return -1;
 
-  const auto property = qApp->property("GFAppKeyProtection");
+  const auto property = qApp->property(GpgFrontend::kAppPropAppKeyProtection);
   if (!property.isValid()) return -1;
 
   switch (GpgFrontend::AppKeyProtectionFromString(property.toString())) {

@@ -97,7 +97,7 @@ void BootContext::load_env_conf_set_properties() {
               SettingItems::kSecureLevel.key,
               SettingItems::kSecureLevel.Default())
           .toInt();
-  property("GFSecureLevel", resolved_secure_level);
+  property(kAppPropSecureLevel, resolved_secure_level);
   // Mounting the profile already allocated, at level 0: the allocator takes
   // the level up from here on.
   SMASetSecureLevel(resolved_secure_level);
@@ -132,7 +132,7 @@ void BootContext::load_env_conf_set_properties() {
   protection = ProfileLoader::ApplyProfilePortabilityRule(
       protection, ProfileSession::Instance().Profile().AllowsSystemKeychain());
 
-  property("GFAppKeyProtection", AppKeyProtectionToString(protection));
+  property(kAppPropAppKeyProtection, AppKeyProtectionToString(protection));
 
   // `--log-level` sits above every stored layer. It has to be resolved here
   // rather than merely applied in main(), because PreInit() puts the property
@@ -144,28 +144,30 @@ void BootContext::load_env_conf_set_properties() {
   const auto stored_log_level =
       resolve(SettingItems::kLogLevel.deployment_key,
               SettingItems::kLogLevel.key, SettingItems::kLogLevel.Default());
-  property("GFLogLevel", ResolveLayeredValue(cli_log_level, stored_log_level,
-                                             stored_log_level)
-                             .toInt());
-  property("GFLogRingBufferCapacity",
+  property(
+      kAppPropLogLevel,
+      ResolveLayeredValue(cli_log_level, stored_log_level, stored_log_level)
+          .toInt());
+  property(kAppPropLogRingBufferCapacity,
            resolve(SettingItems::kLogRingBufferCapacity.deployment_key,
                    SettingItems::kLogRingBufferCapacity.key,
                    SettingItems::kLogRingBufferCapacity.Default())
                .toInt());
 
-  property("GFEnvLockedKeys", locked_keys);
+  property(kAppPropEnvLockedKeys, locked_keys);
 }
 
 void BootContext::LogEnvProperties() {
-  const auto locked_keys = property("GFEnvLockedKeys").toStringList();
-  const auto secure_level = property("GFSecureLevel").toInt();
-  const auto app_key_protection = property("GFAppKeyProtection").toString();
-  const auto log_level = property("GFLogLevel").toInt();
+  const auto locked_keys = property(kAppPropEnvLockedKeys).toStringList();
+  const auto secure_level = property(kAppPropSecureLevel).toInt();
+  const auto app_key_protection = property(kAppPropAppKeyProtection).toString();
+  const auto log_level = property(kAppPropLogLevel).toInt();
   const auto portable_mode = property("GFPortableMode").toBool();
   const auto gpg_offline_mode = property("GFGnuPGOfflineMode").toBool();
   const auto pinentry_program_path =
       property("GFPinentryProgramPath").toString();
-  const auto ring_buffer_capacity = property("GFLogRingBufferCapacity").toInt();
+  const auto ring_buffer_capacity =
+      property(kAppPropLogRingBufferCapacity).toInt();
 
   // Mark the values the profile pinned, so a support log makes it obvious why
   // the Advanced tab is not in charge of a given knob.

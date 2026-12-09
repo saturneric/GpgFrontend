@@ -66,10 +66,11 @@ auto PreInit(const BootCxtWPtr &p_ctx) -> bool {
 
   auto *app = qApp;
 
+  const int resolved_capacity =
+      app->property(kAppPropLogRingBufferCapacity).toInt();
   const int ring_capacity =
-      app->property("GFLogRingBufferCapacity").toInt() > 0
-          ? app->property("GFLogRingBufferCapacity").toInt()
-          : 1024;
+      resolved_capacity > 0 ? resolved_capacity
+                            : SettingItems::kLogRingBufferCapacity.Default();
 
   GFLogManager::Instance().InitRingBuffer(ring_capacity);
   qInstallMessageHandler(GFMessageHandler);
@@ -87,7 +88,7 @@ auto PreInit(const BootCxtWPtr &p_ctx) -> bool {
   // The resolved level, `--log-level` included. Through the same applier the
   // flag used, so the Qt filter rules, the C++ level and RUST_LOG cannot drift
   // apart depending on which layer the level happened to come from.
-  ApplyLogLevel(app->property("GFLogLevel").toInt());
+  ApplyLogLevel(app->property(kAppPropLogLevel).toInt());
 
 #ifdef RELEASE
   qSetMessagePattern(
@@ -136,7 +137,7 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
 
   // The compatibility gate, the migrations and the key set. Everything that
   // needs a human goes through the delegate.
-  const auto secure_level = qApp->property("GFSecureLevel").toInt();
+  const auto secure_level = SecureLevelFromApp();
   return loader.Open(GetAppProfileSchemaVersion(), secure_level >= 3);
 }
 

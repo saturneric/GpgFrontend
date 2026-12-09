@@ -122,12 +122,13 @@ auto ProfileLoader::CurrentWrapAccount() -> QString {
 auto ProfileLoader::AppKeyProtectionFromApp() -> AppKeyProtection {
   if (qApp == nullptr) return AppKeyProtection::kNONE;
   return AppKeyProtectionFromString(
-      qApp->property("GFAppKeyProtection").toString());
+      qApp->property(kAppPropAppKeyProtection).toString());
 }
 
 void ProfileLoader::SetAppKeyProtectionInApp(AppKeyProtection protection) {
   if (qApp == nullptr) return;
-  qApp->setProperty("GFAppKeyProtection", AppKeyProtectionToString(protection));
+  qApp->setProperty(kAppPropAppKeyProtection,
+                    AppKeyProtectionToString(protection));
 }
 
 auto ProfileLoader::ApplyProfilePortabilityRule(AppKeyProtection resolved,

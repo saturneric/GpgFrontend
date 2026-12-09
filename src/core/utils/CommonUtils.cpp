@@ -269,7 +269,7 @@ auto EnsureSodiumInit() -> bool {
 
 auto SecureLevelFromApp() -> int {
   if (qApp == nullptr) return 0;
-  return qApp->property("GFSecureLevel").toInt();
+  return qApp->property(kAppPropSecureLevel).toInt();
 }
 
 auto ResolveLayeredValue(const QVariant& env_value, const QVariant& user_value,

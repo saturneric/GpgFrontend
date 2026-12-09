@@ -32,6 +32,7 @@
 #include "core/function/SystemSecretStore.h"
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
+#include "core/utils/CommonUtils.h"
 #include "shell/present/SecurityDisplayNames.h"
 #if GF_ENGINE_GNUPG
 #include "core/function/gpg/GpgContext.h"
@@ -217,7 +218,7 @@ auto CurrentProfileDisplayName() -> QString {
 auto GatherProfileStatusFacts() -> ProfileStatusFacts {
   ProfileStatusFacts facts;
 
-  facts.secure_level = qApp->property("GFSecureLevel").toInt();
+  facts.secure_level = SecureLevelFromApp();
   facts.portable_mode = qApp->property("GFPortableMode").toBool();
 #ifdef Q_OS_ANDROID
   // A phone app is installed and nothing else; the row would only say so.
