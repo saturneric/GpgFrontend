@@ -1126,15 +1126,33 @@ impl std::ops::Deref for KeyText<'_> {
 /// stream mixing secret and public keys reads back as both.
 pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
     use pgp::packet::PacketParser;
+    use pgp::types::{PacketLength, Tag};
     if let Ok(text) = std::str::from_utf8(data)
         && text.contains("-----BEGIN PGP")
     {
         return Ok(KeyText::Given(text));
     }
-    let packets: Vec<Packet> = PacketParser::new(Cursor::new(data)).flatten().collect();
+    // Each packet as it came, by its tag, one rPGP cannot read included: a
+    // key it cannot read is then still seen, and counted, when the block is
+    // read, and its packets do not join the key before it. The packets may
+    // be secret ones, unprotected: each buffer is sized up front and wiped.
+    let mut packets: Vec<(Tag, Zeroizing<Vec<u8>>)> = Vec::new();
+    let mut parser = PacketParser::new(Cursor::new(data));
+    while let Some(Ok(mut body)) = parser.next_ref() {
+        let header = body.packet_header();
+        let body_len = match header.packet_length() {
+            PacketLength::Fixed(len) => len as usize,
+            _ => data.len(),
+        };
+        let mut raw = Zeroizing::new(Vec::with_capacity(header.write_len() + body_len));
+        if header.to_writer(&mut *raw).is_err() || body.read_to_end(&mut raw).is_err() {
+            break;
+        }
+        packets.push((header.tag(), raw));
+    }
     if !matches!(
-        packets.first(),
-        Some(Packet::SecretKey(_) | Packet::PublicKey(_) | Packet::Signature(_))
+        packets.first().map(|(tag, _)| *tag),
+        Some(Tag::SecretKey | Tag::PublicKey | Tag::Signature)
     ) {
         crate::err::set_last_error("input is neither an armored nor a binary OpenPGP key block");
         return Err(GfrStatus::ErrorInvalidInput);
@@ -1144,11 +1162,11 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
     // subkey makes a key with a public primary a secret key too (RFC 9580
     // §10.2), as Sequoia exports secret subkeys. A run is its secrecy, its
     // packets and their length on the wire.
-    let mut runs: Vec<(bool, Vec<&Packet>, usize)> = Vec::new();
-    for packet in &packets {
-        let starts = match packet {
-            Packet::SecretKey(_) => Some(true),
-            Packet::PublicKey(_) => Some(false),
+    let mut runs: Vec<(bool, Vec<&[u8]>, usize)> = Vec::new();
+    for (tag, raw) in &packets {
+        let starts = match tag {
+            Tag::SecretKey => Some(true),
+            Tag::PublicKey => Some(false),
             _ => None,
         };
         match (starts, runs.last_mut()) {
@@ -1157,9 +1175,9 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
             (None, Some(_)) => {}
         }
         let (secret, run, len) = runs.last_mut().expect("a run was just ensured");
-        *secret |= matches!(packet, Packet::SecretSubkey(_));
-        run.push(packet);
-        *len += packet.write_len();
+        *secret |= *tag == Tag::SecretSubkey;
+        run.push(&raw[..]);
+        *len += raw.len();
     }
 
     // The packets may be secret ones, unprotected: every buffer is sized up
@@ -1171,8 +1189,8 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
     let mut out = Zeroizing::new(Vec::with_capacity(capacity));
     for (secret, run, len) in runs {
         let mut packet_bytes = Zeroizing::new(Vec::with_capacity(len));
-        for packet in run {
-            packet.to_writer(&mut *packet_bytes).into_gfr()?;
+        for raw in run {
+            packet_bytes.extend_from_slice(raw);
         }
         let typ = if secret {
             BlockType::PrivateKey
@@ -1234,10 +1252,12 @@ fn split_pgp_blocks(input: &str) -> Vec<Zeroizing<String>> {
 /// keyring entries) are merged in input order, as `sq` imports each copy in
 /// turn; a secret copy is the base, so its secret parts win. Nothing is
 /// filtered here: importing canonicalizes before storing. Keys are returned
-/// in the order they first appear.
-pub fn extract_metadata_many_internal(
+/// in the order they first appear, with how many keys of the input were left
+/// out: a key whose packets rPGP cannot read (a v5 key, a damaged packet) or
+/// that could not be merged. The keys read may then be none.
+pub fn extract_metadata_counting_internal(
     key_blocks: &str,
-) -> Result<Vec<ExtractedMetadata>, GfrStatus> {
+) -> Result<(Vec<ExtractedMetadata>, usize), GfrStatus> {
     let key_blocks = stripped_key_text(key_blocks);
     let individual_blocks = split_pgp_blocks(&key_blocks);
 
@@ -1263,14 +1283,28 @@ pub fn extract_metadata_many_internal(
         }
     };
 
+    // A key that cannot be merged is left out and counted, as one that
+    // cannot be read: it must not take the other keys of the input with it.
+    let mut skipped = 0;
+    let mut taken = |cert: Result<WorkCert, GfrStatus>| match cert.and_then(&mut add) {
+        Ok(()) => 1,
+        Err(e) => {
+            log::error!("left out a key that cannot be merged: {e:?}");
+            0
+        }
+    };
     for block in individual_blocks {
+        // Each key of the block is read as a secret key, or as a public one:
+        // the keys the better reading missed are the ones left out.
+        let mut secret_read = 0;
+        let mut public_read = 0;
         let mut secret_found = false;
         if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
             for sk_res in sk_iter {
                 match sk_res {
                     Ok(sk) => {
                         secret_found = true;
-                        add(WorkCert::from_secret(sk)?)?
+                        secret_read += taken(WorkCert::from_secret(sk));
                     }
                     Err(e) => log::error!("Failed to parse a secret key from block: {e}"),
                 }
@@ -1281,18 +1315,19 @@ pub fn extract_metadata_many_internal(
             && let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed)
         {
             for sk in sk_iter.flatten() {
-                add(WorkCert::from_secret(sk)?)?;
+                secret_read += taken(WorkCert::from_secret(sk));
             }
         }
 
         if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
             for pk_res in pk_iter {
                 match pk_res {
-                    Ok(pk) => add(WorkCert::from_public(pk)?)?,
+                    Ok(pk) => public_read += taken(WorkCert::from_public(pk)),
                     Err(e) => log::error!("Failed to parse a public key from block: {e}"),
                 }
             }
         }
+        skipped += primary_key_packets(&block).saturating_sub(secret_read.max(public_read));
     }
 
     log::info!(
@@ -1309,17 +1344,50 @@ pub fn extract_metadata_many_internal(
         });
     }
 
-    if results.is_empty() {
+    if results.is_empty() && skipped == 0 {
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    Ok(results)
+    Ok((results, skipped))
+}
+
+/// [`extract_metadata_counting_internal`] without the count, failing when no
+/// key was read.
+#[cfg(test)]
+pub fn extract_metadata_many_internal(
+    key_blocks: &str,
+) -> Result<Vec<ExtractedMetadata>, GfrStatus> {
+    match extract_metadata_counting_internal(key_blocks)? {
+        (results, _) if results.is_empty() => Err(GfrStatus::ErrorInvalidInput),
+        (results, _) => Ok(results),
+    }
+}
+
+/// How many primary key packets the armored `block` holds, whether rPGP can
+/// read them or not.
+fn primary_key_packets(block: &str) -> usize {
+    use pgp::packet::PacketParser;
+    use pgp::types::Tag;
+
+    let mut count = 0;
+    for binary in crate::crypto::dearmor_blocks(block.as_bytes()).unwrap_or_default() {
+        let mut parser = PacketParser::new(Cursor::new(&binary[..]));
+        while let Some(Ok(mut body)) = parser.next_ref() {
+            if matches!(body.packet_header().tag(), Tag::PublicKey | Tag::SecretKey) {
+                count += 1;
+            }
+            if std::io::copy(&mut body, &mut std::io::sink()).is_err() {
+                break;
+            }
+        }
+    }
+    count
 }
 
 /// Report the packet version (v4 / v6) of the primary key in an armored block.
 ///
 /// Only the first armor block is inspected: the caller asks about one key. This
-/// is deliberately cheaper than [`extract_metadata_many_internal`], which
+/// is deliberately cheaper than [`extract_metadata_counting_internal`], which
 /// re-armors both the public and secret blocks and builds the whole subkey and
 /// user ID tree just to reach the same single field.
 ///

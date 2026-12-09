@@ -293,7 +293,8 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   }
 
   auto info = QSharedPointer<GpgImportInformation>::create();
-  auto pd_gf_keys = GetGFKeysFromKeyBlock(in_buffer);
+  size_t unreadable = 0;
+  auto pd_gf_keys = GetGFKeysFromKeyBlock(in_buffer, &unreadable);
   if (pd_gf_keys.empty()) {
     // No key, but perhaps a revocation certificate, which GnuPG imports the
     // same way: a pasted or dropped one read as "No keys found".
@@ -301,7 +302,15 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
       return ImportRevCertRpgpImpl(ctx, in_buffer);
     }
     LOG_E() << "failed to extract any keys from the provided key block";
-    return {};
+    if (unreadable == 0) return {};
+  }
+  // Keys the engine cannot read (a v5 key, a damaged packet) are reported as
+  // GnuPG reports a key it skips: considered, and not imported.
+  if (unreadable != 0) {
+    LOG_W() << "left out" << unreadable
+            << "key(s) of the block that the engine cannot read";
+    info->considered += static_cast<int>(unreadable);
+    info->not_imported += static_cast<int>(unreadable);
   }
 
   for (const auto& pd_gf_key : pd_gf_keys) {
@@ -358,8 +367,10 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
       info->imported_keys.push_back(
           {final_gf_key->metadata.fpr.toUpper(), status});
     } else {
-      // Counted, so the report says a key was left out instead of nothing.
+      // Counted and listed, so the report says which key was left out.
       info->not_imported += 1;
+      info->imported_keys.push_back({pd_gf_key.metadata.fpr.toUpper(), 0,
+                                     RpgpError(GFErrorCode::kGENERAL)});
       LOG_E() << "failed to import key with fpr: " << pd_gf_key.metadata.fpr;
     }
   }

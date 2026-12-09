@@ -350,6 +350,36 @@ auto ExportAuxGood() -> QByteArray {
 
 }  // namespace
 
+// A key the engine cannot read (here a v5 key, which GnuPG writes) among
+// others was dropped without a word: the report said all were imported.
+// GnuPG counts such a key as considered and not imported.
+TEST_F(RpgpCoreTest, AKeyTheEngineCannotReadIsCountedNotImported) {
+  auto packets = FreshAuxGood();
+  ASSERT_FALSE(packets.empty());
+  packets.push_back({6, QByteArray::fromHex("05600000001600000003010203")});
+  packets.push_back({13, QByteArray("<v5@test.example>")});
+
+  auto info = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .ImportKey(GFBuffer(JoinPackets(packets)));
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->considered, 2);
+  EXPECT_EQ(info->imported, 1);
+  EXPECT_EQ(info->not_imported, 1);
+
+  // Its User ID did not join the key before it.
+  const auto stored = ExportAuxGood();
+  ASSERT_FALSE(stored.isEmpty());
+  EXPECT_FALSE(stored.contains("<v5@test.example>"));
+
+  // Alone, it is reported the same way, not as an empty block.
+  auto alone = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                   .ImportKey(GFBuffer(JoinPackets(
+                       {packets[packets.size() - 2], packets.back()})));
+  ASSERT_TRUE(alone != nullptr);
+  EXPECT_EQ(alone->considered, 1);
+  EXPECT_EQ(alone->not_imported, 1);
+}
+
 // sq canonicalizes a certificate before storing it. rPGP stored a new key
 // as it came, so a User ID anyone appended (here with the key's own
 // certification copied onto it, which does not verify there) was kept and

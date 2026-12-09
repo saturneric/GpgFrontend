@@ -42,9 +42,12 @@ namespace GpgFrontend {
  * @brief Parse every key in a key block into its metadata and blocks.
  *
  * @param buffer an armored or binary key block, possibly holding several keys
+ * @param skipped when given, set to the number of keys of the block left out
+ * because the engine cannot read them
  * @return the keys found; empty when the block cannot be parsed
  */
-auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey>;
+auto GetGFKeysFromKeyBlock(const GFBuffer& buffer, size_t* skipped = nullptr)
+    -> QList<GFKey>;
 
 /**
  * @brief Save @p key in the key database of @p channel, replacing a stored key

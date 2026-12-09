@@ -57,24 +57,40 @@ use std::{
 /// `*out_metadata_count` `GfrKeyMetadataC` structs. Free the array with
 /// `gfr_free_metadata_array`.
 ///
+/// `*out_skipped`, when given, is set to the number of keys of the block left
+/// out because the engine cannot read them, on failure too: a block of only
+/// such keys fails with a count.
+///
 /// # Safety
-/// All pointer arguments must be non-null.
+/// `out_metadata` and `out_metadata_count` must be non-null; `out_skipped`
+/// may be null.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_extract_metadata(
     key_block: GfrBuffer,
     out_metadata: *mut *mut GfrKeyMetadataC,
     out_metadata_count: *mut usize,
+    out_skipped: *mut usize,
 ) -> GfrStatus {
     clear_last_error();
     if out_metadata.is_null() || out_metadata_count.is_null() {
         return GfrStatus::ErrorInvalidInput;
+    }
+    if !out_skipped.is_null() {
+        unsafe { *out_skipped = 0 };
     }
 
     let result = std::panic::catch_unwind(|| -> Result<(), GfrStatus> {
         let block_str = unsafe { key_block.as_key_input() }?;
 
         // Get the list of metadata from the internal function
-        let meta_list = crate::key::extract_metadata_many_internal(&block_str)?;
+        let (meta_list, skipped) = crate::key::extract_metadata_counting_internal(&block_str)?;
+        if !out_skipped.is_null() {
+            unsafe { *out_skipped = skipped };
+        }
+        if meta_list.is_empty() {
+            crate::err::set_last_error("the engine cannot read any key of the block");
+            return Err(GfrStatus::ErrorInvalidInput);
+        }
 
         // Prepare a vector to hold the C-compatible metadata structs
         let mut c_metadata_list = Vec::with_capacity(meta_list.len());
@@ -1216,12 +1232,22 @@ mod ffi_key_tests {
         let key = &keys::V4_SIGN;
         let mut count = 0usize;
         assert_eq!(
-            gfr_crypto_extract_metadata(buf(&key.public_armored), std::ptr::null_mut(), &mut count),
+            gfr_crypto_extract_metadata(
+                buf(&key.public_armored),
+                std::ptr::null_mut(),
+                &mut count,
+                std::ptr::null_mut()
+            ),
             GfrStatus::ErrorInvalidInput
         );
         let mut list = std::ptr::null_mut();
         assert_eq!(
-            gfr_crypto_extract_metadata(buf(&key.public_armored), &mut list, std::ptr::null_mut()),
+            gfr_crypto_extract_metadata(
+                buf(&key.public_armored),
+                &mut list,
+                std::ptr::null_mut(),
+                std::ptr::null_mut()
+            ),
             GfrStatus::ErrorInvalidInput
         );
     }
@@ -1231,7 +1257,12 @@ mod ffi_key_tests {
         let mut list = std::ptr::null_mut();
         let mut count = 0usize;
         assert_eq!(
-            gfr_crypto_extract_metadata(GfrBuffer::empty(), &mut list, &mut count),
+            gfr_crypto_extract_metadata(
+                GfrBuffer::empty(),
+                &mut list,
+                &mut count,
+                std::ptr::null_mut()
+            ),
             GfrStatus::ErrorInvalidInput
         );
     }
@@ -1247,7 +1278,7 @@ mod ffi_key_tests {
         let mut list = std::ptr::null_mut();
         let mut count = 0usize;
         assert_eq!(
-            gfr_crypto_extract_metadata(b, &mut list, &mut count),
+            gfr_crypto_extract_metadata(b, &mut list, &mut count, std::ptr::null_mut()),
             GfrStatus::ErrorInvalidInput
         );
     }
@@ -1258,7 +1289,12 @@ mod ffi_key_tests {
         let mut list = std::ptr::null_mut();
         let mut count = 0usize;
         assert_eq!(
-            gfr_crypto_extract_metadata(buf(&key.secret_armored), &mut list, &mut count),
+            gfr_crypto_extract_metadata(
+                buf(&key.secret_armored),
+                &mut list,
+                &mut count,
+                std::ptr::null_mut()
+            ),
             GfrStatus::Success
         );
         assert_eq!(count, 1);
@@ -1275,9 +1311,87 @@ mod ffi_key_tests {
     fn extract_metadata_of_garbage_fails_without_leaking_an_array() {
         let mut list = std::ptr::null_mut();
         let mut count = 0usize;
-        let status = gfr_crypto_extract_metadata(buf("not a key block"), &mut list, &mut count);
+        let status = gfr_crypto_extract_metadata(
+            buf("not a key block"),
+            &mut list,
+            &mut count,
+            std::ptr::null_mut(),
+        );
         assert_ne!(status, GfrStatus::Success);
         assert!(list.is_null(), "no array may be handed back on failure");
+    }
+
+    #[test]
+    fn extract_metadata_counts_the_keys_it_cannot_read() {
+        // A v5 primary key packet (GnuPG's LibrePGP keys) between two keys:
+        // they are read, it is counted, and alone it fails with its count.
+        use crate::testutil::packets::packet;
+        let binary = |armored: &str| crate::crypto::dearmor_all(armored.as_bytes()).into_owned();
+        let v5 = [
+            packet(6, &[5, 0x60, 0, 0, 0, 22, 0, 0, 0, 3, 1, 2, 3]),
+            packet(13, b"v5 <v5@example.test>"),
+        ]
+        .concat();
+        struct Raw<'a>(&'a [u8]);
+        impl pgp::ser::Serialize for Raw<'_> {
+            fn to_writer<W: std::io::Write>(&self, writer: &mut W) -> pgp::errors::Result<()> {
+                writer.write_all(self.0)?;
+                Ok(())
+            }
+            fn write_len(&self) -> usize {
+                self.0.len()
+            }
+        }
+        let armor = |bytes: &[u8]| {
+            let mut out = Vec::new();
+            pgp::armor::write(
+                &Raw(bytes),
+                pgp::armor::BlockType::PublicKey,
+                &mut out,
+                None,
+                true,
+            )
+            .unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let mixed = armor(
+            &[
+                binary(&keys::V4_SIGN.public_armored),
+                v5.clone(),
+                binary(&keys::V6_SIGN.public_armored),
+            ]
+            .concat(),
+        );
+        let mut list = std::ptr::null_mut();
+        let mut count = 0usize;
+        let mut skipped = 9usize;
+        assert_eq!(
+            gfr_crypto_extract_metadata(buf(&mixed), &mut list, &mut count, &mut skipped),
+            GfrStatus::Success
+        );
+        assert_eq!((count, skipped), (2, 1));
+        unsafe { crate::ffi::mem::gfr_free_metadata_array(list, count) };
+
+        let mut list = std::ptr::null_mut();
+        assert_eq!(
+            gfr_crypto_extract_metadata(buf(&armor(&v5)), &mut list, &mut count, &mut skipped),
+            GfrStatus::ErrorInvalidInput
+        );
+        assert!(list.is_null());
+        assert_eq!(skipped, 1);
+
+        let mut list = std::ptr::null_mut();
+        assert_eq!(
+            gfr_crypto_extract_metadata(
+                buf(&keys::V4_SIGN.secret_armored),
+                &mut list,
+                &mut count,
+                &mut skipped
+            ),
+            GfrStatus::Success
+        );
+        assert_eq!(skipped, 0, "a secret key is read once, not missed once");
+        unsafe { crate::ffi::mem::gfr_free_metadata_array(list, count) };
     }
 
     // -- extract_public_key ----------------------------------------------------
@@ -1866,7 +1980,12 @@ mod ffi_key_tests {
                 let mut out: *mut c_char = std::ptr::null_mut();
                 let mut list = std::ptr::null_mut();
                 let mut count = 0usize;
-                let _ = gfr_crypto_extract_metadata(buf(block), &mut list, &mut count);
+                let _ = gfr_crypto_extract_metadata(
+                    buf(block),
+                    &mut list,
+                    &mut count,
+                    std::ptr::null_mut(),
+                );
                 if !list.is_null() {
                     unsafe { crate::ffi::mem::gfr_free_metadata_array(list, count) };
                 }

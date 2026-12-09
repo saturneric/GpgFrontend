@@ -105,7 +105,8 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
 }
 }  // namespace
 
-auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey> {
+auto GetGFKeysFromKeyBlock(const GFBuffer& buffer, size_t* skipped)
+    -> QList<GFKey> {
   size_t out_meta_count = 0;
   Rust::GfrKeyMetadataC* out_meta_array = nullptr;
   // Read in place: the block may be a secret key, and a QByteArray copy of
@@ -113,7 +114,7 @@ auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey> {
   const auto key_block_buffer = AsRustBuffer(buffer);
 
   auto err = Rust::gfr_crypto_extract_metadata(
-      key_block_buffer, &out_meta_array, &out_meta_count);
+      key_block_buffer, &out_meta_array, &out_meta_count, skipped);
   if (err != Rust::GfrStatus::Success) {
     LOG_E() << "gfr_crypto_extract_metadata error: " << static_cast<int>(err);
     return {};  // Return an empty container on error
