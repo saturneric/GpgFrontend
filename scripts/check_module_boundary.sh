@@ -12,17 +12,24 @@
 # and nothing else, refuses a host library anywhere in the link closure, and
 # passes -Wl,--no-undefined on Linux. This script is the check on the ARTEFACT
 # rather than on the intent, which is worth having separately because a link
-# line is a claim and a binary is evidence: a dlopen, a hand-written build, or
-# a linker that quietly tolerated something all show up here and nowhere else.
+# line is a claim and a binary is evidence: a hand-written build, or a linker
+# that quietly tolerated something, shows up here and nowhere else. A dlopen()
+# and dlsym() by name leaves only those two in the import table, so it is not
+# something this can see.
 #
 # Three rules, per native:
 #
-#   1. No undefined dynamic symbol named GF*. Every such symbol would have to
-#      be resolved by the host at load time, which is the old bypass exactly.
+#   1. No undefined dynamic symbol the host provides. Every such symbol would
+#      be resolved against the host at load time, which is the old bypass
+#      exactly. The host's names are: GF* (also inside a C++ name), anything
+#      in the GpgFrontend, gf_host or gf_sdk_internal namespaces, the rPGP
+#      engine's gfr_* functions, and the GnuPG libraries folded into the core
+#      (gpgme_*, gpgrt_*, assuan_*, gpg_err*).
 #   2. The only defined GF* export is GFModuleGetApi, the one symbol the
 #      bootstrap requires. Anything else is host API leaking back out.
 #   3. No host implementation library in the needed list: libgf_core,
-#      libgf_shell, libgf_ui, libgf_res, libgf_test, libgf_sdk.
+#      libgf_shell, libgf_ui, libgf_res, libgf_test, libgf_sdk, and the GnuPG
+#      libraries the host drives (libgpgme, libgpg-error, libassuan).
 #   6. No Lua. The UI script interpreter is the host's (gf_lua, linked into
 #      gf_ui only): a module ships its scripts as data and the host runs them
 #      in a sandbox. A module carrying its own interpreter -- linked, imported
@@ -77,7 +84,7 @@ while [[ $# -gt 0 ]]; do
     --expect-count)   EXPECT_COUNT="$2";   shift 2 ;;
     --quiet)          QUIET=1;             shift ;;
     --allow-missing-tools) ALLOW_MISSING_TOOLS=1; shift ;;
-    -h|--help)        sed -n '3,61p' "$0"; exit 0 ;;
+    -h|--help)        sed -n '3,67p' "$0"; exit 0 ;;
     -*) echo "check_module_boundary: unknown option $1" >&2; exit 2 ;;
     *)  FILES+=("$1"); shift ;;
   esac
@@ -90,7 +97,14 @@ say()  { [[ "$QUIET" -eq 1 ]] || echo "$@"; }
 readonly ALLOWED_EXPORT="GFModuleGetApi"
 # Every shared host library. libgf_sdk is a static archive now and is never
 # NEEDED; it stays listed so a return to a shared SDK is still caught.
-readonly FORBIDDEN_LIBS="libgf_core|libgf_shell|libgf_ui|libgf_res|libgf_test|libgf_sdk"
+readonly FORBIDDEN_LIBS="libgf_core|libgf_shell|libgf_ui|libgf_res|libgf_test|libgf_sdk|libgpgme|libgpg-error|libassuan"
+# Rule 1, matched against raw (mangled) names with any @version suffix and the
+# Mach-O leading underscore removed. A mangled name spells a namespace or a
+# function as <length><name>, so these match inside one wherever it appears:
+# a function, a method, a vtable, a template argument.
+readonly HOST_C_SYMBOLS='^(GF[A-Z]|gfr_|gpgme_|_gpgme_|gpgrt_|_gpgrt_|assuan_|_assuan_|gpg_err|gpg_strerror)'
+readonly HOST_CXX_SYMBOLS='^_Z(.*[^0-9](11GpgFrontend|7gf_host|15gf_sdk_internal)|.*[0-9]GF[A-Z])'
+
 # Rule 6: the Lua C API and library entry points, and a Lua shared library.
 readonly LUA_SYMBOLS='\b_?(lua_|luaL_|luaopen_)[A-Za-z0-9_]+'
 readonly LUA_LIBS='liblua[^ ]*|lua[0-9.]*\.dll'
@@ -98,6 +112,13 @@ readonly LUA_LIBS='liblua[^ ]*|lua[0-9.]*\.dll'
 failures=0
 checked=0
 skipped=0
+
+# host_imports: read undefined symbol names, one per line, and print the
+# ones the host provides (rule 1).
+host_imports() {
+  sed -E 's/@.*$//' | grep -E "${HOST_C_SYMBOLS}|${HOST_CXX_SYMBOLS}" \
+    | sort -u || true
+}
 
 fail() {
   echo "check_module_boundary: FAIL $1" >&2
@@ -126,8 +147,8 @@ check_elf() {
   fi
 
   local undef exported needed
-  undef=$(nm -D --undefined-only "$f" 2>/dev/null \
-            | grep -oE '\bGF[A-Z][A-Za-z0-9_]*' | sort -u || true)
+  undef=$(nm -D --undefined-only "$f" 2>/dev/null | awk '{print $NF}' \
+            | host_imports)
   exported=$(nm -D --defined-only "$f" 2>/dev/null \
             | grep -oE '\bGF[A-Z][A-Za-z0-9_]*' | sort -u || true)
   needed=$(readelf -d "$f" 2>/dev/null \
@@ -173,9 +194,8 @@ check_macho() {
   # -u alone: undefined external symbols. (-U is the opposite, "no undefined
   # symbols", so -gU -u listed nothing and the rule never fired.)
   local undef exported needed
-  undef=$(nm -g -u "$f" 2>/dev/null \
-            | grep -oE '\b_?GF[A-Z][A-Za-z0-9_]*' | sed 's/^_//' | sort -u \
-            || true)
+  undef=$(nm -g -u "$f" 2>/dev/null | awk '{print $NF}' | sed 's/^_//' \
+            | host_imports)
   exported=$(nm -gU --defined-only "$f" 2>/dev/null \
             | grep -oE '\b_?GF[A-Z][A-Za-z0-9_]*' | sed 's/^_//' | sort -u \
             || true)
@@ -216,7 +236,8 @@ check_pe() {
   # rule are one read.
   local imports exported
   imports=$(objdump -p "$f" 2>/dev/null \
-            | grep -iE "DLL Name: (gf_core|gf_shell|gf_ui|gf_sdk)" || true)
+            | grep -iE "DLL Name: (lib)?(gf_core|gf_shell|gf_ui|gf_sdk|gpgfrontend\.exe|gpgme|gpg-error|assuan)" \
+            || true)
   exported=$(objdump -p "$f" 2>/dev/null \
             | grep -oE '\bGF[A-Z][A-Za-z0-9_]*' | sort -u || true)
 

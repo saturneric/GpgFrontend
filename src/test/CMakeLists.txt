@@ -194,6 +194,25 @@ gf_pin_output_directory(gf_mod_test_sentinel
 
 # Not installed: a test fixture is not something a user gets.
 
+# A shared library that imports from the host by name, for the test that the
+# module boundary check refuses one (GpgCoreTestModuleEventRegistry.cpp).
+# ELF only: a PE image cannot leave a symbol undefined, and the Mach-O linker
+# refuses to without a flag the check would then be testing instead.
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+  add_library(gf_test_boundary_offender SHARED
+    boundary_offender/offender.cpp)
+  set_target_properties(gf_test_boundary_offender PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    AUTOMOC OFF
+    AUTOUIC OFF
+    AUTORCC OFF)
+  gf_pin_output_directory(gf_test_boundary_offender
+    "${CMAKE_BINARY_DIR}/test-bin")
+  add_dependencies(${LIBRARY_TARGET} gf_test_boundary_offender)
+  target_compile_definitions(${LIBRARY_TARGET} PRIVATE
+    GF_TEST_BOUNDARY_OFFENDER="$<TARGET_FILE:gf_test_boundary_offender>")
+endif()
+
 # The module-side runtime is only built when modules are, and it is tested
 # against stubs rather than against the host -- so it gets its own target
 # rather than linking into gf_test.

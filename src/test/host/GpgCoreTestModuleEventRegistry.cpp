@@ -289,4 +289,39 @@ TEST(ModuleEventRegistryTest, NoBuiltModuleReachesTheHostDirectly) {
       << QString::fromUtf8(proc.readAllStandardError()).toStdString();
 }
 
+/**
+ * @brief The boundary check sees a host import whatever its name looks like.
+ *
+ * It used to match only names spelled GF*, so a native that bound the host's
+ * C++ API or the rPGP engine's C functions by name passed. The fixture is a
+ * library built without the module link policy, importing one of each.
+ */
+TEST(ModuleEventRegistryTest, TheBoundaryCheckSeesEveryKindOfHostImport) {
+#ifndef GF_TEST_BOUNDARY_OFFENDER
+  GTEST_SKIP() << "the fixture is ELF only";
+#else
+  const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
+  const QString offender = GF_TEST_BOUNDARY_OFFENDER;
+  if (!QFile::exists(script)) {
+    GTEST_SKIP() << "boundary script missing: " << script.toStdString();
+  }
+  ASSERT_TRUE(QFile::exists(offender)) << offender.toStdString();
+
+  QProcess proc;
+  proc.start(script, {"--quiet", offender});
+  ASSERT_TRUE(proc.waitForStarted(10000));
+  ASSERT_TRUE(proc.waitForFinished(120000));
+
+  const auto err = QString::fromUtf8(proc.readAllStandardError());
+  EXPECT_EQ(proc.exitCode(), 1) << err.toStdString();
+  for (const auto* symbol :
+       {"_ZN11GpgFrontend16ReachIntoTheHostEv",
+        "_ZNK11GpgFrontend8GFBuffer4SizeEv", "gfr_crypto_offender_probe"}) {
+    EXPECT_TRUE(err.contains(QString::fromLatin1(symbol)))
+        << symbol << " was not reported:\n"
+        << err.toStdString();
+  }
+#endif
+}
+
 }  // namespace GpgFrontend::Test
