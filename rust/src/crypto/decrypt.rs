@@ -1245,21 +1245,23 @@ fn decrypt_archive_staged(
     })
 }
 
-/// Decrypt (and optionally verify) the ciphertext `input` into `output`, a
-/// pipe or any other writer that cannot take anything back.
+/// Decrypt (and optionally verify) the ciphertext `input` into `stage`, a
+/// file the caller deletes unless this returns `Ok` (or
+/// [`through_anonymous_stage`] for a writer that cannot take anything back,
+/// such as a pipe).
 ///
-/// Streamed like a file, so messages of any size decrypt in bounded memory,
-/// and staged like one: the plaintext goes to an anonymous temporary file and
-/// is copied to `output` only after decryption, integrity checking and every
-/// write have succeeded. `output` never sees a byte that was not
-/// authenticated. `ciphertext_len` sizes the guard against compression bombs
-/// (see [`Sink::Staged`]).
+/// Streamed like a file, so messages of any size decrypt in bounded memory:
+/// SEIPD v1 plaintext is released before its integrity check, which is why
+/// the output has to be a stage. `ciphertext_len` sizes the guard against
+/// compression bombs (see [`Sink::Staged`]). The stage may be wrapped, by a
+/// writer that refuses to grow past a limit, say: a refused write stops the
+/// decryption there.
 #[allow(clippy::too_many_arguments)]
-pub fn decrypt_and_verify_stream_staged_internal<W>(
+pub fn decrypt_and_verify_stream_into_stage_internal<W>(
     channel: i32,
     input: File,
     ciphertext_len: u64,
-    output: W,
+    stage: W,
     ascii_armor: bool,
     fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
@@ -1269,41 +1271,10 @@ pub fn decrypt_and_verify_stream_staged_internal<W>(
 where
     W: Write + Send + Sync,
 {
-    through_anonymous_stage(output, "decrypted", |stage| {
-        decrypt_message_stream(
-            channel,
-            input,
-            plain_stage_writer(stage),
-            ascii_armor,
-            fetch_seckey_cb,
-            fetch_pwd_cb,
-            fetch_pubkey_cb,
-            user_data,
-            // Safe: nothing reaches `output` unless this returns `Ok`.
-            Sink::Staged { ciphertext_len },
-        )
-    })
-}
-
-/// [`decrypt_and_verify_stream_staged_internal`] for an output that is
-/// already a stage of the caller's, a file it deletes unless this returns
-/// `Ok`: the plaintext goes there directly, not through a second stage.
-#[allow(clippy::too_many_arguments)]
-pub fn decrypt_and_verify_stream_into_stage_internal(
-    channel: i32,
-    input: File,
-    ciphertext_len: u64,
-    stage: &mut File,
-    ascii_armor: bool,
-    fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
-    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
-    fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
-    user_data: *mut c_void,
-) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus> {
     decrypt_message_stream(
         channel,
         input,
-        plain_stage_writer(stage),
+        stage,
         ascii_armor,
         fetch_seckey_cb,
         fetch_pwd_cb,
@@ -1319,7 +1290,7 @@ pub fn decrypt_and_verify_stream_into_stage_internal(
 /// a run that failed. The file has no name, so it disappears on every exit
 /// path, including a crash. It lives in the OS temporary directory (`TMPDIR`
 /// on Unix): a writer such as a pipe has no directory of its own.
-pub(super) fn through_anonymous_stage<W, T>(
+pub(crate) fn through_anonymous_stage<W, T>(
     mut output: W,
     what: &str,
     write: impl FnOnce(&mut File) -> Result<T, GfrStatus>,

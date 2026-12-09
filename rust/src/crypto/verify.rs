@@ -116,7 +116,7 @@ where
 /// passes, and the signatures that trail it are checked at its end. `output`
 /// therefore sees the content before the verdict, and the caller discards it
 /// unless this returns `Ok` (a staged file, or
-/// [`verify_inline_stream_staged_internal`]). `input_len` sizes the guard
+/// [`super::decrypt::through_anonymous_stage`]). `input_len` sizes the guard
 /// against compression bombs, as it does for a staged decryption. Armored and
 /// binary input are told apart by the first byte that is not whitespace.
 ///
@@ -207,7 +207,9 @@ fn unsigned_is_no_verified_content(
 /// [`verify_inline_stream_internal`] into a writer that cannot take anything
 /// back, such as a pipe: the content is staged in an anonymous temporary file
 /// and reaches `output` only once the whole message has been read and its
-/// signatures checked, so a damaged message puts nothing into it.
+/// signatures checked, so a damaged message puts nothing into it. What gfpipe
+/// does, with its own limit on the stage; kept for the tests of it.
+#[cfg(test)]
 pub fn verify_inline_stream_staged_internal<R, W>(
     channel: i32,
     input: R,

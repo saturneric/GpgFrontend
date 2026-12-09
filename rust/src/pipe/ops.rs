@@ -288,10 +288,11 @@ fn unlock_target(pack: &OpenPackage, entry: &KeyEntry, component: &Component) ->
     let fpr = entry.fpr_of(component);
     let key_id = fpr[fpr.len().saturating_sub(16)..].to_string();
     let shape = shape_of(entry, component, &fpr);
+    // Shown on the terminal as it stands, so the user ID cannot rewrite it.
     let mut description = format!(
         "Please enter the passphrase to unlock the OpenPGP secret key:\n\"{}\"\n{} key, ID {key_id}, \
          created {}",
-        entry.primary_user_id(),
+        say::printable(entry.primary_user_id()),
         shape.label,
         date_of(component.created_at)
     );
@@ -1227,7 +1228,7 @@ fn cannot_sign(entry: &KeyEntry, status: GfrStatus) -> PipeError {
              the keys as they were when it was exported; renew the key in GpgFrontend and \
              export the package again.",
             entry.fpr_hex(),
-            entry.primary_user_id()
+            say::printable(entry.primary_user_id())
         ))
         .failure("sign", code::UNUSABLE_SECKEY)
     } else if status == GfrStatus::ErrorBadPassphrase {
@@ -1885,6 +1886,20 @@ impl<'a> Counting<'a> {
             exceeded: false,
         }
     }
+
+    fn tally(&self) -> Tally {
+        Tally {
+            written: self.written,
+            exceeded: self.exceeded,
+        }
+    }
+}
+
+/// What a [`Counting`] writer let through, kept once the writer is gone.
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    written: u64,
+    exceeded: bool,
 }
 
 /// What gfpipe says when a plaintext is larger than `--max-output`.
@@ -1923,17 +1938,22 @@ fn plaintext(status: &mut Status, format: u8, date: u32, filename: &str, length:
 
 /// The content of a signed message, verified as a stream into `out`: clear
 /// text with gpg's line ends, or the literal data of an inline-signed one.
-/// Nothing reaches `out` before the whole message was read.
+/// Nothing reaches `out` before the whole message was read. No more than
+/// `limit` bytes are written; `tally` says what was, and whether the limit
+/// stopped it.
 fn verify_message(
     file: File,
     len: u64,
     clear_signed: bool,
     out: &mut (dyn Write + Send + Sync),
+    limit: Option<u64>,
     pack: Option<&OpenPackage>,
+    tally: &mut Tally,
 ) -> Result<Vec<SignatureResultInternal>, GfrStatus> {
     if clear_signed {
         // The signed text is canonical (CRLF); gpg gives it back as written.
-        let mut text = CrlfToLf::new(out);
+        let mut counted = Counting::new(out, limit);
+        let mut text = CrlfToLf::new(&mut counted);
         let result = crate::crypto::verify_cleartext_stream_internal(
             CHANNEL,
             file,
@@ -1941,18 +1961,30 @@ fn verify_message(
             None,
             Some(fetch_public),
             pack_ptr(pack),
-        )?;
-        text.finish().map_err(|_| GfrStatus::ErrorInternal)?;
+        );
+        let finished = result.is_ok() && text.finish().is_ok();
+        *tally = counted.tally();
+        let result = result?;
+        if !finished {
+            return Err(GfrStatus::ErrorInternal);
+        }
         Ok(result.signatures)
     } else {
-        crate::crypto::verify_inline_stream_staged_internal(
-            CHANNEL,
-            file,
-            len,
-            out,
-            Some(fetch_public),
-            pack_ptr(pack),
-        )
+        // Limited as it is staged, not as it is copied out: a compressed
+        // message can grow to far more than it may put out.
+        crate::crypto::through_anonymous_stage(out, "verified", |stage| {
+            let mut counted = Counting::new(stage, limit);
+            let result = crate::crypto::verify_inline_stream_internal(
+                CHANNEL,
+                file,
+                len,
+                &mut counted,
+                Some(fetch_public),
+                pack_ptr(pack),
+            );
+            *tally = counted.tally();
+            result
+        })
         .map(|r| r.signatures)
     }
 }
@@ -2029,11 +2061,14 @@ fn verify(
                 if args.output.is_some() {
                     let out = target(args, None);
                     with_output(args, io, out, Op::Verify, "", |mut sink| {
-                        verify_message(file, len, clear, sink.writer(), Some(pack))
+                        let tally = &mut Tally::default();
+                        verify_message(file, len, clear, sink.writer(), None, Some(pack), tally)
                             .map_err(|e| unreadable(e, status))
                     })?
                 } else {
-                    verify_message(file, len, clear, &mut std::io::sink(), Some(pack))
+                    let tally = &mut Tally::default();
+                    let sink = &mut std::io::sink();
+                    verify_message(file, len, clear, sink, None, Some(pack), tally)
                         .map_err(|e| unreadable(e, status))?
                 }
             }
@@ -2359,16 +2394,24 @@ fn open_message(
         let (_, pack) = package.get()?;
         let clear = head.kind == Kind::ClearSigned;
         let (signatures, length) = with_output(args, io, out, op, "", |mut sink| {
-            let mut counted = Counting::new(sink.writer(), args.max_output);
-            let signatures = verify_message(file, len, clear, &mut counted, Some(pack));
-            if counted.exceeded {
+            let mut tally = Tally::default();
+            let signatures = verify_message(
+                file,
+                len,
+                clear,
+                sink.writer(),
+                args.max_output,
+                Some(pack),
+                &mut tally,
+            );
+            if tally.exceeded {
                 return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
             }
             let signatures = signatures.map_err(|e| {
                 status.push("NODATA 2");
                 op.error("", &engine_error(e), code::gpg(code::BAD_DATA))
             })?;
-            Ok((signatures, counted.written))
+            Ok((signatures, tally.written))
         })?;
         plaintext(status, b'b', 0, "", length);
         return report_all(&signatures, Some(pack), status, io);
@@ -2412,7 +2455,11 @@ fn open_message(
                             date_of(f.component.created_at)
                         ),
                     );
-                    let _ = writeln!(io.stderr, "      \"{}\"", f.entry.primary_user_id());
+                    let _ = writeln!(
+                        io.stderr,
+                        "      \"{}\"",
+                        say::printable(f.entry.primary_user_id())
+                    );
                 }
             }
             None if !args.quiet => say::line(
@@ -2565,32 +2612,11 @@ fn open_message(
     // fingerprint; it is looked up there.
     let _unlock = unlock::use_package(pack);
     let (result, length) = with_output(args, io, out, op, "", |sink| match sink {
-        // The output is a stage already: the plaintext goes there directly.
+        // The output is a stage already: the plaintext goes there directly,
+        // and the decryption stops at --max-output, as gpg's does.
         Sink::Stage(stage) => {
+            let mut counted = Counting::new(stage, args.max_output);
             let result = crate::crypto::decrypt_and_verify_stream_into_stage_internal(
-                CHANNEL,
-                file,
-                len,
-                stage,
-                armored,
-                Some(fetch_secret),
-                Some(pipe_password),
-                Some(fetch_public),
-                pack_ptr(pack),
-            )
-            .map_err(|e| failed(e, status))?;
-            let length = stage.stream_position().unwrap_or(0);
-            if let Some(limit) = args.max_output.filter(|&limit| length > limit) {
-                return Err(max_output_exceeded(limit));
-            }
-            Ok((result, length))
-        }
-        Sink::Stream(out) => {
-            if status_with_data {
-                begin(status);
-            }
-            let mut counted = Counting::new(out, args.max_output);
-            let result = crate::crypto::decrypt_and_verify_stream_staged_internal(
                 CHANNEL,
                 file,
                 len,
@@ -2606,6 +2632,35 @@ fn open_message(
             }
             let result = result.map_err(|e| failed(e, status))?;
             Ok((result, counted.written))
+        }
+        Sink::Stream(out) => {
+            if status_with_data {
+                begin(status);
+            }
+            // Staged first, so nothing reaches the stream that was not
+            // authenticated; limited as it is staged, not as it is copied out.
+            let mut tally = Tally::default();
+            let result = crate::crypto::through_anonymous_stage(out, "decrypted", |stage| {
+                let mut counted = Counting::new(stage, args.max_output);
+                let result = crate::crypto::decrypt_and_verify_stream_into_stage_internal(
+                    CHANNEL,
+                    file,
+                    len,
+                    &mut counted,
+                    armored,
+                    Some(fetch_secret),
+                    Some(pipe_password),
+                    Some(fetch_public),
+                    pack_ptr(pack),
+                );
+                tally = counted.tally();
+                result
+            });
+            if tally.exceeded {
+                return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
+            }
+            let result = result.map_err(|e| failed(e, status))?;
+            Ok((result, tally.written))
         }
     })?;
 
@@ -2752,7 +2807,7 @@ fn show_keys(mut file: File, head: &Head, io: &mut Io) -> Result<(), PipeError> 
             m.fpr.to_uppercase()
         ));
         for uid in &m.user_ids {
-            text.push_str(&format!("uid           {}\n", uid.user_id));
+            text.push_str(&format!("uid           {}\n", say::printable(&uid.user_id)));
         }
         for sub in &m.subkeys {
             let sub_pk = cert
@@ -3118,7 +3173,7 @@ fn list(
             ));
             let tag = say::validity_tag(primary.revoked, primary.expired_at(now()), own);
             for uid in &entry.user_ids {
-                out.push_str(&format!("uid           {tag} {uid}\n"));
+                out.push_str(&format!("uid           {tag} {}\n", say::printable(uid)));
             }
             for sub in &subs {
                 let fpr = sub_fpr(sub).unwrap_or_default();

@@ -1448,6 +1448,99 @@ fn decrypting_a_message_that_is_only_signed_gives_its_content() {
 }
 
 #[test]
+fn max_output_stops_the_plaintext_before_it_reaches_the_output() {
+    let f = Fixture::new();
+    let plaintext = vec![b'z'; 256 * 1024];
+    let limit = "65536";
+
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &plaintext);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let signed = f.run(&["-s"], &plaintext);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+
+    for (message, kind) in [
+        (sealed.stdout.bytes(), "encrypted"),
+        (signed.stdout.bytes(), "signed"),
+    ] {
+        // To a pipe: not a byte of it, where the copy out used to let
+        // through all it could before the limit.
+        let out = f.run(&["--max-output", limit, "-d"], &message);
+        assert_eq!(out.code, 2, "{kind}: {}", out.stderr.text());
+        assert!(out.stdout.bytes().is_empty(), "{kind}");
+        assert!(out.stderr.text().contains("--max-output"), "{kind}");
+
+        // To a file: no file.
+        let input = f.file(&format!("{kind}.gpg"), &message);
+        let path = f.dir.path().join(format!("{kind}.out"));
+        let target = path.to_str().unwrap();
+        let out = f.run(&["--max-output", limit, "-o", target, "-d", &input], b"");
+        assert_eq!(out.code, 2, "{kind}: {}", out.stderr.text());
+        assert!(!path.exists(), "{kind}");
+
+        // At the limit, all of it.
+        let whole = plaintext.len().to_string();
+        let out = f.run(&["--max-output", &whole, "-d"], &message);
+        assert_eq!(out.code, 0, "{kind}: {}", out.stderr.text());
+        assert_eq!(out.stdout.bytes(), plaintext, "{kind}");
+    }
+}
+
+/// A key whose user ID would rewrite the terminal: anyone can make one, and
+/// send it, or a message encrypted to it.
+static TERMINAL_UID_KEY: std::sync::LazyLock<SignedSecretKey> = std::sync::LazyLock::new(|| {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    generate(
+        "Evil \u{1b}[31mRED\u{1b}[0m \u{202e}cba <evil@example.test>",
+        &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+        &[cfg(GfrKeyAlgo::ED25519, false, true, v4)],
+    )
+});
+
+/// Whether `text` holds nothing that steers a terminal or reorders text.
+fn inert(text: &str) -> bool {
+    !text.contains('\u{1b}') && !text.contains('\u{202e}')
+}
+
+#[test]
+fn a_user_id_cannot_write_to_the_terminal() {
+    use pgp::ser::Serialize as _;
+    let key = &*TERMINAL_UID_KEY;
+    let f = Fixture::with(&[key.to_bytes().unwrap()], "default");
+    let fpr = key.primary_key.fingerprint().to_string().to_uppercase();
+
+    for list in ["-k", "-K"] {
+        let out = f.run(&[list], b"");
+        assert_eq!(out.code, 0, "{list}: {}", out.stderr.text());
+        let text = out.stdout.text();
+        assert!(text.contains("Evil \\x{1b}[31mRED"), "{list}: {text}");
+        assert!(inert(&text), "{list}: {text}");
+    }
+
+    // The keys of a file, shown as gpg --show-keys shows them.
+    let public = SignedPublicKey::from(key.clone()).to_bytes().unwrap();
+    let file = f.file("evil.gpg", &public);
+    let out = f.run(&[&file], b"");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(
+        out.stdout.text().contains("\\x{202e}cba"),
+        "{}",
+        out.stdout.text()
+    );
+    assert!(inert(&out.stdout.text()), "{}", out.stdout.text());
+
+    // The key a message was encrypted to.
+    let sealed = f.run(&["-e", "-r", &fpr], b"x");
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let out = f.run(&["-d"], &sealed.stdout.bytes());
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    let err = out.stderr.text();
+    assert!(err.contains("encrypted with"), "{err}");
+    assert!(inert(&err), "{err}");
+}
+
+#[test]
 fn public_keys_are_exported_and_secret_keys_never() {
     let f = Fixture::new();
     let out = f.run(&["--armor", "--export", "v4@example.test"], b"");
