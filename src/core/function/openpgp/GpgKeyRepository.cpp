@@ -38,6 +38,26 @@
 
 namespace GpgFrontend {
 
+void IndexKeyForSearch(QMap<QString, GpgAbstractKeyPtr>& index,
+                       const GpgKeyPtr& key) {
+  index.insert(key->ID(), key);
+  index.insert(key->Fingerprint(), key);
+
+  for (const auto& s_key : key->SubKeys()) {
+    if (s_key.ID() == key->ID()) continue;
+
+    // don't add adsk key or it will cause bugs
+    if (s_key.IsADSK()) continue;
+
+    // subkeys should be weaker than primary key
+    if (index.contains(s_key.ID())) continue;
+
+    auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
+    index.insert(s_key.ID(), p_s_key);
+    index.insert(s_key.Fingerprint(), p_s_key);
+  }
+}
+
 auto IndexKeysSharedByKeyPairs(const GpgKeyPtrList& keys)
     -> QHash<QString, GpgKeyPtrList> {
   auto by_fpr = QHash<QString, GpgKeyPtrList>{};

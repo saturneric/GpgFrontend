@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include "core/struct/cache_object/CacheObjectJson.h"
+
 namespace GpgFrontend {
 
 struct KeyGroupCO {
@@ -41,28 +43,12 @@ struct KeyGroupCO {
   KeyGroupCO() = default;
 
   explicit KeyGroupCO(const QJsonObject& j) {
-    if (const auto v = j["id"]; v.isString()) {
-      id = v.toString();
-    }
-    if (const auto v = j["name"]; v.isString()) {
-      name = v.toString();
-    }
-    if (const auto v = j["email"]; v.isString()) {
-      email = v.toString();
-    }
-    if (const auto v = j["comment"]; v.isString()) {
-      comment = v.toString();
-    }
-    if (const auto v = j["creation_time"]; v.isDouble()) {
-      creation_time = QDateTime::fromSecsSinceEpoch(v.toInteger());
-    }
-
-    if (!j.contains("key_ids") || !j["key_ids"].isArray()) return;
-    for (const auto& i : j["key_ids"].toArray()) {
-      if (!i.isString()) continue;
-
-      key_ids.append(i.toString());
-    }
+    ReadJsonField(j, "id", id);
+    ReadJsonField(j, "name", name);
+    ReadJsonField(j, "email", email);
+    ReadJsonField(j, "comment", comment);
+    ReadJsonField(j, "creation_time", creation_time);
+    ReadJsonField(j, "key_ids", key_ids);
   }
 
   [[nodiscard]] auto ToJson() const -> QJsonObject {
@@ -73,12 +59,7 @@ struct KeyGroupCO {
     j["email"] = email;
     j["comment"] = comment;
     j["creation_time"] = creation_time.toSecsSinceEpoch();
-
-    auto a = QJsonArray();
-    for (const auto& k : key_ids) {
-      a.push_back(k);
-    }
-    j["key_ids"] = a;
+    j["key_ids"] = QJsonArray::fromStringList(key_ids);
     return j;
   }
 };

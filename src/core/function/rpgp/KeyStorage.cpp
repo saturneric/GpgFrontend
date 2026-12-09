@@ -417,22 +417,7 @@ auto FlushKeyCacheRpgpImpl(
     }
 
     keys_cache->push_back(key);
-    keys_search_cache->insert(key->Fingerprint(), key);
-    keys_search_cache->insert(key->ID(), key);
-
-    for (const auto& s_key : key->SubKeys()) {
-      if (s_key.ID() == key->ID()) continue;
-
-      // don't add adsk key or it will cause bugs
-      if (s_key.IsADSK()) continue;
-
-      // subkeys should be weaker than primary key
-      if (keys_search_cache->contains(s_key.ID())) continue;
-
-      auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
-      keys_search_cache->insert(s_key.ID(), p_s_key);
-      keys_search_cache->insert(s_key.Fingerprint(), p_s_key);
-    }
+    IndexKeyForSearch(*keys_search_cache, key);
   }
 
   return true;

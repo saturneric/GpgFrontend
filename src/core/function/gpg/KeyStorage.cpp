@@ -32,6 +32,7 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/KeyImportExport.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
@@ -159,22 +160,7 @@ auto FlushKeyCacheGnuPGImpl(
     }
 
     keys_cache->push_back(g_key);
-    keys_search_cache->insert(g_key->ID(), g_key);
-    keys_search_cache->insert(g_key->Fingerprint(), g_key);
-
-    for (const auto& s_key : g_key->SubKeys()) {
-      if (s_key.ID() == g_key->ID()) continue;
-
-      // don't add adsk key or it will cause bugs
-      if (s_key.IsADSK()) continue;
-
-      // subkeys should be weaker than primary key
-      if (keys_search_cache->contains(s_key.ID())) continue;
-
-      auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
-      keys_search_cache->insert(s_key.ID(), p_s_key);
-      keys_search_cache->insert(s_key.Fingerprint(), p_s_key);
-    }
+    IndexKeyForSearch(*keys_search_cache, g_key);
   });
 }
 

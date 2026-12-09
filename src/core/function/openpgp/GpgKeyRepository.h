@@ -49,6 +49,19 @@ auto GF_CORE_EXPORT IndexKeysSharedByKeyPairs(const GpgKeyPtrList& keys)
     -> QHash<QString, GpgKeyPtrList>;
 
 /**
+ * @brief Add @p key to a key search index, the one rule every engine follows.
+ *
+ * The key pair goes in under its key ID and fingerprint, then each subkey
+ * under its own: not the primary again, not an additional decryption subkey
+ * (ADSK), and not over an ID already present, so a primary wins a collision.
+ *
+ * @param index key ID or fingerprint -> key, filled in place
+ * @param key the key pair to add
+ */
+void GF_CORE_EXPORT IndexKeyForSearch(QMap<QString, GpgAbstractKeyPtr>& index,
+                                      const GpgKeyPtr& key);
+
+/**
  * @brief Singleton repository for GPG keys on a given channel.
  *
  * Provides cached lookups by key ID or fingerprint for primary keys, public
