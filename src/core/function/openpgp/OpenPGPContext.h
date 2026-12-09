@@ -182,10 +182,13 @@ class GF_CORE_EXPORT OpenPGPContext
   [[nodiscard]] virtual auto EngineHomePath() const -> QString;
 
   /**
-   * @brief Return a shared pointer to the GFKeyDatabase for this context.
+   * @brief The rPGP engine's key database session for this context.
    *
-   * @return shared pointer to the key database; never null after successful
-   * initialisation
+   * Only an rPGP context has one; asking any other context is a bug, which
+   * asserts in a debug build.
+   *
+   * @return the session; null on a context of another engine, or one whose
+   * database did not open
    */
   auto KeyDatabase() -> QSharedPointer<GFKeyDatabase>;
 

@@ -28,8 +28,6 @@
 
 #pragma once
 
-#include "core/GpgFrontendCore.h"
-
 namespace GpgFrontend {
 
 class GF_CORE_EXPORT GpgGenerateKeyResult {
