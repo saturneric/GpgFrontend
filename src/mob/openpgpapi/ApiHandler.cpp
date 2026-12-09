@@ -48,6 +48,7 @@ namespace GpgFrontend::Mobile {
 void ApiPassphrases::Hold(const QString& fpr, const GFBuffer& passphrase,
                           qint64 now_ms) {
   const std::lock_guard<std::mutex> lock(mutex_);
+  drop_expired(now_ms);
   held_.insert(fpr.toUpper(), {passphrase, now_ms});
   wrong_.remove(fpr.toUpper());
 }
@@ -55,12 +56,9 @@ void ApiPassphrases::Hold(const QString& fpr, const GFBuffer& passphrase,
 auto ApiPassphrases::Find(const QString& fpr, qint64 now_ms)
     -> std::optional<GFBuffer> {
   const std::lock_guard<std::mutex> lock(mutex_);
+  drop_expired(now_ms);
   const auto it = held_.find(fpr.toUpper());
   if (it == held_.end()) return std::nullopt;
-  if (now_ms < it->at || now_ms - it->at >= kLifeMs) {
-    held_.erase(it);
-    return std::nullopt;
-  }
   return it->passphrase;
 }
 
@@ -79,6 +77,23 @@ void ApiPassphrases::Clear() {
   const std::lock_guard<std::mutex> lock(mutex_);
   held_.clear();
   wrong_.clear();
+}
+
+void ApiPassphrases::DropExpired(qint64 now_ms) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  drop_expired(now_ms);
+}
+
+auto ApiPassphrases::Count() const -> int {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return static_cast<int>(held_.size());
+}
+
+// A clock set back counts as expired too: the hold's age is unknown.
+void ApiPassphrases::drop_expired(qint64 now_ms) {
+  held_.removeIf([now_ms](const auto& it) {
+    return now_ms < it.value().at || now_ms - it.value().at >= kLifeMs;
+  });
 }
 
 // ------------------------------------------------------------------ helpers

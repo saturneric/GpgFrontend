@@ -35,6 +35,7 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "crypto/BiometricUnlock.h"
 #include "model/OtherAppsController.h"
@@ -494,6 +495,37 @@ TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
     GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
   });
   EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
+}
+
+// ------------------------------------------------------------ passphrases
+
+TEST(OpenPgpApiPassphrasesTest, AnExpiredHoldIsLetGoWithoutBeingAskedFor) {
+  ApiPassphrases held;
+  const auto a = QStringLiteral("AAAA");
+  const auto b = QStringLiteral("BBBB");
+  held.Hold(a, GFBuffer(QStringLiteral("a")), 0);
+  held.Hold(b, GFBuffer(QStringLiteral("b")), ApiPassphrases::kLifeMs / 2);
+  EXPECT_EQ(held.Count(), 2);
+
+  // Only the expired one goes; the other is still found.
+  held.DropExpired(ApiPassphrases::kLifeMs);
+  EXPECT_EQ(held.Count(), 1);
+  EXPECT_TRUE(held.Find(b, ApiPassphrases::kLifeMs).has_value());
+
+  // Holding another for a different key lets go of the expired ones too.
+  held.Hold(a, GFBuffer(QStringLiteral("a")), ApiPassphrases::kLifeMs * 2);
+  EXPECT_EQ(held.Count(), 1);
+  EXPECT_FALSE(held.Find(b, ApiPassphrases::kLifeMs * 2).has_value());
+}
+
+TEST(OpenPgpApiPassphrasesTest, ForgettingThePassphrasesForgetsTheHolds) {
+  ApiPassphrases held;
+  held.Hold(QStringLiteral("AAAA"), GFBuffer(QStringLiteral("a")), 0);
+  const auto name = QStringLiteral("test-openpgp-api");
+  SetPassphraseHolder(name, [&held]() { held.Clear(); });
+  ForgetCachedPassphrases();
+  SetPassphraseHolder(name, {});
+  EXPECT_EQ(held.Count(), 0);
 }
 
 // ----------------------------------------------------------------- helpers

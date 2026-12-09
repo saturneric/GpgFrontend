@@ -34,6 +34,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/profile/ProfileSession.h"
 #include "files/FileOperations.h"
@@ -51,6 +52,9 @@
 namespace GpgFrontend::Mobile {
 
 namespace {
+
+/// The name the mail applications' passphrase holds are forgotten under.
+const QString kApiPassphraseHolder = QStringLiteral("openpgp-api");
 
 /// Runs before the staging area is made, so this run's own is never taken.
 auto CleanStagingRoot() -> QString {
@@ -113,6 +117,10 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
   });
   SetFileStores(&staging, &retention);
   FileWorkspace::SetInstance(&files);
+  // Forgetting the passphrases forgets what a mail application's call
+  // unlocked too.
+  SetPassphraseHolder(kApiPassphraseHolder,
+                      [this]() { api.Passphrases().Clear(); });
 
   // The core has just read every key database as it started: what it holds
   // is shown as it is, not read a second time.
@@ -170,10 +178,14 @@ AppServices::AppServices(QSharedPointer<BootContext> ctx)
   // Mail applications are served once the profile is open.
   QObject::connect(&startup, &StartupController::SignalReady, &startup,
                    [this]() { serve_api(); });
-  QObject::connect(&lifecycle, &AppLifecycle::SignalSuspended,
-                   [this]() { in_front_ = false; });
-  QObject::connect(&lifecycle, &AppLifecycle::SignalResumed,
-                   [this]() { in_front_ = true; });
+  QObject::connect(&lifecycle, &AppLifecycle::SignalSuspended, [this]() {
+    in_front_ = false;
+    api.Passphrases().DropExpired(QDateTime::currentMSecsSinceEpoch());
+  });
+  QObject::connect(&lifecycle, &AppLifecycle::SignalResumed, [this]() {
+    in_front_ = true;
+    api.Passphrases().DropExpired(QDateTime::currentMSecsSinceEpoch());
+  });
 }
 
 auto AppServices::api_config() -> OpenPgpApiHandler::Config {
@@ -222,6 +234,7 @@ void AppServices::serve_api() {
 }
 
 AppServices::~AppServices() {
+  SetPassphraseHolder(kApiPassphraseHolder, {});
   ProfilesController::SetRestarter({});
   FileWorkspace::SetInstance(nullptr);
   SetFileStores(nullptr, nullptr);

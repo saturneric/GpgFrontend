@@ -67,12 +67,18 @@ class ApiPassphrases {
   void MarkWrong(const QString& fpr);
   [[nodiscard]] auto WasWrong(const QString& fpr) const -> bool;
   void Clear();
+  /// Let go of every one held longer than kLifeMs at @p now_ms, so none
+  /// stays in memory only because no call came to find it.
+  void DropExpired(qint64 now_ms);
+  /// How many are held, expired ones not yet dropped included.
+  [[nodiscard]] auto Count() const -> int;
 
  private:
   struct Held {
     GFBuffer passphrase;
     qint64 at = 0;
   };
+  void drop_expired(qint64 now_ms);
   mutable std::mutex mutex_;
   QHash<QString, Held> held_;
   QSet<QString> wrong_;

@@ -33,7 +33,7 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
-#include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/RustUtils.h"
 #include "crypto/BiometricUnlock.h"
@@ -468,7 +468,9 @@ bool SettingsModel::setValue(int row, const QVariant& value) {
   return true;
 }
 
-void SettingsModel::forgetPassphrases() { ClearRpgpPasswordCache(); }
+// Every passphrase the phone keeps: the engine's and the mail applications'
+// holds alike.
+void SettingsModel::forgetPassphrases() { ForgetCachedPassphrases(); }
 
 void SettingsModel::forgetBiometricSecrets() {
   Unlock().forget_all();
