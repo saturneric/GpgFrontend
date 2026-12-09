@@ -42,9 +42,12 @@ QtObject {
         return type.verified ? name : qsTr("%1 · by its name").arg(name)
     }
 
-    // The word under the desktop's stamp, for the same report.
+    // The word under the desktop's stamp, for the same report: its headline,
+    // which the report carries in the shell's words ("Partially failed",
+    // "Not supported"). By severity only for a record without one.
     function reportWord(report) {
         if (report.cancelled === true) return qsTr("Cancelled")
+        if ((report.headline || "").length > 0) return report.headline
         switch (report.severity) {
         case "ok": return qsTr("Success")
         case "warn": return qsTr("Warning")

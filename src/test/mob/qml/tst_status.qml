@@ -181,6 +181,15 @@ Item {
             compare(Wording.reportWord({"cancelled": true}), "Cancelled")
         }
 
+        // The stamp says the report's headline, as the desktop's does: a
+        // batch with one failure is partially failed, not an error.
+        function test_the_stamp_says_the_headline() {
+            compare(Wording.reportWord({"severity": "critical",
+                                        "headline": "Partially failed"}),
+                    "Partially failed")
+            compare(Wording.reportWord({"severity": "critical"}), "Error")
+        }
+
         // The button that opens the sheet up is not called what one of its
         // tabs is.
         function test_more_is_not_the_details_tab() {
