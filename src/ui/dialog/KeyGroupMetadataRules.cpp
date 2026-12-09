@@ -98,23 +98,4 @@ auto DescribeKeyGroupCreation(int keys) -> QString {
                           .arg(count);
 }
 
-auto DescribeKeyGroupDeletion(const QString& name,
-                              const QStringList& parent_names) -> QString {
-  auto ret = QCoreApplication::translate(
-                 "GpgFrontend::UI::KeyGroupMetadataRules",
-                 "Delete the key group \"%1\"?\n\nThe group is removed. The "
-                 "keys in it are not touched and stay in your keyring.")
-                 .arg(name);
-
-  if (!parent_names.isEmpty()) {
-    ret +=
-        "\n\n" + QCoreApplication::translate(
-                     "GpgFrontend::UI::KeyGroupMetadataRules",
-                     "It is also a member of: %1. Those groups will lose it.")
-                     .arg(parent_names.join(", "));
-  }
-
-  return ret;
-}
-
 }  // namespace GpgFrontend::UI

@@ -62,4 +62,34 @@ auto KeyGroupParentNames(int channel, const QString& group_id) -> QStringList {
   return names;
 }
 
+// The translate() context is spelled out at every call site on purpose:
+// lupdate is a static parser, and a constant would drop these strings from
+// the .ts files. It is the desktop's, where the words were first, so their
+// translations stay.
+
+auto DescribeKeyGroupDeletion(const QString& name,
+                              const QStringList& parent_names) -> QString {
+  auto ret = QCoreApplication::translate(
+                 "GpgFrontend::UI::KeyGroupMetadataRules",
+                 "Delete the key group \"%1\"?\n\nThe group is removed. The "
+                 "keys in it are not touched and stay in your keyring.")
+                 .arg(name);
+
+  if (const auto parents = DescribeKeyGroupDeletionParents(parent_names);
+      !parents.isEmpty()) {
+    ret += "\n\n" + parents;
+  }
+
+  return ret;
+}
+
+auto DescribeKeyGroupDeletionParents(const QStringList& parent_names)
+    -> QString {
+  if (parent_names.isEmpty()) return {};
+  return QCoreApplication::translate(
+             "GpgFrontend::UI::KeyGroupMetadataRules",
+             "It is also a member of: %1. Those groups will lose it.")
+      .arg(parent_names.join(", "));
+}
+
 }  // namespace GpgFrontend::Shell

@@ -29,6 +29,7 @@
 #pragma once
 
 #include "core/function/openpgp/KeyGroupRepository.h"
+#include "shell/rules/KeyGroupRules.h"
 
 namespace GpgFrontend::UI {
 
@@ -54,19 +55,7 @@ auto GF_UI_EXPORT DescribeKeyGroupMembership(int direct, int nested,
  */
 auto GF_UI_EXPORT DescribeKeyGroupCreation(int keys) -> QString;
 
-/**
- * @brief The confirmation text for deleting a key group.
- *
- * Naming the groups that will lose this one matters: quietly shrinking an
- * unrelated group's recipient list is the kind of thing that is discovered
- * after sending the wrong email.
- *
- * @param name display name of the group being deleted
- * @param parent_names display names of the groups holding it as a member
- * @return a translated confirmation message, meant to be shown as plain text
- */
-auto GF_UI_EXPORT DescribeKeyGroupDeletion(const QString& name,
-                                           const QStringList& parent_names)
-    -> QString;
+/// The deletion's confirmation is the shell's, which the phone uses too.
+using Shell::DescribeKeyGroupDeletion;
 
 }  // namespace GpgFrontend::UI

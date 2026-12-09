@@ -57,6 +57,7 @@
 #include "model/KeyListController.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/KeyGroupRules.h"
 #include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Test::Mobile {
@@ -1496,10 +1497,12 @@ TEST_F(KeyActionsTest, KeyGroupsAreMadeFilledAndEncryptedTo) {
     EXPECT_TRUE(groups.create("Bad Mail Group", "nope").isEmpty());
     // Nested as the desktop may nest it: the group it is in is named, as
     // the one that loses it when it is deleted.
-    EXPECT_TRUE(groups.parentNames(other).isEmpty());
+    EXPECT_TRUE(groups.deletionParents(other).isEmpty());
     auto& repository = KeyGroupRepository::GetInstance(channel);
     ASSERT_TRUE(repository.AddKey2KeyGroup(id, repository.KeyGroup(other)));
-    EXPECT_EQ(groups.parentNames(other), QStringList{"Phone Group"});
+    EXPECT_EQ(groups.deletionParents(other),
+              Shell::DescribeKeyGroupDeletionParents({"Phone Group"}));
+    EXPECT_TRUE(groups.deletionParents(other).contains("Phone Group"));
     EXPECT_TRUE(groups.remove(other));
     EXPECT_FALSE(groups.memberIds(id).contains(other));
 

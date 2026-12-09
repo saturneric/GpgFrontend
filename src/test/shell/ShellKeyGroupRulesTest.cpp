@@ -84,4 +84,33 @@ TEST(ShellKeyGroupRulesTest, NoKeyJoinsAGroup) {
   EXPECT_FALSE(Shell::CanJoinKeyGroup(kUnusedChannel, u"#&GROUP"_s, nullptr));
 }
 
+TEST(ShellKeyGroupRulesTest, DeletionPromptNamesTheGroup) {
+  const auto text = Shell::DescribeKeyGroupDeletion("Team Alpha", {});
+  EXPECT_TRUE(text.contains("Team Alpha"));
+  // Nothing to warn about when no other group holds it.
+  EXPECT_FALSE(text.contains("member of"));
+}
+
+TEST(ShellKeyGroupRulesTest, DeletionPromptListsEveryParentGroup) {
+  const auto text =
+      Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"});
+  EXPECT_TRUE(text.contains("Ops"));
+  EXPECT_TRUE(text.contains("Release"));
+}
+
+TEST(ShellKeyGroupRulesTest, DeletionPromptDoesNotEscapeTheName) {
+  // The caller shows this as plain text; escaping here would double up.
+  const auto text = Shell::DescribeKeyGroupDeletion("a<b>c", {});
+  EXPECT_TRUE(text.contains("a<b>c"));
+}
+
+TEST(ShellKeyGroupRulesTest, ThePhonesDeletionNamesTheParentsInTheSameWords) {
+  EXPECT_TRUE(Shell::DescribeKeyGroupDeletionParents({}).isEmpty());
+  const auto parents =
+      Shell::DescribeKeyGroupDeletionParents({"Ops", "Release"});
+  EXPECT_TRUE(parents.contains("Ops, Release"));
+  EXPECT_TRUE(Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"})
+                  .endsWith(parents));
+}
+
 }  // namespace GpgFrontend::Test

@@ -65,4 +65,29 @@ auto GF_SHELL_EXPORT DeleteKeyGroup(int channel, const QString& group_id)
 auto GF_SHELL_EXPORT KeyGroupParentNames(int channel, const QString& group_id)
     -> QStringList;
 
+/**
+ * @brief The confirmation text for deleting a key group.
+ *
+ * Naming the groups that will lose this one matters: quietly shrinking an
+ * unrelated group's recipient list is the kind of thing that is discovered
+ * after sending the wrong email.
+ *
+ * @param name display name of the group being deleted
+ * @param parent_names display names of the groups holding it as a member
+ * @return a translated confirmation message, meant to be shown as plain text
+ */
+auto GF_SHELL_EXPORT DescribeKeyGroupDeletion(const QString& name,
+                                              const QStringList& parent_names)
+    -> QString;
+
+/**
+ * @brief The part of DescribeKeyGroupDeletion() that names the groups losing
+ * the deleted one, for an interface that asks the question in its own words.
+ *
+ * @param parent_names KeyGroupParentNames()
+ * @return a translated sentence; empty when no group holds it
+ */
+auto GF_SHELL_EXPORT
+DescribeKeyGroupDeletionParents(const QStringList& parent_names) -> QString;
+
 }  // namespace GpgFrontend::Shell

@@ -39,7 +39,6 @@ using GpgFrontend::DescribeKeyGroupMetadataProblem;
 using GpgFrontend::KeyGroupMetadataProblem;
 using GpgFrontend::ValidateKeyGroupMetadata;
 using UI::DescribeKeyGroupCreation;
-using UI::DescribeKeyGroupDeletion;
 using UI::DescribeKeyGroupMembership;
 
 }  // namespace
@@ -84,25 +83,6 @@ TEST(KeyGroupMetadataRulesTest, CreationSummarySpellsOutTheCount) {
     EXPECT_FALSE(text.isEmpty());
     EXPECT_FALSE(text.contains("(s)")) << text.toStdString();
   }
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptNamesTheGroup) {
-  const auto text = DescribeKeyGroupDeletion("Team Alpha", {});
-  EXPECT_TRUE(text.contains("Team Alpha"));
-  // Nothing to warn about when no other group holds it.
-  EXPECT_FALSE(text.contains("member of"));
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptListsEveryParentGroup) {
-  const auto text = DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"});
-  EXPECT_TRUE(text.contains("Ops"));
-  EXPECT_TRUE(text.contains("Release"));
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptDoesNotEscapeTheName) {
-  // The caller shows this as plain text; escaping here would double up.
-  const auto text = DescribeKeyGroupDeletion("a<b>c", {});
-  EXPECT_TRUE(text.contains("a<b>c"));
 }
 
 }  // namespace GpgFrontend::Test
