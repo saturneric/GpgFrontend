@@ -48,9 +48,6 @@ struct GF_SHELL_EXPORT GpgOperaResult {
 
   /// Construct from GpgOpResultInfo and optional display tag
   explicit GpgOperaResult(GpgFrontend::GpgOpResultInfo info, QString tag = {});
-
-  /// Merge another GpgOperaResult into this one (delegates to op_info.merge)
-  void merge(const GpgOperaResult& other);
 };
 
 }  // namespace GpgFrontend

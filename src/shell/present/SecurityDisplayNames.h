@@ -29,7 +29,6 @@
 #pragma once
 
 #include "GFShellExport.h"
-#include "core/profile/ProfileSecureKeyManager.h"
 
 namespace GpgFrontend {
 
@@ -43,14 +42,5 @@ namespace GpgFrontend {
  * @return a translated, user-facing name
  */
 auto GF_SHELL_EXPORT SecureLevelDisplayName(int level) -> QString;
-
-/**
- * @brief Human name of an application key protection mode.
- *
- * @param protection resolved protection, as stored in GFAppKeyProtection
- * @return a translated, user-facing name
- */
-auto GF_SHELL_EXPORT AppKeyProtectionDisplayName(AppKeyProtection protection)
-    -> QString;
 
 }  // namespace GpgFrontend

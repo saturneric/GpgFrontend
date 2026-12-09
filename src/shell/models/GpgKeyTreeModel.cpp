@@ -301,7 +301,8 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
   if (build_mode_ == GpgKeyTreeBuildMode::kKEY_GROUP_MEMBERS) return i_key;
 
   for (const auto &s_key : g_key->SubKeys()) {
-    // avoid bugs due to duplicate key ids
+    // SubKeys() lists the primary key first, and the key's own row above
+    // already stands for it. ADSKs are not selectable, so they get no row.
     if (g_key->ID() == s_key.ID() || s_key.IsADSK()) continue;
 
     QVariantList columns;
