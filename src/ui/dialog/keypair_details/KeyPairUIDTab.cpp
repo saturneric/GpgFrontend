@@ -44,6 +44,35 @@
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// The callback of a change to a UID or a certification: ends the wait, then,
+/// if @p tab is still there, reports a failure, or the success when
+/// @p done_text says one, and reloads the lists.
+auto ReportAndRefresh(KeyPairUIDTab* tab, const OperaWaitingHd& hd,
+                      const QString& failed_title, const QString& failed_text,
+                      const QString& done_title = {},
+                      const QString& done_text = {}) -> GFOperationCallback {
+  return [tab, alive = QPointer<QObject>(tab), hd, failed_title, failed_text,
+          done_title, done_text](GFError err, const DataObjectPtr&) {
+    hd();
+    // The wait is over either way; the dialog may not be.
+    if (alive.isNull()) return;
+    if (err.Canceled()) return;
+    if (!err.Ok()) {
+      QMessageBox::critical(tab, failed_title,
+                            failed_text + "\n\n" + DescribeGFError(err).second);
+      return;
+    }
+    if (!done_text.isEmpty()) {
+      QMessageBox::information(tab, done_title, done_text);
+    }
+    emit tab->SignalUpdateUIDInfo();
+  };
+}
+
+}  // namespace
+
 KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
     : QWidget(parent),
       current_gpg_context_channel_(channel),
@@ -313,11 +342,6 @@ void KeyPairUIDTab::slot_add_uid() {
 void KeyPairUIDTab::slot_del_uid() {
   const auto& target_uid = get_selected_uid();
 
-  auto keynames = QString();
-
-  keynames.append(target_uid.GetUID().toHtmlEscaped());
-  keynames.append("<br/>");
-
   // GpgFrontend policy, not an OpenPGP rule: a version 4 key keeps its usage,
   // expiry and preferences in its UID self-signatures, so without any UID it
   // could no longer be used here. The engine refuses it as well.
@@ -357,27 +381,13 @@ void KeyPairUIDTab::slot_del_uid() {
     const auto uid = target_uid.GetUID();
     auto f = [this, uid](const OperaWaitingHd& hd) {
       UserIdOperation::GetInstance(current_gpg_context_channel_)
-          .DeleteUID(
-              m_key_, uid,
-              [this, alive = QPointer<QObject>(this), hd, uid](
-                  GFError err, const DataObjectPtr&) {
-                hd();
-                // The wait is over either way; the dialog may not be.
-                if (alive.isNull()) return;
-                if (err.Canceled()) return;
-                if (!err.Ok()) {
-                  QMessageBox::critical(
-                      this, tr("Operation Failed"),
-                      tr("An error occurred during the delete %1 "
-                         "operation.")
-                              .arg(uid.toHtmlEscaped()) +
-                          "\n\n" + DescribeGFError(err).second);
-                  return;
-                }
-                QMessageBox::information(this, tr("Successful Operation"),
-                                         tr("Successfully deleted the UID."));
-                emit SignalUpdateUIDInfo();
-              });
+          .DeleteUID(m_key_, uid,
+                     ReportAndRefresh(this, hd, tr("Operation Failed"),
+                                      tr("An error occurred during the delete "
+                                         "%1 operation.")
+                                          .arg(uid.toHtmlEscaped()),
+                                      tr("Successful Operation"),
+                                      tr("Successfully deleted the UID.")));
     };
     GpgOperaHelper::WaitForOpera(this, tr("Deleting UID"), f);
   }
@@ -408,22 +418,10 @@ void KeyPairUIDTab::slot_set_primary_uid() {
   const auto uid = target_uid.GetUID();
   auto f = [this, uid](const OperaWaitingHd& hd) {
     UserIdOperation::GetInstance(current_gpg_context_channel_)
-        .SetPrimaryUID(m_key_, uid,
-                       [this, alive = QPointer<QObject>(this), hd](
-                           GFError err, const DataObjectPtr&) {
-                         hd();
-                         // The wait is over either way; the dialog may not be.
-                         if (alive.isNull()) return;
-                         if (err.Canceled()) return;
-                         if (!err.Ok()) {
-                           QMessageBox::critical(
-                               this, tr("Operation Failed"),
-                               tr("An error occurred during the operation.") +
-                                   "\n\n" + DescribeGFError(err).second);
-                           return;
-                         }
-                         emit SignalUpdateUIDInfo();
-                       });
+        .SetPrimaryUID(
+            m_key_, uid,
+            ReportAndRefresh(this, hd, tr("Operation Failed"),
+                             tr("An error occurred during the operation.")));
   };
   GpgOperaHelper::WaitForOpera(this, tr("Setting Primary UID"), f);
 }
@@ -568,27 +566,12 @@ void KeyPairUIDTab::slot_del_sign() {
 
   auto f = [this, selected_signs](const OperaWaitingHd& hd) {
     KeyManagementOperation::GetInstance(current_gpg_context_channel_)
-        .RevKeySignature(m_key_, selected_signs,
-                         [this, alive = QPointer<QObject>(this), hd](
-                             GFError err, const DataObjectPtr&) {
-                           hd();
-                           // The wait is over either way; the dialog may not
-                           // be.
-                           if (alive.isNull()) return;
-                           if (err.Canceled()) return;
-                           if (!err.Ok()) {
-                             QMessageBox::critical(
-                                 this, tr("Operation Failed"),
-                                 tr("An error occurred during the "
-                                    "operation.") +
-                                     "\n\n" + DescribeGFError(err).second);
-                             return;
-                           }
-                           QMessageBox::information(
-                               this, tr("Successful Operation"),
-                               tr("The certification has been revoked."));
-                           emit SignalUpdateUIDInfo();
-                         });
+        .RevKeySignature(
+            m_key_, selected_signs,
+            ReportAndRefresh(this, hd, tr("Operation Failed"),
+                             tr("An error occurred during the operation."),
+                             tr("Successful Operation"),
+                             tr("The certification has been revoked.")));
   };
   GpgOperaHelper::WaitForOpera(this, tr("Revoking Certification"), f);
 }
@@ -642,24 +625,11 @@ void KeyPairUIDTab::slot_rev_uid() {
                       text](const OperaWaitingHd& hd) {
               UserIdOperation::GetInstance(channel).RevokeUID(
                   key, uid, code, text,
-                  [this, alive = QPointer<QObject>(this), hd](
-                      GFError err, const DataObjectPtr&) {
-                    hd();
-                    // The wait is over either way; the dialog may not be.
-                    if (alive.isNull()) return;
-                    if (err.Canceled()) return;
-                    if (!err.Ok()) {
-                      QMessageBox::critical(
-                          this, tr("Revocation Failed"),
-                          tr("Failed to revoke the UID. Please try again.") +
-                              "\n\n" + DescribeGFError(err).second);
-                      return;
-                    }
-                    QMessageBox::information(
-                        this, tr("Revocation Successful"),
-                        tr("The UID has been successfully revoked."));
-                    emit SignalUpdateUIDInfo();
-                  });
+                  ReportAndRefresh(
+                      this, hd, tr("Revocation Failed"),
+                      tr("Failed to revoke the UID. Please try again."),
+                      tr("Revocation Successful"),
+                      tr("The UID has been successfully revoked.")));
             };
             GpgOperaHelper::WaitForOpera(this, tr("Revoking UID"), f);
           });
