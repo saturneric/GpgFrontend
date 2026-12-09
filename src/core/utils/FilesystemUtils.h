@@ -62,4 +62,17 @@ auto GF_CORE_EXPORT GetHumanFriendlyFileSize(int64_t size) -> QString;
  */
 auto GF_CORE_EXPORT IsOSReservedFileName(const QString& name) -> bool;
 
+/**
+ * @brief Whether @p path is @p dir or lies under it, judged on the cleaned
+ * absolute paths, a whole segment at a time.
+ *
+ * "<dir>/../elsewhere" is not inside, and "<dir>-other" is not under "<dir>".
+ * Links are not resolved.
+ *
+ * @param path the path to judge
+ * @param dir the directory
+ */
+auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
+                                          const QString& dir) -> bool;
+
 }  // namespace GpgFrontend

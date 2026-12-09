@@ -337,10 +337,7 @@ auto CurrentProfileRoots() -> ProfileRoots {
   // "/media/usb/GF" too.
   const auto portable = ResolvePortableDataPath();
   const auto inside_portable = [&portable](const QString& path) {
-    if (portable.isEmpty() || path.isEmpty()) return false;
-    const auto root = QDir::cleanPath(portable);
-    const auto candidate = QDir::cleanPath(path);
-    return candidate == root || candidate.startsWith(root + "/");
+    return IsPathInsideDirectory(path, portable);
   };
   if (profile.Kind() == ProfileKind::kPORTABLE_ROOT ||
       inside_portable(roots.profiles_root)) {

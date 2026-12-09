@@ -38,6 +38,7 @@
 #include "core/GFCoreLog.h"
 #include "core/profile/MemoryAreaProfileAccessor.h"
 #include "core/profile/ProfileAreaTraits.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/IOUtils.h"
 #include "plat/common/FscryptStorage.h"
 #include "plat/common/PlatformFs.h"
@@ -113,9 +114,7 @@ void ReleaseLogFileUnder(const QString &root) {
   const auto log_path = GFLogManager::Instance().FileLoggerPath();
   if (log_path.isEmpty()) return;
 
-  const auto inside = QFileInfo(log_path).absoluteFilePath();
-  const auto tree = QDir(root).absolutePath();
-  if (inside != tree && !inside.startsWith(tree + "/")) return;
+  if (!IsPathInsideDirectory(log_path, root)) return;
 
   GFLogManager::Instance().StopFileLogger();
 }

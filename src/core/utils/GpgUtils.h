@@ -37,6 +37,7 @@
 #include "core/struct/settings_object/KeyDatabaseItemSO.h"
 #include "core/typedef/CoreTypedef.h"
 #include "core/typedef/GpgTypedef.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace GpgFrontend {
 
@@ -788,19 +789,6 @@ auto GF_CORE_EXPORT DecideKeyDatabasePathAction(bool exists_as_dir,
                                                 bool parent_exists,
                                                 bool inside_app_data)
     -> KeyDatabasePathAction;
-
-/**
- * @brief Whether @p path is @p dir or lies under it, judged on the cleaned
- * absolute paths, a whole segment at a time.
- *
- * "<dir>/../elsewhere" is not inside, and "<dir>-other" is not under "<dir>".
- * Links are not resolved.
- *
- * @param path the path to judge
- * @param dir the directory
- */
-auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
-                                          const QString& dir) -> bool;
 
 /**
  * @brief Keep only the databases that resolved to a real directory, re-seeding

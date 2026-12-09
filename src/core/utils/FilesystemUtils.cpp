@@ -80,4 +80,16 @@ auto IsOSReservedFileName(const QString &name) -> bool {
   return kReservedNames.contains(stem.toUpper());
 }
 
+auto IsPathInsideDirectory(const QString &path, const QString &dir) -> bool {
+  if (path.isEmpty() || dir.isEmpty()) return false;
+  // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
+  // and neither is "<dir>-other".
+  const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
+  const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
+  if (clean_path == clean_dir) return true;
+  const auto prefix =
+      clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
+  return clean_path.startsWith(prefix);
+}
+
 }  // namespace GpgFrontend
