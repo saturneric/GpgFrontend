@@ -558,7 +558,7 @@ mod err_tests {
     #[test]
     fn record_err_works_for_any_display_error() {
         // The impl is generic over `E: Display`, which is what lets call sites
-        // use it on anyhow errors, parse errors and rPGP errors alike.
+        // use it on parse errors, I/O errors and rPGP errors alike.
         let r: Result<(), String> = Err("plain string error".to_string());
         assert_eq!(
             r.record_err(GfrStatus::ErrorInternal),

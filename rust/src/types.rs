@@ -992,7 +992,7 @@ mod abi_tests {
         fn as_error(e: GfrStatus) -> Box<dyn Error> {
             Box::new(e)
         }
-        // `?` on a GfrStatus in an anyhow context relies on this impl.
+        // Lets a GfrStatus travel as a boxed `dyn Error`.
         assert_eq!(as_error(GfrStatus::ErrorIo).to_string(), "ErrorIo");
     }
 
