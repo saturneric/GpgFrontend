@@ -216,6 +216,13 @@ const PIN_M_KIB: u32 = 64 * 1024;
 const PIN_T: u32 = 3;
 const PIN_P: u32 = 1;
 
+/// The most a key file may ask of Argon2id: a few times what this writer
+/// uses. The file is read before anything in it is authenticated, and a
+/// gigabyte that cannot be allocated ends the process rather than the unlock.
+const PIN_MAX_M_KIB: u32 = 4 * PIN_M_KIB;
+const PIN_MAX_T: u32 = 8;
+const PIN_MAX_P: u32 = 4;
+
 // ---------------------------------------------------------------- the format
 
 /// The plaintext header.
@@ -1544,7 +1551,8 @@ fn unwrap_data_key(
                 );
             }
             // Bound the cost a hostile key file can ask for.
-            if file.m_kib > 1024 * 1024 || file.t > 16 || file.p == 0 || file.p > 16 {
+            if file.m_kib > PIN_MAX_M_KIB || file.t > PIN_MAX_T || file.p == 0 || file.p > PIN_MAX_P
+            {
                 return fail(GfrStatus::ErrorDataCorrupted, "the key file is damaged");
             }
             let wrap_key = pin_wrap_key(pin, &file.wrap.salt, file.m_kib, file.t, file.p)?;

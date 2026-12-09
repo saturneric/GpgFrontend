@@ -337,6 +337,43 @@ fn a_header_this_reader_is_too_old_for_is_refused_whatever_its_shape() {
 }
 
 #[test]
+fn a_key_file_asking_for_more_work_than_any_writer_is_refused() {
+    let pin = || ProtectionRequest::Pin(Zeroizing::new(b"4711".to_vec()));
+    let written = write(&signer_and_peer(), pin()).unwrap();
+    let raw = &written.key_file.as_ref().unwrap()[KEY_FILE_MAGIC.len()..];
+    let file: KeyFile = from_cbor(raw, "the key file").unwrap();
+    let costly = [
+        KeyFile {
+            m_kib: 1024 * 1024,
+            ..file.clone()
+        },
+        KeyFile {
+            t: 16,
+            ..file.clone()
+        },
+        KeyFile {
+            p: 16,
+            ..file.clone()
+        },
+        KeyFile { p: 0, ..file },
+    ];
+    for hostile in costly {
+        let mut bytes = KEY_FILE_MAGIC.to_vec();
+        bytes.extend(to_cbor(&hostile).unwrap());
+        // Refused before deriving anything: no wrong-PIN answer, which would
+        // mean the work was done.
+        let result = open_package(
+            &written.package,
+            Unlock::Pin {
+                pin: b"4711",
+                key_file: &bytes,
+            },
+        );
+        assert_eq!(result.err(), Some(GfrStatus::ErrorDataCorrupted));
+    }
+}
+
+#[test]
 fn the_plain_key_is_written_without_its_buffer_growing() {
     let secret: Vec<u8> = (0u8..32).collect();
     let text = plain_key_text(&secret);
