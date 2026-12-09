@@ -44,6 +44,7 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/ExportKey.h"
@@ -92,27 +93,29 @@ KeyPairOperaTab::KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent)
     export_private_button->setStyleSheet("text-align:center;");
     export_private_button->setMenu(secret_key_export_opera_menu_);
     export_h_box_layout->addWidget(export_private_button);
-
-    if (m_key_->IsHasMasterKey()) {
-      auto if_expire_options_supported = IsOpSupported<SetExpireOpTag>(channel);
-
-      if (if_expire_options_supported) {
-        auto* edit_expires_button =
-            new QPushButton(tr("Modify Expiration Datetime (Primary Key)"));
-        connect(edit_expires_button, &QPushButton::clicked, this,
-                &KeyPairOperaTab::slot_modify_edit_datetime);
-
-        vbox_p_k->addWidget(edit_expires_button);
-      }
-
-      auto* edit_password_button = new QPushButton(tr("Modify Password"));
-      connect(edit_password_button, &QPushButton::clicked, this,
-              &KeyPairOperaTab::slot_modify_password);
-      vbox_p_k->addWidget(edit_password_button);
-    }
   }
 
-  if (m_key_->IsPrivateKey() && m_key_->IsHasMasterKey()) {
+  // The changes the key offers here, decided as the phone decides them: an
+  // own key with its primary secret, and the engine supporting the change.
+  const auto caps = Shell::KeyEditCapabilitiesOf(m_key_.get(), channel);
+
+  if (caps.set_expiration) {
+    auto* edit_expires_button =
+        new QPushButton(tr("Modify Expiration Datetime (Primary Key)"));
+    connect(edit_expires_button, &QPushButton::clicked, this,
+            &KeyPairOperaTab::slot_modify_edit_datetime);
+
+    vbox_p_k->addWidget(edit_expires_button);
+  }
+
+  if (caps.change_passphrase) {
+    auto* edit_password_button = new QPushButton(tr("Modify Password"));
+    connect(edit_password_button, &QPushButton::clicked, this,
+            &KeyPairOperaTab::slot_modify_password);
+    vbox_p_k->addWidget(edit_password_button);
+  }
+
+  if (caps.save_revocation) {
     auto* revoke_cert_opera_button =
         new QPushButton(tr("Revoke Certificate Operation"));
     // Named for the manual's screenshots, which point at it.

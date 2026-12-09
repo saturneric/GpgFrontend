@@ -28,6 +28,11 @@
 
 #include "shell/present/KeyPresentation.h"
 
+#include "core/function/openpgp/helper/OpSupport.h"
+#include "core/function/openpgp/support/KeyGenerationOpSupport.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
+#include "core/function/openpgp/support/KeyManagementOpSupport.h"
+#include "core/function/openpgp/support/UserIdOperaOpSupport.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
@@ -167,6 +172,25 @@ auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
   if (!g_key->IsHasMasterKey()) return OwnKeyChange::kPrimaryOffline;
   if (g_key->IsRevoked()) return OwnKeyChange::kRevoked;
   return OwnKeyChange::kAllowed;
+}
+
+auto KeyEditCapabilitiesOf(const GpgAbstractKey* key, int channel)
+    -> KeyEditCapabilities {
+  if (CheckOwnKeyChange(key) != OwnKeyChange::kAllowed) return {};
+  return {
+      .add_subkey = IsOpSupported<GenerateSubKeyTag>(channel),
+      .set_expiration = IsOpSupported<SetExpireOpTag>(channel),
+      .revoke_subkey = IsOpSupported<RevokeSubKeyOpTag>(channel),
+      .delete_subkey = IsOpSupported<DeleteSubKeyOpTag>(channel),
+      .change_passphrase = IsOpSupported<ModifyKeyPassphraseOpTag>(channel),
+      .revoke_key = IsOpSupported<GenerateRevCertOpTag>(channel) &&
+                    IsOpSupported<ImportRevCertOpTag>(channel),
+      .save_revocation = IsOpSupported<GenerateRevCertOpTag>(channel),
+      .add_uid = IsOpSupported<AddUserIdOpTag>(channel),
+      .set_primary_uid = IsOpSupported<SetPrimaryUserIdOpTag>(channel),
+      .revoke_uid = IsOpSupported<RevokeUserIdOpTag>(channel),
+      .delete_uid = IsOpSupported<DeleteUserIdOpTag>(channel),
+  };
 }
 
 auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {

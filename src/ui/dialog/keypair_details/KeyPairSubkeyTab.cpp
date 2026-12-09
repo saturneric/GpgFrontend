@@ -115,11 +115,13 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   auto* uid_buttons_layout = new QHBoxLayout();
 
-  const bool can_add_subkey =
-      key_->IsPrivateKey() && key_->IsHasMasterKey() && add_subkey_supported_;
+  // An own key with its primary secret, as the phone decides it.
+  const bool own =
+      Shell::CheckOwnKeyChange(key_.get()) == Shell::OwnKeyChange::kAllowed;
 
-  const bool can_add_adsk =
-      key_->IsPrivateKey() && key_->IsHasMasterKey() && add_adsk_supported_;
+  const bool can_add_subkey = own && add_subkey_supported_;
+
+  const bool can_add_adsk = own && add_adsk_supported_;
 
   // Everything that adds a key sits behind one button, as in the profile
   // manager: side by side they read as unrelated things.
@@ -685,7 +687,8 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   // Every change but an export re-signs with the primary key's secret; the
   // subkey's own secret is not needed (or need not be here) for its expiry,
   // revocation or deletion.
-  const bool editable = key_->IsPrivateKey() && key_->IsHasMasterKey();
+  const bool editable =
+      Shell::CheckOwnKeyChange(key_.get()) == Shell::OwnKeyChange::kAllowed;
   const bool one = selected.size() == 1;
 
   const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&

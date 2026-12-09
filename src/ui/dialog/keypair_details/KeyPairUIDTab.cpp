@@ -94,9 +94,11 @@ KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   auto* add_uid_button = new QPushButton(tr("New UID"));
 
-  if (!m_key_->IsHasMasterKey()) {
-    add_uid_button->setDisabled(true);
-  }
+  // The changes offered, as the phone decides them: an own key with its
+  // primary secret, and the engine supporting the change.
+  const auto caps =
+      Shell::KeyEditCapabilitiesOf(m_key_.get(), current_gpg_context_channel_);
+  if (!caps.add_uid) add_uid_button->setDisabled(true);
   uid_buttons_layout->addWidget(add_uid_button);
 
   auto* grid_layout = new QGridLayout();
@@ -458,11 +460,13 @@ void KeyPairUIDTab::create_uid_popup_menu() {
   connect(del_uid_act_, &QAction::triggered, this,
           &KeyPairUIDTab::slot_del_uid);
 
-  if (m_key_->IsHasMasterKey()) {
-    uid_popup_menu_->addAction(set_primary_uid_act_);
-    uid_popup_menu_->addAction(rev_uid_act_);
-    uid_popup_menu_->addAction(del_uid_act_);
-  }
+  // As the phone offers them: an own key with its primary secret, and the
+  // engine supporting the change.
+  const auto caps =
+      Shell::KeyEditCapabilitiesOf(m_key_.get(), current_gpg_context_channel_);
+  if (caps.set_primary_uid) uid_popup_menu_->addAction(set_primary_uid_act_);
+  if (caps.revoke_uid) uid_popup_menu_->addAction(rev_uid_act_);
+  if (caps.delete_uid) uid_popup_menu_->addAction(del_uid_act_);
 
   // Only offer "Sign UID" when the active engine actually implements key
   // signing; otherwise the operation would abort deeper down. The signature

@@ -156,6 +156,31 @@ auto GF_SHELL_EXPORT CheckOwnKeyChange(const GpgAbstractKey* key)
 auto GF_SHELL_EXPORT DescribeOwnKeyChange(OwnKeyChange change) -> QString;
 
 /**
+ * @brief The changes a key offers: each needs CheckOwnKeyChange() to allow
+ * changing the key, and the engine to support the change.
+ */
+struct GF_SHELL_EXPORT KeyEditCapabilities {
+  bool add_subkey = false;
+  bool set_expiration = false;
+  bool revoke_subkey = false;
+  bool delete_subkey = false;
+  bool change_passphrase = false;
+  bool revoke_key = false;       ///< made and applied at once: both ops
+  bool save_revocation = false;  ///< a revocation certificate to keep
+  bool add_uid = false;
+  bool set_primary_uid = false;
+  bool revoke_uid = false;
+  bool delete_uid = false;
+};
+
+/**
+ * @brief What may be changed on @p key with the engine on @p channel; nothing
+ * when the key may not be changed at all.
+ */
+auto GF_SHELL_EXPORT KeyEditCapabilitiesOf(const GpgAbstractKey* key,
+                                           int channel) -> KeyEditCapabilities;
+
+/**
  * @brief What deleting one entry means.
  */
 struct GF_SHELL_EXPORT KeyDeletionFacts {

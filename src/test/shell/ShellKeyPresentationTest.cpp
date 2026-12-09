@@ -210,6 +210,30 @@ TEST(ShellKeyPresentationTest, OnlyAnOwnKeyWithItsPrimarySecretIsChanged) {
   }
 }
 
+// Both interfaces offer a change only where the key may be changed at all;
+// the engine is not asked then.
+TEST(ShellKeyPresentationTest, AKeyThatMayNotBeChangedOffersNoChange) {
+  const auto none = [](const Shell::KeyEditCapabilities& c) {
+    return !(c.add_subkey || c.set_expiration || c.revoke_subkey ||
+             c.delete_subkey || c.change_passphrase || c.revoke_key ||
+             c.save_revocation || c.add_uid || c.set_primary_uid ||
+             c.revoke_uid || c.delete_uid);
+  };
+  auto offline = PublicKeyMeta();
+  offline.has_secret = true;
+  offline.subkeys[1].has_secret = true;
+  auto revoked = PublicKeyMeta();
+  revoked.has_secret = true;
+  revoked.subkeys[0].has_secret = true;
+  revoked.is_revoked = true;
+  for (const auto& meta : {PublicKeyMeta(), offline, revoked}) {
+    EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(KeyOf(meta).get(), 0)));
+  }
+  GpgKeyGroup group(u"Team"_s, {}, {}, {});
+  EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(&group, 0)));
+  EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(nullptr, 0)));
+}
+
 // The desktop's confirmation said nothing of the secret key going too, and
 // left out keys it could not read.
 TEST(ShellKeyPresentationTest, DeletingAnOwnKeyWarnsOfTheSecret) {
