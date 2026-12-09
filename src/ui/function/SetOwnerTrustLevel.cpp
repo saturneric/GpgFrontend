@@ -46,14 +46,16 @@ auto OwnerTrustPreselection(const QList<int>& levels) -> int {
 
 SetOwnerTrustLevel::SetOwnerTrustLevel(QWidget* parent) : QWidget(parent) {}
 
+auto SetOwnerTrustLevel::LevelNames() -> QStringList {
+  return {tr("Undefined"), tr("Never"), tr("Marginal"), tr("Full"),
+          tr("Ultimate")};
+}
+
 auto SetOwnerTrustLevel::Exec(int channel, const GpgAbstractKeyPtr& key)
     -> bool {
   assert(key->IsGood());
 
-  QStringList items;
-
-  items << tr("Undefined") << tr("Never") << tr("Marginal") << tr("Full")
-        << tr("Ultimate");
+  const auto items = LevelNames();
   bool ok;
 
   QList<int> levels;

@@ -955,22 +955,26 @@ void KeyMgmt::bulk_set_owner_trust() {
   auto keys = target_keys();
   if (keys.empty()) return;
 
-  QStringList items;
-  items << tr("Undefined") << tr("Never") << tr("Marginal") << tr("Full")
-        << tr("Ultimate");
+  const auto channel = key_list_->GetCurrentGpgContextChannel();
+  const auto items = SetOwnerTrustLevel::LevelNames();
+
+  // Opens on the keys' level when they share one, as for a single key.
+  QList<int> levels;
+  for (const auto& gpg_key : ConvertKey2GpgKeyList(channel, keys)) {
+    levels << gpg_key->OwnerTrustLevel();
+  }
 
   bool ok = false;
   const int key_count = static_cast<int>(keys.size());
   QString item = QInputDialog::getItem(
       this, tr("Modify Owner Trust Level"),
       tr("Trust level to apply to %n checked key(s):", nullptr, key_count),
-      items, 0, false, &ok);
+      items, OwnerTrustPreselection(levels), false, &ok);
   if (!ok || item.isEmpty()) return;
 
   // The list is in level order, Undefined (1) to Ultimate (5).
   const int trust_level = static_cast<int>(items.indexOf(item)) + 1;
 
-  const auto channel = key_list_->GetCurrentGpgContextChannel();
   // On the GPG runner: each call drives gpg --edit-key, which used to block
   // the GUI thread for the whole loop.
   auto failed_count = std::make_shared<int>(0);
