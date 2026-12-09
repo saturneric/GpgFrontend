@@ -464,8 +464,12 @@ inline constexpr IntSetting kExpiringSoonDays{
      .inheritable = true},
     30};
 
-inline constexpr BoolSetting kAutoImportMissingKey{
-    {.key = "network/auto_import_missing_key",
+/// GnuPG's auto-key-retrieve: while verifying, it may download a signer's
+/// missing key. The key was network/auto_import_missing_key, which an older
+/// Settings window stored as true without asking; the new name leaves that
+/// value unread, so every profile starts with this off.
+inline constexpr BoolSetting kFetchMissingKeys{
+    {.key = "network/fetch_missing_keys",
      .group = kBEHAVIOUR,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
                                 "Fetch missing keys automatically"),
@@ -698,7 +702,7 @@ inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kFilePanelDefaultPathMode,
     &kShowTypeColumn,
     &kExpiringSoonDays,
-    &kAutoImportMissingKey,
+    &kFetchMissingKeys,
     &kModuleLoadingPolicy,
     &kLanguage,
     &kTheme,

@@ -7897,6 +7897,11 @@ Każda trwająca operacja GnuPG zostanie przerwana.</translation>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>Docelowa ścieżka GnuPG nie zawiera pliku wykonywalnego „gpgconf”.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="86"/>
+        <source>While verifying a signature, let GnuPG download the signer&apos;s missing public key from a key server or from the web server of the signer&apos;s mail domain.</source>
+        <translation>Podczas weryfikacji podpisu pozwól GnuPG pobrać brakujący klucz publiczny podpisującego z serwera kluczy lub z serwera WWW domeny pocztowej podpisującego.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GpgFrontendApplication</name>

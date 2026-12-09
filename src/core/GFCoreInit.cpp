@@ -559,7 +559,7 @@ auto StoredKeyDatabaseRuntimeOptions() -> KeyDatabaseRuntimeOptions {
       SettingItems::kForbidAllGnuPGConnection.Read(settings) ||
       qApp->property("GFGnuPGOfflineMode").toBool();
   options.auto_import_missing_key =
-      SettingItems::kAutoImportMissingKey.Read(settings);
+      SettingItems::kFetchMissingKeys.Read(settings);
   options.default_engine =
       SettingItems::kDefaultEngine.Read(settings).toUpper();
   options.gnupg_supported = GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG);
@@ -1178,7 +1178,7 @@ auto StoredKeyDatabaseConfigurationDigest() -> QByteArray {
   hash.addData(QByteArray::number(
       SettingItems::kForbidAllGnuPGConnection.Read(settings) ? 1 : 0));
   hash.addData(QByteArray::number(
-      SettingItems::kAutoImportMissingKey.Read(settings) ? 1 : 0));
+      SettingItems::kFetchMissingKeys.Read(settings) ? 1 : 0));
   hash.addData(SettingItems::kDefaultEngine.Read(settings).toUpper().toUtf8());
   return hash.result();
 }

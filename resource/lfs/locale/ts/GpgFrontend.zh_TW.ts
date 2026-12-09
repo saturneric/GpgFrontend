@@ -7779,6 +7779,11 @@ Any GnuPG operation still running will be interrupted.</source>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>目標 GnuPG 路徑中不包含「gpgconf」執行檔。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="86"/>
+        <source>While verifying a signature, let GnuPG download the signer&apos;s missing public key from a key server or from the web server of the signer&apos;s mail domain.</source>
+        <translation>驗證簽章時，允許 GnuPG 從金鑰伺服器或簽署者郵件網域的網頁伺服器下載簽署者缺少的公鑰。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GpgFrontendApplication</name>

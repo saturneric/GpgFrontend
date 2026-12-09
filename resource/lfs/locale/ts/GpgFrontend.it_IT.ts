@@ -8058,6 +8058,11 @@ Qualsiasi operazione GnuPG ancora in esecuzione verrà interrotta.</translation>
         <source>Target GnuPG Path contains no &quot;gpgconf&quot; executable.</source>
         <translation>Il percorso GnuPG di destinazione non contiene l&apos;eseguibile &quot;gpgconf&quot;.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGnuPG.cpp" line="86"/>
+        <source>While verifying a signature, let GnuPG download the signer&apos;s missing public key from a key server or from the web server of the signer&apos;s mail domain.</source>
+        <translation>Durante la verifica di una firma, consente a GnuPG di scaricare la chiave pubblica mancante del firmatario da un server delle chiavi o dal server web del dominio di posta del firmatario.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::GpgFrontendApplication</name>

@@ -115,6 +115,21 @@ TEST(SettingsLayeringTest, IniStringBooleansConvertCorrectly) {
             static_cast<int>(GFLogLevel::kCRITICAL));
 }
 
+// An older Settings window wrote GnuPG's auto-key-retrieve as true without
+// asking, under network/auto_import_missing_key. That spelling stays here on
+// purpose: the catalog no longer names it, and what it held must stay unread.
+TEST(SettingsLayeringTest, AnOldStoredKeyFetchDoesNotTurnItOn) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  QSettings s(dir.filePath("config.ini"), QSettings::IniFormat);
+  s.setValue("network/auto_import_missing_key", true);
+  EXPECT_FALSE(SettingItems::kFetchMissingKeys.Read(s));
+
+  SettingItems::kFetchMissingKeys.Write(s, true);
+  EXPECT_TRUE(SettingItems::kFetchMissingKeys.Read(s));
+}
+
 // How the application key file is protected at rest used to be spread across
 // two settings keys: advanced/os_secret_store for the system keychain, and
 // advanced/secure_level >= 3 for a PIN. Both now resolve into a single
@@ -1207,7 +1222,7 @@ TEST(SettingCatalogTest, ProxyCredentialsStayOnThisComputer) {
 TEST(SettingCatalogTest, NetworkAndModuleOptInsStayOnThisComputer) {
   for (const auto* key :
        {"proxy/enable", "proxy/proxy_type", "proxy/proxy_host", "proxy/port",
-        "network/prohibit_update_check", "network/auto_import_missing_key",
+        "network/prohibit_update_check", "network/fetch_missing_keys",
         "basic/module_loading_policy"}) {
     EXPECT_FALSE(SettingTravelsInPackage(key)) << key;
   }

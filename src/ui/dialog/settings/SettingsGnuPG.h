@@ -86,6 +86,7 @@ class GnuPGTab : public QWidget {
   QString custom_gnupg_path_;
   bool notify_path_problems_ = true;  ///< false while loading the settings
   QCheckBox* clear_password_cache_at_close_check_{};  ///< moved from GeneralTab
+  QCheckBox* fetch_missing_keys_check_{};  ///< GnuPG auto-key-retrieve
 
   /**
    * @brief

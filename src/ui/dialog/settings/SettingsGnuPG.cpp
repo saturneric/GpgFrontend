@@ -77,6 +77,21 @@ GnuPGTab::GnuPGTab(QWidget* parent)
          "closes."));
   ui_->verticalLayout_7->insertWidget(2, clear_password_cache_at_close_check_);
 
+  // Under the switch that overrides it: kept offline, GnuPG fetches nothing.
+  fetch_missing_keys_check_ = new QCheckBox(
+      QCoreApplication::translate("GpgFrontend::SettingItem",
+                                  SettingItems::kFetchMissingKeys.title),
+      ui_->generalGroupBox);
+  fetch_missing_keys_check_->setToolTip(
+      tr("While verifying a signature, let GnuPG download the signer's "
+         "missing public key from a key server or from the web server of the "
+         "signer's mail domain."));
+  ui_->verticalLayout_7->insertWidget(
+      ui_->verticalLayout_7->indexOf(
+          ui_->forbidALLGnuPGNetworkConnectionCheckBox) +
+          1,
+      fetch_missing_keys_check_);
+
   // tips
   ui_->customGnuPGPathTipsLabel->setText(
       tr("Select the directory that contains the \"gpgconf\" executable."));
@@ -161,7 +176,12 @@ GnuPGTab::GnuPGTab(QWidget* parent)
   // Every context is built with it, so it takes effect when the key databases
   // are opened again -- which applying does, without a restart.
   connect(ui_->forbidALLGnuPGNetworkConnectionCheckBox, &QCheckBox::toggled,
-          this, [this](bool) -> void { emit SignalRuntimeApplyNeeded(); });
+          this, [this](bool offline) -> void {
+            fetch_missing_keys_check_->setDisabled(offline);
+            emit SignalRuntimeApplyNeeded();
+          });
+  connect(fetch_missing_keys_check_, &QCheckBox::toggled, this,
+          [this](bool) -> void { emit SignalRuntimeApplyNeeded(); });
 
   // ---- maintenance -------------------------------------------------------
   // These act immediately, so they neither announce a restart nor take part in
@@ -332,6 +352,7 @@ void GnuPGTab::SetSettings() {
   QSignalBlocker blocker2(ui_->killAllGnuPGDaemonCheckBox);
   QSignalBlocker blocker3(ui_->useCustomGnuPGInstallPathCheckBox);
   QSignalBlocker blocker4(clear_password_cache_at_close_check_);
+  QSignalBlocker blocker5(fetch_missing_keys_check_);
 
   auto settings = GetSettings();
 
@@ -348,6 +369,10 @@ void GnuPGTab::SetSettings() {
       SettingItems::kForbidAllGnuPGConnection.Read(settings);
   ui_->forbidALLGnuPGNetworkConnectionCheckBox->setCheckState(
       forbid_all_gnupg_connection ? Qt::Checked : Qt::Unchecked);
+
+  fetch_missing_keys_check_->setChecked(
+      SettingItems::kFetchMissingKeys.Read(settings));
+  fetch_missing_keys_check_->setDisabled(forbid_all_gnupg_connection);
 
   const auto use_custom_gnupg_install_path =
       SettingItems::kUseCustomGnuPGInstallPath.Read(settings);
@@ -383,6 +408,8 @@ void GnuPGTab::ApplySettings() {
       settings, ui_->forbidALLGnuPGNetworkConnectionCheckBox->isChecked());
   SettingItems::kClearGpgPasswordCache.Write(
       settings, clear_password_cache_at_close_check_->isChecked());
+  SettingItems::kFetchMissingKeys.Write(settings,
+                                        fetch_missing_keys_check_->isChecked());
 
   if (use_custom) {
     SettingItems::kCustomGnuPGInstallPath.Write(settings, custom_gnupg_path_);

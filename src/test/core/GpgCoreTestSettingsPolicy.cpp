@@ -86,9 +86,10 @@ TEST(SettingsPolicyTest, AnUnknownSettingOrValueIsLeftOut) {
   const auto defaults = ParseSettingsPolicy(
       R"({"defaults": {"no/such_setting": 1,
                        "engine/argon2_s2k_profile": ["low_memory"],
-                       "network/auto_import_missing_key": true}})");
+                       "network/fetch_missing_keys": true}})");
   EXPECT_EQ(defaults.size(), 1);
-  EXPECT_EQ(defaults.value("network/auto_import_missing_key"), QVariant(true));
+  EXPECT_EQ(defaults.value(SettingItems::kFetchMissingKeys.key),
+            QVariant(true));
 }
 
 // Where the build compiled a policy in, its defaults are the catalog's.
