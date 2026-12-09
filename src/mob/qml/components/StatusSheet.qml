@@ -253,8 +253,8 @@ BottomSheet {
         wrapMode: Text.Wrap
         color: Material.secondaryTextColor
         text: {
-            if (sheet.isBatch)
-                return qsTr("%1 files").arg(sheet.items.length)
+            // Not shown for a batch.
+            if (sheet.isBatch) return ""
             const what = Wording.target(sheet.record)
             if (!sheet.isText || !sheet.host || !sheet.host.textSurface) return what
             const relation = sheet.host.textSurface.relation(sheet.record.operationId)
