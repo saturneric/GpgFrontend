@@ -30,7 +30,11 @@
 
 namespace GpgFrontend {
 GpgEncryptResult::GpgEncryptResult(const GFEncryptResult& r)
-    : gf_result_ref_(QSharedPointer<GFEncryptResult>::create(r)) {}
+    : gf_result_ref_(QSharedPointer<GFEncryptResult>::create(r)) {
+  // The model describes the operation; the output travels on its own and
+  // must not live on as long as this description does.
+  gf_result_ref_->data = GFBuffer{};
+}
 
 GpgEncryptResult::GpgEncryptResult() = default;
 

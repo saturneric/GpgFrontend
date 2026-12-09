@@ -348,7 +348,6 @@ struct GFSignResult {
 };
 
 struct GFVerifyResult {
-  QByteArray data;
   QList<GFSignature> signatures;
   bool is_verified = false;
   QString

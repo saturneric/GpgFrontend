@@ -37,6 +37,7 @@
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
@@ -46,6 +47,7 @@
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/AsyncUtils.h"
@@ -1129,9 +1131,31 @@ TEST_F(RpgpCoreTest, CoreRecipientMixIsReadFromKeyAlgoMetadataTest) {
   }
   EXPECT_TRUE(found_pq_subkey);
 
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, classical}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({classical}));
+  const auto mixes = [](const GpgAbstractKeyPtrList& keys) {
+    return RecipientsMixPostQuantumAndClassical(kRpgpChannelForUnitTest, keys);
+  };
+  EXPECT_TRUE(mixes({pq, classical}));
+  EXPECT_FALSE(mixes({pq}));
+  EXPECT_FALSE(mixes({classical}));
+
+  // A group of classical keys beside a post-quantum recipient is a mix: the
+  // engine wraps the session key to each member.
+  auto& groups = KeyGroupRepository::GetInstance(kRpgpChannelForUnitTest);
+  const auto stored_group = [&groups](const QString& name,
+                                      const GpgAbstractKeyPtr& member) {
+    GpgKeyGroup group(name, {}, {}, {});
+    groups.AddKeyGroup(group);
+    EXPECT_TRUE(groups.AddKey2KeyGroup(group.ID(), member));
+    return GpgAbstractKeyPtr(groups.KeyGroup(group.ID()));
+  };
+  const auto team = stored_group(u"Team"_s, classical);
+  ASSERT_TRUE(team != nullptr);
+  EXPECT_TRUE(mixes({pq, team}));
+  const auto pq_team = stored_group(u"PQ Team"_s, pq);
+  ASSERT_TRUE(pq_team != nullptr);
+  EXPECT_FALSE(mixes({pq, pq_team}));
+  groups.Remove(team->ID());
+  groups.Remove(pq_team->ID());
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
       .DeleteKeys({pq, classical});

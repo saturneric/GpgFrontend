@@ -29,7 +29,11 @@
 #include "GpgSignResult.h"
 namespace GpgFrontend {
 GpgSignResult::GpgSignResult(const GFSignResult& r)
-    : gf_result_ref_(QSharedPointer<GFSignResult>::create(r)) {}
+    : gf_result_ref_(QSharedPointer<GFSignResult>::create(r)) {
+  // The model describes the operation; the output travels on its own and
+  // must not live on as long as this description does.
+  gf_result_ref_->data = GFBuffer{};
+}
 
 GpgSignResult::GpgSignResult() = default;
 
