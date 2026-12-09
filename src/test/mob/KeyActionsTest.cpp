@@ -338,6 +338,8 @@ TEST_F(KeyActionsTest, AnUpdateToAKeyHereIsAnImport) {
   const auto first = Import([&before](auto* i) { i->importText(before); });
   EXPECT_EQ(first.value("imported").toInt(), 1);
   EXPECT_EQ(first.value("updated").toInt(), 0);
+  // Graded by the shell, as the desktop's import report is.
+  EXPECT_EQ(first.value("outcome").toString(), "changed");
 
   // Then its update.
   bool told = false;

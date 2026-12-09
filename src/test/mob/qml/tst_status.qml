@@ -84,6 +84,24 @@ Item {
             verify(!details.checked)
         }
 
+        // Keys that did not get in are said first, as the desktop's import
+        // report leads with them, whatever else came in; with nothing new
+        // they are all that is said.
+        function test_an_import_says_what_did_not_get_in_first() {
+            const some = {"outcome": "some_not_imported", "considered": 3,
+                          "notImported": 2, "imported": 1, "updated": 0,
+                          "secretAdded": 0, "unchanged": 0}
+            compare(Wording.importOutcome(some, true),
+                    "2 of 3 keys could not be imported. Imported 1 key.")
+            const none = Object.assign({}, some, {"imported": 0, "notImported": 3,
+                                                  "unchanged": 0})
+            compare(Wording.importOutcome(none, false),
+                    "3 of 3 keys could not be imported.")
+            const fine = Object.assign({}, some, {"outcome": "changed",
+                                                  "notImported": 0})
+            compare(Wording.importOutcome(fine, true), "Imported 1 key.")
+        }
+
         // A verification's title reads every signature; one only not
         // checked (its key is not here) is said so, and coloured as a
         // warning, never as a signature that fails.

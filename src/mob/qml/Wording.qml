@@ -101,12 +101,24 @@ QtObject {
 
     // What a key import brought (KeyImportController.result, or the key
     // package import's), as the Import keys sheet says it: its words keep
-    // that sheet's context. @p imported: something new came in.
+    // that sheet's context. @p imported: something new came in. Keys that
+    // did not get in are said first, in the desktop's import report's words,
+    // as its grade (r.outcome, the shell's) leads with them.
     function importOutcome(r, imported) {
+        const considered = r.considered || 0
+        const said = []
+        if (r.outcome === "some_not_imported")
+            said.push(qsTranslate("GpgFrontend::UI::KeyImportDetailDialog",
+                                  "%1 of %n key(s) could not be imported.", "",
+                                  considered).arg(r.notImported))
+        else if (r.outcome === "check_limit_reached")
+            said.push(qsTranslate("GpgFrontend::UI::KeyImportDetailDialog",
+                                  "%1 of %n key(s) carried more signatures than are checked; "
+                                  + "those past the limit were not imported.", "",
+                                  considered).arg(r.checkLimitReached))
         if (imported) {
             // Keys counted once, a secret key with its public part; what a
             // key already here gained is said apart.
-            const said = []
             if (r.imported > 0)
                 said.push(qsTranslate("ImportSheet", "Imported %n key(s).", "", r.imported))
             if (r.updated > 0)
@@ -116,6 +128,7 @@ QtObject {
                                       "", r.secretAdded))
             return said.join(" ")
         }
+        if (said.length > 0) return said.join(" ")
         if (r.unchanged > 0) return qsTranslate("ImportSheet", "You already have these keys.")
         return qsTranslate("ImportSheet", "No key was imported.")
     }

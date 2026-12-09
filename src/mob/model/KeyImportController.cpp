@@ -102,6 +102,25 @@ void KeyImportController::importFile(const QUrl& url) {
   });
 }
 
+namespace {
+
+/// The shell's grade of a whole import, by the name the pages read.
+auto ImportOutcomeName(Shell::KeyImportOutcome outcome) -> QString {
+  switch (outcome) {
+    case Shell::KeyImportOutcome::kSomeNotImported:
+      return QStringLiteral("some_not_imported");
+    case Shell::KeyImportOutcome::kCheckLimitReached:
+      return QStringLiteral("check_limit_reached");
+    case Shell::KeyImportOutcome::kChanged:
+      return QStringLiteral("changed");
+    case Shell::KeyImportOutcome::kNothingNew:
+      return QStringLiteral("nothing_new");
+  }
+  return {};
+}
+
+}  // namespace
+
 auto KeyImportController::DescribeImport(const GpgImportInformation& info)
     -> std::pair<QVariantMap, bool> {
   QStringList fingerprints;
@@ -121,6 +140,11 @@ auto KeyImportController::DescribeImport(const GpgImportInformation& info)
       {QStringLiteral("updated"), updated},
       {QStringLiteral("unchanged"), info.unchanged},
       {QStringLiteral("notImported"), info.not_imported},
+      {QStringLiteral("checkLimitReached"), info.check_limit_reached},
+      // Graded as the desktop's import report grades it: keys that did not
+      // get in are said first, whatever else did.
+      {QStringLiteral("outcome"),
+       ImportOutcomeName(Shell::KeyImportOutcomeOf(info))},
       {QStringLiteral("secretImported"), info.secret_imported},
       {QStringLiteral("secretAdded"), secret_added},
       {QStringLiteral("fingerprints"), fingerprints},
