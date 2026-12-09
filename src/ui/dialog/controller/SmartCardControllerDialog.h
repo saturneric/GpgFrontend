@@ -29,6 +29,7 @@
 #pragma once
 
 #include "core/model/GpgOpenPGPCard.h"
+#include "core/typedef/GFError.h"
 #include "ui/dialog/GeneralDialog.h"
 
 class Ui_SmartCardControllerDialog;
@@ -83,7 +84,9 @@ class SmartCardControllerDialog : public GeneralDialog {
   bool has_card_ = false;
   GpgOpenPGPCard card_info_;
   QString cached_status_hash_;
-  bool polling_ = false;  ///< inside slot_listen_smart_card_changes()
+  bool polling_ = false;  ///< a poll's card list is still to come
+  bool busy_ = false;     ///< one of this dialog's card commands is running
+  quint64 load_generation_ = 0;  ///< the newest load_card()
   QTimer* timer_ = nullptr;
   bool scd_version_supported_ = false;
 
@@ -115,6 +118,33 @@ class SmartCardControllerDialog : public GeneralDialog {
    *
    */
   void fetch_smart_card_info(const QString& serial_number);
+
+  /**
+   * @brief Show the cards a poll found, and select the first one when the
+   * list changed.
+   */
+  void apply_serial_numbers(const QStringList& serial_numbers);
+
+  /**
+   * @brief Read the card @p serial_number off the GUI thread and show it.
+   *
+   * @param select whether to make it the card gpg-agent talks to first
+   */
+  void load_card(const QString& serial_number, bool select);
+
+  /**
+   * @brief Run @p work on the GPG runner behind a waiting dialog, with the
+   * card poll held off until it is done.
+   *
+   * @param title the waiting dialog's title
+   * @param work the card command, given the channel to run it on
+   * @param err set to the run's own error: a refused channel, say
+   * @return false when this dialog was closed during the wait; nothing of it
+   * may be touched then
+   */
+  auto run_card_command(const QString& title,
+                        const std::function<void(int channel)>& work,
+                        GFError* err) -> bool;
 
   /**
    * @brief Fill the detail pane from card_info_.
