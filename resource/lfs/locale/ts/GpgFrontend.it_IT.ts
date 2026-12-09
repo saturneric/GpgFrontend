@@ -4306,6 +4306,16 @@
         <source>Files made or received stay in the app&apos;s private storage, decrypted ones too, until you remove them.</source>
         <translation>I file creati o ricevuti restano nella memoria privata dell&apos;app, anche quelli decifrati, finché non li rimuovi.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="130"/>
+        <source>Files processed at the same time</source>
+        <translation>File elaborati contemporaneamente</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="141"/>
+        <source>Results of a folder&apos;s files</source>
+        <translation>Risultati dei file di una cartella</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -6533,6 +6543,16 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
         <source>Nothing was saved. Show Details says what went wrong. Your choices are kept, so you can try again.</source>
         <translation>Non è stato salvato nulla. «Dettagli» indica cosa non è andato a buon fine. Le tue scelte sono mantenute, quindi puoi riprovare.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="651"/>
+        <source>Protect the package with a key anyway</source>
+        <translation>Proteggi comunque il pacchetto con una chiave</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ExportKeyPackageDialog.cpp" line="652"/>
+        <source>Protect the package with a PIN anyway</source>
+        <translation>Proteggi comunque il pacchetto con un PIN</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FileOperaOutcome</name>
@@ -6785,6 +6805,16 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="458"/>
         <source>No Available Volumes</source>
         <translation>Nessun volume disponibile</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="178"/>
+        <source>Encrypt Folders File by File</source>
+        <translation>Cifra le cartelle file per file</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="180"/>
+        <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
+        <translation>Cifra ogni file di una cartella scelta singolarmente, invece di raccogliere la cartella in un unico archivio.</translation>
     </message>
 </context>
 <context>
@@ -7468,6 +7498,19 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <source>The current folder no longer exists or cannot be opened.</source>
         <translation>La cartella corrente non esiste più o non può essere aperta.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/function/FileSystemItemRules.cpp" line="263"/>
+        <source>Unable to write &quot;%1&quot;.</source>
+        <translation>Impossibile scrivere &quot;%1&quot;.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1293"/>
+        <source>Saved %n file(s).</source>
+        <translation>
+            <numerusform>%n file salvato.</numerusform>
+            <numerusform>%n file salvati.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -7721,6 +7764,41 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <source>Are you sure you want to clear all data objects?
 This will result in the loss of all cached form positions, statuses, key servers, etc.</source>
         <translation>Sei sicuro di voler cancellare tutti gli oggetti dati? Ciò comporterà la perdita di tutte le posizioni dei moduli memorizzati nella cache, gli stati, i server delle chiavi, ecc.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="109"/>
+        <source>Files processed at the same time:</source>
+        <translation>File elaborati contemporaneamente:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="110"/>
+        <source>Auto</source>
+        <translation>Automatico</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="112"/>
+        <source>How many files of a batch are worked on at once. Auto uses about half of this computer&apos;s processor cores; 1 works on one file at a time. GnuPG decrypts and signs one file at a time.</source>
+        <translation>Quanti file di un gruppo vengono elaborati contemporaneamente. Automatico usa circa la metà dei core del processore di questo computer; 1 elabora un file alla volta. GnuPG decifra e firma un file alla volta.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="116"/>
+        <source>Results of a folder&apos;s files:</source>
+        <translation>Risultati dei file di una cartella:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="117"/>
+        <source>Beside Each File</source>
+        <translation>Accanto a ogni file</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="118"/>
+        <source>In a New Folder Beside the Folder</source>
+        <translation>In una nuova cartella accanto alla cartella</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
+        <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
+        <translation>Dove vanno i risultati quando decifri, firmi o verifichi una cartella, o la cifri file per file. Una nuova cartella accanto prende il nome dell&apos;operazione, ad esempio &quot;Foto (cifrato)&quot;. Un file scelto direttamente riceve sempre il suo risultato accanto a sé.</translation>
     </message>
 </context>
 <context>
@@ -8353,6 +8431,11 @@ Aprire nel browser?</translation>
         <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="577"/>
         <source>It starts with gfkp3:. The export saved it beside the package, in a file ending in .gfkey.</source>
         <translation>Inizia con gfkp3:. L’esportazione l’ha salvata accanto al pacchetto, in un file che termina con .gfkey.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/ImportKeyPackageDialog.cpp" line="551"/>
+        <source>This package holds public keys only. It needs no key file and no PIN.</source>
+        <translation>Questo pacchetto contiene solo chiavi pubbliche. Non servono né file chiave né PIN.</translation>
     </message>
 </context>
 <context>
@@ -12158,6 +12241,31 @@ Il gruppo viene rimosso. Le chiavi in esso contenute non vengono toccate e riman
         <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="231"/>
         <source>Signature Check Limit Reached</source>
         <translation>Limite di controllo delle firme raggiunto</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="261"/>
+        <source>Imported keys</source>
+        <translation>Chiavi importate</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="268"/>
+        <source>Key ID</source>
+        <translation>ID chiave</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="289"/>
+        <source>Fingerprint: %1</source>
+        <translation>Impronta digitale: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="389"/>
+        <source>Show Key Details</source>
+        <translation>Mostra dettagli chiave</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyImportDetailDialog.cpp" line="392"/>
+        <source>Copy Fingerprint</source>
+        <translation>Copia impronta digitale</translation>
     </message>
 </context>
 <context>
@@ -16841,6 +16949,208 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <location filename="../../../../src/ui/main_window/MainWindowSlotFunction.cpp" line="180"/>
         <source>Exporting</source>
         <translation>Esportazione in corso</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="507"/>
+        <source>Show Tab</source>
+        <translation>Mostra scheda</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="508"/>
+        <source>Bring an open document&apos;s tab to the front</source>
+        <translation>Porta in primo piano la scheda di un documento aperto</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowCommands.cpp" line="553"/>
+        <source>Key Details</source>
+        <translation>Dettagli chiave</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="73"/>
+        <source>%n without a signature or data file</source>
+        <translation>
+            <numerusform>%n senza firma o file di dati</numerusform>
+            <numerusform>%n senza firma o file di dati</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="74"/>
+        <source>%n this operation does not take</source>
+        <translation>
+            <numerusform>%n che questa operazione non accetta</numerusform>
+            <numerusform>%n che questa operazione non accetta</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="78"/>
+        <source>%n hidden</source>
+        <translation>
+            <numerusform>%n nascosto</numerusform>
+            <numerusform>%n nascosti</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="82"/>
+        <source>%n link(s)</source>
+        <translation>
+            <numerusform>%n collegamento</numerusform>
+            <numerusform>%n collegamenti</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="86"/>
+        <source>%n unreadable</source>
+        <translation>
+            <numerusform>%n illeggibile</numerusform>
+            <numerusform>%n illeggibili</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="153"/>
+        <source>Looking Through the Folders</source>
+        <translation>Esame delle cartelle</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="160"/>
+        <source>Too Many Files</source>
+        <translation>Troppi file</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="161"/>
+        <source>The selection holds more than %1 files. Choose fewer files or folders.</source>
+        <translation>La selezione contiene più di %1 file. Scegli meno file o cartelle.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="168"/>
+        <source>There is no folder beside &quot;%1&quot; to put the results in.</source>
+        <translation>Non c&apos;è alcuna cartella accanto a &quot;%1&quot; in cui mettere i risultati.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="175"/>
+        <source>Nothing to Do</source>
+        <translation>Niente da fare</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="176"/>
+        <source>The selection holds no file this operation takes.</source>
+        <translation>La selezione non contiene alcun file accettato da questa operazione.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="192"/>
+        <source>Every file already has its result.</source>
+        <translation>Ogni file ha già il suo risultato.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="215"/>
+        <source>Cannot create the folder &quot;%1&quot;.</source>
+        <translation>Impossibile creare la cartella &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="255"/>
+        <source>Encrypt Each File Inside</source>
+        <translation>Cifra ogni file al suo interno</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="258"/>
+        <source>Decrypt Each File Inside</source>
+        <translation>Decifra ogni file al suo interno</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="261"/>
+        <source>Sign Each File Inside</source>
+        <translation>Firma ogni file al suo interno</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="264"/>
+        <source>Verify Each File Inside</source>
+        <translation>Verifica ogni file al suo interno</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="267"/>
+        <source>Encrypt and Sign Each File Inside</source>
+        <translation>Cifra e firma ogni file al suo interno</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="270"/>
+        <source>Decrypt and Verify Each File Inside</source>
+        <translation>Decifra e verifica ogni file al suo interno</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="285"/>
+        <source>%n signature(s) with their data files.</source>
+        <translation>
+            <numerusform>%n firma con il suo file di dati.</numerusform>
+            <numerusform>%n firme con i loro file di dati.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="286"/>
+        <source>%n file(s), %1.</source>
+        <translation>
+            <numerusform>%n file, %1.</numerusform>
+            <numerusform>%n file, %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="294"/>
+        <source>Left out: %1.</source>
+        <translation>Esclusi: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="304"/>
+        <source>Each result is saved beside its original.</source>
+        <translation>Ogni risultato viene salvato accanto al suo originale.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="306"/>
+        <source>The results go to &quot;%1&quot;.</source>
+        <translation>I risultati vanno in &quot;%1&quot;.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="315"/>
+        <source>and %n more</source>
+        <translation>
+            <numerusform>e %n altro</numerusform>
+            <numerusform>e altri %n</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="316"/>
+        <source>The results go to a new folder beside each folder: %1.</source>
+        <translation>I risultati vanno in una nuova cartella accanto a ogni cartella: %1.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="322"/>
+        <source>Files chosen on their own get their results beside them.</source>
+        <translation>I file scelti singolarmente ricevono i risultati accanto a sé.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="325"/>
+        <source>The original files are not changed.</source>
+        <translation>I file originali non vengono modificati.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="335"/>
+        <source>%n file(s) already have a result.</source>
+        <translation>
+            <numerusform>%n file ha già un risultato.</numerusform>
+            <numerusform>%n file hanno già un risultato.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="337"/>
+        <source>Skip them</source>
+        <translation>Saltali</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="339"/>
+        <source>Replace their results</source>
+        <translation>Sostituisci i loro risultati</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
+        <source>Start</source>
+        <translation>Avvia</translation>
     </message>
 </context>
 <context>
@@ -26227,6 +26537,36 @@ Annulla tali modifiche oppure scegli Annulla per scartare tutto ciò che hai mod
         <location filename="../../../../src/core/module/ModuleManager.cpp" line="247"/>
         <source>This is an older release than one that was used before, and its publisher replaced that release for a security reason. Enable it again to use this release anyway.</source>
         <translation>Questa versione è più vecchia di una già usata, e il suo editore l&apos;ha sostituita per un motivo di sicurezza. Riattivalo per usare comunque questa versione.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="157"/>
+        <source>Only public keys, so no PIN and no key are needed. gfpipe can check signatures and encrypt with them.</source>
+        <translation>Solo chiavi pubbliche, quindi non servono né PIN né chiave. gfpipe può verificare firme e cifrare con esse.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="160"/>
+        <source>Only public keys, so no PIN is needed. To import, you need just the package.</source>
+        <translation>Solo chiavi pubbliche, quindi non serve alcun PIN. Per importare basta il pacchetto.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="174"/>
+        <source>Only public keys, so nothing needs to protect it.</source>
+        <translation>Solo chiavi pubbliche, quindi non serve proteggerlo.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="370"/>
+        <source>None needed: public keys only</source>
+        <translation>Non necessario: solo chiavi pubbliche</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="468"/>
+        <source>Move the folder to the other device, or send the package and its key file separately. Tell the PIN another way. Delete the folder once the keys are imported.</source>
+        <translation>Sposta la cartella sull&apos;altro dispositivo oppure invia il pacchetto e il suo file chiave separatamente. Comunica il PIN in un altro modo. Elimina la cartella una volta importate le chiavi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/import_export/KeyPackageExportSummary.cpp" line="507"/>
+        <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
+        <translation>Le chiavi pubbliche non sono segrete, quindi chiunque può aprire il pacchetto. È comunque sigillato (XChaCha20-Poly1305), quindi un pacchetto danneggiato o modificato non viene letto.</translation>
     </message>
 </context>
 <context>
