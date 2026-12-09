@@ -1000,15 +1000,10 @@ fn the_plain_key_text_round_trips() {
 /// Each test takes its own fixture: the passphrase cache is process-wide, and
 /// a cached passphrase would answer for a test running in parallel.
 fn protected(fixture: &crate::testutil::keys::Fixture) -> Vec<u8> {
-    use pgp::types::Password;
-    let pw = Password::from(crate::testutil::cb::CORRECT_PASSPHRASE);
-    let mut key = fixture.secret.clone();
-    let mut rng = rand::thread_rng();
-    key.primary_key.set_password(&mut rng, &pw).unwrap();
-    for sub in key.secret_subkeys.iter_mut() {
-        sub.key.set_password(&mut rng, &pw).unwrap();
-    }
-    key.to_bytes().unwrap()
+    fixture
+        .protected(crate::testutil::cb::CORRECT_PASSPHRASE)
+        .to_bytes()
+        .unwrap()
 }
 
 #[test]

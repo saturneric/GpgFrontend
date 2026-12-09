@@ -568,6 +568,19 @@ pub mod keys {
     }
 
     impl Fixture {
+        /// The secret key with the primary and every subkey protected by
+        /// `password`.
+        pub fn protected(&self, password: &str) -> SignedSecretKey {
+            let mut sk = self.secret.clone();
+            let mut rng = rand::thread_rng();
+            let pw = pgp::types::Password::from(password);
+            sk.primary_key.set_password(&mut rng, &pw).unwrap();
+            for sub in &mut sk.secret_subkeys {
+                sub.key.set_password(&mut rng, &pw).unwrap();
+            }
+            sk
+        }
+
         /// First signing subkey fingerprint. Panics if the fixture has none.
         pub fn sign_subkey_fpr(&self) -> &str {
             self.sign_subkey_fprs

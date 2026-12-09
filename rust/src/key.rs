@@ -7341,8 +7341,7 @@ mod key_tests {
     /// A User ID packet of exactly `bytes`, which need not be UTF-8.
     fn user_id(bytes: &[u8]) -> pgp::packet::UserId {
         use pgp::packet::{Packet, PacketParser};
-        let mut packet = vec![0xC0 | 13, bytes.len() as u8];
-        packet.extend(bytes);
+        let packet = crate::testutil::packets::packet(13, bytes);
         match PacketParser::new(Cursor::new(packet)).next() {
             Some(Ok(Packet::UserId(id))) => id,
             other => panic!("not a user id: {other:?}"),
@@ -8530,18 +8529,14 @@ mod key_tests {
         matches!(s2k, StringToKey::Private { typ: 101, unknown } if unknown.get(1..4) == Some(&b"GNU"[..]))
     }
 
-    fn secret_of(block: &str) -> SignedSecretKey {
-        SignedSecretKey::from_string(block).expect("a secret key").0
-    }
-
     #[test]
     fn a_stored_stub_is_filled_by_an_incoming_real_secret() {
         let Some(x) = stubbed_exports() else { return };
         assert!(stub_params(
-            secret_of(&x.primary_stub).primary_key.secret_params()
+            parse_secret(&x.primary_stub).primary_key.secret_params()
         ));
 
-        let out = secret_of(
+        let out = parse_secret(
             &merge_key_block_internal(&x.primary_stub, &x.full)
                 .unwrap()
                 .secret,
@@ -8552,7 +8547,7 @@ mod key_tests {
         );
 
         // A subkey stub stored before stubs counted as no secret.
-        let out = secret_of(
+        let out = parse_secret(
             &merge_key_block_internal(&x.subkey_stub, &x.full)
                 .unwrap()
                 .secret,
@@ -8576,7 +8571,7 @@ mod key_tests {
             canonicalize_key_block_internal(&x.subkey_stub).unwrap(),
             merge_key_block_internal(&x.public, &x.subkey_stub).unwrap(),
         ] {
-            let sk = secret_of(&out.secret);
+            let sk = parse_secret(&out.secret);
             assert!(
                 sk.secret_subkeys.is_empty(),
                 "a stub stored as a secret subkey"
@@ -8589,7 +8584,7 @@ mod key_tests {
     #[test]
     fn a_primary_stub_is_kept_only_with_a_real_subkey_secret() {
         let Some(x) = stubbed_exports() else { return };
-        let kept = secret_of(
+        let kept = parse_secret(
             &canonicalize_key_block_internal(&x.primary_stub)
                 .unwrap()
                 .secret,
@@ -8710,13 +8705,7 @@ mod key_tests {
     /// `key`'s secret key, with the primary and every subkey protected by
     /// `password`.
     fn protected(key: &keys::Fixture, password: &str) -> String {
-        let mut sk = key.secret.clone();
-        let mut rng = rand::thread_rng();
-        let pw = Password::from(password);
-        sk.primary_key.set_password(&mut rng, &pw).unwrap();
-        for sub in &mut sk.secret_subkeys {
-            sub.key.set_password(&mut rng, &pw).unwrap();
-        }
+        let sk = key.protected(password);
         sk.to_armored_string(key_armor_opts(sk.primary_key.version()))
             .unwrap()
     }
