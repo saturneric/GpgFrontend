@@ -53,5 +53,14 @@ class KeyDetailsDialog : public GeneralDialog {
    * sees in the key list and the settings.
    */
   void update_title();
+
+  /**
+   * @brief Read the photo IDs of @p key off the GUI thread, and add their
+   * tab right after @p after when there are any.
+   *
+   * @param key the key on show
+   * @param after the tab the photo tab follows
+   */
+  void load_photo_tab(const GpgKeyPtr& key, QWidget* after);
 };
 }  // namespace GpgFrontend::UI
