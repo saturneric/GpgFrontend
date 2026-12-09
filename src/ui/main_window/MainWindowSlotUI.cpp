@@ -29,6 +29,7 @@
 #include "MainWindow.h"
 #include "core/GFConstants.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
@@ -948,11 +949,22 @@ void MainWindow::slot_update_engine_status() {
 
   if (engine_versions_.contains(channel)) return;
 
+  // Held by the probe, so a reload of the key databases cannot reclaim the
+  // context while it asks; a database that is already gone is not asked. A
+  // handle nothing ever registered is asked as before, as RunGpgOperaAsync()
+  // does.
+  EngineAccessError why{};
+  const auto lease = TryAcquireEngineLease(channel, &why);
+  if (!lease.has_value() && why != EngineAccessError::kUNKNOWN) return;
+
   const auto generation = ++engine_status_generation_;
   auto version = QSharedPointer<QString>::create();
 
+  // Not through RunGpgOperaAsync(): its engine check asks for this very
+  // version, on this thread, which is the wait this probe keeps off it.
   auto* task = new Thread::Task(
-      [channel, version](const DataObjectPtr&) -> int {
+      [channel, version, lease](const DataObjectPtr&) -> int {
+        (void)lease;
         *version = OpenPGPContext::GetInstance(channel).EngineVersion();
         return 0;
       },

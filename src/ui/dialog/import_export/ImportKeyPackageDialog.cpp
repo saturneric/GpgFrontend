@@ -31,7 +31,7 @@
 #include <QFileDialog>
 
 #include "core/function/KeyPackageOperator.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
@@ -44,6 +44,11 @@
 namespace GpgFrontend::UI {
 
 namespace {
+
+/// Either engine opens and imports a key package.
+auto KeyPackageEngines() -> QList<EngineSupportIf> {
+  return {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}};
+}
 
 auto StepIndex(KeyPackageImportStep step) -> int {
   return static_cast<int>(step);
@@ -692,34 +697,30 @@ void ImportKeyPackageDialog::start_open() {
   GpgOperaHelper::WaitForOpera(
       this, tr("Opening"), [=](const OperaWaitingHd& op_hd) {
         // Decrypting is deliberately slow (Argon2id), so it does not run on
-        // this thread.
-        Thread::Task::TaskCallback cb = [=](int,
-                                            const DataObjectPtr& data_object) {
-          op_hd();
-          if (self == nullptr) return;
-
-          QString error = QString{kKeyPackageReadError};
-          GFBuffer key_data;
-          if (data_object != nullptr &&
-              data_object->Check<QString, GFBuffer>()) {
-            error = ExtractParams<QString>(data_object, 0);
-            key_data = ExtractParams<GFBuffer>(data_object, 1);
-          }
-          self->finish_open(error, key_data);
-        };
-
-        auto* task = new Thread::Task{
-            [=](const DataObjectPtr& data_object) -> int {
+        // this thread. Under the channel's engine lease, so a reload of the
+        // key databases cannot reclaim the context meanwhile.
+        RunGpgOperaAsync(
+            channel,
+            [=](const DataObjectPtr& data_object) -> GFError {
               auto [err, key_data] =
                   Shell::OpenKeyPackageForImport(channel, request);
               data_object->Swap({err, key_data});
-              return 0;
+              return {};
             },
-            "open_key_package", TransferParams(), cb};
+            [=](const GFError&, const DataObjectPtr& data_object) {
+              op_hd();
+              if (self == nullptr) return;
 
-        Thread::TaskRunnerGetter::GetInstance()
-            .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-            ->PostTask(task);
+              QString error = QString{kKeyPackageReadError};
+              GFBuffer key_data;
+              if (data_object != nullptr &&
+                  data_object->Check<QString, GFBuffer>()) {
+                error = ExtractParams<QString>(data_object, 0);
+                key_data = ExtractParams<GFBuffer>(data_object, 1);
+              }
+              self->finish_open(error, key_data);
+            },
+            "open_key_package", KeyPackageEngines());
       });
 }
 
@@ -782,36 +783,33 @@ void ImportKeyPackageDialog::start_import() {
   QPointer<ImportKeyPackageDialog> self(this);
   GpgOperaHelper::WaitForOpera(
       this, tr("Importing"), [=](const OperaWaitingHd& op_hd) {
-        Thread::Task::TaskCallback cb = [=](int,
-                                            const DataObjectPtr& data_object) {
-          op_hd();
-          if (self == nullptr) return;
-
-          QString error;
-          QSharedPointer<GpgImportInformation> info;
-          if (data_object != nullptr &&
-              data_object
-                  ->Check<QString, QSharedPointer<GpgImportInformation>>()) {
-            error = ExtractParams<QString>(data_object, 0);
-            info = ExtractParams<QSharedPointer<GpgImportInformation>>(
-                data_object, 1);
-          }
-          self->finish_import(error, info);
-        };
-
-        auto* task = new Thread::Task{
-            [=](const DataObjectPtr& data_object) -> int {
+        // Under the channel's engine lease, so a reload of the key databases
+        // cannot reclaim the context while the keys go in.
+        RunGpgOperaAsync(
+            channel,
+            [=](const DataObjectPtr& data_object) -> GFError {
               auto [err, info] =
                   KeyPackageOperator::GetInstance(channel).ImportKeyPackageKeys(
                       key_data, fprs);
               data_object->Swap({err, info});
-              return 0;
+              return {};
             },
-            "import_key_package", TransferParams(), cb};
+            [=](const GFError&, const DataObjectPtr& data_object) {
+              op_hd();
+              if (self == nullptr) return;
 
-        Thread::TaskRunnerGetter::GetInstance()
-            .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-            ->PostTask(task);
+              QString error;
+              QSharedPointer<GpgImportInformation> info;
+              if (data_object != nullptr &&
+                  data_object->Check<QString,
+                                     QSharedPointer<GpgImportInformation>>()) {
+                error = ExtractParams<QString>(data_object, 0);
+                info = ExtractParams<QSharedPointer<GpgImportInformation>>(
+                    data_object, 1);
+              }
+              self->finish_import(error, info);
+            },
+            "import_key_package", KeyPackageEngines());
       });
 
   // Closed only now, out of the wait's nested event loop: accepting inside

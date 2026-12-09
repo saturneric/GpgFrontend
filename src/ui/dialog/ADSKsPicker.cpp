@@ -29,7 +29,7 @@
 #include "ADSKsPicker.h"
 
 #include "core/function/openpgp/KeyManagementOperation.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/KeyDatabaseRefresh.h"
@@ -127,9 +127,12 @@ ADSKsPicker::ADSKsPicker(int channel, GpgKeyPtr key,
 }
 
 void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
-  auto* task = new Thread::Task(
+  // Under the channel's engine lease, so a reload of the key databases cannot
+  // reclaim the context while the subkeys are added.
+  RunGpgOperaAsync(
+      channel_,
       [=, channel = channel_,
-       key = key_](const DataObjectPtr& data_object) -> int {
+       key = key_](const DataObjectPtr& data_object) -> GFError {
         QStringList err_sub_key_infos;
         for (const auto& s_key : s_keys) {
           auto [err, _] =
@@ -142,12 +145,12 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
                                        .arg(DescribeGFError(err).second));
         }
         data_object->Swap({err_sub_key_infos});
-        return 0;
+        return {};
       },
-      "add_adsk", TransferParams(),
       [=, self = QPointer<ADSKsPicker>(this)](
-          int ret, const DataObjectPtr& data_object) {
-        if (ret < 0) {
+          const GFError& ret, const DataObjectPtr& data_object) {
+        // Thrown, or refused: its key database is gone.
+        if (!ret.Ok()) {
           QMessageBox::critical(
               self, tr("Unknown Error"),
               tr("Caught unknown error while adding the subkeys as ADSKs."));
@@ -155,7 +158,9 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
           return;
         }
 
-        if (!data_object->Check<QStringList>()) return;
+        if (data_object == nullptr || !data_object->Check<QStringList>()) {
+          return;
+        }
         auto err_sub_key_infos = ExtractParams<QStringList>(data_object, 0);
 
         if (!err_sub_key_infos.isEmpty()) {
@@ -185,10 +190,8 @@ void ADSKsPicker::slot_add_adsk(const QList<GpgSubKey>& s_keys) {
 
         // accept() closes it (and so deletes it) and says finished once.
         if (self != nullptr) self->accept();
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "add_adsk",
+      {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}});
 }
 }  // namespace GpgFrontend::UI
