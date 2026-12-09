@@ -60,18 +60,21 @@ auto SelectKeys(int channel, const QStringList& fingerprints) -> KeySelection {
       // a key chosen twice goes in once. A group with none is as gone.
       const auto group =
           AbstractKeyRepository::GetInstance(channel).GetKey(fpr);
-      const auto members = group == nullptr
-                               ? GpgKeyPtrList{}
-                               : ConvertKey2GpgKeyList(channel, {group});
-      if (members.isEmpty()) {
+      if (group == nullptr) {
         selection.missing.append(fpr);
         continue;
       }
       // A member gone or disabled is left out of the expansion without a
       // word: the group goes to the engine as it is instead, which refuses
       // it naming those members (UnusableRecipientsResult), as the desktop.
+      // Asked first: such a group reads as disabled, so it expands to none.
       if (!UnusableKeyIds(channel, {group}).isEmpty()) {
         take(group);
+        continue;
+      }
+      const auto members = ConvertKey2GpgKeyList(channel, {group});
+      if (members.isEmpty()) {
+        selection.missing.append(fpr);
         continue;
       }
       for (const auto& member : members) take(member);
