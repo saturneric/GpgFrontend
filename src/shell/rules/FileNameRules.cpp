@@ -29,6 +29,7 @@
 #include "shell/rules/FileNameRules.h"
 
 #include "core/typedef/GpgTypedef.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend {
 
@@ -168,6 +169,17 @@ auto NumberedFileName(const QString& name, int n, bool folder) -> QString {
       .arg(name.left(dot))
       .arg(n)
       .arg(name.mid(dot));
+}
+
+auto FileIdentityKey(const QString& path) -> QString {
+  if (path.isEmpty()) return {};
+  const QFileInfo info(path);
+  auto key = info.canonicalFilePath();
+  if (key.isEmpty()) key = QDir::cleanPath(info.absoluteFilePath());
+  if (Platform::FileNameCaseSensitivity() == Qt::CaseInsensitive) {
+    key = key.toCaseFolded();
+  }
+  return key;
 }
 
 }  // namespace GpgFrontend

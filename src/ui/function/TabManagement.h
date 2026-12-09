@@ -155,14 +155,6 @@ auto GF_UI_EXPORT DisambiguatingSuffixes(const QStringList& titles,
     -> QStringList;
 
 /**
- * @brief A key two paths share exactly when they name the same file.
- *
- * Symbolic links and relative parts resolved for a file that exists; compared
- * case-insensitively where the file system usually is (Windows, macOS).
- */
-auto GF_UI_EXPORT FileIdentityKey(const QString& path) -> QString;
-
-/**
  * @brief The next "untitled" name not already taken by an open tab.
  *
  * @param counter the last number used; advanced past the name returned, so a

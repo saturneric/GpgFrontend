@@ -36,7 +36,6 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
-#include "plat/common/PlatformFs.h"
 #include "shell/present/InfoBoardCardConverter.h"
 #include "shell/rules/EncryptBlockReason.h"
 #include "shell/rules/FileNameRules.h"
@@ -290,13 +289,11 @@ auto MainWindow::check_write_file_paths_helper(const QStringList& o_paths,
                                                bool ask_to_replace) -> bool {
   // Two inputs of one batch can map to one output ("a.gpg" and "a.asc"), and
   // the second used to replace the first while both were reported saved.
-  const auto name_case = Platform::FileNameCaseSensitivity();
   // A set: a folder batch has thousands of outputs.
   QSet<QString> seen;
   QStringList duplicates;
   for (const auto& o_path : o_paths) {
-    auto key = QDir::cleanPath(QFileInfo(o_path).absoluteFilePath());
-    if (name_case == Qt::CaseInsensitive) key = key.toCaseFolded();
+    const auto key = FileIdentityKey(o_path);
     if (seen.contains(key)) {
       if (!duplicates.contains(o_path)) duplicates.append(o_path);
     } else {

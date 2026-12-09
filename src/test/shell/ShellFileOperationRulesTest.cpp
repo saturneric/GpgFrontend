@@ -28,6 +28,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QTemporaryDir>
+
 #include "shell/rules/FileNameRules.h"
 #include "shell/rules/FileOperationRules.h"
 
@@ -151,6 +153,25 @@ TEST(ShellFileOperationRulesTest, ATakenNameIsNumberedBeforeItsExtension) {
   EXPECT_EQ(NumberedFileName(u"notes"_s, 2), u"notes (2)"_s);
   EXPECT_EQ(NumberedFileName(u".htaccess"_s, 2), u".htaccess (2)"_s);
   EXPECT_EQ(NumberedFileName(u"v1.2"_s, 2, true), u"v1.2 (2)"_s);
+}
+
+TEST(ShellFileOperationRulesTest, AFileIsTheSameFileByAnyPath) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto file = dir.filePath(u"f.txt"_s);
+  {
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+  }
+  const auto link = dir.filePath(u"link.txt"_s);
+  ASSERT_TRUE(QFile::link(file, link));
+  const auto other = dir.filePath(u"g.txt"_s);
+
+  const auto key = FileIdentityKey(file);
+  EXPECT_FALSE(key.isEmpty());
+  EXPECT_EQ(FileIdentityKey(link), key);
+  EXPECT_EQ(FileIdentityKey(dir.path() + u"/./sub/../f.txt"_s), key);
+  EXPECT_NE(FileIdentityKey(other), key);
 }
 
 }  // namespace GpgFrontend::Test

@@ -122,4 +122,16 @@ auto GF_SHELL_EXPORT SetExtensionOfOutputFileForArchive(
 auto GF_SHELL_EXPORT NumberedFileName(const QString& name, int n,
                                       bool folder = false) -> QString;
 
+/**
+ * @brief A key two paths share exactly when they name the same file.
+ *
+ * Symbolic links and relative parts resolved for a file that exists (relative
+ * to the working directory); compared case-insensitively where the file
+ * system usually is (Windows, macOS). A key is only compared, never opened.
+ *
+ * @param path the path, absolute or relative
+ * @return the key, empty for an empty path
+ */
+auto GF_SHELL_EXPORT FileIdentityKey(const QString& path) -> QString;
+
 }  // namespace GpgFrontend

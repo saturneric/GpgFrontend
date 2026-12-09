@@ -30,16 +30,11 @@
 
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/utils/MemoryUtils.h"
-#include "plat/common/PlatformFs.h"
+#include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::Shell {
 
 namespace {
-
-auto SamePath(const QString& a, const QString& b) -> bool {
-  return QDir::cleanPath(a).compare(QDir::cleanPath(b),
-                                    Platform::FileNameCaseSensitivity()) == 0;
-}
 
 /// The package path without its extension, for the files beside it.
 auto PackageBase(const QString& package_path) -> QString {
@@ -116,7 +111,7 @@ auto KeyPackageImportProblems(KeyPackageImportStep step,
     }
 
     if (!package.path.isEmpty() && !key_file.path.isEmpty() &&
-        SamePath(package.path, key_file.path)) {
+        FileIdentityKey(package.path) == FileIdentityKey(key_file.path)) {
       problems.append(KeyPackageImportProblem::kSameFile);
     }
   }

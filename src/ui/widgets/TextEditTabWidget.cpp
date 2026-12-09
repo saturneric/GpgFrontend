@@ -39,6 +39,7 @@
 #include "core/utils/CommonUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "sdk/GFSDKCommand.h"
+#include "shell/rules/FileNameRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/CryptoOperationNames.h"

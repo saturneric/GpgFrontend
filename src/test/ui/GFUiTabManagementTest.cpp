@@ -27,8 +27,6 @@
  */
 #include <gtest/gtest.h>
 
-#include <QTemporaryDir>
-
 #include "GpgFrontendTest.h"
 #include "ui/function/TabManagement.h"
 
@@ -172,25 +170,6 @@ TEST(TabManagementTest, SameNamedTabsGetTheShortestFolderThatTellsThemApart) {
   const auto partial =
       UI::DisambiguatingSuffixes({u"a"_s, u"a"_s}, {u"/x/one/a"_s, QString()});
   EXPECT_EQ(partial, (QStringList{u"one"_s, QString()}));
-}
-
-TEST(TabManagementTest, AFileIsTheSameFileByAnyPath) {
-  QTemporaryDir dir;
-  ASSERT_TRUE(dir.isValid());
-  const auto file = dir.filePath(u"f.txt"_s);
-  {
-    QFile f(file);
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-  }
-  const auto link = dir.filePath(u"link.txt"_s);
-  ASSERT_TRUE(QFile::link(file, link));
-  const auto other = dir.filePath(u"g.txt"_s);
-
-  const auto key = UI::FileIdentityKey(file);
-  EXPECT_FALSE(key.isEmpty());
-  EXPECT_EQ(UI::FileIdentityKey(link), key);
-  EXPECT_EQ(UI::FileIdentityKey(dir.path() + u"/./sub/../f.txt"_s), key);
-  EXPECT_NE(UI::FileIdentityKey(other), key);
 }
 
 TEST(TabManagementTest, UntitledNamesAreUniqueAndNeverReused) {
