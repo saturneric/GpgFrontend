@@ -63,20 +63,6 @@ auto ValidityName(GpgSigValidity validity) -> QString {
 
 namespace {
 
-/// A card's colour, as QML names it.
-auto CardStatusName(InfoBoardStatus status) -> QString {
-  switch (status) {
-    case kINFO_ERROR_OK:
-      return QStringLiteral("ok");
-    case kINFO_ERROR_WARN:
-      return QStringLiteral("warn");
-    case kINFO_ERROR_CRITICAL:
-      return QStringLiteral("critical");
-    default:
-      return QStringLiteral("neutral");
-  }
-}
-
 auto VerdictName(GpgSigVerdict verdict) -> QString {
   switch (verdict) {
     case GpgSigVerdict::kGOOD:
@@ -243,7 +229,7 @@ auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
     }
     cards.append(QVariantMap{
         {QStringLiteral("title"), card.title},
-        {QStringLiteral("status"), CardStatusName(card.status)},
+        {QStringLiteral("status"), SeverityId(card.status)},
         {QStringLiteral("fields"), fields},
     });
   }

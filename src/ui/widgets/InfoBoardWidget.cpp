@@ -30,6 +30,7 @@
 
 #include "core/model/SettingsObject.h"
 #include "core/utils/MemoryUtils.h"
+#include "shell/present/InfoBoardReport.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/AppearanceFont.h"
 #include "ui/function/SecureWipe.h"
@@ -396,20 +397,8 @@ void InfoBoardWidget::set_info_board_text(const QString& text,
 void InfoBoardWidget::ApplyStatusStyle(InfoBoardStatus status) {
   const QColor text_color = StatusColor(status);
 
-  const auto status_name = [&]() -> QString {
-    switch (status) {
-      case kINFO_ERROR_OK:
-        return u"ok"_s;
-      case kINFO_ERROR_WARN:
-        return u"warn"_s;
-      case kINFO_ERROR_CRITICAL:
-        return u"critical"_s;
-      default:
-        return u"neutral"_s;
-    }
-  }();
-
-  ui_->infoBoard->setProperty("status", status_name);
+  // The selectors in the board's style sheet match these ids.
+  ui_->infoBoard->setProperty("status", SeverityId(status));
   ui_->infoBoard->style()->unpolish(ui_->infoBoard);
   ui_->infoBoard->style()->polish(ui_->infoBoard);
 
