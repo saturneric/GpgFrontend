@@ -22,7 +22,7 @@
 #   2. The only defined GF* export is GFModuleGetApi, the one symbol the
 #      bootstrap requires. Anything else is host API leaking back out.
 #   3. No host implementation library in the needed list: libgf_core,
-#      libgf_shell, libgf_ui, libgf_sdk.
+#      libgf_shell, libgf_ui, libgf_res, libgf_test, libgf_sdk.
 #   6. No Lua. The UI script interpreter is the host's (gf_lua, linked into
 #      gf_ui only): a module ships its scripts as data and the host runs them
 #      in a sandbox. A module carrying its own interpreter -- linked, imported
@@ -88,7 +88,9 @@ say()  { [[ "$QUIET" -eq 1 ]] || echo "$@"; }
 
 # The one symbol a module is required to export, and the only one it may.
 readonly ALLOWED_EXPORT="GFModuleGetApi"
-readonly FORBIDDEN_LIBS="libgf_core|libgf_shell|libgf_ui|libgf_sdk"
+# Every shared host library. libgf_sdk is a static archive now and is never
+# NEEDED; it stays listed so a return to a shared SDK is still caught.
+readonly FORBIDDEN_LIBS="libgf_core|libgf_shell|libgf_ui|libgf_res|libgf_test|libgf_sdk"
 # Rule 6: the Lua C API and library entry points, and a Lua shared library.
 readonly LUA_SYMBOLS='\b_?(lua_|luaL_|luaopen_)[A-Za-z0-9_]+'
 readonly LUA_LIBS='liblua[^ ]*|lua[0-9.]*\.dll'
@@ -238,7 +240,9 @@ check_pe() {
 
 # The public SDK's domain prefixes, as §4 of the API redesign named them. A
 # host artifact defining any of these is the bypass the whole design removed.
-readonly PUBLIC_SDK_PREFIXES='GF(SDK|Gpg|Pgp|UI|Editor|Storage|Process|App|Log|Mem|Buffer|Module|Event|Compare|Command|Native|Html)'
+# Domains added since (archive, TLS, web editor, string lists) are listed too;
+# a new public header's prefix belongs here.
+readonly PUBLIC_SDK_PREFIXES='GF(SDK|Gpg|Pgp|UI|Editor|Storage|Process|App|Log|Mem|Buffer|Module|Event|Compare|Command|Native|Html|Archive|Tls|WebEditor|StringList|ListOutstanding)'
 readonly HIDDEN_HOST_SYMBOLS='GFHostApiInstallBridge'
 
 check_host_elf() {
