@@ -6261,6 +6261,33 @@ mod key_tests {
     }
 
     #[test]
+    fn a_wrong_passphrase_for_a_revocation_certificate_is_asked_again() {
+        // The wrong passphrase must not stay cached: the next try prompts
+        // and succeeds.
+        use crate::testutil::cb;
+        let key1 = &crate::testutil::corpus::KEY1;
+        let fpr = key1.primary_key.fingerprint().to_string();
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
+        let generate = |fetch| {
+            generate_key_rev_cert_internal(
+                0,
+                crate::testutil::corpus::KEY1_SECRET,
+                GfrRevocationCode::NoReason,
+                None,
+                Some(fetch),
+            )
+        };
+        assert_eq!(
+            generate(cb::pwd_wrong).err(),
+            Some(GfrStatus::ErrorBadPassphrase)
+        );
+        cb::reset_prompt_count();
+        assert!(generate(cb::pwd_corpus).is_ok());
+        assert_eq!(cb::prompt_count(), 1);
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
+    }
+
+    #[test]
     fn a_v6_revocation_certificate_carries_its_primary_key() {
         // RFC 9580 §10.1.3: "a version 6 revocation certificate MUST include
         // the primary key packet, as described in Section 10.1.2". A v4 one
