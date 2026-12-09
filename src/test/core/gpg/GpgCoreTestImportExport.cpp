@@ -28,6 +28,7 @@
 
 #include "GpgCoreTest.h"
 #include "GpgFrontendTest.h"
+#include "GpgFrontendTestOperation.h"
 #include "core/GFConstants.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgModelConvert.h"
@@ -229,20 +230,16 @@ TEST_F(GpgCoreTest, CoreExportAllKeysSecretProtectedTestA) {
   ASSERT_TRUE(gpg_key != nullptr);
 
   const auto export_all = [&]() {
-    std::atomic<bool> done{false};
-    GFError result = GFError::Application(GFErrorCode::kGENERAL);
+    const auto [result, data_object] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+              .ExportAllKeys({gpg_key}, true, true, done);
+        },
+        30000);
     GFBuffer buffer;
-    KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
-        .ExportAllKeys(
-            {gpg_key}, true, true,
-            [&](GFError err, const DataObjectPtr& data_object) {
-              result = err;
-              if (data_object != nullptr && data_object->Check<GFBuffer>()) {
-                buffer = ExtractParams<GFBuffer>(data_object, 0);
-              }
-              done = true;
-            });
-    WAIT_FOR_TRUE(done.load(), 30000);
+    if (data_object != nullptr && data_object->Check<GFBuffer>()) {
+      buffer = ExtractParams<GFBuffer>(data_object, 0);
+    }
     return std::make_pair(result, buffer);
   };
 

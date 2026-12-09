@@ -42,6 +42,7 @@
 #endif
 
 #include "GpgCoreEngineTest.h"
+#include "GpgFrontendTestOperation.h"
 #if GF_ENGINE_GNUPG
 #include "core/function/gpg/GpgContext.h"
 #endif
@@ -957,15 +958,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveWithMissingOtherRecipientKey) {
   }
 
   const QString archive_path = work_dir.path() + "/src.tar.gpg";
-  bool encrypt_done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {me, other}, src_dir, false, archive_path,
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        encrypt_done = true;
-      });
-  WAIT_FOR_TRUE(encrypt_done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {me, other}, src_dir, false, archive_path, done);
+      },
+      10000);
   ASSERT_TRUE(encrypt_err.Ok());
 
   const auto other_fpr = other->Fingerprint().toUpper();
@@ -977,16 +975,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveWithMissingOtherRecipientKey) {
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  DataObjectPtr decrypt_object;
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      archive_path, out_dir, [&](GFError err, const DataObjectPtr& obj) {
-        decrypt_err = err;
-        decrypt_object = obj;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(decrypt_err.Ok());
   ASSERT_TRUE(decrypt_object != nullptr);
   ASSERT_TRUE((decrypt_object->Check<GpgDecryptResult>()));
@@ -1024,16 +1018,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveOfNonArchiveFails) {
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err;
-  DataObjectPtr decrypt_object;
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      cipher_path, out_dir, [&](GFError err, const DataObjectPtr& obj) {
-        decrypt_err = err;
-        decrypt_object = obj;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            cipher_path, out_dir, done);
+      },
+      10000);
   EXPECT_FALSE(decrypt_err.Ok());
 
   GpgDecryptResult decrypt_result;
@@ -1128,29 +1118,24 @@ TEST_P(GpgCoreEngineTest, EncryptDecryptDirectoryRoundTrip) {
 
   const QString archive_path = work_dir.path() + "/test.tar.gpg";
 
-  bool encrypt_done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {key}, src_dir, false, archive_path,
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        encrypt_done = true;
-      });
-  WAIT_FOR_TRUE(encrypt_done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {key}, src_dir, false, archive_path, done);
+      },
+      10000);
   ASSERT_TRUE(encrypt_err.Ok());
   ASSERT_TRUE(QFileInfo::exists(archive_path));
 
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      archive_path, out_dir, [&](GFError err, const DataObjectPtr&) {
-        decrypt_err = err;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(decrypt_err.Ok());
 
   // Every packed file must reappear with identical content. A lost trailing
@@ -1505,15 +1490,12 @@ TEST_P(GpgCoreEngineTest, EncryptDirectoryWithUnreadableFileFails) {
   ASSERT_TRUE(WriteAll(src_dir + "/b.txt", "not readable"));
   ASSERT_TRUE(QFile::setPermissions(src_dir + "/b.txt", {}));
 
-  bool done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {key}, src_dir, false, work_dir.path() + "/src.tar.gpg",
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        done = true;
-      });
-  WAIT_FOR_TRUE(done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {key}, src_dir, false, work_dir.path() + "/src.tar.gpg", done);
+      },
+      10000);
 
   QFile::setPermissions(src_dir + "/b.txt",
                         QFileDevice::ReadOwner | QFileDevice::WriteOwner);

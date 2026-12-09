@@ -39,6 +39,7 @@
 namespace GpgFrontend::Test {
 
 bool RpgpCoreTest::is_rpgp_available = false;
+bool RpgpCoreTest::context_failed = false;
 
 namespace {
 
@@ -133,9 +134,9 @@ void RpgpCoreTest::SetUpTestSuite() {
   }
 
   if (!ConfigureGpgContext()) {
-    LOG_E() << "configure gpg context for unit test failed, some tests will be "
-               "skipped.";
+    LOG_E() << "configure gpg context for unit test failed";
     RpgpCoreTest::is_rpgp_available = false;
+    RpgpCoreTest::context_failed = true;
     return;
   }
 
@@ -150,7 +151,16 @@ void RpgpCoreTest::SetUpTestSuite() {
 void RpgpCoreTest::TearDownTestSuite() {}
 
 void RpgpCoreTest::SetUp() {
+  // An engine that is there but cannot be set up is broken, not absent, and
+  // on CI a missing engine is a broken runner: either would otherwise turn the
+  // whole suite into skips that count as passing.
+  if (RpgpCoreTest::context_failed) {
+    FAIL() << "the rPGP context for the unit tests could not be set up.";
+  }
   if (!RpgpCoreTest::is_rpgp_available) {
+    if (AllEnginesRequired()) {
+      FAIL() << "rPGP is not available, and CI requires every engine.";
+    }
     GTEST_SKIP() << "rPGP Engine is not available.";
   }
 

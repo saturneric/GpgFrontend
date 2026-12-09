@@ -132,6 +132,11 @@ void RunOnMainThread(const std::function<void()>& op);
   ASSERT_EQ((RunWithin([&]() { return (op); }, (ms))), \
             std::make_optional(false))
 
+/// @brief In CI (CI or GF_REQUIRE_ALL_ENGINES set) every engine must run: an
+/// engine that is missing there is a broken runner, not a reason to skip, or
+/// the suite would silently test rPGP alone.
+auto AllEnginesRequired() -> bool;
+
 const int kGpgChannelForUnitTest = 0;
 const int kRpgpChannelForUnitTest = 1;
 

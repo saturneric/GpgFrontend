@@ -28,6 +28,7 @@
 
 #include "GpgCoreEngineTest.h"
 
+#include "GpgFrontendTestOperation.h"
 #include "core/GFConstants.h"
 #include "core/GFCoreInit.h"
 #include "core/function/GlobalSettingStation.h"
@@ -85,14 +86,18 @@ auto EnsureEngine(const EngineTestParam& p) -> bool {
   db_path.mkpath(".");
   Q_ASSERT(db_path.exists());
 
-  auto succ =
-      BuildOpenPGPContext(p.channel, OpenPGPContextInitArgs{
-                                         .engine = p.engine,
-                                         .db_name = "test-engine-db",
-                                         .db_path = db_path.canonicalPath(),
-                                         .offline_mode = true,
-                                         .auto_import_missing_key = false,
-                                     });
+  auto succ = BuildOpenPGPContext(
+      p.channel, OpenPGPContextInitArgs{
+                     .engine = p.engine,
+                     // One id per channel, so the two
+                     // engines do not share the state
+                     // keyed by it.
+                     .db_id = QString("test-engine-db-%1").arg(p.channel),
+                     .db_name = "test-engine-db",
+                     .db_path = db_path.canonicalPath(),
+                     .offline_mode = true,
+                     .auto_import_missing_key = false,
+                 });
   if (!succ) {
     LOG_E() << "configure engine context for unit test failed, channel:"
             << p.channel;
@@ -131,14 +136,6 @@ void InstallKeyIndexPasswordFetchers() {
   SetChannelPasswordFetcher(1, fetcher);
 }
 
-/// @brief In CI (CI or GF_REQUIRE_ALL_ENGINES set) every engine must run: an
-/// engine that is missing there is a broken runner, not a reason to skip, or
-/// the suite would silently test rPGP alone.
-auto AllEnginesRequired() -> bool {
-  return qEnvironmentVariableIsSet("GF_REQUIRE_ALL_ENGINES") ||
-         qEnvironmentVariableIsSet("CI");
-}
-
 /// @brief First algo from @p algos whose id appears earliest in @p prefs;
 /// falls back to the first supported algo.
 auto SelectAlgo(const QList<KeyAlgo>& algos, const QStringList& prefs)
@@ -169,7 +166,12 @@ void GpgCoreEngineTest::SetUp() {
   if (p.engine == OpenPGPEngine::kRPGP) InstallKeyIndexPasswordFetchers();
 }
 
-void GpgCoreEngineTest::TearDown() {}
+void GpgCoreEngineTest::TearDown() {
+  // Key groups are kept in the open profile; a test's own must not outlive it.
+  if (GetGSS().IsEngineSupported(GetParam().engine)) {
+    RemoveAllKeyGroups(Channel());
+  }
+}
 
 auto GpgCoreEngineTest::PickPrimaryAlgo() const -> KeyAlgo {
   auto algos = KeyGenerateInfo::GetSupportedKeyAlgo(Channel());

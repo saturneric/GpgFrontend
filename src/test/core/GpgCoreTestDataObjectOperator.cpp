@@ -66,6 +66,10 @@ TEST(DataObjectOperatorSingletonTest, StoreAndLoadJson) {
   QJsonObject obj{{"testKey", 123}};
   QJsonDocument doc(obj);
 
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-key1"); });
+
   auto ref = op.StoreDataObj("singleton-key1", doc);
   EXPECT_FALSE(ref.isEmpty());
 
@@ -78,6 +82,9 @@ TEST(DataObjectOperatorSingletonTest, StoreAndLoadBuffer) {
   auto& op = DataObjectOperator::GetInstance();
 
   GFBuffer plain("singleton-secret");
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-sec-key"); });
   auto ref = op.StoreSecDataObj("singleton-sec-key", plain);
   EXPECT_FALSE(ref.isEmpty());
 
@@ -104,6 +111,10 @@ TEST(DataObjectOperatorSingletonTest, GetByRef) {
   QJsonObject obj{{"foo", 321}};
   QJsonDocument doc(obj);
 
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-key2"); });
+
   auto ref = op.StoreDataObj("singleton-key2", doc);
   ASSERT_FALSE(ref.isEmpty());
 
@@ -121,6 +132,10 @@ TEST(DataObjectOperatorSingletonTest, SealingForAPackageMatchesStoringIt) {
   auto& op = DataObjectOperator::GetInstance();
 
   QJsonDocument doc(QJsonObject{{"key_databases", QJsonArray{}}});
+
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-seal-key"); });
 
   auto sealed = op.SealDataObjForPackage("singleton-seal-key", doc);
   ASSERT_TRUE(sealed.has_value());
@@ -186,6 +201,10 @@ TEST(DataObjectOperatorSingletonTest, RefWithEmbeddedNonHexIsRejected) {
   QJsonObject obj{{"bar", 42}};
   QJsonDocument doc(obj);
 
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-key3"); });
+
   auto ref = op.StoreDataObj("singleton-key3", doc);
   ASSERT_EQ(ref.size(), 64);
 
@@ -211,6 +230,9 @@ TEST(DataObjectOperatorSingletonTest, GetSecDataObjectByRefRoundTripsValidRef) {
   auto& op = DataObjectOperator::GetInstance();
 
   GFBuffer plain("singleton-sec-by-ref");
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&op] { op.RemoveDataObj("singleton-sec-key2"); });
   auto ref = op.StoreSecDataObj("singleton-sec-key2", plain);
   ASSERT_EQ(ref.size(), 64);
 

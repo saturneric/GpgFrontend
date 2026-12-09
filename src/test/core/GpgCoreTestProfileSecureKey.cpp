@@ -26,6 +26,7 @@
  *
  */
 
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include "GFCoreTest.h"
@@ -358,6 +359,9 @@ TEST(ProfileSecureKeyManagerTest, DataObjectRoundTripUsesLegacyKey) {
   auto& dao = DataObjectOperator::GetInstance();
 
   const GFBuffer payload("legacy-key-round-trip");
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&dao] { dao.RemoveDataObj("app_secure_key_test"); });
   const auto ref = dao.StoreSecDataObj("app_secure_key_test", payload);
   ASSERT_FALSE(ref.isEmpty());
 

@@ -26,6 +26,7 @@
  *
  */
 
+#include <QScopeGuard>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -90,6 +91,7 @@ TEST_F(GFCoreTest, CoreCacheTestC) {
 TEST_F(GFCoreTest, DurableCacheSaveReachesDisk) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-reaches-disk";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("durable-value"), true);
 
@@ -102,6 +104,7 @@ TEST_F(GFCoreTest, DurableCacheSaveReachesDisk) {
 TEST_F(GFCoreTest, DurableCacheOverwriteUpdatesDiskAndKeepsRegistry) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-overwrite";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("v1"), true);
   ASSERT_TRUE(RegistryContains(key));
@@ -119,6 +122,7 @@ TEST_F(GFCoreTest, DurableCacheOverwriteUpdatesDiskAndKeepsRegistry) {
 TEST_F(GFCoreTest, DurableCacheSkipsWriteWhenValueUnchanged) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-unchanged";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("same"), true);
   ASSERT_TRUE(DataObjectForCacheKey(key).has_value());

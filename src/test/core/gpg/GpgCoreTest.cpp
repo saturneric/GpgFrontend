@@ -28,6 +28,7 @@
 
 #include "GpgCoreTest.h"
 
+#include "GpgFrontendTestOperation.h"
 #include "core/GFCoreInit.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/gpg/GpgContext.h"
@@ -40,6 +41,7 @@
 namespace GpgFrontend::Test {
 
 bool GpgCoreTest::is_gnupg_available = false;
+bool GpgCoreTest::context_failed = false;
 
 namespace {
 
@@ -98,47 +100,66 @@ void ImportPrivateKeys() {
   AbstractKeyRepository::GetInstance().Fetch();
 }
 
-/// The fingerprints the keyring holds once the fixture keys are imported.
-QSet<QString> g_fixture_fingerprints;
+/// What the keyring holds once the fixture keys are imported: each key's
+/// fingerprint, and what a test can change on it (its subkeys and user ids).
+QMap<QString, QString> g_fixture_keys;
 
-auto KeyringFingerprints() -> QSet<QString> {
-  QSet<QString> fprs;
+auto KeyringContents() -> QMap<QString, QString> {
+  QMap<QString, QString> keys;
   for (const auto& key :
        GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).Fetch()) {
-    if (key != nullptr) fprs.insert(key->Fingerprint());
+    if (key == nullptr) continue;
+    QStringList parts;
+    for (const auto& subkey : key->SubKeys()) parts << subkey.Fingerprint();
+    for (const auto& uid : key->UIDs()) parts << uid.GetUID();
+    parts.sort();
+    keys.insert(key->Fingerprint(), parts.join('\n'));
   }
-  return fprs;
+  return keys;
 }
 
 /// Puts the keyring back to the fixture's keys: what a test imported or made
 /// and did not delete (it failed or skipped before its own clean-up) is
-/// deleted, and a fixture key a test deleted is imported again. Otherwise the
-/// next test that imports the same key finds it already there, and the
-/// outcome depends on the order, and the shard, the tests run in.
+/// deleted, and a fixture key a test deleted or changed (a subkey or user id
+/// added) is imported again as it was. Otherwise the next test finds the
+/// keyring as the last one left it, and the outcome depends on the order, and
+/// the shard, the tests run in.
 void ResetKeyringToFixture() {
   auto& repository = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
   repository.FlushKeyCache();
 
-  GpgAbstractKeyPtrList extra;
-  QSet<QString> present;
+  const auto present = KeyringContents();
+  GpgAbstractKeyPtrList doomed;
+  int changed = 0;
+  bool reimport = false;
   for (const auto& key : repository.Fetch()) {
     if (key == nullptr) continue;
-    present.insert(key->Fingerprint());
-    if (!g_fixture_fingerprints.contains(key->Fingerprint())) {
-      extra.append(key);
+    const auto fixture = g_fixture_keys.constFind(key->Fingerprint());
+    if (fixture == g_fixture_keys.cend()) {
+      doomed.append(key);
+    } else if (*fixture != present.value(key->Fingerprint())) {
+      doomed.append(key);
+      changed++;
+      reimport = true;
     }
   }
-  if (!extra.isEmpty()) {
-    LOG_W() << "unit test left" << extra.size()
-            << "key(s) behind; deleting them";
-    KeyManagementOperation::GetInstance(kGpgChannelForUnitTest)
-        .DeleteKeys(extra);
+  for (auto it = g_fixture_keys.cbegin(); it != g_fixture_keys.cend(); ++it) {
+    if (!present.contains(it.key())) reimport = true;
   }
-  if (!present.contains(g_fixture_fingerprints)) {
-    LOG_W() << "unit test removed a fixture key; importing them again";
+
+  if (!doomed.isEmpty()) {
+    LOG_W() << "unit test left" << doomed.size() - changed
+            << "key(s) behind and changed" << changed
+            << "fixture key(s); deleting them";
+    KeyManagementOperation::GetInstance(kGpgChannelForUnitTest)
+        .DeleteKeys(doomed);
+  }
+  if (reimport) {
+    LOG_W() << "unit test removed or changed a fixture key; importing the "
+               "fixture again";
     ImportPrivateKeys();
   }
-  if (!extra.isEmpty() || !present.contains(g_fixture_fingerprints)) {
+  if (!doomed.isEmpty() || reimport) {
     repository.FlushKeyCache();
     AbstractKeyRepository::GetInstance().FlushCache();
   }
@@ -188,25 +209,39 @@ void GpgCoreTest::SetUpTestSuite() {
   }
 
   if (!ConfigureGpgContext()) {
-    LOG_E() << "configure gpg context for unit test failed, some tests will be "
-               "skipped.";
+    LOG_E() << "configure gpg context for unit test failed";
     GpgCoreTest::is_gnupg_available = false;
+    GpgCoreTest::context_failed = true;
     return;
   }
   ImportPrivateKeys();
   GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).FlushKeyCache();
-  g_fixture_fingerprints = KeyringFingerprints();
+  g_fixture_keys = KeyringContents();
+
+  // Groups an earlier run left in the profile's cache.
+  RemoveAllKeyGroups(kGpgChannelForUnitTest);
 }
 
 void GpgCoreTest::TearDownTestSuite() {}
 
 void GpgCoreTest::SetUp() {
+  // An engine that is there but cannot be set up is broken, not absent, and
+  // on CI a missing engine is a broken runner: either would otherwise turn the
+  // whole suite into skips that count as passing.
+  if (GpgCoreTest::context_failed) {
+    FAIL() << "the GnuPG context for the unit tests could not be set up.";
+  }
   if (!GpgCoreTest::is_gnupg_available) {
+    if (AllEnginesRequired()) {
+      FAIL() << "GnuPG is not available, and CI requires every engine.";
+    }
     GTEST_SKIP() << "GnuPG Engine is not available.";
   }
 }
 
 void GpgCoreTest::TearDown() {
-  if (GpgCoreTest::is_gnupg_available) ResetKeyringToFixture();
+  if (!GpgCoreTest::is_gnupg_available) return;
+  ResetKeyringToFixture();
+  RemoveAllKeyGroups(kGpgChannelForUnitTest);
 }
 }  // namespace GpgFrontend::Test

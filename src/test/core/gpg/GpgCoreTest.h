@@ -60,6 +60,10 @@ class GpgCoreTest : public ::testing::Test {
 
  protected:
   static bool is_gnupg_available;
+
+  /// The engine is there but its context could not be set up: a broken
+  /// setup, which fails the suite instead of skipping it.
+  static bool context_failed;
 };
 
 }  // namespace GpgFrontend::Test

@@ -30,6 +30,7 @@
 
 #include <qglobal.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -38,8 +39,10 @@
 #include <optional>
 #include <thread>
 
+#include "GpgFrontendTestOperation.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/RustUtils.h"
@@ -188,6 +191,42 @@ auto RunWithin(std::function<bool()> op, int timeout_ms)
     std::abort();
   }
   return future.get();
+}
+
+auto RunOperationWithin(const std::function<void(GFOperationCallback)>& start,
+                        int timeout_ms) -> OperationOutcome {
+  auto promise = std::make_shared<std::promise<OperationOutcome>>();
+  auto future = promise->get_future();
+  auto reported = std::make_shared<std::atomic_bool>(false);
+
+  start([promise, reported](GFError err, DataObjectPtr object) {
+    // A second report would throw from set_value; the first one is the answer.
+    if (reported->exchange(true)) return;
+    promise->set_value({err, std::move(object)});
+  });
+
+  if (future.wait_for(std::chrono::milliseconds(timeout_ms)) !=
+      std::future_status::ready) {
+    std::fprintf(stderr,
+                 "RunOperationWithin: the operation did not report within %d "
+                 "ms and is still running; aborting the test program\n",
+                 timeout_ms);
+    std::fflush(stderr);
+    std::abort();
+  }
+  return future.get();
+}
+
+auto AllEnginesRequired() -> bool {
+  return qEnvironmentVariableIsSet("GF_REQUIRE_ALL_ENGINES") ||
+         qEnvironmentVariableIsSet("CI");
+}
+
+void RemoveAllKeyGroups(int channel) {
+  auto& groups = KeyGroupRepository::GetInstance(channel);
+  for (const auto& group : groups.Fetch()) {
+    if (group != nullptr) groups.Remove(group->ID());
+  }
 }
 
 auto RunWithTimeout(std::function<bool()> op, int timeout_ms) -> bool {

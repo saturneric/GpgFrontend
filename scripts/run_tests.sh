@@ -471,9 +471,6 @@ run_phase() {
 # --- sharded phase runner --------------------------------------------------
 # Sharding is GoogleTest's own: GTEST_TOTAL_SHARDS/GTEST_SHARD_INDEX assign test
 # case i to shard i % N, preserving relative registration order within a shard.
-# That ordering guarantee is load-bearing -- GpgCoreTestSubkeygen adds subkeys to
-# a fixture key that GpgCoreTestBasicOpera asserts on, and only registration
-# order keeps them apart -- so never combine this with --gtest_shuffle.
 SHARD_HOME_ROOT="$BUILD_DIR/test-homes"
 
 shard_home() { printf '%s/s%s' "$SHARD_HOME_ROOT" "$1"; }

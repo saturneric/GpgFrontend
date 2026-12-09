@@ -28,6 +28,7 @@
 
 #include "GpgCoreTest.h"
 #include "GpgFrontendTest.h"
+#include "GpgFrontendTestOperation.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -111,14 +112,12 @@ TEST_F(GpgCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
     f.write("Batch folder C");
   }
   const QString archive_path = work_dir.path() + "/src.tar.gpg";
-  bool dir_done = false;
-  GFError dir_err = GFError::Application(GFErrorCode::kGENERAL);
-  opera.EncryptDirectorySymmetric(src_dir, false, archive_path, passphrase,
-                                  [&](GFError err, const DataObjectPtr&) {
-                                    dir_err = err;
-                                    dir_done = true;
-                                  });
-  WAIT_FOR_TRUE(dir_done, 10000);
+  const auto [dir_err, dir_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.EncryptDirectorySymmetric(src_dir, false, archive_path,
+                                        passphrase, done);
+      },
+      10000);
   ASSERT_TRUE(dir_err.Ok());
 
   EXPECT_EQ(g_fixture_prompts.load(), 0);
@@ -137,14 +136,11 @@ TEST_F(GpgCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
 
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
-  bool archive_done = false;
-  GFError archive_err = GFError::Application(GFErrorCode::kGENERAL);
-  opera.DecryptArchive(archive_path, out_dir,
-                       [&](GFError err, const DataObjectPtr&) {
-                         archive_err = err;
-                         archive_done = true;
-                       });
-  WAIT_FOR_TRUE(archive_done, 10000);
+  const auto [archive_err, archive_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.DecryptArchive(archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(archive_err.Ok());
   {
     QFile f(out_dir + "/C.txt");
@@ -188,27 +184,22 @@ TEST_F(GpgCoreTest, CoreDecryptArchiveRefusesEscapingSymlinkTest) {
   ASSERT_TRUE(QFile::link("/etc/hostname", src_dir + "/escape"));
 
   const QString archive_path = work_dir.path() + "/src.tar.gpg";
-  std::atomic<bool> enc_done{false};
-  GFError enc_err = GFError::Application(GFErrorCode::kGENERAL);
-  opera.EncryptDirectorySymmetric(src_dir, false, archive_path, passphrase,
-                                  [&](GFError err, const DataObjectPtr&) {
-                                    enc_err = err;
-                                    enc_done = true;
-                                  });
-  WAIT_FOR_TRUE(enc_done.load(), 10000);
+  const auto [enc_err, enc_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.EncryptDirectorySymmetric(src_dir, false, archive_path,
+                                        passphrase, done);
+      },
+      10000);
   ASSERT_TRUE(enc_err.Ok());
 
   SetTestPassphraseCb(BatchPassphraseCb);
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
-  std::atomic<bool> dec_done{false};
-  GFError dec_err;
-  opera.DecryptArchive(archive_path, out_dir,
-                       [&](GFError err, const DataObjectPtr&) {
-                         dec_err = err;
-                         dec_done = true;
-                       });
-  WAIT_FOR_TRUE(dec_done.load(), 10000);
+  const auto [dec_err, dec_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.DecryptArchive(archive_path, out_dir, done);
+      },
+      10000);
   EXPECT_FALSE(dec_err.Ok());
   EXPECT_FALSE(QFileInfo(out_dir + "/escape").isSymLink());
 }

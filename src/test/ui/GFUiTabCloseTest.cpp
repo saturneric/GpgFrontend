@@ -243,6 +243,12 @@ auto BoxOps() -> GFPageWidgetOps {
 class TabCloseTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    // The profile is the user's own on an unsharded run: what they had kept
+    // for the next start, and their choice to keep it, go back afterwards.
+    saved_cache_ =
+        CacheManager::GetInstance().LoadDurableCache(u"editor_pages_cache"_s);
+    saved_restore_ = SettingItems::kRestoreTextEditorPage.Read(GetSettings());
+
     g_view = {};
     answers_ = std::make_shared<Answers>();
     owner_ = std::make_unique<SdkTestContext>(
@@ -283,11 +289,11 @@ class TabCloseTest : public ::testing::Test {
       Tabs()->SlotRefreshRecoveryCache();
       delete edit_;
     });
-    // An entry a test left unrestorable is carried by every snapshot, so the
-    // cache is emptied outright.
-    CacheManager::GetInstance().SaveDurableCache(
-        u"editor_pages_cache"_s, QJsonDocument(QJsonObject()), true);
-    SetRestore(SettingItems::kRestoreTextEditorPage.Default());
+    // What the test wrote is replaced by what was there before it, entries a
+    // test left unrestorable included.
+    CacheManager::GetInstance().SaveDurableCache(u"editor_pages_cache"_s,
+                                                 saved_cache_, true);
+    SetRestore(saved_restore_);
     GFNativeWidgetUnregister((*owner_)(), "note");
     GFNativeWidgetUnregister((*owner_)(), "box");
     owner_.reset();
@@ -342,6 +348,8 @@ class TabCloseTest : public ::testing::Test {
   }
 
   UI::TextEdit* edit_ = nullptr;
+  QJsonDocument saved_cache_;
+  bool saved_restore_ = false;
   std::shared_ptr<Answers> answers_;
   std::unique_ptr<SdkTestContext> owner_;
 };

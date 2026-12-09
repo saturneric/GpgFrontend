@@ -71,9 +71,16 @@ target_link_libraries(gf_mob_qml_tests PRIVATE
 target_compile_definitions(gf_mob_qml_tests PRIVATE
   QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 
-# Both run offscreen; scripts/run_tests.sh (its mobile phase) also gives them a
-# HOME of their own, so they never touch the real profile.
+# Both run offscreen and in a HOME of their own, the same one
+# scripts/run_tests.sh (its mobile phase) uses, so a plain `ctest` never touches
+# the real profile either.
+set(GF_MOBILE_TEST_HOME "${CMAKE_BINARY_DIR}/test-homes/mobile")
+file(MAKE_DIRECTORY "${GF_MOBILE_TEST_HOME}")
 add_test(NAME MobileTests COMMAND gf_mob_tests)
 add_test(NAME MobileQmlTests COMMAND gf_mob_qml_tests)
 set_tests_properties(MobileTests MobileQmlTests PROPERTIES
-  ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${GF_MOBILE_TEST_HOME};\
+XDG_CONFIG_HOME=${GF_MOBILE_TEST_HOME}/.config;\
+XDG_DATA_HOME=${GF_MOBILE_TEST_HOME}/.local/share;\
+XDG_CACHE_HOME=${GF_MOBILE_TEST_HOME}/.cache;\
+XDG_STATE_HOME=${GF_MOBILE_TEST_HOME}/.local/state")
