@@ -250,6 +250,39 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(cache.entryList(QDir::Files).isEmpty());
 }
 
+// The page hands the export's passphrase over before the save picker opens:
+// held here, in secure memory, until the picker answers.
+TEST_F(ProfilesTest, AnExportsPassphraseIsHeldUntilThePickerAnswers) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto url = QUrl::fromLocalFile(dir.filePath("held.gfp"));
+
+  // Cancelled: forgotten, and nothing can be written with it.
+  bool held = false;
+  RunOnMainThread([&]() {
+    profiles_->holdExportPassphrase("a good passphrase");
+    held = profiles_->HoldsExportPassphrase();
+    profiles_->dropExportPassphrase();
+  });
+  EXPECT_TRUE(held);
+  auto events = Act([&](auto* p) { p->exportHeldTo(url); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:0:"));
+  EXPECT_FALSE(QFile::exists(url.toLocalFile()));
+
+  // Saved: written with it, and it is held no longer.
+  events = Act([&](auto* p) {
+    p->holdExportPassphrase("a good passphrase");
+    p->exportHeldTo(url);
+    held = p->HoldsExportPassphrase();
+  });
+  EXPECT_FALSE(held);
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:1"))
+      << events.front().toStdString();
+  EXPECT_TRUE(QFile::exists(url.toLocalFile()));
+}
+
 TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

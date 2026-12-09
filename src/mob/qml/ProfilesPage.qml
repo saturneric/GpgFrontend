@@ -23,9 +23,6 @@ Page {
     readonly property alias notice: done
     readonly property alias sheet: profileSheet
 
-    // The export's passphrase, from the sheet until the picker answers.
-    property string exportSecret: ""
-
     header: AppBar {
         title: qsTr("Profiles")
         canGoBack: true
@@ -173,7 +170,9 @@ Page {
                 confirmOpen.title = qsTr("“%1” is ready").arg(value.trim())
                 confirmOpen.open()
             } else if (mode === "export") {
-                page.exportSecret = value
+                // Held by the controller, in secure memory, until the
+                // picker answers: not in a property of the page.
+                profileStore.holdExportPassphrase(value)
                 exportDialog.currentFile = profileStore.exportFileName()
                 exportDialog.open()
             } else {
@@ -186,11 +185,8 @@ Page {
     FileDialog {
         id: exportDialog
         fileMode: FileDialog.SaveFile
-        onAccepted: {
-            profileStore.exportTo(selectedFile, page.exportSecret)
-            page.exportSecret = ""
-        }
-        onRejected: page.exportSecret = ""
+        onAccepted: profileStore.exportHeldTo(selectedFile)
+        onRejected: profileStore.dropExportPassphrase()
     }
 
     OpenDialog {

@@ -35,6 +35,8 @@
 #include <QVariantList>
 #include <functional>
 
+#include "core/model/GFBuffer.h"
+
 namespace GpgFrontend::Mobile {
 
 /**
@@ -87,6 +89,18 @@ class ProfilesController : public QObject {
   /// Write the open profile, sealed with @p passphrase, to @p url (a
   /// document the system's picker gave). Reported by SignalExported.
   Q_INVOKABLE void exportTo(const QUrl& url, const QString& passphrase);
+
+  /// Keep @p passphrase for the export while the system's save picker is up:
+  /// here, in secure memory, not in the page. exportHeldTo() takes it;
+  /// dropExportPassphrase() forgets it.
+  Q_INVOKABLE void holdExportPassphrase(const QString& passphrase);
+  /// exportTo() @p url with the passphrase held, which is then no longer
+  /// held. None held is a passphrase too short.
+  Q_INVOKABLE void exportHeldTo(const QUrl& url);
+  /// Wipe the passphrase held for an export (the picker was cancelled).
+  Q_INVOKABLE void dropExportPassphrase();
+  /// Whether a passphrase is held for an export.
+  [[nodiscard]] auto HoldsExportPassphrase() const -> bool;
 
   /// Read the package at @p url. A sealed one asks for its passphrase
   /// (SignalPassphraseNeeded, then importWith()); reported by
@@ -150,6 +164,9 @@ class ProfilesController : public QObject {
   struct Pending;
 
   void set_busy(bool busy);
+  /// exportTo(), with the passphrase already in secure memory; @p length is
+  /// its length in characters (SecretCharacterCount()).
+  void export_to(const QUrl& url, GFBuffer passphrase, int length);
   void read_package(const QString& passphrase);
   void finish_import(bool succeeded, const QString& error,
                      const QString& id = {}, const QString& name = {},
@@ -157,6 +174,9 @@ class ProfilesController : public QObject {
 
   bool busy_ = false;
   std::unique_ptr<Pending> pending_;  ///< the import being read
+  /// The export's passphrase while the save picker is up, and its length.
+  GFBuffer export_secret_;
+  int export_secret_length_ = 0;
 };
 
 }  // namespace GpgFrontend::Mobile

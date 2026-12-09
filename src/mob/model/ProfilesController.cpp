@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QStandardPaths>
 #include <limits>
+#include <utility>
 
 #include "core/GFConstants.h"
 #include "core/model/GFBuffer.h"
@@ -199,6 +200,34 @@ QString ProfilesController::exportFileName() const {
 }
 
 void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
+  export_to(url, GFBuffer(passphrase), Shell::SecretCharacterCount(passphrase));
+}
+
+void ProfilesController::holdExportPassphrase(const QString& passphrase) {
+  dropExportPassphrase();
+  export_secret_ = GFBuffer(passphrase);
+  export_secret_length_ = Shell::SecretCharacterCount(passphrase);
+}
+
+void ProfilesController::exportHeldTo(const QUrl& url) {
+  // Taken: whatever happens next, it is no longer held here.
+  auto secret = std::exchange(export_secret_, GFBuffer());
+  const auto length = std::exchange(export_secret_length_, 0);
+  export_to(url, std::move(secret), length);
+}
+
+void ProfilesController::dropExportPassphrase() {
+  export_secret_.Zeroize();
+  export_secret_ = GFBuffer();
+  export_secret_length_ = 0;
+}
+
+auto ProfilesController::HoldsExportPassphrase() const -> bool {
+  return !export_secret_.Empty();
+}
+
+void ProfilesController::export_to(const QUrl& url, GFBuffer passphrase,
+                                   int length) {
   // Said, not dropped: the page waits for the answer.
   if (busy_ || !ProfileSession::Loaded()) {
     emit SignalExported(
@@ -206,7 +235,7 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
     return;
   }
   // Characters, as the desktop counts them: an emoji is one, not two.
-  if (Shell::SecretCharacterCount(passphrase) < kMinSecretLength) {
+  if (length < kMinSecretLength) {
     emit SignalExported(false, tr("Use a passphrase of at least %1 characters.")
                                    .arg(kMinSecretLength));
     return;
@@ -223,7 +252,7 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
   // writes to a path, and the document is a content:// one.
   request.dest_path = ScratchFile(QStringLiteral(".gfp"));
   request.protection = ProfilePackageProtection::kPIN;
-  request.passphrase = GFBuffer(passphrase);
+  request.passphrase = std::move(passphrase);
   request.include_workspace = false;
 
   set_busy(true);
