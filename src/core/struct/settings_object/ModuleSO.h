@@ -32,7 +32,6 @@ namespace GpgFrontend {
 
 struct ModuleSO {
   QString module_id;
-  QString module_version;
   QString module_hash;
   bool auto_activate = false;
   bool set_by_user = false;
@@ -42,10 +41,6 @@ struct ModuleSO {
   explicit ModuleSO(const QJsonObject& j) {
     if (const auto v = j["module_id"]; v.isString()) {
       module_id = v.toString();
-    }
-
-    if (const auto v = j["module_version"]; v.isString()) {
-      module_version = v.toString();
     }
 
     if (const auto v = j["module_hash"]; v.isString()) {
@@ -64,7 +59,6 @@ struct ModuleSO {
   [[nodiscard]] auto ToJson() const -> QJsonObject {
     QJsonObject j;
     j["module_id"] = module_id;
-    j["module_version"] = module_version;
     j["module_hash"] = module_hash;
     j["auto_activate"] = auto_activate;
     j["set_by_user"] = set_by_user;

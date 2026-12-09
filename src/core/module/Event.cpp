@@ -57,10 +57,6 @@ class Event::Impl {
     data_[key] = value;
   }
 
-  void AddParameter(const ParameterInitializer& param) {
-    AddParameter(param.key, param.value);
-  }
-
   void ExecuteCallback(const ListenerIdentifier& listener_id,
                        const Params& data_object) {
     if (callback_) {

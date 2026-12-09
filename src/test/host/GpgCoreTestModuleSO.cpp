@@ -68,7 +68,6 @@ TEST_F(GFCoreTest, ModuleSOEmptyJsonKeepsFlagsFalse) {
 TEST_F(GFCoreTest, ModuleSORoundTrip) {
   ModuleSO so;
   so.module_id = "com.bktus.gpgfrontend.module.test";
-  so.module_version = "1.2.3";
   so.module_hash = "a91f00ff";
   so.auto_activate = true;
   so.set_by_user = true;
@@ -76,7 +75,6 @@ TEST_F(GFCoreTest, ModuleSORoundTrip) {
   const ModuleSO restored{so.ToJson()};
 
   EXPECT_EQ(restored.module_id, so.module_id);
-  EXPECT_EQ(restored.module_version, so.module_version);
   EXPECT_EQ(restored.module_hash, so.module_hash);
   EXPECT_TRUE(restored.auto_activate);
   EXPECT_TRUE(restored.set_by_user);
