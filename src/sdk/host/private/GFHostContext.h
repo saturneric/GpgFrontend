@@ -105,6 +105,11 @@ enum class HostContextStatus {
 /// already holds the answer.
 auto ContextModuleId(GFHostContextRef ctx) -> QString;
 
+/// The module @p ctx belongs to while @p ctx is live, or an empty string when
+/// it is unknown or revoked. A reload mints the same module id again, so a
+/// revoked context must not be taken for the module now loaded.
+auto ContextLiveModuleId(GFHostContextRef ctx) -> QString;
+
 /// The GF_HOST_CAP_* bits @p ctx was granted; 0 when it is not live. What a
 /// module may ask of another module's command is decided by this. A thunk
 /// past its gate asks the Gate instead (Gate::Granted()).

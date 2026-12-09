@@ -70,11 +70,13 @@ inline auto TakeIfGiven(GFBufferRef buf, const char* what)
  * call. Unattributed, the registry checks no owner, and a module could hand
  * over another module's handle and have it taken. A context that names no
  * module (never minted) engages nothing, and nothing may be taken under it.
+ * Nor does a revoked one: a reload mints the same module id again, and a
+ * thread left over from the old load would take the new load's handles.
  */
 class ScopedTransferOwner {
  public:
   explicit ScopedTransferOwner(GFHostContextRef ctx)
-      : owner_(ContextModuleId(ctx).toUtf8()) {
+      : owner_(ContextLiveModuleId(ctx).toUtf8()) {
     if (!owner_.isEmpty()) previous_ = GFSdkEnterModule(owner_.constData());
   }
 

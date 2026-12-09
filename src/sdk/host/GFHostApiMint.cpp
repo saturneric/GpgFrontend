@@ -290,6 +290,13 @@ auto ContextModuleId(GFHostContextRef ctx) -> QString {
   return record == nullptr ? QString() : QString::fromUtf8(record->module_id);
 }
 
+auto ContextLiveModuleId(GFHostContextRef ctx) -> QString {
+  QMutexLocker locker(&Reg().mutex);
+  ContextRecord* record = nullptr;
+  if (StatusLocked(ctx, 0, &record) != HostContextStatus::kOK) return {};
+  return QString::fromUtf8(record->module_id);
+}
+
 auto ContextGranted(GFHostContextRef ctx) -> uint32_t {
   QMutexLocker locker(&Reg().mutex);
   ContextRecord* record = nullptr;
