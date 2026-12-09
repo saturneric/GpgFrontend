@@ -54,6 +54,30 @@ TEST_F(GpgCoreTest, GpgDataTest) {
   ASSERT_EQ(out_buffer.Size(), 64);
 }
 
+// gpg's output is read back in one piece. It was appended 4 KiB at a time,
+// each append copying and wiping all read so far: 16 MiB took 12 s.
+TEST_F(GpgCoreTest, GpgDataReadsLargeOutputInOnePassTest) {
+  QByteArray input(16 * 1024 * 1024 + 123, Qt::Uninitialized);
+  for (qsizetype i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<char>(i * 31 + 7);
+  }
+  GpgData data(input.constData(), input.size());
+
+  QElapsedTimer timer;
+  timer.start();
+  auto out_buffer = data.Read2GFBuffer();
+  EXPECT_LT(timer.elapsed(), 3000);
+
+  ASSERT_EQ(out_buffer.Size(), static_cast<size_t>(input.size()));
+  EXPECT_TRUE(out_buffer.ConvertToQByteArray() == input);
+
+  // Read again from the start: the same bytes, not what is left after them.
+  EXPECT_EQ(data.Read2GFBuffer().Size(), static_cast<size_t>(input.size()));
+
+  GpgData empty;
+  EXPECT_TRUE(empty.Read2GFBuffer().Empty());
+}
+
 TEST_F(GpgCoreTest, GpgKeyTest) {
   auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
                  .GetKey("9490795B78F8AFE9F93BD09281704859182661FB");
