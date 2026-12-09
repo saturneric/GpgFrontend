@@ -194,6 +194,9 @@ auto BattleListText() -> QString;
 
 // Registration, one function per battle/ file.
 void RegisterTextBattles(QList<BattleScenario>& scenarios);
+void RegisterPassphraseBattles(QList<BattleScenario>& scenarios);
+void RegisterProfileBattles(QList<BattleScenario>& scenarios);
+void RegisterInteropBattles(QList<BattleScenario>& scenarios);
 void RegisterFileBattles(QList<BattleScenario>& scenarios);
 void RegisterSelfTestBattles(QList<BattleScenario>& scenarios);
 

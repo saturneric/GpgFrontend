@@ -164,7 +164,10 @@ auto BattleScenarios() -> const QList<BattleScenario>& {
   static const QList<BattleScenario> kScenarios = [] {
     QList<BattleScenario> scenarios;
     RegisterTextBattles(scenarios);
+    RegisterPassphraseBattles(scenarios);
+    RegisterProfileBattles(scenarios);
     RegisterFileBattles(scenarios);
+    RegisterInteropBattles(scenarios);
     RegisterSelfTestBattles(scenarios);
     return scenarios;
   }();

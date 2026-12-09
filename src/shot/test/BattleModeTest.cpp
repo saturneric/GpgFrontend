@@ -92,6 +92,8 @@ TEST(BattleModeTest, RegistryListsScenariosButNotSelfTests) {
   const auto listing = BattleListText();
   EXPECT_TRUE(
       listing.contains(u"text-encrypt-decrypt\tsmoke\tgnupg,rpgp\t1\n"_s));
+  EXPECT_TRUE(listing.contains(u"\tgnupg,rpgp\t2\n"_s))
+      << "a scenario of two stages";
   EXPECT_FALSE(listing.contains(u"battle-selftest"_s));
   EXPECT_NE(FindBattleScenario(u"battle-selftest-respond"_s), nullptr);
   EXPECT_EQ(FindBattleScenario(u"no-such-battle"_s), nullptr);
@@ -111,6 +113,16 @@ TEST(BattleModeTest, StagesRunInOrder) {
   EXPECT_FALSE(s.StageRun(2)(ctx));
   EXPECT_FALSE(s.StageRun(0));
   EXPECT_FALSE(s.StageRun(3));
+}
+
+// The same tag on every scenario a scripted pinentry has to answer, so a
+// platform without one can skip exactly those.
+TEST(BattleModeTest, PassphraseScenariosNeedThePinentry) {
+  for (const auto& s : BattleScenarios()) {
+    if (s.name.startsWith(u"passphrase-"_s)) {
+      EXPECT_TRUE(s.tags.contains(u"needs:pinentry"_s)) << s.name.toStdString();
+    }
+  }
 }
 
 // Scenario files go beside the pinentry's answer, in the run's output.
