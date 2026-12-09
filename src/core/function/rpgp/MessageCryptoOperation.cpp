@@ -98,7 +98,7 @@ auto EncryptRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
       encrypt_result.Out());
 
   auto [gf_err, result] =
-      HandleEncryptResult(in_buffer, status, *encrypt_result);
+      HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result), result.data});
   return gf_err;
@@ -203,7 +203,7 @@ auto SignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& signers,
       c_skeys.data(), c_skeys.size(), FetchPasswordCallback, rs_mode, ascii,
       sign_result.Out());
 
-  auto [gf_err, result] = HandleSignResult(in_buffer, status, *sign_result);
+  auto [gf_err, result] = HandleSignResult(status, *sign_result);
 
   data_object->Swap({
       GpgSignResult(result),
@@ -251,7 +251,7 @@ auto VerifyRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
       reinterpret_cast<const uint8_t*>(sig_buffer.Data()), sig_buffer.Size(),
       FetchPublicKeyCallback, key_db.data(), mode, verify_result.Out());
 
-  auto [gf_err, result] = HandleVerifyResult(in_buffer, status, *verify_result);
+  auto [gf_err, result] = HandleVerifyResult(status, *verify_result);
   // What an inline or cleartext signature covers, as the engine read it out
   // of the message: for the caller to show, not the input around it.
   GFBuffer content;
@@ -344,7 +344,7 @@ auto EncryptSignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
       c_skeys.size(), FetchPasswordCallback, ascii, encrypt_sign_result.Out());
 
   auto [gf_err, encrypt_result] =
-      HandleEncryptResult(in_buffer, err,
+      HandleEncryptResult(err,
                           Rust::GfrEncryptResultC{
                               .data = encrypt_sign_result->data,
                               .data_len = encrypt_sign_result->data_len,
@@ -352,7 +352,7 @@ auto EncryptSignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                           });
 
   auto [gf_err_2, sign_result] = HandleSignResult(
-      in_buffer, err,
+      err,
       Rust::GfrSignResultC{.data = encrypt_sign_result->data,
                            .data_len = encrypt_sign_result->data_len,
                            .meta = encrypt_sign_result->sign_meta});
@@ -399,7 +399,7 @@ auto DecryptVerifyRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                           });
 
   auto [gf_err_2, verify_result] = HandleVerifyResult(
-      in_buffer, err,
+      err,
       Rust::GfrVerifyResultC{.meta = decrypt_verify_result->verify_meta});
 
   // Both halves share one engine status, and the first handler drained the
@@ -429,7 +429,7 @@ auto EncryptSymmetricRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
       ascii, FetchPasswordCallback, encrypt_result.Out());
 
   auto [gf_err, result] =
-      HandleEncryptResult(in_buffer, status, *encrypt_result);
+      HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result), result.data});
   return gf_err;

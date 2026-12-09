@@ -163,23 +163,31 @@ auto GF_CORE_EXPORT GfrDecryptAndVerifyResultC2GFDecryptAndVerifyResult(
     const Rust::GfrDecryptAndVerifyResultC& r) -> GFDecryptAndVerifyResult;
 
 /**
- * @brief
+ * @brief Turn an encryption's engine status and metadata into a result.
  *
- * @param in_buffer
- * @param err
- * @param gfr_result
+ * Failures take FromRpgpStatus's code; ErrorUnusableKey also keeps the
+ * refused recipients with their reasons.
+ *
+ * @param err the engine status
+ * @param gfr_result the engine's result, read only on success or
+ * ErrorUnusableKey
  * @return std::tuple<GFError, GFEncryptResult>
  */
-auto HandleEncryptResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
+auto HandleEncryptResult(Rust::GfrStatus err,
                          Rust::GfrEncryptResultC gfr_result)
     -> std::tuple<GFError, GFEncryptResult>;
 
 /**
- * @brief
+ * @brief Turn a decryption's engine status and metadata into a result.
  *
- * @param in_buffer
- * @param err
- * @param gfr_result
+ * Failures take FromRpgpStatus's code, except ErrorNoKey: the recipients
+ * sniffed from @p in_buffer decide between kUNUSABLE_SECRET_KEY and
+ * kNO_SECRET_KEY.
+ *
+ * @param key_db the database the recipients are looked up in
+ * @param in_buffer the start of the encrypted input, read only on ErrorNoKey
+ * @param err the engine status
+ * @param gfr_result the engine's result, read only on success
  * @return std::tuple<GFError, GFDecryptResult>
  */
 auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
@@ -188,25 +196,28 @@ auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
     -> std::tuple<GFError, GFDecryptResult>;
 
 /**
- * @brief
+ * @brief Turn a signing's engine status and metadata into a result.
  *
- * @param in_buffer
- * @param err
- * @param gfr_result
+ * Failures take FromRpgpStatus's code, except ErrorUnusableKey, which is the
+ * signer's key here and so kUNUSABLE_SECRET_KEY.
+ *
+ * @param err the engine status
+ * @param gfr_result the engine's result, read only on success
  * @return std::tuple<GFError, GFSignResult>
  */
-auto HandleSignResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
-                      Rust::GfrSignResultC gfr_result)
+auto HandleSignResult(Rust::GfrStatus err, Rust::GfrSignResultC gfr_result)
     -> std::tuple<GFError, GFSignResult>;
 
 /**
- * @brief
+ * @brief Turn a verification's engine status and metadata into a result.
  *
- * @param verify_result
- * @return GFVerifyResult
+ * Failures take FromRpgpStatus's code and convert no metadata.
+ *
+ * @param err the engine status
+ * @param gfr_result the engine's result, read only on success
+ * @return std::tuple<GFError, GFVerifyResult>
  */
-auto HandleVerifyResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
-                        Rust::GfrVerifyResultC gfr_result)
+auto HandleVerifyResult(Rust::GfrStatus err, Rust::GfrVerifyResultC gfr_result)
     -> std::tuple<GFError, GFVerifyResult>;
 
 }  // namespace GpgFrontend

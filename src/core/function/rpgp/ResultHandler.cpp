@@ -109,6 +109,8 @@ auto FromRpgpStatus(Rust::GfrStatus err) -> GFError {
       return failed(GFErrorCode::kDECRYPT_FAILED);
     case Rust::GfrStatus::ErrorNoKey:
       return failed(GFErrorCode::kNO_KEY);
+    // A recipient's key, for most operations; HandleSignResult reports the
+    // signer's as kUNUSABLE_SECRET_KEY instead.
     case Rust::GfrStatus::ErrorUnusableKey:
       return failed(GFErrorCode::kUNUSABLE_PUBLIC_KEY);
     case Rust::GfrStatus::ErrorNoData:
@@ -386,59 +388,31 @@ auto GfrDecryptAndVerifyResultC2GFDecryptAndVerifyResult(
   return result;
 }
 
-auto HandleEncryptResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
+auto HandleEncryptResult(Rust::GfrStatus err,
                          Rust::GfrEncryptResultC gfr_result)
     -> std::tuple<GFError, GFEncryptResult> {
   LOG_D() << "Handling encrypt result. Rust status: " << static_cast<int>(err);
 
-  GFError gf_err;
-  GFEncryptResult result;
-  if (err != Rust::GfrStatus::Success) {
-    RecordEngineDetail(err, result.error_detail, "Encryption");
-
-    if (err == Rust::GfrStatus::ErrorCanceled) {
-      LOG_D() << "Encryption cancelled by user.";
-      gf_err = RpgpError(GFErrorCode::kCANCELED, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorFetchPasswordFailed) {
-      LOG_E() << "Encryption failed: passphrase could not be obtained.";
-      gf_err = RpgpError(GFErrorCode::kNO_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorInvalidInput) {
-      LOG_E() << "Encryption failed: No data to encrypt.";
-      gf_err = RpgpError(GFErrorCode::kINVALID_DATA, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorNoKey) {
-      LOG_E() << "Encryption failed: No valid recipient keys provided.";
-      gf_err = RpgpError(GFErrorCode::kNO_KEY, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorUnusableKey) {
-      LOG_E() << "Encryption failed: no recipient key may be used.";
-      // The engine lists every refused recipient with its own reason.
-      result.invalid_recipients =
-          ParseEncryptResultMeta(gfr_result.meta).invalid_recipients;
-      gf_err = RpgpError(GFErrorCode::kUNUSABLE_PUBLIC_KEY, err);
-      goto end;
-    }
-
-    LOG_E() << "Encryption failed, engine status:" << static_cast<int>(err);
-    gf_err = FromRpgpStatus(err);
-    goto end;
+  if (err == Rust::GfrStatus::Success) {
+    return {GFError{}, GfrEncryptResultC2GFEncryptResult(gfr_result)};
   }
 
-  // success case, convert the result
-  result = GfrEncryptResultC2GFEncryptResult(gfr_result);
+  GFEncryptResult result;
+  RecordEngineDetail(err, result.error_detail, "Encryption");
 
-end:
-  return {gf_err, result};
+  if (err == Rust::GfrStatus::ErrorCanceled) {
+    LOG_D() << "Encryption cancelled by user.";
+  } else {
+    LOG_E() << "Encryption failed, engine status:" << static_cast<int>(err);
+  }
+
+  // The engine lists every refused recipient with its own reason.
+  if (err == Rust::GfrStatus::ErrorUnusableKey) {
+    result.invalid_recipients =
+        ParseEncryptResultMeta(gfr_result.meta).invalid_recipients;
+  }
+
+  return {FromRpgpStatus(err), result};
 }
 
 auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
@@ -447,192 +421,91 @@ auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
     -> std::tuple<GFError, GFDecryptResult> {
   LOG_D() << "Handling decrypt result. Rust status: " << static_cast<int>(err);
 
-  GFError gf_err;
-  GFDecryptResult result;
-  if (err != Rust::GfrStatus::Success) {
-    RecordEngineDetail(err, result.error_detail, "Decryption");
-
-    if (err == Rust::GfrStatus::ErrorCanceled) {
-      LOG_D() << "Decryption cancelled by user.";
-      gf_err = RpgpError(GFErrorCode::kCANCELED, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorFetchPasswordFailed) {
-      LOG_E() << "Decryption failed: passphrase could not be obtained.";
-      gf_err = RpgpError(GFErrorCode::kNO_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorInvalidInput) {
-      LOG_E() << "Decryption failed: No encrypted data found.";
-      gf_err = RpgpError(GFErrorCode::kINVALID_DATA, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorBadPassphrase) {
-      LOG_E() << "Decryption failed: Incorrect passphrase.";
-      gf_err = RpgpError(GFErrorCode::kBAD_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorDecryptionFailed) {
-      LOG_E() << "Decryption failed: Decryption process failed. This could be "
-                 "due to incorrect passphrase, bad key, or corrupted data.";
-      gf_err = RpgpError(GFErrorCode::kDECRYPT_FAILED, err);
-      goto end;
-    }
-
-    // RFC 9580 §13.7: a failed MDC/AEAD check must read as an integrity
-    // problem, not as a generic failure. No output was kept by the engine.
-    if (err == Rust::GfrStatus::ErrorDataCorrupted) {
-      LOG_E() << "Decryption failed: the message failed its integrity check.";
-      gf_err = RpgpError(GFErrorCode::kBAD_DATA, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorIo) {
-      LOG_E() << "Decryption failed: I/O error reading the input or writing "
-                 "the output.";
-      gf_err = RpgpError(GFErrorCode::kIO, err);
-      goto end;
-    }
-
-    // A wrong passphrase comes back as ErrorBadPassphrase (handled above).
-    // ErrorNoKey for a recipient whose secret key is in the database means
-    // that key could not be used: its stored secret does not parse (or is a
-    // stub), or its key id collides with another key's. That is an unusable
-    // secret key, not a passphrase problem.
-    if (err == Rust::GfrStatus::ErrorNoKey) {
-      LOG_E() << "Decryption failed: no usable secret key.";
-
-      bool has_secret_recipient = false;
-      result.recipients = SniffRecipients(key_db, in_buffer);
-      for (auto& rec : result.recipients) {
-        if (rec.status.code != GFErrorCode::kNO_SECRET_KEY) {
-          rec.status = RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err);
-          has_secret_recipient = true;
-        }
-      }
-      // No secret key at all is GnuPG's NO_SECKEY, the same answer signing
-      // without a secret key gives.
-      gf_err = has_secret_recipient
-                   ? RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err)
-                   : RpgpError(GFErrorCode::kNO_SECRET_KEY, err);
-      goto end;
-    }
-
-    LOG_E() << "Decryption failed, engine status:" << static_cast<int>(err);
-    gf_err = FromRpgpStatus(err);
-    goto end;
+  if (err == Rust::GfrStatus::Success) {
+    return {GFError{}, GfrDecryptResultC2GFDecryptResult(gfr_result)};
   }
 
-  // success case, convert the result
-  result = GfrDecryptResultC2GFDecryptResult(gfr_result);
+  GFDecryptResult result;
+  RecordEngineDetail(err, result.error_detail, "Decryption");
 
-end:
-  return {gf_err, result};
+  if (err == Rust::GfrStatus::ErrorCanceled) {
+    LOG_D() << "Decryption cancelled by user.";
+  } else {
+    LOG_E() << "Decryption failed, engine status:" << static_cast<int>(err);
+  }
+
+  // ErrorDataCorrupted is a failed MDC/AEAD check (RFC 9580 13.7): it reads as
+  // an integrity problem through FromRpgpStatus, and the engine kept no output.
+  //
+  // A wrong passphrase comes back as ErrorBadPassphrase. ErrorNoKey for a
+  // recipient whose secret key is in the database means that key could not be
+  // used: its stored secret does not parse (or is a stub), or its key id
+  // collides with another key's. That is an unusable secret key, not a
+  // passphrase problem.
+  if (err == Rust::GfrStatus::ErrorNoKey) {
+    bool has_secret_recipient = false;
+    result.recipients = SniffRecipients(key_db, in_buffer);
+    for (auto& rec : result.recipients) {
+      if (rec.status.code != GFErrorCode::kNO_SECRET_KEY) {
+        rec.status = RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err);
+        has_secret_recipient = true;
+      }
+    }
+    // No secret key at all is GnuPG's NO_SECKEY, the same answer signing
+    // without a secret key gives.
+    return {has_secret_recipient
+                ? RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err)
+                : RpgpError(GFErrorCode::kNO_SECRET_KEY, err),
+            result};
+  }
+
+  return {FromRpgpStatus(err), result};
 }
 
-auto HandleSignResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
-                      Rust::GfrSignResultC gfr_result)
+auto HandleSignResult(Rust::GfrStatus err, Rust::GfrSignResultC gfr_result)
     -> std::tuple<GFError, GFSignResult> {
   LOG_D() << "Handling sign result. Rust status: " << static_cast<int>(err);
 
-  GFError gf_err;
-  GFSignResult result;
-  if (err != Rust::GfrStatus::Success) {
-    RecordEngineDetail(err, result.error_detail, "Signing");
-
-    if (err == Rust::GfrStatus::ErrorCanceled) {
-      LOG_D() << "Signing cancelled by user.";
-      gf_err = RpgpError(GFErrorCode::kCANCELED, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorFetchPasswordFailed) {
-      LOG_E() << "Signing failed: passphrase could not be obtained.";
-      gf_err = RpgpError(GFErrorCode::kNO_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorInvalidInput) {
-      LOG_E() << "Signing failed: No data to sign.";
-      gf_err = RpgpError(GFErrorCode::kINVALID_DATA, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorBadPassphrase) {
-      LOG_E() << "Signing failed: Incorrect passphrase.";
-      gf_err = RpgpError(GFErrorCode::kBAD_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorUnusableKey) {
-      LOG_E() << "Signing failed: no key of the signer may sign.";
-      gf_err = RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err);
-      goto end;
-    }
-
-    LOG_E() << "Signing failed, engine status:" << static_cast<int>(err);
-    gf_err = FromRpgpStatus(err);
-    goto end;
+  if (err == Rust::GfrStatus::Success) {
+    return {GFError{}, GfrSignResultC2GFSignResult(gfr_result)};
   }
 
-  // success case, convert the result
-  result = GfrSignResultC2GFSignResult(gfr_result);
+  GFSignResult result;
+  RecordEngineDetail(err, result.error_detail, "Signing");
 
-end:
-  return {gf_err, result};
+  if (err == Rust::GfrStatus::ErrorCanceled) {
+    LOG_D() << "Signing cancelled by user.";
+  } else {
+    LOG_E() << "Signing failed, engine status:" << static_cast<int>(err);
+  }
+
+  // When signing, the unusable key is the signer's own: no key of it may sign.
+  if (err == Rust::GfrStatus::ErrorUnusableKey) {
+    return {RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err), result};
+  }
+
+  return {FromRpgpStatus(err), result};
 }
 
-auto HandleVerifyResult(const GFBuffer& in_buffer, Rust::GfrStatus err,
-                        Rust::GfrVerifyResultC gfr_result)
+auto HandleVerifyResult(Rust::GfrStatus err, Rust::GfrVerifyResultC gfr_result)
     -> std::tuple<GFError, GFVerifyResult> {
   LOG_D() << "Handling verify result. Rust status: " << static_cast<int>(err);
 
-  GFError gf_err;
-  GFVerifyResult result;
-  if (err != Rust::GfrStatus::Success) {
-    RecordEngineDetail(err, result.error_detail, "Verification");
-
-    if (err == Rust::GfrStatus::ErrorCanceled) {
-      LOG_D() << "Verification cancelled by user.";
-      gf_err = RpgpError(GFErrorCode::kCANCELED, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorFetchPasswordFailed) {
-      LOG_E() << "Verification failed: passphrase could not be obtained.";
-      gf_err = RpgpError(GFErrorCode::kNO_PASSPHRASE, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorInvalidInput) {
-      LOG_E() << "Verification failed: No signature data found.";
-      gf_err = RpgpError(GFErrorCode::kINVALID_DATA, err);
-      goto end;
-    }
-
-    if (err == Rust::GfrStatus::ErrorIo) {
-      LOG_E() << "Verification failed: I/O error occurred while reading data.";
-      gf_err = RpgpError(GFErrorCode::kIO, err);
-      goto end;
-    }
-
-    // A failed verification never converts the engine's metadata.
-    LOG_E() << "Verification failed, engine status:" << static_cast<int>(err);
-    gf_err = FromRpgpStatus(err);
-    goto end;
+  if (err == Rust::GfrStatus::Success) {
+    return {GFError{}, GfrVerifyResultC2GFVerifyResult(gfr_result)};
   }
 
-  LOG_D() << "Verification success. Processing results...";
+  // A failed verification never converts the engine's metadata.
+  GFVerifyResult result;
+  RecordEngineDetail(err, result.error_detail, "Verification");
 
-  // success case, convert the result
-  result = GfrVerifyResultC2GFVerifyResult(gfr_result);
+  if (err == Rust::GfrStatus::ErrorCanceled) {
+    LOG_D() << "Verification cancelled by user.";
+  } else {
+    LOG_E() << "Verification failed, engine status:" << static_cast<int>(err);
+  }
 
-end:
-  return {gf_err, result};
+  return {FromRpgpStatus(err), result};
 }
 
 }  // namespace GpgFrontend

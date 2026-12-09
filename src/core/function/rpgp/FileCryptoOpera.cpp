@@ -104,7 +104,7 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
         recipient_buffers.size(), ascii, encrypt_result.Out());
   }
 
-  auto [gf_err, result] = HandleEncryptResult({}, status, *encrypt_result);
+  auto [gf_err, result] = HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result)});
   return gf_err;
@@ -252,7 +252,7 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
       key_block_buffers.size(), FetchPasswordCallback,
       Rust::GfrSignMode::Detached, ascii, sign_result.Out());
 
-  auto [gf_err, result] = HandleSignResult({}, status, *sign_result);
+  auto [gf_err, result] = HandleSignResult(status, *sign_result);
 
   data_object->Swap({GpgSignResult(result)});
   return gf_err;
@@ -292,7 +292,7 @@ auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
       sign_file_path_utf8.constData(), nullptr, FetchPublicKeyCallback,
       key_db.data(), mode, verify_result.Out());
 
-  auto [gf_err, result] = HandleVerifyResult(GFBuffer{}, err, *verify_result);
+  auto [gf_err, result] = HandleVerifyResult(err, *verify_result);
 
   LOG_D() << "Verification result: "
           << (result.is_verified ? "VALID" : "INVALID")
@@ -388,7 +388,7 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
   }
 
   auto [gf_err, encrypt_result] =
-      HandleEncryptResult({}, err,
+      HandleEncryptResult(err,
                           Rust::GfrEncryptResultC{
                               .data = encrypt_sign_result->data,
                               .data_len = encrypt_sign_result->data_len,
@@ -396,7 +396,7 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
                           });
 
   auto [gf_err_2, sign_result] = HandleSignResult(
-      {}, err,
+      err,
       Rust::GfrSignResultC{.data = encrypt_sign_result->data,
                            .data_len = encrypt_sign_result->data_len,
                            .meta = encrypt_sign_result->sign_meta});
@@ -476,7 +476,7 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
                           });
 
   auto [gf_err_2, verify_result] = HandleVerifyResult(
-      GFBuffer{}, err,
+      err,
       Rust::GfrVerifyResultC{.meta = decrypt_verify_result->verify_meta});
 
   // Both halves share one engine status, and the first handler drained the
@@ -543,7 +543,7 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
         encrypt_result.Out());
   }
 
-  auto [gf_err, result] = HandleEncryptResult({}, status, *encrypt_result);
+  auto [gf_err, result] = HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result)});
   return gf_err;
