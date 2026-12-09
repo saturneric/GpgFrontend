@@ -199,6 +199,17 @@ auto TextEdit::save_page(PlainTextEditorPage* page, const QString& file_name)
     return false;
   }
 
+  // A file still being read, or one whose read failed, holds only the part
+  // read so far: written now, that part would replace the whole file.
+  if (!page->ReadDone()) {
+    prompter_->SaveFailed(
+        this, page->GetFilePath(),
+        tr("The file has not been read completely, so saving it now would "
+           "replace it with only the part read so far. Wait until it has "
+           "loaded, or open it again."));
+    return false;
+  }
+
   if (file_name.isEmpty()) return false;
 
   // A mounted view owns the document's real content until it hands it back, so
@@ -272,7 +283,10 @@ auto TextEdit::SlotSaveAs() -> bool {
 
 auto TextEdit::save_page_as(PlainTextEditorPage* page) -> bool {
   if (page == nullptr) return false;
-  if (page->AwaitsModule()) return save_page(page, page->GetFilePath());
+  // Refused by save_page() before a path is asked for.
+  if (page->AwaitsModule() || !page->ReadDone()) {
+    return save_page(page, page->GetFilePath());
+  }
   QString path;
   if (!page->GetFilePath().isEmpty()) {
     path = page->GetFilePath();

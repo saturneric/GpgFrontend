@@ -20379,6 +20379,11 @@ Wählen Sie „Abbrechen“, um alle im Dialog vorgenommenen Änderungen zu verw
         <source>No document to print.</source>
         <translation>Kein Dokument für Ausdruck</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="207"/>
+        <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
+        <translation>Die Datei wurde noch nicht vollständig gelesen. Wenn Sie sie jetzt speichern, wird sie nur durch den bisher gelesenen Teil ersetzt. Warten Sie, bis sie geladen ist, oder öffnen Sie sie erneut.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

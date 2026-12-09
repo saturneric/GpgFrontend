@@ -34,6 +34,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
@@ -1122,6 +1123,60 @@ TEST_F(TabCloseTest, AWithdrawnModulesPageCloses) {
   // The close is queued behind the withdrawal; this call runs after it.
   RunOnMainThread([this] { EXPECT_EQ(Tabs()->CurModulePage(), nullptr); });
   RunOnMainThread([this] { EXPECT_EQ(Tabs()->count(), 0); });
+}
+
+// A file is read in chunks, and until the last one is in, its tab holds only
+// a part of it. Saving then wrote that part over the file: Save and Save As
+// refuse until the whole file has been read, and work as before after it.
+TEST_F(TabCloseTest, AFileStillBeingReadIsNotSavedOverItself) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath(u"loading.txt"_s);
+  const QByteArray content(64 * 1024, 'x');
+  {
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(content);
+  }
+  const auto on_disk = [&path] {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+  };
+
+  // One turn of the GUI thread: no chunk can arrive before it ends.
+  RunOnMainThread([&] {
+    edit_->SlotOpenFile(path);
+    auto* page = Tabs()->CurTextPage();
+    ASSERT_NE(page, nullptr);
+    ASSERT_EQ(page->GetFilePath(), path);
+    EXPECT_FALSE(page->ReadDone());
+
+    answers_->save_path = path;
+    edit_->SlotSave();
+    EXPECT_FALSE(edit_->SlotSaveAs());
+    EXPECT_EQ(answers_->save_failed, 2);
+  });
+  EXPECT_EQ(on_disk(), content);
+
+  ASSERT_TRUE(WaitFor(
+      [&] {
+        bool done = false;
+        RunOnMainThread([&] {
+          auto* page = Tabs()->CurTextPage();
+          done = page != nullptr && page->ReadDone();
+        });
+        return done;
+      },
+      10000));
+
+  RunOnMainThread([&] {
+    auto* page = Tabs()->CurTextPage();
+    page->GetTextPage()->moveCursor(QTextCursor::End);
+    page->GetTextPage()->insertPlainText(u"y"_s);
+    edit_->SlotSave();
+    EXPECT_EQ(answers_->save_failed, 2);
+  });
+  EXPECT_EQ(on_disk(), content + "y");
 }
 
 }  // namespace GpgFrontend::Test

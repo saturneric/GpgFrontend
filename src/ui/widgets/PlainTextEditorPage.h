@@ -492,7 +492,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SignalCryptoOperationRequested(const QString& operation);
 
   /// Emitted when the mounted view's answer about applicable operations
-  /// changed, so whoever drives a menu from it can ask again.
+  /// changed, or a file read started, ended or failed (see ReadDone()), so
+  /// whoever drives a menu from it can ask again.
   void SignalCryptoOperationsChanged();
 
   /// A module-persisted document was saved by its view.

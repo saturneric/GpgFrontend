@@ -20321,6 +20321,11 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>No document to print.</source>
         <translation>没有要打印的文件</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="207"/>
+        <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
+        <translation>文件尚未完整读取，现在保存会用目前已读取的部分替换它。请等待加载完成，或重新打开它。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

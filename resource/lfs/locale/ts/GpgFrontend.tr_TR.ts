@@ -18867,6 +18867,11 @@ Bu iletişim kutusunda değiştirdiğiniz her şeyi atmak ve geçerli ayarları 
         <source>No document to print.</source>
         <translation>Yazdırılacak belge yok.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="207"/>
+        <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
+        <translation>Dosya henüz tamamen okunmadı, bu yüzden şimdi kaydetmek onu yalnızca şimdiye kadar okunan kısımla değiştirir. Yüklenmesini bekleyin ya da yeniden açın.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

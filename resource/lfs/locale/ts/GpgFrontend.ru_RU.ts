@@ -20438,6 +20438,11 @@ Choose Cancel to discard everything you changed in this dialog and keep the curr
         <source>No document to print.</source>
         <translation>Нет документа для печати</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="207"/>
+        <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
+        <translation>Файл прочитан не полностью, поэтому сохранение сейчас заменит его только уже прочитанной частью. Дождитесь загрузки или откройте его снова.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

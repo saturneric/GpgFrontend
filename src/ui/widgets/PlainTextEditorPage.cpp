@@ -492,6 +492,8 @@ void PlainTextEditorPage::ReadFile() {
   text_page->document()->blockSignals(true);
   text_page->setUndoRedoEnabled(false);
   text_page->document()->setModified(false);
+  // Nothing is saved or operated on until the whole file is in.
+  emit SignalCryptoOperationsChanged();
 
   const auto target_path = this->full_file_path_;
 
@@ -545,10 +547,12 @@ void PlainTextEditorPage::ReadFile() {
     apply_text_direction();
 
     text_page->setFocus();
+    emit SignalCryptoOperationsChanged();
   });
 
-  // What was read so far is not the file: it stays read-only, so it can
-  // never be saved over the file as if it were the whole of it.
+  // What was read so far is not the file: it stays read-only, and with
+  // ReadDone() still false Save refuses it, so it can never be saved over the
+  // file as if it were the whole of it.
   connect(read_task, &FileReadTask::SignalFileReadFailed, this, [=]() {
     LOG_W() << "reading the file for the editor failed:" << target_path;
     partial_utf8_.clear();
@@ -559,6 +563,7 @@ void PlainTextEditorPage::ReadFile() {
     text_page->document()->setModified(false);
     text_page->document()->clearUndoRedoStacks();
     set_loading_state(true, tr("The file could not be read."));
+    emit SignalCryptoOperationsChanged();
   });
 
   task_runner->PostTask(read_task);

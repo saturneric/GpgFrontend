@@ -20380,6 +20380,11 @@ Choisissez Annuler pour ignorer toutes les modifications apportées dans cette b
         <source>No document to print.</source>
         <translation>Aucun document à imprimer</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TextEdit.cpp" line="207"/>
+        <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
+        <translation>Le fichier n&apos;a pas été lu entièrement : l&apos;enregistrer maintenant le remplacerait par la seule partie lue jusqu&apos;ici. Attendez qu&apos;il soit chargé ou rouvrez-le.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

@@ -369,8 +369,11 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
       module_doc != nullptr &&
       ((module_doc->IsModulePersisted() && !module_doc->ModuleSaveAllowed()) ||
        module_doc->AwaitsModule());
-  save_act_->setDisabled(disable || save_refused);
-  save_as_act_->setDisabled(disable || save_refused);
+  // A file still being read, or one that could not be read, is not the file
+  // yet: it is neither saved over it nor operated on.
+  const bool unread = module_doc != nullptr && !module_doc->ReadDone();
+  save_act_->setDisabled(disable || save_refused || unread);
+  save_as_act_->setDisabled(disable || save_refused || unread);
   cut_act_->setDisabled(disable);
   copy_act_->setDisabled(disable);
   paste_act_->setDisabled(disable);
@@ -455,9 +458,9 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     // There is nothing to decrypt in a message that is not encrypted.
     tab_type_menu_mask_ &= current_page_state_mask();
 
-    // With no tab at all there is nothing to operate on: checking a key must
-    // not bring back what was disabled above.
-    if (page == nullptr) tab_type_menu_mask_ = 0;
+    // With no tab at all, or a file not yet read in full, there is nothing to
+    // operate on: checking a key must not bring back what was disabled above.
+    if (page == nullptr || unread) tab_type_menu_mask_ = 0;
 
     slot_update_operations_menu_by_checked_keys(operations_menu_mask_);
   }
