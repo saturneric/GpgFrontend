@@ -55,6 +55,20 @@ if ! KEY_INFO=$(gpg --batch --with-colons --list-keys "$KEY_FPR"); then
   exit 1
 fi
 
+# Field 2 is the key's validity: r once a revocation of it is imported, e once
+# it has expired.
+VALIDITY=$(echo "$KEY_INFO" | awk -F: '/^pub:/ {print $2; exit}')
+case "$VALIDITY" in
+  r)
+    echo "Signing key has been revoked!" >&2
+    exit 1
+    ;;
+  e)
+    echo "Signing key has expired!" >&2
+    exit 1
+    ;;
+esac
+
 EXPIRES=$(echo "$KEY_INFO" | awk -F: '/^pub:/ {print $7; exit}')
 if [ -n "$EXPIRES" ]; then
   echo "Signing key expires: $(date -u -d "@$EXPIRES")"
@@ -67,9 +81,19 @@ else
 fi
 
 # VALIDSIG carries the primary key fingerprint as its last field, so this also
-# rejects a valid signature from any other imported key.
-if ! gpg --status-fd 1 --verify "$DL/$SIGNATURE_FILE" "$DL/$FILE" \
-    | grep "VALIDSIG" | grep -q "$KEY_FPR"; then
+# rejects a valid signature from any other imported key. gpg still reports
+# VALIDSIG, and exits 0, for a signature by a revoked or expired key: only
+# GOODSIG says the key was good, and the other lines say why it was not.
+if ! STATUS=$(gpg --batch --status-fd 1 --verify "$DL/$SIGNATURE_FILE" "$DL/$FILE"); then
+  echo "GnuPG signature verification failed!" >&2
+  exit 1
+fi
+if ! echo "$STATUS" | grep -q '^\[GNUPG:\] GOODSIG ' \
+    || ! echo "$STATUS" | awk -v fpr="$KEY_FPR" \
+      '$2 == "VALIDSIG" && $NF == fpr {found = 1} END {exit !found}' \
+    || echo "$STATUS" \
+      | grep -qE '^\[GNUPG:\] (BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|KEYREVOKED)( |$)'; then
+  echo "$STATUS" >&2
   echo "GnuPG signature verification failed!" >&2
   exit 1
 fi
