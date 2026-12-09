@@ -48,9 +48,6 @@ namespace GpgFrontend::Mobile {
 
 namespace {
 
-/// The import status bit of a key with its secret part (GPGME_IMPORT_SECRET).
-constexpr int kImportSecretBit = 16;
-
 /// The result for a backup that brought no keys in: what it was, and the
 /// words to show.
 auto BackupProblemResult(Shell::KeyBackupProblem problem) -> QVariantMap {
@@ -110,23 +107,14 @@ auto KeyImportController::DescribeImport(const GpgImportInformation& info)
   QStringList fingerprints;
   // A key already here that the import added to: a user ID, a
   // subkey, a signature (a revocation is one), as the desktop's
-  // import report counts it. A secret part comes in its own count
-  // (secretImported): its status bit is set for one already here
-  // too.
+  // import report counts it.
   int updated = 0;
-  int new_secret = 0;
   for (const auto& key : info.imported_keys) {
     fingerprints << key.fpr;
     const auto change = Shell::KeyImportChangeOf(key.import_status);
     if (change == Shell::KeyImportChange::kUpdated) ++updated;
-    if (change == Shell::KeyImportChange::kNewKey &&
-        (key.import_status & kImportSecretBit) != 0) {
-      ++new_secret;
-    }
   }
-  // The secret part of a key already here, its public part
-  // unchanged: what restoring a backup over the public key does.
-  const int secret_added = std::max(0, info.secret_imported - new_secret);
+  const int secret_added = Shell::SecretPartsAddedOf(info);
   const QVariantMap result = {
       {QStringLiteral("considered"), info.considered},
       {QStringLiteral("imported"), info.imported},
