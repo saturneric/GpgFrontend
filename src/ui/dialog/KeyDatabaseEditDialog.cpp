@@ -91,7 +91,7 @@ KeyDatabaseEditDialog::KeyDatabaseEditDialog(
 
 void KeyDatabaseEditDialog::init_ui() {
   ui_->convert2RelativePathCheckBox->setChecked(
-      GlobalSettingStation::GetInstance().IsProtableMode());
+      GlobalSettingStation::GetInstance().IsPortableMode());
   ui_->keyDBNameLineEdit->setText(default_name_);
   // A relative path is relative to the application's folder (portable mode
   // stores it so), not to wherever the process was started: resolved against

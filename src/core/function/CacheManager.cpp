@@ -45,7 +45,6 @@ template <typename Key, typename Value>
 class ThreadSafeMap {
  public:
   using MapType = std::map<Key, Value>;
-  using IteratorType = typename MapType::iterator;
 
   void insert(const Key& key, const Value& value) {
     std::unique_lock lock(mutex_);
@@ -74,16 +73,6 @@ class ThreadSafeMap {
     return map_->try_emplace(key, value).first->second;
   }
 
-  auto begin() -> IteratorType { return map_mirror_->begin(); }
-
-  auto end() -> IteratorType { return map_mirror_->end(); }
-
-  auto mirror() -> ThreadSafeMap& {
-    std::shared_lock lock(mutex_);
-    *map_mirror_ = *map_;
-    return *this;
-  }
-
   auto remove(const QString& key) -> bool {
     std::unique_lock lock(mutex_);
     auto it = map_->find(key);
@@ -95,8 +84,6 @@ class ThreadSafeMap {
   }
 
  private:
-  std::unique_ptr<MapType, SecureObjectDeleter<MapType>> map_mirror_ =
-      std::move(SecureCreateUniqueObject<MapType>());
   std::unique_ptr<MapType, SecureObjectDeleter<MapType>> map_ =
       std::move(SecureCreateUniqueObject<MapType>());
   mutable std::shared_mutex mutex_;

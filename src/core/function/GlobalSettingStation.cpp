@@ -88,20 +88,9 @@ class GlobalSettingStation::Impl {
     return accessor().Settings();
   }
 
-  [[nodiscard]] auto GetLogFilesSize() const -> QString {
-    return GetHumanFriendlyFileSize(
-        accessor().TotalSize(ProfileArea::kLogs, "*.log"));
-  }
-
   [[nodiscard]] auto GetDataObjectsFilesSize() const -> QString {
     return GetHumanFriendlyFileSize(
         accessor().TotalSize(ProfileArea::kDataObjects, "*"));
-  }
-
-  void ClearAllLogFiles() const {
-    for (const auto& name : accessor().List(ProfileArea::kLogs, "*.log")) {
-      accessor().Remove(ProfileArea::kLogs, name);
-    }
   }
 
   void ClearAllDataObjects() const {
@@ -133,15 +122,6 @@ class GlobalSettingStation::Impl {
    */
   [[nodiscard]] auto GetLogDir() const -> QString {
     return accessor().PathOf(ProfileArea::kLogs);
-  }
-
-  /**
-   * @brief Get the Config Path object
-   *
-   * @return QString
-   */
-  [[nodiscard]] auto GetConfigPath() const -> QString {
-    return accessor().PathOf(ProfileArea::kConfig, "config.ini");
   }
 
   /**
@@ -198,14 +178,10 @@ class GlobalSettingStation::Impl {
     return exec_binary_path + "/modules";
   }
 
-  [[nodiscard]] auto IsProtableMode() const -> bool { return portable_mode_; }
+  [[nodiscard]] auto IsPortableMode() const -> bool { return portable_mode_; }
 
   [[nodiscard]] auto GetDataObjectsPath() const -> QString {
     return accessor().PathOf(ProfileArea::kDataObjects);
-  }
-
-  [[nodiscard]] auto GetConfigDirPath() const -> QString {
-    return accessor().PathOf(ProfileArea::kConfig);
   }
 
   auto IsEngineSupported(OpenPGPEngine engine) -> bool {
@@ -282,38 +258,24 @@ auto GlobalSettingStation::GetAppDataPath() const -> QString {
   return p_->GetModulesDir();
 }
 
-auto GlobalSettingStation::GetLogFilesSize() const -> QString {
-  return p_->GetLogFilesSize();
-}
-
 auto GlobalSettingStation::GetDataObjectsFilesSize() const -> QString {
   return p_->GetDataObjectsFilesSize();
 }
 
-void GlobalSettingStation::ClearAllLogFiles() const { p_->ClearAllLogFiles(); }
-
 void GlobalSettingStation::ClearAllDataObjects() const {
   p_->ClearAllDataObjects();
-}
-
-auto GlobalSettingStation::GetConfigPath() const -> QString {
-  return p_->GetConfigPath();
 }
 
 auto GlobalSettingStation::GetIntegratedModulePath() const -> QString {
   return p_->GetIntegratedModulePath();
 }
 
-auto GlobalSettingStation::IsProtableMode() const -> bool {
-  return p_->IsProtableMode();
+auto GlobalSettingStation::IsPortableMode() const -> bool {
+  return p_->IsPortableMode();
 }
 
 auto GlobalSettingStation::GetDataObjectsDir() const -> QString {
   return p_->GetDataObjectsPath();
-}
-
-auto GlobalSettingStation::GetConfigDirPath() const -> QString {
-  return p_->GetConfigDirPath();
 }
 
 auto GlobalSettingStation::IsEngineSupported(OpenPGPEngine engine) -> bool {
