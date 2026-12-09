@@ -99,12 +99,15 @@ class GnuPGTab : public QWidget {
    * @brief Run a GnuPG-only advanced operation on every OpenPGP channel and
    * report the outcome to the user.
    *
+   * Runs on the GPG runner behind a waiting dialog, never on this thread.
+   *
+   * @param title the waiting dialog's title
    * @param op the operation to run on each GnuPG channel
    * @param success_text message shown when every channel succeeded
    * @param failure_text message shown when any channel failed
    */
   void run_advanced_operation(
-      const std::function<bool(GpgAdvancedOperator&)>& op,
+      const QString& title, const std::function<bool(GpgAdvancedOperator&)>& op,
       const QString& success_text, const QString& failure_text);
 };
 }  // namespace GpgFrontend::UI
