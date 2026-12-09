@@ -379,10 +379,12 @@ auto MainWindow::check_keys_helper(
   // check key abilities
   for (const auto& key : keys) {
     if (!capability_check(key)) {
-      QMessageBox::critical(nullptr, tr("Invalid KeyPair"),
+      // Rich text: the address comes from the key, whoever made it, and is
+      // shown as the text it is.
+      QMessageBox::critical(this, tr("Invalid KeyPair"),
                             capability_err_string + "<br/><br/>" +
                                 tr("For example the Following Key:") +
-                                " <br/>" + key->Email());
+                                " <br/>" + key->Email().toHtmlEscaped());
       return {};
     }
   }
