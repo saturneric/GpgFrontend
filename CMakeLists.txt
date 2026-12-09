@@ -656,13 +656,17 @@ endif()
 
 # The tests link into the application (gf_test, the -t mode, the test seams
 # behind GPGFRONTEND_BUILD_TESTS) and are installed and deployed with it, so a
-# build that is shipped must not have them.
+# build that is shipped must not have them. A nightly package ships too: only
+# a build from a checkout, or the android flavor's host tree that runs the
+# phone's tests, may have them.
 if(GPGFRONTEND_BUILD_TESTS AND (GPGFRONTEND_BUILD_STABLE_INT
    OR GPGFRONTEND_BUILD_APP_FOR_PACKAGE
-   OR GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox"))
+   OR GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox"
+   OR NOT GPGFRONTEND_INSTALL_KIND MATCHES "^(source|android)$"))
   message(FATAL_ERROR "GPGFRONTEND_BUILD_TESTS cannot be combined with "
-    "GPGFRONTEND_BUILD_MODE=release, GPGFRONTEND_BUILD_APP_FOR_PACKAGE or the "
-    "sandbox flavor: the test library and its seams would ship")
+    "GPGFRONTEND_BUILD_MODE=release, GPGFRONTEND_BUILD_APP_FOR_PACKAGE, the "
+    "sandbox flavor or GPGFRONTEND_INSTALL_KIND=${GPGFRONTEND_INSTALL_KIND}: "
+    "the test library and its seams would ship")
 endif()
 
 # Every target sees whether the tests are built, so a test seam in a library
