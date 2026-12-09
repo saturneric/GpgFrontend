@@ -260,11 +260,6 @@ auto RevokeSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
-  if (reason_code < 0 || reason_code > 3) {
-    LOG_W() << "illegal reason code: " << reason_code;
-    return GFError::Application(GFErrorCode::kINVALID_VALUE);
-  }
-
   return ah.DoRevokeItem(key, QString("key %1").arg(subkey_index), "revkey",
                          "keyedit.revoke.subkey.okay", reason_code,
                          reason_text);

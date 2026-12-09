@@ -38,6 +38,24 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/**
+ * @brief Whether @p reason_code is one a key or subkey revocation can give
+ * (RFC 9580 §5.2.3.31): none, compromised, superseded or retired.
+ *
+ * One rule for every engine. rPGP turned any other code into "no reason"
+ * without a word, and gpg asked for the reason again on every invalid answer,
+ * which it then got again.
+ */
+auto IsKeyRevocationReason(int reason_code) -> bool {
+  if (reason_code >= 0 && reason_code <= 3) return true;
+  LOG_W() << "illegal reason code for a key revocation:" << reason_code;
+  return false;
+}
+
+}  // namespace
+
 KeyManagementOperation::KeyManagementOperation(int channel)
     : SingletonFunctionObject<KeyManagementOperation>(channel) {}
 
@@ -61,6 +79,15 @@ auto KeyManagementOperation::SetExpire(const GpgKeyPtr& key,
                                        const SubkeyId& skey_fpr,
                                        const std::optional<QDateTime>& expires)
     -> GFError {
+  // An expiry is set ahead. GnuPG refused one that has passed, while rPGP
+  // set it, and the key was expired from that moment on.
+  if (expires.has_value() &&
+      expires->toSecsSinceEpoch() <=
+          QDateTime::currentDateTimeUtc().toSecsSinceEpoch()) {
+    LOG_W() << "refusing an expiry date that is not in the future:"
+            << expires.value();
+    return GFError::Application(GFErrorCode::kINVALID_VALUE);
+  }
   return RunRegisteredForward<SetExpireOpTag>(ctx_, key, skey_fpr, expires);
 }
 
@@ -69,6 +96,7 @@ auto KeyManagementOperation::GenerateRevokeCert(const GpgKeyPtr& key,
                                                 int reason_code,
                                                 const QString& reason_text)
     -> bool {
+  if (!IsKeyRevocationReason(reason_code)) return false;
   return RunRegisteredForward<GenerateRevCertOpTag>(ctx_, key, output_path,
                                                     reason_code, reason_text);
 }
@@ -146,6 +174,9 @@ auto KeyManagementOperation::RevokeSubkeySync(const GpgKeyPtr& key,
                                               int skey_idx, int reason_code,
                                               const QString& reason_text)
     -> GFError {
+  if (!IsKeyRevocationReason(reason_code)) {
+    return GFError::Application(GFErrorCode::kINVALID_VALUE);
+  }
   return RunRegisteredForward<RevokeSubKeyOpTag>(ctx_, key, skey_idx,
                                                  reason_code, reason_text);
 }

@@ -1543,6 +1543,45 @@ TEST_P(GpgCoreEngineTest, ARevocationCertificateNamesItsKey) {
   DeleteKey(key);
 }
 
+// What a key edit may be asked for is decided once, for every engine: rPGP
+// took a reason code it did not know for "no reason" and set an expiry that
+// had passed, and gpg asked for a reason it did not know again and again.
+TEST_P(GpgCoreEngineTest, KeyEditsRefuseWhatNoEngineShouldTake) {
+  auto key = GenerateFullKey("edit_policy");
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_GE(key->SubKeys().size(), 2);
+  const auto fpr = key->Fingerprint();
+  const auto expiry = key->ExpirationTime();
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("key.rev");
+  for (const auto code : {-1, 4, 7}) {
+    EXPECT_FALSE(op.GenerateRevokeCert(key, path, code, "test")) << code;
+  }
+  EXPECT_FALSE(QFileInfo::exists(path));
+
+  for (const auto code : {-1, 4, 7}) {
+    EXPECT_FALSE(op.RevokeSubkeySync(key, 1, code, "test").Ok()) << code;
+  }
+
+  EXPECT_FALSE(
+      op.SetExpire(key, {}, QDateTime::currentDateTimeUtc().addDays(-1)).Ok());
+  EXPECT_FALSE(
+      op.SetExpire(key, {}, QDateTime::fromSecsSinceEpoch(-86400)).Ok());
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  ASSERT_TRUE(repo.FlushKeyCache());
+  auto after = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(after != nullptr);
+  EXPECT_FALSE(after->SubKeys().at(1).IsRevoked());
+  EXPECT_EQ(after->ExpirationTime(), expiry);
+  EXPECT_FALSE(after->IsExpired());
+
+  DeleteKey(after);
+}
+
 // Deleting used to report nothing, and the engines answered true for keys
 // they had not deleted.
 TEST_P(GpgCoreEngineTest, DeletingAKeyReportsWhetherItWasDeleted) {

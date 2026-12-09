@@ -47,22 +47,10 @@ namespace {
  * key with a photo the position picked the wrong user ID or the photo itself.
  * The hash names exactly one user ID whatever comes before it.
  *
- * The first user ID is refused, as it always was here.
+ * Which user IDs may be selected at all is UserIdOperation's to decide, the
+ * same for every engine.
  */
 auto EditMenuUidSelector(const GpgKeyPtr& key, const QString& uid) -> QString {
-  const auto uids = key->UIDs();
-  qsizetype position = -1;
-  for (qsizetype i = 0; i < uids.size(); ++i) {
-    if (uids[i].GetUID() == uid) {
-      position = i;
-      break;
-    }
-  }
-  if (position < 1) {
-    LOG_W() << "refusing to select user id at position:" << position;
-    return {};
-  }
-
   auto* g_key = GpgmeKeyOf(*key);
   for (auto* u = g_key != nullptr ? g_key->uids : nullptr; u != nullptr;
        u = u->next) {
@@ -111,11 +99,6 @@ auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
 
   const auto uid_selector = EditMenuUidSelector(key, uid);
   if (uid_selector.isEmpty()) {
-    return GFError::Application(GFErrorCode::kINVALID_VALUE);
-  }
-
-  if (reason_code != 0 && reason_code != 4) {
-    LOG_W() << "illegal reason code: " << reason_code;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
