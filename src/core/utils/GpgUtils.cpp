@@ -44,6 +44,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeyGroup.h"
+#include "core/model/GpgSubKey.h"
 #include "core/model/KeyDatabaseInfo.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
@@ -1017,6 +1018,18 @@ void CollectGpgKeys(int channel, const GpgAbstractKeyPtrList& keys,
       if (auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key)) {
         out.push_back(gpg_key);
       }
+    } else if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+      // A subkey's id (a group member stored by one, say) stands for the key
+      // pair carrying it, and the engine picks which of its subkeys to use.
+      // Leaving it out encrypted to, or signed as, fewer keys than asked.
+      auto s_key = qSharedPointerDynamicCast<GpgSubKey>(key);
+      auto owner = s_key != nullptr ? s_key->Convert2GpgKey() : nullptr;
+      if (owner == nullptr || owner->IsDisabled() ||
+          seen.contains(owner->ID())) {
+        continue;
+      }
+      seen.insert(owner->ID());
+      out.push_back(owner);
     } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
       auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
       if (group == nullptr) continue;

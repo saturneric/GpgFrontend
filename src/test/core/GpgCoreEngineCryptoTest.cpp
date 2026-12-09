@@ -47,6 +47,7 @@
 #include "core/function/gpg/GpgContext.h"
 #endif
 #include "core//function/openpgp/FileCryptoOperation.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
@@ -1364,6 +1365,55 @@ TEST_P(GpgCoreEngineTest, ASubkeyIdFindsItsKeyPairOnAWarmCache) {
   EXPECT_TRUE(repo.GetKeyPtr(nobody) == nullptr);
 
   DeleteKey(key);
+}
+
+// A recipient named by one of its subkeys (a group member stored by a subkey
+// id, say) stands for the key pair carrying it. It used to be dropped, and the
+// message went to the other recipients only, reported as a success.
+TEST_P(GpgCoreEngineTest, ASubkeyRecipientIsEncryptedTo) {
+  auto first = GenerateFullKey("subkey_recipient_a");
+  auto second = GenerateFullKey("subkey_recipient_b");
+  ASSERT_TRUE(first != nullptr);
+  ASSERT_TRUE(second != nullptr);
+  ASSERT_TRUE(GpgKeyRepository::GetInstance(Channel()).FlushKeyCache());
+
+  const auto first_sub = first->SubKeys().at(1);
+  const auto second_sub = second->SubKeys().at(1);
+  auto picked =
+      AbstractKeyRepository::GetInstance(Channel()).GetKey(second_sub.ID());
+  ASSERT_TRUE(picked != nullptr);
+  ASSERT_EQ(picked->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+
+  auto plain = GFBuffer(QString("to a key pair and a subkey"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSync(
+          {first, picked}, plain, true);
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgEncryptResult, GFBuffer>()));
+  auto cipher = ExtractParams<GFBuffer>(data_object, 1);
+
+  auto [dec_err, dec_object] =
+      MessageCryptoOperation::GetInstance(Channel()).DecryptSync(cipher);
+  ASSERT_TRUE(dec_err.Ok());
+  ASSERT_TRUE((dec_object->Check<GpgDecryptResult, GFBuffer>()));
+  EXPECT_EQ(ExtractParams<GFBuffer>(dec_object, 1), plain);
+
+  const auto recipients =
+      ExtractParams<GpgDecryptResult>(dec_object, 0).Recipients();
+  const auto names = [&recipients](const GpgSubKey& sub) {
+    return std::any_of(
+        recipients.begin(), recipients.end(), [&sub](const GpgRecipient& r) {
+          return !r.keyid.isEmpty() &&
+                 (sub.ID().compare(r.keyid, Qt::CaseInsensitive) == 0 ||
+                  sub.Fingerprint().compare(r.keyid, Qt::CaseInsensitive) == 0);
+        });
+  };
+  EXPECT_EQ(recipients.size(), 2);
+  EXPECT_TRUE(names(first_sub));
+  EXPECT_TRUE(names(second_sub)) << "the subkey's key pair was left out";
+
+  DeleteKey(first);
+  DeleteKey(second);
 }
 
 // Adding a group under an id that is already there replaces it. It used to

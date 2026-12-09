@@ -57,13 +57,12 @@ auto SetSignersGnuPGImpl(OpenPGPContext& ctx_,
   // still reported as a success. Every requested key has to make it in.
   auto keys = ConvertKey2GpgKeyList(ctx_.GetChannel(), signers);
 
-  QSet<QString> converted;
-  for (const auto& key : keys) converted.insert(key->ID());
   for (const auto& signer : signers) {
     if (signer == nullptr) return GPG_ERR_NO_SECKEY;
-    // a disabled key is dropped by the conversion above
-    if (signer->KeyType() == GpgAbstractKeyType::kGPG_KEY &&
-        !converted.contains(signer->ID())) {
+    // The conversion drops a disabled key, and takes a subkey for the key
+    // pair carrying it.
+    if (signer->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP &&
+        ConvertKey2GpgKeyList(ctx_.GetChannel(), {signer}).isEmpty()) {
       LOG_W() << "signer cannot be used:" << signer->ID();
       gpgme_signers_clear(ctx);
       return GPG_ERR_NO_SECKEY;
