@@ -2874,6 +2874,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>Curvas elípticas del estándar NIST, para entornos que las requieren.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="289"/>
+        <source>A strong curve that every current OpenPGP program can read. The best choice for most people.</source>
+        <translation>Una curva robusta que cualquier programa OpenPGP actual puede leer. La mejor opción para la mayoría de las personas.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
         <source>NIST P-521 (Strong Standard ECC)</source>
         <translation>NIST P-521 (ECC estándar robusta)</translation>
@@ -2914,6 +2919,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>Cifrado resistente a la computación cuántica al más alto nivel. Requiere un programa OpenPGP reciente en el lado del remitente.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="347"/>
+        <source>Quantum-resistant encryption at the highest level. Needs a recent OpenPGP program on the sender&apos;s side, and some programs cannot use it yet.</source>
+        <translation>Cifrado resistente a la computación cuántica al más alto nivel. Requiere un programa OpenPGP reciente en el lado del remitente, y algunos programas aún no pueden usarlo.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="290"/>
         <source>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Full PQC Hybrid)</source>
         <translation>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (híbrido PQC completo)</translation>
@@ -2944,9 +2954,9 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>Solo para sistemas que no aceptan nada más reciente. Su margen de seguridad se está reduciendo.</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
-        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
-        <translation>Una curva moderna con un alto margen de seguridad. La mejor opción para la mayoría de las personas. Algunos programas antiguos no pueden usarla.</translation>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="306"/>
+        <source>A modern curve with a high safety margin. Some OpenPGP programs cannot use it yet.</source>
+        <translation>Una curva moderna con un alto margen de seguridad. Algunos programas OpenPGP aún no pueden usarla.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
@@ -26132,8 +26142,8 @@ Deshaga esos cambios o elija Cancelar para descartar todo lo que cambió en este
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
-        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
-        <translation>Informes recientes sugieren que las curvas elípticas de 256 bits como Ed25519 y NIST P-256 podrían ser más débiles de lo que se pensaba. Para una clave que vaya a conservar durante años, elija Ed448, NIST P-384, RSA-3072 o un perfil poscuántico.</translation>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>Informes recientes sugieren que las curvas elípticas de 256 bits como Ed25519 y NIST P-256 podrían ser más débiles de lo que se pensaba. Para una clave que vaya a conservar durante años, elija NIST P-384, RSA-3072 o un perfil poscuántico.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>

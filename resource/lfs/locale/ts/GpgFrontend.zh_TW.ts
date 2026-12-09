@@ -2838,6 +2838,11 @@
         <translation>來自 NIST 標準的橢圓曲線，適用於要求使用它們的場合。</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="289"/>
+        <source>A strong curve that every current OpenPGP program can read. The best choice for most people.</source>
+        <translation>目前所有 OpenPGP 程式都能讀取的強曲線。對大多數人來說是最佳選擇。</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
         <source>NIST P-521 (Strong Standard ECC)</source>
         <translation>NIST P-521（高強度標準 ECC）</translation>
@@ -2878,6 +2883,11 @@
         <translation>最高等級的抗量子加密。寄件者端需要較新的 OpenPGP 程式。</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="347"/>
+        <source>Quantum-resistant encryption at the highest level. Needs a recent OpenPGP program on the sender&apos;s side, and some programs cannot use it yet.</source>
+        <translation>最高等級的抗量子加密。寄件者端需要較新的 OpenPGP 程式，且部分程式尚不支援它。</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="290"/>
         <source>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Full PQC Hybrid)</source>
         <translation>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519（完整 PQC 混合）</translation>
@@ -2908,9 +2918,9 @@
         <translation>僅供不接受更新演算法的系統使用。其安全餘裕正在縮小。</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
-        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
-        <translation>現代化的曲線，具有高安全邊際。對大多數人來說是最佳選擇。部分較舊的程式無法使用。</translation>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="306"/>
+        <source>A modern curve with a high safety margin. Some OpenPGP programs cannot use it yet.</source>
+        <translation>現代化的曲線，具有高安全邊際。部分 OpenPGP 程式尚不支援它。</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
@@ -25730,8 +25740,8 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
-        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
-        <translation>近期報告指出，Ed25519 與 NIST P-256 等 256 位元橢圓曲線可能比原先認為的更弱。若金鑰要使用多年，請選擇 Ed448、NIST P-384、RSA-3072 或後量子設定檔。</translation>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>近期報告指出，Ed25519 與 NIST P-256 等 256 位元橢圓曲線可能比原先認為的更弱。若金鑰要使用多年，請選擇 NIST P-384、RSA-3072 或後量子設定檔。</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>

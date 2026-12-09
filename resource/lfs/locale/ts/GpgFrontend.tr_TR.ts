@@ -2834,6 +2834,11 @@
         <translation>Bunları gerektiren yerler için NIST standardındaki eliptik eğriler.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="289"/>
+        <source>A strong curve that every current OpenPGP program can read. The best choice for most people.</source>
+        <translation>Güncel her OpenPGP programının okuyabildiği güçlü bir eğri. Çoğu kişi için en iyi seçim.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
         <source>NIST P-521 (Strong Standard ECC)</source>
         <translation>NIST P-521 (Güçlü Standart ECC)</translation>
@@ -2874,6 +2879,11 @@
         <translation>En üst düzeyde kuantum dirençli şifreleme. Gönderen tarafında güncel bir OpenPGP programı gerektirir.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="347"/>
+        <source>Quantum-resistant encryption at the highest level. Needs a recent OpenPGP program on the sender&apos;s side, and some programs cannot use it yet.</source>
+        <translation>En üst düzeyde kuantum dirençli şifreleme. Gönderen tarafında güncel bir OpenPGP programı gerektirir; bazı programlar bunu henüz kullanamaz.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="290"/>
         <source>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Full PQC Hybrid)</source>
         <translation>ML-DSA-65 + Ed25519 / ML-KEM-1024 + X448 (Tam PQC Hibrit)</translation>
@@ -2904,9 +2914,9 @@
         <translation>Yalnızca daha yenisini kabul etmeyen sistemler için. Güvenlik marjı giderek azalıyor.</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
-        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
-        <translation>Yüksek güvenlik payına sahip modern bir eğri. Çoğu kişi için en iyi seçim. Bazı eski programlar bunu kullanamaz.</translation>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="306"/>
+        <source>A modern curve with a high safety margin. Some OpenPGP programs cannot use it yet.</source>
+        <translation>Yüksek güvenlik payına sahip modern bir eğri. Bazı OpenPGP programları bunu henüz kullanamaz.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
@@ -24339,8 +24349,8 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
-        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
-        <translation>Son raporlar, Ed25519 ve NIST P-256 gibi 256 bitlik eliptik eğrilerin düşünülenden daha zayıf olabileceğini gösteriyor. Yıllarca saklayacağınız bir anahtar için Ed448, NIST P-384, RSA-3072 veya kuantum sonrası bir profil seçin.</translation>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>Son raporlar, Ed25519 ve NIST P-256 gibi 256 bitlik eliptik eğrilerin düşünülenden daha zayıf olabileceğini gösteriyor. Yıllarca saklayacağınız bir anahtar için NIST P-384, RSA-3072 veya kuantum sonrası bir profil seçin.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>

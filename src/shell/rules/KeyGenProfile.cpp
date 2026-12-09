@@ -281,14 +281,32 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
   ed25519_kem.hidden = true;
 
   return {
-      // The recommended default: a larger curve than 25519, whose 256 bits
-      // may be weaker than thought (see Curve256Warning()).
+      // The recommended default: larger than the 256-bit curves, which may
+      // be weaker than thought (see Curve256Warning()), and the same keys in
+      // GnuPG and in RFC 9580 programs, which Ed448 is not.
+      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "NIST P-384 (Standard ECC)"),
+                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "A strong curve that every current "
+                                    "OpenPGP program can read. The best "
+                                    "choice for most people."),
+                  u"nistp384"_s, u"ECDSA"_s, u"nistp384"_s, u"ECDH"_s),
+      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "NIST P-521 (Strong Standard ECC)"),
+                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
+                                    "The largest NIST curve, for places that "
+                                    "require NIST curves at the highest "
+                                    "level. Slower than P-384."),
+                  u"nistp521"_s, u"ECDSA"_s, u"nistp521"_s, u"ECDH"_s),
+      // Ed448 is OpenPGP (RFC 9580, algorithms 28/26), which rPGP and Sequoia
+      // make and GnuPG cannot read yet. GnuPG makes Ed448 only as a LibrePGP
+      // v5 key, which is not OpenPGP and which RFC 9580 programs cannot read.
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Ed448 / X448 (High Security)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "A modern curve with a high safety "
-                                    "margin. The best choice for most people. "
-                                    "Some older programs cannot use it."),
+                                    "margin. Some OpenPGP programs cannot use "
+                                    "it yet."),
                   u"ed448"_s, u"EdDSA"_s, u"x448"_s, u"ECDH"_s),
       ed25519,
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
@@ -304,19 +322,6 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
                                     "The widest compatibility with a larger "
                                     "safety margin. Slow to generate and use."),
                   u"rsa4096"_s, u"RSA"_s),
-      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "NIST P-384 (Standard ECC)"),
-                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "Elliptic curves from the NIST standard, "
-                                    "for places that require them."),
-                  u"nistp384"_s, u"ECDSA"_s, u"nistp384"_s, u"ECDH"_s),
-      MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "NIST P-521 (Strong Standard ECC)"),
-                  QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
-                                    "The largest NIST curve, for places that "
-                                    "require NIST curves at the highest "
-                                    "level. Slower than P-384."),
-                  u"nistp521"_s, u"ECDSA"_s, u"nistp521"_s, u"ECDH"_s),
       MakeProfile(QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                                     "Brainpool P-384 (EU Standard ECC)"),
                   QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
@@ -341,7 +346,8 @@ auto MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile> {
           QT_TRANSLATE_NOOP("GpgFrontend::KeyGenProfile",
                             "Quantum-resistant encryption at the highest "
                             "level. Needs a recent OpenPGP program on the "
-                            "sender's side."),
+                            "sender's side, and some programs cannot use it "
+                            "yet."),
           u"ed448"_s, u"EdDSA"_s, u"kyber1024"_s, u"HYBRID-KEM"_s, u"x448"_s,
           u"ECDH"_s),
       // Post-quantum for both; offered only where the engine has them.
@@ -606,9 +612,9 @@ auto PickDefaultKeyGenProfile(const QList<ResolvedKeyGenProfile>& offered,
     }
   }
 
-  // Ed448 first: 256-bit curves may be weaker than thought (see
-  // Curve256Warning()). NIST P-384 is left for an engine without Ed448.
-  for (const auto& id : {u"ed448"_s, u"nistp384"_s}) {
+  // NIST P-384 first: stronger than the 256-bit curves (see
+  // Curve256Warning()), and unlike Ed448 the same key in every engine.
+  for (const auto& id : {u"nistp384"_s, u"ed448"_s}) {
     for (qsizetype i = 0; i < offered.size(); ++i) {
       const auto& r = offered.at(i);
       if (!r.post_quantum && r.primary.Id() == id) {
@@ -925,7 +931,7 @@ auto Curve256Warning() -> QString {
   return QObject::tr(
       "Recent reports suggest 256-bit elliptic curves such as Ed25519 and "
       "NIST P-256 may be weaker than thought. For a key you will keep for "
-      "years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.");
+      "years, choose NIST P-384, RSA-3072 or a post-quantum profile.");
 }
 
 auto KeyAlgoNeedsCurveWarning(const KeyAlgo& algo) -> bool {
@@ -1357,12 +1363,26 @@ auto KeyGenProfileUpgrades() -> QList<KeyGenProfileUpgrade> {
       "Small, fast keys that every current OpenPGP program understands. The "
       "best choice for most people.",
       u"ed25519"_s, u"EdDSA"_s, u"cv25519"_s, u"ECDH"_s);
+  const auto nist_p384 = MakeProfile(
+      "NIST P-384 (Standard ECC)",
+      "Elliptic curves from the NIST standard, for places that require them.",
+      u"nistp384"_s, u"ECDSA"_s, u"nistp384"_s, u"ECDH"_s);
+  const auto ed448_kem = MakeProfile(
+      "Ed448 / ML-KEM-1024 + X448 (PQC Encryption Hybrid)",
+      "Quantum-resistant encryption at the highest level. Needs a recent "
+      "OpenPGP program on the sender's side.",
+      u"ed448"_s, u"EdDSA"_s, u"kyber1024"_s, u"HYBRID-KEM"_s, u"x448"_s,
+      u"ECDH"_s);
 
   return {
       {1, Kind::kReplace, brainpool_p256,
        u"Brainpool P-384 (EU Standard ECC)"_s},
       {1, Kind::kRetext, ed448, ed448.name},
       {1, Kind::kRetext, ed25519, ed25519.name},
+      // NIST P-384 is the default now, and some programs cannot use Ed448
+      // yet.
+      {1, Kind::kRetext, nist_p384, nist_p384.name},
+      {1, Kind::kRetext, ed448_kem, ed448_kem.name},
       {1, Kind::kHide, now("Ed25519 / X25519 (Modern & Fast)"), {}},
       {1,
        Kind::kHide,

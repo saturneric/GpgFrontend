@@ -227,15 +227,15 @@ TEST(QmlRegistrationTest, ExpertChoicesComeFromTheEngine) {
     ASSERT_NE(primary, nullptr);
     EXPECT_FALSE(primary->property("algos").toList().isEmpty());
     EXPECT_TRUE(primary->property("complete").toBool());
-    // The recommended profile, Ed448 / X448, which needs no curve warning.
+    // The recommended profile, NIST P-384, which needs no curve warning.
     auto* curve_warning = find(sheet.get(), "generateCurveWarning");
     ASSERT_NE(curve_warning, nullptr);
     EXPECT_TRUE(curve_warning->property("text").toString().isEmpty());
     EXPECT_EQ(primary->property("algo").toMap().value("id").toString(),
-              "ed448");
+              "nistp384");
     auto* subkey = find(sheet.get(), "subkeyChooser");
     EXPECT_EQ(subkey->property("algo").toMap().value("id").toString(),
-              "x448");
+              "nistp384");
     // A subkey for nothing is not made: every usage taken away, it is not
     // complete, and says why.
     EXPECT_TRUE(subkey->property("complete").toBool());

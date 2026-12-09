@@ -2853,6 +2853,11 @@
         <translation>Curve ellittiche dello standard NIST, per i contesti che le richiedono.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="289"/>
+        <source>A strong curve that every current OpenPGP program can read. The best choice for most people.</source>
+        <translation>Una curva robusta che ogni programma OpenPGP attuale può leggere. La scelta migliore per la maggior parte delle persone.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="314"/>
         <source>NIST P-521 (Strong Standard ECC)</source>
         <translation>NIST P-521 (ECC standard rafforzata)</translation>
@@ -2893,6 +2898,11 @@
         <translation>Cifratura resistente ai quanti al massimo livello. Richiede un programma OpenPGP recente sul lato del mittente.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="347"/>
+        <source>Quantum-resistant encryption at the highest level. Needs a recent OpenPGP program on the sender&apos;s side, and some programs cannot use it yet.</source>
+        <translation>Cifratura resistente ai quanti al massimo livello. Richiede un programma OpenPGP recente sul lato del mittente, e alcuni programmi non possono ancora usarla.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="290"/>
         <source>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Full PQC Hybrid)</source>
         <translation>ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Ibrido PQC completo)</translation>
@@ -2923,9 +2933,9 @@
         <translation>Solo per sistemi che non accettano nulla di più recente. Il suo margine di sicurezza si sta riducendo.</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="250"/>
-        <source>A modern curve with a high safety margin. The best choice for most people. Some older programs cannot use it.</source>
-        <translation>Una curva moderna con un elevato margine di sicurezza. La scelta migliore per la maggior parte delle persone. Alcuni programmi più vecchi non possono usarla.</translation>
+        <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="306"/>
+        <source>A modern curve with a high safety margin. Some OpenPGP programs cannot use it yet.</source>
+        <translation>Una curva moderna con un elevato margine di sicurezza. Alcuni programmi OpenPGP non possono ancora usarla.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="257"/>
@@ -26115,8 +26125,8 @@ Annulla tali modifiche oppure scegli Annulla per scartare tutto ciò che hai mod
     </message>
     <message>
         <location filename="../../../../src/shell/rules/KeyGenProfile.cpp" line="874"/>
-        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose Ed448, NIST P-384, RSA-3072 or a post-quantum profile.</source>
-        <translation>Recenti rapporti suggeriscono che le curve ellittiche a 256 bit come Ed25519 e NIST P-256 potrebbero essere più deboli del previsto. Per una chiave che conserverai per anni, scegli Ed448, NIST P-384, RSA-3072 o un profilo post-quantistico.</translation>
+        <source>Recent reports suggest 256-bit elliptic curves such as Ed25519 and NIST P-256 may be weaker than thought. For a key you will keep for years, choose NIST P-384, RSA-3072 or a post-quantum profile.</source>
+        <translation>Recenti rapporti suggeriscono che le curve ellittiche a 256 bit come Ed25519 e NIST P-256 potrebbero essere più deboli del previsto. Per una chiave che conserverai per anni, scegli NIST P-384, RSA-3072 o un profilo post-quantistico.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/key_generate/KeyGenerateSummary.cpp" line="151"/>

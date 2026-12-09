@@ -118,7 +118,7 @@ struct GF_UI_EXPORT FeaturedKeyGenProfile {
  * A tile shows the profile chosen for it in Settings when that one is offered
  * and fits the role (KeyGenProfileFitsTile()); otherwise its automatic choice
  * among the profiles that fit:
- * - Modern: the first Ed448 profile, else the first NIST P-384 one.
+ * - Modern: the first NIST P-384 profile, else the first Ed448 one.
  * - Compatibility: the RSA profile with the longest key.
  * - Hybrid encryption: the first Ed448 one, else the first one.
  *

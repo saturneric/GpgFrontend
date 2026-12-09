@@ -152,9 +152,10 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   ASSERT_EQ(featured.size(), 3);
 
   EXPECT_EQ(featured.at(0).role, KeyGenTileRole::kModern);
-  // Ed448, not Ed25519: 256-bit curves may be weaker than thought.
+  // NIST P-384: not a 256-bit curve, which may be weaker than thought, and
+  // unlike Ed448 the same key in GnuPG and in RFC 9580 programs.
   const auto& modern = offered.at(featured.at(0).index);
-  EXPECT_EQ(modern.primary.Id(), u"ed448"_s);
+  EXPECT_EQ(modern.primary.Id(), u"nistp384"_s);
   EXPECT_FALSE(modern.post_quantum);
 
   EXPECT_EQ(featured.at(1).role, KeyGenTileRole::kCompatibility);
@@ -176,20 +177,17 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
   EXPECT_TRUE(UI::FeaturedKeyGenProfiles({}).isEmpty());
 }
 
-TEST(KeyGenerateSummaryTest, WithoutEd448TheModernTileIsNistP384) {
-  // GnuPG 2.2 offers no Ed448; the tile falls back rather than vanish, and
-  // not to a 256-bit curve.
+TEST(KeyGenerateSummaryTest, WithoutNistP384TheModernTileIsEd448) {
+  // The tile falls back rather than vanish, and not to a 256-bit curve.
   auto primary = PrimaryAlgos();
-  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
+  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"nistp384"_s; });
   const auto offered = ResolveKeyGenProfiles(
       MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
   const auto featured = UI::FeaturedKeyGenProfiles(offered);
-  ASSERT_FALSE(featured.isEmpty());
+  ASSERT_EQ(featured.size(), 3);
   EXPECT_EQ(featured.at(0).role, UI::KeyGenTileRole::kModern);
-  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"nistp384"_s);
-  // The hybrids on offer sign with Ed448 or Ed25519, both left out here.
+  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"ed448"_s);
   for (const auto& f : featured) {
-    EXPECT_NE(f.role, UI::KeyGenTileRole::kHybridEncryption);
     EXPECT_TRUE(KeyGenProfileCurveWarning(offered.at(f.index)).isEmpty());
   }
 }
@@ -235,12 +233,12 @@ TEST(KeyGenerateSummaryTest, ATileShowsTheProfileChosenForIt) {
 
   // Matched as the settings match names, ignoring case.
   const QMap<KeyGenTileRole, QString> chosen{
-      {KeyGenTileRole::kModern, name_of(u"nistp384"_s)},
+      {KeyGenTileRole::kModern, name_of(u"ed448"_s)},
       {KeyGenTileRole::kCompatibility, name_of(u"rsa3072"_s).toUpper()},
   };
   const auto featured = UI::FeaturedKeyGenProfiles(offered, chosen);
   ASSERT_EQ(featured.size(), 3);
-  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"nistp384"_s);
+  EXPECT_EQ(offered.at(featured.at(0).index).primary.Id(), u"ed448"_s);
   EXPECT_EQ(offered.at(featured.at(1).index).primary.Id(), u"rsa3072"_s);
   // Nothing chosen: the automatic choice.
   EXPECT_EQ(featured.at(2).role, KeyGenTileRole::kHybridEncryption);

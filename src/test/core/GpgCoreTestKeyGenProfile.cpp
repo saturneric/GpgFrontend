@@ -281,13 +281,14 @@ TEST(KeyGenProfileTest, AHybridComesWithBothHalves) {
   EXPECT_TRUE(saw_hybrid);
 }
 
-TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd448) {
+TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenNistP384) {
   const auto offered =
       ResolveKeyGenProfiles(MakeDefaultKeyGenProfiles(), PrimaryAlgos(),
                                 SubkeyAlgos(), AllPairings);
+  // Not Ed448: GnuPG and RFC 9580 programs cannot read each other's.
   const auto ed = PickDefaultKeyGenProfile(offered, {});
   ASSERT_GE(ed, 0);
-  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed448"_s);
+  EXPECT_EQ(offered.at(ed).primary.Id(), u"nistp384"_s);
   EXPECT_FALSE(offered.at(ed).post_quantum);
 
   const auto rsa =
@@ -300,15 +301,15 @@ TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd448) {
   EXPECT_EQ(PickDefaultKeyGenProfile({}, {}), -1);
 }
 
-TEST(KeyGenProfileTest, WithoutEd448TheDefaultIsNistP384) {
-  // GnuPG 2.2 offers no Ed448: NIST P-384 stands in, not a 256-bit curve.
+TEST(KeyGenProfileTest, WithoutNistP384TheDefaultIsEd448) {
+  // Never a 256-bit curve, whatever the engine lacks.
   auto primary = PrimaryAlgos();
-  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
+  primary.removeIf([](const KeyAlgo& a) { return a.Id() == u"nistp384"_s; });
   const auto offered = ResolveKeyGenProfiles(
       MakeDefaultKeyGenProfiles(), primary, SubkeyAlgos(), AllPairings);
   const auto pick = PickDefaultKeyGenProfile(offered, {});
   ASSERT_GE(pick, 0);
-  EXPECT_EQ(offered.at(pick).primary.Id(), u"nistp384"_s);
+  EXPECT_EQ(offered.at(pick).primary.Id(), u"ed448"_s);
   EXPECT_FALSE(offered.at(pick).post_quantum);
 }
 
@@ -423,18 +424,22 @@ TEST(KeyGenProfileTest, ApplyingAProfileSetsUpBothKeys) {
   QSharedPointer<KeyGenerateInfo> subkey;
   ApplyKeyGenProfile(*r, Now(), key, subkey);
 
-  EXPECT_EQ(key.GetAlgo().Id(), u"ed448"_s);
+  EXPECT_EQ(key.GetAlgo().Id(), u"nistp384"_s);
   EXPECT_FALSE(key.IsNonExpired());
   EXPECT_EQ(key.GetExpireTime(), Now().addYears(1));
   ASSERT_NE(subkey, nullptr);
-  EXPECT_EQ(subkey->GetAlgo().Id(), u"x448"_s);
+  EXPECT_EQ(subkey->GetAlgo().Id(), u"nistp384"_s);
   EXPECT_TRUE(subkey->IsNonExpired());
   EXPECT_TRUE(subkey->IsNoPassPhrase());  // one choice for both keys
 
   // A profile without a subkey takes one away.
-  const auto rsa =
-      ResolveKeyGenProfile(MakeDefaultKeyGenProfiles().at(3),
-                               PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  const auto defaults = MakeDefaultKeyGenProfiles();
+  const auto rsa4096 = std::find_if(
+      defaults.cbegin(), defaults.cend(),
+      [](const KeyGenProfile& p) { return p.key_algo == u"rsa4096"_s; });
+  ASSERT_NE(rsa4096, defaults.cend());
+  const auto rsa = ResolveKeyGenProfile(*rsa4096, PrimaryAlgos(), SubkeyAlgos(),
+                                        AllPairings);
   ASSERT_TRUE(rsa.has_value());
   ApplyKeyGenProfile(*rsa, Now(), key, subkey);
   EXPECT_EQ(subkey, nullptr);
@@ -586,32 +591,52 @@ const QString kBrainpoolP256 = u"Brainpool P-256 (EU Standard ECC)"_s;
 const QString kBrainpoolP384 = u"Brainpool P-384 (EU Standard ECC)"_s;
 const QString kBrainpoolP512 = u"Brainpool P-512 (Strong EU Standard ECC)"_s;
 
-/// The built-in profiles as v2.2.4 to v2.2.6 stored them.
+/// The built-in profiles as v2.2.4 to v2.2.6 stored them, in their order.
 auto ShippedProfiles() -> QList<KeyGenProfile> {
+  const auto defaults = MakeDefaultKeyGenProfiles();
+  const auto kem = u"Ed448 / ML-KEM-1024 + X448 (PQC Encryption Hybrid)"_s;
+  const QStringList order{
+      kEd25519,
+      kEd448,
+      u"RSA-3072 (Balanced Compatibility)"_s,
+      u"RSA-4096 (High Compatibility)"_s,
+      kNistP384,
+      kBrainpoolP384,  // then P-256, below
+      kEd25519Kem,
+      kem,
+      u"ML-DSA-65 + Ed25519 / ML-KEM-768 + X25519 (Full PQC Hybrid)"_s,
+      u"ML-DSA-87 + Ed448 / ML-KEM-1024 + X448 (Full PQC Hybrid)"_s,
+      u"RSA-2048 (Legacy Compatibility)"_s,
+      u"DSA-2048 + ELG-2048 (Deprecated)"_s,
+  };
+
   QList<KeyGenProfile> shipped;
-  for (auto p : MakeDefaultKeyGenProfiles()) {
-    if (p.name == kNistP521 || p.name == kBrainpoolP512) continue;
-    if (p.name == kEd25519) {
+  for (const auto& name : order) {
+    const auto at = Named(defaults, name);
+    EXPECT_GE(at, 0) << name.toStdString();
+    if (at < 0) continue;
+    auto p = defaults.at(at);
+    // Nothing on a 256-bit curve was hidden then.
+    if (p.key_algo != u"dsa2048"_s) p.hidden = false;
+    if (name == kEd25519) {
       p.description =
           u"Small, fast keys that every current OpenPGP program understands. "
           "The best choice for most people."_s;
-    }
-    if (p.name == kEd448) {
+    } else if (name == kEd448) {
       p.description =
           u"A larger curve with a higher security margin. Some older programs "
           "cannot use it."_s;
-    }
-    if (p.name == kBrainpoolP384) {
+    } else if (name == kNistP384) {
+      p.description =
+          u"Elliptic curves from the NIST standard, for places that require "
+          "them."_s;
+    } else if (name == kem) {
+      p.description =
+          u"Quantum-resistant encryption at the highest level. Needs a recent "
+          "OpenPGP program on the sender's side."_s;
+    } else if (name == kBrainpoolP384) {
       p.name = kBrainpoolP256;
       p.key_algo = p.s_key_algo = u"brainpoolp256r1"_s;
-    }
-    if (p.key_algo == u"ed25519"_s && p.s_key_algo != u"cv25519"_s) {
-      p.hidden = false;  // the hybrid, not hidden then
-    }
-    if (p.name == kEd25519) {
-      p.hidden = false;
-      shipped.prepend(p);  // first, the recommended one then
-      continue;
     }
     shipped.append(p);
   }
@@ -708,8 +733,9 @@ TEST(KeyGenProfileUpgradeTest, WhatTheUserChoseIsKept) {
   const auto ed = Named(profiles, kEd25519);
   ASSERT_GE(ed, 0);
   EXPECT_FALSE(profiles.at(ed).hidden);
+  const auto defaults = MakeDefaultKeyGenProfiles();
   EXPECT_EQ(profiles.at(ed).description,
-            MakeDefaultKeyGenProfiles().at(1).description);
+            defaults.at(Named(defaults, kEd25519)).description);
   EXPECT_FALSE(profiles.at(Named(profiles, kEd25519Kem)).hidden);
 
   // The chosen Brainpool P-256 stays; P-384 joins it.
@@ -778,8 +804,9 @@ TEST(KeyGenProfileUpgradeTest, ARenameTakesTheChoicesAlong) {
   EXPECT_TRUE(ApplyKeyGenProfileUpgrade(settings, step));
   const auto& renamed = settings.profiles.at(1);
   EXPECT_EQ(renamed.name, kEd448 + u" (2)"_s);
+  const auto defaults = MakeDefaultKeyGenProfiles();
   EXPECT_EQ(renamed.description,
-            MakeDefaultKeyGenProfiles().front().description);
+            defaults.at(Named(defaults, kEd448)).description);
   EXPECT_EQ(settings.profiles.at(0), taken);
   EXPECT_EQ(settings.default_profile, renamed.name);
   EXPECT_EQ(settings.tile_profiles.value(KeyGenTileRole::kModern),

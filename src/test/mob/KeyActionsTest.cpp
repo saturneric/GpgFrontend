@@ -159,7 +159,7 @@ TEST_F(KeyActionsTest, TheRecommendedProfileComesFirst) {
   RunOnMainThread([this, &profiles]() { profiles = actions_->Profiles(); });
   ASSERT_FALSE(profiles.isEmpty());
   EXPECT_TRUE(profiles.front().toMap().value("name").toString().contains(
-      "Ed448", Qt::CaseInsensitive));
+      "P-384", Qt::CaseInsensitive));
   EXPECT_TRUE(profiles.front().toMap().value("warning").toString().isEmpty());
   // Each says the name it is stored under, which tells it from another
   // shown under the same translated name. The built-ins on 256-bit curves
