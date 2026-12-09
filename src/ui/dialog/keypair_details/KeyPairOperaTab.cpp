@@ -50,6 +50,7 @@
 #include "ui/function/ExportKey.h"
 #include "ui/function/GenerateRevocationCert.h"
 #include "ui/function/GpgErrorMessageBox.h"
+#include "ui/function/GpgOperaHelper.h"
 #include "ui/function/ImportKey.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/SetOwnerTrustLevel.h"
@@ -321,9 +322,26 @@ void KeyPairOperaTab::slot_import_revoke_cert() {
     return;
   }
 
-  const auto info =
-      KeyImportExportOperation::GetInstance(current_gpg_context_channel_)
-          .ImportRevCert(buffer);
+  // On the GPG runner, as every other key change here: under GnuPG the import
+  // waits on the keyring lock and the trust database.
+  const auto channel = current_gpg_context_channel_;
+  using Info =
+      decltype(KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+          buffer));
+  auto imported = std::make_shared<Info>();
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyPairOperaTab> self(this);
+  GpgOperaHelper::RunOffGuiThread(
+      this, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
+      channel, [=]() -> GFError {
+        *imported =
+            KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+                buffer);
+        return {};
+      });
+  if (self == nullptr) return;
+
+  const auto& info = *imported;
   if (info == nullptr || (info->new_revocations == 0 && info->imported == 0)) {
     QMessageBox::critical(
         this, tr("Error"),
