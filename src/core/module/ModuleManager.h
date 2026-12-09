@@ -430,6 +430,26 @@ inline void TriggerEvent(const EventIdentifier& event_id,
 }
 
 /**
+ * @brief The settings object a module's ModuleSO is stored in.
+ */
+auto GF_CORE_EXPORT ModuleSettingsObjectName(const QString& module_id)
+    -> QString;
+
+/**
+ * @brief A module's stored settings, as they are.
+ */
+auto GF_CORE_EXPORT ReadModuleSettings(const QString& module_id) -> ModuleSO;
+
+/**
+ * @brief Store the user's own choice whether a module activates by itself.
+ *
+ * Marked as the user's, so ReconcileModuleSettings() keeps it across a
+ * rebuild or an upgrade. Stored before this returns.
+ */
+void GF_CORE_EXPORT SetModuleAutoActivateByUser(const QString& module_id,
+                                                bool auto_activate);
+
+/**
  * @brief Reconcile a module's stored settings with the module now loaded.
  *
  * THE policy, used by the loader and by the Module Controller alike. A changed

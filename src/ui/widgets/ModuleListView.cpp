@@ -28,9 +28,7 @@
 
 #include "ModuleListView.h"
 
-#include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
-#include "core/struct/settings_object/ModuleSO.h"
 #include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
@@ -346,8 +344,7 @@ void ModuleListView::load_module_information() {
     const auto integrated_module = provenance.integrated;
     const auto activated = provenance.activated;
 
-    SettingsObject so(QString("module.%1.so").arg(module_id));
-    ModuleSO const module_so(so);
+    const auto module_so = Module::ReadModuleSettings(module_id);
 
     if (activated) active_count++;
 

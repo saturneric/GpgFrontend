@@ -223,4 +223,14 @@ TEST(ProfileAreaTraitsTest, ManagedKeyDatabaseDirsAreTheOnesThatTravel) {
   EXPECT_FALSE(dirs.contains("secure"));
 }
 
+TEST(ProfileAreaTraitsTest, OnlyDataObjectReferencesAreDataObjectNames) {
+  EXPECT_TRUE(IsDataObjectName(QString(64, QChar('a'))));
+  EXPECT_TRUE(IsDataObjectName(QString(32, QChar('0')) + QString(32, '9')));
+  EXPECT_FALSE(IsDataObjectName(QString(64, QChar('A'))));
+  EXPECT_FALSE(IsDataObjectName(QString(63, QChar('a'))));
+  EXPECT_FALSE(IsDataObjectName(QString(65, QChar('a'))));
+  EXPECT_FALSE(IsDataObjectName("gc_state.json"));
+  EXPECT_FALSE(IsDataObjectName({}));
+}
+
 }  // namespace GpgFrontend::Test

@@ -36,6 +36,7 @@
 #include "core/GFCoreInit.h"
 #include "core/function/GFBufferFactory.h"
 #include "core/function/PassphraseGenerator.h"
+#include "core/profile/ProfileAreaTraits.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/IOUtils.h"
@@ -182,12 +183,12 @@ auto CheckDataObjectByRef(const QString& ref_hex, bool expect_json,
     return r;
   }
 
-  if (data.Size() <= 32) {
+  if (data.Size() <= static_cast<size_t>(GpgFrontend::kDataObjectKeyIdLen)) {
     r.health = DataObjectHealth::kFILE_TOO_SMALL;
     return r;
   }
 
-  auto key_id = data.Left(32);
+  auto key_id = data.Left(GpgFrontend::kDataObjectKeyIdLen);
   r.key_id_hex = key_id.ConvertToQByteArray().toHex();
 
   auto key = GpgFrontend::ProfileSession::Instance().Keys().KeyById(key_id);
@@ -969,7 +970,7 @@ auto DataObjectOperator::read_decr_object(const GFBuffer& ref)
     return {};
   }
 
-  auto key_id = data.Left(32);
+  auto key_id = data.Left(kDataObjectKeyIdLen);
   auto key = key_mgr_.KeyById(key_id);
 
   if (key.Empty()) {

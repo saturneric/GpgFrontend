@@ -120,6 +120,15 @@ inline constexpr auto kProfileRootKeyName = "app.key";
 /// Where a profile tree sits inside a package, relative to the archive root.
 inline constexpr auto kProfileTreePrefix = "profile";
 
+/// The stored bytes of a data object begin with the id of the key that sealed
+/// them, and nothing else is bound to that prefix.
+inline constexpr qsizetype kDataObjectKeyIdLen = 32;
+
+/// Whether @p name is one DataObjectOperator writes in the data objects area:
+/// a 32-byte reference, lower-case hex. Its GC state file and anything a user
+/// dropped in there are not.
+auto GF_CORE_EXPORT IsDataObjectName(const QString &name) -> bool;
+
 /// @note The rows are copies. TraitsForArea() and TraitsForTopLevel() return
 /// pointers into the underlying constexpr array instead, so a pointer from one
 /// never equals the address of a row from the other; compare by `dir` or

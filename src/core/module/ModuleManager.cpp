@@ -1166,10 +1166,28 @@ auto ListRTChildKeys(const QString& namespace_, const QString& key)
   return ModuleManager::GetInstance().ListRTChildKeys(namespace_, key);
 }
 
+auto ModuleSettingsObjectName(const QString& module_id) -> QString {
+  return QString("module.%1.so").arg(module_id);
+}
+
+auto ReadModuleSettings(const QString& module_id) -> ModuleSO {
+  SettingsObject so(ModuleSettingsObjectName(module_id));
+  return ModuleSO(so);
+}
+
+void SetModuleAutoActivateByUser(const QString& module_id, bool auto_activate) {
+  SettingsObject so(ModuleSettingsObjectName(module_id));
+  ModuleSO module_so(so);
+
+  module_so.auto_activate = auto_activate;
+  module_so.set_by_user = true;
+  so.Store(module_so.ToJson());
+}
+
 auto ReconcileModuleSettings(const QString& module_id,
                              const QString& module_hash, bool integrated)
     -> ModuleSO {
-  SettingsObject so(QString("module.%1.so").arg(module_id));
+  SettingsObject so(ModuleSettingsObjectName(module_id));
   ModuleSO module_so(so);
 
   // A changed hash is a different build -- a developer's rebuild, or an

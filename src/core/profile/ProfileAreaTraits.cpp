@@ -255,6 +255,11 @@ auto ManagedKeyDatabaseDirs() -> QStringList {
   return kDirs;
 }
 
+auto IsDataObjectName(const QString &name) -> bool {
+  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
+  return kObjectName.match(name).hasMatch();
+}
+
 auto IsManagedKeyDatabasePath(const QString &relative_path) -> bool {
   if (relative_path.isEmpty()) return false;
 

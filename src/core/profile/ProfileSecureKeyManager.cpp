@@ -151,6 +151,38 @@ auto ProfileSecureKeyManager::RegisterKeyIds(QMap<GFBuffer, GFBuffer>& keys,
   return stable_id;
 }
 
+namespace {
+
+/// A fresh wrap secret, written to @p store under @p account and read back,
+/// or nothing when the store would not keep it (the entry is then removed).
+auto ProvisionWrapSecret(SystemSecretStore& store, const QString& account)
+    -> GFBufferOrNone {
+  const auto backend = store.Name();
+  auto secret = SecureRandomGenerator::Generate(kWrapSecretLen);
+  if (!secret) {
+    LOG_E() << "cannot generate a wrap secret: no random source";
+    return {};
+  }
+
+  if (!store.Write(account, *secret)) {
+    LOG_W() << "writing the wrap secret failed, backend:" << backend;
+    return {};
+  }
+
+  // Read it back before anything depends on it. A locked keyring or a missing
+  // entitlement can accept a write and still not return it, and finding that
+  // out now is the difference between a no-op and an unopenable key file.
+  auto verify = store.Read(account);
+  if (!verify || *verify != *secret) {
+    LOG_W() << "wrap secret did not read back intact, backend:" << backend;
+    store.Remove(account);
+    return {};
+  }
+  return *secret;
+}
+
+}  // namespace
+
 auto ProfileSecureKeyManager::ResolveWrapSecret(const QString& key_path,
                                                 SystemSecretStore* store,
                                                 bool intent_enabled,
@@ -271,26 +303,8 @@ auto ProfileSecureKeyManager::ResolveWrapSecret(const QString& key_path,
     return {AppKeyWrapStatus::kSTORE_UNAVAILABLE, {}, backend};
   }
 
-  auto secret = SecureRandomGenerator::Generate(kWrapSecretLen);
-  if (!secret) {
-    LOG_E() << "cannot generate a wrap secret: no random source";
-    return {AppKeyWrapStatus::kSTORE_UNAVAILABLE, {}, backend};
-  }
-
-  if (!store->Write(account, *secret)) {
-    LOG_W() << "writing the wrap secret failed, backend:" << backend;
-    return {AppKeyWrapStatus::kSTORE_UNAVAILABLE, {}, backend};
-  }
-
-  // Read it back before anything depends on it. A locked keyring or a missing
-  // entitlement can accept a write and still not return it, and finding that
-  // out now is the difference between a no-op and an unopenable key file.
-  auto verify = store->Read(account);
-  if (!verify || *verify != *secret) {
-    LOG_W() << "wrap secret did not read back intact, backend:" << backend;
-    store->Remove(account);
-    return {AppKeyWrapStatus::kSTORE_UNAVAILABLE, {}, backend};
-  }
+  auto secret = ProvisionWrapSecret(*store, account);
+  if (!secret) return {AppKeyWrapStatus::kSTORE_UNAVAILABLE, {}, backend};
 
   // No key file yet: nothing to convert, the caller will create it encrypted.
   if (!key_exists) {
@@ -400,27 +414,10 @@ auto ProfileSecureKeyManager::ChangeProtection(
 
   GFBuffer secret;
   if (to == AppKeyProtection::kKEYCHAIN) {
-    auto generated = SecureRandomGenerator::Generate(kWrapSecretLen);
+    auto generated = ProvisionWrapSecret(*store, account);
     if (!generated) {
-      LOG_E() << "cannot generate a wrap secret: no random source";
       return {AppKeyProtectionStatus::kSTORE_UNAVAILABLE, backend};
     }
-
-    if (!store->Write(account, *generated)) {
-      LOG_W() << "writing the wrap secret failed, backend:" << backend;
-      return {AppKeyProtectionStatus::kSTORE_UNAVAILABLE, backend};
-    }
-
-    // Read it back before anything depends on it. A locked keyring or a missing
-    // entitlement can accept a write and still not return it, and finding that
-    // out now is the difference between a no-op and an unopenable key file.
-    auto verify = store->Read(account);
-    if (!verify || *verify != *generated) {
-      LOG_W() << "wrap secret did not read back intact, backend:" << backend;
-      store->Remove(account);
-      return {AppKeyProtectionStatus::kSTORE_UNAVAILABLE, backend};
-    }
-
     secret = *generated;
   }
 
@@ -577,23 +574,16 @@ auto ProfileSecureKeyManager::WouldOrphanSealedData(
     const ProfileAccessor& accessor) -> bool {
   if (accessor.Exists(ProfileArea::kSecure, kRootKeyName)) return false;
 
-  // Only names DataObjectOperator itself writes count: 32 bytes of reference,
-  // hex encoded. Its GC state file and anything a user dropped in there do not.
-  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
+  // Only names DataObjectOperator itself writes count.
   const auto names = accessor.List(ProfileArea::kDataObjects, "*");
-  return std::any_of(names.cbegin(), names.cend(), [](const QString& name) {
-    return kObjectName.match(name).hasMatch();
-  });
+  return std::any_of(names.cbegin(), names.cend(), IsDataObjectName);
 }
 
 auto ProfileSecureKeyManager::KeyOpensStoredObjects(
     const ProfileAccessor& accessor, const GFBuffer& key) -> bool {
-  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
-  constexpr qsizetype kKeyIdLen = 32;
-
   QStringList objects;
   for (const auto& name : accessor.List(ProfileArea::kDataObjects, "*")) {
-    if (kObjectName.match(name).hasMatch()) objects << name;
+    if (IsDataObjectName(name)) objects << name;
   }
   if (objects.isEmpty()) return true;
 
@@ -611,8 +601,9 @@ auto ProfileSecureKeyManager::KeyOpensStoredObjects(
   return std::any_of(
       objects.cbegin(), objects.cend(), [&](const QString& name) {
         const auto data = accessor.Read(ProfileArea::kDataObjects, name);
-        return data && data->Size() > static_cast<size_t>(kKeyIdLen) &&
-               ids.contains(data->Left(kKeyIdLen));
+        return data &&
+               data->Size() > static_cast<size_t>(kDataObjectKeyIdLen) &&
+               ids.contains(data->Left(kDataObjectKeyIdLen));
       });
 }
 
@@ -846,15 +837,14 @@ auto ProfileSecureKeyManager::Load(const GFBuffer& pin, const GFBuffer& wrap,
 auto ProfileSecureKeyManager::RefileLegacyObjects() -> int {
   if (legacy_aliases_.isEmpty()) return 0;
 
-  // Only names DataObjectOperator itself writes. The key id is a plain 32-byte
-  // prefix that nothing else is bound to, so moving an object from the alias
-  // to the stable id is a rewrite of that prefix alone.
-  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
-  constexpr qsizetype kKeyIdLen = 32;
+  // Only names DataObjectOperator itself writes. The key id is a plain prefix
+  // that nothing else is bound to, so moving an object from the alias to the
+  // stable id is a rewrite of that prefix alone.
+  constexpr auto kKeyIdLen = kDataObjectKeyIdLen;
 
   int refiled = 0;
   for (const auto& name : accessor_->List(ProfileArea::kDataObjects, "*")) {
-    if (!kObjectName.match(name).hasMatch()) continue;
+    if (!IsDataObjectName(name)) continue;
 
     auto data = accessor_->Read(ProfileArea::kDataObjects, name);
     if (!data || data->Size() <= static_cast<size_t>(kKeyIdLen)) continue;

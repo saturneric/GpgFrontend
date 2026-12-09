@@ -41,6 +41,7 @@
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/Profile.h"
 #include "core/profile/ProfileRegistry.h"
@@ -2518,7 +2519,8 @@ TEST(KeyDatabaseRuntimeTest, ACandidateIsBuiltBesideTheRuntimeInUse) {
   // Not in use until published: nothing resolves onto it, and modules do not
   // see it in the register table.
   EXPECT_EQ(ResolveDatabaseHandle("id-rt-a"), -1);
-  const auto published = Module::ListRTChildKeys("core", "gpgme.ctx.list");
+  const auto published =
+      Module::ListRTChildKeys("core", Module::GRTKeyDatabaseListKey());
   for (const auto& channel : channels) {
     EXPECT_FALSE(published.contains(QString::number(channel.handle)));
   }

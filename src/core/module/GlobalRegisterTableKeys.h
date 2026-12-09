@@ -57,6 +57,10 @@
  *   stats.operations.<op>.failed       int      ...and those that errored
  *   stats.module_load.<field>          int      loaded/refused/hashed_bytes/
  *                                               peak_native
+ *   gpgme.ctx.list.<channel>.<field>   mixed    the key databases in use:
+ *                                               channel/database_id/
+ *                                               database_name/database_path/
+ *                                               backend_type ("gnupg"/"rpgp")
  *
  * A module or command id holds dots, and the table splits keys on dots, so an
  * id is folded into ONE path segment (<seg>) with GRTSegment(). Without that,
@@ -138,6 +142,14 @@ inline auto GRTOperationStatKey(const QString& operation, const QString& field)
 
 inline auto GRTModuleLoadStatKey(const QString& field) -> QString {
   return u"stats.module_load.%1"_s.arg(field);
+}
+
+/// The list of key databases in use, one child per channel. Published under
+/// this name for every engine, GnuPG or not.
+inline auto GRTKeyDatabaseListKey() -> QString { return u"gpgme.ctx.list"_s; }
+
+inline auto GRTKeyDatabaseListKey(int channel) -> QString {
+  return GRTKeyDatabaseListKey() + "." + QString::number(channel);
 }
 
 }  // namespace GpgFrontend::Module

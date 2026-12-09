@@ -30,7 +30,6 @@
 #include <QThread>
 
 #include "core/function/GFBufferFactory.h"
-#include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
 #include "core/struct/settings_object/ModuleSO.h"
 #include "core/utils/IOUtils.h"
@@ -248,13 +247,8 @@ TEST_F(GFCoreTest, ASettingsReconcileKeepsTheUsersChoiceAcrossARebuild) {
   EXPECT_TRUE(first.auto_activate) << "integrated modules start on";
   EXPECT_FALSE(first.set_by_user);
 
-  {
-    SettingsObject so(QString("module.%1.so").arg(id));
-    ModuleSO chosen(so);
-    chosen.auto_activate = false;
-    chosen.set_by_user = true;
-    so.Store(chosen.ToJson());
-  }
+  Module::SetModuleAutoActivateByUser(id, false);
+  EXPECT_FALSE(Module::ReadModuleSettings(id).auto_activate);
 
   const auto upgraded = Module::ReconcileModuleSettings(id, "hash-2", true);
   EXPECT_EQ(upgraded.module_hash, "hash-2");

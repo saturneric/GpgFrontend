@@ -40,6 +40,7 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/CommonTraits.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
@@ -56,7 +57,7 @@ auto BackendTypeOf(OpenPGPEngine engine) -> QString {
 void PublishChannelToRegisterTable(int channel, const QString& id,
                                    const QString& name, const QString& path,
                                    OpenPGPEngine engine) {
-  const auto prefix = QString("gpgme.ctx.list.%1").arg(channel);
+  const auto prefix = Module::GRTKeyDatabaseListKey(channel);
   Module::UpsertRTValue("core", prefix + ".channel", channel);
   Module::UpsertRTValue("core", prefix + ".database_id", id);
   Module::UpsertRTValue("core", prefix + ".database_name", name);
@@ -396,7 +397,7 @@ auto EngineLease::IsHeld() const -> bool { return token_ != nullptr; }
 void EngineLease::Release() { token_.reset(); }
 
 void PublishRuntimeToRegisterTable() {
-  Module::RemoveRTValue("core", "gpgme.ctx.list");
+  Module::RemoveRTValue("core", Module::GRTKeyDatabaseListKey());
   for (const auto& info : ListRuntimeChannels()) {
     if (info.state != ChannelHandleState::kAVAILABLE) continue;
     PublishChannelToRegisterTable(

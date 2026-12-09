@@ -787,7 +787,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     RegisterChannelHandle(handle, key_db.id, false);
     DescribeChannelHandle(handle, key_db.name, key_db.path, key_db.backend_type,
                           index);
-    Module::RemoveRTValue("core", QString("gpgme.ctx.list.%1").arg(handle));
+    Module::RemoveRTValue("core", Module::GRTKeyDatabaseListKey(handle));
   };
 
   const auto chosen_choice = engine_of(chosen_index);
@@ -889,8 +889,8 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
             RegisterChannelHandle(channel_index, key_db.id, false);
             DescribeChannelHandle(channel_index, key_db.name, key_db.path,
                                   key_db.backend_type, i);
-            Module::RemoveRTValue(
-                "core", QString("gpgme.ctx.list.%1").arg(channel_index));
+            Module::RemoveRTValue("core",
+                                  Module::GRTKeyDatabaseListKey(channel_index));
           };
 
           // Same check for both engines: guarding only GnuPG here meant a
