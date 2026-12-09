@@ -87,13 +87,13 @@ auto SetExpireGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     // gpgme takes seconds from now, and 0 means "never". A date that has
     // already passed came out negative, wrapped to a huge unsigned value, and
     // set an expiry far in the future; one within the second set none at all.
-    const auto secs = QDateTime::currentDateTime().secsTo(expires.value());
-    if (secs <= 0) {
+    const auto secs = GpgmeSecondsFromNow(expires.value());
+    if (!secs) {
       LOG_W() << "refusing an expiry date that is not in the future:"
               << expires.value();
       return GPG_ERR_INV_VALUE;
     }
-    expires_time = static_cast<unsigned long>(secs);
+    expires_time = *secs;
   }
 
   const auto is_primary = key->Fingerprint() == skey_fpr || skey_fpr.isEmpty();
@@ -411,9 +411,9 @@ auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   if (expires == std::nullopt) {
     flags |= GPGME_KEYSIGN_NOEXPIRE;
   } else {
-    const auto secs = QDateTime::currentDateTime().secsTo(*expires);
-    if (secs <= 0) return GPG_ERR_INV_VALUE;
-    expires_time = static_cast<unsigned long>(secs);
+    const auto secs = GpgmeSecondsFromNow(*expires);
+    if (!secs) return GPG_ERR_INV_VALUE;
+    expires_time = *secs;
   }
 
   // Not SetSignersGnuPGImpl(): that keeps only keys able to sign data, while a

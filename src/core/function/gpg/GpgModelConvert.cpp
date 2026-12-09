@@ -329,6 +329,13 @@ auto GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t {
   return static_cast<gpgme_key_t>(key.Native().get());
 }
 
+auto GpgmeSecondsFromNow(const QDateTime& expires)
+    -> std::optional<unsigned long> {
+  const auto secs = QDateTime::currentDateTime().secsTo(expires);
+  if (secs <= 0) return std::nullopt;
+  return static_cast<unsigned long>(secs);
+}
+
 auto GpgmeKeyArray(const QList<GpgKey>& keys) -> QList<gpgme_key_t> {
   QList<gpgme_key_t> array;
   array.reserve(keys.size() + 1);

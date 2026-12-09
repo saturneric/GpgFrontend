@@ -50,9 +50,7 @@ namespace {
 auto ExpiresFromNow(const KeyGenerateInfo& params)
     -> std::optional<unsigned long> {
   if (params.IsNonExpired()) return 0UL;
-  const auto secs = QDateTime::currentDateTime().secsTo(params.GetExpireTime());
-  if (secs <= 0) return std::nullopt;
-  return static_cast<unsigned long>(secs);
+  return GpgmeSecondsFromNow(params.GetExpireTime());
 }
 
 /// The gpgme_op_createkey() / gpgme_op_createsubkey() flags for @p params.
