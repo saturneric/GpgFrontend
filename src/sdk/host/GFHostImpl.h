@@ -76,7 +76,8 @@ namespace gf_host {
 auto GFBufferNewFromBytes(const void* data, size_t size) -> GFBufferRef;
 auto GFBufferData(GFBufferView buf) -> const void*;
 auto GFBufferSize(GFBufferView buf) -> size_t;
-/// Borrowed view -> a core GFBuffer, copying the octets verbatim.
+/// Borrowed view -> a core GFBuffer, copying the octets verbatim. A stale
+/// handle reads as an empty buffer, so use this only where both are refused.
 auto GFBufferViewToCore(GFBufferView buf) -> GpgFrontend::GFBuffer;
 void GFBufferZeroize(GFBufferRef buf);
 void GFBufferRelease(GFBufferRef buf);

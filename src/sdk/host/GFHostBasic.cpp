@@ -101,13 +101,13 @@ void GFExecuteCommandBatchSync(const QByteArray& module,
   GpgFrontend::GpgCommandExecutor::ExecuteConcurrentlySync(core_contexts);
 }
 
+namespace {
+
 auto StrlenSafe(const char* str, size_t max_len) -> size_t {
   const char* end = static_cast<const char*>(memchr(str, '\0', max_len));
   if (end == nullptr) return max_len;
   return end - str;
 }
-
-namespace {
 
 /// One scan limit past the maximum, so a string that is exactly too long is
 /// refused instead of silently truncated to the limit.

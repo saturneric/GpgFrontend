@@ -79,11 +79,6 @@ using namespace gf_host;  // NOLINT(build/namespaces)
 
 namespace {
 
-using gf_sdk_internal::BeginCall;
-using gf_sdk_internal::CallTicket;
-using gf_sdk_internal::EndCall;
-using gf_sdk_internal::ScopedContextAttribution;
-
 /// The GF_HOST_CAP_* values and ModuleCapability must agree; they are written
 /// down in two places because gf_core must not include the SDK's headers.
 static_assert(GF_HOST_CAP_GPG == 1U << 0, "capability bits moved");
