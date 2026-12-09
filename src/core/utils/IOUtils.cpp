@@ -28,7 +28,6 @@
 
 #include "IOUtils.h"
 
-#include "core/function/GFBufferFactory.h"
 #include "core/utils/FilesystemUtils.h"
 #include "plat/common/PlatformFs.h"
 
@@ -287,28 +286,6 @@ auto FormatFileHashInfo(const QList<QPair<QString, QString>>& fields)
   return ss.readAll();
 }
 
-auto CalculateHash(const QString& file_path) -> QString {
-  QFileInfo const info(file_path);
-  const auto fields = CalculateFileHashInfo(file_path);
-  if (fields.isEmpty()) {
-    QString buffer;
-    QTextStream ss(&buffer);
-    ss << "# " << QCoreApplication::tr("Error: cannot read target file")
-       << Qt::endl;
-    ss << "- " << QCoreApplication::tr("Filename") << QCoreApplication::tr(": ")
-       << info.fileName() << Qt::endl;
-    return ss.readAll();
-  }
-
-  return FormatFileHashInfo(fields);
-}
-
-auto GetTempFilePath() -> QString {
-  QString const temp_dir = QDir::tempPath();
-  QString const filename = QUuid::createUuid().toString() + ".data";
-  return temp_dir + "/" + filename;
-}
-
 namespace {
 
 /// A new owner-only file in the temp directory holding @p data, or an empty
@@ -519,37 +496,6 @@ auto DirectorySize(const QString& path) -> qint64 {
     }
   }
   return total;
-}
-
-auto CalculateBinaryChacksum(QIODevice& io) -> QString {
-  // Integrity digests belong to GFBufferFactory, which is where the module
-  // pipeline computes every one it compares against. This kept a private
-  // QCryptographicHash loop, so the digest a module was admitted on came from
-  // a different library than the digest its package was signed over.
-  // (GetFileDigestsQt() above is unrelated: it offers several algorithms for
-  // the file-info panel to display, and nothing decides anything on its
-  // output.)
-  return GFBufferFactory::Sha256HexOfDevice(io);
-}
-
-auto CalculateBinaryChacksum(const QString& path) -> QString {
-  // check file info and access rights
-  QFileInfo info(path);
-  if (!info.exists() || !info.isFile() || !info.isReadable()) {
-    LOG_W() << "get info for file: " << info.filePath()
-            << " error, exists: " << info.exists();
-    return {};
-  }
-
-  // open and read file
-  QFile f(info.filePath());
-  if (!f.open(QIODevice::ReadOnly)) {
-    LOG_W() << "open " << path
-            << "to calculate checksum error: " << f.errorString();
-    return {};
-  }
-
-  return CalculateBinaryChacksum(f);
 }
 
 }  // namespace GpgFrontend

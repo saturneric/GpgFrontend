@@ -30,6 +30,8 @@
 
 #include <qglobal.h>
 
+#include <QDir>
+#include <QUuid>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -259,6 +261,10 @@ auto GenerateRandomString(size_t length) -> QString {
   }
 
   return random_string;
+}
+
+auto GetTempFilePath() -> QString {
+  return QDir::tempPath() + "/" + QUuid::createUuid().toString() + ".data";
 }
 
 }  // namespace GpgFrontend::Test

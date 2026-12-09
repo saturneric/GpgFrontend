@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include "core/function/GFBufferFactory.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
 #include "core/struct/settings_object/ModuleSO.h"
@@ -116,7 +117,7 @@ TEST_F(GFCoreTest, ModuleLibrarySearchPathIsTheModuleDirectory) {
             QDir::toNativeSeparators(QDir(tmp.path()).absolutePath()));
 }
 
-TEST_F(GFCoreTest, CalculateBinaryChacksumOfOpenDeviceMatchesPath) {
+TEST_F(GFCoreTest, Sha256HexOfOpenDeviceMatchesPath) {
   QTemporaryDir tmp;
   ASSERT_TRUE(tmp.isValid());
 
@@ -129,12 +130,12 @@ TEST_F(GFCoreTest, CalculateBinaryChacksumOfOpenDeviceMatchesPath) {
   // the device is deliberately advanced first: the overload must rewind it
   ASSERT_EQ(f.read(8).size(), 8);
 
-  const auto from_device = CalculateBinaryChacksum(f);
+  const auto from_device = GFBufferFactory::Sha256HexOfDevice(f);
   EXPECT_FALSE(from_device.isEmpty());
-  EXPECT_EQ(from_device, CalculateBinaryChacksum(path));
+  EXPECT_EQ(from_device, GFBufferFactory::Sha256HexOfFile(path));
 }
 
-TEST_F(GFCoreTest, CalculateBinaryChacksumOfClosedDeviceIsEmpty) {
+TEST_F(GFCoreTest, Sha256HexOfClosedDeviceIsEmpty) {
   QTemporaryDir tmp;
   ASSERT_TRUE(tmp.isValid());
 
@@ -142,7 +143,7 @@ TEST_F(GFCoreTest, CalculateBinaryChacksumOfClosedDeviceIsEmpty) {
   ASSERT_TRUE(WriteFile(path, QByteArrayLiteral("data")));
 
   QFile f(path);
-  EXPECT_TRUE(CalculateBinaryChacksum(f).isEmpty());
+  EXPECT_TRUE(GFBufferFactory::Sha256HexOfDevice(f).isEmpty());
 }
 
 TEST_F(GFCoreTest, ModuleLibraryFileNameRuleMatchesTheScanFilter) {

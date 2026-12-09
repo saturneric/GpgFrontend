@@ -135,11 +135,6 @@ TEST(BufferFactoryHashTest, BytesDeviceAndFileAgreeOnTheSameContent) {
     f.close();
     EXPECT_EQ(GFBufferFactory::Sha256HexOfFile(path), expected)
         << "file disagreed with bytes, case " << n;
-
-    // CalculateBinaryChacksum() now delegates here. It is the accessor the
-    // module loader hashes a loose library through, so its answer must be the
-    // same answer -- this is what the backend swap could have broken.
-    EXPECT_EQ(CalculateBinaryChacksum(path), expected);
   }
 }
 

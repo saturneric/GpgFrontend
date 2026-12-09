@@ -81,16 +81,6 @@ auto GF_CORE_EXPORT WriteFile(const QString& file_name, const QByteArray& data)
     -> bool;
 
 /**
- * @brief The file hash report as text: FormatFileHashInfo() of
- * CalculateFileHashInfo().
- *
- * @param file_path path to the file to hash
- * @return the report (name, size, MD5, SHA-1, SHA-256), or an error report
- * naming the file when it cannot be read
- */
-auto GF_CORE_EXPORT CalculateHash(const QString& file_path) -> QString;
-
-/**
  * @brief Compute the file hash report as structured (key, value) field pairs.
  *
  * This is the source of truth for the hash report: the file is read and hashed
@@ -114,37 +104,6 @@ auto GF_CORE_EXPORT CalculateFileHashInfo(const QString& file_path)
  */
 auto GF_CORE_EXPORT
 FormatFileHashInfo(const QList<QPair<QString, QString>>& fields) -> QString;
-
-/**
- * @brief Calculate a checksum of the data behind an already open device.
- *
- * The device is rewound before hashing, so a caller that has already read a
- * header from it can reuse the very same handle instead of reopening the path.
- * This is what lets a module binary be hashed and loaded from one single open.
- *
- * @param io an open, readable and seekable device
- * @return hex-encoded checksum string, empty on error
- */
-auto GF_CORE_EXPORT CalculateBinaryChacksum(QIODevice& io) -> QString;
-
-/**
- * @brief Calculate a checksum of a binary file and return it as a hex string.
- *
- * @param path path to the binary file
- * @return hex-encoded checksum string
- */
-auto GF_CORE_EXPORT CalculateBinaryChacksum(const QString& path) -> QString;
-
-/**
- * @brief Return a fresh path in the system temp directory.
- *
- * Nothing is created there, so another user sharing the directory could
- * create it first: for data, use CreateTempFileAndWriteData(), which creates
- * its file exclusively and owner-only.
- *
- * @return absolute path to a temporary file (not yet created)
- */
-auto GF_CORE_EXPORT GetTempFilePath() -> QString;
 
 /**
  * @brief Create a new owner-only temporary file, write string @p data to it,

@@ -147,4 +147,15 @@ const int kRpgpChannelForUnitTest = 1;
  * @return QString
  */
 auto GenerateRandomString(size_t length) -> QString;
+
+/**
+ * @brief Return a fresh path in the system temp directory, for a test's
+ * output.
+ *
+ * Nothing is created there, so another user sharing the directory could
+ * create it first: fine for a test's own output, never for real data.
+ *
+ * @return absolute path to a temporary file (not yet created)
+ */
+auto GetTempFilePath() -> QString;
 }  // namespace GpgFrontend::Test

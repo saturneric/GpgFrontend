@@ -113,16 +113,12 @@ TEST(IOUtilsHashTest, FormatFileHashInfoRendersEveryField) {
   }
 }
 
-TEST(IOUtilsHashTest, CalculateHashOnUnreadablePathReportsError) {
+TEST(IOUtilsHashTest, CalculateFileHashInfoOnUnreadablePathIsEmpty) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());
   const QString missing = temp_dir.path() + "/does-not-exist.bin";
 
   EXPECT_TRUE(CalculateFileHashInfo(missing).isEmpty());
-
-  const QString text = CalculateHash(missing);
-  EXPECT_TRUE(
-      text.contains(QCoreApplication::tr("Error: cannot read target file")));
 }
 
 TEST(IOUtilsSafeOutputTest, TempPathIsStagedOutsideTheOutputDirectory) {
