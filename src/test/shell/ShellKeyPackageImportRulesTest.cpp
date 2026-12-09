@@ -190,19 +190,34 @@ TEST(ShellKeyPackageImportRulesTest, ProblemsComeInTheOrderTheStepsAsk) {
 TEST(ShellKeyPackageImportRulesTest, AWrongPinIsAnsweredWithAnotherTry) {
   // The operator's message for a key file that does not open with the PIN.
   const auto failure =
-      DescribeKeyPackageImportError("Decrypt the Key of Key Package Failed");
+      DescribeKeyPackageImportError(kKeyPackageKeyFileDecryptError);
   EXPECT_TRUE(failure.retry_pin);
   EXPECT_TRUE(failure.message.contains("PIN"));
 }
 
 TEST(ShellKeyPackageImportRulesTest, OtherFailuresAreNotBlamedOnThePin) {
-  for (const auto* error :
-       {"Decrypt the Key Package Failed", "Read Key Package Failed",
-        "Read the Key of Key Package Failed",
-        "Import Key Data in the Key Package Failed", "something new"}) {
+  for (const auto* error : {kKeyPackageDecryptError, kKeyPackageReadError,
+                            kKeyPackageKeyFileReadError,
+                            kKeyPackageImportKeysError, "something new"}) {
     const auto failure = DescribeKeyPackageImportError(error);
     EXPECT_FALSE(failure.retry_pin) << error;
     EXPECT_FALSE(failure.message.isEmpty()) << error;
+  }
+}
+
+TEST(ShellKeyPackageImportRulesTest,
+     EveryStageTheOperatorReportsHasItsOwnWords) {
+  // What the operator reports and what is matched here come from one list
+  // (KeyPackageOperator.h): none of them may fall through to the words for an
+  // unknown failure.
+  const auto unknown = DescribeKeyPackageImportError("something new").message;
+  for (const auto* error :
+       {kKeyPackageReadError, kKeyPackageKeyFileReadError,
+        kKeyPackageKeyFileDecryptError, kKeyPackageDecryptError,
+        kKeyPackageDamagedError, kKeyPackageNoSelectedKeyError,
+        kKeyPackageImportKeysError, Shell::kKeyPackageKeysUnreadableError,
+        Shell::kKeyPackageHoldsNoKeysError}) {
+    EXPECT_NE(DescribeKeyPackageImportError(error).message, unknown) << error;
   }
 }
 

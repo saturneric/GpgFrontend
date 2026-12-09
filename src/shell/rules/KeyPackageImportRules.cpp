@@ -175,30 +175,31 @@ auto DescribeKeyPackageImportProblem(KeyPackageImportProblem problem)
 
 auto DescribeKeyPackageImportError(const QString& error)
     -> KeyPackageImportFailure {
-  // The operator's own strings, stage by stage. Matched exactly: a reworded
-  // stage falls through to the generic message rather than to a wrong one.
-  if (error == u"Decrypt the Key of Key Package Failed"_s) {
+  // The operator's own strings, stage by stage (KeyPackageOperator.h).
+  // Matched exactly: anything else falls through to the generic message
+  // rather than to a wrong one.
+  if (error == QLatin1String(kKeyPackageKeyFileDecryptError)) {
     return {QObject::tr("The PIN is wrong, or this key file belongs to another "
                         "package. Check both and try again."),
             true};
   }
-  if (error == u"Decrypt the Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageDecryptError)) {
     return {QObject::tr("The key file opened, but it does not belong to this "
                         "package. Choose the key file exported with it."),
             false};
   }
-  if (error == u"Read Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageReadError)) {
     return {QObject::tr("The key package could not be read."), false};
   }
-  if (error == u"Read the Key of Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageKeyFileReadError)) {
     return {QObject::tr("The key file could not be read."), false};
   }
-  if (error == u"No Selected Key Found in the Key Package"_s) {
+  if (error == QLatin1String(kKeyPackageNoSelectedKeyError)) {
     return {QObject::tr("None of the ticked keys could be read from the "
                         "package."),
             false};
   }
-  if (error == u"The Key Package Is Damaged"_s) {
+  if (error == QLatin1String(kKeyPackageDamagedError)) {
     return {QObject::tr("This key package is damaged: its header cannot be "
                         "read, so it cannot be opened."),
             false};
@@ -211,7 +212,7 @@ auto DescribeKeyPackageImportError(const QString& error)
   if (error == QLatin1String(kKeyPackageHoldsNoKeysError)) {
     return {QObject::tr("The package opened, but it holds no keys."), false};
   }
-  if (error == u"Import Key Data in the Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageImportKeysError)) {
     return {QObject::tr("The package opened, but its keys could not be "
                         "imported into this key database."),
             false};

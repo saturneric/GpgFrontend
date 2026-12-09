@@ -687,7 +687,7 @@ void ImportKeyPackageDialog::start_open() {
           op_hd();
           if (self == nullptr) return;
 
-          QString error = u"Read Key Package Failed"_s;
+          QString error = QString{kKeyPackageReadError};
           GFBuffer key_data;
           if (data_object != nullptr &&
               data_object->Check<QString, GFBuffer>()) {

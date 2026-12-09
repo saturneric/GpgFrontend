@@ -144,7 +144,7 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
             const GFBuffer& secret) -> std::tuple<QString, GFBuffer> {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) {
-    return {{"Read Key Package Failed"}, {}};
+    return {QString{kKeyPackageReadError}, {}};
   }
 
   Rust::GfrKeypackHeaderC header{};
@@ -155,11 +155,11 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
   // Closed before the file it reads from.
   const auto close = qScopeGuard([&pack]() { Rust::gfr_keypack_close(pack); });
   if (status != Rust::GfrStatus::Success) {
-    auto detail = RustErrorDetail(u"Decrypt the Key Package Failed"_s);
+    auto detail = RustErrorDetail(QString{kKeyPackageDecryptError});
     // A wrong PIN or key reads the same as with version 2, so the import
     // wizard asks for it again where it was typed.
     if (status == Rust::GfrStatus::ErrorWrongPassword) {
-      detail = u"Decrypt the Key of Key Package Failed"_s;
+      detail = QString{kKeyPackageKeyFileDecryptError};
     }
     return {detail, {}};
   }
@@ -176,7 +176,7 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
     }
     Rust::gfr_keypack_free_key(&key);
     if (read != Rust::GfrStatus::Success) {
-      return {RustErrorDetail(u"Decrypt the Key Package Failed"_s), {}};
+      return {RustErrorDetail(QString{kKeyPackageDecryptError}), {}};
     }
   }
   return {QString{}, key_data};
@@ -335,7 +335,7 @@ auto KeyPackageOperator::ImportKeyPackage(const QString& key_package_path,
 
   auto p_info =
       KeyImportExportOperation::GetInstance(GetChannel()).ImportKey(key_data);
-  if (!p_info) return {{"Import Key Data in the Key Package Failed"}, {}};
+  if (!p_info) return {QString{kKeyPackageImportKeysError}, {}};
 
   return {QString{}, p_info};
 }
@@ -353,14 +353,14 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
 
   auto [succ_p, encrypted_passphrase] = ReadFileGFBuffer(key_path);
   if (!succ_p || encrypted_passphrase.Empty()) {
-    return {{"Read the Key of Key Package Failed"}, {}};
+    return {QString{kKeyPackageKeyFileReadError}, {}};
   }
 
 #ifdef HAS_RUST_SUPPORT
   if (const auto info = ReadV3Header(key_package_path)) {
     // Not handed to the version 2 reader, which would only say the PIN is
     // wrong however often it is typed.
-    if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
+    if (info->damaged) return {QString{kKeyPackageDamagedError}, {}};
     return OpenV3(key_package_path, pin, encrypted_passphrase, {});
   }
 #else
@@ -370,13 +370,13 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
 #endif
 
   auto [succ_e, encrypted] = ReadFileGFBuffer(key_package_path);
-  if (!succ_e || encrypted.Empty()) return {{"Read Key Package Failed"}, {}};
+  if (!succ_e || encrypted.Empty()) return {QString{kKeyPackageReadError}, {}};
 
   auto passphrase = GFBufferFactory::Decrypt(pin, encrypted_passphrase);
-  if (!passphrase) return {{"Decrypt the Key of Key Package Failed"}, {}};
+  if (!passphrase) return {QString{kKeyPackageKeyFileDecryptError}, {}};
 
   auto key_data = GFBufferFactory::Decrypt(*passphrase, encrypted);
-  if (!key_data) return {{"Decrypt the Key Package Failed"}, {}};
+  if (!key_data) return {QString{kKeyPackageDecryptError}, {}};
 
   return {QString{}, *key_data};
 }
@@ -444,12 +444,11 @@ auto KeyPackageOperator::ImportKeyPackageKeys(const GFBuffer& key_data,
       selected.Append("\n", 1);
     }
   }
-  if (selected.Empty())
-    return {{"No Selected Key Found in the Key Package"}, {}};
+  if (selected.Empty()) return {QString{kKeyPackageNoSelectedKeyError}, {}};
 
   auto p_info =
       KeyImportExportOperation::GetInstance(GetChannel()).ImportKey(selected);
-  if (!p_info) return {{"Import Key Data in the Key Package Failed"}, {}};
+  if (!p_info) return {QString{kKeyPackageImportKeysError}, {}};
 
   return {QString{}, p_info};
 }
@@ -636,8 +635,8 @@ auto KeyPackageOperator::OpenPublicKeyPackage(const QString& key_package_path)
   return {u"Key package version 3 needs the rPGP engine"_s, {}};
 #else
   const auto info = ReadV3Header(key_package_path);
-  if (!info) return {u"Read Key Package Failed"_s, {}};
-  if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
+  if (!info) return {QString{kKeyPackageReadError}, {}};
+  if (info->damaged) return {QString{kKeyPackageDamagedError}, {}};
   if (info->NeedsKey()) return {u"The Key Package Needs Its Key"_s, {}};
   return OpenV3(key_package_path, {}, {}, {});
 #endif

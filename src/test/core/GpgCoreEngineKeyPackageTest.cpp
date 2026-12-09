@@ -89,7 +89,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageOpensOnlyWithItsPin) {
   // the wizard can ask for it again.
   auto [wrong_err, wrong_data] =
       opera.OpenKeyPackage(package_path, key_path, GFBuffer(QString("nope")));
-  EXPECT_EQ(wrong_err, "Decrypt the Key of Key Package Failed");
+  EXPECT_EQ(wrong_err, QString{kKeyPackageKeyFileDecryptError});
   EXPECT_TRUE(wrong_data.Empty());
 
   auto [err, data] = opera.OpenKeyPackage(package_path, key_path,
