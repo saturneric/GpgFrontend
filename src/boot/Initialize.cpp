@@ -42,6 +42,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/PassphraseService.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #if GF_ENGINE_GNUPG
 #include "core/function/gpg/GpgAdvancedOperator.h"
 #endif
@@ -448,6 +449,10 @@ void ShutdownGlobalBasicEnv(const BootCxtWPtr &p_ctx,
   // Nobody will answer a passphrase prompt from here on: release every
   // operation waiting for one, close the prompts, refuse new requests.
   PassphraseService::ClosePrompts();
+  // The rPGP engine's cache is a static that is never destroyed: emptied
+  // here, its passphrases are wiped rather than left in the process's memory
+  // to its end.
+  ClearRpgpPasswordCache();
 
 #if GF_ENGINE_GNUPG
   // Kill the gnupg daemons *before* destroying the contexts. This applies on

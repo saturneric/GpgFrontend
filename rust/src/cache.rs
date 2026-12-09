@@ -43,14 +43,19 @@
 //! The global `PASSWORD_CACHE` singleton defaults to a 10-minute sliding window
 //! and a 2-hour hard cap; both are reconfigurable at runtime via
 //! [`PasswordCache::set_ttl`]. The cache is bypassed when no fingerprint is known.
+//!
+//! An entry is dropped when its deadline passes, not when the cache is next
+//! used: while a cache holds entries, a sweeper thread of its own wakes at
+//! the earliest deadline, or when entries or windows change, and ends once
+//! the cache is empty.
 
 use std::io;
 use std::sync::LazyLock;
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        Arc, Condvar, Mutex, Weak,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -182,11 +187,19 @@ impl Drop for CachedSecret {
 #[derive(Debug)]
 struct PasswordCacheEntry {
     secret: CachedSecret,
+    /// When the entry was put, which the absolute cap counts from.
+    inserted_at: Instant,
     /// Sliding deadline, renewed on each cache hit; never extended past `hard_expires_at`.
     expires_at: Instant,
     /// Absolute deadline from first insertion; the sliding window cannot exceed it.
     hard_expires_at: Instant,
 }
+
+/// The longest a sweeper sleeps without being woken, so a cache dropped while
+/// it waits is let go of within this.
+const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
+
+type Entries = HashMap<PasswordCacheKey, PasswordCacheEntry>;
 
 /// The longest a passphrase is kept, whatever the setting asks: a hundred
 /// years is "never forget" for any run. A longer one (the setting is any
@@ -203,8 +216,38 @@ fn deadline(now: Instant, ttl: Duration) -> Instant {
 
 /// Drop (and so wipe) every entry whose sliding window or absolute cap has
 /// passed at `now`.
-fn evict_expired(entries: &mut HashMap<PasswordCacheKey, PasswordCacheEntry>, now: Instant) {
+fn evict_expired(entries: &mut Entries, now: Instant) {
     entries.retain(|_, entry| entry.expires_at > now && entry.hard_expires_at > now);
+}
+
+/// The earliest deadline of any entry, or `None` for an empty cache.
+fn next_deadline(entries: &Entries) -> Option<Instant> {
+    entries
+        .values()
+        .map(|entry| entry.expires_at.min(entry.hard_expires_at))
+        .min()
+}
+
+/// Drop each expired entry of `inner` as it falls due, until the cache is
+/// empty or gone. It waits on `wake` with the cache's lock released, so a put
+/// or a change of the windows wakes it at once. `sweeping` is cleared under
+/// that lock, so a put that finds it set has its entry seen by this sweep.
+fn sweep_until_empty(inner: Weak<Mutex<Entries>>, wake: Arc<Condvar>, sweeping: Arc<AtomicBool>) {
+    loop {
+        let Some(inner) = inner.upgrade() else {
+            sweeping.store(false, Ordering::Release);
+            return;
+        };
+        let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        evict_expired(&mut guard, now);
+        let Some(due) = next_deadline(&guard) else {
+            sweeping.store(false, Ordering::Release);
+            return;
+        };
+        let wait = due.saturating_duration_since(now).min(SWEEP_INTERVAL);
+        drop(wake.wait_timeout(guard, wait));
+    }
 }
 
 /// Controls how the passphrase cache is consulted for a given operation.
@@ -237,9 +280,13 @@ pub struct PasswordCacheKey {
 /// without rebuilding the cache or losing existing entries.
 #[derive(Clone)]
 pub struct PasswordCache {
-    inner: Arc<Mutex<HashMap<PasswordCacheKey, PasswordCacheEntry>>>,
+    inner: Arc<Mutex<Entries>>,
     ttl_secs: Arc<AtomicU64>,
     max_ttl_secs: Arc<AtomicU64>,
+    /// Whether a sweeper runs for this cache ([`sweep_until_empty`]).
+    sweeping: Arc<AtomicBool>,
+    /// Wakes the sweeper when entries or windows change.
+    wake: Arc<Condvar>,
 }
 
 impl PasswordCache {
@@ -249,6 +296,28 @@ impl PasswordCache {
             ttl_secs: Arc::new(AtomicU64::new(ttl.as_secs())),
             // The hard cap can never be shorter than the sliding window.
             max_ttl_secs: Arc::new(AtomicU64::new(max_ttl.as_secs().max(ttl.as_secs()))),
+            sweeping: Arc::new(AtomicBool::new(false)),
+            wake: Arc::new(Condvar::new()),
+        }
+    }
+
+    /// Wake the sweeper, or start one unless one runs. Called after an entry
+    /// went in, so a sweeper that is just ending has already seen the cache
+    /// empty.
+    fn ensure_sweeper(&self) {
+        if self.sweeping.swap(true, Ordering::AcqRel) {
+            self.wake.notify_all();
+            return;
+        }
+        let inner = Arc::downgrade(&self.inner);
+        let wake = Arc::clone(&self.wake);
+        let sweeping = Arc::clone(&self.sweeping);
+        let spawned = std::thread::Builder::new()
+            .name("gfr-password-sweep".into())
+            .spawn(move || sweep_until_empty(inner, wake, sweeping));
+        if spawned.is_err() {
+            // Expiry then falls back to the next get or put, as before.
+            self.sweeping.store(false, Ordering::Release);
         }
     }
 
@@ -269,13 +338,34 @@ impl PasswordCache {
     }
 
     /// Reconfigure the cache timeouts. `max_ttl` is clamped up to at least `ttl`
-    /// so the absolute cap can never be shorter than the sliding window. Only
-    /// affects entries inserted or refreshed after this call.
+    /// so the absolute cap can never be shorter than the sliding window.
+    ///
+    /// Shorter windows apply to the entries already cached too: none is kept
+    /// longer than the new windows allow, counted from its last use and from
+    /// when it was put. Longer ones lengthen none of them until it is used.
     pub fn set_ttl(&self, ttl: Duration, max_ttl: Duration) {
-        let ttl = ttl.as_secs();
-        self.ttl_secs.store(ttl, Ordering::Relaxed);
-        self.max_ttl_secs
-            .store(max_ttl.as_secs().max(ttl), Ordering::Relaxed);
+        let ttl_secs = ttl.as_secs();
+        let max_secs = max_ttl.as_secs().max(ttl_secs);
+        self.ttl_secs.store(ttl_secs, Ordering::Relaxed);
+        self.max_ttl_secs.store(max_secs, Ordering::Relaxed);
+
+        let now = Instant::now();
+        let ttl = Duration::from_secs(ttl_secs);
+        let max_ttl = Duration::from_secs(max_secs);
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        for entry in guard.values_mut() {
+            entry.hard_expires_at = entry
+                .hard_expires_at
+                .min(deadline(entry.inserted_at, max_ttl));
+            entry.expires_at = entry
+                .expires_at
+                .min(deadline(now, ttl))
+                .min(entry.hard_expires_at);
+        }
+        evict_expired(&mut guard, now);
+        drop(guard);
+        // An earlier deadline than the one the sweeper sleeps towards.
+        self.wake.notify_all();
     }
 
     pub fn get(&self, key: &PasswordCacheKey) -> Option<Zeroizing<Vec<u8>>> {
@@ -303,16 +393,20 @@ impl PasswordCache {
         let max_ttl = self.max_ttl();
         // The initial sliding deadline must also respect the hard cap.
         let ttl = self.ttl().min(max_ttl);
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        evict_expired(&mut guard, now);
-        guard.insert(
-            key,
-            PasswordCacheEntry {
-                secret: CachedSecret::new(value),
-                expires_at: deadline(now, ttl),
-                hard_expires_at: deadline(now, max_ttl),
-            },
-        );
+        {
+            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            evict_expired(&mut guard, now);
+            guard.insert(
+                key,
+                PasswordCacheEntry {
+                    secret: CachedSecret::new(value),
+                    inserted_at: now,
+                    expires_at: deadline(now, ttl),
+                    hard_expires_at: deadline(now, max_ttl),
+                },
+            );
+        }
+        self.ensure_sweeper();
     }
 
     /// Production evicts by key ([`Self::remove_by_fpr`]) or by scope.
@@ -739,17 +833,102 @@ mod tests {
     }
 
     #[test]
-    fn set_ttl_does_not_disturb_existing_entries() {
-        // Documented behaviour: only entries inserted or refreshed after the
-        // call use the new windows.
+    fn lowered_windows_apply_to_existing_entries() {
+        // A passphrase cached under long windows does not outlive the shorter
+        // ones the user picked afterwards.
         let c = cache(600, 3600);
         let k = key_for(0, "AABB", "Decryption");
         c.put(k.clone(), b"v".to_vec());
         c.set_ttl(Duration::from_secs(0), Duration::from_secs(0));
-        assert!(
-            c.get(&k).is_some(),
-            "an entry already in the cache keeps its own deadlines"
-        );
+        assert!(c.get(&k).is_none(), "an entry past the new windows is gone");
+        let guard = c.inner.lock().expect("lock");
+        assert!(guard.is_empty(), "and wiped, not merely hidden");
+    }
+
+    #[test]
+    fn a_lowered_cap_counts_from_when_the_entry_was_put() {
+        let c = cache(600, 3600);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        let inserted_at = {
+            let guard = c.inner.lock().expect("lock");
+            guard.get(&k).expect("entry").inserted_at
+        };
+        c.set_ttl(Duration::from_secs(60), Duration::from_secs(120));
+        let guard = c.inner.lock().expect("lock");
+        let entry = guard.get(&k).expect("still within the new windows");
+        assert!(entry.hard_expires_at <= inserted_at + Duration::from_secs(120));
+        assert!(entry.expires_at <= entry.hard_expires_at);
+    }
+
+    #[test]
+    fn raised_windows_do_not_lengthen_existing_entries() {
+        let c = cache(60, 120);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        let before = {
+            let guard = c.inner.lock().expect("lock");
+            let entry = guard.get(&k).expect("entry");
+            (entry.expires_at, entry.hard_expires_at)
+        };
+        c.set_ttl(Duration::from_secs(600), Duration::from_secs(3600));
+        let guard = c.inner.lock().expect("lock");
+        let entry = guard.get(&k).expect("entry");
+        assert_eq!((entry.expires_at, entry.hard_expires_at), before);
+    }
+
+    // -- the sweeper ---------------------------------------------------------
+
+    /// Poll `cond` for up to five seconds.
+    fn eventually(cond: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            if cond() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cond()
+    }
+
+    #[test]
+    fn an_expired_entry_goes_without_the_cache_being_used_again() {
+        // Lazy expiry kept a passphrase nobody asked for again until the
+        // next get or put, which may be hours after its deadline.
+        let c = cache(600, 3600);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        {
+            let mut guard = c.inner.lock().expect("lock");
+            guard.get_mut(&k).expect("entry").expires_at = Instant::now();
+        }
+        // As a put or a change of the windows does: the deadline moved.
+        c.wake.notify_all();
+        assert!(eventually(|| c.inner.lock().expect("lock").is_empty()));
+    }
+
+    #[test]
+    fn the_sweeper_ends_with_the_last_entry_and_comes_back_with_the_next() {
+        let c = cache(0, 0);
+        c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
+        assert!(eventually(|| !c.sweeping.load(Ordering::Acquire)));
+        assert!(c.inner.lock().expect("lock").is_empty());
+
+        c.put(key_for(0, "CCDD", "Decryption"), b"v".to_vec());
+        assert!(eventually(|| !c.sweeping.load(Ordering::Acquire)));
+        assert!(c.inner.lock().expect("lock").is_empty(), "swept again");
+    }
+
+    #[test]
+    fn a_sweeper_lets_go_of_a_dropped_cache() {
+        let c = cache(1, 1);
+        c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
+        assert!(c.sweeping.load(Ordering::Acquire), "an entry has a sweeper");
+        let sweeping = Arc::clone(&c.sweeping);
+        let inner = Arc::downgrade(&c.inner);
+        drop(c);
+        assert!(eventually(|| inner.upgrade().is_none()));
+        assert!(eventually(|| !sweeping.load(Ordering::Acquire)));
     }
 
     // -- eviction ----------------------------------------------------------
