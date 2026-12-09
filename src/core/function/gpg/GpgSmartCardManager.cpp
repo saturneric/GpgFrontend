@@ -122,12 +122,14 @@ auto GpgSmartCardManager::Fetch(const QString& serial_number) -> GpgError {
         };
       };
 
-  AutomatonActionHandler action_handler = [](AutomatonHandelStruct&,
+  AutomatonActionHandler action_handler = [](AutomatonHandelStruct& handler,
                                              AutomatonState state) {
     switch (state) {
       case GpgAutomatonHandler::kAS_COMMAND:
         return QString("fetch");
       case GpgAutomatonHandler::kAS_QUIT:
+        // gpg ran the fetch and is back at the card menu.
+        handler.SetSuccess(true);
         return QString("quit");
       case GpgAutomatonHandler::kAS_START:
       case GpgAutomatonHandler::kAS_ERROR:
@@ -449,6 +451,8 @@ auto GpgSmartCardManager::GenerateKey(const QString& serial_number,
         return QString{};
       }
       case GpgAutomatonHandler::kAS_QUIT:
+        // Reached only after gpg reported the keys it made.
+        handler.SetSuccess(true);
         return QString("quit");
       case GpgAutomatonHandler::kAS_INFO:
       case GpgAutomatonHandler::kAS_START:

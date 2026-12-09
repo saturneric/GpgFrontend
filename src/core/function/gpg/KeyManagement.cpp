@@ -240,7 +240,8 @@ auto DeleteSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                            int skey_index) -> GFError {
   auto& ah = GpgAutomatonHandler::GetInstance(ctx.GetChannel());
 
-  if (skey_index < 0 || skey_index >= static_cast<int>(key->SubKeys().size())) {
+  // 0 is the primary, which is not a subkey to delete.
+  if (skey_index < 1 || skey_index >= static_cast<int>(key->SubKeys().size())) {
     LOG_W() << "illegal subkey index: " << skey_index;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
@@ -254,7 +255,9 @@ auto RevokeSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                            const QString& reason_text) -> GFError {
   auto& ah = GpgAutomatonHandler::GetInstance(ctx.GetChannel());
 
-  if (subkey_index < 0 ||
+  // 0 is the primary: "key 0" selects nothing, and gpg answers revkey with
+  // nothing selected by revoking the whole key.
+  if (subkey_index < 1 ||
       subkey_index >= static_cast<int>(key->SubKeys().size())) {
     LOG_W() << "illegal subkey index: " << subkey_index;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);

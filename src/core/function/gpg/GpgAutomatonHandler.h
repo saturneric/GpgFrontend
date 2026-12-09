@@ -110,7 +110,10 @@ class GF_CORE_EXPORT GpgAutomatonHandler
     AutomatonState current_state_ = kAS_START;
     AutomatonNextStateHandler next_state_handler_;
     AutomatonActionHandler action_handler_;
-    bool success_ = true;
+    /// Set by a table once gpg took the change (it saved, or a card answered
+    /// the command): gpg ends a dialogue whose command it refused, or that
+    /// changed nothing, without an error of its own.
+    bool success_ = false;
     bool card_edit_;
     bool key_consider_id_matched_ = false;
     QString id_;
@@ -214,5 +217,15 @@ using AutomatonNextStateHandler =
 using AutomatonState = GpgAutomatonHandler::AutomatonState;
 using AutomatonActionHandler = GpgAutomatonHandler::AutomatonActionHandler;
 using AutomatonHandelStruct = GpgAutomatonHandler::AutomatonHandelStruct;
+
+/**
+ * @brief gpgme's interact callback for the edit dialogues: one status line
+ * from gpg, answered through @p fd when it is a prompt. Exported for the
+ * tests, which feed it recorded lines.
+ *
+ * @param handle the dialogue's AutomatonHandelStruct
+ */
+auto GF_CORE_EXPORT InteratorCbFunc(void* handle, const char* status,
+                                    const char* args, int fd) -> gpgme_error_t;
 
 }  // namespace GpgFrontend
