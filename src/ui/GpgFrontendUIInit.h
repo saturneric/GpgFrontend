@@ -51,12 +51,6 @@ void GF_UI_EXPORT InitGpgFrontendUI(QApplication *);
 void GF_UI_EXPORT WaitingAllInitializationFinished();
 
 /**
- * @brief Tear the UI library down. Nothing needs it at present.
- *
- */
-void GF_UI_EXPORT DestroyGpgFrontendUI();
-
-/**
  * @brief run main window
  */
 auto GF_UI_EXPORT RunGpgFrontendUI(QApplication *) -> int;

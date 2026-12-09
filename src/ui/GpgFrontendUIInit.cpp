@@ -518,8 +518,6 @@ auto RunGpgFrontendUI(QApplication* app) -> int {
   return code;
 }
 
-void GF_UI_EXPORT DestroyGpgFrontendUI() {}
-
 /**
  * @brief setup the locale and load the translations
  *
