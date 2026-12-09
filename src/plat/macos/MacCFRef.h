@@ -30,6 +30,8 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 
+#include <cstddef>
+
 // Qt-free: gfpipe, which has no Qt, uses it too.
 
 namespace GpgFrontend {
@@ -53,6 +55,47 @@ class ScopedCFRef {
 
  private:
   T ref_ = nullptr;
+};
+
+/**
+ * @brief Owns a CFData holding a secret, and zeroes its bytes before it is
+ *        released.
+ *
+ * Only for data whose bytes are this code's own: a copy made with Copy(), or
+ * the data a keychain query returned for this caller alone.
+ */
+class ScopedSecretCFData {
+ public:
+  explicit ScopedSecretCFData(CFDataRef ref) : ref_(ref) {}
+  ~ScopedSecretCFData() {
+    if (ref_ == nullptr) return;
+    auto* bytes = const_cast<volatile UInt8*>(CFDataGetBytePtr(ref_));
+    const auto length = CFDataGetLength(ref_);
+    for (CFIndex i = 0; bytes != nullptr && i < length; ++i) bytes[i] = 0;
+    CFRelease(ref_);
+  }
+
+  ScopedSecretCFData(const ScopedSecretCFData&) = delete;
+  auto operator=(const ScopedSecretCFData&) -> ScopedSecretCFData& = delete;
+  ScopedSecretCFData(ScopedSecretCFData&&) = delete;
+  auto operator=(ScopedSecretCFData&&) -> ScopedSecretCFData& = delete;
+
+  /// A copy of @p len bytes in a buffer of exactly that size, never moved.
+  static auto Copy(const void* bytes, std::size_t len) -> CFDataRef {
+    auto* data =
+        CFDataCreateMutable(kCFAllocatorDefault, static_cast<CFIndex>(len));
+    if (data != nullptr && len > 0) {
+      CFDataAppendBytes(data, static_cast<const UInt8*>(bytes),
+                        static_cast<CFIndex>(len));
+    }
+    return data;
+  }
+
+  [[nodiscard]] auto Get() const -> CFDataRef { return ref_; }
+  explicit operator bool() const { return ref_ != nullptr; }
+
+ private:
+  CFDataRef ref_ = nullptr;
 };
 
 }  // namespace GpgFrontend

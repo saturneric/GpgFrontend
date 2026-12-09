@@ -111,7 +111,7 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
     PipeCopyText(reason, reason_cap, Reason(status));
     return StoreStatus(status);
   }
-  ScopedCFRef<CFDataRef> data(static_cast<CFDataRef>(result));
+  ScopedSecretCFData data(static_cast<CFDataRef>(result));
   if (!PipeCopySecret(out, cap, out_len, CFDataGetBytePtr(data.Get()),
                       static_cast<std::size_t>(CFDataGetLength(data.Get())))) {
     PipeCopyText(reason, reason_cap, "the saved entry is too long");
@@ -124,8 +124,7 @@ auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
                 const uint8_t* secret, std::size_t secret_len, char* reason,
                 std::size_t reason_cap) -> GfrPipeStore {
   ScopedCFRef<CFMutableDictionaryRef> query(Query(account));
-  ScopedCFRef<CFDataRef> data(CFDataCreate(kCFAllocatorDefault, secret,
-                                           static_cast<CFIndex>(secret_len)));
+  ScopedSecretCFData data(ScopedSecretCFData::Copy(secret, secret_len));
   ScopedCFRef<CFStringRef> label_ref(ToCF(label));
   if (!query || !data || !label_ref) return GfrPipeStore::Unavailable;
 

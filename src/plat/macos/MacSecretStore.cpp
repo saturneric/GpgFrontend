@@ -120,7 +120,8 @@ class MacSecretStore final : public SystemSecretStore {
       return {StatusFor(status), std::nullopt, last_error_};
     }
 
-    ScopedCFRef<CFDataRef> data(static_cast<CFDataRef>(result));
+    // The query's own copy, zeroed once read.
+    ScopedSecretCFData data(static_cast<CFDataRef>(result));
     last_error_.clear();
 
     // Straight into a GFBuffer: a QByteArray in between would be one more copy
@@ -136,9 +137,8 @@ class MacSecretStore final : public SystemSecretStore {
     ScopedCFRef<CFMutableDictionaryRef> query(MakeQuery(account));
     if (!query) return false;
 
-    ScopedCFRef<CFDataRef> data(CFDataCreate(
-        kCFAllocatorDefault, reinterpret_cast<const UInt8*>(secret.Data()),
-        static_cast<CFIndex>(secret.Size())));
+    ScopedSecretCFData data(
+        ScopedSecretCFData::Copy(secret.Data(), secret.Size()));
     if (!data) return false;
 
     // No kSecAttrAccessible here: the legacy keychain ignores it, so the item

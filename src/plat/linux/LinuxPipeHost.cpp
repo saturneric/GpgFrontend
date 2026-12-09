@@ -137,6 +137,9 @@ auto ToBase64(const uint8_t* data, std::size_t len) -> std::string {
 }
 
 auto FromBase64(std::string_view text, std::string& out) -> bool {
+  // Sized before the first byte: a buffer grown as it fills leaves the start
+  // of the secret behind in each one it replaces.
+  out.reserve(text.size() / 4 * 3 + 3);
   uint32_t bits = 0;
   int count = 0;
   for (const char c : text) {
