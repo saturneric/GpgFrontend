@@ -307,6 +307,56 @@ TEST(GpgOpResultInfoTest, AnAnalysedOutcomeReleasesOnlyAProducedOutput) {
   EXPECT_FALSE(withheld.output.has_value());
 }
 
+// A caller's stage hook sees each analysed stage once, the first before the
+// second is merged in, and never an operation that stopped before analysis.
+TEST(GpgOpResultInfoTest, AStageHookSeesEachAnalysedStageOnce) {
+  constexpr int kUnusedChannel = 4099;
+  GFSignature bad;
+  bad.issuer_fpr = u"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"_s;
+  bad.status = GFSignatureStatus::kBAD_SIGNATURE;
+  GFVerifyResult badly_signed;
+  badly_signed.signatures.append(bad);
+  const auto data =
+      TransferParams(GpgDecryptResult(GFDecryptResult{}),
+                     GpgVerifyResult(badly_signed), GFBuffer(u"plaintext"_s));
+
+  QStringList seen;
+  const auto hook = [&seen](const auto& analyse, GpgOpResultInfo& info) {
+    using Analyse = std::decay_t<decltype(analyse)>;
+    seen << GpgOperationName(Analyse::kOperation);
+    // The first stage's info alone; the merged one for the second.
+    if constexpr (std::is_same_v<Analyse, GpgDecryptResultAnalyse>) {
+      EXPECT_GE(info.status, 0);
+    } else {
+      EXPECT_LT(info.status, 0);
+      // The stage's own analyser: a bad signature leaves no unknown signer.
+      EXPECT_TRUE(analyse.GetUnknownSignatures().isEmpty());
+    }
+  };
+  const auto analysed =
+      AnalyseOperaInfo<GpgDecryptResult, GpgDecryptResultAnalyse,
+                       GpgVerifyResult, GpgVerifyResultAnalyse>(
+          kUnusedChannel, GFError{}, data, hook);
+  EXPECT_FALSE(analysed.stopped);
+  EXPECT_EQ(seen, (QStringList{GpgOperationName(GpgOperation::kDECRYPT),
+                               GpgOperationName(GpgOperation::kVERIFY)}));
+  // The same as the outcome without a hook says.
+  const auto outcome =
+      AnalyseOperaOutcome<GpgDecryptResult, GpgDecryptResultAnalyse,
+                          GpgVerifyResult, GpgVerifyResultAnalyse>(
+          kUnusedChannel, GFError{}, data);
+  EXPECT_EQ(analysed.info.status, outcome.info.status);
+
+  seen.clear();
+  const auto stopped =
+      AnalyseOperaInfo<GpgDecryptResult, GpgDecryptResultAnalyse,
+                       GpgVerifyResult, GpgVerifyResultAnalyse>(
+          kUnusedChannel, GFError::Application(GFErrorCode::kCANCELED), data,
+          hook);
+  EXPECT_TRUE(stopped.stopped);
+  EXPECT_TRUE(seen.isEmpty());
+}
+
 // gpgme reports a good signature by a key whose validity is NEVER -- a TOFU
 // binding marked bad, say -- with the RED summary; gpg calls it a likely
 // forgery. It was shown as "valid but with issues", with advice to raise the
