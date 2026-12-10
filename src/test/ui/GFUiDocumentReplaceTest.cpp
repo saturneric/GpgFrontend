@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QPlainTextEdit>
 #include <QTextDocument>
 
 #include "GpgFrontendTest.h"
@@ -157,6 +158,34 @@ TEST(DocumentReplaceTest, OnlyUtf8TextOpensInTheEditor) {
   EXPECT_EQ(W::ClassifyTextFile("cut off \xE9\xA5"), P::kNOT_UTF8);
   EXPECT_EQ(W::ClassifyTextFile(QByteArray("a\0b", 3)), P::kBINARY);
   EXPECT_EQ(W::ClassifyTextFile(QByteArray("\xFF\xFEh\0i\0", 6)), P::kUTF16);
+}
+
+// A clear-signed file opens unmodified, with nothing to undo. Its armor is
+// dimmed, and that format change was made after undo was back on: the file
+// showed as changed, and the first Ctrl+Z took the dimming away.
+TEST(DocumentReplaceTest, ASignedFileOpensUnmodifiedWithItsArmorDimmed) {
+  const QByteArray signed_text =
+      "-----BEGIN PGP SIGNED MESSAGE-----\n"
+      "Hash: SHA256\n"
+      "\n"
+      "hello\n"
+      "-----BEGIN PGP SIGNATURE-----\n"
+      "\n"
+      "iHUEARYKAB0WIQQ=\n"
+      "-----END PGP SIGNATURE-----\n";
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"signed.txt.asc"_s);
+    page.LoadFileBytes(signed_text);
+    auto* doc = page.GetTextPage()->document();
+
+    EXPECT_FALSE(doc->isModified());
+    EXPECT_FALSE(doc->isUndoAvailable());
+
+    QTextCursor cursor(doc);
+    cursor.setPosition(
+        static_cast<int>(doc->toPlainText().indexOf(u"iHUEAR"_s)) + 1);
+    EXPECT_TRUE(cursor.charFormat().hasProperty(QTextFormat::ForegroundBrush));
+  });
 }
 
 }  // namespace GpgFrontend::Test

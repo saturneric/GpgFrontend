@@ -327,6 +327,9 @@ void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
   load_bytes_into_editor(bytes);
   read_bytes_ = static_cast<size_t>(bytes.size());
   read_done_ = true;
+  // A format change is an edit to the document: made after undo came back on,
+  // a signed file opened modified, and the first Ctrl+Z took the dimming away.
+  slot_format_gpg_header();
 
   text_page->blockSignals(false);
   text_page->document()->blockSignals(false);
@@ -336,7 +339,6 @@ void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
 
   set_loading_state(false);
   update_status_bar();
-  slot_format_gpg_header();
   slot_update_sha256();
   apply_text_direction();
 
