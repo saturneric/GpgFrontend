@@ -87,8 +87,10 @@ mod testutil;
 #[cfg(test)]
 mod crate_smoke_tests {
     //! Crate-level wiring: the modules the FFI contract promises are present,
-    //! and the exported symbols the C++ core links against exist with the
-    //! signatures `GFCoreRust.h` declares.
+    //! and the exported symbols the C++ core links against keep their Rust
+    //! signatures. `GFCoreRust.h` is not read here: cbindgen writes it from
+    //! these definitions on every build (`build.rs`), so a stale header is a
+    //! build-tree problem no Rust test can see.
 
     #[test]
     fn the_public_modules_are_reachable() {
@@ -100,9 +102,10 @@ mod crate_smoke_tests {
     }
 
     #[test]
-    fn the_runtime_entry_points_have_the_declared_signatures() {
-        // Taking each as a typed function pointer is a compile-time assertion
-        // that the ABI has not drifted from the generated header.
+    fn the_runtime_entry_points_keep_their_signatures() {
+        // Taking each as a typed function pointer stops this test compiling
+        // when a signature changes, so the change cannot go unnoticed by
+        // whoever has to update the C++ callers with it.
         let _: extern "C" fn() = crate::ffi::gfr_rust_hello;
         let _: extern "C" fn() -> *mut std::os::raw::c_char =
             crate::ffi::gfr_rust_engine_build_info;
@@ -132,9 +135,10 @@ mod crate_smoke_tests {
     }
 
     #[test]
-    fn the_engine_version_matches_the_package_version() {
-        // `gfr_rust_engine_version` is what the About dialog shows; it must
-        // track Cargo.toml rather than drifting into a hand-maintained string.
+    fn the_engine_version_is_the_hosts_or_else_the_crates() {
+        // `gfr_rust_engine_version` is what the About dialog shows: the
+        // Host's version, which CMake passes in as GFR_ENGINE_VERSION, and the
+        // crate's in a plain cargo build. Never a hand-maintained string.
         use std::ffi::CStr;
         let ptr = crate::ffi::gfr_rust_engine_version();
         assert!(!ptr.is_null());
@@ -142,6 +146,11 @@ mod crate_smoke_tests {
             .to_string_lossy()
             .into_owned();
         crate::ffi::mem::gfr_crypto_free_string(ptr);
-        assert_eq!(version, crate::ffi::ENGINE_VERSION);
+        let expected = option_env!("GFR_ENGINE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+        assert_eq!(version, expected);
+        assert!(
+            version.starts_with(|c: char| c.is_ascii_digit()),
+            "{version}"
+        );
     }
 }
