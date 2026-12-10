@@ -53,8 +53,8 @@ TEST(KeyGroupMetadataRulesTest, MembershipSummaryCountsWhatIsThere) {
 }
 
 TEST(KeyGroupMetadataRulesTest, MembershipSummarySpellsOutSingularAndPlural) {
-  // With no translator loaded Qt's "%n key(s)" renders the literal "(s)", so
-  // each number is spelled out instead.
+  // The plural forms come from the English catalog, installed beneath every
+  // language; an entry missing there would show the literal "(s)".
   for (const auto& text : {DescribeKeyGroupMembership(1, 0, 0),
                            DescribeKeyGroupMembership(2, 1, 0),
                            DescribeKeyGroupMembership(0, 0, 1)}) {
@@ -66,6 +66,8 @@ TEST(KeyGroupMetadataRulesTest, MembershipSummarySpellsOutSingularAndPlural) {
   EXPECT_TRUE(DescribeKeyGroupMembership(3, 0, 0).contains("3 keys"));
   EXPECT_TRUE(DescribeKeyGroupMembership(2, 1, 0).contains("1 nested group"));
   EXPECT_TRUE(DescribeKeyGroupMembership(2, 4, 0).contains("4 nested groups"));
+  EXPECT_TRUE(DescribeKeyGroupMembership(2, 0, 1).contains("1 member is "));
+  EXPECT_TRUE(DescribeKeyGroupMembership(2, 0, 3).contains("3 members are "));
 }
 
 TEST(KeyGroupMetadataRulesTest, MembershipSummaryStaysQuietAboutAbsentParts) {

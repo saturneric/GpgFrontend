@@ -11761,24 +11761,38 @@ Te klucze nie są już dostępne. Czy chcesz usunąć je z grupy?</translation>
         <translation>Ta grupa jest pusta.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="50"/>
         <source>1 key</source>
-        <translation>1 klucz</translation>
+        <translation type="vanished">1 klucz</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="52"/>
         <source>%1 keys</source>
-        <translation>kluczy: %1</translation>
+        <translation type="vanished">kluczy: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="51"/>
+        <source>%n key(s)</source>
+        <translation>
+            <numerusform>%n klucz</numerusform>
+            <numerusform>%n klucze</numerusform>
+            <numerusform>%n kluczy</numerusform>
+        </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="57"/>
         <source>1 nested group</source>
-        <translation>1 grupa zagnieżdżona</translation>
+        <translation type="vanished">1 grupa zagnieżdżona</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="60"/>
         <source>%1 nested groups</source>
-        <translation>grup zagnieżdżonych: %1</translation>
+        <translation type="vanished">grup zagnieżdżonych: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="55"/>
+        <source>%n nested group(s)</source>
+        <translation>
+            <numerusform>%n grupa zagnieżdżona</numerusform>
+            <numerusform>%n grupy zagnieżdżone</numerusform>
+            <numerusform>%n grup zagnieżdżonych</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="66"/>
@@ -11791,24 +11805,38 @@ Te klucze nie są już dostępne. Czy chcesz usunąć je z grupy?</translation>
         <translation>Zawiera %1.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="76"/>
         <source>1 member is no longer in your keyring.</source>
-        <translation>1 członek nie znajduje się już w Twojej bazie kluczy.</translation>
+        <translation type="vanished">1 członek nie znajduje się już w Twojej bazie kluczy.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="79"/>
         <source>%1 members are no longer in your keyring.</source>
-        <translation>%1 członków nie znajduje się już w Twojej bazie kluczy.</translation>
+        <translation type="vanished">%1 członków nie znajduje się już w Twojej bazie kluczy.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="70"/>
+        <source>%n member(s) are no longer in your keyring.</source>
+        <translation>
+            <numerusform>%n członek nie znajduje się już w Twojej bazie kluczy.</numerusform>
+            <numerusform>%n członkowie nie znajdują się już w Twojej bazie kluczy.</numerusform>
+            <numerusform>%n członków nie znajduje się już w Twojej bazie kluczy.</numerusform>
+        </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="92"/>
         <source>1 checked key will be added to this group.</source>
-        <translation>1 zaznaczony klucz zostanie dodany do tej grupy.</translation>
+        <translation type="vanished">1 zaznaczony klucz zostanie dodany do tej grupy.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="95"/>
         <source>%1 checked keys will be added to this group.</source>
-        <translation>Do tej grupy zostanie dodanych zaznaczonych kluczy: %1.</translation>
+        <translation type="vanished">Do tej grupy zostanie dodanych zaznaczonych kluczy: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="82"/>
+        <source>%n checked key(s) will be added to this group.</source>
+        <translation>
+            <numerusform>%n zaznaczony klucz zostanie dodany do tej grupy.</numerusform>
+            <numerusform>%n zaznaczone klucze zostaną dodane do tej grupy.</numerusform>
+            <numerusform>%n zaznaczonych kluczy zostanie dodanych do tej grupy.</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupMetadataRules.cpp" line="103"/>
