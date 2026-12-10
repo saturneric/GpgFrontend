@@ -801,14 +801,19 @@ void FileTreeView::slot_calculate_hash() {
   if (GetSelectedPaths().empty()) return;
   auto selected_path = GetSelectedPaths().front();
 
+  // A large image takes long to hash: Cancel stops it before the next read,
+  // and a stopped hash reports nothing.
+  auto stop = std::make_shared<std::atomic_bool>(false);
   GpgOperaHelper::WaitForOpera(
-      this->parentWidget(), tr("Calculating"), [=](const OperaWaitingHd& hd) {
+      this->parentWidget(), tr("Calculating"),
+      [=](const OperaWaitingHd& hd) {
         RunOperaAsync(
             [=](const DataObjectPtr& data_object) {
               // Hash the file once and carry the structured fields across the
               // async boundary; the card and the report text are both derived
               // from them, so the Info Board never parses formatted text.
-              data_object->Swap({CalculateFileHashInfo(selected_path)});
+              data_object->Swap(
+                  {CalculateFileHashInfo(selected_path, stop.get())});
               return 0;
             },
             [hd, selected_path](int rtn, const DataObjectPtr& data_object) {
@@ -843,7 +848,8 @@ void FileTreeView::slot_calculate_hash() {
                       {}, {});
             },
             "calculate_file_hash");
-      });
+      },
+      [stop]() { *stop = true; });
 }
 
 void FileTreeView::mousePressEvent(QMouseEvent* event) {

@@ -115,6 +115,21 @@ TEST(IOUtilsHashTest, FormatFileHashInfoRendersEveryField) {
   }
 }
 
+// Calculate Hash can be cancelled: a stop set before the next read ends it,
+// with nothing to report.
+TEST(IOUtilsHashTest, AStoppedHashReportsNothing) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const QString path =
+      WriteTempFile(temp_dir.path(), "big.bin", QByteArray(64 * 1024, 'x'));
+
+  std::atomic_bool stop{true};
+  EXPECT_TRUE(CalculateFileHashInfo(path, &stop).isEmpty());
+
+  stop = false;
+  EXPECT_FALSE(CalculateFileHashInfo(path, &stop).isEmpty());
+}
+
 TEST(IOUtilsHashTest, CalculateFileHashInfoOnUnreadablePathIsEmpty) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());

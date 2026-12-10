@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "core/model/GFBuffer.h"
 #include "core/typedef/CoreTypedef.h"
 
@@ -113,10 +115,12 @@ auto GF_CORE_EXPORT WriteFile(const QString& file_name, const QByteArray& data)
  * localized string back into data.
  *
  * @param file_path path to the file to hash
+ * @param stop when given and set, the hashing stops before the next read
  * @return ordered list of (key, value) pairs, empty if the file cannot be
- * opened or a read fails
+ * opened, a read fails, or it was stopped
  */
-auto GF_CORE_EXPORT CalculateFileHashInfo(const QString& file_path)
+auto GF_CORE_EXPORT CalculateFileHashInfo(
+    const QString& file_path, const std::atomic_bool* stop = nullptr)
     -> QList<QPair<QString, QString>>;
 
 /**

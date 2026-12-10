@@ -44,7 +44,10 @@ struct FileDigests {
 /// MD5, SHA-1 and SHA-256 of the file at @p file_path, read once; nullopt
 /// when it cannot be opened or a read fails (a digest of what was read so
 /// far would look valid and be wrong).
-auto GetFileDigestsQt(const QString& file_path) -> std::optional<FileDigests> {
+/// Nothing when the file cannot be read whole, or when @p stop was set before
+/// it was.
+auto GetFileDigestsQt(const QString& file_path, const std::atomic_bool* stop)
+    -> std::optional<FileDigests> {
   QFile file(file_path);
   if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
 
@@ -56,6 +59,8 @@ auto GetFileDigestsQt(const QString& file_path) -> std::optional<FileDigests> {
   const auto buffer_size = static_cast<qint64>(buffer.Size());
 
   while (!file.atEnd()) {
+    // Checked between reads: a multi-gigabyte image is a long wait.
+    if (stop != nullptr && stop->load()) return std::nullopt;
     const auto n = file.read(buffer.Data(), buffer_size);
     if (n < 0) return std::nullopt;
     if (n == 0) break;
@@ -296,7 +301,8 @@ auto WriteFileGFBufferOwnerOnlyIfPossible(const QString& file_name,
 void RefuseOwnerOnlyForTesting(bool refuse) { g_refuse_owner_only = refuse; }
 #endif
 
-auto CalculateFileHashInfo(const QString& file_path)
+auto CalculateFileHashInfo(const QString& file_path,
+                           const std::atomic_bool* stop)
     -> QList<QPair<QString, QString>> {
   QList<QPair<QString, QString>> fields;
 
@@ -305,7 +311,7 @@ auto CalculateFileHashInfo(const QString& file_path)
 
   // Read and hash the file exactly once; everything else is derived from these
   // fields so no consumer ever has to parse formatted text back into data.
-  const auto digests = GetFileDigestsQt(file_path);
+  const auto digests = GetFileDigestsQt(file_path, stop);
   if (!digests) return fields;
 
   fields.append({QCoreApplication::tr("Filename"), info.fileName()});
