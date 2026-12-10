@@ -1447,6 +1447,8 @@ impl SealedPackage {
             pages: RefCell::new(Vec::new()),
             #[cfg(test)]
             page_reads: std::cell::Cell::new(0),
+            #[cfg(test)]
+            part_reads: std::cell::Cell::new(0),
             parts_at: index_at + index_len as u64,
         };
         // The first page proves the key opens this index, and every lookup
@@ -1476,6 +1478,9 @@ pub struct OpenPackage {
     /// Index pages decrypted so far.
     #[cfg(test)]
     page_reads: std::cell::Cell<usize>,
+    /// Key parts decrypted so far.
+    #[cfg(test)]
+    part_reads: std::cell::Cell<usize>,
     /// Where the first part starts.
     parts_at: u64,
 }
@@ -1748,6 +1753,8 @@ impl OpenPackage {
         let sealed = self.source.read_at(self.parts_at + u64::from(at), len)?;
         let (nonce, sealed) = sealed.split_at(NONCE_LEN);
         let aad = part_aad(&self.header.package_id, key, kind);
+        #[cfg(test)]
+        self.part_reads.set(self.part_reads.get() + 1);
         open(&self.data_key, nonce, sealed, &aad).map_err(|_| changed())
     }
 
@@ -1959,25 +1966,28 @@ impl OpenPackage {
         }
         if is_hex && digits.len() == 8 {
             let short = hex::decode(&digits).unwrap_or_default();
-            let mut found = Vec::new();
-            for component in self.components()? {
-                let entry = self.entry(&component)?;
-                let id = if component.subkey() {
-                    match entry.subkeys.get(usize::from(component.index) - 1) {
-                        Some(sub) => sub.key_id.clone(),
-                        None => continue,
-                    }
-                } else {
-                    entry.key_id.clone()
-                };
-                if id.ends_with(&short) {
-                    let exact = bang.then(|| entry.component_fpr_hex(&id));
-                    found.push(Found {
-                        entry,
-                        component,
-                        exact,
-                    });
+            // The index holds every component's key ID: only the keys one of
+            // them matches are decrypted, each once.
+            let mut matching = Vec::new();
+            self.for_each_node(|n| {
+                let (kind, id) = node_key(n);
+                if kind == KIND_KEY_ID && id.ends_with(&short) {
+                    matching.push((Component::decode(n), id.to_vec()));
                 }
+            })?;
+            matching.sort_by_key(|(c, _)| (c.parts.meta_at, c.index));
+            let mut found: Vec<Found> = Vec::new();
+            for (component, id) in matching {
+                let entry = match found.last() {
+                    Some(f) if f.component.same_key(&component) => f.entry.clone(),
+                    _ => self.entry(&component)?,
+                };
+                let exact = bang.then(|| entry.component_fpr_hex(&id));
+                found.push(Found {
+                    entry,
+                    component,
+                    exact,
+                });
             }
             return Ok(found);
         }

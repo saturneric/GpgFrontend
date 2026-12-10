@@ -876,6 +876,38 @@ fn an_address_names_every_key_that_has_it_in_package_order() {
 }
 
 #[test]
+fn a_short_key_id_decrypts_only_the_keys_it_matches() {
+    // The index holds every key ID: a short one used to decrypt every key's
+    // metadata once for each of its components.
+    let keys = [
+        binary(&crate::testutil::keys::V4_NISTP256.public_armored),
+        binary(&V4_SIGN.public_armored),
+        binary(&V6_SIGN.public_armored),
+    ];
+    let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let written =
+        write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN, 1, None).unwrap();
+    let pack = open_plain(&written);
+
+    let sub = V4_SIGN.sign_subkey_fpr();
+    let short = &sub[sub.len() - 8..];
+    let before = pack.part_reads.get();
+    let found = pack.find_all(&format!("0x{short}!")).unwrap();
+    assert_eq!(pack.part_reads.get() - before, 1, "one key decrypted, once");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].entry.fpr_hex(), V4_SIGN.primary_fpr);
+    assert!(found[0].component.subkey());
+    assert_eq!(found[0].exact.as_deref(), Some(sub));
+
+    let primary = &V4_SIGN.primary_fpr[V4_SIGN.primary_fpr.len() - 8..];
+    let found = pack.find_all(primary).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(!found[0].component.subkey());
+    assert_eq!(found[0].exact, None);
+    assert!(pack.find_all("00000000").unwrap().is_empty());
+}
+
+#[test]
 fn a_shared_e_mail_address_finds_the_first_key() {
     let nodes: Vec<NodeInput> = (0..5u32)
         .map(|i| NodeInput {
