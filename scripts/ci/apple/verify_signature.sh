@@ -39,8 +39,15 @@ codesign -d --entitlements - --xml "$APP" > "$ACTUAL" 2>/dev/null
 python3 "$HERE/compare_entitlements.py" "$EXPECTED" "$ACTUAL"
 
 # Entitlements are inert without the hardened runtime, and that is a property
-# of the signature, not of the entitlement dictionary.
-if ! codesign -d --verbose=2 "$APP" 2>&1 | grep -q 'flags=.*runtime'; then
+# of the signature, not of the entitlement dictionary. Captured, then matched:
+# piped into grep -q, codesign could still be writing when grep had its match
+# and quit, and pipefail turned its SIGPIPE into "not enabled".
+SIGNATURE="$(codesign -d --verbose=2 "$APP" 2>&1)" || {
+  echo "codesign could not read the signature on $APP:" >&2
+  echo "$SIGNATURE" >&2
+  exit 1
+}
+if ! grep -q 'flags=.*runtime' <<<"$SIGNATURE"; then
   echo "hardened runtime is not enabled on the signed app" >&2
   exit 1
 fi

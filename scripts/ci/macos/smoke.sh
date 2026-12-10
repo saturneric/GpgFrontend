@@ -75,9 +75,11 @@ while IFS= read -r dylib; do
   echo "  ok    $(basename "$dylib")"
 done < <(find "$APP/Contents/Frameworks/GpgFrontendModules" -type f -name '*.dylib' | sort)
 
-# The exception must not have come back.
-if codesign -d --entitlements - --xml "$APP" 2>/dev/null \
-     | grep -q 'disable-library-validation'; then
+# The exception must not have come back. Captured first, so that a codesign
+# that cannot read the entitlements stops the job instead of reading as an
+# app without the exception.
+ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP")"
+if grep -q 'disable-library-validation' <<<"$ENTITLEMENTS"; then
   echo "the shipped app carries disable-library-validation" >&2
   exit 1
 fi
