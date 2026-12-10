@@ -286,9 +286,20 @@ void ProfileExportDialog::slot_choose_destination() {
       this, tr("Export Profile"), suggestion, ProfilePackageNameFilter());
   if (chosen.isEmpty()) return;
 
-  destination_ = chosen.endsWith(kProfilePackageExtension, Qt::CaseInsensitive)
-                     ? chosen
-                     : chosen + kProfilePackageExtension;
+  // A name typed without the extension gets it here, after the dialog asked
+  // about the name as typed: an older backup of the extended name would be
+  // replaced without a word.
+  const auto target = Shell::ProfilePackageSaveTargetFor(chosen);
+  if (target.unasked_replace) {
+    QMessageBox ask(QMessageBox::Question, tr("Replace File"),
+                    tr("\"%1\" already exists. Replace it?")
+                        .arg(QFileInfo(target.path).fileName()),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    ask.setTextFormat(Qt::PlainText);
+    ask.setDefaultButton(QMessageBox::No);
+    if (ask.exec() != QMessageBox::Yes) return;
+  }
+  destination_ = target.path;
 
   // Free space as a fact, not a prediction. What the file will actually occupy
   // is unknowable before it is packed, because the payload is compressed on the

@@ -28,6 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QFile>
+#include <QTemporaryDir>
+
+#include "core/profile/ProfilePackage.h"
 #include "core/profile/ProfileRegistry.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
@@ -40,6 +44,7 @@ using Shell::FreeProfileName;
 using Shell::kMaxProfileNameLength;
 using Shell::ProfileNameProblem;
 using Shell::ProfilePackageFileName;
+using Shell::ProfilePackageSaveTargetFor;
 using Shell::TakenProfileNames;
 
 TEST(ShellProfileNameRulesTest, ANameIsNeededAndNotTooLong) {
@@ -151,6 +156,39 @@ TEST(ShellProfileNameRulesTest, AFreeNameFitsTheLongestName) {
   EXPECT_EQ(CheckProfileName(numbered, {fitted}), ProfileNameProblem::kNone);
   EXPECT_TRUE(numbered.endsWith(QStringLiteral(" (2)")));
   EXPECT_EQ(numbered.size(), kMaxProfileNameLength);
+}
+
+// A save dialog asks before replacing the name typed. The extension added
+// after it names another file, which nobody was asked about: an older backup
+// typed as "work" for "work.gfp" was replaced without a word.
+TEST(ShellProfileNameRulesTest, ReplacingAFileTheDialogDidNotNameIsAsked) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto ext = QLatin1StringView(kProfilePackageExtension);
+  const auto existing = dir.filePath(u"work"_s + ext);
+  {
+    QFile file(existing);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("last month's backup");
+  }
+
+  const auto stem = ProfilePackageSaveTargetFor(dir.filePath(u"work"_s));
+  EXPECT_EQ(stem.path, existing);
+  EXPECT_TRUE(stem.unasked_replace);
+
+  // Typed in full: the dialog asked about this very file.
+  const auto full = ProfilePackageSaveTargetFor(existing);
+  EXPECT_EQ(full.path, existing);
+  EXPECT_FALSE(full.unasked_replace);
+
+  const auto upper = ProfilePackageSaveTargetFor(
+      dir.filePath(u"work"_s + ext.toString().toUpper()));
+  EXPECT_FALSE(upper.unasked_replace);
+  EXPECT_FALSE(upper.path.endsWith(QString(ext) + ext, Qt::CaseInsensitive));
+
+  const auto fresh = ProfilePackageSaveTargetFor(dir.filePath(u"home"_s));
+  EXPECT_EQ(fresh.path, dir.filePath(u"home"_s + ext));
+  EXPECT_FALSE(fresh.unasked_replace);
 }
 
 }  // namespace GpgFrontend::Test

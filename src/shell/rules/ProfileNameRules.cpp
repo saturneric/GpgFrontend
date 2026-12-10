@@ -112,4 +112,17 @@ auto ProfilePackageFileName(const QString& display_name) -> QString {
   return stem + QLatin1StringView(kProfilePackageExtension);
 }
 
+auto ProfilePackageSaveTargetFor(const QString& chosen)
+    -> ProfilePackageSaveTarget {
+  const QLatin1StringView extension(kProfilePackageExtension);
+  ProfilePackageSaveTarget target;
+  if (chosen.endsWith(extension, Qt::CaseInsensitive)) {
+    target.path = chosen;  // the dialog asked about this very name
+    return target;
+  }
+  target.path = chosen + extension;
+  target.unasked_replace = QFileInfo::exists(target.path);
+  return target;
+}
+
 }  // namespace GpgFrontend::Shell

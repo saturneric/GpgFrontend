@@ -90,4 +90,26 @@ auto GF_SHELL_EXPORT TakenProfileNames(const ProfileRegistryData& registry)
 auto GF_SHELL_EXPORT ProfilePackageFileName(const QString& display_name)
     -> QString;
 
+/// Where a profile file is written for a name a save dialog returned.
+struct ProfilePackageSaveTarget {
+  QString path;  ///< the name, with the package extension when it had none
+  /// The extension was added after the dialog, and a file of that name is
+  /// there: the dialog asked about another name, so replacing this one has
+  /// to be asked separately.
+  bool unasked_replace = false;
+};
+
+/**
+ * @brief The file a profile export writes when the save dialog returned
+ * @p chosen, and whether replacing it was asked about.
+ *
+ * A save dialog asks before replacing what was typed. A name typed without
+ * the extension gets it afterwards, and the file of that name had not been
+ * asked about.
+ *
+ * @param chosen what the save dialog returned, not empty
+ */
+auto GF_SHELL_EXPORT ProfilePackageSaveTargetFor(const QString& chosen)
+    -> ProfilePackageSaveTarget;
+
 }  // namespace GpgFrontend::Shell
