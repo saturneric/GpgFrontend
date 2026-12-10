@@ -33,6 +33,9 @@
 class Ui_GenerateCardKeyDialog;
 
 namespace GpgFrontend::UI {
+
+class ExpiryPicker;
+
 class GenerateCardKeyDialog : public GeneralDialog {
   Q_OBJECT
 
@@ -68,5 +71,6 @@ class GenerateCardKeyDialog : public GeneralDialog {
   QLabel* name_problem_{};     ///< what is wrong with the name
   QLabel* email_problem_{};    ///< what is wrong with the email
   QLabel* comment_problem_{};  ///< what is wrong with the comment
+  ExpiryPicker* expiry_{};     ///< when the card's keys expire
 };
 };  // namespace GpgFrontend::UI

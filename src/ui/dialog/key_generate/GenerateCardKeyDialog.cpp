@@ -37,6 +37,7 @@
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/KeyGenerateHelper.h"
+#include "ui/widgets/ExpiryPicker.h"
 #include "ui_GenerateCardKeyDialog.h"
 
 namespace GpgFrontend::UI {
@@ -60,7 +61,6 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
   ui_->emailLabel->setText(tr("Email"));
   ui_->commentLabel->setText(tr("Comment"));
   ui_->expireLabel->setText(tr("Expire Date"));
-  ui_->nonExpireCheckBox->setText(tr("Non Expire"));
   ui_->tipLabel->setText(
       tr("Warning: This Operation will overwrite keys which exist on card!"));
   ui_->generateButton->setText(tr("Generate"));
@@ -93,24 +93,14 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
   }
   ui_->errLabel->hide();
 
-  // At least three days, two years to start with. Setting the minimum twice
-  // made two years the shortest expiry there was.
-  const auto now = CurrentDateTime();
-  ui_->dateEdit->setMinimumDateTime(now.addDays(3));
-  ui_->dateEdit->setDateTime(now.addYears(2));
+  // The choice every other expiry is made with: the lifetimes key generation
+  // offers, or a date, two years to start with.
+  expiry_ = new ExpiryPicker(this);
+  ui_->gridLayout->addWidget(expiry_, 4, 2);
+  ui_->expireLabel->setBuddy(expiry_);
 
   connect(ui_->generateButton, &QPushButton::clicked, this,
           &GenerateCardKeyDialog::slot_generate_card_key);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-  connect(ui_->nonExpireCheckBox, &QCheckBox::checkStateChanged, this,
-          [this](Qt::CheckState state) {
-            ui_->dateEdit->setDisabled(state == Qt::Checked);
-          });
-#else
-  connect(
-      ui_->nonExpireCheckBox, &QCheckBox::stateChanged, this,
-      [this](int state) { ui_->dateEdit->setDisabled(state == Qt::Checked); });
-#endif
 
   setWindowTitle(tr("Card Key Generation"));
   movePosition2CenterOfParent();
@@ -160,8 +150,8 @@ void GenerateCardKeyDialog::slot_generate_card_key() {
   // minutes, and the window must not freeze meanwhile.
   const auto channel = channel_;
   const auto serial_number = serial_number_;
-  const auto expire = ui_->dateEdit->dateTime();
-  const auto non_expire = ui_->nonExpireCheckBox->isChecked();
+  const auto expire = expiry_->Expire();
+  const auto non_expire = expiry_->NonExpired();
   auto card_err = std::make_shared<GpgError>(GPG_ERR_NO_ERROR);
   const QPointer<GenerateCardKeyDialog> self = this;
   GpgOperaHelper::RunOffGuiThread(this, tr("Generating"), channel, [=]() {

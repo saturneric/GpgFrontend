@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "core/utils/CommonUtils.h"
 #include "shell/KeyGenProfileTestAlgos.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
@@ -337,6 +338,24 @@ TEST(KeyGenerateSummaryTest, ACustomExpiryStartsWhereTheListWas) {
             now.addDays(90).date());
   EXPECT_EQ(ExpiryPicker::CustomStartFor(u"forever"_s, now), now.addYears(2));
   EXPECT_EQ(ExpiryPicker::CustomStartFor({}, now), now.addYears(2));
+}
+
+// The card key dialog reads its expiry from the picker as key generation
+// does: two years to start with, and "never" is a choice of the list.
+TEST(KeyGenerateSummaryTest, AFreshExpiryPickerOffersTwoYears) {
+  bool non_expired = true;
+  QDateTime expire;
+  bool never_after = false;
+  RunOnMainThread([&]() {
+    UI::ExpiryPicker picker;
+    non_expired = picker.NonExpired();
+    expire = picker.Expire();
+    picker.SetValidity(u"forever"_s);
+    never_after = picker.NonExpired();
+  });
+  EXPECT_FALSE(non_expired);
+  EXPECT_EQ(expire.date(), CurrentDateTime().addYears(2).date());
+  EXPECT_TRUE(never_after);
 }
 
 }  // namespace GpgFrontend::Test
