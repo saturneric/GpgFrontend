@@ -30,9 +30,7 @@
 
 #include "core/GFConstants.h"
 #include "core/GFCoreLog.h"
-#include "plat/common/PlatformProcess.h"
 #include "ui/GpgFrontendUIInit.h"
-#include "ui/function/ApplicationRestart.h"
 
 // main
 #include "GpgFrontendContext.h"
@@ -57,12 +55,8 @@ auto StartApplication(const GFCxtWPtr& p_ctx) -> int {
   // first, rather than waiting for a core that may be what is stuck.
   GpgFrontend::UI::SetStartupCancelHandler([]() { AbandonProcess(0); });
 
-  // Asked to end (logout, `kill`, a terminal closing): out through the event
-  // loop, so the core and the profile are shut down in order.
-  GpgFrontend::UI::InstallTerminationRequestHandler(
-      app, []() { GpgFrontend::UI::LeaveApplication(kNonRestartCode); });
-  const auto remove_handler =
-      qScopeGuard([]() { GpgFrontend::UI::RemoveTerminationRequestHandler(); });
+  // A request to end (logout, `kill`, a terminal closing) is taken by main(),
+  // from before the profile opens to the end of teardown.
 
   /**
    * Loop that restarts the main window with the new translation when the

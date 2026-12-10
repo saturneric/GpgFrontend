@@ -51,6 +51,7 @@
 #include "sdk/host/GFHostImpl.h"
 #include "shell/present/TranslationUtils.h"
 #include "ui/GpgFrontendUIInit.h"
+#include "ui/function/ApplicationRestart.h"
 #include "ui/function/GuiProfileLoaderDelegate.h"
 
 #ifdef GF_SCREENSHOT_MODE
@@ -182,6 +183,37 @@ auto main(int argc, char* argv[]) -> int {
     }
   }
 
+  // Asked to end (logout, `kill`, a terminal closing) from here to the end of
+  // teardown, not only while the window is up: a request while the profile
+  // was mounting or asking for its PIN ended the process with the profile
+  // still mounted. While the interface runs, out through its event loop, so
+  // the core and the profile are shut down in order. Before, nothing is open
+  // to save: the profile is given back and the process leaves. Teardown runs
+  // no event loop to take a request, so it finishes first, bounded by its
+  // watchdog. Not under the test runner, whose tests install this handler.
+  bool interface_running = false;
+  bool termination_handler = false;
+#ifdef GF_BUILD_TESTS
+  const bool running_tests = parser.isSet("t");
+#else
+  const bool running_tests = false;
+#endif
+  if (!running_tests) {
+    termination_handler = GpgFrontend::UI::InstallTerminationRequestHandler(
+        ctx->GetApp(), [&interface_running]() {
+          if (interface_running) {
+            GpgFrontend::UI::LeaveApplication(GpgFrontend::kNonRestartCode);
+          } else {
+            GpgFrontend::AbandonProcess(1);
+          }
+        });
+  }
+  const auto remove_termination_handler = qScopeGuard([termination_handler]() {
+    if (termination_handler) {
+      GpgFrontend::UI::RemoveTerminationRequestHandler();
+    }
+  });
+
   // Everything from here to the main window may need a dialog: the profile
   // errors below, and the unlock and PIN questions while the profile opens.
   // The profile's own language setting cannot be read before it is open, so
@@ -311,6 +343,7 @@ auto main(int argc, char* argv[]) -> int {
 
   InitGlobalBasicEnv(ctx, &GpgFrontend::UI::PreInitGpgFrontendUI);
 
+  interface_running = true;
   rtn = StartApplication(ctx);
   ShutdownGlobalBasicEnv(ctx, &GpgFrontend::UI::RelaunchApplication);
   return rtn;
