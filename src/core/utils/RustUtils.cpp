@@ -272,6 +272,13 @@ auto SniffRecipientsRaw(const GFBuffer& in_buffer) -> QList<SniffedRecipient> {
       reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size(),
       &out_recipients, &recipient_count);
 
+  // The engine reports a message without recipients as invalid data. Every
+  // signed or password-only message, plain text and key sniffed lands there,
+  // and the SDK sniffs whatever a module asks it to, so it is not an error.
+  if (err == Rust::GfrStatus::ErrorInvalidData) {
+    LOG_D() << "no recipients to sniff";
+    return {};
+  }
   if (err != Rust::GfrStatus::Success || out_recipients == nullptr) {
     LOG_E() << "Rust FFI get_recipients failed.";
     return {};
