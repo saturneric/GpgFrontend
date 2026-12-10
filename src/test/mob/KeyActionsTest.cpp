@@ -37,9 +37,18 @@
 #include <chrono>
 #include <thread>
 
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include "MobileCryptoTest.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/module/GlobalRegisterTableKeys.h"
+#include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
@@ -463,6 +472,66 @@ TEST_F(KeyActionsTest, AnImportIsKeyWorkUnderWay) {
       30000));
   EXPECT_FALSE(KeyActionsController::AnyRunning());
 }
+
+// Key work runs as every engine operation runs: admitted on its key
+// database and counted, not posted to the engine's thread past the lease
+// that keeps the database from being reclaimed under it.
+TEST_F(KeyActionsTest, AKeyActionRunsAsAnEngineOperation) {
+  const auto runs = []() {
+    return Module::RetrieveRTValueTypedOrDefault<qint64>(
+        Module::kGRTCoreNamespace,
+        Module::GRTOperationStatKey(QStringLiteral("mobile_key_delete"),
+                                    QStringLiteral("run")),
+        0);
+  };
+  const auto before = runs();
+  const auto done = Act(
+      [](auto* a) { a->remove("0000000000000000000000000000000000000000"); });
+  EXPECT_FALSE(done.succeeded);
+  EXPECT_EQ(runs(), before + 1);
+}
+
+#ifdef Q_OS_UNIX
+// An import holds its key database from the first byte it reads: a picked
+// document that a provider is slow to hand over keeps it held, so a reload
+// cannot reclaim it under the import.
+TEST_F(KeyActionsTest, AnImportHoldsItsKeyDatabaseWhileItReads) {
+  const auto channel = UsableDefaultChannelHandle();
+  ASSERT_TRUE(IsLiveChannelHandle(channel));
+  const auto running = LookupChannelHandle(channel).operations;
+
+  // A pipe: the import's read waits in open() until something writes.
+  QTemporaryDir dir;
+  const auto slow = QFile::encodeName(dir.filePath("slow.asc"));
+  ASSERT_EQ(mkfifo(slow.constData(), 0600), 0);
+  RunOnMainThread([&]() {
+    importer_->importFile(QUrl::fromLocalFile(QFile::decodeName(slow)));
+  });
+  const auto held = PollUntil(
+      [&]() { return LookupChannelHandle(channel).operations > running; },
+      3000);
+
+  // Nothing written: the read ends with nothing in it.
+  int writer = -1;
+  ASSERT_TRUE(PollUntil(
+      [&]() {
+        writer = ::open(slow.constData(), O_WRONLY | O_NONBLOCK);
+        return writer >= 0;
+      },
+      30000));
+  ::close(writer);
+  bool busy = true;
+  ASSERT_TRUE(PollUntil(
+      [&]() {
+        RunOnMainThread([&]() { busy = importer_->Busy(); });
+        return !busy;
+      },
+      30000));
+
+  EXPECT_TRUE(held);
+  EXPECT_EQ(LookupChannelHandle(channel).operations, running);
+}
+#endif
 
 // A post-quantum key's new encryption subkey is a hybrid, both halves of
 // it: ML-KEM alone names no algorithm the engine makes.

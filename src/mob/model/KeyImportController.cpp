@@ -35,10 +35,10 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/model/DataObject.h"
 #include "core/model/GpgImportInformation.h"
-#include "core/thread/Task.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "crypto/BiometricUnlock.h"
@@ -168,24 +168,34 @@ void KeyImportController::run(std::function<Read()> read) {
   const auto channel = UsableDefaultChannelHandle();
   QPointer<KeyImportController> self(this);
 
-  auto* task = new Thread::Task(
-      [channel, read = std::move(read)](const DataObjectPtr& data) -> int {
+  // Under the database's engine lease from the first byte read: a reload
+  // cannot reclaim it under the import, and one already replaced is refused
+  // before anything runs (and nothing is said to be imported).
+  auto read_as = std::make_shared<int>(0);
+  RunGpgOperaAsync(
+      channel,
+      [channel, read = std::move(read),
+       read_as](const DataObjectPtr& data) -> GFError {
         const auto [block, problem] = read();
         // Not read: why, for the person (a file that could not be opened is
         // not one that holds no key).
-        if (!block) return problem;
+        if (!block) {
+          *read_as = problem;
+          return {};
+        }
         // An encrypted backup is opened with its code, asked for first.
         if (const auto backup = Shell::ReadKeyBackup(*block)) {
           data->Swap({*backup, *block});
-          return kKeyBackup;
+          *read_as = kKeyBackup;
+          return {};
         }
         auto info =
             KeyImportExportOperation::GetInstance(channel).ImportKey(*block);
         data->Swap({info});
-        return 0;
+        return {};
       },
-      "mobile_key_import", TransferParams(),
-      [self, channel](int rtn, const DataObjectPtr& data) {
+      [self, channel, read_as](const GFError&, const DataObjectPtr& data) {
+        const int rtn = *read_as;
         if (self == nullptr) {
           KeyActionsController::CountRunning(-1);
           return;
@@ -215,11 +225,8 @@ void KeyImportController::run(std::function<Read()> read) {
           }
         }
         self->finish(result, imported);
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "mobile_key_import", GetOpSupportRequirements<ImportKeyOpTag>());
 }
 
 void KeyImportController::ask_backup_code(int channel,
@@ -268,16 +275,23 @@ void KeyImportController::open_backup(int channel,
                                       const GFBuffer& data,
                                       const GFBuffer& code, int tries) {
   QPointer<KeyImportController> self(this);
-  auto* task = new Thread::Task(
-      [channel, backup, data, code](const DataObjectPtr& out) -> int {
+  // Under the database's engine lease, as the import that found the backup.
+  RunGpgOperaAsync(
+      channel,
+      [channel, backup, data, code](const DataObjectPtr& out) -> GFError {
         auto opened = Shell::ImportKeyBackup(channel, backup, data, code);
         out->Swap({opened});
-        return 0;
+        return {};
       },
-      "mobile_key_backup_import", TransferParams(),
-      [self, channel, backup, data, tries](int, const DataObjectPtr& out) {
+      [self, channel, backup, data, tries](const GFError& err,
+                                           const DataObjectPtr& out) {
         if (self == nullptr) {
           KeyActionsController::CountRunning(-1);
+          return;
+        }
+        // Refused: not a wrong code, so not asked for again.
+        if (!err.Ok()) {
+          self->finish({}, false);
           return;
         }
         Shell::KeyBackupImport opened{.problem =
@@ -306,11 +320,8 @@ void KeyImportController::open_backup(int channel,
             break;
         }
         self->finish(BackupProblemResult(opened.problem), false);
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "mobile_key_backup_import", GetOpSupportRequirements<ImportKeyOpTag>());
 }
 
 void KeyImportController::finish(const QVariantMap& result, bool imported) {

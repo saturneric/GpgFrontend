@@ -261,7 +261,10 @@ class KeyActionsController : public QObject {
 
  private:
   auto begin() -> bool;
-  void run(const QString& action, std::function<QVariantMap()> work);
+  /// Run @p work on the GPG runner under @p channel's engine lease (the
+  /// default database's when -1); it is handed the channel it runs on.
+  void run(const QString& action, std::function<QVariantMap(int channel)> work,
+           int channel = -1);
 };
 
 }  // namespace GpgFrontend::Mobile
