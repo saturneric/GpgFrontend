@@ -296,6 +296,26 @@ Item {
             ws.clear()
         }
 
+        // Verify follows the files: one gone while the sheet is up turns it
+        // off and says why, rather than doing nothing when tapped.
+        function test_verify_follows_its_files() {
+            const ws = files.workspace
+            ws.addFiles([Qt.resolvedUrl("data/notes.txt"),
+                         Qt.resolvedUrl("data/notes.txt.sig"),
+                         Qt.resolvedUrl("data/notes.txt.asc")])
+            const data = ws.idNamed("notes.txt")
+            tryVerify(() => verifier.usable(data))
+            verifier.begin(data)
+            tryVerify(() => verifier.opened)
+            const run = findByName(verifier.contentItem, "verifyRun")
+            tryVerify(() => run.enabled)
+            ws.remove([verifier.signatureId])
+            verify(!run.enabled)
+            verifier.close()
+            tryVerify(() => !verifier.visible)
+            ws.clear()
+        }
+
         // Two files of the name a signature is made for, from two folders:
         // which one it is over is not known, so the person chooses.
         function test_two_files_of_one_name_are_never_paired_at_once() {
