@@ -32,6 +32,8 @@
 #include <memory>
 #include <mutex>
 
+#include "core/utils/IOUtils.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -133,6 +135,33 @@ auto ProfileLock::Hold(const QString& profile_root)
   lock->setStaleLockTime(kStaleLockTimeoutMs);
   if (!lock->tryLock(0)) return {};
   return lock;
+}
+
+auto ProfileLock::RemoveHeldRoot(std::unique_ptr<QLockFile> held,
+                                 const QString& profile_root) -> QStringList {
+  QStringList failed;
+
+  // A root that is a link is removed as the link below, never entered.
+  const QFileInfo root(profile_root);
+  if (root.isDir() && !root.isSymLink() && !root.isJunction()) {
+    const auto lock_path = QFileInfo(PathFor(profile_root)).absoluteFilePath();
+    const auto entries =
+        QDir(profile_root)
+            .entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System |
+                           QDir::NoDotAndDotDot);
+    for (const auto& entry : entries) {
+      if (entry.absoluteFilePath() == lock_path) continue;
+      failed += RemoveTreeWithoutFollowingLinks(entry.absoluteFilePath());
+    }
+  }
+
+  // Let go, which removes the lock file; the root is empty after it.
+  if (held != nullptr) {
+    held->unlock();
+    held.reset();
+  }
+  failed += RemoveTreeWithoutFollowingLinks(profile_root);
+  return failed;
 }
 
 void ProfileLock::Release() {

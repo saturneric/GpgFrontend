@@ -202,6 +202,26 @@ TEST_F(ProfileRegistryDiskTest, DeletingAProfileLeavesWhatItsLinksPointAt) {
   EXPECT_TRUE(QFileInfo::exists(outside.path() + "/keep.txt"));
 }
 
+// The Profiles dialog holds a profile's lock while it deletes the profile,
+// so no window can open it half-removed. The lock file goes last: deleting it
+// while it is held fails on Windows, where QLockFile keeps it open without
+// sharing deletion, and left a folder behind after the keys were already gone
+// (this is where the Windows job fails without the held overload).
+TEST_F(ProfileRegistryDiskTest, AHeldProfileIsDeletedWholeAndItsLockLast) {
+  ASSERT_TRUE(CreateProfile(profiles_root_, "held", "Held",
+                            /*self_contained=*/true)
+                  .Ok());
+  const auto root = profiles_root_ + "/held";
+
+  auto held = ProfileLock::Hold(root);
+  ASSERT_NE(held, nullptr);
+  ASSERT_TRUE(QFileInfo::exists(ProfileLock::PathFor(root)));
+
+  ASSERT_TRUE(DeleteProfile(profiles_root_, "held", std::move(held)));
+  EXPECT_FALSE(QFileInfo::exists(root));
+  EXPECT_FALSE(LoadProfileRegistry(profiles_root_, classic_root_).Find("held"));
+}
+
 TEST_F(ProfileRegistryDiskTest, CreateRefusesBadIdsAndCollisions) {
   EXPECT_EQ(CreateProfile(profiles_root_, "..", "x", false).status,
             ProfileCreateStatus::kINVALID_ID);
@@ -333,6 +353,44 @@ TEST(ProfileLockTest, AHeldRootIsBusyUntilLetGo) {
 
   // The running profile is somebody's, so it is never held.
   EXPECT_EQ(ProfileLock::Hold(ProfileSession::Instance().Root()), nullptr);
+}
+
+/**
+ * A held root goes whole, its lock file last, and never through a link: a
+ * root that is a link is removed as the link.
+ */
+TEST(ProfileLockTest, AHeldRootIsRemovedWholeAndALinkIsNotEntered) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto root = dir.path() + "/p";
+  ASSERT_TRUE(QDir().mkpath(root + "/config"));
+  {
+    QFile file(root + "/config/config.ini");
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("[general]\n");
+  }
+
+  auto held = ProfileLock::Hold(root);
+  ASSERT_NE(held, nullptr);
+  EXPECT_TRUE(ProfileLock::RemoveHeldRoot(std::move(held), root).isEmpty());
+  EXPECT_FALSE(QFileInfo::exists(root));
+
+  // Held through a link to a folder elsewhere: only the link goes.
+  const auto target = dir.path() + "/elsewhere";
+  ASSERT_TRUE(QDir().mkpath(target));
+  {
+    QFile keep(target + "/keep.txt");
+    ASSERT_TRUE(keep.open(QIODevice::WriteOnly));
+    keep.write("not the profile's");
+  }
+  const auto link = dir.path() + "/link";
+  if (!QFile::link(target, link)) GTEST_SKIP() << "no links here";
+  auto through = ProfileLock::Hold(link);
+  // A Windows shortcut is no folder to lock.
+  if (through == nullptr) GTEST_SKIP() << "a link here is not a folder";
+  ProfileLock::RemoveHeldRoot(std::move(through), link);
+  EXPECT_FALSE(QFileInfo(link).isSymLink());
+  EXPECT_TRUE(QFileInfo::exists(target + "/keep.txt"));
 }
 
 TEST(ProfileLockTest, PathIsInsideTheProfileRoot) {

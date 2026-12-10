@@ -117,6 +117,23 @@ class GF_CORE_EXPORT ProfileLock {
   static auto Hold(const QString &profile_root) -> std::unique_ptr<QLockFile>;
 
   /**
+   * @brief Remove a root held with Hold(), its lock file last.
+   *
+   * Everything but the lock file goes while the lock is still held, so no
+   * window can open the root half-removed; then the lock is let go, which
+   * removes its file, and the empty root follows. Removing the lock file
+   * while it is held fails on Windows, where QLockFile keeps it open without
+   * sharing deletion, and left a root that could not be removed after its
+   * keys were already gone.
+   *
+   * @param held the root's lock, from Hold(); released by this call
+   * @param profile_root the root it locks
+   * @return the paths that could not be removed, empty on success
+   */
+  static auto RemoveHeldRoot(std::unique_ptr<QLockFile> held,
+                             const QString &profile_root) -> QStringList;
+
+  /**
    * @brief Give up the lock.
    *
    * Called during a deep restart, and only after every writer has stopped and

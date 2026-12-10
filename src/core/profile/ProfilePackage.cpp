@@ -1779,7 +1779,7 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
     // Held, not probed, until the session is gone: a probe lets go at once,
     // and a window opening this very package in that gap would have its live
     // session deleted underneath it.
-    const auto held = ProfileLock::Hold(path);
+    auto held = ProfileLock::Hold(path);
     if (held == nullptr) continue;
 
     // The storage first, because the anchor is the only thing that knows where
@@ -1800,7 +1800,7 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
       continue;
     }
 
-    if (RemoveTreeWithoutFollowingLinks(path).isEmpty()) {
+    if (ProfileLock::RemoveHeldRoot(std::move(held), path).isEmpty()) {
       LOG_I() << "removed a session left behind by a process that is gone:"
               << path;
       ++removed;
