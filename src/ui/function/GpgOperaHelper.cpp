@@ -344,7 +344,8 @@ template <>
 void HandleExtraLogicIfNeeded<GpgEncryptResultAnalyse>(
     const QSharedPointer<GpgOperaContext>& context,
     const GpgEncryptResultAnalyse& analyse, GpgOpResultInfo& info) {
-  AttachEncryptRecipients(info, analyse.GetResult(), context->base->keys);
+  AttachEncryptRecipients(analyse.GetChannel(), info, analyse.GetResult(),
+                          context->base->keys);
 }
 
 /// Hands each analysed stage to HandleExtraLogicIfNeeded().

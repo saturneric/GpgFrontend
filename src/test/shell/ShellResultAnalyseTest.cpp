@@ -35,12 +35,18 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include "core/GpgCoreEngineTest.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/model/DataObject.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgKey.h"
+#include "core/model/GpgKeyGroup.h"
+#include "core/model/GpgSubKey.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/rpgp/RpgpCoreTest.h"
 #include "core/utils/CommonUtils.h"
@@ -266,15 +272,83 @@ TEST(ShellResultAnalyseTest, ARefusedRecipientIsNoRecipient) {
 
   GpgOpResultInfo info;
   info.status = 0;
-  AttachEncryptRecipients(info, GpgEncryptResult(raw), {good, refused});
+  AttachEncryptRecipients(kUnusedChannel, info, GpgEncryptResult(raw),
+                          {good, refused});
   ASSERT_EQ(info.recipients.size(), 1);
   EXPECT_EQ(info.recipients.front().uid, u"Good"_s);
 
   // Encrypted to nobody: nobody is named.
   GpgOpResultInfo failed;
   failed.status = -1;
-  AttachEncryptRecipients(failed, GpgEncryptResult(GFEncryptResult{}), {good});
+  AttachEncryptRecipients(kUnusedChannel, failed,
+                          GpgEncryptResult(GFEncryptResult{}), {good});
   EXPECT_TRUE(failed.recipients.isEmpty());
+}
+
+// A subkey picked for a recipient was not matched to the subkey the engine
+// reported, so its card showed only a bare key ID.
+TEST(ShellResultAnalyseTest, APickedSubkeyIsNamedForItsKeyPair) {
+  const auto fpr = u"3333333333333333333333333333333333333333"_s;
+  const auto sub_fpr = u"4444444444444444444444444444444444444444"_s;
+  auto meta = QSharedPointer<GFKeyMetadata>::create();
+  meta->fpr = fpr;
+  meta->key_id = fpr.right(16);
+  meta->user_ids.append(UserId(u"Picked"_s, u"picked@example.org"_s));
+  GFSubKeyMetadata primary;
+  primary.fpr = fpr;
+  primary.key_id = meta->key_id;
+  GFSubKeyMetadata encryption;
+  encryption.fpr = sub_fpr;
+  encryption.key_id = sub_fpr.right(16);
+  encryption.can_encrypt = true;
+  meta->subkeys = {primary, encryption};
+  const GpgAbstractKeyPtr picked =
+      QSharedPointer<GpgSubKey>::create(meta, encryption);
+
+  GFEncryptResult raw;
+  raw.recipients.append({encryption.key_id, u"ECDH"_s, GFError{}});
+
+  GpgOpResultInfo info;
+  info.status = 1;
+  AttachEncryptRecipients(kUnusedChannel, info, GpgEncryptResult(raw),
+                          {picked});
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_EQ(info.recipients.front().uid, u"Picked <picked@example.org>"_s);
+  EXPECT_EQ(info.recipients.front().fingerprint, sub_fpr);
+}
+
+// Encrypting to a key group named the group itself as one recipient, with no
+// algorithm (GnuPG), or its members' subkeys by bare key ID (rPGP): the
+// members are the recipients.
+TEST_P(GpgCoreEngineTest, ShellAKeyGroupsRecipientsAreItsMembers) {
+  auto member = GenerateFullKey("group_recipient");
+  ASSERT_TRUE(member != nullptr);
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("recipients", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  const auto clean_up = qScopeGuard([&]() {
+    groups.Remove(group_id);
+    DeleteKey(member);
+  });
+  ASSERT_TRUE(groups.AddKey2KeyGroup(group_id, member));
+  const GpgAbstractKeyPtr stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSync(
+          {stored}, GFBuffer(QString("for the group")), true);
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgEncryptResult, GFBuffer>()));
+
+  GpgOpResultInfo info;
+  info.status = 1;
+  AttachEncryptRecipients(Channel(), info,
+                          ExtractParams<GpgEncryptResult>(data_object, 0),
+                          {stored});
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_EQ(info.recipients.front().uid, member->UID());
+  EXPECT_FALSE(info.recipients.front().pubkeyAlgo.isEmpty());
 }
 
 // A message encrypted to a passphrase names no recipients, and its file name

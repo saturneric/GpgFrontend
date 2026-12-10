@@ -104,7 +104,8 @@ void GpgEncryptResultAnalyse::doAnalyse() {
   }
 }
 
-void AttachEncryptRecipients(GpgOpResultInfo& info, GpgEncryptResult result,
+void AttachEncryptRecipients(int channel, GpgOpResultInfo& info,
+                             GpgEncryptResult result,
                              const GpgAbstractKeyPtrList& keys) {
   // No keys: encrypted to a passphrase, not to recipients. The analyser
   // cannot tell (a GnuPG result names no recipients either), so the summary
@@ -122,10 +123,37 @@ void AttachEncryptRecipients(GpgOpResultInfo& info, GpgEncryptResult result,
   // Nothing was encrypted to anyone.
   if (info.status < 0) return;
 
+  // A key group is encrypted to its members: they are the recipients, the
+  // group is not one. Each key is named once.
+  GpgAbstractKeyPtrList recipients;
+  QSet<QString> named;
+  const auto add = [&recipients, &named](const GpgAbstractKeyPtr& key) {
+    if (key == nullptr || named.contains(key->ID())) return;
+    named.insert(key->ID());
+    recipients.push_back(key);
+  };
+  for (const auto& key : keys) {
+    if (key == nullptr) continue;
+    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) {
+      add(key);
+      continue;
+    }
+    for (const auto& member : ConvertKey2GpgKeyList(channel, {key})) {
+      add(member);
+    }
+  }
+
   // Resolve an encryption (sub)key ID back to a recipient UID and the matching
   // (sub)key fingerprint among the selected recipient keys.
   auto resolve = [&](const QString& key_id, QString& uid, QString& fpr) {
-    for (const auto& key : keys) {
+    for (const auto& key : recipients) {
+      // A subkey picked for a recipient: the key pair's user ID.
+      if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY &&
+          key->ID().compare(key_id, Qt::CaseInsensitive) == 0) {
+        uid = key->UID();
+        fpr = key->Fingerprint();
+        return;
+      }
       auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
       if (gpg_key == nullptr) continue;
       for (const auto& sub : gpg_key->SubKeys()) {
@@ -173,8 +201,8 @@ void AttachEncryptRecipients(GpgOpResultInfo& info, GpgEncryptResult result,
              key->ID().compare(id, Qt::CaseInsensitive) == 0;
     });
   };
-  for (const auto& key : keys) {
-    if (key == nullptr || rejected(key)) continue;
+  for (const auto& key : recipients) {
+    if (rejected(key)) continue;
     GpgRecipientInfo ri;
     ri.uid = key->UID();
     ri.fingerprint = key->Fingerprint();

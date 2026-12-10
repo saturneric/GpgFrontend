@@ -112,7 +112,8 @@ auto MissingKeysOutcome(GpgOperation op, int channel,
           std::nullopt};
 }
 
-void AttachRecipients(GpgOperaOutcome& outcome, const DataObjectPtr& data,
+void AttachRecipients(int channel, GpgOperaOutcome& outcome,
+                      const DataObjectPtr& data,
                       const GpgAbstractKeyPtrList& keys) {
   // The encryption result comes first, the output (if any) after it.
   if (outcome.info.status < 0 || data == nullptr ||
@@ -121,7 +122,7 @@ void AttachRecipients(GpgOperaOutcome& outcome, const DataObjectPtr& data,
           std::type_index(typeid(GpgEncryptResult))) {
     return;
   }
-  AttachEncryptRecipients(outcome.info,
+  AttachEncryptRecipients(channel, outcome.info,
                           ExtractParams<GpgEncryptResult>(data, 0), keys);
 }
 
@@ -152,7 +153,7 @@ auto AnalyseEncrypt(int channel, const GFError& err, const DataObjectPtr& data,
             : AnalyseOperaOutcome<GpgEncryptResult, GpgEncryptResultAnalyse,
                                   kWithOutput>(channel, err, data);
   // No keys: said to be for a passphrase.
-  AttachRecipients(outcome, data, recipients);
+  AttachRecipients(channel, outcome, data, recipients);
   return outcome;
 }
 

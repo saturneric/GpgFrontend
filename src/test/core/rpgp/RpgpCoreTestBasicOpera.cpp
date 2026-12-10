@@ -1000,7 +1000,8 @@ TEST_F(RpgpCoreTest, CoreEncryptToAPassphraseIsNotSummedUpAsRecipientsTest) {
   analyse.Analyse();
   auto info = analyse.GetOpInfo();
   ASSERT_GT(info.status, 0);
-  AttachEncryptRecipients(info, analyse.GetResult(), {});
+  AttachEncryptRecipients(kRpgpChannelForUnitTest, info, analyse.GetResult(),
+                          {});
   EXPECT_TRUE(info.description.contains("with a passphrase"))
       << info.description.toStdString();
   EXPECT_FALSE(info.description.contains("recipients"))
@@ -1013,7 +1014,8 @@ TEST_F(RpgpCoreTest, CoreEncryptToAPassphraseIsNotSummedUpAsRecipientsTest) {
   failed.Analyse();
   auto failure = failed.GetOpInfo();
   const auto said = failure.description;
-  AttachEncryptRecipients(failure, failed.GetResult(), {});
+  AttachEncryptRecipients(kRpgpChannelForUnitTest, failure, failed.GetResult(),
+                          {});
   EXPECT_EQ(failure.description, said);
 }
 
