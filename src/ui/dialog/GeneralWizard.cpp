@@ -28,9 +28,7 @@
 
 #include "ui/dialog/GeneralWizard.h"
 
-#include "core/model/SettingsObject.h"
 #include "ui/function/WindowGeometry.h"
-#include "ui/struct/settings_object/WindowStateSO.h"
 
 namespace GpgFrontend::UI {
 
@@ -161,15 +159,12 @@ void GeneralWizard::done(int result) {
 }
 
 auto GeneralWizard::restore_geometry() -> bool {
-  SettingsObject state_object(name_ + "_dialog_state");
-  const WindowStateSO state(state_object);
-  if (!state.window_save || state.width <= 0 || state.height <= 0) {
-    return false;
-  }
-
-  QRect rect{QPoint{state.x, state.y}, QSize(state.width, state.height)};
-  rect.setSize(rect.size().expandedTo(minimumSizeHint()));
-  setGeometry(ClampRectToAvailableGeometry(rect, AvailableGeometryOf(this)));
+  // Kept and read back as GeneralDialog keeps its own.
+  const auto saved = LoadDialogGeometry(name_);
+  if (!saved.has_value()) return false;
+  setGeometry(RestoredWindowRect(*saved,
+                                 minimumSizeHint().expandedTo(minimumSize()),
+                                 AvailableGeometryOf(this)));
   return true;
 }
 
@@ -214,18 +209,6 @@ void GeneralWizard::place_first_time() {
       CenteredWindowRect(size, ParentWindowRect(parent_widget), available));
 }
 
-void GeneralWizard::save_geometry() {
-  SettingsObject state_object(name_ + "_dialog_state");
-
-  const auto rect = geometry();
-  WindowStateSO state;
-  state.x = rect.x();
-  state.y = rect.y();
-  state.width = rect.width();
-  state.height = rect.height();
-  state.window_save = true;
-
-  state_object.Store(state.Json());
-}
+void GeneralWizard::save_geometry() { SaveDialogGeometry(name_, geometry()); }
 
 }  // namespace GpgFrontend::UI

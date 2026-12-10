@@ -100,6 +100,38 @@ TEST(WindowGeometryTest, ACentredWindowStaysOnScreen) {
             QSize(100, 100));
 }
 
+TEST(WindowGeometryTest, ASavedSizeIsNeverBelowWhatTheContentsNeed) {
+  // Saved by an older layout that needed less.
+  const auto out = UI::RestoredWindowRect(QRect(100, 100, 300, 200),
+                                          QSize(400, 150), kAvailable);
+  EXPECT_EQ(out.topLeft(), QPoint(100, 100));
+  EXPECT_EQ(out.size(), QSize(400, 200));
+  // And never off screen.
+  EXPECT_TRUE(kAvailable.contains(
+      UI::RestoredWindowRect(QRect(5000, 100, 300, 200), QSize(), kAvailable)));
+}
+
+// GeneralDialog and GeneralWizard keep their geometry the same way.
+TEST(WindowGeometryTest, ADialogsGeometryIsReadBackAsItWasKept) {
+  const auto name = u"gtest_geometry_round_trip"_s;
+  const QRect rect(130, 70, 610, 430);
+  std::optional<QRect> back;
+  std::optional<QRect> unnamed;
+  std::optional<QRect> cleared;
+  RunOnMainThread([&]() {
+    UI::SaveDialogGeometry(name, rect);
+    back = UI::LoadDialogGeometry(name);
+    UI::SaveDialogGeometry({}, rect);
+    unnamed = UI::LoadDialogGeometry({});
+    SettingsObject(name + "_dialog_state").Store(QJsonObject{});
+    cleared = UI::LoadDialogGeometry(name);
+  });
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(*back, rect);
+  EXPECT_FALSE(unnamed.has_value());
+  EXPECT_FALSE(cleared.has_value());
+}
+
 TEST(WindowGeometryTest, AMaximizedWindowIsRememberedAsMaximized) {
   UI::WindowStateSO state;
   EXPECT_FALSE(state.maximized);

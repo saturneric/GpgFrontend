@@ -85,4 +85,41 @@ auto GF_UI_EXPORT ParentWindowRect(QWidget* parent) -> QRect;
 auto GF_UI_EXPORT CenteredWindowRect(QSize size, const QRect& parent,
                                      const QRect& available) -> QRect;
 
+/**
+ * @brief A saved geometry made fit to open again.
+ *
+ * Never smaller than @p minimum: a saved size belongs to whatever the window
+ * looked like when it was last closed, which may be an older release with
+ * fewer fields; below the minimum a layout stops honouring spacing and the
+ * widgets are drawn over each other. The position is the user's choice, the
+ * size only a preference. Then clamped onto @p available.
+ *
+ * @param saved the geometry as it was saved
+ * @param minimum the least the window's contents need now
+ * @param available the screen area it must fit inside
+ * @return the geometry to open with
+ */
+auto GF_UI_EXPORT RestoredWindowRect(QRect saved, const QSize& minimum,
+                                     const QRect& available) -> QRect;
+
+/**
+ * @brief The geometry the dialog or wizard named @p name was last closed
+ * with, frame excluded, as setGeometry() takes it.
+ *
+ * @param name the window's name; an unnamed window keeps nothing
+ * @return the geometry, or nothing when none was saved
+ */
+auto GF_UI_EXPORT LoadDialogGeometry(const QString& name)
+    -> std::optional<QRect>;
+
+/**
+ * @brief Keep @p rect as the geometry of the dialog or wizard named @p name,
+ * for LoadDialogGeometry().
+ *
+ * @param name the window's name; nothing is kept for an unnamed window
+ * @param rect its geometry(), frame excluded: the frame's corner would make
+ * it creep up by a title bar on every open
+ */
+void GF_UI_EXPORT SaveDialogGeometry(const QString& name, const QRect& rect);
+
 }  // namespace GpgFrontend::UI
