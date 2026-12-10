@@ -6514,9 +6514,15 @@ GpgFrontend 現在會嘗試匯入金鑰。</translation>
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="476"/>
         <source>%1 selected</source>
-        <translation>%1 已選取</translation>
+        <translation type="vanished">%1 已選取</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="465"/>
+        <source>%n selected</source>
+        <translation>
+            <numerusform>%n 已選取</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="490"/>
@@ -7100,9 +7106,15 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>確定要將「%1」移動至「%2」嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1090"/>
         <source>Move %1 items to &quot;%2&quot;?</source>
-        <translation>確定要將 %1 個項目移動至「%2」嗎？</translation>
+        <translation type="vanished">確定要將 %1 個項目移動至「%2」嗎？</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Move %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>確定要將 %n 個項目移動至「%1」嗎？</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1094"/>
@@ -7115,9 +7127,15 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>確定要將「%1」複製至「%2」嗎？</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1099"/>
         <source>Copy %1 items to &quot;%2&quot;?</source>
-        <translation>確定要將 %1 個項目複製至「%2」嗎？</translation>
+        <translation type="vanished">確定要將 %1 個項目複製至「%2」嗎？</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1169"/>
+        <source>Copy %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>確定要將 %n 個項目複製至「%1」嗎？</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1104"/>
@@ -7135,9 +7153,15 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>複製中</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1162"/>
         <source>... and %1 more.</source>
-        <translation>... 還有 %1 個。</translation>
+        <translation type="vanished">... 還有 %1 個。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1240"/>
+        <source>... and %n more.</source>
+        <translation>
+            <numerusform>... 還有 %n 個。</numerusform>
+        </translation>
     </message>
     <message>
         <source>Moved %1 item(s).</source>
@@ -7228,9 +7252,15 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>路徑已複製到剪貼簿。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1196"/>
         <source>%1 paths copied to clipboard.</source>
-        <translation>已將 %1 個路徑複製到剪貼簿。</translation>
+        <translation type="vanished">已將 %1 個路徑複製到剪貼簿。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1314"/>
+        <source>%n path(s) copied to clipboard.</source>
+        <translation>
+            <numerusform>已將 %n 個路徑複製到剪貼簿。</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1207"/>

@@ -6794,9 +6794,16 @@ GpgFrontend proverà ora a importare le chiavi.</translation>
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="476"/>
         <source>%1 selected</source>
-        <translation>%1 selezionato</translation>
+        <translation type="vanished">%1 selezionato</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="465"/>
+        <source>%n selected</source>
+        <translation>
+            <numerusform>%n selezionato</numerusform>
+            <numerusform>%n selezionati</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="490"/>
@@ -7383,9 +7390,16 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <translation>Spostare &quot;%1&quot; in &quot;%2&quot;?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1090"/>
         <source>Move %1 items to &quot;%2&quot;?</source>
-        <translation>Spostare %1 elementi in &quot;%2&quot;?</translation>
+        <translation type="vanished">Spostare %1 elementi in &quot;%2&quot;?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Move %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>Spostare %n elemento in &quot;%1&quot;?</numerusform>
+            <numerusform>Spostare %n elementi in &quot;%1&quot;?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1094"/>
@@ -7398,9 +7412,16 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <translation>Copiare &quot;%1&quot; in &quot;%2&quot;?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1099"/>
         <source>Copy %1 items to &quot;%2&quot;?</source>
-        <translation>Copiare %1 elementi in &quot;%2&quot;?</translation>
+        <translation type="vanished">Copiare %1 elementi in &quot;%2&quot;?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1169"/>
+        <source>Copy %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>Copiare %n elemento in &quot;%1&quot;?</numerusform>
+            <numerusform>Copiare %n elementi in &quot;%1&quot;?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1104"/>
@@ -7418,9 +7439,16 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <translation>Copia in corso</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1162"/>
         <source>... and %1 more.</source>
-        <translation>... e altri %1.</translation>
+        <translation type="vanished">... e altri %1.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1240"/>
+        <source>... and %n more.</source>
+        <translation>
+            <numerusform>... e %n altro.</numerusform>
+            <numerusform>... e altri %n.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Moved %1 item(s).</source>
@@ -7513,9 +7541,16 @@ La destinazione potrebbe trovarsi su un altro volume oppure potresti non disporr
         <translation>Percorso copiato negli appunti.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1196"/>
         <source>%1 paths copied to clipboard.</source>
-        <translation>%1 percorsi copiati negli appunti.</translation>
+        <translation type="vanished">%1 percorsi copiati negli appunti.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1314"/>
+        <source>%n path(s) copied to clipboard.</source>
+        <translation>
+            <numerusform>%n percorso copiato negli appunti.</numerusform>
+            <numerusform>%n percorsi copiati negli appunti.</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1207"/>

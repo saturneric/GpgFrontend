@@ -1151,14 +1151,14 @@ void FileTreeView::dropEvent(QDropEvent* event) {
   QMessageBox box(this);
   box.setIcon(QMessageBox::Question);
 
+  const auto source_count = static_cast<int>(source_paths.size());
   if (internal_drag) {
     box.setWindowTitle(tr("Move Items"));
     box.setText(
         source_paths.size() == 1
             ? tr(R"(Move "%1" to "%2"?)")
                   .arg(QFileInfo(source_paths.front()).fileName(), target_dir)
-            : tr("Move %1 items to \"%2\"?")
-                  .arg(source_paths.size())
+            : tr("Move %n item(s) to \"%1\"?", "", source_count)
                   .arg(target_dir));
   } else {
     box.setWindowTitle(tr("Copy Items"));
@@ -1166,8 +1166,7 @@ void FileTreeView::dropEvent(QDropEvent* event) {
         source_paths.size() == 1
             ? tr(R"(Copy "%1" to "%2"?)")
                   .arg(QFileInfo(source_paths.front()).fileName(), target_dir)
-            : tr("Copy %1 items to \"%2\"?")
-                  .arg(source_paths.size())
+            : tr("Copy %n item(s) to \"%1\"?", "", source_count)
                   .arg(target_dir));
   }
 
@@ -1236,8 +1235,9 @@ void FileTreeView::dropEvent(QDropEvent* event) {
       // a dialog per failure, or nothing at all.
       auto shown = outcome->errors.mid(0, 10);
       if (outcome->errors.size() > shown.size()) {
-        shown.append(
-            tr("... and %1 more.").arg(outcome->errors.size() - shown.size()));
+        const auto more =
+            static_cast<int>(outcome->errors.size() - shown.size());
+        shown.append(tr("... and %n more.", "", more));
       }
       WarnAboutFiles(this, tr("Copy Partially Completed"),
                      shown.join(QChar::LineFeed));
@@ -1308,9 +1308,10 @@ void FileTreeView::SlotCopyPath() {
 
   QGuiApplication::clipboard()->setText(paths.join(QChar::LineFeed));
 
+  const auto count = static_cast<int>(paths.size());
   emit UISignalStation::GetInstance() -> SignalRefreshStatusBar(
-      paths.size() == 1 ? tr("Path copied to clipboard.")
-                        : tr("%1 paths copied to clipboard.").arg(paths.size()),
+      count == 1 ? tr("Path copied to clipboard.")
+                 : tr("%n path(s) copied to clipboard.", "", count),
       2000);
 }
 

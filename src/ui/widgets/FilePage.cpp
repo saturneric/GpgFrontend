@@ -462,7 +462,7 @@ void FilePage::update_status_strip() {
   segments.append(tr("%n item(s)", "", item_count));
 
   if (selected_count_ > 0) {
-    segments.append(tr("%1 selected").arg(selected_count_));
+    segments.append(tr("%n selected", "", selected_count_));
   }
 
   ui_->statusLabel->setText(segments.join(u"  ·  "_s));

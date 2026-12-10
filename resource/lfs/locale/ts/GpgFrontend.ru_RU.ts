@@ -6811,9 +6811,17 @@ GpgFrontend попытается импортировать ключ(и).</trans
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="476"/>
         <source>%1 selected</source>
-        <translation>%1 выбрано</translation>
+        <translation type="vanished">%1 выбрано</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="465"/>
+        <source>%n selected</source>
+        <translation>
+            <numerusform>Выбрано: %n</numerusform>
+            <numerusform>Выбрано: %n</numerusform>
+            <numerusform>Выбрано: %n</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="490"/>
@@ -7403,9 +7411,17 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>Переместить &quot;%1&quot; в &quot;%2&quot;?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1090"/>
         <source>Move %1 items to &quot;%2&quot;?</source>
-        <translation>Переместить %1 элементов в &quot;%2&quot;?</translation>
+        <translation type="vanished">Переместить %1 элементов в &quot;%2&quot;?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Move %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>Переместить %n элемент в &quot;%1&quot;?</numerusform>
+            <numerusform>Переместить %n элемента в &quot;%1&quot;?</numerusform>
+            <numerusform>Переместить %n элементов в &quot;%1&quot;?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1094"/>
@@ -7418,9 +7434,17 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>Скопировать &quot;%1&quot; в &quot;%2&quot;?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1099"/>
         <source>Copy %1 items to &quot;%2&quot;?</source>
-        <translation>Скопировать %1 элементов в &quot;%2&quot;?</translation>
+        <translation type="vanished">Скопировать %1 элементов в &quot;%2&quot;?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1169"/>
+        <source>Copy %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>Скопировать %n элемент в &quot;%1&quot;?</numerusform>
+            <numerusform>Скопировать %n элемента в &quot;%1&quot;?</numerusform>
+            <numerusform>Скопировать %n элементов в &quot;%1&quot;?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1104"/>
@@ -7438,9 +7462,17 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>Копирование</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1162"/>
         <source>... and %1 more.</source>
-        <translation>... и ещё %1.</translation>
+        <translation type="vanished">... и ещё %1.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1240"/>
+        <source>... and %n more.</source>
+        <translation>
+            <numerusform>... и ещё %n.</numerusform>
+            <numerusform>... и ещё %n.</numerusform>
+            <numerusform>... и ещё %n.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Moved %1 item(s).</source>
@@ -7535,9 +7567,17 @@ The target may be on another volume, or you may not have sufficient permissions.
         <translation>Путь скопирован в буфер обмена.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1196"/>
         <source>%1 paths copied to clipboard.</source>
-        <translation>Пути (%1) скопированы в буфер обмена.</translation>
+        <translation type="vanished">Пути (%1) скопированы в буфер обмена.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1314"/>
+        <source>%n path(s) copied to clipboard.</source>
+        <translation>
+            <numerusform>%n путь скопирован в буфер обмена.</numerusform>
+            <numerusform>%n пути скопированы в буфер обмена.</numerusform>
+            <numerusform>%n путей скопировано в буфер обмена.</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1207"/>

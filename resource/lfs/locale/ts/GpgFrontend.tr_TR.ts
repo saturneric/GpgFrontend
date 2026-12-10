@@ -6667,9 +6667,15 @@ Devam etmek istiyor musunuz?</translation>
         </translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="476"/>
         <source>%1 selected</source>
-        <translation>%1 seçili</translation>
+        <translation type="vanished">%1 seçili</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="465"/>
+        <source>%n selected</source>
+        <translation>
+            <numerusform>%n seçili</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FilePage.cpp" line="490"/>
@@ -7166,9 +7172,15 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <translation>&quot;%1&quot;, &quot;%2&quot; içine taşınsın mı?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1090"/>
         <source>Move %1 items to &quot;%2&quot;?</source>
-        <translation>%1 öğe &quot;%2&quot; içine taşınsın mı?</translation>
+        <translation type="vanished">%1 öğe &quot;%2&quot; içine taşınsın mı?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1161"/>
+        <source>Move %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>%n öğe &quot;%1&quot; içine taşınsın mı?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1094"/>
@@ -7181,9 +7193,15 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <translation>&quot;%1&quot;, &quot;%2&quot; içine kopyalansın mı?</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1099"/>
         <source>Copy %1 items to &quot;%2&quot;?</source>
-        <translation>%1 öğe &quot;%2&quot; içine kopyalansın mı?</translation>
+        <translation type="vanished">%1 öğe &quot;%2&quot; içine kopyalansın mı?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1169"/>
+        <source>Copy %n item(s) to &quot;%1&quot;?</source>
+        <translation>
+            <numerusform>%n öğe &quot;%1&quot; içine kopyalansın mı?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1104"/>
@@ -7201,9 +7219,15 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <translation>Kopyalanıyor</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1162"/>
         <source>... and %1 more.</source>
-        <translation>... ve %1 öğe daha.</translation>
+        <translation type="vanished">... ve %1 öğe daha.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1240"/>
+        <source>... and %n more.</source>
+        <translation>
+            <numerusform>... ve %n öğe daha.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Moved %1 item(s).</source>
@@ -7315,9 +7339,15 @@ Hedef başka bir birimde olabilir veya yeterli izniniz olmayabilir.</translation
         <translation>Yol panoya kopyalandı.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1196"/>
         <source>%1 paths copied to clipboard.</source>
-        <translation>%1 yol panoya kopyalandı.</translation>
+        <translation type="vanished">%1 yol panoya kopyalandı.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1314"/>
+        <source>%n path(s) copied to clipboard.</source>
+        <translation>
+            <numerusform>%n yol panoya kopyalandı.</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1207"/>
