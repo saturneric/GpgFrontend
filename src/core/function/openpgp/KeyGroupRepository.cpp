@@ -141,13 +141,16 @@ auto KeyGroupRepository::Rename(const QString& id, const QString& name)
   QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return false;
 
-  const auto& key_group = key_groups_forest_.value(id)->key_group;
-  if (ValidateKeyGroupMetadata(name, key_group->Email()) !=
+  const auto node = key_groups_forest_.value(id);
+  if (ValidateKeyGroupMetadata(name, node->key_group->Email()) !=
       KeyGroupMetadataProblem::kNone) {
     return false;
   }
 
+  // A new object, never the one handed out: see GpgKeyGroupTreeNode::key_group.
+  auto key_group = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
   key_group->SetName(name);
+  node->key_group = key_group;
   persist_key_groups();
   return true;
 }
@@ -161,10 +164,12 @@ auto KeyGroupRepository::UpdateMetadata(const QString& id, const QString& name,
     return false;
   }
 
-  const auto& key_group = key_groups_forest_.value(id)->key_group;
+  const auto node = key_groups_forest_.value(id);
+  auto key_group = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
   key_group->SetName(name);
   key_group->SetEmail(email);
   key_group->SetComment(comment);
+  node->key_group = key_group;
 
   // Membership did not change, so a full FlushCache() (Apply() on every node
   // plus a keyring-wide revalidation) would be pure cost here.
@@ -461,7 +466,14 @@ GpgKeyGroupTreeNode::GpgKeyGroupTreeNode(GpgKeyGroup kg)
   }
 }
 
-void GpgKeyGroupTreeNode::Apply() { key_group->SetKeyIds(KeyIds()); }
+void GpgKeyGroupTreeNode::Apply() {
+  auto key_ids = KeyIds();
+  if (key_group->KeyIds() == key_ids) return;
+
+  auto updated = SecureCreateSharedObject<GpgKeyGroup>(*key_group);
+  updated->SetKeyIds(std::move(key_ids));
+  key_group = updated;
+}
 
 auto GpgKeyGroupTreeNode::AddNonKeyGroupKey(const GpgAbstractKeyPtr& key)
     -> bool {
