@@ -238,11 +238,17 @@ void KeyTreeView::reset_model() {
 
   init_ = false;
 
+  // What was checked is kept across the rebuild: a picker left open while
+  // the keys are refreshed must not lose the user's choice.
+  const auto previously_checked =
+      model_ != nullptr ? model_->GetAllCheckedKeys() : GpgAbstractKeyPtrList{};
+
   model_ = SecureCreateSharedObject<GpgKeyTreeModel>(
       channel_,
       key_provider_ ? key_provider_()
                     : AbstractKeyRepository::GetInstance(channel_).Fetch(),
       checkable_detector_, this, build_mode_);
+  model_->RestoreCheckedKeys(previously_checked);
 
   proxy_model_.setSourceModel(model_.get());
   proxy_model_.SetKeyFilter(key_filter_);
@@ -258,8 +264,8 @@ void KeyTreeView::reset_model() {
   expandAll();
   slot_adjust_column_widths();
 
-  // A new model starts with nothing checked. Without this a picker still
-  // held the old selection, and its Confirm stayed enabled with none.
+  // Whoever acts on the checks is told what survived the rebuild: a key
+  // that is gone is no longer checked, and a Confirm must follow that.
   emit SignalKeysChecked(GetAllCheckedKeys());
 }
 

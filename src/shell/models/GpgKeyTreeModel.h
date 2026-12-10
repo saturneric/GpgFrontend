@@ -383,6 +383,18 @@ class GF_SHELL_EXPORT GpgKeyTreeModel : public QAbstractItemModel {
   auto GetAllCheckedKeys() -> GpgAbstractKeyPtrList;
 
   /**
+   * @brief Check again the rows of keys that were checked before a rebuild.
+   *
+   * A row is matched by its kind and ID, so a primary key and its own primary
+   * subkey stay apart. A key that is gone, or that can no longer be checked,
+   * stays unchecked. Meant for a model that is not yet on show: it emits
+   * nothing.
+   *
+   * @param keys the keys checked in the old model
+   */
+  void RestoreCheckedKeys(const GpgAbstractKeyPtrList &keys);
+
+  /**
    * @brief Get the Key By Index object
    *
    * @return GpgAbstractKey*

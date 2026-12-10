@@ -239,6 +239,24 @@ auto GpgKeyTreeModel::GetAllCheckedKeys() -> GpgAbstractKeyPtrList {
   return ret;
 }
 
+void GpgKeyTreeModel::RestoreCheckedKeys(const GpgAbstractKeyPtrList &keys) {
+  QSet<QPair<int, QString>> wanted;
+  for (const auto &key : keys) {
+    if (key == nullptr) continue;
+    wanted.insert({static_cast<int>(key->KeyType()), key->ID()});
+  }
+  if (wanted.isEmpty()) return;
+
+  for (const auto &item : cached_items_) {
+    if (!item->Checkable() || !item->Enable()) continue;
+    const auto *key = item->Key();
+    if (key == nullptr) continue;
+    if (wanted.contains({static_cast<int>(key->KeyType()), key->ID()})) {
+      item->SetChecked(true);
+    }
+  }
+}
+
 auto GpgKeyTreeModel::create_tree_items(const GpgAbstractKeyPtr &key, int depth,
                                         const QSet<QString> &visiting)
     -> QSharedPointer<GpgKeyTreeItem> {

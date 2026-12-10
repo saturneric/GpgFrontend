@@ -466,6 +466,48 @@ TEST(ShellKeyPresentationTest, ARowThatCannotBeCheckedStaysUnchecked) {
   EXPECT_TRUE(model.GetAllCheckedKeys().isEmpty());
 }
 
+// A picker rebuilt its model on every key refresh, and the user's checks
+// went with the old one. They are carried by kind and ID, and only onto rows
+// that may still be checked.
+TEST(ShellKeyPresentationTest, ChecksOutliveARebuiltModel) {
+  const auto anyone = [](GpgAbstractKey*) { return true; };
+  GpgKeyTreeModel before(4099, {KeyOf(PublicKeyMeta())}, anyone);
+  const auto row = before.index(0, 0, {});
+  ASSERT_EQ(before.rowCount(row), 1);
+  ASSERT_TRUE(before.setData(row, Qt::Checked, Qt::CheckStateRole));
+  ASSERT_TRUE(
+      before.setData(before.index(0, 0, row), Qt::Checked, Qt::CheckStateRole));
+  const auto checked = before.GetAllCheckedKeys();
+  ASSERT_EQ(checked.size(), 2);
+
+  GpgKeyTreeModel after(4099, {KeyOf(PublicKeyMeta())}, anyone);
+  after.RestoreCheckedKeys(checked);
+  EXPECT_EQ(after.GetAllCheckedKeys().size(), 2);
+  const auto subkeys = after.GetAllCheckedSubKey();
+  ASSERT_EQ(subkeys.size(), 1);
+  EXPECT_EQ(subkeys.front().Fingerprint(),
+            u"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"_s);
+
+  // A subkey that may no longer be checked stays unchecked; its key does not.
+  GpgKeyTreeModel keys_only(
+      4099, {KeyOf(PublicKeyMeta())}, [](GpgAbstractKey* key) {
+        return key->KeyType() != GpgAbstractKeyType::kGPG_SUBKEY;
+      });
+  keys_only.RestoreCheckedKeys(checked);
+  const auto kept = keys_only.GetAllCheckedKeys();
+  ASSERT_EQ(kept.size(), 1);
+  EXPECT_EQ(kept.front()->KeyType(), GpgAbstractKeyType::kGPG_KEY);
+
+  // A key that is gone leaves nothing checked.
+  auto other = PublicKeyMeta();
+  other.fpr = u"DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"_s;
+  other.key_id = other.fpr.right(16);
+  other.subkeys = {Part(other.fpr, true, true, true, false)};
+  GpgKeyTreeModel without(4099, {KeyOf(other)}, anyone);
+  without.RestoreCheckedKeys(checked);
+  EXPECT_TRUE(without.GetAllCheckedKeys().isEmpty());
+}
+
 TEST(ShellKeyPresentationTest, PassphraseStrengthPenalisesPatterns) {
   using Shell::CalculatePassphraseStrength;
   using Shell::PassphraseStrengthLevel;
