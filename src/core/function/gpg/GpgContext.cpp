@@ -276,6 +276,10 @@ void GpgContext::CancelCurrentOperation() {
 }
 
 auto GpgContext::RestartGpgAgent() -> bool {
+  // A transition like the ones at start and end: asked for from the settings
+  // while operations run, it must not swap the agent under another one.
+  std::lock_guard<std::mutex> transition(g_agent_transition_lock);
+
   // Always a new process: after KillGpgAgent() there was none to replace, and
   // the restart then started nothing at all.
   agent_ = SecureCreateSharedObject<GpgAgentProcess>(
@@ -300,6 +304,7 @@ auto GpgContext::KillGpgAgent() -> bool {
   // RestartGpgAgent must): that destroys the running GpgAgentProcess and, on
   // Windows, burns a multi-second cross-thread QProcess wait in its destructor
   // before we even reach gpgconf -- the dominant cost wedging shutdown.
+  std::lock_guard<std::mutex> transition(g_agent_transition_lock);
   auto ok = kill_gpg_agent();
 
   // Release our handle so a later ~GpgContext won't kill a second time, and
