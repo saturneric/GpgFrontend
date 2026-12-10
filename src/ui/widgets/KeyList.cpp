@@ -232,9 +232,12 @@ void SaveCheckedKeys(const QString& scope, int channel,
   QJsonArray array;
   for (const auto& id : ids) array.append(id);
 
-  // Checking a key is a deliberate, infrequent action, so write through.
+  // Left to the cache's periodic flush, which runs on the IO runner, and to
+  // the final one at exit. Written through, every click encrypted and synced
+  // the dirty cache on the GUI thread, or waited there for a flush already
+  // running.
   CacheManager::GetInstance().SaveDurableCache(
-      CheckedKeysCacheKey(scope, channel), QJsonDocument(array), true);
+      CheckedKeysCacheKey(scope, channel), QJsonDocument(array), false);
 }
 
 auto RememberCheckedKeysEnabled() -> bool {
