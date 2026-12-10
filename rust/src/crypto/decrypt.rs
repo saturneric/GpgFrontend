@@ -4116,6 +4116,39 @@ mod esk_and_integrity_tests {
         }
     }
 
+    #[test]
+    fn a_message_to_a_key_not_marked_for_encryption_is_refused() {
+        // RFC 9580 §5.2.3.29: a component whose self-signature does not mark
+        // it for encryption is not used to decrypt. V4_RSA2048's primary
+        // signs and certifies only; RSA itself could decrypt, so only the
+        // gate refuses the message.
+        use pgp::composed::{Deserializable, MessageBuilder, SignedPublicKey};
+        use pgp::crypto::sym::SymmetricKeyAlgorithm;
+        let fixture = &keys::V4_RSA2048;
+        let cert = SignedPublicKey::from_string(&fixture.public_armored)
+            .unwrap()
+            .0;
+        let mut rng = rand::thread_rng();
+        let mut builder = MessageBuilder::from_bytes("", PAYLOAD.to_vec())
+            .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        builder
+            .encrypt_to_key(&mut rng, &cert.primary_key)
+            .expect("rPGP encrypts to the signing key");
+        let msg = builder.to_vec(&mut rng).expect("write");
+
+        let err = failure(
+            decrypt(&msg, Some(&fixture.secret_armored), cb::pwd_failed),
+            "a key not marked for encryption",
+        );
+        assert_eq!(err, GfrStatus::ErrorNoKey);
+        let detail = crate::err::last_error();
+        assert!(detail.contains("not marked for encryption"), "{detail}");
+        assert!(
+            detail.to_uppercase().contains(&fixture.primary_fpr),
+            "{detail}"
+        );
+    }
+
     // -- several secret keys (INV-MIX) ---------------------------------------
 
     fn decrypt_with_keyring(
