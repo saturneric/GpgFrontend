@@ -30,8 +30,6 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <chrono>
-#include <thread>
 
 #include "MobileTest.h"
 #include "core/profile/ProfileRegistry.h"
@@ -290,8 +288,9 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   const auto scratch =
       QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
       "/profile-packages";
+  // Hidden ones too: the package is written under a hidden name first.
   const auto packages = [&scratch]() {
-    return QDir(scratch).entryList(QDir::Files).size();
+    return QDir(scratch).entryList(QDir::Files | QDir::Hidden).size();
   };
   ProfilesController::RemoveLeftPackages();
 
@@ -301,9 +300,11 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
     delete profiles_;
     profiles_ = nullptr;
   });
-  // Written (an export here takes well under a second), then gone with
-  // the work, though nobody heard how it went: before, it stayed for good.
-  std::this_thread::sleep_for(std::chrono::seconds(3));
+  // Written (it is there for two Argon2id derivations at least: sealing
+  // and reading back), then gone with the work, though nobody heard how it
+  // went: before, it stayed for good.
+  ASSERT_TRUE(PollUntil([&]() { return packages() > 0; }, 30000))
+      << "no package was written in " << scratch.toStdString();
   EXPECT_TRUE(PollUntil([&]() { return packages() == 0; }, 30000))
       << "a package stayed in " << scratch.toStdString();
 
