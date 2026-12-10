@@ -69,12 +69,10 @@ auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
  * @param secret export the secret keys instead of the public ones
  * @param ascii write ASCII armor instead of binary
  * @param shortest leave third-party certifications out (minimal export)
- * @param ssh_mode SSH format; this engine cannot write it and answers
- * kNOT_SUPPORTED
  * @return the error (Ok() on success) and the exported bytes
  */
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
-                        bool secret, bool ascii, bool shortest, bool ssh_mode)
+                        bool secret, bool ascii, bool shortest)
     -> std::tuple<GFError, GFBuffer>;
 
 /**
@@ -85,7 +83,7 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
  */
 auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys, bool secret,
-                             bool ascii, bool shortest, bool ssh_mode,
+                             bool ascii, bool shortest,
                              const DataObjectPtr& data_object) -> GFError;
 
 /**

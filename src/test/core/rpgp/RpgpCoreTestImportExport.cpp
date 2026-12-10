@@ -33,6 +33,7 @@
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
@@ -105,9 +106,10 @@ TEST_F(RpgpCoreTest, AnExportIsWhatWasAskedFor) {
   ASSERT_TRUE(minimal_err.Ok());
   EXPECT_LE(minimal.Size(), armored.Size());
 
-  auto [ssh_err, ssh] = op.ExportKey(key, false, true, false, true);
-  EXPECT_EQ(ssh_err.code, GFErrorCode::kNOT_SUPPORTED);
-  EXPECT_TRUE(ssh.Empty());
+  // An SSH public key is a format of its own, which this engine does not
+  // write: the operation is not offered here at all.
+  EXPECT_FALSE(
+      IsOpSupported<ExportKeyAsOpenSSHFormatOpTag>(kRpgpChannelForUnitTest));
 }
 
 // rPGP counted every saved key as newly imported, a key it already had

@@ -63,7 +63,7 @@ auto ResolveEcdhKdfParam(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return {GPG_ERR_NO_ERROR, {}};
   }
 
-  auto [eerr, pub] = ExportKeysGnuPGImpl(ctx, {key}, false, true, false, false);
+  auto [eerr, pub] = ExportKeysGnuPGImpl(ctx, {key}, false, true, false);
   if (eerr != GPG_ERR_NO_ERROR || pub.Empty()) {
     return {GPG_ERR_GENERAL,
             "Failed to export the public key for ECDH parameters."};

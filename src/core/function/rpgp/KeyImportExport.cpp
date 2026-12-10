@@ -380,21 +380,13 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 }
 
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
-                        bool secret, bool ascii, bool shortest, bool ssh_mode)
+                        bool secret, bool ascii, bool shortest)
     -> std::tuple<GFError, GFBuffer> {
   auto key_db = ctx.KeyDatabase();
 
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return {RpgpError(GFErrorCode::kGENERAL), {}};
-  }
-
-  // An SSH public key is a different format altogether, which this engine
-  // does not write; handing out an OpenPGP key instead was a silently wrong
-  // file.
-  if (ssh_mode) {
-    LOG_W() << "rPGP cannot export a key in SSH format";
-    return {RpgpError(GFErrorCode::kNOT_SUPPORTED), {}};
   }
 
   QStringList key_ids;
@@ -493,10 +485,9 @@ auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
 
 auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys, bool secret,
-                             bool ascii, bool shortest, bool ssh_mode,
+                             bool ascii, bool shortest,
                              const DataObjectPtr& data_object) -> GFError {
-  auto [err, buffer] =
-      ExportKeysRpgpImpl(ctx, keys, secret, ascii, shortest, ssh_mode);
+  auto [err, buffer] = ExportKeysRpgpImpl(ctx, keys, secret, ascii, shortest);
   data_object->Swap({buffer});
   return err;
 }
@@ -507,13 +498,12 @@ auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
     -> GFError {
   if (keys.empty()) return RpgpError(GFErrorCode::kCANCELED);
 
-  auto [err, buffer] =
-      ExportKeysRpgpImpl(ctx, keys, false, ascii, false, false);
+  auto [err, buffer] = ExportKeysRpgpImpl(ctx, keys, false, ascii, false);
   if (!err.Ok()) return err;
 
   if (secret) {
     auto [sec_err, sec_buffer] =
-        ExportKeysRpgpImpl(ctx, keys, true, ascii, false, false);
+        ExportKeysRpgpImpl(ctx, keys, true, ascii, false);
     // None of the keys having a secret part leaves the public keys a complete
     // answer, as on GnuPG.
     if (!sec_err.Ok() && sec_err.code != GFErrorCode::kNO_SECRET_KEY) {

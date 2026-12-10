@@ -54,11 +54,10 @@ auto ImportKeyGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
  * @param secret
  * @param ascii
  * @param shortest
- * @param ssh_mode
  * @return std::tuple<GpgError, GFBuffer>
  */
 auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
-                         bool secret, bool ascii, bool shortest, bool ssh_mode)
+                         bool secret, bool ascii, bool shortest)
     -> std::tuple<GpgError, GFBuffer>;
 
 /**
@@ -69,14 +68,22 @@ auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
  * @param secret
  * @param ascii
  * @param shortest
- * @param ssh_mode
  * @param data_object
  * @return GpgError
  */
 auto ExportKeysAsyncGnuPGImpl(OpenPGPContext& ctx,
                               const GpgAbstractKeyPtrList& keys, bool secret,
-                              bool ascii, bool shortest, bool ssh_mode,
+                              bool ascii, bool shortest,
                               const DataObjectPtr& data_object) -> GpgError;
+
+/**
+ * @brief Export the public key @p key as one OpenSSH public key line, into
+ * @p data_object as one GFBuffer. Empty when no subkey of it can be written
+ * in that format.
+ */
+auto ExportKeyAsOpenSSHGnuPGImpl(OpenPGPContext& ctx,
+                                 const GpgAbstractKeyPtr& key,
+                                 const DataObjectPtr& data_object) -> GpgError;
 
 /**
  * @brief

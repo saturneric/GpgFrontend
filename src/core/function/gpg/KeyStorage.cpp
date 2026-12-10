@@ -78,8 +78,7 @@ auto GetKeyVersionGnuPGImpl(OpenPGPContext& ctx, const QString& fpr) -> int {
   // minimal export: strips third-party signatures, so the blob stays small.
   // armored, because the Rust side requires valid UTF-8.
   auto [err, buffer] = ExportKeysGnuPGImpl(ctx, {key}, /*secret=*/false,
-                                           /*ascii=*/true, /*shortest=*/true,
-                                           /*ssh_mode=*/false);
+                                           /*ascii=*/true, /*shortest=*/true);
   if (CheckGpgError(err) != GPG_ERR_NO_ERROR || buffer.Empty()) {
     LOG_W() << "failed to export key for version detection, fpr:" << fpr;
     return 0;

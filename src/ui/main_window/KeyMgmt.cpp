@@ -939,7 +939,7 @@ void KeyMgmt::export_keys_to_clipboard(const GpgAbstractKeyPtrList& keys) {
         KeyImportExportOperation::GetInstance(
             key_list_->GetCurrentGpgContextChannel())
             .ExportKeys(
-                keys, false, true, false, false,
+                keys, false, true, false,
                 [=](GFError err, const DataObjectPtr& data_obj) {
                   // stop waiting
                   op_hd();
@@ -1182,9 +1182,8 @@ void KeyMgmt::SlotExportAsOpenSSHFormat() {
       this, tr("Exporting"), [this, keys](const OperaWaitingHd& op_hd) {
         KeyImportExportOperation::GetInstance(
             key_list_->GetCurrentGpgContextChannel())
-            .ExportKeys(
-                keys, false, true, false, true,
-                [=](GFError err, const DataObjectPtr& data_obj) {
+            .ExportKeyAsOpenSSH(
+                keys.front(), [=](GFError err, const DataObjectPtr& data_obj) {
                   // stop waiting
                   op_hd();
 
