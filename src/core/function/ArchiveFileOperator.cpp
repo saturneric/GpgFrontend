@@ -1052,589 +1052,573 @@ auto ExtractArchiveSync(
   if (reason != nullptr) reason->clear();
   if (refusal != nullptr) *refusal = ArchiveRefusal::kNONE;
 
-  {
-    {
-      // only ever true for a destination this call is responsible for, which
-      // is what makes removing it on failure safe rather than destructive
-      auto may_remove_destination = false;
+  // only ever true for a destination this call is responsible for, which
+  // is what makes removing it on failure safe rather than destructive
+  auto may_remove_destination = false;
 
-      if (to_disk && policy.require_empty_destination) {
-        QDir dir(target_path);
-        if (!dir.exists()) {
-          if (!QDir().mkpath(target_path)) {
-            FLOG_W("cannot create extraction destination: %s",
-                   qPrintable(target_path));
-            return -1;
-          }
-        } else if (!dir.isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot |
-                                QDir::Hidden | QDir::System)) {
-          FLOG_W("refusing to extract into a non-empty destination: %s",
-                 qPrintable(target_path));
-          return -1;
-        }
-        may_remove_destination = true;
+  if (to_disk && policy.require_empty_destination) {
+    QDir dir(target_path);
+    if (!dir.exists()) {
+      if (!QDir().mkpath(target_path)) {
+        FLOG_W("cannot create extraction destination: %s",
+               qPrintable(target_path));
+        return -1;
       }
+    } else if (!dir.isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot |
+                            QDir::Hidden | QDir::System)) {
+      FLOG_W("refusing to extract into a non-empty destination: %s",
+             qPrintable(target_path));
+      return -1;
+    }
+    may_remove_destination = true;
+  }
 
-      // Resolved once, before a single header is written, because libarchive
-      // judges the whole pathname and not just the part the archive named.
-      const auto write_root =
-          to_disk ? ResolveExtractionRoot(target_path) : QString();
+  // Resolved once, before a single header is written, because libarchive
+  // judges the whole pathname and not just the part the archive named.
+  const auto write_root =
+      to_disk ? ResolveExtractionRoot(target_path) : QString();
 
-      int ret = 0;
-      auto *archive = archive_read_new();
-      // Deliberately not created when there is no destination. The property
-      // "this walk cannot write to a filesystem" is then a fact about the
-      // absence of a writer rather than a promise about how it is used.
-      auto *ext = to_disk ? archive_write_disk_new() : nullptr;
+  int ret = 0;
+  auto *archive = archive_read_new();
+  // Deliberately not created when there is no destination. The property
+  // "this walk cannot write to a filesystem" is then a fact about the
+  // absence of a writer rather than a promise about how it is used.
+  auto *ext = to_disk ? archive_write_disk_new() : nullptr;
 
-      auto fail = [&](int code) -> GFOperaStatus {
-        archive_read_free(archive);
-        if (ext != nullptr) archive_write_free(ext);
-        // Not QDir::removeRecursively(): it cannot empty a read-only folder,
-        // and an archive can make one.
-        if (may_remove_destination) {
-          const auto left = RemoveTreeWithoutFollowingLinks(target_path);
-          if (!left.isEmpty()) {
-            FLOG_W("could not remove what a failed extraction left: %s",
-                   qPrintable(left.join(", ")));
-          }
-        }
-        return code;
-      };
-
-      // With no filter registered, only uncompressed input is read.
-      auto r = policy.plain_tar_only ? ARCHIVE_OK
-                                     : archive_read_support_filter_all(archive);
-      if (r != ARCHIVE_OK) {
-        FLOG_W("archive_read_support_filter_all(), ret: %d, reason: %s", r,
-               archive_error_string(archive));
-        return fail(r);
+  auto fail = [&](int code) -> GFOperaStatus {
+    archive_read_free(archive);
+    if (ext != nullptr) archive_write_free(ext);
+    // Not QDir::removeRecursively(): it cannot empty a read-only folder,
+    // and an archive can make one.
+    if (may_remove_destination) {
+      const auto left = RemoveTreeWithoutFollowingLinks(target_path);
+      if (!left.isEmpty()) {
+        FLOG_W("could not remove what a failed extraction left: %s",
+               qPrintable(left.join(", ")));
       }
+    }
+    return code;
+  };
 
-      r = policy.plain_tar_only ? archive_read_support_format_tar(archive)
-                                : archive_read_support_format_all(archive);
-      if (r != ARCHIVE_OK) {
-        FLOG_W("archive_read_support_format_all(), ret: %d, reason: %s", r,
-               archive_error_string(archive));
-        return fail(r);
-      }
+  // With no filter registered, only uncompressed input is read.
+  auto r = policy.plain_tar_only ? ARCHIVE_OK
+                                 : archive_read_support_filter_all(archive);
+  if (r != ARCHIVE_OK) {
+    FLOG_W("archive_read_support_filter_all(), ret: %d, reason: %s", r,
+           archive_error_string(archive));
+    return fail(r);
+  }
 
-      auto rdata = ArchiveReadClientData{};
+  r = policy.plain_tar_only ? archive_read_support_format_tar(archive)
+                            : archive_read_support_format_all(archive);
+  if (r != ARCHIVE_OK) {
+    FLOG_W("archive_read_support_format_all(), ret: %d, reason: %s", r,
+           archive_error_string(archive));
+    return fail(r);
+  }
 
-      if (archive_bytes != nullptr) {
-        // Already in memory, and the caller owns it for the duration of this
-        // call. libarchive reads it in place: no copy, no thread, no file.
-        r = archive_read_open_memory(
-            archive, archive_bytes->constData(),
-            static_cast<size_t>(archive_bytes->size()));
-      } else if (!archive_file.isEmpty()) {
-        // Straight to libarchive. Going through the exchanger instead moved
-        // 46 MiB one std::byte at a time through a deque -- roughly fifty
-        // million push/pop pairs -- which took 2.4 seconds to do 0.3 seconds
-        // of work. The queue's element type is what gives its contents the
-        // wiping allocator, so it is the right shape for the thing it exists
-        // for and the wrong one for a file that is already on the disk.
+  auto rdata = ArchiveReadClientData{};
+
+  if (archive_bytes != nullptr) {
+    // Already in memory, and the caller owns it for the duration of this
+    // call. libarchive reads it in place: no copy, no thread, no file.
+    r = archive_read_open_memory(archive, archive_bytes->constData(),
+                                 static_cast<size_t>(archive_bytes->size()));
+  } else if (!archive_file.isEmpty()) {
+    // Straight to libarchive. Going through the exchanger instead moved
+    // 46 MiB one std::byte at a time through a deque -- roughly fifty
+    // million push/pop pairs -- which took 2.4 seconds to do 0.3 seconds
+    // of work. The queue's element type is what gives its contents the
+    // wiping allocator, so it is the right shape for the thing it exists
+    // for and the wrong one for a file that is already on the disk.
 #ifdef Q_OS_WINDOWS
-        // The narrow form takes the ANSI code page, not UTF-8.
-        r = archive_read_open_filename_w(
-            archive, ArchiveWide(archive_file).c_str(), kArchiveCopyChunk);
+    // The narrow form takes the ANSI code page, not UTF-8.
+    r = archive_read_open_filename_w(archive, ArchiveWide(archive_file).c_str(),
+                                     kArchiveCopyChunk);
 #else
-        r = archive_read_open_filename(
-            archive, archive_file.toUtf8().constData(), kArchiveCopyChunk);
+    r = archive_read_open_filename(archive, archive_file.toUtf8().constData(),
+                                   kArchiveCopyChunk);
 #endif
-      } else {
-        rdata.ex = ex.get();
-        r = archive_read_open(archive, &rdata, nullptr, ArchiveReadCallback,
-                              nullptr);
-      }
+  } else {
+    rdata.ex = ex.get();
+    r = archive_read_open(archive, &rdata, nullptr, ArchiveReadCallback,
+                          nullptr);
+  }
 
-      if (r != ARCHIVE_OK) {
-        FLOG_W("archive_read_open(), ret: %d, reason: %s", r,
-               archive_error_string(archive));
-        return fail(r);
-      }
+  if (r != ARCHIVE_OK) {
+    FLOG_W("archive_read_open(), ret: %d, reason: %s", r,
+           archive_error_string(archive));
+    return fail(r);
+  }
 
-      // SECURE_SYMLINKS covers what this loop cannot see: a symlink
-      // appearing in the destination path between the check and the write.
-      //
-      // SECURE_NODOTDOT and SECURE_NOABSOLUTEPATHS are deliberately absent.
-      // They are applied to the pathname handed to archive_write_header(),
-      // which is the destination-prefixed one and therefore always absolute
-      // — turning them on rejects every entry. The entry names the archive
-      // actually carries are checked by ValidateArchiveEntryPath() above,
-      // which is strictly stronger: it also rejects Windows drive letters
-      // and treats a backslash as a separator on every platform.
-      if (ext != nullptr) {
-        r = archive_write_disk_set_options(ext,
-                                           ARCHIVE_EXTRACT_SECURE_SYMLINKS);
-        if (r != ARCHIVE_OK) {
-          FLOG_W("archive_write_disk_set_options(), ret: %d, reason: %s", r,
-                 archive_error_string(archive));
-          return fail(r);
-        }
-      }
-
-      qint64 total_written = 0;
-      int entry_count = 0;
-
-      // Only populated when the policy asks for them, so an extraction that
-      // does not care about duplicates does not pay to remember every path.
-      QSet<QString> seen_paths;
-      QSet<QString> seen_paths_folded;
-      // Regular files this walk has itself put on disk. The only things a hard
-      // link entry may name: anything else is a file that was already there.
-      QSet<QString> extracted_files;
-
-      // Refuse an archive that unpacks to far more than it costs to send.
-      // Deferred until a threshold of input has actually been consumed: the
-      // first few entries come out of a filter that has read a block and
-      // produced almost nothing, or the reverse, and a ratio computed there is
-      // noise rather than evidence.
-      constexpr qint64 kRatioFloorBytes = 64 * 1024;
-      const auto ratio_exceeded = [&]() {
-        if (policy.max_compression_ratio < 0) return false;
-        const auto consumed =
-            static_cast<qint64>(archive_filter_bytes(archive, -1));
-        if (consumed <= 0 || total_written < kRatioFloorBytes) return false;
-        return total_written / consumed > policy.max_compression_ratio;
-      };
-
-      for (;;) {
-        struct archive_entry *entry;
-        r = archive_read_next_header(archive, &entry);
-        if (r == ARCHIVE_EOF) break;
-        if (r != ARCHIVE_OK) {
-          FLOG_W("archive_read_next_header(), ret: %d, reason: %s", r,
-                 archive_error_string(archive));
-          note(ArchiveRefusal::kUNREADABLE,
-               QString("the archive could not be read past entry %1: %2")
-                   .arg(entry_count)
-                   .arg(QString::fromUtf8(archive_error_string(archive))));
-          ret = r;
-          break;
-        }
-
-        ++entry_count;
-        if (policy.max_entries >= 0 && entry_count > policy.max_entries) {
-          FLOG_W("archive exceeds the entry limit (%d), aborting",
-                 policy.max_entries);
-          note(
-              ArchiveRefusal::kTOO_MANY,
-              QString("it holds more than %1 entries").arg(policy.max_entries));
-          ret = -1;
-          break;
-        }
-
-        if (ratio_exceeded()) {
-          FLOG_W("refusing archive: it inflates by more than %lld to 1",
-                 static_cast<long long>(policy.max_compression_ratio));
-          note(ArchiveRefusal::kTOO_LARGE,
-               "it unpacks to far more than it takes up");
-          ret = -1;
-          break;
-        }
-
-#ifndef Q_OS_WINDOWS
-        const auto *raw_path_name = archive_entry_pathname(entry);
-        if (policy.require_utf8_paths) {
-          // Decoding never fails on its own -- a bad sequence becomes U+FFFD,
-          // so two different entries can arrive as one string. A stateless
-          // decoder is the only thing here that can tell the difference.
-          auto decoder =
-              QStringDecoder(QStringDecoder::Utf8,
-                             QStringDecoder::Flag::Stateless |
-                                 QStringDecoder::Flag::ConvertInvalidToNull);
-          const QString probe = decoder(
-              QByteArray(raw_path_name == nullptr ? "" : raw_path_name));
-          if (decoder.hasError()) {
-            FLOG_W("refusing archive entry: its name is not valid UTF-8");
-            note(ArchiveRefusal::kBAD_NAME,
-                 "an entry in it is named in something other than UTF-8");
-            ret = -1;
-            break;
-          }
-        }
-#endif
-
-        // On Windows a name that does not convert comes back null rather than
-        // substituted, which is the refusal require_utf8_paths asks for and
-        // the only safe answer without it.
-        const auto decoded_path_name = EntryPathName(entry);
-        if (!decoded_path_name) {
-          FLOG_W("refusing archive entry: its name cannot be decoded");
-          note(ArchiveRefusal::kBAD_NAME,
-               "an entry in it has a name that cannot be read here");
-          ret = -1;
-          break;
-        }
-        const auto &path_name = *decoded_path_name;
-
-        QString relative_path;
-        const auto verdict =
-            ValidateArchiveEntryPath(path_name, policy, relative_path);
-        if (verdict != ArchiveEntryVerdict::kACCEPT) {
-          FLOG_W("refusing archive entry '%s': %s", qPrintable(path_name),
-                 ArchiveEntryVerdictToString(verdict));
-          note(ArchiveRefusal::kBAD_NAME,
-               QString("entry \"%1\" was refused: %2")
-                   .arg(path_name, QString::fromUtf8(
-                                       ArchiveEntryVerdictToString(verdict))));
-          ret = -1;
-          break;
-        }
-
-        if (policy.reject_duplicate_paths) {
-          if (seen_paths.contains(relative_path)) {
-            FLOG_W("refusing archive entry '%s': named twice",
-                   qPrintable(relative_path));
-            note(ArchiveRefusal::kNAME_TWICE,
-                 QString("entry \"%1\" appears more than once")
-                     .arg(relative_path));
-            ret = -1;
-            break;
-          }
-          seen_paths.insert(relative_path);
-        }
-        if (policy.reject_case_colliding_paths) {
-          const auto folded = CollisionKey(relative_path);
-          if (seen_paths_folded.contains(folded)) {
-            FLOG_W(
-                "refusing archive entry '%s': collides with an earlier "
-                "entry on a case-insensitive filesystem",
-                qPrintable(relative_path));
-            note(ArchiveRefusal::kNAME_TWICE,
-                 QString("entry \"%1\" differs from an earlier one only by "
-                         "case")
-                     .arg(relative_path));
-            ret = -1;
-            break;
-          }
-          seen_paths_folded.insert(folded);
-        }
-
-        const auto filetype = archive_entry_filetype(entry);
-        const auto is_hardlink = archive_entry_hardlink(entry) != nullptr;
-
-        if (IsRefusedEntryType(filetype)) {
-          FLOG_W("refusing archive entry '%s': unsupported entry type",
-                 qPrintable(path_name));
-          note(ArchiveRefusal::kUNSUPPORTED,
-               QString("entry \"%1\" is of a kind a profile never carries")
-                   .arg(path_name));
-          ret = -1;
-          break;
-        }
-        if (filetype == AE_IFLNK && !policy.allow_symlinks) {
-          FLOG_W("refusing archive entry '%s': symbolic links not allowed",
-                 qPrintable(path_name));
-          note(ArchiveRefusal::kLINK,
-               QString("entry \"%1\" is a symbolic link").arg(path_name));
-          ret = -1;
-          break;
-        }
-        if (filetype == AE_IFLNK && !policy.allow_escaping_symlinks) {
-          const auto link_target = EntrySymlink(entry);
-          if (!link_target ||
-              !SymlinkStaysInside(relative_path, *link_target)) {
-            FLOG_W(
-                "refusing archive entry '%s': symbolic link leads out of "
-                "the destination",
-                qPrintable(path_name));
-            note(ArchiveRefusal::kLINK,
-                 QString("entry \"%1\" is a symbolic link to \"%2\", which is "
-                         "outside the folder")
-                     .arg(path_name, link_target.value_or(QString())));
-            ret = -1;
-            break;
-          }
-        }
-        if (is_hardlink && !policy.allow_hardlinks) {
-          FLOG_W("refusing archive entry '%s': hard links not allowed",
-                 qPrintable(path_name));
-          note(ArchiveRefusal::kLINK,
-               QString("entry \"%1\" is a hard link").arg(path_name));
-          ret = -1;
-          break;
-        }
-
-        // a set-user-id bit inside an archive is never something the
-        // recipient asked for. the bits live in the archive's stored
-        // permissions, not in the host's file mode, so they are masked by
-        // their fixed POSIX values rather than via <sys/stat.h> — mingw
-        // declares neither S_ISUID nor S_ISGID.
-        const auto perm = archive_entry_perm(entry);
-        archive_entry_set_perm(entry, static_cast<decltype(perm)>(
-                                          perm & ~(kPermSetUid | kPermSetGid)));
-
-        // reject before writing, on the declared size, so an obviously
-        // oversized entry never starts landing on disk at all
-        const auto declared =
-            archive_entry_size_is_set(entry)
-                ? static_cast<qint64>(archive_entry_size(entry))
-                : qint64{-1};
-        if (declared >= 0) {
-          if (policy.max_entry_bytes >= 0 &&
-              declared > policy.max_entry_bytes) {
-            FLOG_W(
-                "refusing archive entry '%s': declared size %lld exceeds "
-                "the per-entry limit",
-                qPrintable(path_name), static_cast<long long>(declared));
-            note(ArchiveRefusal::kTOO_LARGE,
-                 QString("entry \"%1\" is larger than a single entry may be")
-                     .arg(path_name));
-            ret = -1;
-            break;
-          }
-          // Subtraction, not addition: `declared` comes off the pax header
-          // and can be any int64 at all, so `total_written + declared` is
-          // signed overflow -- which wraps negative and passes the very check
-          // it is here to make.
-          if (policy.max_total_bytes >= 0 &&
-              declared > policy.max_total_bytes - total_written) {
-            FLOG_W(
-                "refusing archive entry '%s': would exceed the total "
-                "extraction limit",
-                qPrintable(path_name));
-            note(ArchiveRefusal::kTOO_LARGE,
-                 QString("it unpacks to more than this package declared, "
-                         "starting at entry \"%1\"")
-                     .arg(path_name));
-            ret = -1;
-            break;
-          }
-        }
-
-        // Claimed by the caller: read the body into memory and never call
-        // archive_write_header(), so nothing about this entry touches a
-        // filesystem. A directory it claims has no bytes and simply vanishes.
-        if ((sink || raw_sink) && divert && divert(relative_path)) {
-          if (filetype == AE_IFDIR) continue;
-
-          // A link's target lives in its header, not its body, so collecting
-          // one would hand the sink zero bytes and store an empty object where
-          // a link was. Strict() refuses links outright and is what the profile
-          // paths use; this is for anyone diverting under Permissive().
-          if (filetype == AE_IFLNK || is_hardlink) {
-            FLOG_W("refusing archive entry '%s': a link cannot be diverted",
-                   qPrintable(path_name));
-            note(ArchiveRefusal::kLINK,
-                 QString("entry \"%1\" is a link where bytes were expected")
-                     .arg(path_name));
-            ret = -1;
-            break;
-          }
-
-          const auto remaining_for_entry =
-              policy.max_total_bytes < 0
-                  ? qint64{-1}
-                  : policy.max_total_bytes - total_written;
-
-          qint64 collected = 0;
-          bool taken = false;
-
-          if (raw_sink) {
-            // Ordinary storage: these bytes are not a secret, and the secure
-            // tier is a locked, guarded allocation whose budget a module image
-            // would exhaust on its own.
-            QByteArray body;
-            r = CollectData(archive, policy.max_entry_bytes,
-                            remaining_for_entry, declared, body, collected);
-            total_written += collected;
-            if (r == ARCHIVE_OK) taken = raw_sink(relative_path, body);
-          } else {
-            GFBuffer body;
-            r = CollectData(archive, policy.max_entry_bytes,
-                            remaining_for_entry, declared, body, collected);
-            total_written += collected;
-            // Not wiped afterwards: a GFBuffer copy shares its storage, so a
-            // sink that kept the bytes -- which is the entire point of
-            // diverting them -- keeps this very buffer, and erasing it here
-            // would erase what was just stored. The buffer is secure storage
-            // from the start, which is what this needed to be.
-            if (r == ARCHIVE_OK) taken = sink(relative_path, body);
-          }
-
-          if (r != ARCHIVE_OK) {
-            note(ArchiveRefusal::kUNREADABLE,
-                 QString("entry \"%1\" could not be read out of the archive")
-                     .arg(path_name));
-            ret = -1;
-            break;
-          }
-
-          if (!taken) {
-            // "did not take it", not "could not store it": a sink declining
-            // an entry is also how a caller stops the walk once it has what it
-            // came for, and reporting that as a storage failure reads as a
-            // problem on a path where nothing is wrong.
-            FLOG_D("ending extraction at '%s': the sink did not take it",
-                   qPrintable(path_name));
-            ret = -1;
-            break;
-          }
-          continue;
-        }
-
-        if (ext == nullptr) {
-          // Nowhere to put it. Reached only when a caller passed a divert that
-          // declined an entry while asking for no destination; saying so is
-          // better than dropping the entry and returning success.
-          FLOG_W("refusing archive entry '%s': no destination for it",
-                 qPrintable(relative_path));
-          note(ArchiveRefusal::kNOT_CLAIMED,
-               QString("entry \"%1\" was not claimed, and there is nowhere "
-                       "to put it")
-                   .arg(relative_path));
-          ret = -1;
-          break;
-        }
-
-        // A hard link names an existing file, and libarchive links whatever
-        // that name resolves to before writing the entry's bytes into it. The
-        // only checks it applies to that name are SECURE_NODOTDOT and
-        // SECURE_NOABSOLUTEPATHS, both off here (see above), so an unchecked
-        // target of "/home/u/.bashrc" or "../../x" is a write to that file. It
-        // gets the same validation as an entry path, is re-rooted the same
-        // way, and must be a regular file this extraction already created.
-        QString hardlink_target;
-        if (is_hardlink) {
-          const auto raw_link = EntryHardlink(entry).value_or(QString());
-          const auto link_verdict =
-              ValidateArchiveEntryPath(raw_link, policy, hardlink_target);
-          if (link_verdict != ArchiveEntryVerdict::kACCEPT ||
-              !extracted_files.contains(hardlink_target)) {
-            FLOG_W(
-                "refusing archive entry '%s': hard link to '%s' is not a "
-                "file extracted from this archive",
-                qPrintable(path_name), qPrintable(raw_link));
-            note(ArchiveRefusal::kLINK,
-                 QString("entry \"%1\" links to \"%2\", which is not a file "
-                         "from this archive")
-                     .arg(path_name, raw_link));
-            ret = -1;
-            break;
-          }
-        }
-
-        const auto target_path_name = write_root + "/" + relative_path;
-
-#ifdef Q_OS_WINDOWS
-        archive_entry_copy_pathname_w(entry,
-                                      ArchiveWide(target_path_name).c_str());
-        if (is_hardlink) {
-          archive_entry_copy_hardlink_w(
-              entry, ArchiveWide(write_root + "/" + hardlink_target).c_str());
-        }
-#else
-        archive_entry_set_pathname(entry, target_path_name.toUtf8());
-        if (is_hardlink) {
-          archive_entry_set_hardlink(
-              entry, (write_root + "/" + hardlink_target).toUtf8());
-        }
-#endif
-
-        // Whatever is at this path now is what a later link would reach, so
-        // the set follows every entry, not just the regular ones.
-        if (is_hardlink || filetype == AE_IFREG) {
-          extracted_files.insert(relative_path);
-        } else {
-          extracted_files.remove(relative_path);
-        }
-
-        r = archive_write_header(ext, entry);
-        if (r < ARCHIVE_OK) {
-          FLOG_W("archive_write_header(), ret: %d, reason: %s", r,
-                 archive_error_string(ext));
-          if (r < ARCHIVE_WARN) {
-            note(ArchiveRefusal::kNOT_WRITTEN,
-                 QString("entry \"%1\" could not be created here: %2")
-                     .arg(relative_path,
-                          QString::fromUtf8(archive_error_string(ext))));
-          }
-
-          // Only a warning may be walked past. Below that the entry was not
-          // created at all -- a full disk, a permission the destination does
-          // not grant -- and skipping those quietly mounts a profile with files
-          // missing while still returning success. It also strands the
-          // out-of-space reporting downstream, which can only recognise the
-          // failure this abort produces.
-          if (r < ARCHIVE_WARN) {
-            ret = -1;
-            break;
-          }
-          continue;
-        }
-
-        const auto remaining = policy.max_total_bytes < 0
-                                   ? qint64{-1}
-                                   : policy.max_total_bytes - total_written;
-
-        qint64 written = 0;
-        bool stopped = false;
-        const auto before = total_written;
-        const auto keep_going =
-            policy.keep_going
-                ? std::function<bool(qint64)>([&policy, before](qint64 n) {
-                    return policy.keep_going(before + n);
-                  })
-                : std::function<bool(qint64)>();
-        r = CopyData(archive, ext, policy.max_entry_bytes, remaining, written,
-                     keep_going, stopped);
-        total_written += written;
-        if (r != ARCHIVE_OK) {
-          note(
-              stopped ? ArchiveRefusal::kSTOPPED : ArchiveRefusal::kNOT_WRITTEN,
-              stopped ? QString("it was stopped")
-                      : QString("entry \"%1\" could not be written here: %2")
-                            .arg(relative_path,
-                                 QString::fromUtf8(archive_error_string(ext))));
-          ret = -1;
-          break;
-        }
-      }
-
-      // Once more after the walk, because the check inside it runs before an
-      // entry rather than after: a bomb that is a single entry would otherwise
-      // be measured only against the entries preceding it, of which there are
-      // none.
-      if (ret == 0 && ratio_exceeded()) {
-        FLOG_W("refusing archive: it inflates by more than %lld to 1",
-               static_cast<long long>(policy.max_compression_ratio));
-        note(ArchiveRefusal::kTOO_LARGE,
-             "it unpacks to far more than it takes up");
-        ret = -1;
-      }
-
-      if (ret != 0) return fail(ret);
-
-      r = archive_read_free(archive);
-      if (r != ARCHIVE_OK) {
-        FLOG_W("archive_read_free(), ret: %d", r);
-        ret = -1;
-      }
-
-      // Closed explicitly rather than left to the free, and the result folded
-      // into `ret` rather than merely logged. Closing a disk writer is where
-      // the last entry's deferred writes actually happen, so it is the usual
-      // place a full disk finally reports itself -- and doing it here is what
-      // makes the reason legible, since the error string does not outlive the
-      // free.
-      if (ext != nullptr) {
-        r = archive_write_close(ext);
-        if (r != ARCHIVE_OK) {
-          FLOG_W("archive_write_close(), ret: %d, reason: %s", r,
-                 archive_error_string(ext));
-          note(ArchiveRefusal::kNOT_WRITTEN,
-               QString("the last entries could not be finished: %1")
-                   .arg(QString::fromUtf8(archive_error_string(ext))));
-          ret = -1;
-        }
-        if (archive_write_free(ext) != ARCHIVE_OK) ret = -1;
-      }
-
-      return ret;
+  // SECURE_SYMLINKS covers what this loop cannot see: a symlink
+  // appearing in the destination path between the check and the write.
+  //
+  // SECURE_NODOTDOT and SECURE_NOABSOLUTEPATHS are deliberately absent.
+  // They are applied to the pathname handed to archive_write_header(),
+  // which is the destination-prefixed one and therefore always absolute
+  // — turning them on rejects every entry. The entry names the archive
+  // actually carries are checked by ValidateArchiveEntryPath() above,
+  // which is strictly stronger: it also rejects Windows drive letters
+  // and treats a backslash as a separator on every platform.
+  if (ext != nullptr) {
+    r = archive_write_disk_set_options(ext, ARCHIVE_EXTRACT_SECURE_SYMLINKS);
+    if (r != ARCHIVE_OK) {
+      FLOG_W("archive_write_disk_set_options(), ret: %d, reason: %s", r,
+             archive_error_string(archive));
+      return fail(r);
     }
   }
+
+  qint64 total_written = 0;
+  int entry_count = 0;
+
+  // Only populated when the policy asks for them, so an extraction that
+  // does not care about duplicates does not pay to remember every path.
+  QSet<QString> seen_paths;
+  QSet<QString> seen_paths_folded;
+  // Regular files this walk has itself put on disk. The only things a hard
+  // link entry may name: anything else is a file that was already there.
+  QSet<QString> extracted_files;
+
+  // Refuse an archive that unpacks to far more than it costs to send.
+  // Deferred until a threshold of input has actually been consumed: the
+  // first few entries come out of a filter that has read a block and
+  // produced almost nothing, or the reverse, and a ratio computed there is
+  // noise rather than evidence.
+  constexpr qint64 kRatioFloorBytes = 64 * 1024;
+  const auto ratio_exceeded = [&]() {
+    if (policy.max_compression_ratio < 0) return false;
+    const auto consumed =
+        static_cast<qint64>(archive_filter_bytes(archive, -1));
+    if (consumed <= 0 || total_written < kRatioFloorBytes) return false;
+    return total_written / consumed > policy.max_compression_ratio;
+  };
+
+  for (;;) {
+    struct archive_entry *entry;
+    r = archive_read_next_header(archive, &entry);
+    if (r == ARCHIVE_EOF) break;
+    if (r != ARCHIVE_OK) {
+      FLOG_W("archive_read_next_header(), ret: %d, reason: %s", r,
+             archive_error_string(archive));
+      note(ArchiveRefusal::kUNREADABLE,
+           QString("the archive could not be read past entry %1: %2")
+               .arg(entry_count)
+               .arg(QString::fromUtf8(archive_error_string(archive))));
+      ret = r;
+      break;
+    }
+
+    ++entry_count;
+    if (policy.max_entries >= 0 && entry_count > policy.max_entries) {
+      FLOG_W("archive exceeds the entry limit (%d), aborting",
+             policy.max_entries);
+      note(ArchiveRefusal::kTOO_MANY,
+           QString("it holds more than %1 entries").arg(policy.max_entries));
+      ret = -1;
+      break;
+    }
+
+    if (ratio_exceeded()) {
+      FLOG_W("refusing archive: it inflates by more than %lld to 1",
+             static_cast<long long>(policy.max_compression_ratio));
+      note(ArchiveRefusal::kTOO_LARGE,
+           "it unpacks to far more than it takes up");
+      ret = -1;
+      break;
+    }
+
+#ifndef Q_OS_WINDOWS
+    const auto *raw_path_name = archive_entry_pathname(entry);
+    if (policy.require_utf8_paths) {
+      // Decoding never fails on its own -- a bad sequence becomes U+FFFD,
+      // so two different entries can arrive as one string. A stateless
+      // decoder is the only thing here that can tell the difference.
+      auto decoder = QStringDecoder(
+          QStringDecoder::Utf8, QStringDecoder::Flag::Stateless |
+                                    QStringDecoder::Flag::ConvertInvalidToNull);
+      const QString probe =
+          decoder(QByteArray(raw_path_name == nullptr ? "" : raw_path_name));
+      if (decoder.hasError()) {
+        FLOG_W("refusing archive entry: its name is not valid UTF-8");
+        note(ArchiveRefusal::kBAD_NAME,
+             "an entry in it is named in something other than UTF-8");
+        ret = -1;
+        break;
+      }
+    }
+#endif
+
+    // On Windows a name that does not convert comes back null rather than
+    // substituted, which is the refusal require_utf8_paths asks for and
+    // the only safe answer without it.
+    const auto decoded_path_name = EntryPathName(entry);
+    if (!decoded_path_name) {
+      FLOG_W("refusing archive entry: its name cannot be decoded");
+      note(ArchiveRefusal::kBAD_NAME,
+           "an entry in it has a name that cannot be read here");
+      ret = -1;
+      break;
+    }
+    const auto &path_name = *decoded_path_name;
+
+    QString relative_path;
+    const auto verdict =
+        ValidateArchiveEntryPath(path_name, policy, relative_path);
+    if (verdict != ArchiveEntryVerdict::kACCEPT) {
+      FLOG_W("refusing archive entry '%s': %s", qPrintable(path_name),
+             ArchiveEntryVerdictToString(verdict));
+      note(ArchiveRefusal::kBAD_NAME,
+           QString("entry \"%1\" was refused: %2")
+               .arg(path_name,
+                    QString::fromUtf8(ArchiveEntryVerdictToString(verdict))));
+      ret = -1;
+      break;
+    }
+
+    if (policy.reject_duplicate_paths) {
+      if (seen_paths.contains(relative_path)) {
+        FLOG_W("refusing archive entry '%s': named twice",
+               qPrintable(relative_path));
+        note(ArchiveRefusal::kNAME_TWICE,
+             QString("entry \"%1\" appears more than once").arg(relative_path));
+        ret = -1;
+        break;
+      }
+      seen_paths.insert(relative_path);
+    }
+    if (policy.reject_case_colliding_paths) {
+      const auto folded = CollisionKey(relative_path);
+      if (seen_paths_folded.contains(folded)) {
+        FLOG_W(
+            "refusing archive entry '%s': collides with an earlier "
+            "entry on a case-insensitive filesystem",
+            qPrintable(relative_path));
+        note(ArchiveRefusal::kNAME_TWICE,
+             QString("entry \"%1\" differs from an earlier one only by "
+                     "case")
+                 .arg(relative_path));
+        ret = -1;
+        break;
+      }
+      seen_paths_folded.insert(folded);
+    }
+
+    const auto filetype = archive_entry_filetype(entry);
+    const auto is_hardlink = archive_entry_hardlink(entry) != nullptr;
+
+    if (IsRefusedEntryType(filetype)) {
+      FLOG_W("refusing archive entry '%s': unsupported entry type",
+             qPrintable(path_name));
+      note(ArchiveRefusal::kUNSUPPORTED,
+           QString("entry \"%1\" is of a kind a profile never carries")
+               .arg(path_name));
+      ret = -1;
+      break;
+    }
+    if (filetype == AE_IFLNK && !policy.allow_symlinks) {
+      FLOG_W("refusing archive entry '%s': symbolic links not allowed",
+             qPrintable(path_name));
+      note(ArchiveRefusal::kLINK,
+           QString("entry \"%1\" is a symbolic link").arg(path_name));
+      ret = -1;
+      break;
+    }
+    if (filetype == AE_IFLNK && !policy.allow_escaping_symlinks) {
+      const auto link_target = EntrySymlink(entry);
+      if (!link_target || !SymlinkStaysInside(relative_path, *link_target)) {
+        FLOG_W(
+            "refusing archive entry '%s': symbolic link leads out of "
+            "the destination",
+            qPrintable(path_name));
+        note(ArchiveRefusal::kLINK,
+             QString("entry \"%1\" is a symbolic link to \"%2\", which is "
+                     "outside the folder")
+                 .arg(path_name, link_target.value_or(QString())));
+        ret = -1;
+        break;
+      }
+    }
+    if (is_hardlink && !policy.allow_hardlinks) {
+      FLOG_W("refusing archive entry '%s': hard links not allowed",
+             qPrintable(path_name));
+      note(ArchiveRefusal::kLINK,
+           QString("entry \"%1\" is a hard link").arg(path_name));
+      ret = -1;
+      break;
+    }
+
+    // a set-user-id bit inside an archive is never something the
+    // recipient asked for. the bits live in the archive's stored
+    // permissions, not in the host's file mode, so they are masked by
+    // their fixed POSIX values rather than via <sys/stat.h> — mingw
+    // declares neither S_ISUID nor S_ISGID.
+    const auto perm = archive_entry_perm(entry);
+    archive_entry_set_perm(entry, static_cast<decltype(perm)>(
+                                      perm & ~(kPermSetUid | kPermSetGid)));
+
+    // reject before writing, on the declared size, so an obviously
+    // oversized entry never starts landing on disk at all
+    const auto declared = archive_entry_size_is_set(entry)
+                              ? static_cast<qint64>(archive_entry_size(entry))
+                              : qint64{-1};
+    if (declared >= 0) {
+      if (policy.max_entry_bytes >= 0 && declared > policy.max_entry_bytes) {
+        FLOG_W(
+            "refusing archive entry '%s': declared size %lld exceeds "
+            "the per-entry limit",
+            qPrintable(path_name), static_cast<long long>(declared));
+        note(ArchiveRefusal::kTOO_LARGE,
+             QString("entry \"%1\" is larger than a single entry may be")
+                 .arg(path_name));
+        ret = -1;
+        break;
+      }
+      // Subtraction, not addition: `declared` comes off the pax header
+      // and can be any int64 at all, so `total_written + declared` is
+      // signed overflow -- which wraps negative and passes the very check
+      // it is here to make.
+      if (policy.max_total_bytes >= 0 &&
+          declared > policy.max_total_bytes - total_written) {
+        FLOG_W(
+            "refusing archive entry '%s': would exceed the total "
+            "extraction limit",
+            qPrintable(path_name));
+        note(ArchiveRefusal::kTOO_LARGE,
+             QString("it unpacks to more than this package declared, "
+                     "starting at entry \"%1\"")
+                 .arg(path_name));
+        ret = -1;
+        break;
+      }
+    }
+
+    // Claimed by the caller: read the body into memory and never call
+    // archive_write_header(), so nothing about this entry touches a
+    // filesystem. A directory it claims has no bytes and simply vanishes.
+    if ((sink || raw_sink) && divert && divert(relative_path)) {
+      if (filetype == AE_IFDIR) continue;
+
+      // A link's target lives in its header, not its body, so collecting
+      // one would hand the sink zero bytes and store an empty object where
+      // a link was. Strict() refuses links outright and is what the profile
+      // paths use; this is for anyone diverting under Permissive().
+      if (filetype == AE_IFLNK || is_hardlink) {
+        FLOG_W("refusing archive entry '%s': a link cannot be diverted",
+               qPrintable(path_name));
+        note(ArchiveRefusal::kLINK,
+             QString("entry \"%1\" is a link where bytes were expected")
+                 .arg(path_name));
+        ret = -1;
+        break;
+      }
+
+      const auto remaining_for_entry =
+          policy.max_total_bytes < 0 ? qint64{-1}
+                                     : policy.max_total_bytes - total_written;
+
+      qint64 collected = 0;
+      bool taken = false;
+
+      if (raw_sink) {
+        // Ordinary storage: these bytes are not a secret, and the secure
+        // tier is a locked, guarded allocation whose budget a module image
+        // would exhaust on its own.
+        QByteArray body;
+        r = CollectData(archive, policy.max_entry_bytes, remaining_for_entry,
+                        declared, body, collected);
+        total_written += collected;
+        if (r == ARCHIVE_OK) taken = raw_sink(relative_path, body);
+      } else {
+        GFBuffer body;
+        r = CollectData(archive, policy.max_entry_bytes, remaining_for_entry,
+                        declared, body, collected);
+        total_written += collected;
+        // Not wiped afterwards: a GFBuffer copy shares its storage, so a
+        // sink that kept the bytes -- which is the entire point of
+        // diverting them -- keeps this very buffer, and erasing it here
+        // would erase what was just stored. The buffer is secure storage
+        // from the start, which is what this needed to be.
+        if (r == ARCHIVE_OK) taken = sink(relative_path, body);
+      }
+
+      if (r != ARCHIVE_OK) {
+        note(ArchiveRefusal::kUNREADABLE,
+             QString("entry \"%1\" could not be read out of the archive")
+                 .arg(path_name));
+        ret = -1;
+        break;
+      }
+
+      if (!taken) {
+        // "did not take it", not "could not store it": a sink declining
+        // an entry is also how a caller stops the walk once it has what it
+        // came for, and reporting that as a storage failure reads as a
+        // problem on a path where nothing is wrong.
+        FLOG_D("ending extraction at '%s': the sink did not take it",
+               qPrintable(path_name));
+        ret = -1;
+        break;
+      }
+      continue;
+    }
+
+    if (ext == nullptr) {
+      // Nowhere to put it. Reached only when a caller passed a divert that
+      // declined an entry while asking for no destination; saying so is
+      // better than dropping the entry and returning success.
+      FLOG_W("refusing archive entry '%s': no destination for it",
+             qPrintable(relative_path));
+      note(ArchiveRefusal::kNOT_CLAIMED,
+           QString("entry \"%1\" was not claimed, and there is nowhere "
+                   "to put it")
+               .arg(relative_path));
+      ret = -1;
+      break;
+    }
+
+    // A hard link names an existing file, and libarchive links whatever
+    // that name resolves to before writing the entry's bytes into it. The
+    // only checks it applies to that name are SECURE_NODOTDOT and
+    // SECURE_NOABSOLUTEPATHS, both off here (see above), so an unchecked
+    // target of "/home/u/.bashrc" or "../../x" is a write to that file. It
+    // gets the same validation as an entry path, is re-rooted the same
+    // way, and must be a regular file this extraction already created.
+    QString hardlink_target;
+    if (is_hardlink) {
+      const auto raw_link = EntryHardlink(entry).value_or(QString());
+      const auto link_verdict =
+          ValidateArchiveEntryPath(raw_link, policy, hardlink_target);
+      if (link_verdict != ArchiveEntryVerdict::kACCEPT ||
+          !extracted_files.contains(hardlink_target)) {
+        FLOG_W(
+            "refusing archive entry '%s': hard link to '%s' is not a "
+            "file extracted from this archive",
+            qPrintable(path_name), qPrintable(raw_link));
+        note(ArchiveRefusal::kLINK,
+             QString("entry \"%1\" links to \"%2\", which is not a file "
+                     "from this archive")
+                 .arg(path_name, raw_link));
+        ret = -1;
+        break;
+      }
+    }
+
+    const auto target_path_name = write_root + "/" + relative_path;
+
+#ifdef Q_OS_WINDOWS
+    archive_entry_copy_pathname_w(entry, ArchiveWide(target_path_name).c_str());
+    if (is_hardlink) {
+      archive_entry_copy_hardlink_w(
+          entry, ArchiveWide(write_root + "/" + hardlink_target).c_str());
+    }
+#else
+    archive_entry_set_pathname(entry, target_path_name.toUtf8());
+    if (is_hardlink) {
+      archive_entry_set_hardlink(entry,
+                                 (write_root + "/" + hardlink_target).toUtf8());
+    }
+#endif
+
+    // Whatever is at this path now is what a later link would reach, so
+    // the set follows every entry, not just the regular ones.
+    if (is_hardlink || filetype == AE_IFREG) {
+      extracted_files.insert(relative_path);
+    } else {
+      extracted_files.remove(relative_path);
+    }
+
+    r = archive_write_header(ext, entry);
+    if (r < ARCHIVE_OK) {
+      FLOG_W("archive_write_header(), ret: %d, reason: %s", r,
+             archive_error_string(ext));
+      if (r < ARCHIVE_WARN) {
+        note(ArchiveRefusal::kNOT_WRITTEN,
+             QString("entry \"%1\" could not be created here: %2")
+                 .arg(relative_path,
+                      QString::fromUtf8(archive_error_string(ext))));
+      }
+
+      // Only a warning may be walked past. Below that the entry was not
+      // created at all -- a full disk, a permission the destination does
+      // not grant -- and skipping those quietly mounts a profile with files
+      // missing while still returning success. It also strands the
+      // out-of-space reporting downstream, which can only recognise the
+      // failure this abort produces.
+      if (r < ARCHIVE_WARN) {
+        ret = -1;
+        break;
+      }
+      continue;
+    }
+
+    const auto remaining = policy.max_total_bytes < 0
+                               ? qint64{-1}
+                               : policy.max_total_bytes - total_written;
+
+    qint64 written = 0;
+    bool stopped = false;
+    const auto before = total_written;
+    const auto keep_going =
+        policy.keep_going
+            ? std::function<bool(qint64)>([&policy, before](qint64 n) {
+                return policy.keep_going(before + n);
+              })
+            : std::function<bool(qint64)>();
+    r = CopyData(archive, ext, policy.max_entry_bytes, remaining, written,
+                 keep_going, stopped);
+    total_written += written;
+    if (r != ARCHIVE_OK) {
+      note(stopped ? ArchiveRefusal::kSTOPPED : ArchiveRefusal::kNOT_WRITTEN,
+           stopped ? QString("it was stopped")
+                   : QString("entry \"%1\" could not be written here: %2")
+                         .arg(relative_path,
+                              QString::fromUtf8(archive_error_string(ext))));
+      ret = -1;
+      break;
+    }
+  }
+
+  // Once more after the walk, because the check inside it runs before an
+  // entry rather than after: a bomb that is a single entry would otherwise
+  // be measured only against the entries preceding it, of which there are
+  // none.
+  if (ret == 0 && ratio_exceeded()) {
+    FLOG_W("refusing archive: it inflates by more than %lld to 1",
+           static_cast<long long>(policy.max_compression_ratio));
+    note(ArchiveRefusal::kTOO_LARGE, "it unpacks to far more than it takes up");
+    ret = -1;
+  }
+
+  if (ret != 0) return fail(ret);
+
+  r = archive_read_free(archive);
+  if (r != ARCHIVE_OK) {
+    FLOG_W("archive_read_free(), ret: %d", r);
+    ret = -1;
+  }
+
+  // Closed explicitly rather than left to the free, and the result folded
+  // into `ret` rather than merely logged. Closing a disk writer is where
+  // the last entry's deferred writes actually happen, so it is the usual
+  // place a full disk finally reports itself -- and doing it here is what
+  // makes the reason legible, since the error string does not outlive the
+  // free.
+  if (ext != nullptr) {
+    r = archive_write_close(ext);
+    if (r != ARCHIVE_OK) {
+      FLOG_W("archive_write_close(), ret: %d, reason: %s", r,
+             archive_error_string(ext));
+      note(ArchiveRefusal::kNOT_WRITTEN,
+           QString("the last entries could not be finished: %1")
+               .arg(QString::fromUtf8(archive_error_string(ext))));
+      ret = -1;
+    }
+    if (archive_write_free(ext) != ARCHIVE_OK) ret = -1;
+  }
+
+  return ret;
 }
 
 }  // namespace
