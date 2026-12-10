@@ -440,14 +440,23 @@ void KeyTable::restore_selection_by_ids(const QStringList& ids) {
   auto* selection = selectionModel();
   if (selection == nullptr) return;
 
+  // One selection change for the whole set: a select() per row emitted
+  // selectionChanged per key, and the key manager re-evaluated all its actions
+  // each time.
+  const QSet<QString> wanted(ids.cbegin(), ids.cend());
+  QItemSelection restored;
   const auto rows = GetRowCount();
   for (int row = 0; row < rows; ++row) {
     auto key = GetKeyByIndex(model()->index(row, 0));
-    if (key == nullptr || !ids.contains(key->ID())) continue;
+    if (key == nullptr || !wanted.contains(key->ID())) continue;
 
-    selection->select(model()->index(row, 0),
-                      QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    const auto index = model()->index(row, 0);
+    restored.select(index, index);
   }
+  if (restored.isEmpty()) return;
+
+  selection->select(restored,
+                    QItemSelectionModel::Select | QItemSelectionModel::Rows);
 }
 
 void KeyTable::RefreshModel(QSharedPointer<GpgKeyTableModel> model) {

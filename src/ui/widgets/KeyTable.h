@@ -38,7 +38,7 @@ namespace GpgFrontend::UI {
  * @brief
  *
  */
-struct KeyTable : public QTableView {
+struct GF_UI_EXPORT KeyTable : public QTableView {
   Q_OBJECT
  public:
   using KeyTableFilter = std::function<bool(const GpgKey&, const KeyTable&)>;

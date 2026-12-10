@@ -28,7 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#include <QItemSelectionModel>
+
 #include "GpgFrontendTest.h"
+#include "core/model/GpgKey.h"
+#include "ui/widgets/KeyTable.h"
 #include "ui/widgets/KeyTableEmptyState.h"
 
 namespace GpgFrontend::Test {
@@ -37,6 +41,23 @@ namespace {
 
 using UI::DescribeKeyTableEmptyState;
 using UI::KeyTableEmptyReason;
+
+/// @p count key pairs, each its own primary key and nothing else.
+auto PlainKeys(int count) -> GpgAbstractKeyPtrList {
+  GpgAbstractKeyPtrList keys;
+  for (int i = 0; i < count; ++i) {
+    GFKeyMetadata meta;
+    meta.fpr = QString(39, QLatin1Char('A')) + QString::number(i);
+    meta.key_id = meta.fpr.right(16);
+    meta.key_ver = 4;
+    GFSubKeyMetadata primary;
+    primary.fpr = meta.fpr;
+    primary.key_id = meta.key_id;
+    meta.subkeys.append(primary);
+    keys.append(QSharedPointer<GpgKey>::create(meta));
+  }
+  return keys;
+}
 
 }  // namespace
 
@@ -66,6 +87,32 @@ TEST(KeyTableEmptyStateTest, EveryReasonWorthShowingHasAMessage) {
 TEST(KeyTableEmptyStateTest, NotEmptyHasNoMessage) {
   EXPECT_TRUE(DescribeKeyTableEmptyState(KeyTableEmptyReason::kNotEmpty, "x")
                   .isEmpty());
+}
+
+// A refresh brings the selection back as one change. It selected one row at a
+// time, and the key manager re-evaluated every action once per selected key.
+TEST(KeyTableSelectionTest, ARefreshRestoresTheSelectionInOneChange) {
+  RunOnMainThread([] {
+    const auto keys = PlainKeys(6);
+    UI::KeyTable table(
+        nullptr,
+        QSharedPointer<GpgKeyTableModel>::create(kRpgpChannelForUnitTest, keys),
+        GpgKeyTableDisplayMode::kALL, GpgKeyTableColumn::kALL);
+    table.selectAll();
+    ASSERT_EQ(table.GetSelectedKeys().size(), keys.size());
+
+    int changes = 0;
+    QObject::connect(table.selectionModel(),
+                     &QItemSelectionModel::selectionChanged,
+                     [&changes]() { ++changes; });
+
+    table.RefreshModel(QSharedPointer<GpgKeyTableModel>::create(
+        kRpgpChannelForUnitTest, keys));
+
+    EXPECT_EQ(table.GetSelectedKeys().size(), keys.size());
+    // One change clears the old selection, one brings it back.
+    EXPECT_LE(changes, 2);
+  });
 }
 
 }  // namespace GpgFrontend::Test

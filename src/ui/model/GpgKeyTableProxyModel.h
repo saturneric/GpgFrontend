@@ -35,7 +35,7 @@
 
 namespace GpgFrontend::UI {
 
-class GpgKeyTableProxyModel : public QSortFilterProxyModel {
+class GF_UI_EXPORT GpgKeyTableProxyModel : public QSortFilterProxyModel {
   Q_OBJECT
  public:
   using KeyFilter = std::function<bool(const GpgAbstractKey *)>;
