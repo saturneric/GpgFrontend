@@ -233,7 +233,8 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
   }
 
   // Nobody to prompt on this thread: the source answers, or the request
-  // fails as declined.
+  // fails, as declined (nothing) or as having none for this key (an empty
+  // one), which lets a decryption go on to another of its keys.
   if (t_passphrase_source != nullptr) {
     auto given = (*t_passphrase_source)(pp_state);
     if (given.has_value() && !given->Empty()) {
@@ -241,7 +242,8 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
     }
     *out_pwd = nullptr;
     if (out_status != nullptr) {
-      *out_status = Rust::GfrPasswordFetchStatus::Cancelled;
+      *out_status = given.has_value() ? Rust::GfrPasswordFetchStatus::Failed
+                                      : Rust::GfrPasswordFetchStatus::Cancelled;
     }
     return 0;
   }

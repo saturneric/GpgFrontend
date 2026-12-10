@@ -211,6 +211,10 @@ class CallPassphrases {
         keys_(keys),
         outcome_(outcome) {}
 
+  /// A decryption: a key whose passphrase is not held does not stop it, and
+  /// it goes on to the message's other keys (one unprotected, or held).
+  void TryOtherKeys() { try_other_keys_ = true; }
+
   auto Source() -> PassphraseSource {
     return [this](const PassphraseState& state) -> std::optional<GFBuffer> {
       // A new passphrase, or one for no key (a message encrypted to a
@@ -232,8 +236,13 @@ class CallPassphrases {
         outcome_.held_fpr = fpr;
         return passphrase;
       }
-      outcome_.unlock_fpr = fpr;
-      return std::nullopt;
+      if (!try_other_keys_) {
+        outcome_.unlock_fpr = fpr;
+        return std::nullopt;
+      }
+      // The first asked for is the one to unlock, should no key open it.
+      if (outcome_.unlock_fpr.isEmpty()) outcome_.unlock_fpr = fpr;
+      return GFBuffer();
     };
   }
 
@@ -273,6 +282,7 @@ class CallPassphrases {
   const OpenPgpApiCall& call_;
   const GpgKeyPtrList& keys_;
   PassphraseOutcome& outcome_;
+  bool try_other_keys_ = false;
 };
 
 }  // namespace
@@ -868,17 +878,21 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
   {
     CallPassphrases asking(passphrases_, config_.now_ms, ctx.call, ctx.keys,
                            ctx.asked);
+    asking.TryOtherKeys();
     const ScopedPassphraseSource source(asking.Source());
     std::tie(err, data) = opera.DecryptVerifySync(input);
     asking.Rejected(err.code);
-  }
-  if (!ctx.asked.unlock_fpr.isEmpty() || ctx.asked.caller_wrong) {
-    return Error(OpenPgpApiError::kNO_OR_WRONG_PASSPHRASE, {});
   }
 
   const bool held = data != nullptr &&
                     data->Check<GpgDecryptResult, GpgVerifyResult, GFBuffer>();
   const bool decrypted = held && (err.Ok() || IsVerifyError(err.code));
+  // Opened with another key: the one whose passphrase is not held is not
+  // asked for.
+  if (decrypted) ctx.asked.unlock_fpr.clear();
+  if (!ctx.asked.unlock_fpr.isEmpty() || ctx.asked.caller_wrong) {
+    return Error(OpenPgpApiError::kNO_OR_WRONG_PASSPHRASE, {});
+  }
   if (!decrypted) {
     // Not encrypted at all: an inline signed message.
     if (!ctx.asked.unanswerable) {

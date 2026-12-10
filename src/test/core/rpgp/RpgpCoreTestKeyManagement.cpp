@@ -318,8 +318,9 @@ auto EncryptThenDecryptRoundTrip() -> GFError {
 }  // namespace
 
 // A thread's ScopedPassphraseSource answers in place of the channel's fetcher
-// and never prompts: declined, the decryption fails and the source has seen
-// which key it was for; given the passphrase, it succeeds.
+// and never prompts: declined, the decryption fails as cancelled and the
+// source has seen which key it was for; with an empty answer it fails as
+// having no passphrase; given the passphrase, it succeeds.
 TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
   auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
                  .GetPubkeyPtr(kFixtureKeyFpr);
@@ -345,9 +346,25 @@ TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
             .DecryptSync(cipher);
     EXPECT_FALSE(err_0.Ok());
+    EXPECT_EQ(err_0.code, GFErrorCode::kCANCELED);
   }
   ASSERT_FALSE(asked.isEmpty());
   EXPECT_FALSE(asked.front().isEmpty());
+
+  // An empty answer: none for this key, not declined. Nothing else opens
+  // the message, so it is not decrypted, but nobody turned it down.
+  {
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource unavailable(
+        [](const PassphraseState&) -> std::optional<GFBuffer> {
+          return GFBuffer();
+        });
+    auto [err_2, _] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    EXPECT_FALSE(err_2.Ok());
+    EXPECT_NE(err_2.code, GFErrorCode::kCANCELED);
+  }
 
   {
     ClearRpgpPasswordCache();

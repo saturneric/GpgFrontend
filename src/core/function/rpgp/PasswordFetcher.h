@@ -103,7 +103,9 @@ class GF_CORE_EXPORT ScopedSymmetricPassphrase {
 };
 
 /// What a ScopedPassphraseSource answers a request with: the passphrase, or
-/// nothing, and the request then fails without asking anyone.
+/// nothing, and the request then fails without asking anyone: as declined,
+/// which ends the operation, or, for an empty passphrase, as having none for
+/// this key, so a decryption goes on to another of its keys.
 using PassphraseSource =
     std::function<std::optional<GFBuffer>(const PassphraseState&)>;
 
@@ -113,7 +115,8 @@ using PassphraseSource =
  *
  * For an operation run on behalf of another application, where nobody is in
  * front of GpgFrontend to answer a prompt: what the source cannot answer fails
- * at once as cancelled, and the source has seen which key it was for.
+ * at once, as cancelled or as unavailable (see PassphraseSource), and the
+ * source has seen which key it was for.
  * Consulted after ScopedSymmetricPassphrase and before the channel's
  * PasswordFetcher. Scopes nest; the innermost answers.
  */

@@ -251,6 +251,33 @@ TEST_F(OpenPgpApiTest, DecryptingAsksToUnlockThenUsesWhatWasGiven) {
   EXPECT_EQ(Run(call).interaction, OpenPgpApiInteraction::kUNLOCK);
 }
 
+// A message to a key whose passphrase is not held and to one that needs
+// none is opened with the second: the first does not stop the decryption,
+// and nobody is asked to unlock it.
+TEST_F(OpenPgpApiTest, ALockedKeyDoesNotHideAnotherThatOpensTheMessage) {
+  auto encrypt = Call("ENCRYPT");
+  // The locked key first, as its packet then comes first.
+  encrypt.user_ids = {"ApiAlice <" + Address("ApiAlice") + ">",
+                      "ApiBob <" + Address("ApiBob") + ">"};
+  encrypt.armor = true;
+  encrypt.input = GFBuffer(QString("for alice and bob"));
+  const auto encrypted = Run(encrypt);
+  ASSERT_EQ(encrypted.code, OpenPgpApiResultCode::kSUCCESS)
+      << encrypted.error_message.toStdString();
+
+  ClearRpgpPasswordCache();
+  auto call = Call("DECRYPT_VERIFY");
+  call.input = encrypted.output.value_or(GFBuffer());
+  call.has_output = true;
+  const auto done = Run(call);
+  ASSERT_EQ(done.code, OpenPgpApiResultCode::kSUCCESS)
+      << done.error_message.toStdString();
+  EXPECT_EQ(done.output.value_or(GFBuffer()).ConvertToQString(),
+            "for alice and bob");
+  EXPECT_FALSE(
+      handler_->Passphrases().WasWrong(KeyOf(alice_)->Fingerprint().toUpper()));
+}
+
 TEST_F(OpenPgpApiTest, APassphraseTheCallerGivesIsUsedAndNeverAsked) {
   const auto cipher = EncryptTo("ApiAlice", "given");
   auto call = Call("DECRYPT_VERIFY");
