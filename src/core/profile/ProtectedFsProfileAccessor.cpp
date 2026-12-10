@@ -143,12 +143,12 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
 
   auto settled = plan;
 
-  // The plain-folder candidate is the anchor itself, unchanged from every
-  // earlier build; every other candidate gets a directory of its own inside the
-  // base that was chosen.
-  QString root = plan.driver == QLatin1StringView(kDriverDisk)
-                     ? plan.path
-                     : SessionDirIn(plan.path, digest);
+  // A directory of its own inside the base that was chosen, the profiles
+  // folder's anchor included: the anchor also holds the profile lock, which
+  // has to outlive the tree. Released last, it would otherwise be scrubbed and
+  // removed with the tree while still held, and a second process waiting on
+  // this package would find no lock, or no folder to take one in.
+  const QString root = SessionDirIn(plan.path, digest);
 
   if (!QDir().mkpath(root)) {
     LOG_E() << "cannot create session storage:" << root;
@@ -664,9 +664,9 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
     candidates << candidate;
   }
 
-  // Last, always: the profiles folder, exactly where every earlier build put
-  // it. This is what a `disk` policy means, and it is the fallback of last
-  // resort for `auto`.
+  // Last, always: the profiles folder, in the package's anchor there, where
+  // every earlier build put it. This is what a `disk` policy means, and it is
+  // the fallback of last resort for `auto`.
   {
     StorageCandidate candidate;
     candidate.path = anchor;
