@@ -119,27 +119,3 @@ inline auto AllocBufferAndCopy(const QByteArray& b) -> char* {
   p[b.size()] = '\0';
   return p;
 }
-
-/**
- * @brief Construct a T in SDK-allocated memory, freed through the SDK.
- *
- * These allocate from the ORDINARY SDK arena (GF_ARENA_NORMAL), not the
- * wiping one. For anything that must actually be erased, allocate from
- * GF_ARENA_SECURE explicitly or use a GFBuf handle.
- */
-template <typename T, typename... Args>
-auto SdkCreateSharedObject(Args&&... args) -> std::shared_ptr<T> {
-  void* mem = GFMemAlloc(GFModuleSdkContext(), GF_ARENA_NORMAL, sizeof(T));
-  if (!mem) throw std::bad_alloc();
-
-  try {
-    T* obj = new (mem) T(std::forward<Args>(args)...);
-    return std::shared_ptr<T>(obj, [](T* ptr) {
-      ptr->~T();
-      GFMemFree(GFModuleSdkContext(), GF_ARENA_NORMAL, ptr);
-    });
-  } catch (...) {
-    GFMemFree(GFModuleSdkContext(), GF_ARENA_NORMAL, mem);
-    throw;
-  }
-}
