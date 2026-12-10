@@ -194,10 +194,10 @@ Item {
 
     function countsText(counts) {
         const parts = []
-        if (counts.done > 0) parts.push(qsTr("%1 done").arg(counts.done))
-        if (counts.failed > 0) parts.push(qsTr("%1 failed").arg(counts.failed))
-        if (counts.cancelled > 0) parts.push(qsTr("%1 cancelled").arg(counts.cancelled))
-        if (counts.active > 0) parts.push(qsTr("%1 to go").arg(counts.active))
+        if (counts.done > 0) parts.push(qsTr("%n done", "", counts.done))
+        if (counts.failed > 0) parts.push(qsTr("%n failed", "", counts.failed))
+        if (counts.cancelled > 0) parts.push(qsTr("%n cancelled", "", counts.cancelled))
+        if (counts.active > 0) parts.push(qsTr("%n to go", "", counts.active))
         return parts.join(" · ")
     }
 
@@ -205,9 +205,9 @@ Item {
         const op = records.length > 0 ? records[0].operation : ""
         if (counts.active > 0) return Wording.running(op)
         if (counts.failed + counts.cancelled === 0)
-            return qsTr("%1: %2 files").arg(Wording.done(op)).arg(counts.done)
-        return qsTr("%1: %2 of %3 files").arg(Wording.done(op)).arg(counts.done)
-               .arg(counts.total)
+            return qsTr("%1: %n file(s)", "", counts.done).arg(Wording.done(op))
+        return qsTr("%1: %2 of %n file(s)", "", counts.total).arg(Wording.done(op))
+               .arg(counts.done)
     }
 
     // The keys of a record, as they were asked: to whom, signed by whom.

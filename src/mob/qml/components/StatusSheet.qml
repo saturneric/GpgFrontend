@@ -215,7 +215,7 @@ BottomSheet {
                                                ? Wording.operationLabel("decrypt_verify")
                                                : Wording.operationName(sheet.record.operation)
                 text: sheet.isBatch
-                      ? qsTr("%1 · %2 files").arg(name).arg(sheet.items.length)
+                      ? qsTr("%1 · %n file(s)", "", sheet.items.length).arg(name)
                       : name
                 color: Material.secondaryTextColor
                 font.pixelSize: Theme.bodySize

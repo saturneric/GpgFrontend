@@ -58,6 +58,26 @@ Item {
             tryVerify(() => !sheets.history.visible)
         }
 
+        // Counts are said in each number's own form: one file, three files;
+        // in Polish two and five files differ too.
+        function test_counts_take_their_plural_forms() {
+            TestSupport.useLanguage("en_US")
+            compare(sheets.countsText({"done": 1, "failed": 2, "cancelled": 0, "active": 3}),
+                    "1 done · 2 failed · 3 to go")
+            const records = [{"operation": "encrypt"}]
+            const finished = n => ({"done": n, "failed": 0, "cancelled": 0, "active": 0,
+                                    "total": n})
+            compare(sheets.batchTitle(records, finished(1)), "Encrypted: 1 file")
+            compare(sheets.batchTitle(records, finished(3)), "Encrypted: 3 files")
+            compare(sheets.batchTitle(records, {"done": 2, "failed": 1, "cancelled": 0,
+                                                "active": 0, "total": 3}),
+                    "Encrypted: 2 of 3 files")
+            TestSupport.useLanguage("pl_PL")
+            verify(sheets.batchTitle(records, finished(2)).replace("2", "")
+                   !== sheets.batchTitle(records, finished(5)).replace("5", ""))
+            TestSupport.useLanguage("en_US")
+        }
+
         // A key with two subkeys that could do it is asked which: the one
         // tapped goes on; Back turns it down and nothing goes on.
         function test_a_subkey_is_chosen_or_turned_down() {

@@ -60,7 +60,7 @@ BottomSheet {
             const length = profiles ? profiles.secretLength(secret.text)
                                     : secret.text.length
             if (length < minLength)
-                why = qsTr("Use at least %1 characters.").arg(minLength)
+                why = qsTr("Use at least %n characters.", "", minLength)
             else if (secret.text !== confirm.text)
                 why = qsTr("The two passphrases are not the same.")
         } else if (secret.text.length === 0) {
