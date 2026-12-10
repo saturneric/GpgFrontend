@@ -38,6 +38,7 @@
 #include "core/utils/MemoryUtils.h"
 #include "shell/present/GpgOperaResult.h"
 #include "shell/present/InfoBoardCardConverter.h"
+#include "shell/present/InfoBoardReport.h"
 #include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/GpgResultAnalyse.h"
 #include "ui/UIModuleManager.h"
@@ -732,16 +733,15 @@ auto MainWindow::apply_custom_op_data(const QPointer<QWidget>& page)
 }
 
 auto MainWindow::handle_module_error(QMap<QString, GFBuffer> p) -> bool {
-  // -2: the module has already told the user, in its own words.
-  if (p["ret"] == "-2") return true;
+  const auto answer = CheckModuleOperationAnswer(
+      p.value("ret").ConvertToQString(), p.value("err").ConvertToQString());
+  if (!answer.failed) return false;
 
-  if (p["ret"] != "0" || !p["err"].Empty()) {
-    LOG_E() << "An error occurred trying to run the module operation, "
-            << "error message: " << p["err"].ConvertToQString();
-    return true;
-  }
-
-  return false;
+  LOG_E() << "An error occurred trying to run the module operation, "
+          << "error message: " << p.value("err").ConvertToQString();
+  // Empty when the module has already told the user, in its own words.
+  if (!answer.text.isEmpty()) slot_refresh_info_board(-1, answer.text);
+  return true;
 }
 
 void MainWindow::slot_gpg_opera_buffer_show_helper(

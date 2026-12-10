@@ -1858,6 +1858,24 @@ auto ReportText(const InfoBoardReport& report, bool engine_reports) -> QString {
 
 }  // namespace
 
+auto CheckModuleOperationAnswer(const QString& ret, const QString& err)
+    -> ModuleOperationAnswer {
+  if (ret == u"-2"_s) return {true, {}};
+  if (ret == u"0"_s && err.isEmpty()) return {};
+  // A failure used to be logged and nothing else: the waiting dialog closed
+  // and the document stayed as it was, without a word. The module's reason is
+  // in its own words.
+  if (err.isEmpty()) {
+    return {true, QCoreApplication::translate(
+                      "GpgFrontend::UI::InfoBoardReport",
+                      "The module could not complete the operation.")};
+  }
+  return {true, QCoreApplication::translate(
+                    "GpgFrontend::UI::InfoBoardReport",
+                    "The module could not complete the operation: %1")
+                    .arg(err)};
+}
+
 auto RenderReportText(const InfoBoardReport& report) -> QString {
   return ReportText(report, false);
 }

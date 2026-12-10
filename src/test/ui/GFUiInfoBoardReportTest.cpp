@@ -1047,4 +1047,30 @@ TEST(InfoBoardReportTest, OpInfoCardsCarryTheOutcomeForModules) {
   EXPECT_EQ(report.severity, GpgFrontend::kINFO_ERROR_CRITICAL);
 }
 
+// A module's failed operation is told, with the module's reason: it was only
+// logged, and the person saw the waiting dialog close on nothing.
+TEST(InfoBoardReportTest, AModuleFailureIsToldWithItsReason) {
+  using GpgFrontend::CheckModuleOperationAnswer;
+  EXPECT_FALSE(CheckModuleOperationAnswer(u"0"_s, {}).failed);
+
+  const auto failed =
+      CheckModuleOperationAnswer(u"-1"_s, u"Parse Signed Message Failed"_s);
+  EXPECT_TRUE(failed.failed);
+  EXPECT_TRUE(failed.text.contains(u"Parse Signed Message Failed"_s));
+
+  // An error is a failure whatever "ret" says, and no "ret" is no success.
+  EXPECT_TRUE(CheckModuleOperationAnswer(u"0"_s, u"broken"_s).failed);
+  EXPECT_TRUE(CheckModuleOperationAnswer({}, {}).failed);
+
+  // Without a reason it still says something.
+  const auto bare = CheckModuleOperationAnswer(u"-1"_s, {});
+  EXPECT_TRUE(bare.failed);
+  EXPECT_FALSE(bare.text.isEmpty());
+
+  // The module has told the person already: nothing more to say.
+  const auto told = CheckModuleOperationAnswer(u"-2"_s, u"broken"_s);
+  EXPECT_TRUE(told.failed);
+  EXPECT_TRUE(told.text.isEmpty());
+}
+
 }  // namespace GpgFrontend::Test
