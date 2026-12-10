@@ -208,6 +208,31 @@ TEST(ProfileStoragePlanTest, DiskIgnoresAUsableProtectedCandidate) {
   EXPECT_FALSE(plan.is_encrypted_at_rest);
 }
 
+// The real probe always lists the hardened temporary folder before the
+// profiles folder. `disk` names the profiles folder, not the first plain one.
+TEST(ProfileStoragePlanTest, DiskTakesTheProfilesFolderNotTheTemporaryOne) {
+  const auto plan = PlanProfileStorage(
+      ProfileStoragePolicy::kDISK,
+      {Volatile("/run/user/1000"), Plain("/tmp/gpgfrontend-1000"),
+       Plain("/profiles", "fs")});
+
+  EXPECT_FALSE(plan.refuse);
+  EXPECT_EQ(plan.path, "/profiles");
+  EXPECT_EQ(plan.driver, "fs");
+}
+
+TEST(ProfileStoragePlanTest, DiskFallsBackToAPlainFolderWithoutAProfilesOne) {
+  auto broken = Plain("/profiles", "fs");
+  broken.usable = false;
+  broken.reason = "there is nowhere to put it";
+
+  const auto plan = PlanProfileStorage(
+      ProfileStoragePolicy::kDISK, {Plain("/tmp/gpgfrontend-1000"), broken});
+
+  EXPECT_FALSE(plan.refuse);
+  EXPECT_EQ(plan.path, "/tmp/gpgfrontend-1000");
+}
+
 TEST(ProfileStoragePlanTest, NothingUsableAtAllRefusesUnderEveryPolicy) {
   auto broken = Plain("/profiles", "fs");
   broken.usable = false;

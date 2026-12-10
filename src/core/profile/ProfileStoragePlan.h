@@ -59,6 +59,9 @@ constexpr auto kProfileStoragePolicyEnv = "GF_PROFILE_PACKAGE_STORAGE";
 /// fix on someone else's machine without building them a new binary first.
 constexpr auto kProfileStorageDirEnv = "GF_PROFILE_PACKAGE_STORAGE_DIR";
 
+/// The driver token of the profiles folder candidate: what kDISK asks for.
+constexpr auto kProfileStorageDriverDisk = "fs";
+
 /**
  * @brief Canonical stored spelling of a policy.
  *

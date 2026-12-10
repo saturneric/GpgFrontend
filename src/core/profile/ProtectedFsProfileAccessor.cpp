@@ -53,7 +53,7 @@ constexpr auto kDriverTmpfs = "fs-tmpfs";
 constexpr auto kDriverFscrypt = "fs-fscrypt";
 constexpr auto kDriverEfs = "fs-efs";
 constexpr auto kDriverTemp = "fs-temp";
-constexpr auto kDriverDisk = "fs";
+constexpr auto kDriverDisk = kProfileStorageDriverDisk;
 
 /// Keys in the anchor pointer. Read by a later process out of a file this one
 /// wrote, so they are spelled once here rather than at each end.
