@@ -216,6 +216,15 @@ AppearanceTab::AppearanceTab(QWidget* parent)
   icon_style_group_->addButton(ui_->justIconRadioButton, 2);
   icon_style_group_->addButton(ui_->textAndIconsRadioButton, 3);
 
+  // The ranges the stored values are read in, so the page cannot save one
+  // that is read back as the default.
+  ui_->fontSizeInformationBoardSpinBox->setRange(AppearanceSO::kMinFontSize,
+                                                 AppearanceSO::kMaxFontSize);
+  ui_->textEditorFontSizeSpinBox->setRange(AppearanceSO::kMinFontSize,
+                                           AppearanceSO::kMaxFontSize);
+  ui_->textEditorTabSizeSpinBox->setRange(AppearanceSO::kMinTabSize,
+                                          AppearanceSO::kMaxTabSize);
+
   SetSettings();
 
   connect(ui_->themeComboBox, &QComboBox::currentIndexChanged, this,
@@ -239,43 +248,51 @@ void AppearanceTab::apply_font_filters(bool show_all_fonts) {
 void AppearanceTab::SetSettings() {
   AppearanceSO const appearance(SettingsObject(AppearanceSO::kName));
 
-  auto icon_size =
-      QSize(appearance.tool_bar_icon_width, appearance.tool_bar_icon_height);
+  // A stored value the page has no choice for ticks none, and OK keeps it.
+  const auto check_only = [](QButtonGroup* group, QAbstractButton* button) {
+    if (button != nullptr) {
+      button->setChecked(true);
+      return;
+    }
+    group->setExclusive(false);
+    for (auto* each : group->buttons()) each->setChecked(false);
+    group->setExclusive(true);
+  };
 
-  switch (icon_size.width()) {
+  QAbstractButton* icon_size_button = nullptr;
+  switch (appearance.tool_bar_icon_width) {
     case 12:
-      ui_->smallRadioButton->setChecked(true);
+      icon_size_button = ui_->smallRadioButton;
       break;
     case 24:
-      ui_->mediumRadioButton->setChecked(true);
+      icon_size_button = ui_->mediumRadioButton;
       break;
     case 32:
-      ui_->largeRadioButton->setChecked(true);
+      icon_size_button = ui_->largeRadioButton;
       break;
     default:
-      ui_->smallRadioButton->setChecked(true);
       break;
   }
+  check_only(icon_size_group_, icon_size_button);
 
+  QAbstractButton* icon_style_button = nullptr;
   switch (appearance.tool_bar_button_style) {
     case Qt::ToolButtonTextOnly:
-      ui_->justTextRadioButton->setChecked(true);
+      icon_style_button = ui_->justTextRadioButton;
       break;
     case Qt::ToolButtonIconOnly:
-      ui_->justIconRadioButton->setChecked(true);
+      icon_style_button = ui_->justIconRadioButton;
       break;
     case Qt::ToolButtonTextUnderIcon:
-      ui_->textAndIconsRadioButton->setChecked(true);
+      icon_style_button = ui_->textAndIconsRadioButton;
       break;
     default:
       break;
   }
+  check_only(icon_style_group_, icon_style_button);
 
-  auto info_board_info_font_size = appearance.info_board_font_size;
-  if (info_board_info_font_size < 9 || info_board_info_font_size > 18) {
-    info_board_info_font_size = 10;
-  }
-  ui_->fontSizeInformationBoardSpinBox->setValue(info_board_info_font_size);
+  ui_->fontSizeInformationBoardSpinBox->setValue(
+      appearance.info_board_font_size);
 
   // A family the user picked while "show all fonts" was on is not in the
   // monospaced list, so the filter has to be widened before it can be
@@ -297,17 +314,8 @@ void AppearanceTab::SetSettings() {
   ui_->infoBoardFontComboBox->setCurrentFont(info_board_font);
   ui_->textEditorFontComboBox->setCurrentFont(text_editor_font);
 
-  auto text_editor_info_font_size = appearance.text_editor_font_size;
-  if (text_editor_info_font_size < 9 || text_editor_info_font_size > 18) {
-    text_editor_info_font_size = 10;
-  }
-  ui_->textEditorFontSizeSpinBox->setValue(text_editor_info_font_size);
-
-  auto text_editor_tab_size = appearance.text_editor_tab_size;
-  if (text_editor_tab_size < 1 || text_editor_tab_size > 16) {
-    text_editor_tab_size = 4;
-  }
-  ui_->textEditorTabSizeSpinBox->setValue(text_editor_tab_size);
+  ui_->textEditorFontSizeSpinBox->setValue(appearance.text_editor_font_size);
+  ui_->textEditorTabSizeSpinBox->setValue(appearance.text_editor_tab_size);
 
   // Refilled, not appended to: every revert added the styles once more. Its
   // signals stay quiet, as loading is no change of the user's.
@@ -344,41 +352,34 @@ void AppearanceTab::ApplySettings() {
   SettingsObject general_settings_state(AppearanceSO::kName);
   AppearanceSO appearance(general_settings_state);
 
-  int icon_size = 24;
+  // Nothing ticked: the stored value had no choice here, and stays.
   switch (icon_size_group_->checkedId()) {
     case 1:
-      icon_size = 12;
+      appearance.tool_bar_icon_width = appearance.tool_bar_icon_height = 12;
       break;
     case 2:
-      icon_size = 24;
+      appearance.tool_bar_icon_width = appearance.tool_bar_icon_height = 24;
       break;
     case 3:
-      icon_size = 32;
+      appearance.tool_bar_icon_width = appearance.tool_bar_icon_height = 32;
       break;
     default:
-      icon_size = 24;
       break;
   }
 
-  appearance.tool_bar_icon_height = icon_size;
-  appearance.tool_bar_icon_width = icon_size;
-
-  auto icon_style = Qt::ToolButtonTextUnderIcon;
   switch (icon_style_group_->checkedId()) {
     case 1:
-      icon_style = Qt::ToolButtonTextOnly;
+      appearance.tool_bar_button_style = Qt::ToolButtonTextOnly;
       break;
     case 2:
-      icon_style = Qt::ToolButtonIconOnly;
+      appearance.tool_bar_button_style = Qt::ToolButtonIconOnly;
       break;
     case 3:
-      icon_style = Qt::ToolButtonTextUnderIcon;
+      appearance.tool_bar_button_style = Qt::ToolButtonTextUnderIcon;
       break;
     default:
-      icon_style = Qt::ToolButtonTextOnly;
       break;
   }
-  appearance.tool_bar_button_style = icon_style;
 
   appearance.info_board_font_size =
       ui_->fontSizeInformationBoardSpinBox->value();
