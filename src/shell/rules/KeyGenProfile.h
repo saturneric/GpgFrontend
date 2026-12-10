@@ -105,15 +105,34 @@ constexpr int kKeyGenProfileDescriptionMaxLen = 200;
 constexpr int kKeyGenProfileNameMaxLen = 96;
 
 /**
+ * @brief The type of an algorithm id a stored profile names without one.
+ *
+ * @p primary says the id is a primary key's, which a subkey table may not know
+ * (a hybrid signing algorithm). Empty when the id is unknown.
+ */
+using KeyAlgoTypeOf = std::function<QString(const QString& id, bool primary)>;
+
+/**
+ * @brief KeyAlgoTypeOf as the engine in use offers the algorithms.
+ *
+ * Asked only for an id stored without its type, so a profile that names every
+ * type is read without an engine.
+ */
+auto GF_SHELL_EXPORT EngineKeyAlgoTypeOf() -> KeyAlgoTypeOf;
+
+/**
  * @brief Read one profile from its stored form.
  *
  * The form is the one the old dialog cached, so profiles saved by an earlier
  * release read unchanged.
  *
  * @param obj the stored object
+ * @param type_of the type of an id stored without one
  * @return the profile, or nothing when the object is not one
  */
-auto GF_SHELL_EXPORT KeyGenProfileFromJson(const QJsonObject& obj)
+auto GF_SHELL_EXPORT
+KeyGenProfileFromJson(const QJsonObject& obj,
+                      const KeyAlgoTypeOf& type_of = EngineKeyAlgoTypeOf())
     -> std::optional<KeyGenProfile>;
 
 /**
@@ -125,7 +144,9 @@ auto GF_SHELL_EXPORT KeyGenProfileToJson(const KeyGenProfile& profile)
 /**
  * @brief Read a stored list, skipping entries that are not profiles.
  */
-auto GF_SHELL_EXPORT KeyGenProfilesFromJson(const QJsonArray& array)
+auto GF_SHELL_EXPORT
+KeyGenProfilesFromJson(const QJsonArray& array,
+                       const KeyAlgoTypeOf& type_of = EngineKeyAlgoTypeOf())
     -> QList<KeyGenProfile>;
 
 /**

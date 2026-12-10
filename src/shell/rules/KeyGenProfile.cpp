@@ -41,20 +41,10 @@ namespace GpgFrontend {
 namespace {
 
 /// A type left out by an old profile is looked up from the id alone.
-auto TypeOrLookup(const QString& id, const QString& type) -> QString {
+auto TypeOrLookup(const QString& id, const QString& type, bool primary,
+                  const KeyAlgoTypeOf& type_of) -> QString {
   if (!type.isEmpty()) return type;
-  // As the engine in use offers it: channel 0 may be a retired database's.
-  auto [found, algo] =
-      KeyGenerateInfo::SearchSubKeyAlgo(id, UsableDefaultChannelHandle());
-  return found ? algo.Type() : QString{};
-}
-
-/// TypeOrLookup() for a primary key's algorithm, which a subkey lookup may
-/// not know (a hybrid signing algorithm).
-auto PrimaryTypeOrLookup(const QString& id, const QString& type) -> QString {
-  if (!type.isEmpty()) return type;
-  auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(id);
-  return found ? algo.Type() : TypeOrLookup(id, type);
+  return type_of ? type_of(id, primary) : QString{};
 }
 
 auto MakeProfile(const char* name, const char* description, const QString& algo,
@@ -101,6 +91,21 @@ void ApplyValidity(KeyGenerateInfo& info, const QString& validity,
 
 }  // namespace
 
+auto EngineKeyAlgoTypeOf() -> KeyAlgoTypeOf {
+  return [](const QString& id, bool primary) -> QString {
+    // A primary key's algorithm may be one no subkey uses (a hybrid signing
+    // algorithm), so its own table is asked first.
+    if (primary) {
+      auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(id);
+      if (found) return algo.Type();
+    }
+    // As the engine in use offers it: channel 0 may be a retired database's.
+    auto [found, algo] =
+        KeyGenerateInfo::SearchSubKeyAlgo(id, UsableDefaultChannelHandle());
+    return found ? algo.Type() : QString{};
+  };
+}
+
 auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
   return std::tie(name, description, key_algo, key_algo_type, key_validity,
                   key_sub_algo, key_sub_algo_type, has_s_key, s_key_algo,
@@ -113,7 +118,7 @@ auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
                   o.key_version, o.hidden);
 }
 
-auto KeyGenProfileFromJson(const QJsonObject& obj)
+auto KeyGenProfileFromJson(const QJsonObject& obj, const KeyAlgoTypeOf& type_of)
     -> std::optional<KeyGenProfile> {
   if (obj.isEmpty() || !obj.contains("name") || !obj.contains("primary")) {
     return std::nullopt;
@@ -131,8 +136,8 @@ auto KeyGenProfileFromJson(const QJsonObject& obj)
   // A stored profile may leave the type out; without it the profile reads as
   // another than the built-in it is, and restoring the built-ins added it a
   // second time as "Name (2)".
-  p.key_algo_type = PrimaryTypeOrLookup(
-      p.key_algo, primary.value("type").toString().trimmed());
+  p.key_algo_type = TypeOrLookup(
+      p.key_algo, primary.value("type").toString().trimmed(), true, type_of);
   p.key_validity = primary.value("validity").toString(u"2y"_s);
   p.hidden = obj.value("hidden").toBool(false);
   // Only the versions a key can be made in; anything else is the default.
@@ -144,20 +149,23 @@ auto KeyGenProfileFromJson(const QJsonObject& obj)
   p.key_sub_algo = primary.value("sub_algo").toString().trimmed().toLower();
   if (!p.key_sub_algo.isEmpty()) {
     p.key_sub_algo_type = TypeOrLookup(
-        p.key_sub_algo, primary.value("sub_algo_type").toString().trimmed());
+        p.key_sub_algo, primary.value("sub_algo_type").toString().trimmed(),
+        false, type_of);
   }
 
   p.s_key_algo = subkey.value("algo").toString().trimmed().toLower();
   p.has_s_key = !p.s_key_algo.isEmpty();
   if (p.has_s_key) {
     p.s_key_algo_type =
-        TypeOrLookup(p.s_key_algo, subkey.value("type").toString().trimmed());
+        TypeOrLookup(p.s_key_algo, subkey.value("type").toString().trimmed(),
+                     false, type_of);
     p.s_key_validity = subkey.value("validity").toString(p.key_validity);
 
     p.s_key_sub_algo = subkey.value("sub_algo").toString().trimmed().toLower();
     if (!p.s_key_sub_algo.isEmpty()) {
       p.s_key_sub_algo_type = TypeOrLookup(
-          p.s_key_sub_algo, subkey.value("sub_algo_type").toString().trimmed());
+          p.s_key_sub_algo, subkey.value("sub_algo_type").toString().trimmed(),
+          false, type_of);
     }
   } else {
     p.s_key_validity = p.key_validity;
@@ -201,10 +209,12 @@ auto KeyGenProfileToJson(const KeyGenProfile& p) -> QJsonObject {
   return obj;
 }
 
-auto KeyGenProfilesFromJson(const QJsonArray& array) -> QList<KeyGenProfile> {
+auto KeyGenProfilesFromJson(const QJsonArray& array,
+                            const KeyAlgoTypeOf& type_of)
+    -> QList<KeyGenProfile> {
   QList<KeyGenProfile> profiles;
   for (const auto& item : array) {
-    if (auto p = KeyGenProfileFromJson(item.toObject())) {
+    if (auto p = KeyGenProfileFromJson(item.toObject(), type_of)) {
       profiles.append(*p);
     } else {
       LOG_W() << "skipping an unreadable key generation profile:"

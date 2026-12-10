@@ -92,6 +92,39 @@ TEST(KeyGenProfileTest, AProfileTheOldDialogCachedStillReads) {
   EXPECT_FALSE(p->s_key_sub_algo_type.isEmpty());  // looked up from the id
 }
 
+TEST(KeyGenProfileTest, AMissingTypeIsAskedOfTheGivenLookup) {
+  // The lookup is asked only for the ids stored without a type, and is told
+  // which of them is the primary key's.
+  const auto json = QJsonDocument::fromJson(R"({
+      "name": "Mine",
+      "primary": {"algo": "mldsa65", "sub_algo": "ed25519",
+                  "sub_algo_type": "EdDSA"},
+      "subkey": {"algo": "ky768", "sub_algo": "cv25519"}})")
+                        .object();
+  QStringList asked;
+  const auto type_of = [&asked](const QString& id, bool primary) -> QString {
+    asked << (primary ? u"primary:"_s : u"sub:"_s) + id;
+    return id == u"nothing"_s ? QString{} : u"TYPE-"_s + id;
+  };
+
+  const auto p = KeyGenProfileFromJson(json, type_of);
+  ASSERT_TRUE(p.has_value());
+  EXPECT_EQ(asked, (QStringList{u"primary:mldsa65"_s, u"sub:ky768"_s,
+                                u"sub:cv25519"_s}));
+  EXPECT_EQ(p->key_algo_type, u"TYPE-mldsa65"_s);
+  EXPECT_EQ(p->key_sub_algo_type, u"EdDSA"_s);
+  EXPECT_EQ(p->s_key_algo_type, u"TYPE-ky768"_s);
+  EXPECT_EQ(p->s_key_sub_algo_type, u"TYPE-cv25519"_s);
+
+  // An id the lookup does not know keeps an empty type, and the list reader
+  // passes the lookup on.
+  const QJsonArray array{QJsonObject{
+      {"name", "Unknown"}, {"primary", QJsonObject{{"algo", "nothing"}}}}};
+  const auto list = KeyGenProfilesFromJson(array, type_of);
+  ASSERT_EQ(list.size(), 1);
+  EXPECT_TRUE(list.front().key_algo_type.isEmpty());
+}
+
 TEST(KeyGenProfileTest, WhatIsNotAProfileIsSkipped) {
   QJsonArray array{
       QJsonObject{}, QJsonObject{{"name", "No primary"}},
