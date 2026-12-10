@@ -37,6 +37,7 @@
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/module/ModuleSdkBridge.h"
 #include "core/utils/GpgUtils.h"
 #include "host/SdkTestContext.h"
 #include "sdk/GFSDKBuffer.h"
@@ -351,6 +352,71 @@ TEST_P(GpgCoreEngineTest, AResultModelIsItsHoldersAndIsConsumedOnce) {
   EXPECT_LT(analyse(other()), 0) << "another module's result is not its own";
   EXPECT_GE(analyse(Ctx()), 0) << "analysable after its result is released";
   EXPECT_LT(analyse(Ctx()), 0) << "the model is consumed by its analysis";
+
+  DeleteKey(key);
+}
+
+// A module that never analyses what it asks for keeps at most 64 results for
+// it: the oldest goes first. Unloading it takes the rest, and nobody else's.
+// The store is the same for every engine, so it is run on the fast one.
+TEST_P(GpgCoreEngineTest, AModuleKeepsItsNewestResultsAndLosesThemAtUnload) {
+  if (GetParam().engine != OpenPGPEngine::kRPGP) {
+    GTEST_SKIP() << "engine independent; run on rPGP only";
+  }
+  static SdkTestContext capped("com.example.sdk.gpgresult.capped");
+  static SdkTestContext bystander("com.example.sdk.gpgresult.bystander");
+  // A repeated run starts with none held.
+  Module::ModuleSdkSweepHandles("com.example.sdk.gpgresult.capped");
+
+  auto key = GenerateFullKey("sdk_capsule_cap");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+
+  // Only the capsule id is kept: the result and its input are released at
+  // once, so the sweep below finds no handle to reclaim but the capsules.
+  const auto encrypt = [&](GFSDKContext* ctx) -> QByteArray {
+    auto in = GFBuf::Copy(ctx, QByteArray("one of many"));
+    GFGpgResult r(ctx);
+    if (GFGpgEncrypt(ctx, Channel(), ids.data(), ids.size(), in.View(), 1,
+                     r.Out()) != GF_GPG_OK) {
+      return {};
+    }
+    return r.CapsuleId().toUtf8();
+  };
+  const auto analyse = [&](GFSDKContext* ctx, const QByteArray& capsule) {
+    GFGpgAnalysis a{};
+    a.struct_size = sizeof(a);
+    const auto rc =
+        GFGpgAnalyseResult(ctx, Channel(), GF_GPG_ANALYSE_ENCRYPT, 0,
+                           capsule.constData(), GF_GPG_ANALYSE_WANT_REPORT, &a);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.report);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.cards);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.info_json);
+    return rc;
+  };
+
+  const auto theirs = encrypt(bystander());
+  ASSERT_FALSE(theirs.isEmpty());
+
+  constexpr int kCap = 64;
+  QList<QByteArray> mine;
+  for (int i = 0; i <= kCap; ++i) {
+    mine.append(encrypt(capped()));
+    ASSERT_FALSE(mine.back().isEmpty()) << "encryption " << i << " failed";
+  }
+
+  EXPECT_LT(analyse(capped(), mine.front()), 0)
+      << "the oldest goes once the module holds more than it may";
+  EXPECT_GE(analyse(capped(), mine[1]), 0) << "the next oldest stays";
+  EXPECT_GE(analyse(capped(), mine.back()), 0) << "the newest stays";
+
+  const auto held = encrypt(capped());
+  ASSERT_FALSE(held.isEmpty());
+  Module::ModuleSdkSweepHandles("com.example.sdk.gpgresult.capped");
+  EXPECT_LT(analyse(capped(), held), 0) << "unloading takes what it held";
+  EXPECT_GE(analyse(bystander(), theirs), 0)
+      << "and only what that module held";
 
   DeleteKey(key);
 }
