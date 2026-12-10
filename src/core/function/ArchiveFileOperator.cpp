@@ -40,6 +40,7 @@
 
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/AsyncUtils.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/IOUtils.h"
 
 namespace {
@@ -257,40 +258,6 @@ constexpr qint64 kArchiveCopyChunk = 256 * 1024;
 /// True when the entry is one of the types no caller has any use for.
 auto IsRefusedEntryType(mode_t filetype) -> bool {
   return filetype != AE_IFREG && filetype != AE_IFDIR && filetype != AE_IFLNK;
-}
-
-/// Whether @p component, one name of an entry path, is one Windows cannot
-/// create as itself: a device name (with any extension), a name ending in a
-/// period or a space (silently stripped, so it lands as another name), or one
-/// carrying a character the file system refuses or reads as a stream name.
-auto IsWindowsUnsafeComponent(const QString &component) -> bool {
-  static const QSet<QString> kDeviceNames = {
-      "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
-      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
-      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-  };
-
-  if (component.endsWith('.') || component.endsWith(' ')) return true;
-
-  for (const QChar ch : component) {
-    if (ch.unicode() < 0x20) return true;
-    switch (ch.unicode()) {
-      case '<':
-      case '>':
-      case ':':
-      case '"':
-      case '|':
-      case '?':
-      case '*':
-        return true;
-      default:
-        break;
-    }
-  }
-
-  // Up to the first period: "NUL.tar.gz" is the NUL device as much as "NUL".
-  const auto base = component.left(component.indexOf('.')).trimmed();
-  return kDeviceNames.contains(base.toUpper());
 }
 
 /// The form two entry names share when one file system would store them as
@@ -511,7 +478,7 @@ auto ValidateArchiveEntryPath(const QString &path_name,
   for (const auto &part : parts) {
     if (part == ".") continue;
     if (part == "..") return ArchiveEntryVerdict::kREJECT_DOTDOT;
-    if (policy.reject_windows_unsafe_names && IsWindowsUnsafeComponent(part)) {
+    if (policy.reject_windows_unsafe_names && IsWindowsUnsafeFileName(part)) {
       return ArchiveEntryVerdict::kREJECT_UNSAFE_NAME;
     }
     kept.append(part);

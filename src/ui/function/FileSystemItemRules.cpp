@@ -47,21 +47,6 @@ auto HasPathSeparator(const QString& text) -> bool {
 }
 
 /**
- * @brief Whether Windows refuses or changes @p name for its characters.
- *
- * A ":" opens an alternate data stream of the part before it, so "a:b" makes
- * no file "a:b" but a hidden stream on "a"; the others are refused outright.
- * A trailing dot or space is silently dropped, so the item gets another name.
- */
-auto HasWindowsForbiddenCharacter(const QString& name) -> bool {
-  for (const auto ch : name) {
-    if (ch.unicode() < 0x20) return true;
-    if (QStringView(u"<>:\"|?*").contains(ch)) return true;
-  }
-  return name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '));
-}
-
-/**
  * @brief A path made absolute and cleaned, which brings its separators to "/".
  *
  * The comparisons below are plain string comparisons, so the two sides have to
@@ -106,7 +91,7 @@ auto ValidateFileSystemItemName(const QString& name,
     return FileSystemItemNameStatus::kOS_RESERVED;
   }
 
-  if (enforce_os_reserved_names && HasWindowsForbiddenCharacter(name)) {
+  if (enforce_os_reserved_names && HasWindowsForbiddenFileNameCharacter(name)) {
     return FileSystemItemNameStatus::kOS_FORBIDDEN;
   }
 

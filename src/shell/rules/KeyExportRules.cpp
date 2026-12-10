@@ -28,6 +28,8 @@
 
 #include "shell/rules/KeyExportRules.h"
 
+#include "core/utils/FilesystemUtils.h"
+
 namespace GpgFrontend::Shell {
 
 namespace {
@@ -80,8 +82,7 @@ auto SanitiseFileNameField(const QString& field, FileNameStyle style)
     // What no filesystem takes, or none of the three templates can keep in
     // a field without breaking its shape. Android's names keep no brackets
     // or parentheses at all (see KeyFileStem()).
-    if (c == '/' || c == '\\' || c == ':' || c == '"' || c == '|' || c == '?' ||
-        c == '*' || c == '<' || c == '>' ||
+    if (c == '/' || c == '\\' || IsWindowsForbiddenFileNameCharacter(c) ||
         c.category() == QChar::Other_Control) {
       continue;
     }

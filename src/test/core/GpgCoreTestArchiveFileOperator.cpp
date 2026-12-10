@@ -44,6 +44,7 @@
 #endif
 
 #include "core/function/ArchiveFileOperator.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace {
 
@@ -1428,6 +1429,36 @@ TEST(ArchiveEntryPathTest, RefusesNamesWindowsCannotStoreWhenAsked) {
   policy.reject_windows_unsafe_names = false;
   EXPECT_EQ(ValidateArchiveEntryPath("file:stream", policy, out),
             ArchiveEntryVerdict::kACCEPT);
+}
+
+// Archive entries, new files and folders, and key database names each kept
+// their own copy of the Windows name rules, and the copies disagreed: COM0,
+// LPT0 and the superscript ports, and a device name after a leading space,
+// passed one copy and not another.
+TEST(ArchiveEntryPathTest, OneWindowsNameRuleForEveryCopy) {
+  for (const auto& name : {u"COM0"_s, u"lpt0.txt"_s, u"COM\u00B9"_s,
+                           u"LPT\u00B3.tar"_s, u" nul"_s, u"Con "_s}) {
+    EXPECT_TRUE(IsOSReservedFileName(name)) << name.toStdString();
+    EXPECT_TRUE(IsWindowsUnsafeFileName(name)) << name.toStdString();
+  }
+  for (const auto& name : {u"COM10"_s, u"LPT"_s, u"CONSOLE"_s}) {
+    EXPECT_FALSE(IsOSReservedFileName(name)) << name.toStdString();
+    EXPECT_FALSE(IsWindowsUnsafeFileName(name)) << name.toStdString();
+  }
+
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"a:b"_s));
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"trailing."_s));
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"tab\there"_s));
+  EXPECT_FALSE(HasWindowsForbiddenFileNameCharacter(u"a.b c"_s));
+
+  // The archive check is that rule, a path component at a time.
+  QString out;
+  auto policy = ArchiveExtractPolicy::Permissive();
+  policy.reject_windows_unsafe_names = true;
+  EXPECT_EQ(ValidateArchiveEntryPath(u"dir/COM0"_s, policy, out),
+            ArchiveEntryVerdict::kREJECT_UNSAFE_NAME);
+  EXPECT_EQ(ValidateArchiveEntryPath(u"LPT\u00B9/x"_s, policy, out),
+            ArchiveEntryVerdict::kREJECT_UNSAFE_NAME);
 }
 
 // A folder someone sent may keep its links, but not one leading out of it:
