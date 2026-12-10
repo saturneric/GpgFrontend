@@ -201,6 +201,10 @@ fn analyze_encrypted_envelope(
 /// The flag is true when the packet that yielded the key confirms the
 /// password: a v6 SKESK is AEAD-protected, while a v4 one either has no
 /// encrypted session key (any password derives "a" key) or no check at all.
+/// Packets are tried most telling first (see the loop), so a v4 packet with
+/// an encrypted session key still yields a wrong key for a wrong password
+/// once or twice in a hundred tries (the octet and length check passes by
+/// chance), but one without never shadows another packet.
 fn skesk_session_key(
     channel: i32,
     esks: &[Esk],
@@ -246,10 +250,25 @@ fn skesk_session_key(
     let mut last_err = None;
     let mut weak_s2k = false;
     let mut beyond_reach = None;
-    for esk in esks {
-        let Esk::SymKeyEncryptedSessionKey(skesk) = esk else {
-            continue;
-        };
+    // The first packet that yields a key wins, so the packets that can reject
+    // a wrong password go first: a v6 one checks it with its AEAD tag, a v4
+    // one with an encrypted session key at least by the algorithm octet and
+    // key length it decrypts to. A v4 one without an encrypted session key
+    // turns any password into "a" key, which must not shadow a packet the
+    // password really opens. The sort is stable: ties keep the message order.
+    let mut skesks: Vec<&pgp::packet::SymKeyEncryptedSessionKey> = esks
+        .iter()
+        .filter_map(|esk| match esk {
+            Esk::SymKeyEncryptedSessionKey(skesk) => Some(skesk),
+            _ => None,
+        })
+        .collect();
+    skesks.sort_by_key(|skesk| match skesk.version() {
+        SkeskVersion::V6 => 0,
+        _ if skesk.encrypted_key().is_some_and(|key| !key.is_empty()) => 1,
+        _ => 2,
+    });
+    for skesk in skesks {
         // RFC 9580 §9.5: "MUST NOT decrypt a secret using MD5, SHA-1, or
         // RIPEMD-160 as a hash function in an S2K KDF in a version 6 (or
         // later) packet". rPGP refuses it too, but its error would read as a
@@ -1915,6 +1934,65 @@ mod decrypt_tests {
         );
         let detail = crate::err::last_error();
         assert!(detail.contains("password does not open"), "{detail}");
+    }
+
+    /// A v4 password packet with no encrypted session key (its S2K output is
+    /// the session key) for `first`, then one that wraps the same session key
+    /// for `second`, over one SEIPD v1 payload. The second packet is rebuilt
+    /// until `first` does not open it by chance (a v4 packet has no check
+    /// beyond the algorithm octet and the key length).
+    fn two_v4_password_packets(first: &str, second: &str) -> Vec<u8> {
+        use pgp::composed::MessageBuilder;
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::crypto::sym::SymmetricKeyAlgorithm;
+        use pgp::packet::{Packet, PacketParser};
+        use pgp::ser::Serialize;
+        use pgp::types::{Password, StringToKey};
+        let mut rng = rand::thread_rng();
+        let alg = SymmetricKeyAlgorithm::AES256;
+        let s2k_first = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+        let session_key = s2k_first
+            .derive_key(first.as_bytes(), alg.key_size())
+            .unwrap();
+        let mut body = vec![4, u8::from(alg)];
+        s2k_first.to_writer(&mut body).unwrap();
+        let no_esk = packets::packet(3, &body);
+        loop {
+            let mut builder = MessageBuilder::from_bytes("", &b"two password packets"[..])
+                .seipd_v1(&mut rng, alg);
+            builder.set_session_key(session_key.clone()).unwrap();
+            let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+            builder
+                .encrypt_with_password(s2k, &Password::from(second))
+                .unwrap();
+            let with_esk = builder.to_vec(&mut rng).unwrap();
+            let skesk = match PacketParser::new(&with_esk[..]).next() {
+                Some(Ok(Packet::SymKeyEncryptedSessionKey(s))) => s,
+                other => panic!("the builder writes the SKESK first: {other:?}"),
+            };
+            if decrypt_session_key_with_password(&skesk, &Password::from(first)).is_err() {
+                return [no_esk, with_esk].concat();
+            }
+        }
+    }
+
+    #[test]
+    fn a_password_packet_that_cannot_confirm_the_password_does_not_shadow_one_that_can() {
+        pw_cb!(pw_first, b"first-password");
+        pw_cb!(pw_second, b"second-password");
+        let msg = two_v4_password_packets("first-password", "second-password");
+        for (pw, which) in [
+            (pw_second as GfrPasswordFetchCb, "second"),
+            (pw_first, "first"),
+        ] {
+            let out = decrypt_with_password(&msg, pw).unwrap_or_else(|e| {
+                panic!(
+                    "the {which} password opens it: {e:?} {}",
+                    crate::err::last_error()
+                )
+            });
+            assert_eq!(out.data, b"two password packets", "{which}");
+        }
     }
 
     #[test]
