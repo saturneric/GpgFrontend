@@ -171,7 +171,9 @@ class GFEvent {
   [[nodiscard]] auto Require(const QString& key, QString& out) const
       -> GFEventResult;
 
-  /// A handle that answers this event later, at most once.
+  /// A handle that answers this event later. Every handle of one event, and
+  /// the runtime's own answer, share one "answered" state: the event is
+  /// answered at most once, whichever of them answers first.
   [[nodiscard]] auto Answer() const -> GFEventAnswer;
 
   /**

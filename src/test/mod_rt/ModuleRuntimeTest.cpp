@@ -72,9 +72,13 @@ bool g_activate_throws = false;
 bool g_deactivate_throws = false;
 bool g_unload_throws = false;
 
+/// ALPHA answers through a handle before it returns its verdict.
+bool g_alpha_answers_itself = false;
+
 auto OnAlpha(const GFEvent& event) -> GFEventResult {
   g_captured = event;
   if (g_alpha_throws) throw std::runtime_error("alpha threw");
+  if (g_alpha_answers_itself) event.Answer().Ok({{"inside", "yes"}});
   return g_last_result;
 }
 
@@ -273,6 +277,7 @@ class ModuleRuntimeTest : public ::testing::Test {
     g_last_result = GFEventResult::Ok();
     g_activate_calls = g_deactivate_calls = g_unload_calls = 0;
     g_alpha_throws = g_activate_throws = false;
+    g_alpha_answers_itself = false;
     g_deactivate_throws = g_unload_throws = false;
     hooks_ = MakeHooks();
     // The UI group is granted: the runtime hands the Host its embedded UI
@@ -605,6 +610,48 @@ TEST_F(ModuleRuntimeTest, AnEventIsAnsweredAtMostOnce) {
 
   EXPECT_EQ(Rec().answers.size(), 1);
   EXPECT_FALSE(Rec().errors.isEmpty()) << "the extra answers must be reported";
+}
+
+// Each handle used to carry an "answered" flag of its own, so two handles of
+// one event answered it twice.
+TEST_F(ModuleRuntimeTest, TwoHandlesOfOneEventAnswerItOnce) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_last_result = GFEventResult::Deferred();
+  ASSERT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+
+  Rec().errors.clear();
+  const auto first = g_captured.Answer();
+  const auto second = g_captured.Answer();
+  first.Ok();
+  EXPECT_TRUE(second.Answered());
+  second.Fail("and again");
+
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "0");
+  EXPECT_FALSE(Rec().errors.isEmpty()) << "the extra answer must be reported";
+}
+
+// A handler that answered through a handle and then returned a verdict
+// instead of Deferred() was answered a second time by the runtime -- and the
+// runtime's answer, with none of the handler's parameters, came first.
+TEST_F(ModuleRuntimeTest, AHandlerThatAnsweredIsNotAnsweredAgain) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_alpha_answers_itself = true;
+  g_last_result = GFEventResult::Ok();
+  Rec().errors.clear();
+  EXPECT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("inside"), "yes");
+  EXPECT_FALSE(Rec().errors.isEmpty()) << "the mistake must be reported";
 }
 
 // A handler that deferred can still be holding the answer when the module is

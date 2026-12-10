@@ -291,8 +291,17 @@ auto ExecuteSteps(GFModuleEvent* raw) -> int {
   // same trigger twice, and the host frees what it is given.
   if (result.status == GFEventStatus::kDEFERRED) return 0;
 
-  gf::runtime::SendAnswer(event.Id(), event.TriggerId(),
-                          gf::runtime::ResultToParams(result));
+  // Through the event's own answer, which the handler's handles share: one
+  // that already answered keeps its answer, and the verdict it returned as
+  // well is reported, not sent.
+  const auto answer = event.Answer();
+  if (answer.Answered()) {
+    LOG_ERROR("the handler of " + event.Id() +
+              " answered it and returned a result as well; return "
+              "GFEventResult::Deferred() after answering through a handle");
+    return result.ok ? 0 : -1;
+  }
+  answer.Send(result);
   return result.ok ? 0 : -1;
 }
 
