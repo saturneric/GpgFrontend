@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PipeBase64.h"
 #include "plat/common/PipeSession.h"
 #include "plat/common/PlatformEnv.h"
 
@@ -156,6 +157,47 @@ TEST(PipeSessionTest, ADesktopIsAskedOnUnlessGfpipeRunsOverSsh) {
                               "192.0.2.1 50000 192.0.2.2 22"));
   EXPECT_FALSE(
       PipeGuiSession(":0", "wayland-0", "192.0.2.1 50000 192.0.2.2 22"));
+}
+
+namespace {
+
+auto PipeEncode(std::string_view bytes) -> std::string {
+  return PipeToBase64(reinterpret_cast<const uint8_t*>(bytes.data()),
+                      bytes.size());
+}
+
+}  // namespace
+
+// gfpipe keeps a passphrase in the key store as base64: any byte goes in and
+// comes back, whatever its length, padded or not.
+TEST(PipeBase64Test, EveryByteRoundTrips) {
+  EXPECT_EQ(PipeEncode(""), "");
+  EXPECT_EQ(PipeEncode("f"), "Zg==");
+  EXPECT_EQ(PipeEncode("fo"), "Zm8=");
+  EXPECT_EQ(PipeEncode("foo"), "Zm9v");
+  EXPECT_EQ(PipeEncode("foobar"), "Zm9vYmFy");
+
+  std::string all;
+  for (int c = 0; c < 256; ++c) all.push_back(static_cast<char>(c));
+  for (std::size_t length = 0; length <= all.size(); ++length) {
+    const auto bytes = all.substr(0, length);
+    std::string decoded;
+    EXPECT_TRUE(PipeFromBase64(PipeEncode(bytes), decoded)) << length;
+    EXPECT_EQ(decoded, bytes) << length;
+  }
+
+  // Unpadded, as another writer may have stored it.
+  std::string decoded;
+  EXPECT_TRUE(PipeFromBase64("Zm8", decoded));
+  EXPECT_EQ(decoded, "fo");
+}
+
+// What is not base64 is not read as a passphrase.
+TEST(PipeBase64Test, ACharacterOutsideTheAlphabetIsRefused) {
+  for (const auto* text : {"Zm9v!", "Zm 9v", "Zm9v\n", "-_8="}) {
+    std::string decoded;
+    EXPECT_FALSE(PipeFromBase64(text, decoded)) << text;
+  }
 }
 
 TEST(PlatformEnvTest, InstallLayoutAnswersArePerPlatform) {

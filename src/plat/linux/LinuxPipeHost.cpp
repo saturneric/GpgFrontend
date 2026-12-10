@@ -40,6 +40,7 @@
 
 #include "plat/common/LibSecretAbi.h"
 #include "plat/common/LibSecretLoader.h"
+#include "plat/common/PipeBase64.h"
 #include "plat/common/PipeHost.h"
 #include "plat/common/PipeSession.h"
 
@@ -117,47 +118,6 @@ auto Lib() -> const LibSecret& {
   return kLib;
 }
 
-// libsecret stores text; a passphrase may hold any bytes, so it travels
-// base64, as the application's own entries do.
-constexpr std::string_view kBase64 =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-auto ToBase64(const uint8_t* data, std::size_t len) -> std::string {
-  std::string out;
-  out.reserve((len + 2) / 3 * 4);
-  for (std::size_t i = 0; i < len; i += 3) {
-    uint32_t n = static_cast<uint32_t>(data[i]) << 16;
-    if (i + 1 < len) n |= static_cast<uint32_t>(data[i + 1]) << 8;
-    if (i + 2 < len) n |= data[i + 2];
-    out.push_back(kBase64[(n >> 18) & 63]);
-    out.push_back(kBase64[(n >> 12) & 63]);
-    out.push_back(i + 1 < len ? kBase64[(n >> 6) & 63] : '=');
-    out.push_back(i + 2 < len ? kBase64[n & 63] : '=');
-  }
-  return out;
-}
-
-auto FromBase64(std::string_view text, std::string& out) -> bool {
-  // Sized before the first byte: a buffer grown as it fills leaves the start
-  // of the secret behind in each one it replaces.
-  out.reserve(text.size() / 4 * 3 + 3);
-  uint32_t bits = 0;
-  int count = 0;
-  for (const char c : text) {
-    if (c == '=') break;
-    const auto at = kBase64.find(c);
-    if (at == std::string_view::npos) return false;
-    bits = (bits << 6) | static_cast<uint32_t>(at);
-    count += 6;
-    if (count >= 8) {
-      count -= 8;
-      out.push_back(static_cast<char>((bits >> count) & 0xFF));
-    }
-  }
-  PipeWipe(&bits, sizeof(bits));
-  return true;
-}
-
 auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
                std::size_t cap, std::size_t* out_len, char* reason,
                std::size_t reason_cap) -> GfrPipeStore {
@@ -196,8 +156,10 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
     return GfrPipeStore::Unavailable;
   }
 
+  // libsecret stores text; a passphrase may hold any bytes, so it travels
+  // base64, as the application's own entries do.
   std::string decoded;
-  const bool valid = FromBase64(raw, decoded);
+  const bool valid = PipeFromBase64(raw, decoded);
   lib.Release(raw);
   const bool fits = valid && PipeCopySecret(out, cap, out_len, decoded.data(),
                                             decoded.size());
@@ -215,7 +177,7 @@ auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
     PipeCopyText(reason, reason_cap, lib.error);
     return GfrPipeStore::Unavailable;
   }
-  auto encoded = ToBase64(secret, secret_len);
+  auto encoded = PipeToBase64(secret, secret_len);
   GFGError* error = nullptr;
   // A null collection is the default one; a locked one is unlocked first.
   const int ok =
