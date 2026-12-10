@@ -469,6 +469,23 @@ const GFHostHtmlProviderApi kHtmlProvider = {
     &HtmlLoaded,
 };
 
+// --- native widgets
+
+auto NativeRegister(GFHostContextRef, const GFNativeWidgetSpec* spec) -> int {
+  if (spec == nullptr || spec->create == nullptr) return -1;
+  Rec().native_spec = spec;
+  return 0;
+}
+auto NativeUnregister(GFHostContextRef, const char*) -> int { return 0; }
+
+/// Registration only: the notifiers a view sends back are left out, and no
+/// test here reaches them.
+const GFHostNativeWidgetApi kNative = {
+    sizeof(GFHostNativeWidgetApi),
+    &NativeRegister,
+    &NativeUnregister,
+};
+
 }  // namespace
 
 Recorder& Rec() {
@@ -500,11 +517,12 @@ auto MakeHostApi(uint32_t granted) -> GFHostApi {
   // Withheld unless asked for, exactly as the real mint withholds them. The
   // UI group is the grantable one this fake implements, because the runtime
   // itself reaches it (its embedded UI scripts), along with the HTML provider
-  // group, for the runtime's renderer bookkeeping; the rest exist in these
-  // tests precisely to be absent.
+  // and native widget groups, for the runtime's renderer and widget
+  // bookkeeping; the rest exist in these tests precisely to be absent.
   host.ui = (granted & GF_HOST_CAP_UI) != 0 ? &kUi : nullptr;
   host.html_provider =
       (granted & GF_HOST_CAP_HTML_PROVIDER) != 0 ? &kHtmlProvider : nullptr;
+  host.native = (granted & GF_HOST_CAP_UI_CUSTOM) != 0 ? &kNative : nullptr;
 
   // Always present, as in the real mint. Each test starts with a host that
   // has no commands registered and no calls in flight.

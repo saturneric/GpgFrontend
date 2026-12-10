@@ -76,6 +76,10 @@ struct Recorder {
   int part_requests = 0;
   int part_cancels = 0;
 
+  /// The native widget the module registered last, as the Host would call
+  /// it. The runtime keeps the spec at a stable address.
+  const GFNativeWidgetSpec* native_spec = nullptr;
+
   void Reset();
 };
 

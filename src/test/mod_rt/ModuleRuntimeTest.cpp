@@ -28,8 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QThread>
+#include <QWidget>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -1221,6 +1223,143 @@ TEST_F(ModuleRuntimeTest, ADestroyedViewsPartRequestsAreForgotten) {
   PartRenderer::Cancel(other);
   EXPECT_TRUE(kept.expired());
   EXPECT_EQ(Rec().part_cancels, 1);
+}
+
+namespace {
+
+/// A renderer that fails by throwing, as module code can.
+class ThrowingRenderer : public PartRenderer {
+ public:
+  auto Create(quint64 /*view*/, const GFHtmlViewPolicy& /*policy*/)
+      -> QWidget* override {
+    throw std::runtime_error("create threw");
+  }
+  auto Load(quint64 /*view*/, const QString& /*session*/,
+            const QByteArray& /*document*/) -> bool override {
+    throw std::runtime_error("load threw");
+  }
+  void Destroyed(quint64 /*view*/) override {
+    throw std::runtime_error("destroyed threw");
+  }
+};
+
+}  // namespace
+
+// The renderer table is C as well. A renderer that throws gives no widget and
+// a failed load, and a view it failed to destroy still loses its part
+// requests.
+TEST_F(ModuleRuntimeTest, AThrowingRendererIsStoppedAtTheTable) {
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_HTML_PROVIDER);
+  Activate();
+  ASSERT_TRUE(gf::ui::RegisterHtmlViewRenderer(
+      "throwing", 0, 0, std::make_unique<ThrowingRenderer>()));
+  const auto* ops = Rec().html_ops;
+  ASSERT_NE(ops, nullptr);
+
+  GFHtmlViewPolicy policy{};
+  policy.struct_size = sizeof(policy);
+  EXPECT_EQ(ops->create(Rec().html_user, 7, &policy), nullptr);
+  EXPECT_EQ(ops->load(Rec().html_user, 7, "s", nullptr), -1);
+
+  auto state = std::make_shared<int>(0);
+  const std::weak_ptr<int> held = state;
+  ASSERT_NE(PartRenderer::Ask(7, [s = std::move(state)](int, const QString&,
+                                                        const QByteArray&) {}),
+            0U);
+  ops->destroyed(Rec().html_user, 7);
+  EXPECT_TRUE(held.expired()) << "a throwing renderer kept the request";
+
+  ASSERT_EQ(Rec().errors.size(), 3);
+  EXPECT_TRUE(Rec().errors.at(0).contains("create threw"));
+  EXPECT_TRUE(Rec().errors.at(1).contains("load threw"));
+  EXPECT_TRUE(Rec().errors.at(2).contains("destroyed threw"));
+}
+
+// ---------------------------------------------------------- native widgets
+
+namespace {
+
+/// A document view that throws from every op the test calls.
+class ThrowingDocument : public QWidget, public gf::ui::DocumentWidget {
+ public:
+  void Load(const QByteArray& /*bytes*/) override {
+    throw std::runtime_error("load threw");
+  }
+  [[nodiscard]] auto IsDirty() const -> bool override {
+    throw std::runtime_error("is_dirty threw");
+  }
+  [[nodiscard]] auto CryptoOperations() const
+      -> std::optional<uint32_t> override {
+    throw std::runtime_error("crypto_ops threw");
+  }
+  auto PrepareSave(const QByteArray& /*bytes*/) -> SaveDecision override {
+    throw std::runtime_error("prepare_save threw");
+  }
+  auto CloseRequested() -> bool override {
+    throw 7;  // NOLINT(hicpp-exception-baseclass)
+  }
+};
+
+/// A widget application for the length of one test: a native widget is a
+/// QWidget. Offscreen, so it needs no display.
+class ScopedGuiApp {
+ public:
+  ScopedGuiApp() : app_(argc_, argv_.data()) {}
+
+ private:
+  int argc_ = 3;
+  std::array<char, 5> name_{"test"};
+  std::array<char, 10> flag_{"-platform"};
+  std::array<char, 10> platform_{"offscreen"};
+  std::array<char*, 4> argv_{name_.data(), flag_.data(), platform_.data(),
+                             nullptr};
+  QApplication app_;
+};
+
+}  // namespace
+
+// A view's methods are reached through the document ops table. One that
+// throws is stopped there and fails closed: the save is cancelled, the tab
+// is kept and counts as dirty, and nothing is offered on it.
+TEST_F(ModuleRuntimeTest, AThrowingDocumentViewFailsClosedAtTheTable) {
+  const ScopedGuiApp app;
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  Activate();
+
+  ASSERT_TRUE(gf::ui::RegisterNativeWidgetFactory<ThrowingDocument>(
+      "factory", {}, [](const QCborMap& /*args*/) -> ThrowingDocument* {
+        throw std::runtime_error("factory threw");
+      }));
+  const auto* failing = Rec().native_spec;
+  ASSERT_NE(failing, nullptr);
+  EXPECT_EQ(failing->create(failing->user, 1, nullptr), nullptr);
+
+  ASSERT_TRUE(gf::ui::RegisterNativeWidgetFactory<ThrowingDocument>(
+      "document", {},
+      [](const QCborMap& /*args*/) { return new ThrowingDocument(); }));
+  const auto* spec = Rec().native_spec;
+  ASSERT_NE(spec, nullptr);
+  ASSERT_NE(spec->document, nullptr);
+  const std::unique_ptr<QWidget> widget(
+      static_cast<QWidget*>(spec->create(spec->user, 2, nullptr)));
+  ASSERT_NE(widget.get(), nullptr);
+  const auto* ops = spec->document;
+
+  ops->load(spec->user, 2, nullptr);
+  EXPECT_EQ(ops->is_dirty(spec->user, 2), 1);
+  uint32_t bits = GF_CRYPTO_OP_ENCRYPT;
+  EXPECT_EQ(ops->crypto_ops(spec->user, 2, &bits), 0);
+  EXPECT_EQ(bits, 0U) << "a view that threw offers nothing";
+  GFBufferRef replaced = nullptr;
+  EXPECT_EQ(ops->prepare_save(spec->user, 2, nullptr, &replaced), 1)
+      << "the save is cancelled, not written unchecked";
+  EXPECT_EQ(replaced, nullptr);
+  EXPECT_NE(ops->close_requested(spec->user, 2), 0) << "the tab is kept";
+
+  ASSERT_EQ(Rec().errors.size(), 6);
+  EXPECT_TRUE(Rec().errors.at(0).contains("factory threw"));
+  EXPECT_TRUE(Rec().errors.at(1).contains("load threw"));
+  EXPECT_TRUE(Rec().errors.at(5).contains("not a std::exception"));
 }
 
 }  // namespace GpgFrontend::Test
