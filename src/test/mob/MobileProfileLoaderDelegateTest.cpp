@@ -276,6 +276,45 @@ TEST(MobileProfileLoaderDelegateTest, AResetIsExplainedInTheDesktopsWords) {
   EXPECT_FALSE(decided.get());
 }
 
+// The key is reset only when the person says yes twice, as on the desktop:
+// a single tap on the reset never destroys the profile key.
+TEST(MobileProfileLoaderDelegateTest, AResetIsConfirmedTwice) {
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  for (const bool confirm : {false, true}) {
+    auto decided = std::async(std::launch::async, [&]() {
+      return delegate.ConfirmKeyReset(
+          ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST);
+    });
+    ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
+    const auto first = bridge.Current();
+    EXPECT_FALSE(first.value("again").toBool());
+    bridge.answer(first.value("id").toInt(), true);
+
+    ASSERT_TRUE(PollUntil([&bridge, &first]() {
+      return bridge.Current().value("id") != first.value("id") &&
+             !bridge.Current().isEmpty();
+    }));
+    const auto second = bridge.Current();
+    EXPECT_EQ(second.value("kind").toString(), "confirm_key_reset");
+    EXPECT_EQ(second.value("reason").toString(), "keychain_secret_lost");
+    EXPECT_TRUE(second.value("again").toBool());
+    EXPECT_TRUE(second.value("text").toString().contains("permanently"));
+    bridge.answer(second.value("id").toInt(), confirm);
+    EXPECT_EQ(decided.get(), confirm);
+  }
+
+  // Turned down the first time: not asked again.
+  auto declined = std::async(std::launch::async, [&]() {
+    return delegate.ConfirmKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  });
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
+  bridge.decline(bridge.Current().value("id").toInt());
+  EXPECT_FALSE(declined.get());
+  EXPECT_TRUE(bridge.Current().isEmpty());
+}
+
 TEST(MobileProfileLoaderDelegateTest, ThePinIsWhatThePersonTyped) {
   InteractionBridge bridge(nullptr);
   MobileProfileLoaderDelegate delegate(&bridge);
@@ -325,7 +364,16 @@ TEST(MobileProfileLoaderDelegateTest, AForgottenPinIsResetOnlyWhenConfirmed) {
     EXPECT_EQ(bridge.Current().value("reason").toString(), "pin_forgotten");
     // Asked for, so not explained: the sheet says only what it costs.
     EXPECT_FALSE(bridge.Current().contains("text"));
-    bridge.answer(bridge.Current().value("id").toInt(), confirm);
+    const auto first = bridge.Current().value("id").toInt();
+    bridge.answer(first, confirm);
+    if (confirm) {
+      // And confirmed once more.
+      ASSERT_TRUE(PollUntil([&bridge, first]() {
+        return bridge.Current().value("id").toInt() != first &&
+               bridge.Current().value("again").toBool();
+      }));
+      bridge.answer(bridge.Current().value("id").toInt(), true);
+    }
 
     // Declined: the PIN is asked again. Never as an empty PIN, which the
     // loader once took as a key file needing no secret at all.

@@ -21,6 +21,11 @@ Alert {
     // The one that does not (InteractionBridge.decline()), and its name.
     property string declineText
     property string declineName
+    // Going ahead destroys something: drawn as such.
+    property bool destructive: false
+    // The safe answer at the right, where the one that goes ahead was the
+    // last time: a second tap there does not go ahead twice.
+    property bool acceptLeft: false
 
     closePolicy: Popup.NoAutoClose
 
@@ -62,20 +67,20 @@ Alert {
             Layout.fillWidth: true
             layoutDirection: Qt.RightToLeft
 
-            ActionButton {
-                objectName: alert.acceptName
-                width: Math.min(implicitWidth, actions.width)
-                kind: "text"
-                text: alert.acceptText
-                onClicked: InteractionBridge.answer(alert.request.id, true)
-            }
+            Repeater {
+                model: alert.acceptLeft ? [false, true] : [true, false]
 
-            ActionButton {
-                objectName: alert.declineName
-                width: Math.min(implicitWidth, actions.width)
-                kind: "text"
-                text: alert.declineText
-                onClicked: InteractionBridge.decline(alert.request.id)
+                ActionButton {
+                    required property bool modelData
+
+                    objectName: modelData ? alert.acceptName : alert.declineName
+                    width: Math.min(implicitWidth, actions.width)
+                    kind: modelData && alert.destructive ? "destructive" : "text"
+                    text: modelData ? alert.acceptText : alert.declineText
+                    onClicked: modelData
+                               ? InteractionBridge.answer(alert.request.id, true)
+                               : InteractionBridge.decline(alert.request.id)
+                }
             }
         }
     }

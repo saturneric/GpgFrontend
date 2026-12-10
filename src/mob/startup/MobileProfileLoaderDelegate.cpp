@@ -220,7 +220,19 @@ auto MobileProfileLoaderDelegate::ConfirmKeyReset(ProfileKeyResetReason reason)
     request.insert(QStringLiteral("informative"), words->informative);
     request.insert(QStringLiteral("detail"), words->detail);
   }
-  return bridge_->Ask(InteractionBridge::Kind::kCONFIRM_KEY_RESET, request)
+  if (!bridge_->Ask(InteractionBridge::Kind::kCONFIRM_KEY_RESET, request)
+           .toBool()) {
+    return false;
+  }
+  // Asked a second time, as the desktop asks: it cannot be undone. In the
+  // desktop's words for the last step.
+  return bridge_
+      ->Ask(InteractionBridge::Kind::kCONFIRM_KEY_RESET,
+            {{QStringLiteral("reason"), ResetReasonName(reason)},
+             {QStringLiteral("again"), true},
+             {QStringLiteral("text"),
+              QObject::tr("Everything the application has encrypted with the "
+                          "current key will be permanently unreadable.")}})
       .toBool();
 }
 

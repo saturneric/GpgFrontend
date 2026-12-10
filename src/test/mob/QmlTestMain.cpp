@@ -89,14 +89,16 @@ class TestSupport : public QObject {
   }
 
   /// Ask the profile loader's confirmation: forcing open a profile another
-  /// process holds (@p forceUnlock), else resetting the profile's key.
-  Q_INVOKABLE void askConfirmation(bool forceUnlock) {
+  /// process holds (@p forceUnlock), else resetting the profile's key, for
+  /// the second time with @p again.
+  Q_INVOKABLE void askConfirmation(bool forceUnlock, bool again = false) {
     using Kind = GpgFrontend::Mobile::InteractionBridge::Kind;
     Ask(forceUnlock ? Kind::kCONFIRM_FORCE_UNLOCK : Kind::kCONFIRM_KEY_RESET,
         {{QStringLiteral("pid"), 4242},
          {QStringLiteral("host"), QStringLiteral("phone")},
          {QStringLiteral("application"), QStringLiteral("GpgFrontend")},
          {QStringLiteral("reason"), QStringLiteral("unreadable")},
+         {QStringLiteral("again"), again},
          // The words the delegate takes from the shell; a reset for this
          // reason has none, as for a forgotten PIN.
          {QStringLiteral("text"),

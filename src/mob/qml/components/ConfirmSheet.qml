@@ -20,6 +20,10 @@ InteractionAlert {
 
     acceptName: "destructiveChoice"
     acceptText: sheet.forceUnlock ? qsTr("Force open") : qsTr("Reset key")
+    destructive: true
+    // A reset is asked twice; the second time the safe choice takes the
+    // place the reset had.
+    acceptLeft: sheet.keyReset && sheet.request.again === true
     declineName: "safeChoice"
     // A forgotten PIN not reset goes back to the PIN.
     declineText: sheet.keyReset && sheet.request.reason === "pin_forgotten"

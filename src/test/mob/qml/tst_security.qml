@@ -230,6 +230,31 @@ Item {
             tryVerify(() => !confirmSheet.visible)
         }
 
+        // A reset is drawn as what it is, and asked twice: the second time
+        // the safe choice is where the reset was, so a second tap on the
+        // same place does not reset.
+        function test_a_reset_asked_again_moves_aside() {
+            TestSupport.askConfirmation(false)
+            tryVerify(() => confirmSheet.opened, 3000)
+            let reset = findByName(confirmSheet.contentItem, "destructiveChoice")
+            let safe = findByName(confirmSheet.contentItem, "safeChoice")
+            compare(reset.kind, "destructive")
+            tryVerify(() => reset.x > safe.x, 2000, "the reset at the right")
+            mouseClick(reset)
+            answered(() => TestSupport.answer(), true)
+            tryVerify(() => !confirmSheet.visible)
+
+            TestSupport.askConfirmation(false, true)
+            tryVerify(() => confirmSheet.opened, 3000)
+            reset = findByName(confirmSheet.contentItem, "destructiveChoice")
+            safe = findByName(confirmSheet.contentItem, "safeChoice")
+            compare(reset.kind, "destructive")
+            tryVerify(() => reset.x < safe.x, 2000, "the safe choice at the right")
+            mouseClick(safe)
+            answered(() => TestSupport.answer(), "cancelled")
+            tryVerify(() => !confirmSheet.visible)
+        }
+
         // ---- A passphrase
 
         function openPassphrase() {
