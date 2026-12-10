@@ -527,18 +527,13 @@ endif()
 if(LINUX)
   message(STATUS "GpgFrontend Configuration For OS Platform Linux")
 
-  # Get Env Info
-  find_program(UNAME_PROGRAM uname)
-
-  if(UNAME_PROGRAM)
-    execute_process(COMMAND ${UNAME_PROGRAM} OUTPUT_VARIABLE SYSTEM_NAME OUTPUT_STRIP_TRAILING_WHITESPACE)
-  endif()
-
   if(USING_COMPILER_CLANG)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-stdlib=libstdc++>)
   endif()
 
-  if(SYSTEM_NAME STREQUAL "FreeBSD")
+  # The target system, not the build host's uname: they differ when cross
+  # building.
+  if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     message(STATUS "FreeBSD BOX")
     add_compile_definitions(FREEBSD)
     set(FREEBSD TRUE)
