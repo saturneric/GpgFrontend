@@ -55,6 +55,8 @@ GF_DEF_OP_IMPL_TRAITS(FlushKeyCacheOpTag, &FlushKeyCacheRpgpImpl,
                       {OpenPGPEngine::kRPGP, &FlushKeyCacheRpgpImpl},
                       GF_GNUPG_IMPL(&FlushKeyCacheGnuPGImpl));
 
+// Asked for the secret key (secret == true), an engine that holds only the
+// public key answers with that: GpgKeyRepository::GetKeyPtr() asks once.
 GF_DEF_OP_IMPL_TRAITS(GetKeyPtrOpTag, &GetKeyPtrRpgpImpl,
                       {OpenPGPEngine::kRPGP, &GetKeyPtrRpgpImpl},
                       GF_GNUPG_IMPL(&GetKeyPtrGnuPGImpl));

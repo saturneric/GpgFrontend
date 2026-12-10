@@ -598,6 +598,32 @@ TEST_P(GpgCoreEngineTest, SignWithPublicOnlyKeyFails) {
   DeleteKey(other);
 }
 
+// The repository asks the engine for a key once, for its secret part, and
+// relies on the engine to answer with the public key when that is all there
+// is.
+TEST_P(GpgCoreEngineTest, ALookupFindsAPublicOnlyKeyInOneCall) {
+  auto key = GenerateFullKey("lookup_public_only");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint().toUpper();
+
+  auto [exp_err, public_buf] =
+      KeyImportExportOperation::GetInstance(Channel()).ExportKey(key, false,
+                                                                 true, false);
+  ASSERT_TRUE(exp_err.Ok());
+  DeleteKey(key);
+  ASSERT_TRUE(KeyImportExportOperation::GetInstance(Channel()).ImportKey(
+                  public_buf) != nullptr);
+
+  // Past the cache, straight to the engine.
+  auto public_only =
+      GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(fpr, false);
+  ASSERT_TRUE(public_only != nullptr);
+  EXPECT_FALSE(public_only->IsPrivateKey());
+  EXPECT_EQ(public_only->Fingerprint().toUpper(), fpr);
+
+  DeleteKey(public_only);
+}
+
 TEST_P(GpgCoreEngineTest, SignVerifyInline) {
   auto key = GenerateFullKey("signverify_inline");
   ASSERT_TRUE(key != nullptr);

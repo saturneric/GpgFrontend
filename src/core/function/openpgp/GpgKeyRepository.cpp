@@ -133,10 +133,9 @@ class GpgKeyRepository::Impl
               << "from cache failed, channel: " << GetChannel();
     }
 
+    // Asked for the secret key, every engine answers with the public key
+    // when that is all it holds (GetKeyPtrOpTag), so one call is enough.
     auto key_ptr = RunRegisteredForward<GetKeyPtrOpTag>(ctx_, key_id, true);
-    if (key_ptr == nullptr) {
-      key_ptr = RunRegisteredForward<GetKeyPtrOpTag>(ctx_, key_id, false);
-    }
     if (key_ptr == nullptr && cache) remember_missing(key_id);
     return key_ptr;
   }
