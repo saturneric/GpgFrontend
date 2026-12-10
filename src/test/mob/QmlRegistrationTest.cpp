@@ -536,4 +536,45 @@ TEST(QmlRegistrationTest, ANewCategoryFromAKeyTakesTheKey) {
   });
 }
 
+// A tick the store did not take shows what is stored again, and says so:
+// never a tick for a membership that is not there.
+TEST(QmlRegistrationTest, ACategoryTickNotStoredIsTakenBack) {
+  RunOnMainThread([]() {
+    QQmlEngine engine;
+    GpgFrontend::Mobile::KeyCategoriesController categories;
+    QString made;
+    QObject::connect(&categories,
+                     &GpgFrontend::Mobile::KeyCategoriesController::SignalAdded,
+                     [&made](const QString& id) {
+                       if (made.isEmpty()) made = id;
+                     });
+    ASSERT_EQ(categories.add("Not Stored", categories.suggestColor()), "");
+    ASSERT_FALSE(made.isEmpty());
+
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "KeyCategoriesSheet");
+    std::unique_ptr<QObject> sheet(type.create());
+    ASSERT_NE(sheet, nullptr) << type.errorString().toStdString();
+    sheet->setProperty("categories",
+                       QVariant::fromValue(static_cast<QObject*>(&categories)));
+    // A key the store takes into no category: one without a key ID.
+    QMetaObject::invokeMethod(
+        sheet.get(), "begin",
+        Q_ARG(QVariant, QVariantMap({{"keyId", ""}, {"name", "Nobody"}})));
+    auto* body = sheet->property("body").value<QObject*>();
+    ASSERT_NE(body, nullptr);
+    auto* choice = FindItem(body, "keyCategoryChoice_" + made);
+    ASSERT_NE(choice, nullptr);
+    EXPECT_FALSE(choice->property("checked").toBool());
+
+    // Tapped, as a tap does it: flipped, then told.
+    QMetaObject::invokeMethod(choice, "toggle");
+    QMetaObject::invokeMethod(choice, "toggled");
+    EXPECT_FALSE(choice->property("checked").toBool());
+    auto* problem = FindItem(body, "keyCategoriesProblem");
+    ASSERT_NE(problem, nullptr);
+    EXPECT_FALSE(problem->property("text").toString().isEmpty());
+    categories.remove(made);
+  });
+}
+
 }  // namespace GpgFrontend::Test::Mobile

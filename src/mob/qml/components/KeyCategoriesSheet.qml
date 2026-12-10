@@ -14,10 +14,25 @@ BottomSheet {
     property KeyCategoriesController categories
     // The key: {keyId, name}.
     property var key: ({})
+    // What could not be stored, said under the list.
+    property string problem: ""
 
     function begin(k) {
         key = k
+        problem = ""
         open()
+    }
+
+    // Store the tick @p button (the row of @p choice, or its mark) was
+    // given; one not stored shows what is stored again, and says so.
+    function store(choice, button) {
+        problem = ""
+        if (sheet.categories.setMember(choice.modelData.id, sheet.key.keyId || "",
+                                       button.checked))
+            return
+        choice.checked = Qt.binding(() => choice.member)
+        choice.indicator.checked = Qt.binding(() => choice.checked)
+        problem = qsTr("“%1” could not be changed.").arg(choice.modelData.name)
     }
 
     objectName: "keyCategoriesSheet"
@@ -56,8 +71,7 @@ BottomSheet {
                 leftPadding: Theme.sheetPad
                 text: modelData.name
                 checked: member
-                onToggled: sheet.categories.setMember(modelData.id,
-                                                      sheet.key.keyId, checked)
+                onToggled: sheet.store(choice, choice)
 
                 indicator: CheckBox {
                     x: choice.width - width - choice.rightPadding
@@ -69,9 +83,7 @@ BottomSheet {
                     Accessible.ignored: true
                     // The row's toggle() would flip it without saying so:
                     // stored here, as a tap on the row stores it.
-                    onToggled: sheet.categories.setMember(choice.modelData.id,
-                                                          sheet.key.keyId,
-                                                          checked)
+                    onToggled: sheet.store(choice, choice.indicator)
                 }
 
                 contentItem: RowLayout {
@@ -95,6 +107,13 @@ BottomSheet {
                     }
                 }
             }
+        }
+
+        ProblemLabel {
+            objectName: "keyCategoriesProblem"
+            Layout.leftMargin: Theme.sheetPad
+            Layout.rightMargin: Theme.sheetPad
+            text: sheet.problem
         }
 
         ListRow {
