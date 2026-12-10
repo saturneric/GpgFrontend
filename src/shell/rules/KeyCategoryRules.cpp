@@ -167,24 +167,22 @@ auto KeyCategoryFallbackColor(const QString& id) -> QColor {
   return QColor::fromHsv(hue, 160, 205);
 }
 
-auto KeyCategoryDefaultColor(const QString& id) -> QColor {
-  // Semantic default colours for the well-known built-in tabs.
-  static const QHash<QString, QString> kBuiltinColors = {
-      {"default", "#3B82F6"},          // blue
-      {"key_group", "#8B5CF6"},        // violet
-      {"only_public_key", "#06B6D4"},  // cyan
-      {"has_private_key", "#F43F5E"},  // rose
-      {"all", "#64748B"},              // slate
-      {"no_primary_key", "#9CA3AF"},   // gray
-      {"expiring_soon", "#F59E0B"},    // amber
-      {"revoked", "#EF4444"},          // red
-      {"expired", "#F97316"},          // orange
-      {"disabled", "#71717A"},         // zinc
-  };
+auto BuiltinKeyCategoryId(BuiltinKeyCategory category) -> QString {
+  return QString::fromLatin1(BuiltinKeyCategoryIdOf(category));
+}
 
-  if (const auto it = kBuiltinColors.constFind(id);
-      it != kBuiltinColors.constEnd()) {
-    return QColor(*it);
+auto BuiltinKeyCategoryOf(const QString& id)
+    -> std::optional<BuiltinKeyCategory> {
+  for (const auto& info : kBuiltinKeyCategories) {
+    if (id == QLatin1StringView(info.id)) return info.category;
+  }
+  return std::nullopt;
+}
+
+auto KeyCategoryDefaultColor(const QString& id) -> QColor {
+  // The built-in tabs keep their semantic colours.
+  for (const auto& info : kBuiltinKeyCategories) {
+    if (id == QLatin1StringView(info.id)) return QColor(info.color);
   }
   return KeyCategoryFallbackColor(id);
 }

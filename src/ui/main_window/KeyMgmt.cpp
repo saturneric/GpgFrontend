@@ -91,42 +91,45 @@ KeyMgmt::KeyMgmt(QWidget* parent)
   // set, the ToolBox dock is narrow and compact.
   key_list_->SetPersistenceScope("keymgmt");
 
-  key_list_->AddListGroupTab(tr("All"), "all",
+  using C = BuiltinKeyCategory;
+  key_list_->AddListGroupTab(tr("All"), BuiltinKeyCategoryId(C::kAll),
                              GpgKeyTableDisplayMode::kPUBLIC_KEY |
                                  GpgKeyTableDisplayMode::kPRIVATE_KEY);
 
-  // What each built-in tab holds is the core's rule, which the phone's key
+  // What each built-in tab holds is the shell's rule, which the phone's key
   // list shares.
-  const auto builtin = [](const char* id) {
-    return [category = QString::fromLatin1(id)](const GpgAbstractKey* key) {
-      return MatchesBuiltinKeyCategory(category, key).value_or(false);
+  const auto builtin = [](C category) {
+    return [category](const GpgAbstractKey* key) {
+      return MatchesBuiltinKeyCategory(category, key);
     };
   };
 
-  key_list_->AddListGroupTab(tr("Key Group"), "key_group",
-                             GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                             builtin("key_group"));
+  key_list_->AddListGroupTab(
+      tr("Key Group"), BuiltinKeyCategoryId(C::kKeyGroup),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kKeyGroup));
 
-  key_list_->AddListGroupTab(tr("Only Public Key"), "only_public_key",
-                             GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                             builtin("only_public_key"));
+  key_list_->AddListGroupTab(
+      tr("Only Public Key"), BuiltinKeyCategoryId(C::kOnlyPublicKey),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kOnlyPublicKey));
 
-  key_list_->AddListGroupTab(tr("Has Private Key"), "has_private_key",
-                             GpgKeyTableDisplayMode::kPRIVATE_KEY,
-                             builtin("has_private_key"));
+  key_list_->AddListGroupTab(
+      tr("Has Private Key"), BuiltinKeyCategoryId(C::kHasPrivateKey),
+      GpgKeyTableDisplayMode::kPRIVATE_KEY, builtin(C::kHasPrivateKey));
 
   const auto both = GpgKeyTableDisplayMode::kPUBLIC_KEY |
                     GpgKeyTableDisplayMode::kPRIVATE_KEY;
-  key_list_->AddListGroupTab(tr("Expiring Soon"), "expiring_soon", both,
-                             builtin("expiring_soon"));
-  key_list_->AddListGroupTab(tr("No Primary Key"), "no_primary_key", both,
-                             builtin("no_primary_key"));
-  key_list_->AddListGroupTab(tr("Revoked"), "revoked", both,
-                             builtin("revoked"));
-  key_list_->AddListGroupTab(tr("Expired"), "expired", both,
-                             builtin("expired"));
-  key_list_->AddListGroupTab(tr("Disabled"), "disabled", both,
-                             builtin("disabled"));
+  key_list_->AddListGroupTab(tr("Expiring Soon"),
+                             BuiltinKeyCategoryId(C::kExpiringSoon), both,
+                             builtin(C::kExpiringSoon));
+  key_list_->AddListGroupTab(tr("No Primary Key"),
+                             BuiltinKeyCategoryId(C::kNoPrimaryKey), both,
+                             builtin(C::kNoPrimaryKey));
+  key_list_->AddListGroupTab(tr("Revoked"), BuiltinKeyCategoryId(C::kRevoked),
+                             both, builtin(C::kRevoked));
+  key_list_->AddListGroupTab(tr("Expired"), BuiltinKeyCategoryId(C::kExpired),
+                             both, builtin(C::kExpired));
+  key_list_->AddListGroupTab(tr("Disabled"), BuiltinKeyCategoryId(C::kDisabled),
+                             both, builtin(C::kDisabled));
 
   // Per-window order for the integrated (built-in) tabs; custom categories use
   // a separate, shared order (see KeyList).

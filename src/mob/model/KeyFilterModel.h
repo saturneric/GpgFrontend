@@ -33,10 +33,13 @@
 #include <QSet>
 #include <QSortFilterProxyModel>
 
+#include "shell/rules/KeyCategoryRules.h"
+
 namespace GpgFrontend::Mobile {
 
 /// The built-in category of key groups, as the desktop's tab of them.
-inline constexpr const char* kKeyGroupCategory = "key_group";
+inline constexpr const char* kKeyGroupCategory =
+    BuiltinKeyCategoryIdOf(BuiltinKeyCategory::kKeyGroup);
 
 /**
  * @brief How two labels sort in a long list: numbers as numbers ("Key 2"

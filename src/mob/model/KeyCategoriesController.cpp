@@ -118,13 +118,15 @@ auto KeyCategoriesController::Builtins() const -> QVariantList {
     const char* id;
     QString name;
   };
+  // The phone's own words for the shell's built-in categories.
+  using C = BuiltinKeyCategory;
   const std::array<Builtin, 6> builtins{{
-      {"has_private_key", tr("My keys")},
-      {"only_public_key", tr("Others' keys")},
+      {BuiltinKeyCategoryIdOf(C::kHasPrivateKey), tr("My keys")},
+      {BuiltinKeyCategoryIdOf(C::kOnlyPublicKey), tr("Others' keys")},
       {kKeyGroupCategory, tr("Key groups")},
-      {"expiring_soon", tr("Expiring soon")},
-      {"expired", tr("Expired")},
-      {"revoked", tr("Revoked")},
+      {BuiltinKeyCategoryIdOf(C::kExpiringSoon), tr("Expiring soon")},
+      {BuiltinKeyCategoryIdOf(C::kExpired), tr("Expired")},
+      {BuiltinKeyCategoryIdOf(C::kRevoked), tr("Revoked")},
   }};
   QVariantList list;
   for (const auto& b : builtins) {

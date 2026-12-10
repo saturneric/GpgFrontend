@@ -50,38 +50,47 @@ auto GetKeyExpiringSoonDays() -> int {
 }
 
 auto IsBuiltinKeyCategory(const QString& id) -> bool {
-  static const QSet<QString> kBuiltin = {
-      u"default"_s,         u"all"_s,
-      u"key_group"_s,       u"only_public_key"_s,
-      u"has_private_key"_s, u"expiring_soon"_s,
-      u"no_primary_key"_s,  u"revoked"_s,
-      u"expired"_s,         u"disabled"_s,
-  };
-  return kBuiltin.contains(id);
+  return BuiltinKeyCategoryOf(id).has_value();
 }
 
 auto MatchesBuiltinKeyCategory(const QString& id, const GpgAbstractKey* key)
     -> std::optional<bool> {
-  if (key == nullptr || !IsBuiltinKeyCategory(id)) return std::nullopt;
+  const auto category = BuiltinKeyCategoryOf(id);
+  if (key == nullptr || !category) return std::nullopt;
+  return MatchesBuiltinKeyCategory(*category, key);
+}
+
+auto MatchesBuiltinKeyCategory(BuiltinKeyCategory category,
+                               const GpgAbstractKey* key) -> bool {
+  if (key == nullptr) return false;
   const auto lapsed = key->IsRevoked() || key->IsDisabled() || key->IsExpired();
-  if (id == u"default"_s) return !lapsed;
-  if (id == u"all"_s) return true;
-  if (id == u"key_group"_s) {
-    return key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
+  switch (category) {
+    case BuiltinKeyCategory::kDefault:
+      return !lapsed;
+    case BuiltinKeyCategory::kAll:
+      return true;
+    case BuiltinKeyCategory::kKeyGroup:
+      return key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
+    case BuiltinKeyCategory::kOnlyPublicKey:
+      return !key->IsPrivateKey() && !lapsed;
+    case BuiltinKeyCategory::kHasPrivateKey:
+      return key->IsPrivateKey() && !lapsed;
+    case BuiltinKeyCategory::kExpiringSoon:
+      return IsKeyExpiringSoon(key);
+    case BuiltinKeyCategory::kNoPrimaryKey: {
+      // By its class, not its type alone: anything may say it is a key.
+      const auto* g_key = dynamic_cast<const GpgKey*>(key);
+      if (g_key == nullptr) return false;
+      return !g_key->IsHasMasterKey() && !lapsed;
+    }
+    case BuiltinKeyCategory::kRevoked:
+      return key->IsRevoked();
+    case BuiltinKeyCategory::kExpired:
+      return key->IsExpired();
+    case BuiltinKeyCategory::kDisabled:
+      return key->IsDisabled();
   }
-  if (id == u"only_public_key"_s) return !key->IsPrivateKey() && !lapsed;
-  if (id == u"has_private_key"_s) return key->IsPrivateKey() && !lapsed;
-  if (id == u"expiring_soon"_s) return IsKeyExpiringSoon(key);
-  if (id == u"no_primary_key"_s) {
-    // By its class, not its type alone: anything may say it is a key.
-    const auto* g_key = dynamic_cast<const GpgKey*>(key);
-    if (g_key == nullptr) return false;
-    return !g_key->IsHasMasterKey() && !lapsed;
-  }
-  if (id == u"revoked"_s) return key->IsRevoked();
-  if (id == u"expired"_s) return key->IsExpired();
-  if (id == u"disabled"_s) return key->IsDisabled();
-  return std::nullopt;
+  return false;
 }
 
 auto IsKeyExpiringSoon(const GpgAbstractKey* key) -> bool {

@@ -835,37 +835,37 @@ void MainWindow::create_dock_windows() {
                      GpgKeyTableColumn::kEMAIL_ADDRESS |
                      GpgKeyTableColumn::kUSAGE);
 
+  // What each built-in tab holds is the shell's rule, which Key Management
+  // and the phone's key list share.
+  using C = BuiltinKeyCategory;
+  const auto builtin = [](C category) {
+    return [category](const GpgAbstractKey* key) {
+      return MatchesBuiltinKeyCategory(category, key);
+    };
+  };
+
+  m_key_list_->AddListGroupTab(tr("Default"), BuiltinKeyCategoryId(C::kDefault),
+                               GpgKeyTableDisplayMode::kPUBLIC_KEY |
+                                   GpgKeyTableDisplayMode::kPRIVATE_KEY,
+                               builtin(C::kDefault));
+
   m_key_list_->AddListGroupTab(
-      tr("Default"), "default",
-      GpgKeyTableDisplayMode::kPUBLIC_KEY |
-          GpgKeyTableDisplayMode::kPRIVATE_KEY,
+      tr("Key Group"), BuiltinKeyCategoryId(C::kKeyGroup),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY,
       [](const GpgAbstractKey* key) -> bool {
-        return MatchesBuiltinKeyCategory(u"default"_s, key).value_or(false);
+        // The working set's groups: a disabled one is left out, as the
+        // Default tab leaves out a disabled key.
+        return MatchesBuiltinKeyCategory(C::kKeyGroup, key) &&
+               MatchesBuiltinKeyCategory(C::kDefault, key);
       });
 
   m_key_list_->AddListGroupTab(
-      tr("Key Group"), "key_group", GpgKeyTableDisplayMode::kPUBLIC_KEY,
-      [](const GpgAbstractKey* key) -> bool {
-        // The working set leaves a disabled group out, as it does a key.
-        return MatchesBuiltinKeyCategory(u"key_group"_s, key).value_or(false) &&
-               !key->IsDisabled();
-      });
+      tr("Only Public Key"), BuiltinKeyCategoryId(C::kOnlyPublicKey),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kOnlyPublicKey));
 
-  m_key_list_->AddListGroupTab(tr("Only Public Key"), "only_public_key",
-                               GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                               [](const GpgAbstractKey* key) -> bool {
-                                 return MatchesBuiltinKeyCategory(
-                                            u"only_public_key"_s, key)
-                                     .value_or(false);
-                               });
-
-  m_key_list_->AddListGroupTab(tr("Has Private Key"), "has_private_key",
-                               GpgKeyTableDisplayMode::kPRIVATE_KEY,
-                               [](const GpgAbstractKey* key) -> bool {
-                                 return MatchesBuiltinKeyCategory(
-                                            u"has_private_key"_s, key)
-                                     .value_or(false);
-                               });
+  m_key_list_->AddListGroupTab(
+      tr("Has Private Key"), BuiltinKeyCategoryId(C::kHasPrivateKey),
+      GpgKeyTableDisplayMode::kPRIVATE_KEY, builtin(C::kHasPrivateKey));
 
   // Per-window order for the integrated (built-in) tabs; custom categories use
   // a separate, shared order (see KeyList).

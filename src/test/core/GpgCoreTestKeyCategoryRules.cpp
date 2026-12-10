@@ -28,6 +28,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string_view>
+
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/model/GpgKey.h"
@@ -180,6 +182,48 @@ TEST(KeyCategoryRulesTest, TheDefaultTabHoldsWhatIsStillInUse) {
   meta.is_revoked = false;
   meta.is_disabled = true;
   EXPECT_EQ(in_default(), std::optional<bool>(false));
+}
+
+// The phone names the key group category at compile time (kKeyGroupCategory).
+static_assert(std::string_view(BuiltinKeyCategoryIdOf(
+                  BuiltinKeyCategory::kKeyGroup)) == "key_group");
+
+// One table holds the built-in categories: every id reads back as its
+// category, has its own colour, and a key is matched alike by id and by name.
+TEST(KeyCategoryRulesTest, EveryBuiltInCategoryIsInTheOneTable) {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'E');
+  meta.key_id = meta.fpr.right(16);
+  meta.is_expired = true;
+  const auto key = QSharedPointer<GpgKey>::create(meta);
+
+  QSet<QString> ids;
+  for (const auto& info : kBuiltinKeyCategories) {
+    const auto id = QString::fromLatin1(info.id);
+    EXPECT_FALSE(id.isEmpty());
+    EXPECT_FALSE(ids.contains(id)) << info.id;
+    ids.insert(id);
+
+    EXPECT_EQ(BuiltinKeyCategoryId(info.category), id);
+    EXPECT_EQ(BuiltinKeyCategoryOf(id), std::optional(info.category));
+    EXPECT_TRUE(IsBuiltinKeyCategory(id)) << info.id;
+    EXPECT_FALSE(IsCustomCategoryId(id)) << info.id;
+    EXPECT_EQ(KeyCategoryDefaultColor(id), QColor(info.color)) << info.id;
+    EXPECT_EQ(
+        MatchesBuiltinKeyCategory(id, key.get()),
+        std::optional(MatchesBuiltinKeyCategory(info.category, key.get())))
+        << info.id;
+  }
+  EXPECT_EQ(ids.size(), static_cast<qsizetype>(kBuiltinKeyCategories.size()));
+  EXPECT_FALSE(BuiltinKeyCategoryOf(u"mine"_s).has_value());
+  EXPECT_FALSE(MatchesBuiltinKeyCategory(BuiltinKeyCategory::kAll, nullptr));
+
+  // An expired key is in "all" and "expired", and out of the working set.
+  EXPECT_TRUE(MatchesBuiltinKeyCategory(BuiltinKeyCategory::kAll, key.get()));
+  EXPECT_TRUE(
+      MatchesBuiltinKeyCategory(BuiltinKeyCategory::kExpired, key.get()));
+  EXPECT_FALSE(
+      MatchesBuiltinKeyCategory(BuiltinKeyCategory::kDefault, key.get()));
 }
 
 TEST(KeyCategoryRulesTest, CustomIdsAreTheCatPrefixed) {

@@ -28,9 +28,81 @@
 
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include "GFShellExport.h"
 
 namespace GpgFrontend {
+
+/**
+ * @brief The built-in key categories: those decided by what a key is rather
+ * than by the keys put into it (MatchesBuiltinKeyCategory()).
+ */
+enum class BuiltinKeyCategory {
+  kDefault,  ///< the main window's working set: what is still in use
+  kAll,
+  kKeyGroup,
+  kOnlyPublicKey,
+  kHasPrivateKey,
+  kExpiringSoon,
+  kNoPrimaryKey,
+  kRevoked,
+  kExpired,
+  kDisabled,
+};
+
+/**
+ * @brief One row of kBuiltinKeyCategories.
+ */
+struct BuiltinKeyCategoryInfo {
+  BuiltinKeyCategory category;
+  /// Stored with the tab order, the tab colours and the phone's choice, so
+  /// never renamed.
+  const char* id;
+  /// The tab's colour when none was chosen for it (KeyCategoryDefaultColor()).
+  const char* color;
+};
+
+/**
+ * @brief Every built-in key category, its id and its colour, in one place for
+ * the desktop's tabs and the phone's list. Each window names its tabs in its
+ * own words, so the names are not here.
+ */
+inline constexpr std::array<BuiltinKeyCategoryInfo, 10> kBuiltinKeyCategories{{
+    {BuiltinKeyCategory::kDefault, "default", "#3B82F6"},     // blue
+    {BuiltinKeyCategory::kAll, "all", "#64748B"},             // slate
+    {BuiltinKeyCategory::kKeyGroup, "key_group", "#8B5CF6"},  // violet
+    {BuiltinKeyCategory::kOnlyPublicKey, "only_public_key", "#06B6D4"},  // cyan
+    {BuiltinKeyCategory::kHasPrivateKey, "has_private_key", "#F43F5E"},  // rose
+    {BuiltinKeyCategory::kExpiringSoon, "expiring_soon", "#F59E0B"},   // amber
+    {BuiltinKeyCategory::kNoPrimaryKey, "no_primary_key", "#9CA3AF"},  // gray
+    {BuiltinKeyCategory::kRevoked, "revoked", "#EF4444"},              // red
+    {BuiltinKeyCategory::kExpired, "expired", "#F97316"},              // orange
+    {BuiltinKeyCategory::kDisabled, "disabled", "#71717A"},            // zinc
+}};
+
+/**
+ * @brief The stored id of a built-in key category.
+ */
+constexpr auto BuiltinKeyCategoryIdOf(BuiltinKeyCategory c) -> const char* {
+  for (const auto& info : kBuiltinKeyCategories) {
+    if (info.category == c) return info.id;
+  }
+  return "";
+}
+
+/**
+ * @brief BuiltinKeyCategoryIdOf() as a QString, for the tab and list APIs.
+ */
+auto GF_SHELL_EXPORT BuiltinKeyCategoryId(BuiltinKeyCategory category)
+    -> QString;
+
+/**
+ * @brief The built-in key category @p id names, if it names one.
+ */
+auto GF_SHELL_EXPORT BuiltinKeyCategoryOf(const QString& id)
+    -> std::optional<BuiltinKeyCategory>;
 
 /**
  * @brief What is wrong with the name a user typed for a key category.
