@@ -40,6 +40,7 @@
 #ifndef Q_OS_WINDOWS
 #include <grp.h>
 #include <pwd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -1599,5 +1600,65 @@ TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
   ASSERT_TRUE(a.open(QIODevice::ReadOnly));
   EXPECT_EQ(a.readAll(), QByteArray("abc"));
 }
+
+#ifndef Q_OS_WINDOWS
+// A set-user-id or set-group-id bit in an archive is never something the
+// recipient asked for: whatever the archive says, the file lands without it.
+TEST(ArchiveFileOperatorTest, SetIdBitsAreNeverExtracted) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+  ASSERT_TRUE(QDir().mkpath(dest));
+
+  QByteArray tar;
+  tar.append(TarHeader("tool", '0', 3, {}, 06755));
+  tar.append(TarPad("abc"));
+  tar.append(TarEnd());
+
+  ASSERT_EQ(
+      ExtractSync(ExchangerWith(tar), dest, ArchiveExtractPolicy::Permissive()),
+      0);
+
+  struct stat st{};
+  ASSERT_EQ(::stat(QFile::encodeName(dest + "/tool").constData(), &st), 0);
+  EXPECT_EQ(st.st_mode & S_ISUID, 0U);
+  EXPECT_EQ(st.st_mode & S_ISGID, 0U);
+}
+
+// An entry named in something other than UTF-8 decodes to a replacement
+// character, so two different names can arrive as one. Refused when the
+// policy asks for UTF-8 names, let through when it does not; a valid UTF-8
+// name passes either way. Windows reads names through another path.
+TEST(ArchiveFileOperatorTest, NonUtf8NamesAreRefusedOnlyWhenAsked) {
+  const auto tar_named = [](const QByteArray& name) {
+    QByteArray tar;
+    tar.append(TarHeader(name, '0', 3));
+    tar.append(TarPad("abc"));
+    tar.append(TarEnd());
+    return tar;
+  };
+  const auto extract = [](const QByteArray& tar, bool require_utf8) {
+    QTemporaryDir temp_dir;
+    if (!temp_dir.isValid()) return -1;
+    const auto dest = temp_dir.path() + "/dest";
+    if (!QDir().mkpath(dest)) return -1;
+    auto policy = ArchiveExtractPolicy::Permissive();
+    policy.require_utf8_paths = require_utf8;
+    return ExtractSync(ExchangerWith(tar), dest, policy);
+  };
+
+  const auto latin1 = tar_named(QByteArray("caf\xe9.txt"));
+  EXPECT_NE(extract(latin1, true), 0);
+  EXPECT_EQ(extract(latin1, false), 0);
+
+  const auto stray = tar_named(QByteArray("\xff.txt"));
+  EXPECT_NE(extract(stray, true), 0);
+  EXPECT_EQ(extract(stray, false), 0);
+
+  const auto utf8 = tar_named(QByteArray("caf\xc3\xa9.txt"));
+  EXPECT_EQ(extract(utf8, true), 0);
+  EXPECT_EQ(extract(utf8, false), 0);
+}
+#endif
 
 }  // namespace GpgFrontend::Test

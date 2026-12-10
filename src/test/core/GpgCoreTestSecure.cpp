@@ -373,6 +373,47 @@ TEST(GFBufferFactoryTest, EncryptLiteAndDecryptLite) {
   EXPECT_EQ(*dec, plain);
 }
 
+// The container is authenticated end to end: a change to any one byte (the
+// magic, the salt, the nonce, the ciphertext or the tag), a byte cut off or
+// one added, and nothing comes back, rather than a plaintext that is wrong.
+TEST(AESCryptoHelperTest, ATamperedContainerDecryptsToNothing) {
+  const auto key = SecureRandomGenerator::Generate(32);
+  ASSERT_TRUE(key.has_value());
+  const GFBuffer plain("a secret worth keeping");
+
+  const auto sealed = AESCryptoHelper::EncryptLite(*key, plain);
+  ASSERT_TRUE(sealed.has_value());
+  const auto bytes = sealed->ConvertToQByteArray();
+
+  // Untouched, it opens: the failures below are the changes, not the copy.
+  const auto intact = AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes));
+  ASSERT_TRUE(intact.has_value());
+  EXPECT_EQ(*intact, plain);
+
+  for (qsizetype i = 0; i < bytes.size(); ++i) {
+    auto flipped = bytes;
+    flipped[i] = static_cast<char>(flipped[i] ^ 0x01);
+    EXPECT_FALSE(
+        AESCryptoHelper::DecryptLite(*key, GFBuffer(flipped)).has_value())
+        << "a change at byte " << i << " of " << bytes.size()
+        << " went unnoticed";
+  }
+
+  EXPECT_FALSE(AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes.chopped(1)))
+                   .has_value());
+  EXPECT_FALSE(
+      AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes + '\0')).has_value());
+
+  // The passphrase variant shares the container. One change, at the tag,
+  // since each attempt runs the slow key derivation.
+  const auto slow = AESCryptoHelper::Encrypt(*key, plain);
+  ASSERT_TRUE(slow.has_value());
+  auto slow_bytes = slow->ConvertToQByteArray();
+  slow_bytes.back() = static_cast<char>(slow_bytes.back() ^ 0x01);
+  EXPECT_FALSE(
+      AESCryptoHelper::Decrypt(*key, GFBuffer(slow_bytes)).has_value());
+}
+
 TEST(GFBufferFactoryTest, ToFileAndFromFile) {
   GFBufferFactory factory;
   GFBuffer buf("write and read");
