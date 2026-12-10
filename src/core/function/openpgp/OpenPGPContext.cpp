@@ -122,6 +122,14 @@ auto Sessions() -> KeyDatabaseSessions& {
   return sessions;
 }
 
+/// Whether @p path is held for deletion, or inside a folder that is.
+auto IsReservedForDeletion(const QString& path) -> bool {
+  const auto location = KeyDatabasePhysicalLocation(path);
+  auto& sessions = Sessions();
+  std::lock_guard<std::mutex> lock(sessions.mutex);
+  return OverlapsAny(location, sessions.reserved);
+}
+
 auto AcquireKeyDatabaseSession(const QString& path)
     -> QSharedPointer<GFKeyDatabase> {
   const auto location = KeyDatabasePhysicalLocation(path);
@@ -235,8 +243,16 @@ class OpenPGPContext::Impl {
 
     // Only rPGP keeps its keys in the SQLite database. GnuPG never reads it,
     // so it must not open it either: a file a newer release has upgraded would
-    // otherwise stop a GnuPG keyring from starting at all.
-    if (engine_ != OpenPGPEngine::kRPGP) return true;
+    // otherwise stop a GnuPG keyring from starting at all. A folder being
+    // deleted is still not opened; for rPGP the session below refuses it.
+    if (engine_ != OpenPGPEngine::kRPGP) {
+      if (IsReservedForDeletion(key_db_path_)) {
+        LOG_W() << "key database location is being deleted, not opening it:"
+                << key_db_path_;
+        return false;
+      }
+      return true;
+    }
 
     // Published only once Init() has started its owner thread, so no other
     // thread sees the database half set up. Shared with any other context on

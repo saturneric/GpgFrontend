@@ -3060,6 +3060,38 @@ TEST(KeyDatabaseGateTest, AReservationAndAnOpenExcludeEachOther) {
   EXPECT_FALSE(QFileInfo::exists(path));
 }
 
+#if GF_ENGINE_GNUPG
+// A GnuPG context opens no shared session, and used to open a folder held for
+// deletion all the same.
+TEST(KeyDatabaseGateTest, AGnuPGOpenIsRefusedWhileTheFolderIsReserved) {
+  if (!GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
+    GTEST_SKIP() << "GnuPG is not available";
+  }
+
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/held-gpg"));
+  const auto path = root.path() + "/dbs/held-gpg";
+
+  const auto reservation = ReserveKeyDatabaseLocationForDeletion(path);
+  ASSERT_NE(reservation, nullptr);
+
+  auto gnupg_db = RpgpDatabase("id-gate-gpg", "gate-gpg", path);
+  gnupg_db.backend_type = "gnupg";
+  KeyDatabaseRuntimeOptions options;
+  options.default_engine = "GNUPG";
+  options.gnupg_supported = true;
+
+  KeyDatabaseApplyResult result;
+  const auto candidate =
+      PrepareKeyDatabaseRuntime({gnupg_db}, 0, options, result);
+  EXPECT_FALSE(candidate.ok);
+  EXPECT_EQ(result.unavailable, QStringList{"gate-gpg"});
+  EXPECT_TRUE(QDir(path).isEmpty()) << "the refused open wrote into it";
+  RetireRuntimeGeneration(candidate.generation);
+}
+#endif
+
 // A database open inside a folder goes with the folder: the folder is not
 // reserved for deletion while it is open, and nothing opens inside a folder
 // that is.

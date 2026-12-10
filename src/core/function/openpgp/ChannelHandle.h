@@ -388,8 +388,8 @@ class GF_CORE_EXPORT KeyDatabaseDeletionReservation {
  * An rPGP key database is opened through the one shared session per
  * directory, and that open is refused while a reservation is held; taken under
  * the same lock, so such an open and a deletion never overlap. A GnuPG context
- * does not open through that session and is not refused: for a GnuPG
- * directory the only guard is that it is not in use when reserved.
+ * holds no session, but it checks the reservations when it opens and is
+ * refused too; one opened before is caught by the in-use check here.
  *
  * @param path a key database directory
  * @return the reservation, or nullptr when the location is open, still in use
