@@ -41,14 +41,23 @@ auto CanJoinKeyGroup(int channel, const QString& group_id,
       group_id, key->ID());
 }
 
-auto DeleteKeyGroup(int channel, const QString& group_id) -> bool {
-  if (!KeyGroupRepository::GetInstance(channel).Remove(group_id)) return false;
+namespace {
+
+/// Take @p key_id out of every category the user made.
+void RemoveFromCustomCategories(int channel, const QString& key_id) {
   auto& categories = KeyCategoryRepository::GetInstance(channel);
   for (const auto& category : categories.Fetch()) {
-    if (!category.builtin && category.key_ids.contains(group_id)) {
-      categories.RemoveKeyFromCategory(category.id, group_id);
+    if (!category.builtin && category.key_ids.contains(key_id)) {
+      categories.RemoveKeyFromCategory(category.id, key_id);
     }
   }
+}
+
+}  // namespace
+
+auto DeleteKeyGroup(int channel, const QString& group_id) -> bool {
+  if (!KeyGroupRepository::GetInstance(channel).Remove(group_id)) return false;
+  RemoveFromCustomCategories(channel, group_id);
   return true;
 }
 
@@ -58,6 +67,42 @@ auto KeyGroupParentNames(int channel, const QString& group_id) -> QStringList {
   for (const auto& parent_id : groups.ParentsOf(group_id)) {
     const auto parent = groups.KeyGroup(parent_id);
     names << (parent != nullptr ? parent->Name() : parent_id);
+  }
+  return names;
+}
+
+void ForgetDeletedKeyGroups(int channel, const GpgAbstractKeyPtrList& keys) {
+  auto& groups = KeyGroupRepository::GetInstance(channel);
+  for (const auto& key : keys) {
+    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) {
+      continue;
+    }
+    // Still there: its deletion failed, and its places stay.
+    if (groups.KeyGroup(key->ID()) != nullptr) continue;
+    RemoveFromCustomCategories(channel, key->ID());
+  }
+}
+
+auto KeyGroupParentNames(int channel, const GpgAbstractKeyPtrList& keys)
+    -> QStringList {
+  QSet<QString> deleted;
+  for (const auto& key : keys) {
+    if (key != nullptr) deleted.insert(key->ID());
+  }
+
+  auto& groups = KeyGroupRepository::GetInstance(channel);
+  QStringList names;
+  QSet<QString> named;
+  for (const auto& key : keys) {
+    if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) {
+      continue;
+    }
+    for (const auto& parent_id : groups.ParentsOf(key->ID())) {
+      if (deleted.contains(parent_id) || named.contains(parent_id)) continue;
+      named.insert(parent_id);
+      const auto parent = groups.KeyGroup(parent_id);
+      names << (parent != nullptr ? parent->Name() : parent_id);
+    }
   }
   return names;
 }

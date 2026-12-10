@@ -51,6 +51,7 @@
 #include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/KeyCategoryRules.h"
+#include "shell/rules/KeyGroupRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/import_export/ExportKeyPackageDialog.h"
@@ -835,9 +836,19 @@ void KeyMgmt::SlotDeleteCheckedKeys() {
 void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
   if (keys.empty()) return;
 
+  const auto channel = key_list_->GetCurrentGpgContextChannel();
+
   // Every key that goes is listed, whatever its state, and a secret key going
   // with it is said plainly, as the phone says it.
   const auto text = Shell::DescribeKeyDeletion(Shell::KeyDeletionFactsOf(keys));
+  // A key group deleted here leaves the groups holding it, as in the group
+  // dialog, which says so.
+  auto consequence = text.consequence;
+  if (const auto parents = Shell::DescribeKeyGroupDeletionParents(
+          Shell::KeyGroupParentNames(channel, keys));
+      !parents.isEmpty()) {
+    consequence += "\n\n" + parents;
+  }
 
   QStringList labels;
   for (const auto& label : text.keys) labels << label.toHtmlEscaped();
@@ -847,9 +858,10 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
                                   : QMessageBox::Warning);
   box.setWindowTitle(text.title);
   box.setTextFormat(Qt::RichText);
-  box.setText(QStringLiteral("<b>%1</b><br/><br/>%2<br/><br/>%3")
-                  .arg(text.question.toHtmlEscaped(), labels.join("<br/>"),
-                       text.consequence.toHtmlEscaped()));
+  box.setText(
+      QStringLiteral("<b>%1</b><br/><br/>%2<br/><br/>%3")
+          .arg(text.question.toHtmlEscaped(), labels.join("<br/>"),
+               consequence.toHtmlEscaped().replace(u"\n"_s, u"<br/>"_s)));
   box.setStandardButtons(QMessageBox::No | QMessageBox::Yes);
   box.setDefaultButton(QMessageBox::No);
   box.setEscapeButton(QMessageBox::No);
@@ -859,7 +871,6 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
 
   // On the GPG runner, as the other bulk actions: one gpg run per key, each
   // waiting on the keyring lock, used to freeze the window for the whole loop.
-  const auto channel = key_list_->GetCurrentGpgContextChannel();
   auto deleted = std::make_shared<bool>(false);
   // The window can be closed while the wait's loop runs.
   const QPointer<KeyMgmt> self(this);
@@ -869,6 +880,12 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
             KeyManagementOperation::GetInstance(channel).DeleteKeys(keys);
         return {};
       });
+  // Back on the GUI thread, where the categories are read: a deleted key
+  // group leaves them, as it does from the group dialog. Not when the
+  // database was reloaded meanwhile: its repositories are being reclaimed.
+  if (!IsRetiredChannelHandle(channel)) {
+    Shell::ForgetDeletedKeyGroups(channel, keys);
+  }
   if (self == nullptr) return;
 
   emit SignalKeyStatusUpdated();

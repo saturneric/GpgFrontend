@@ -28,7 +28,12 @@
 
 #include <gtest/gtest.h>
 
+#include "core/GpgCoreEngineTest.h"
+#include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/model/GpgAbstractKey.h"
+#include "core/model/GpgKeyGroup.h"
 #include "shell/rules/KeyGroupRules.h"
 
 namespace GpgFrontend::Test {
@@ -111,6 +116,46 @@ TEST(ShellKeyGroupRulesTest, ThePhonesDeletionNamesTheParentsInTheSameWords) {
   EXPECT_TRUE(parents.contains("Ops, Release"));
   EXPECT_TRUE(Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"})
                   .endsWith(parents));
+}
+
+// A key group deleted from the key manager's list, with other keys or alone,
+// leaves its categories as it does from the group dialog, and the groups
+// holding it are named before it goes.
+TEST_P(GpgCoreEngineTest, ShellAKeyGroupDeletedFromTheListLeavesItsCategories) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  auto& categories = KeyCategoryRepository::GetInstance(Channel());
+
+  GpgKeyGroup child("listed child", {}, {}, {});
+  const auto child_id = child.ID();
+  groups.AddKeyGroup(child);
+  GpgKeyGroup parent("holding parent", {}, {}, {});
+  const auto parent_id = parent.ID();
+  groups.AddKeyGroup(parent);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(parent_id, groups.KeyGroup(child_id)));
+  const auto category_id = categories.AddCategory(u"Listed Work"_s);
+  ASSERT_FALSE(category_id.isEmpty());
+  ASSERT_TRUE(categories.AddKey2Category(category_id, child_id));
+
+  const GpgAbstractKeyPtrList doomed{groups.KeyGroup(child_id)};
+  EXPECT_EQ(Shell::KeyGroupParentNames(Channel(), doomed),
+            QStringList{u"holding parent"_s});
+  // A parent deleted along with it loses nothing worth naming.
+  EXPECT_TRUE(
+      Shell::KeyGroupParentNames(
+          Channel(), {groups.KeyGroup(child_id), groups.KeyGroup(parent_id)})
+          .isEmpty());
+
+  // Not gone yet: its place stays.
+  Shell::ForgetDeletedKeyGroups(Channel(), doomed);
+  EXPECT_TRUE(categories.Contains(category_id, child_id));
+
+  EXPECT_TRUE(
+      KeyManagementOperation::GetInstance(Channel()).DeleteKeys(doomed));
+  Shell::ForgetDeletedKeyGroups(Channel(), doomed);
+  EXPECT_FALSE(categories.Contains(category_id, child_id));
+
+  categories.Remove(category_id);
+  groups.Remove(parent_id);
 }
 
 }  // namespace GpgFrontend::Test

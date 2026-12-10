@@ -29,6 +29,7 @@
 #pragma once
 
 #include "GFShellExport.h"
+#include "core/typedef/GpgTypedef.h"
 
 namespace GpgFrontend {
 class GpgAbstractKey;
@@ -63,6 +64,23 @@ auto GF_SHELL_EXPORT DeleteKeyGroup(int channel, const QString& group_id)
 /// The names of the key groups @p group_id is a member of, which lose it
 /// when it is deleted (a group gone from the list by its id).
 auto GF_SHELL_EXPORT KeyGroupParentNames(int channel, const QString& group_id)
+    -> QStringList;
+
+/**
+ * @brief Take the key groups among @p keys that are gone from the key
+ * database out of every category they were put in, as DeleteKeyGroup() does.
+ *
+ * For groups deleted with other keys, through the key management facade,
+ * which may run off the GUI thread. Call it where the categories are read.
+ */
+void GF_SHELL_EXPORT ForgetDeletedKeyGroups(int channel,
+                                            const GpgAbstractKeyPtrList& keys);
+
+/// The names of the key groups that lose a member when @p keys are deleted:
+/// those holding a key group among @p keys, other than the ones deleted
+/// with it. Each name once.
+auto GF_SHELL_EXPORT KeyGroupParentNames(int channel,
+                                         const GpgAbstractKeyPtrList& keys)
     -> QStringList;
 
 /**
