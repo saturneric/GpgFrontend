@@ -31,11 +31,15 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <atomic>
 #include <functional>
 
 #include "GpgFrontendTest.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/module/ModuleSettingsPolicy.h"
 #include "sdk/GFSDKHostApi.h"
 #include "ui/UISignalStation.h"
 #include "ui/command/CommandRegistry.h"
@@ -1295,6 +1299,66 @@ assert(not pcall(state.host, "general/anything"))
   ASSERT_TRUE(Load(*rt, R"lua(
 ui.subscribe { event = "document.saved", handler = function()
   state.set("lua_test/colour", nil) state.set("lua_test/list", nil) end }
+)lua"));
+  rt->Deliver("document.saved", {});
+}
+
+// What a restarted process reads. The settings file keeps a boolean or a
+// number only as text unless it is stored typed, and every string, "false"
+// included, is true in Lua.
+TEST_F(LuaApiTest, StateKeepsItsTypesAcrossARestart) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+ui.subscribe { event = "app.ui_ready", handler = function()
+  state.set("lua_test/flag", false)
+  state.set("lua_test/count", 5)
+  state.set("lua_test/ratio", 2.5)
+  state.set("lua_test/list", { 1, 2, 3 })
+end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+
+  // This process still holds the values it wrote. Read them back from a copy
+  // of the file, as the next start would, and put those in their place.
+  {
+    auto settings = GetSettings();
+    settings.sync();
+    if (!QFileInfo(settings.fileName()).isFile()) {
+      GTEST_SKIP() << "the settings are not kept in a file here";
+    }
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto copy = dir.filePath("reread.ini");
+    ASSERT_TRUE(QFile::copy(settings.fileName(), copy));
+    QSettings reread(copy, QSettings::IniFormat);
+    for (const auto* key : {"lua_test/flag", "lua_test/count", "lua_test/ratio",
+                            "lua_test/list"}) {
+      const auto full = Module::ResolveModuleSettingKey(
+          kModule, Module::ModuleSettingScope::kMODULE, key, true);
+      ASSERT_TRUE(reread.contains(full)) << full.toStdString();
+      settings.setValue(full, reread.value(full));
+    }
+  }
+
+  QString error;
+  EXPECT_TRUE(Load(*rt, R"lua(
+local flag = state.get("lua_test/flag")
+assert(flag == false, "flag: " .. tostring(flag) .. " " .. type(flag))
+local count = state.get("lua_test/count")
+assert(math.type(count) == "integer" and count == 5, tostring(count))
+assert(state.get("lua_test/ratio") == 2.5)
+local list = state.get("lua_test/list")
+assert(#list == 3 and math.type(list[3]) == "integer", tostring(list[3]))
+)lua",
+                   &error))
+      << error.toStdString();
+
+  ASSERT_TRUE(Load(*rt, R"lua(
+ui.subscribe { event = "document.saved", handler = function()
+  for _, k in ipairs({ "flag", "count", "ratio", "list" }) do
+    state.set("lua_test/" .. k, nil)
+  end
+end }
 )lua"));
   rt->Deliver("document.saved", {});
 }

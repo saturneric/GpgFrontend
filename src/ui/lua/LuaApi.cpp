@@ -339,6 +339,13 @@ void ReturnVariant(lua_State* L, BindingOutcome& out, const QVariant& v,
   });
 }
 
+/// What state.set() stored, as NodeToVariant() made it: typed CBOR, or a plain
+/// value from before it was stored typed, which reads as it always did.
+auto StoredStateValue(const QVariant& stored) -> QVariant {
+  if (stored.metaType().id() != QMetaType::QCborValue) return stored;
+  return stored.value<QCborValue>().toVariant();
+}
+
 auto Caller(const LuaModuleRuntime& rt, const QString& source)
     -> CommandCaller {
   return CommandCaller{rt.Module(), rt.Caps(), source};
@@ -1176,7 +1183,7 @@ void LuaApi::StateGet(lua_State* L, BindingOutcome& out) {
       return 1;
     });
   }
-  ReturnVariant(L, out, settings.value(full), rt->state_tag_);
+  ReturnVariant(L, out, StoredStateValue(settings.value(full)), rt->state_tag_);
 }
 
 void LuaApi::StateSet(lua_State* L, BindingOutcome& out) {
@@ -1202,7 +1209,11 @@ void LuaApi::StateSet(lua_State* L, BindingOutcome& out) {
   if (!value.has_value()) return FailWith(out, "state.set: " + error);
   auto settings = GetSettings();
   if (value->isValid()) {
-    settings.setValue(full, *value);
+    // Stored typed: the settings file keeps a boolean or a number only as
+    // text, so after a restart false read back as the string "false", which
+    // Lua takes as true. A CBOR value keeps its type in the file.
+    settings.setValue(full,
+                      QVariant::fromValue(QCborValue::fromVariant(*value)));
   } else {
     settings.remove(full);
   }
