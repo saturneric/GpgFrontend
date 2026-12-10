@@ -656,13 +656,17 @@ class WinHtmlViewRenderer : public HtmlViewRenderer {
     if (!env10) {
       // No engine after all: the provider withdraws itself, every view it
       // was asked for is destroyed with LOST, and mail falls back to source.
+      // Queued: this may be inside Create, whose view the service has yet
+      // to record, as the web editor's engine does.
       LOG_W() << "the WebView2 environment could not be created:"
               << QString::number(result, 16);
       environment_failed_ = true;
       creating_ = false;
       waiting_.clear();
-      HtmlViewService::Instance().UnregisterProvider(
-          kOwner, QString::fromLatin1(kPlatformHtmlViewRendererName));
+      QTimer::singleShot(0, &HtmlViewService::Instance(), [] {
+        HtmlViewService::Instance().UnregisterProvider(
+            kOwner, QString::fromLatin1(kPlatformHtmlViewRendererName));
+      });
       return;
     }
     environment_.Keep(environment);
