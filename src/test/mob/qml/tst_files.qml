@@ -466,6 +466,28 @@ Item {
             ws.clear()
         }
 
+        // The details follow their file from the moment they are asked for:
+        // a change while the sheet still comes up is not missed.
+        function test_details_follow_their_file_as_they_come_up() {
+            const ws = files.workspace
+            ws.addFiles([Qt.resolvedUrl("tst_files.qml")])
+            const id = ws.idNamed("tst_files.qml")
+            files.fileDetails.begin(id)
+            verify(!files.fileDetails.opened)
+            ws.setSelected(id, true)
+            tryVerify(() => files.fileDetails.opened)
+            compare(files.fileDetails.file.chosen, true)
+            files.fileDetails.close()
+            tryVerify(() => !files.fileDetails.visible)
+
+            // Taken off the list meanwhile: the details go with it.
+            files.fileDetails.begin(id)
+            verify(!files.fileDetails.opened)
+            ws.remove([id])
+            tryVerify(() => !files.fileDetails.visible)
+            ws.clear()
+        }
+
         // A file's details: its name, size and SHA-256, worked out once the
         // sheet is open.
         function test_details_show_the_file_s_hash() {
