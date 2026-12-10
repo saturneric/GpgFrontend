@@ -40,6 +40,12 @@
 #include <fcntl.h>
 #endif
 
+#ifdef Q_OS_MACOS
+#include <sys/xattr.h>
+
+#include <array>
+#endif
+
 namespace GpgFrontend::Test {
 
 // The portable half of the platform layer, and the parts of the OS half whose
@@ -331,6 +337,29 @@ TEST(PlatformFsTest, ExcludeFromIndexAndBackupLeavesTheDirectoryUsable) {
   QFile file(dir.filePath("after"));
   EXPECT_TRUE(file.open(QIODevice::WriteOnly));
 }
+
+#ifdef Q_OS_MACOS
+
+TEST(PlatformFsTest, ExcludeFromIndexAndBackupMarksTheFolderAsTimeMachineDoes) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  Platform::ExcludeFromIndexAndBackup(dir.path());
+
+  EXPECT_TRUE(QFileInfo::exists(dir.filePath(".metadata_never_index")));
+  // What `tmutil addexclusion` writes: "com.apple.backupd" as a binary
+  // property list.
+  std::array<char, 128> value{};
+  const auto size = getxattr(QFile::encodeName(dir.path()).constData(),
+                             "com.apple.metadata:com_apple_backup_excludeItem",
+                             value.data(), value.size(), 0, 0);
+  ASSERT_GT(size, 0);
+  const QByteArray stored(value.data(), static_cast<qsizetype>(size));
+  EXPECT_TRUE(stored.startsWith("bplist00"));
+  EXPECT_TRUE(stored.contains("com.apple.backupd"));
+}
+
+#endif  // Q_OS_MACOS
 
 #ifdef Q_OS_UNIX
 
