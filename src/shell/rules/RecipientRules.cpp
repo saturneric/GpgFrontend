@@ -62,9 +62,7 @@ auto RecipientsMixPostQuantumAndClassical(int channel,
     QList<bool> usable;
     QList<bool> pinned;
     for (const auto& s_key : gpg_key->SubKeys()) {
-      if (!s_key.IsHasEncrCap() || s_key.IsRevoked() || s_key.IsExpired()) {
-        continue;
-      }
+      if (!IsUsableEncryptionSubkey(s_key)) continue;
       const auto algo = KeyGenerateInfo::SearchKeyAlgoByAlgoId(s_key.AlgoId());
       const bool pq = algo.has_value() && algo->IsPostQuantum();
       usable.append(pq);

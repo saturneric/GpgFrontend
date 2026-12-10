@@ -489,6 +489,32 @@ TEST(ShellKeyPresentationTest, ThePostQuantumMixIsJudgedOnRealSubkeys) {
   // CoreRecipientMixIsReadFromKeyAlgoMetadataTest, which has real keys.
 }
 
+// The mix check kept its own copy of the usable-subkey rule, without the
+// disabled check: a disabled classical subkey still counted as one the engine
+// might use, and a post-quantum-only recipient read as mixed.
+TEST(ShellKeyPresentationTest, ADisabledSubkeyIsNotCountedInTheMix) {
+  const auto recipient = [](const QString& fpr, bool with_classical) {
+    GFKeyMetadata meta;
+    meta.fpr = fpr;
+    meta.key_id = fpr.right(16);
+    meta.subkeys.append(Part(fpr, true, true, false, false));
+    auto pq = Part(fpr.left(39) + u"a"_s, false, false, true, false);
+    pq.algo_string = u"ky768_cv25519"_s;
+    meta.subkeys.append(pq);
+    if (with_classical) {
+      auto classical = Part(fpr.left(39) + u"b"_s, false, false, true, false);
+      classical.algo_string = u"cv25519"_s;
+      classical.is_disabled = true;
+      meta.subkeys.append(classical);
+    }
+    return GpgAbstractKeyPtr(QSharedPointer<GpgKey>::create(meta));
+  };
+
+  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical(
+      kGpgFrontendDefaultChannel, {recipient(QString(40, u'5'), false),
+                                   recipient(QString(40, u'6'), true)}));
+}
+
 // A subkey is named by its fingerprint until it is deleted or revoked, and
 // its position is read from the key as it is then: a position taken from an
 // older reading named the next subkey once one before it had gone.
