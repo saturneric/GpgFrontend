@@ -143,10 +143,14 @@ Page {
                 visible: profileStore.busy
                 spacing: Theme.gap
 
-                BusyIndicator {
-                    running: profileStore.busy
+                // Made only while seen: switched off out of sight (the
+                // page left while the file was worked on), it kept the
+                // window drawing frame after frame.
+                Loader {
+                    active: profileStore.busy && page.visible
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
+                    sourceComponent: BusyIndicator {}
                 }
                 Label {
                     Layout.fillWidth: true

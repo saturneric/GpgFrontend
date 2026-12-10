@@ -531,13 +531,34 @@ Item {
             // Still loading (nothing is ever read in these tests).
             keys.loading = true
             verify(!empty.visible)
-            verify(findByName(keys, "keysLoading").running)
+            verify(findByName(keys, "keysLoading").active)
             keys.loading = false
             tryVerify(() => empty.visible)
             compare(empty.text, "No keys yet.")
             verify(empty.detail.indexOf("+") >= 0)
             // Nothing failed: nothing to try again.
             verify(!findByName(keys, "retryKeys").visible)
+        }
+
+        // Reading that ends while the page is out of sight (another tab)
+        // leaves the window idle: a progress switched off unseen kept it
+        // drawing frame after frame, and every tap then waited for one.
+        function test_reading_ended_out_of_sight_leaves_the_window_idle() {
+            const window = root.Window.window
+            keys.loading = true
+            wait(100)
+            keys.visible = false
+            wait(100)
+            keys.loading = false
+            // What was drawing settles first.
+            wait(400)
+            let frames = 0
+            const count = () => { ++frames }
+            window.frameSwapped.connect(count)
+            wait(1000)
+            window.frameSwapped.disconnect(count)
+            keys.visible = true
+            verify(frames < 10, frames + " frames drawn with nothing moving")
         }
 
         // The refresh room: rows sit under it (the list's top margin), the

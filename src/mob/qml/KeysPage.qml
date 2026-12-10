@@ -305,16 +305,19 @@ Page {
             }
 
             // With no rows yet: in the middle of the empty list. (With rows,
-            // the progress is the refresh room's, above them.)
-            BusyIndicator {
+            // the progress is the refresh room's, above them.) Made only
+            // while the page is seen: switched off out of sight (on another
+            // tab), it kept the window drawing frame after frame.
+            Loader {
                 objectName: "keysLoading"
                 parent: list
                 anchors.centerIn: parent
                 // Never a second one beside the switching sheet's, nor
                 // just before it comes up.
-                running: filtered.count === 0
-                         && (page.loading || KeyListController.refreshing || page.creatingKey)
-                         && !page.databaseSwitch.opened && !page.databaseSwitch.switching
+                active: page.visible && filtered.count === 0
+                        && (page.loading || KeyListController.refreshing || page.creatingKey)
+                        && !page.databaseSwitch.opened && !page.databaseSwitch.switching
+                sourceComponent: BusyIndicator {}
             }
         }
     }
