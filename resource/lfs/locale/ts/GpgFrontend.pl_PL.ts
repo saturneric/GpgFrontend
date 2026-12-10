@@ -25497,6 +25497,36 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
         <translation>Klucze publiczne nie są tajne, więc każdy może otworzyć pakiet. Nadal jest on zapieczętowany (XChaCha20-Poly1305), więc uszkodzony lub zmieniony pakiet nie zostanie odczytany.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="473"/>
+        <source>Its library changed after it was verified: %1</source>
+        <translation>Jego biblioteka zmieniła się po weryfikacji: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="485"/>
+        <source>Files appeared beside its library after it was verified: %1</source>
+        <translation>Po weryfikacji obok jego biblioteki pojawiły się pliki: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="494"/>
+        <source>Its library could not be loaded: %1</source>
+        <translation>Nie można załadować jego biblioteki: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="509"/>
+        <source>Its library is not a usable module. It may have been built for another version of this application.</source>
+        <translation>Jego biblioteka nie jest użytecznym modułem. Mogła zostać zbudowana dla innej wersji tej aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="520"/>
+        <source>Its manifest says %1 and the module inside says %2.</source>
+        <translation>Jego manifest podaje %1, a zawarty moduł podaje %2.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="530"/>
+        <source>Its manifest says version %1 and the module inside says %2.</source>
+        <translation>Jego manifest podaje wersję %1, a zawarty moduł podaje %2.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

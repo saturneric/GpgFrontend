@@ -26494,6 +26494,36 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
         <translation>公钥并非机密，因此任何人都能打开此密钥包。但它仍然是密封的 (XChaCha20-Poly1305)，损坏或被篡改的密钥包不会被读取。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="473"/>
+        <source>Its library changed after it was verified: %1</source>
+        <translation>其库在验证后发生了变化：%1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="485"/>
+        <source>Files appeared beside its library after it was verified: %1</source>
+        <translation>验证后其库旁出现了文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="494"/>
+        <source>Its library could not be loaded: %1</source>
+        <translation>无法加载其库：%1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="509"/>
+        <source>Its library is not a usable module. It may have been built for another version of this application.</source>
+        <translation>其库不是可用的模块。它可能是为本应用的其他版本构建的。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="520"/>
+        <source>Its manifest says %1 and the module inside says %2.</source>
+        <translation>其清单写的是 %1，而内部模块写的是 %2。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="530"/>
+        <source>Its manifest says version %1 and the module inside says %2.</source>
+        <translation>其清单写的是版本 %1，而内部模块写的是 %2。</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

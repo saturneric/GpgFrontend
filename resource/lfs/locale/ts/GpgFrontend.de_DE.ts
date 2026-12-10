@@ -26573,6 +26573,36 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
         <translation>Öffentliche Schlüssel sind nicht geheim, daher kann jeder das Paket öffnen. Es ist trotzdem versiegelt (XChaCha20-Poly1305), sodass ein beschädigtes oder verändertes Paket nicht gelesen wird.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="473"/>
+        <source>Its library changed after it was verified: %1</source>
+        <translation>Seine Bibliothek hat sich nach der Prüfung geändert: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="485"/>
+        <source>Files appeared beside its library after it was verified: %1</source>
+        <translation>Nach der Prüfung sind neben seiner Bibliothek Dateien aufgetaucht: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="494"/>
+        <source>Its library could not be loaded: %1</source>
+        <translation>Seine Bibliothek konnte nicht geladen werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="509"/>
+        <source>Its library is not a usable module. It may have been built for another version of this application.</source>
+        <translation>Seine Bibliothek ist kein nutzbares Modul. Sie wurde möglicherweise für eine andere Version dieser Anwendung erstellt.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="520"/>
+        <source>Its manifest says %1 and the module inside says %2.</source>
+        <translation>Sein Manifest nennt %1, das enthaltene Modul aber %2.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="530"/>
+        <source>Its manifest says version %1 and the module inside says %2.</source>
+        <translation>Sein Manifest nennt Version %1, das enthaltene Modul aber %2.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

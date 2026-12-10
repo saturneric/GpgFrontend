@@ -26595,6 +26595,36 @@ Deshaga esos cambios o elija Cancelar para descartar todo lo que cambió en este
         <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
         <translation>Las claves públicas no son secretas, así que cualquiera puede abrir el paquete. Aun así está sellado (XChaCha20-Poly1305), por lo que un paquete dañado o modificado no se lee.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="473"/>
+        <source>Its library changed after it was verified: %1</source>
+        <translation>Su biblioteca cambió después de ser verificada: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="485"/>
+        <source>Files appeared beside its library after it was verified: %1</source>
+        <translation>Aparecieron archivos junto a su biblioteca después de ser verificada: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="494"/>
+        <source>Its library could not be loaded: %1</source>
+        <translation>No se pudo cargar su biblioteca: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="509"/>
+        <source>Its library is not a usable module. It may have been built for another version of this application.</source>
+        <translation>Su biblioteca no es un módulo utilizable. Puede que se haya compilado para otra versión de esta aplicación.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="520"/>
+        <source>Its manifest says %1 and the module inside says %2.</source>
+        <translation>Su manifiesto indica %1 y el módulo que contiene indica %2.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="530"/>
+        <source>Its manifest says version %1 and the module inside says %2.</source>
+        <translation>Su manifiesto indica la versión %1 y el módulo que contiene indica %2.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

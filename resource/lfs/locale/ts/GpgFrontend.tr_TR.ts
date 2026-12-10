@@ -24792,6 +24792,36 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <source>Public keys are not secret, so anyone can open the package. It is still sealed (XChaCha20-Poly1305), so a damaged or changed package is not read.</source>
         <translation>Açık anahtarlar gizli değildir; bu yüzden paketi herkes açabilir. Yine de mühürlüdür (XChaCha20-Poly1305), bu nedenle hasarlı veya değiştirilmiş bir paket okunmaz.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="473"/>
+        <source>Its library changed after it was verified: %1</source>
+        <translation>Kitaplığı doğrulandıktan sonra değişti: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="485"/>
+        <source>Files appeared beside its library after it was verified: %1</source>
+        <translation>Doğrulandıktan sonra kitaplığının yanında dosyalar belirdi: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="494"/>
+        <source>Its library could not be loaded: %1</source>
+        <translation>Kitaplığı yüklenemedi: %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="509"/>
+        <source>Its library is not a usable module. It may have been built for another version of this application.</source>
+        <translation>Kitaplığı kullanılabilir bir modül değil. Bu uygulamanın başka bir sürümü için derlenmiş olabilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="520"/>
+        <source>Its manifest says %1 and the module inside says %2.</source>
+        <translation>Bildirimi %1 diyor, içindeki modül ise %2 diyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/core/module/ModuleManager.cpp" line="530"/>
+        <source>Its manifest says version %1 and the module inside says %2.</source>
+        <translation>Bildirimi %1 sürümünü diyor, içindeki modül ise %2 diyor.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>
