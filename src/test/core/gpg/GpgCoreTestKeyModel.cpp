@@ -473,6 +473,38 @@ TEST_F(GpgCoreTest, GpgKeyTableModelExpireColumnData) {
   EXPECT_TRUE(cell(11).isEmpty());
 }
 
+// SubKeys() lists the primary key first. The Subkey(s) column counted it, and
+// its tooltip listed the primary's own ID as a subkey; the key tree leaves it
+// out.
+TEST_F(GpgCoreTest, GpgKeyTableModelSubkeysLeaveOutThePrimary) {
+  auto model = MakeGpgKeyTableModel(kGpgFrontendDefaultChannel);
+  ASSERT_TRUE(model != nullptr);
+
+  int target_row = -1;
+  for (int r = 0; r < model->rowCount({}); ++r) {
+    if (model->data(model->index(r, 6, {}), Qt::DisplayRole).toString() ==
+        "81704859182661FB") {
+      target_row = r;
+      break;
+    }
+  }
+  ASSERT_GE(target_row, 0);
+  // The primary key and one subkey.
+  const auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                       .GetKey("9490795B78F8AFE9F93BD09281704859182661FB");
+  ASSERT_EQ(key.SubKeys().size(), 2);
+  const auto subkey_id = key.SubKeys().at(1).ID();
+
+  const auto index = model->index(target_row, 10, {});
+  EXPECT_EQ(model->data(index, Qt::DisplayRole).toInt(), 1);
+  EXPECT_EQ(model->data(index, GpgKeyTableModel::kSortKeyRole).toInt(), 1);
+
+  const auto tooltip = model->data(index, Qt::ToolTipRole).toString();
+  EXPECT_TRUE(tooltip.contains(subkey_id)) << tooltip.toStdString();
+  EXPECT_FALSE(tooltip.contains(u"- ID: 81704859182661FB"_s))
+      << tooltip.toStdString();
+}
+
 // Key status used to be conveyed by the row background tint alone: not
 // readable by a screen reader, not sortable, and expired and revoked shared one
 // colour. The Status column says it in words.

@@ -40,6 +40,19 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/// @p key's subkeys, without the primary key SubKeys() lists first: the key
+/// tree leaves it out as well, and its own row already stands for it.
+auto SubkeysOf(const GpgKey *key) -> QList<GpgSubKey> {
+  auto s_keys = key->SubKeys();
+  s_keys.removeIf(
+      [key](const GpgSubKey &s_key) { return s_key.ID() == key->ID(); });
+  return s_keys;
+}
+
+}  // namespace
+
 GpgKeyTableModel::GpgKeyTableModel(int channel,
                                    const GpgAbstractKeyPtrList &keys,
                                    QObject *parent)
@@ -119,7 +132,7 @@ auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
       return key->Algo();
     }
     case kSUBKEYS_NUMBER_COLUMN: {
-      return static_cast<int>(gpg_key->SubKeys().size());
+      return static_cast<int>(SubkeysOf(gpg_key).size());
     }
     case kCOMMENT_COLUMN: {
       return key->Comment();
@@ -230,7 +243,7 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
       // Already an int in the display role, but going through the text would
       // put "10" before "2".
       if (gpg_key != nullptr) {
-        return static_cast<int>(gpg_key->SubKeys().size());
+        return static_cast<int>(SubkeysOf(gpg_key).size());
       }
       auto *key_group = dynamic_cast<GpgKeyGroup *>(key.get());
       return key_group != nullptr ? static_cast<int>(key_group->KeyIds().size())
@@ -258,7 +271,7 @@ auto GpgKeyTableModel::table_tooltip_by_gpg_key(const QModelIndex & /*index*/,
                        (key->Comment().isEmpty() ? "<" + tr("No Comment") + ">"
                                                  : key->Comment());
 
-  const auto s_keys = key->SubKeys();
+  const auto s_keys = SubkeysOf(key);
   if (!s_keys.empty()) {
     tooltip_lines << "";
     tooltip_lines << tr("SubKeys (up to 8):");
