@@ -7550,6 +7550,11 @@ Es posible que el destino esté en otro volumen o que no tenga los permisos sufi
             <numerusform>%n archivos guardados.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1231"/>
+        <source>The copy was stopped. What was copied stays in the folder.</source>
+        <translation>La copia se detuvo. Lo que ya se copió permanece en la carpeta.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -8953,6 +8958,16 @@ Open it in your browser?</source>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1317"/>
         <source>The operation completed with warnings. The message below is all that was reported.</source>
         <translation>La operación se completó con advertencias. El mensaje siguiente es todo lo que se reportó.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1871"/>
+        <source>The module could not complete the operation.</source>
+        <translation>El módulo no pudo completar la operación.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
+        <source>The module could not complete the operation: %1</source>
+        <translation>El módulo no pudo completar la operación: %1</translation>
     </message>
 </context>
 <context>

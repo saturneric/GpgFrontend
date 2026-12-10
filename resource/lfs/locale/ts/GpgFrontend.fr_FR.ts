@@ -7529,6 +7529,11 @@ La cible est peut-être sur un autre volume, ou vous n&apos;avez pas les autoris
             <numerusform>%n fichiers enregistrés.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1231"/>
+        <source>The copy was stopped. What was copied stays in the folder.</source>
+        <translation>La copie a été arrêtée. Ce qui a déjà été copié reste dans le dossier.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -8932,6 +8937,16 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1317"/>
         <source>The operation completed with warnings. The message below is all that was reported.</source>
         <translation>L&apos;opération s&apos;est terminée avec des avertissements. Le message ci-dessous est tout ce qui a été signalé.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1871"/>
+        <source>The module could not complete the operation.</source>
+        <translation>Le module n&apos;a pas pu terminer l&apos;opération.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
+        <source>The module could not complete the operation: %1</source>
+        <translation>Le module n&apos;a pas pu terminer l&apos;opération : %1</translation>
     </message>
 </context>
 <context>

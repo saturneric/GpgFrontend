@@ -7410,6 +7410,11 @@ Cel może znajdować się na innym wolumenie lub możesz nie mieć wystarczając
             <numerusform>Zapisano %n plików.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1231"/>
+        <source>The copy was stopped. What was copied stays in the folder.</source>
+        <translation>Kopiowanie zostało zatrzymane. To, co skopiowano, pozostaje w folderze.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -8774,6 +8779,16 @@ Otworzyć go w przeglądarce?</translation>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1317"/>
         <source>The operation completed with warnings. The message below is all that was reported.</source>
         <translation>Operacja zakończyła się z ostrzeżeniami. Poniższy komunikat to wszystko, co zgłoszono.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1871"/>
+        <source>The module could not complete the operation.</source>
+        <translation>Moduł nie mógł ukończyć operacji.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
+        <source>The module could not complete the operation: %1</source>
+        <translation>Moduł nie mógł ukończyć operacji: %1</translation>
     </message>
 </context>
 <context>

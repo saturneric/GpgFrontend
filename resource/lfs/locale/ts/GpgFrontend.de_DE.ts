@@ -7529,6 +7529,11 @@ Das Ziel befindet sich möglicherweise auf einem anderen Datenträger oder Sie h
             <numerusform>%n Dateien gespeichert.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FileTreeView.cpp" line="1231"/>
+        <source>The copy was stopped. What was copied stays in the folder.</source>
+        <translation>Das Kopieren wurde angehalten. Bereits Kopiertes bleibt im Ordner.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FindWidget</name>
@@ -8931,6 +8936,16 @@ Im Browser öffnen?</translation>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1317"/>
         <source>The operation completed with warnings. The message below is all that was reported.</source>
         <translation>Der Vorgang wurde mit Warnungen abgeschlossen. Die folgende Meldung ist alles, was gemeldet wurde.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1871"/>
+        <source>The module could not complete the operation.</source>
+        <translation>Das Modul konnte den Vorgang nicht abschließen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
+        <source>The module could not complete the operation: %1</source>
+        <translation>Das Modul konnte den Vorgang nicht abschließen: %1</translation>
     </message>
 </context>
 <context>
