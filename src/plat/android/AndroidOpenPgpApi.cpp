@@ -43,6 +43,8 @@
 #include <memory>
 #include <mutex>
 
+#include "plat/android/AndroidJni.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -105,14 +107,6 @@ auto FromJava(JNIEnv* env, jstring value) -> QString {
 auto ToJava(JNIEnv* env, const QString& value) -> jstring {
   return env->NewString(reinterpret_cast<const jchar*>(value.utf16()),
                         static_cast<jsize>(value.size()));
-}
-
-/// Run @p work on the application's thread.
-template <typename Work>
-void OnAppThread(Work work) {
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(app, std::move(work), Qt::QueuedConnection);
 }
 
 /**
@@ -463,9 +457,10 @@ void Unlocked(int request, bool ok) {
 
 void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jstring caller,
                           jstring action, jint request) {
-  OnAppThread([fpr = FromJava(env, fpr), caller = FromJava(env, caller),
-               action = FromJava(env, action),
-               request = static_cast<int>(request)]() {
+  AndroidJni::OnAppThread([fpr = FromJava(env, fpr),
+                           caller = FromJava(env, caller),
+                           action = FromJava(env, action),
+                           request = static_cast<int>(request)]() {
     const auto hooks = Hooks();
     if (hooks == nullptr || !hooks->unlock) {
       Unlocked(request, false);
@@ -478,8 +473,9 @@ void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jstring caller,
 
 void JNICALL NativeAllow(JNIEnv* env, jclass, jstring caller, jstring cert,
                          jstring label) {
-  OnAppThread([caller = FromJava(env, caller), cert = FromJava(env, cert),
-               label = FromJava(env, label)]() {
+  AndroidJni::OnAppThread([caller = FromJava(env, caller),
+                           cert = FromJava(env, cert),
+                           label = FromJava(env, label)]() {
     const auto hooks = Hooks();
     if (hooks != nullptr && hooks->allow) hooks->allow(caller, cert, label);
   });

@@ -43,7 +43,7 @@
 #include <mutex>
 #include <utility>
 
-#include "core/utils/MemoryUtils.h"
+#include "plat/android/AndroidJni.h"
 
 namespace GpgFrontend {
 
@@ -61,7 +61,7 @@ auto Activity() -> QJniObject {
   QJniEnvironment env;
   if (env.checkAndClearExceptions()) host = QJniObject();
   if (host.isValid()) return host;
-  return QJniObject(QNativeInterface::QAndroidApplication::context());
+  return AndroidJni::AppContext();
 }
 
 /// The callbacks waiting for Java's answers, by request number. Java answers
@@ -106,34 +106,16 @@ auto Checks() -> Pending<BiometricCallback>& {
   return pending;
 }
 
-/// What @p bytes holds, copied out and zeroed in the Java heap.
-auto TakeBytes(JNIEnv* env, jbyteArray bytes) -> std::optional<GFBuffer> {
-  if (bytes == nullptr) return std::nullopt;
-  const auto length = env->GetArrayLength(bytes);
-  auto* data = env->GetPrimitiveArrayCritical(bytes, nullptr);
-  if (data == nullptr) return std::nullopt;
-  GFBuffer secret(static_cast<const char*>(data), static_cast<size_t>(length));
-  SecureWipeMemory(data, static_cast<size_t>(length));
-  env->ReleasePrimitiveArrayCritical(bytes, data, 0);
-  return secret;
-}
-
-/// Run @p work on the application's thread.
-template <typename Work>
-void OnAppThread(Work work) {
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(app, std::move(work), Qt::QueuedConnection);
-}
-
 void JNICALL OnSecretPromptAnswered(JNIEnv* env, jclass, jint request,
                                     jbyteArray secret, jboolean remember) {
-  SecretPromptAnswer answer{TakeBytes(env, secret), remember != JNI_FALSE};
+  SecretPromptAnswer answer{AndroidJni::TakeJavaBytes(env, secret),
+                            remember != JNI_FALSE};
   auto done = Prompts().Take(static_cast<int>(request));
   if (!done) return;
-  OnAppThread([done = std::move(done), answer = std::move(answer)]() mutable {
-    done(std::move(answer));
-  });
+  AndroidJni::OnAppThread(
+      [done = std::move(done), answer = std::move(answer)]() mutable {
+        done(std::move(answer));
+      });
 }
 
 void JNICALL OnBiometricResult(JNIEnv* env, jclass, jint request, jint status,
@@ -144,14 +126,15 @@ void JNICALL OnBiometricResult(JNIEnv* env, jclass, jint request, jint status,
       status >= 0 && status <= static_cast<jint>(BiometricStatus::kUNAVAILABLE)
           ? static_cast<BiometricStatus>(status)
           : BiometricStatus::kUNAVAILABLE;
-  if (auto bytes = TakeBytes(env, secret); bytes.has_value()) {
+  if (auto bytes = AndroidJni::TakeJavaBytes(env, secret); bytes.has_value()) {
     result.secret = std::move(*bytes);
   }
   auto done = Checks().Take(static_cast<int>(request));
   if (!done) return;
-  OnAppThread([done = std::move(done), result = std::move(result)]() mutable {
-    done(std::move(result));
-  });
+  AndroidJni::OnAppThread(
+      [done = std::move(done), result = std::move(result)]() mutable {
+        done(std::move(result));
+      });
 }
 
 void RegisterNatives() {
@@ -173,22 +156,9 @@ void RegisterNatives() {
   });
 }
 
-/// @p texts as a Java String[].
-auto StringArray(const QStringList& texts) -> QJniObject {
-  QJniEnvironment env;
-  auto* strings = env.findClass("java/lang/String");
-  auto* array =
-      env->NewObjectArray(static_cast<jsize>(texts.size()), strings, nullptr);
-  for (qsizetype i = 0; i < texts.size(); ++i) {
-    const auto text = QJniObject::fromString(texts.at(i));
-    env->SetObjectArrayElement(array, static_cast<jsize>(i),
-                               text.object<jstring>());
-  }
-  return QJniObject::fromLocalRef(array);
-}
-
 auto Texts(const BiometricTexts& texts) -> QJniObject {
-  return StringArray({texts.title, texts.subtitle, texts.fallback});
+  return AndroidJni::JavaStringArray(
+      {texts.title, texts.subtitle, texts.fallback});
 }
 
 }  // namespace
@@ -203,10 +173,10 @@ void ShowSecretPrompt(const SecretPromptSpec& spec, SecretPromptCallback done) {
   QJniObject::callStaticMethod<void>(
       kPrompt, "show", "(Landroid/app/Activity;I[Ljava/lang/String;)V",
       Activity().object(), static_cast<jint>(request),
-      StringArray({spec.title, spec.purpose, spec.message, spec.error,
-                   spec.label, spec.show, spec.ok, spec.cancel, spec.remember,
-                   spec.key_name, spec.key_email, spec.key_id, spec.repeat,
-                   spec.mismatch})
+      AndroidJni::JavaStringArray(
+          {spec.title, spec.purpose, spec.message, spec.error, spec.label,
+           spec.show, spec.ok, spec.cancel, spec.remember, spec.key_name,
+           spec.key_email, spec.key_id, spec.repeat, spec.mismatch})
           .object<jobjectArray>());
 }
 
@@ -255,30 +225,20 @@ void SealBiometricSecret(const QString& name, const GFBuffer& secret,
   RegisterNatives();
   const auto request = Checks().Add(std::move(done));
 
-  QJniEnvironment env;
-  auto* array = env->NewByteArray(static_cast<jsize>(secret.Size()));
-  if (array == nullptr) {
-    env.checkAndClearExceptions();
+  // BiometricVault takes a copy; this one is zeroed before it is let go.
+  const AndroidJni::ScopedJavaBytes array(secret);
+  if (array.Get() == nullptr) {
     if (auto failed = Checks().Take(request); failed) {
       failed({BiometricStatus::kUNAVAILABLE, {}});
     }
     return;
   }
-  env->SetByteArrayRegion(array, 0, static_cast<jsize>(secret.Size()),
-                          reinterpret_cast<const jbyte*>(secret.Data()));
   QJniObject::callStaticMethod<void>(
       kVault, "seal",
       "(Landroid/app/Activity;ILjava/lang/String;[B[Ljava/lang/String;)V",
       Activity().object(), static_cast<jint>(request),
-      QJniObject::fromString(name).object<jstring>(), array,
+      QJniObject::fromString(name).object<jstring>(), array.Get(),
       Texts(texts).object<jobjectArray>());
-  // BiometricVault took a copy; this one is zeroed before it is let go.
-  if (auto* bytes = env->GetPrimitiveArrayCritical(array, nullptr);
-      bytes != nullptr) {
-    SecureWipeMemory(bytes, secret.Size());
-    env->ReleasePrimitiveArrayCritical(array, bytes, 0);
-  }
-  env->DeleteLocalRef(array);
 }
 
 void OpenBiometricSecret(const QString& name, const BiometricTexts& texts,

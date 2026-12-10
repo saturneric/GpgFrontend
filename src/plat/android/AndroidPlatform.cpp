@@ -47,6 +47,8 @@
 #include <mutex>
 #include <utility>
 
+#include "plat/android/AndroidJni.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -54,9 +56,7 @@ namespace {
 constexpr auto kBridge = "com/bktus/gpgfrontend/PlatformBridge";
 constexpr auto kActivity = "com/bktus/gpgfrontend/GpgFrontendActivity";
 
-auto Activity() -> QJniObject {
-  return QJniObject(QNativeInterface::QAndroidApplication::context());
-}
+auto Activity() -> QJniObject { return AndroidJni::AppContext(); }
 
 void JNICALL OnShareTargetChosen(JNIEnv*, jclass, jint request) {
   ShareSession::Instance().TargetChosen(static_cast<int>(request));
@@ -69,14 +69,9 @@ auto SharedArrivedSlot() -> std::function<void()>& {
 
 void JNICALL OnShared(JNIEnv*, jclass) {
   // On Android's main thread: handed to the application's.
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(
-      app,
-      []() {
-        if (const auto& arrived = SharedArrivedSlot(); arrived) arrived();
-      },
-      Qt::QueuedConnection);
+  AndroidJni::OnAppThread([]() {
+    if (const auto& arrived = SharedArrivedSlot(); arrived) arrived();
+  });
 }
 
 auto DocumentsPickedSlot() -> DocumentsPicked& {
@@ -94,16 +89,11 @@ void JNICALL OnDocumentsPicked(JNIEnv* env, jclass, jobjectArray uris) {
             .toString();
     if (!uri.isEmpty()) urls << QUrl(uri);
   }
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(
-      app,
-      [urls]() {
-        // Taken first: what it does may ask for the picker again.
-        const auto picked = std::exchange(DocumentsPickedSlot(), {});
-        if (picked) picked(urls);
-      },
-      Qt::QueuedConnection);
+  AndroidJni::OnAppThread([urls]() {
+    // Taken first: what it does may ask for the picker again.
+    const auto picked = std::exchange(DocumentsPickedSlot(), {});
+    if (picked) picked(urls);
+  });
 }
 
 /// GpgFrontendActivity is being destroyed for good: on Android's main thread,
@@ -111,10 +101,7 @@ void JNICALL OnDocumentsPicked(JNIEnv* env, jclass, jobjectArray uris) {
 /// the window to close first, and the window refuses on a phone (Back takes
 /// the application to the background instead).
 void JNICALL OnScreenEnded(JNIEnv*, jclass) {
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(
-      app, []() { QCoreApplication::exit(0); }, Qt::QueuedConnection);
+  AndroidJni::OnAppThread([]() { QCoreApplication::exit(0); });
 }
 
 void RegisterNatives() {
@@ -173,33 +160,21 @@ void ShareFiles(const QStringList& paths, const QString& mime_type,
   auto& session = ShareSession::Instance();
   const auto request = session.Begin(std::move(done));
 
-  QJniEnvironment env;
-  auto* strings = env.findClass("java/lang/String");
-  auto* array = strings == nullptr
-                    ? nullptr
-                    : env->NewObjectArray(static_cast<jsize>(paths.size()),
-                                          strings, nullptr);
-  if (array == nullptr) {
-    // Out of memory, with an exception pending that must not reach the next
-    // JNI call.
-    env.checkAndClearExceptions();
+  // Invalid when out of memory; the exception is cleared, so that it does
+  // not reach the next JNI call.
+  const auto array = AndroidJni::JavaStringArray(paths);
+  if (!array.isValid()) {
     session.Failed(request, QStringLiteral("no share sheet"));
     return;
-  }
-  for (qsizetype i = 0; i < paths.size(); ++i) {
-    const auto path = QJniObject::fromString(paths.at(i));
-    env->SetObjectArrayElement(array, static_cast<jsize>(i),
-                               path.object<jstring>());
   }
   const auto shown = QJniObject::callStaticMethod<jboolean>(
       kBridge, "shareFiles",
       "(Landroid/app/Activity;[Ljava/lang/String;Ljava/lang/String;"
       "Ljava/lang/String;I)Z",
-      Activity().object(), array,
+      Activity().object(), array.object<jobjectArray>(),
       QJniObject::fromString(mime_type).object<jstring>(),
       QJniObject::fromString(title).object<jstring>(),
       static_cast<jint>(request));
-  env->DeleteLocalRef(array);
   if (!shown) session.Failed(request, QStringLiteral("no share sheet"));
 }
 

@@ -36,7 +36,7 @@
 #include <optional>
 
 #include "core/function/SystemSecretStore.h"
-#include "core/utils/MemoryUtils.h"
+#include "plat/android/AndroidJni.h"
 #include "plat/common/PlatformSecretStore.h"
 
 namespace GpgFrontend {
@@ -44,10 +44,6 @@ namespace GpgFrontend {
 namespace {
 
 constexpr auto kBridge = "com/bktus/gpgfrontend/SecretStoreBridge";
-
-auto Context() -> QJniObject {
-  return QJniObject(QNativeInterface::QAndroidApplication::context());
-}
 
 /// One answer from SecretStoreBridge: a status byte, then the secret for a
 /// read that worked, otherwise the reason in UTF-8.
@@ -83,24 +79,19 @@ auto TakeAnswer(const QJniObject& result) -> BridgeAnswer {
   }
 
   auto array = result.object<jbyteArray>();
-  const auto length = env->GetArrayLength(array);
-  if (length < 1) {
+  if (env->GetArrayLength(array) < 1) {
     return {SecretReadStatus::kUNAVAILABLE,
             GFBuffer(u"the keystore bridge gave no answer"_s)};
   }
 
-  auto* bytes = env->GetPrimitiveArrayCritical(array, nullptr);
-  if (bytes == nullptr) {
+  const auto bytes = AndroidJni::TakeJavaBytes(env.jniEnv(), array);
+  if (!bytes.has_value()) {
     return {SecretReadStatus::kUNAVAILABLE,
             GFBuffer(u"the keystore bridge answer could not be read"_s)};
   }
 
-  const auto* data = static_cast<const char*>(bytes);
-  BridgeAnswer answer{StatusFromByte(data[0]),
-                      GFBuffer(data + 1, static_cast<size_t>(length - 1))};
-  SecureWipeMemory(bytes, static_cast<size_t>(length));
-  env->ReleasePrimitiveArrayCritical(array, bytes, 0);
-  return answer;
+  const auto* data = bytes->Data();
+  return {StatusFromByte(data[0]), GFBuffer(data + 1, bytes->Size() - 1)};
 }
 
 /**
@@ -145,7 +136,7 @@ class AndroidSecretStore final : public SystemSecretStore {
     auto answer = TakeAnswer(QJniObject::callStaticMethod<jbyteArray>(
         kBridge, "read",
         "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)[B",
-        Context().object(), Service().object<jstring>(),
+        AndroidJni::AppContext().object(), Service().object<jstring>(),
         QJniObject::fromString(account).object<jstring>()));
 
     if (answer.status == SecretReadStatus::kOK) {
@@ -159,29 +150,18 @@ class AndroidSecretStore final : public SystemSecretStore {
   }
 
   auto Write(const QString& account, const GFBuffer& secret) -> bool override {
-    QJniEnvironment env;
-    auto* array = env->NewByteArray(static_cast<jsize>(secret.Size()));
-    if (array == nullptr) {
-      env.checkAndClearExceptions();
+    // The secret's own copy in the Java heap, zeroed before it is let go.
+    const AndroidJni::ScopedJavaBytes array(secret);
+    if (array.Get() == nullptr) {
       record(u"out of memory"_s);
       return false;
     }
-    env->SetByteArrayRegion(array, 0, static_cast<jsize>(secret.Size()),
-                            reinterpret_cast<const jbyte*>(secret.Data()));
 
     auto answer = TakeAnswer(QJniObject::callStaticMethod<jbyteArray>(
         kBridge, "write",
         "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;[B)[B",
-        Context().object(), Service().object<jstring>(),
-        QJniObject::fromString(account).object<jstring>(), array));
-
-    // The secret's own copy in the Java heap, zeroed before it is let go.
-    if (auto* bytes = env->GetPrimitiveArrayCritical(array, nullptr);
-        bytes != nullptr) {
-      SecureWipeMemory(bytes, secret.Size());
-      env->ReleasePrimitiveArrayCritical(array, bytes, 0);
-    }
-    env->DeleteLocalRef(array);
+        AndroidJni::AppContext().object(), Service().object<jstring>(),
+        QJniObject::fromString(account).object<jstring>(), array.Get()));
 
     record(QString::fromUtf8(answer.payload.ConvertToQByteArray()));
     return answer.status == SecretReadStatus::kOK;
@@ -191,7 +171,7 @@ class AndroidSecretStore final : public SystemSecretStore {
     auto answer = TakeAnswer(QJniObject::callStaticMethod<jbyteArray>(
         kBridge, "remove",
         "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)[B",
-        Context().object(), Service().object<jstring>(),
+        AndroidJni::AppContext().object(), Service().object<jstring>(),
         QJniObject::fromString(account).object<jstring>()));
 
     record(QString::fromUtf8(answer.payload.ConvertToQByteArray()));
