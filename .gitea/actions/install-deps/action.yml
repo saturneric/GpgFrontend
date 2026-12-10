@@ -1,0 +1,46 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The Ubuntu packages every job of develop-qt6.yml builds with, in one list.
+# Each job used to carry its own copy, and the copies had drifted: the
+# rPGP-only core job lacked what building sq needs, and only a warm sq cache
+# hid it.
+name: Install build dependencies
+description: Install the Ubuntu packages a GpgFrontend build and its tests need.
+
+inputs:
+  gnupg:
+    description: >-
+      Whether to install GnuPG, GpgME and what building the GnuPG libraries
+      from source needs. "false" for the rPGP-only core, whose job proves it
+      builds without them.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install packages
+      shell: bash
+      env:
+        WITH_GNUPG: ${{ inputs.gnupg }}
+      run: |
+        set -euo pipefail
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+        sudo apt-get update
+        sudo apt-get -y install build-essential binutils git cmake ccache \
+          gcc g++ ninja-build pkg-config
+        sudo apt-get -y install libarchive-dev libssl-dev libsodium-dev \
+          libgl1-mesa-dev libfuse2
+        # sq is built from crates.io (install-sq); these are its build
+        # dependencies. The Rust interop tests fail rather than skip without
+        # it (testutil::interop::require).
+        sudo apt-get -y install clang nettle-dev capnproto libsqlite3-dev
+        # System libraries the aqt-installed Qt links against.
+        sudo apt-get -y install libglu1-mesa-dev libfontconfig1-dev \
+          libx11-xcb-dev 'libxcb-*' libxkbcommon-x11-0
+        if [[ "$WITH_GNUPG" == "true" ]]; then
+          # gnupg drives the interop and module tests; the autotools build
+          # libgpg-error, libassuan and GpgME from third_party.
+          sudo apt-get -y install gnupg libgpgme-dev \
+            autoconf automake gettext texinfo
+        fi
