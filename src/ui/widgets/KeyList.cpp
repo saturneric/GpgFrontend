@@ -1487,6 +1487,15 @@ void KeyList::SlotRefresh() {
   // restore.
   const QScopedValueRollback<bool> guard(restoring_checked_keys_, true);
 
+  // The checks of a list that does not keep them are carried over, unless
+  // another database is shown now: a refresh started anywhere, an import in
+  // another window say, cleared them.
+  QStringList carried_checks;
+  if (model_ != nullptr &&
+      model_->GetGpgContextChannel() == current_gpg_context_channel_) {
+    carried_checks = model_->GetCheckedKeyIds();
+  }
+
   LOG_D() << "request new key table module, current gpg context channel: "
           << current_gpg_context_channel_;
   model_ = MakeGpgKeyTableModel(current_gpg_context_channel_);
@@ -1511,7 +1520,12 @@ void KeyList::SlotRefresh() {
   // persisted working set (also covers a key database switch). The check mode
   // goes first so a remembered multi-check is cut down to one key.
   apply_check_mode();
-  restore_checked_keys();
+  if (remember_checked_keys_ && RememberCheckedKeysEnabled()) {
+    restore_checked_keys();
+  } else if (!carried_checks.isEmpty()) {
+    model_->SetCheckedKeyIds(carried_checks);
+    update_action_state();
+  }
 
   emit SignalRefreshStatusBar(tr("Refreshing Key List..."), 3000);
   this->SlotRefreshUI();
