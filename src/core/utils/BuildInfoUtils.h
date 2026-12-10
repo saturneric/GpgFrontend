@@ -209,9 +209,27 @@ auto GF_CORE_EXPORT GetAppProfileMinReaderSchema() -> int;
 auto GF_CORE_EXPORT GetSodiumVersion() -> QString;
 
 /**
+ * @brief Which fact a BuildInfoFact is, for a reader that shows one of them
+ * its own way.
+ */
+enum class BuildInfoFactKind : std::uint8_t {
+  kVERSION,
+  kQT,
+  kGPGME,
+  kASSUAN,
+  kLIBARCHIVE,
+  kOPENSSL,
+  kSODIUM,
+  kGIT_BRANCH,
+  kGIT_COMMIT,
+  kBUILT_AT,
+};
+
+/**
  * @brief One line of what this build is made of.
  */
 struct GF_CORE_EXPORT BuildInfoFact {
+  BuildInfoFactKind kind;
   /// Untranslated, as copied ("Git Branch:"); Caption() is what is shown.
   const char* caption;
   QString value;

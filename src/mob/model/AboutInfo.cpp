@@ -100,31 +100,31 @@ AboutInfo::AboutInfo(QObject* parent) : QObject(parent) {}
 auto AboutInfo::build() const -> QVariantList {
   // The desktop's list and captions (BuildInfoFacts), shown without the
   // colon the desktop's form puts after them.
-  QList<QPair<QString, QString>> facts;
+  QVariantList rows;
   for (const auto& fact : BuildInfoFacts()) {
+    if (fact.value.isEmpty()) continue;
     auto label = fact.Caption().trimmed();
     if (label.endsWith(u':') || label.endsWith(QChar(0xFF1A))) label.chop(1);
-    facts.append({label, fact.value});
-  }
-  auto rows = Rows(facts);
-  // The commit as git abbreviates it, beside its name like the others; the
-  // whole of it is what is copied. The time it was built, short and in UTC,
-  // the zone said: the desktop's long, local form takes three lines here.
-  const auto commit = GetProjectBuildGitCommitHash();
-  const auto built = GetProjectBuildTimestamp();
-  const auto built_long = QLocale().toString(built);
-  for (auto& row : rows) {
-    auto fact = row.toMap();
-    const auto value = fact.value(QStringLiteral("value")).toString();
-    if (value == commit) {
-      fact.insert(QStringLiteral("full"), commit);
-      fact.insert(QStringLiteral("value"), commit.left(12));
-    } else if (built.isValid() && value == built_long) {
-      fact.insert(QStringLiteral("value"), BuildTimeUtc(built));
-    } else {
-      continue;
+    QVariantMap row{{QStringLiteral("label"), label},
+                    {QStringLiteral("value"), fact.value}};
+    switch (fact.kind) {
+      // The commit as git abbreviates it, beside its name like the others;
+      // the whole of it is what is copied.
+      case BuildInfoFactKind::kGIT_COMMIT:
+        row.insert(QStringLiteral("full"), fact.value);
+        row.insert(QStringLiteral("value"), fact.value.left(12));
+        break;
+      // Short and in UTC, the zone said: the desktop's long, local form takes
+      // three lines here.
+      case BuildInfoFactKind::kBUILT_AT:
+        if (const auto built = GetProjectBuildTimestamp(); built.isValid()) {
+          row.insert(QStringLiteral("value"), BuildTimeUtc(built));
+        }
+        break;
+      default:
+        break;
     }
-    row = fact;
+    rows.append(row);
   }
   return rows;
 }
