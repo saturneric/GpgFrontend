@@ -111,6 +111,8 @@ auto main(int argc, char* argv[]) -> int {
 
   QCommandLineParser parser;
   parser.addHelpOption();
+  // An option given a value name here goes into IsValueTakingOption() too:
+  // the profile scans read the command line before this parser exists.
   parser.addOptions({
       {{"v", "version"}, "show version information"},
       {{"e", "environment"}, "show environment information"},

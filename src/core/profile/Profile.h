@@ -62,6 +62,20 @@ constexpr auto kTemporaryProfileOption = "--temp-profile";
 constexpr auto kTemporaryProfileSettingsOption = "--temp-profile-settings";
 
 /**
+ * @brief Whether @p arg is an option of the application's command line that
+ * takes the next argument as its value.
+ *
+ * The one list every scan of the command line skips values by: the profile
+ * selection, and the arguments a new window is started with. main() declares
+ * the same options to its parser. Screenshot builds add hidden options of
+ * their own, which never reach either scan.
+ *
+ * @param arg one argument, as given
+ * @return true when the argument after it is its value
+ */
+auto GF_CORE_EXPORT IsValueTakingOption(const QString &arg) -> bool;
+
+/**
  * @brief Whether a new profile may start with this setting from the window
  * that made it.
  *

@@ -83,8 +83,8 @@ void OpenProfileOrWarn(QWidget* parent, const ProfileTarget& target,
 /// existed may use this many, and its owner re-typing it must not be refused.
 constexpr int kLegacyPackagePassphraseFloor = 4;
 
-/// Options whose value is a separate argument, so stripping the option also
-/// strips what belongs to it.
+/// The options that select this window's profile; stripping one also strips
+/// its value.
 const QStringList kProfileValueOptions = {"--profile",
                                           kTemporaryProfileSettingsOption};
 
@@ -257,11 +257,28 @@ auto StripProfileArgs(const QStringList& args) -> QStringList {
   if (args.isEmpty()) return out;
 
   out << args.first();
+  auto options_ended = false;
   for (int i = 1; i < args.size(); ++i) {
     const auto& arg = args.at(i);
 
+    // After "--" everything is positional, as main()'s parser reads it.
+    if (options_ended || arg == "--") {
+      options_ended = true;
+      if (arg != "--" &&
+          arg.endsWith(kProfilePackageExtension, Qt::CaseInsensitive)) {
+        continue;
+      }
+      out << arg;
+      continue;
+    }
     if (kProfileValueOptions.contains(arg)) {
       ++i;  // and its value
+      continue;
+    }
+    // Any other option's value is kept with it, whatever it looks like.
+    if (IsValueTakingOption(arg)) {
+      out << arg;
+      if (i + 1 < args.size()) out << args.at(++i);
       continue;
     }
     if (arg.startsWith("--profile=") ||

@@ -720,17 +720,29 @@ auto EphemeralProfile::Mount(const ProfileMountContext & /*ctx*/)
   return {};
 }
 
+auto IsValueTakingOption(const QString &arg) -> bool {
+  // The same options main()'s parser declares with a value name.
+  static const QStringList kValueOptions = {"--profile", "--log-level", "-l",
+                                            kTemporaryProfileSettingsOption,
+                                            "--module-status"};
+  return kValueOptions.contains(arg);
+}
+
 namespace {
 
-/// Options that consume the following argument, so a scan for a positional
-/// never mistakes an option's value for one.
-const QStringList kValueOptions = {"--profile", "--log-level", "-l",
-                                   kTemporaryProfileSettingsOption};
+/// "--" ends the options, as it does for main()'s parser: what follows is
+/// positional, whatever it looks like.
+constexpr auto kEndOfOptions = "--";
 
 auto OptionValue(const QStringList &args, const QString &name) -> QString {
   const auto long_form = "--" + name;
   for (int i = 1; i < args.size(); ++i) {
     const auto &arg = args.at(i);
+    if (arg == kEndOfOptions) break;
+    if (IsValueTakingOption(arg) && arg != long_form) {
+      ++i;  // another option's value
+      continue;
+    }
     if (arg == long_form) {
       return i + 1 < args.size() ? args.at(i + 1) : QString{};
     }
@@ -742,13 +754,20 @@ auto OptionValue(const QStringList &args, const QString &name) -> QString {
 }
 
 auto PositionalPackage(const QStringList &args) -> QString {
+  auto options_ended = false;
   for (int i = 1; i < args.size(); ++i) {
     const auto &arg = args.at(i);
-    if (kValueOptions.contains(arg)) {
-      ++i;  // skip the value
-      continue;
+    if (!options_ended) {
+      if (arg == kEndOfOptions) {
+        options_ended = true;
+        continue;
+      }
+      if (IsValueTakingOption(arg)) {
+        ++i;  // skip the value
+        continue;
+      }
+      if (arg.startsWith('-')) continue;
     }
-    if (arg.startsWith('-')) continue;
     if (arg.endsWith(kProfilePackageExtension, Qt::CaseInsensitive)) return arg;
   }
   return {};

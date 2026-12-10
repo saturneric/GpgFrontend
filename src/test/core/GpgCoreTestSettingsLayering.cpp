@@ -594,6 +594,32 @@ TEST(ProfileSelectionTest, AnOptionValueIsNotMistakenForAPackage) {
   EXPECT_NE(r.selection.kind, ProfileKind::kPACKAGED);
 }
 
+// The scans kept their own list of value-taking options, and it had fallen
+// behind the parser's: --module-status was missing.
+TEST(ProfileSelectionTest, EveryValueTakingOptionIsSkippedByTheScan) {
+  for (const auto* option : {"--profile", "--log-level", "-l",
+                             "--temp-profile-settings", "--module-status"}) {
+    EXPECT_TRUE(IsValueTakingOption(option)) << option;
+  }
+  EXPECT_FALSE(IsValueTakingOption("--temp-profile"));
+
+  const auto r =
+      ResolveProfileSelection(MakeInput({"--module-status", "status.gfp"}));
+  EXPECT_NE(r.selection.kind, ProfileKind::kPACKAGED);
+}
+
+// "--" ends the options for the parser, and now for the scans too.
+TEST(ProfileSelectionTest, AfterTheEndOfOptionsEverythingIsPositional) {
+  const auto package =
+      ResolveProfileSelection(MakeInput({"--", "-dashed.gfp"}));
+  EXPECT_EQ(package.selection.kind, ProfileKind::kPACKAGED);
+  EXPECT_EQ(package.selection.package_path, QString("-dashed.gfp"));
+
+  const auto named =
+      ResolveProfileSelection(MakeInput({"--", "--profile", "work"}));
+  EXPECT_NE(named.selection.kind, ProfileKind::kPERSIST);
+}
+
 TEST(ProfileSelectionTest, TheTemporarySwitchSelectsATemporaryProfile) {
   const auto r = ResolveProfileSelection(MakeInput({"--temp-profile"}));
 
