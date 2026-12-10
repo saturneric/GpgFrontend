@@ -104,7 +104,9 @@ class PassphraseBroker : public QObject {
 
   /// How many prompts the person has declined so far with cancel(), counted
   /// over every broker and never reset. Only a cancel() while a prompt is
-  /// pending counts; prompts declined for the person (suspend, Close()) do not.
+  /// pending counts, also the one a prompt's own timeout makes: unanswered,
+  /// it ends as cancelled, as an operation's prompt does. Prompts declined
+  /// for the person (suspend, Close()) do not count.
   /// A caller compares the count before and after an engine call that only
   /// says "no" to tell a person's refusal from a failure.
   [[nodiscard]] static auto Declined() -> int;
