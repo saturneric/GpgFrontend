@@ -88,7 +88,9 @@ if(BUILD_AND_STATIC_LINK_GPGME)
   # if we need to static link gpgme
   target_link_libraries(${LIBRARY_TARGET} PUBLIC GnuPGDeps)
 elseif(GF_ENGINE_GNUPG)
-  target_link_libraries(${LIBRARY_TARGET} PUBLIC gpgme assuan gpg-error)
+  # Found in src/CMakeLists.txt (cmake/FindGpgme.cmake), with libassuan and
+  # libgpg-error.
+  target_link_libraries(${LIBRARY_TARGET} PUBLIC Gpgme::Gpgme)
 endif()
 
 # The generated module-build trust root: the public key this Host verifies
@@ -123,14 +125,14 @@ if(APPLE)
   endif()
 endif()
 
-# Android builds it from source instead (third_party/CMakeLists.txt).
-if(NOT TARGET archive)
+# link libarchive: the one third_party/CMakeLists.txt builds from source for
+# Android, else the one cmake/FindLibArchive.cmake finds, with its headers.
+if(TARGET archive)
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
+else()
   find_package(LibArchive REQUIRED)
-  target_include_directories(${LIBRARY_TARGET} PRIVATE ${LibArchive_INCLUDE_DIR})
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE LibArchive::LibArchive)
 endif()
-
-# link libarchive
-target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
 
 # link qt
 target_link_libraries(${LIBRARY_TARGET} PUBLIC Qt::Core Qt::Gui Qt::Sql)
