@@ -610,6 +610,15 @@ void MainWindow::SlotCustomSign(const QString& type) {
     if (!same_key_database_helper(channel)) return;
   }
 
+  // A key ticked in the Key ToolBox may be one that cannot sign, or a key
+  // group, whose first member was used. Left out and named, as in Sign.
+  if (!from_picker && !keys.isEmpty()) {
+    bool canceled = false;
+    keys = usable_sign_keys_helper(keys, canceled);
+    // Nothing left: the box above has said why.
+    if (canceled || keys.isEmpty()) return;
+  }
+
   if (keys.isEmpty()) {
     QMessageBox::warning(this, tr("No Key Selected"),
                          tr("Please select a key for signing this document."));
@@ -622,8 +631,7 @@ void MainWindow::SlotCustomSign(const QString& type) {
     return;
   }
 
-  // A picked subkey is pinned, as in Encrypt and Sign; a key ticked in the
-  // Key ToolBox may be a group, which stands for its member.
+  // A picked subkey is pinned, as in Encrypt and Sign.
   const auto sign_key = from_picker
                             ? PickedKeySpec(keys.front())
                             : ConvertKey2GpgKeyIdList(channel, keys).value(0);
