@@ -92,9 +92,10 @@ auto AppKeyTexts(SecretPromptMode mode) -> SecretPromptTexts {
                             ? AppKeyPinDialog::tr("Unlock")
                             : AppKeyPinDialog::tr("OK");
 
-  // Unlocking only ever happens at startup, where cancelling closes the
-  // application rather than merely dismissing a dialog. Name the button after
-  // what it does so the consequence is not a surprise.
+  // Unlocking is the startup prompt, where cancelling closes the application
+  // rather than merely dismissing a dialog. Name the button after what it
+  // does so the consequence is not a surprise. Settings asks for the same PIN
+  // with AppKeyConfirmPinTexts(), where cancelling only cancels.
   if (mode == SecretPromptMode::kUNLOCK) {
     texts.cancel_button = AppKeyPinDialog::tr("Quit");
   }
@@ -233,6 +234,19 @@ auto DefaultSecretPromptTexts(SecretPromptSubject subject,
       return KeyPackageTexts(mode);
   }
   return ProfilePackageTexts(mode);
+}
+
+auto AppKeyConfirmPinTexts() -> SecretPromptTexts {
+  auto texts = AppKeyTexts(SecretPromptMode::kUNLOCK);
+  texts.window_title = AppKeyPinDialog::tr("Confirm Your PIN");
+  texts.subtitle = AppKeyPinDialog::tr(
+      "Enter the current PIN to change how the application key is "
+      "protected.");
+  texts.accept_button = AppKeyPinDialog::tr("Continue");
+  // Cancelling here only keeps the protection as it is; the platform's own
+  // word says so.
+  texts.cancel_button = {};
+  return texts;
 }
 
 }  // namespace GpgFrontend::UI

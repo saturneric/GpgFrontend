@@ -481,7 +481,9 @@ auto AdvancedTab::apply_app_key_protection() -> bool {
   // Leaving PIN protection needs the PIN, as changing it does: otherwise
   // anyone at an unlocked machine could strip the protection in two clicks.
   if (from == AppKeyProtection::kPIN) {
-    AppKeyPinDialog verify(AppKeyPinDialog::Mode::kUNLOCK, this);
+    // Not the startup wording: cancelling here does not quit.
+    AppKeyPinDialog verify(AppKeyPinDialog::Mode::kUNLOCK,
+                           AppKeyConfirmPinTexts(), this);
     bool verified = false;
     while (verify.exec() == QDialog::Accepted) {
       const auto stored = mgr.ReadStoredKey();
