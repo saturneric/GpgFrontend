@@ -113,4 +113,56 @@ TEST(SettingsPolicyTest, TheFlavorsPolicyGivesTheDefaults) {
   }
 }
 
+// A value of the wrong type is no value: read as T it would be 0 or false.
+TEST(SettingItemTest, AValueThatIsNotTheTypeIsNotParsed) {
+  EXPECT_EQ(IntSetting::Parse(QVariant(u"12"_s)), 12);
+  EXPECT_EQ(IntSetting::Parse(QVariant(3.0)), 3);
+  EXPECT_EQ(IntSetting::Parse(QVariant(u"verbose"_s)), std::nullopt);
+  EXPECT_EQ(IntSetting::Parse(QVariant(u"99999999999"_s)), std::nullopt);
+  EXPECT_EQ(IntSetting::Parse(QVariant()), std::nullopt);
+
+  EXPECT_EQ(BoolSetting::Parse(QVariant(true)), true);
+  EXPECT_EQ(BoolSetting::Parse(QVariant(u"TRUE"_s)), true);
+  EXPECT_EQ(BoolSetting::Parse(QVariant(u"0"_s)), false);
+  EXPECT_EQ(BoolSetting::Parse(QVariant(u"maybe"_s)), std::nullopt);
+
+  EXPECT_EQ(StringSetting::Parse(QVariant(7)), u"7"_s);
+}
+
+TEST(SettingItemTest, AMistypedStoredValueReadsAsTheDefault) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  QSettings settings(dir.filePath("config.ini"), QSettings::IniFormat);
+
+  settings.setValue(SettingItems::kLogLevel.key, u"verbose"_s);
+  EXPECT_EQ(SettingItems::kLogLevel.Read(settings),
+            SettingItems::kLogLevel.Default());
+
+  constexpr BoolSetting kProbe{{.key = "test/probe_flag"}, true};
+  settings.setValue(kProbe.key, u"maybe"_s);
+  EXPECT_TRUE(kProbe.Read(settings));
+  settings.setValue(kProbe.key, false);
+  settings.sync();
+  EXPECT_FALSE(
+      kProbe.Read(QSettings(dir.filePath("config.ini"), QSettings::IniFormat)))
+      << "a boolean an INI store kept as text";
+}
+
+// The startup resolution of the secure level and the log level: a value that
+// is not a number counts as absent, and a number is kept in range.
+TEST(SettingItemTest, ALayeredIntSkipsWhatIsNotANumber) {
+  const auto& level = SettingItems::kLogLevel;
+
+  EXPECT_EQ(
+      ResolveLayeredIntSetting(level, QVariant(u"high"_s), QVariant(2), -1, 4),
+      2);
+  EXPECT_EQ(ResolveLayeredIntSetting(level, QVariant(), QVariant(u"verbose"_s),
+                                     -1, 4),
+            level.Default());
+  EXPECT_EQ(ResolveLayeredIntSetting(level, QVariant(9), QVariant(1), -1, 4),
+            4);
+  EXPECT_EQ(ResolveLayeredIntSetting(level, QVariant(), QVariant(), -1, 4),
+            level.Default());
+}
+
 }  // namespace GpgFrontend::Test

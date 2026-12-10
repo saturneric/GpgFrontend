@@ -85,18 +85,18 @@ void BootContext::load_env_conf_set_properties() {
   auto user = session.Settings();
   QStringList locked_keys;
 
-  const auto resolve = [&](const char* env_key, const QString& user_key,
-                           const QVariant& fallback) {
-    const auto pinned = env_value(env_key);
-    if (pinned.isValid()) locked_keys << user_key;
-    return ResolveLayeredValue(pinned, user.value(user_key), fallback);
+  // A value that is not a number counts as absent: read as 0, it would be the
+  // lowest secure level and the debug log level.
+  const auto resolve_int = [&](const IntSetting& item, int lowest,
+                               int highest) {
+    const auto pinned = env_value(item.deployment_key);
+    if (pinned.isValid()) locked_keys << item.key;
+    return ResolveLayeredIntSetting(item, pinned, user.value(item.key), lowest,
+                                    highest);
   };
 
   const auto resolved_secure_level =
-      resolve(SettingItems::kSecureLevel.deployment_key,
-              SettingItems::kSecureLevel.key,
-              SettingItems::kSecureLevel.Default())
-          .toInt();
+      resolve_int(SettingItems::kSecureLevel, 0, 3);
   property(kAppPropSecureLevel, resolved_secure_level);
   // Mounting the profile already allocated, at level 0: the allocator takes
   // the level up from here on.
@@ -105,8 +105,8 @@ void BootContext::load_env_conf_set_properties() {
   // How the key file is protected at rest used to live in two settings keys:
   // os_secret_store for the credential store, and secure_level >= 3 for a PIN.
   // Both now feed one key, so the resolution draws on three pinned keys rather
-  // than one and cannot go through resolve(). The migration stays derived — it
-  // is recomputed every start and nothing is written back, because this runs
+  // than one and cannot go through resolve_int(). The migration stays derived:
+  // it is recomputed every start and nothing is written back, because this runs
   // before the secure allocator exists.
   bool protection_decided = false;
   auto protection = ProfileLoader::ResolveAppKeyProtection(
@@ -147,17 +147,15 @@ void BootContext::load_env_conf_set_properties() {
   // An unset log level reads back as 0 (== kDEBUG), which would enable debug
   // logging even in release builds. Default to error level explicitly.
   const auto stored_log_level =
-      resolve(SettingItems::kLogLevel.deployment_key,
-              SettingItems::kLogLevel.key, SettingItems::kLogLevel.Default());
+      resolve_int(SettingItems::kLogLevel, static_cast<int>(GFLogLevel::kTRACE),
+                  static_cast<int>(GFLogLevel::kFATAL));
   property(
       kAppPropLogLevel,
       ResolveLayeredValue(cli_log_level, stored_log_level, stored_log_level)
           .toInt());
   property(kAppPropLogRingBufferCapacity,
-           resolve(SettingItems::kLogRingBufferCapacity.deployment_key,
-                   SettingItems::kLogRingBufferCapacity.key,
-                   SettingItems::kLogRingBufferCapacity.Default())
-               .toInt());
+           resolve_int(SettingItems::kLogRingBufferCapacity, 0,
+                       std::numeric_limits<int>::max()));
 
   property(kAppPropEnvLockedKeys, locked_keys);
 }
