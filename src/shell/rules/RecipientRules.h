@@ -91,6 +91,13 @@ auto GF_SHELL_EXPORT UsableSigningSubkeys(const GpgAbstractKeyPtr& key)
 auto GF_SHELL_EXPORT UsableEncryptionSubkeys(const GpgAbstractKeyPtr& key)
     -> QList<GpgSubKey>;
 
+/// The rule UsableSigningSubkeys() applies, for one subkey: what a picker may
+/// let the user pin for signing.
+auto GF_SHELL_EXPORT IsUsableSigningSubkey(const GpgSubKey& s_key) -> bool;
+
+/// The rule UsableEncryptionSubkeys() applies, for one subkey.
+auto GF_SHELL_EXPORT IsUsableEncryptionSubkey(const GpgSubKey& s_key) -> bool;
+
 /**
  * @brief Whether any of these keys has more than one usable signing subkey
  * (UsableSigningSubkeys()), the primary key included. The engine would then

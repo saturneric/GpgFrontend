@@ -77,8 +77,8 @@ auto RecipientsMixPostQuantumAndClassical(int channel,
 
 namespace {
 
-template <typename Capability>
-auto UsableSubkeys(const GpgAbstractKeyPtr& key, Capability&& capability)
+template <typename Usable>
+auto UsableSubkeys(const GpgAbstractKeyPtr& key, Usable&& usable_subkey)
     -> QList<GpgSubKey> {
   QList<GpgSubKey> usable;
   if (key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
@@ -87,27 +87,33 @@ auto UsableSubkeys(const GpgAbstractKeyPtr& key, Capability&& capability)
   const auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
   if (gpg_key == nullptr) return usable;
   for (const auto& s_key : gpg_key->SubKeys()) {
-    if (capability(s_key) && !s_key.IsRevoked() && !s_key.IsExpired() &&
-        !s_key.IsDisabled()) {
-      usable << s_key;
-    }
+    if (usable_subkey(s_key)) usable << s_key;
   }
   return usable;
 }
 
+auto IsLive(const GpgSubKey& s_key) -> bool {
+  return !s_key.IsRevoked() && !s_key.IsExpired() && !s_key.IsDisabled();
+}
+
 }  // namespace
 
-auto UsableSigningSubkeys(const GpgAbstractKeyPtr& key) -> QList<GpgSubKey> {
+auto IsUsableSigningSubkey(const GpgSubKey& s_key) -> bool {
   // Offering a subkey whose secret is not here would fail at signing time.
-  return UsableSubkeys(key, [](const GpgSubKey& s_key) {
-    return s_key.IsHasSignCap() && s_key.IsSecretKey();
-  });
+  return s_key.IsHasSignCap() && s_key.IsSecretKey() && IsLive(s_key);
+}
+
+auto IsUsableEncryptionSubkey(const GpgSubKey& s_key) -> bool {
+  return s_key.IsHasEncrCap() && IsLive(s_key);
+}
+
+auto UsableSigningSubkeys(const GpgAbstractKeyPtr& key) -> QList<GpgSubKey> {
+  return UsableSubkeys(key, &IsUsableSigningSubkey);
 }
 
 auto UsableEncryptionSubkeys(const GpgAbstractKeyPtr& key)
     -> QList<GpgSubKey> {
-  return UsableSubkeys(
-      key, [](const GpgSubKey& s_key) { return s_key.IsHasEncrCap(); });
+  return UsableSubkeys(key, &IsUsableEncryptionSubkey);
 }
 
 auto HasAmbiguousSigningSubkey(const GpgAbstractKeyPtrList& keys) -> bool {
