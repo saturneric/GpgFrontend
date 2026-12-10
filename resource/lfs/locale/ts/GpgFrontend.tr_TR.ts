@@ -22310,6 +22310,186 @@ Tarayıcınızda açılsın mı?</translation>
         <source>Built-in</source>
         <translation>Yerleşik</translation>
     </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="63"/>
+        <source>This is free software; see the source for copying conditions.</source>
+        <translation>Bu özgür bir yazılımdır; kopyalama koşulları için kaynak koduna bakın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="68"/>
+        <source>Build Date &amp; Time: </source>
+        <translation>Derleme tarihi ve saati: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="70"/>
+        <source>Build Version: </source>
+        <translation>Derleme sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="72"/>
+        <source>Source Code Information: </source>
+        <translation>Kaynak kodu bilgisi: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="82"/>
+        <source>Environment Information:</source>
+        <translation>Ortam bilgisi:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="86"/>
+        <source>Qt Version: </source>
+        <translation>Qt sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="88"/>
+        <source>OpenSSL Version: </source>
+        <translation>OpenSSL sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="90"/>
+        <source>Libarchive Version: </source>
+        <translation>Libarchive sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="97"/>
+        <source>App Data Path: </source>
+        <translation>Uygulama veri yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="99"/>
+        <source>App Log Path: </source>
+        <translation>Uygulama günlük yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="101"/>
+        <source>Modules Path: </source>
+        <translation>Modül yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="103"/>
+        <source>App Binary Directory: </source>
+        <translation>Program klasörü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="113"/>
+        <source>System Credential Store: </source>
+        <translation>Sistem kimlik bilgisi deposu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="117"/>
+        <source>Unavailable</source>
+        <translation>Kullanılamıyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="123"/>
+        <source>Credential Store Detail: </source>
+        <translation>Kimlik bilgisi deposu ayrıntısı: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="130"/>
+        <source>GnuPG: </source>
+        <translation>GnuPG: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="135"/>
+        <source>GpgError Version: </source>
+        <translation>GpgError sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="137"/>
+        <source>Assuan Version: </source>
+        <translation>Assuan sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="139"/>
+        <source>GpgME Version: </source>
+        <translation>GpgME sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="144"/>
+        <source>GnuPG Version: </source>
+        <translation>GnuPG sürümü: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="148"/>
+        <source>GpgME Init Status: </source>
+        <translation>GpgME başlatma durumu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="150"/>
+        <source>Failed</source>
+        <translation>Başarısız</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="160"/>
+        <source>Engine &apos;GPGCONF&apos; Status: </source>
+        <translation>&apos;GPGCONF&apos; motoru: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="161"/>
+        <source>Found</source>
+        <translation>Bulundu</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="162"/>
+        <source>Not Found</source>
+        <translation>Bulunamadı</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="164"/>
+        <source>Engine &apos;OPENPGP&apos; Status: </source>
+        <translation>&apos;OPENPGP&apos; motoru: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="168"/>
+        <source>Engine &apos;CMS&apos; Status: </source>
+        <translation>&apos;CMS&apos; motoru: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="187"/>
+        <source>GPGCONF Path: </source>
+        <translation>GPGCONF yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="191"/>
+        <source>GnuPG Path: </source>
+        <translation>GnuPG yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="192"/>
+        <source>Default Key Database Path: </source>
+        <translation>Varsayılan anahtar veritabanı yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="197"/>
+        <source>CMS Path: </source>
+        <translation>CMS yolu: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="202"/>
+        <source>Key Database(s): </source>
+        <translation>Anahtar veritabanları: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="210"/>
+        <source>Unavailable: the profile&apos;s key set is not loaded.</source>
+        <translation>Kullanılamıyor: profilin anahtarları yüklenmedi.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="220"/>
+        <source>Key Database [</source>
+        <translation>Anahtar veritabanı [</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="221"/>
+        <source>Name: </source>
+        <translation>Ad: </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="222"/>
+        <source>-&gt; Path: </source>
+        <translation>-&gt; Yol: </translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

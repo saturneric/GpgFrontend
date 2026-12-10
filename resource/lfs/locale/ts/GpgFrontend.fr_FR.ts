@@ -23908,6 +23908,186 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <source>Built-in</source>
         <translation>Intégré</translation>
     </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="63"/>
+        <source>This is free software; see the source for copying conditions.</source>
+        <translation>Ceci est un logiciel libre ; voir le code source pour les conditions de copie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="68"/>
+        <source>Build Date &amp; Time: </source>
+        <translation>Date et heure de compilation : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="70"/>
+        <source>Build Version: </source>
+        <translation>Version de compilation : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="72"/>
+        <source>Source Code Information: </source>
+        <translation>Informations sur le code source : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="82"/>
+        <source>Environment Information:</source>
+        <translation>Informations sur l&apos;environnement :</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="86"/>
+        <source>Qt Version: </source>
+        <translation>Version de Qt : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="88"/>
+        <source>OpenSSL Version: </source>
+        <translation>Version d&apos;OpenSSL : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="90"/>
+        <source>Libarchive Version: </source>
+        <translation>Version de Libarchive : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="97"/>
+        <source>App Data Path: </source>
+        <translation>Chemin des données de l&apos;application : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="99"/>
+        <source>App Log Path: </source>
+        <translation>Chemin des journaux de l&apos;application : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="101"/>
+        <source>Modules Path: </source>
+        <translation>Chemin des modules : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="103"/>
+        <source>App Binary Directory: </source>
+        <translation>Dossier du programme : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="113"/>
+        <source>System Credential Store: </source>
+        <translation>Magasin d&apos;identifiants du système : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="117"/>
+        <source>Unavailable</source>
+        <translation>Indisponible</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="123"/>
+        <source>Credential Store Detail: </source>
+        <translation>Détail du magasin d&apos;identifiants : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="130"/>
+        <source>GnuPG: </source>
+        <translation>GnuPG : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="135"/>
+        <source>GpgError Version: </source>
+        <translation>Version de GpgError : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="137"/>
+        <source>Assuan Version: </source>
+        <translation>Version d&apos;Assuan : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="139"/>
+        <source>GpgME Version: </source>
+        <translation>Version de GpgME : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="144"/>
+        <source>GnuPG Version: </source>
+        <translation>Version de GnuPG : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="148"/>
+        <source>GpgME Init Status: </source>
+        <translation>État d&apos;initialisation de GpgME : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="150"/>
+        <source>Failed</source>
+        <translation>Échec</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="160"/>
+        <source>Engine &apos;GPGCONF&apos; Status: </source>
+        <translation>Moteur &apos;GPGCONF&apos; : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="161"/>
+        <source>Found</source>
+        <translation>Trouvé</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="162"/>
+        <source>Not Found</source>
+        <translation>Introuvable</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="164"/>
+        <source>Engine &apos;OPENPGP&apos; Status: </source>
+        <translation>Moteur &apos;OPENPGP&apos; : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="168"/>
+        <source>Engine &apos;CMS&apos; Status: </source>
+        <translation>Moteur &apos;CMS&apos; : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="187"/>
+        <source>GPGCONF Path: </source>
+        <translation>Chemin de GPGCONF : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="191"/>
+        <source>GnuPG Path: </source>
+        <translation>Chemin de GnuPG : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="192"/>
+        <source>Default Key Database Path: </source>
+        <translation>Chemin de la base de données de clés par défaut : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="197"/>
+        <source>CMS Path: </source>
+        <translation>Chemin de CMS : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="202"/>
+        <source>Key Database(s): </source>
+        <translation>Bases de données de clés : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="210"/>
+        <source>Unavailable: the profile&apos;s key set is not loaded.</source>
+        <translation>Indisponible : les clés du profil ne sont pas chargées.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="220"/>
+        <source>Key Database [</source>
+        <translation>Base de données de clés [</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="221"/>
+        <source>Name: </source>
+        <translation>Nom : </translation>
+    </message>
+    <message>
+        <location filename="../../../../src/Command.cpp" line="222"/>
+        <source>-&gt; Path: </source>
+        <translation>-&gt; Chemin : </translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
