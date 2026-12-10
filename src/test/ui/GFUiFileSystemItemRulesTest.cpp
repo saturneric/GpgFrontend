@@ -35,6 +35,7 @@
 #include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
+#include "plat/common/PlatformFs.h"
 #include "ui/dialog/FileSystemItemNameDialog.h"
 #include "ui/function/FileSystemItemRules.h"
 #include "ui/function/UIStyle.h"
@@ -160,6 +161,24 @@ TEST(FileSystemItemRulesTest, DropTargetsAreComparedAfterCleaning) {
   EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/./a", "/x/a", true));
   EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/a", "/x/b/../a/c", true));
   EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/a/", "/x/a", true));
+}
+
+// On a volume that ignores case, "/x/A" and "/x/a/b" are one folder and its
+// child: the move was let through and copied the folder into itself.
+TEST(FileSystemItemRulesTest, CaseIsIgnoredWhereTheVolumeIgnoresIt) {
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true,
+                                          Qt::CaseInsensitive));
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/X/DOCS", true,
+                                          Qt::CaseInsensitive));
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true,
+                                           Qt::CaseSensitive));
+  // A name that only starts the same way is still another folder.
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docsold", true,
+                                           Qt::CaseInsensitive));
+
+  // The short form compares as the platform's filesystems do.
+  EXPECT_EQ(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true),
+            Platform::FileNameCaseSensitivity() == Qt::CaseInsensitive);
 }
 
 #ifndef _WIN32

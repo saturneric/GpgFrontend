@@ -103,6 +103,23 @@ auto GF_UI_EXPORT IsMoveIntoItselfOrChild(const QString& source_path,
                                           bool source_is_dir) -> bool;
 
 /**
+ * @brief IsMoveIntoItselfOrChild() with the paths compared as @p cs says.
+ *
+ * The overload above compares as the platform's usual filesystems do:
+ * case-insensitively on Windows and macOS.
+ *
+ * @param source_path the item being dragged
+ * @param target_dir the directory it was dropped on
+ * @param source_is_dir whether the source is a directory
+ * @param cs whether the volume tells case apart
+ * @return true if the move is impossible
+ */
+auto GF_UI_EXPORT IsMoveIntoItselfOrChild(const QString& source_path,
+                                          const QString& target_dir,
+                                          bool source_is_dir,
+                                          Qt::CaseSensitivity cs) -> bool;
+
+/**
  * @brief Whether every source already lives in the target directory.
  *
  * Such a drop asks for nothing to happen, which usually means the user let go

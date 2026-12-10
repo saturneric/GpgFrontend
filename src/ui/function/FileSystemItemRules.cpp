@@ -36,6 +36,7 @@
 #include <QFileInfo>
 
 #include "core/utils/FilesystemUtils.h"
+#include "plat/common/PlatformFs.h"
 #include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::UI {
@@ -108,8 +109,24 @@ auto ValidateFileSystemItemName(const QString& name,
 auto IsMoveIntoItselfOrChild(const QString& source_path,
                              const QString& target_dir, bool source_is_dir)
     -> bool {
-  if (IsSameOrUnder(NormalizedAbsolutePath(source_path),
-                    NormalizedAbsolutePath(target_dir), source_is_dir)) {
+  // "Docs" and "docs/old" are one folder where the volume ignores case. A
+  // case-sensitive volume on such a system only refuses a rare move that
+  // would have been safe, which beats copying a folder into itself.
+  return IsMoveIntoItselfOrChild(source_path, target_dir, source_is_dir,
+                                 Platform::FileNameCaseSensitivity());
+}
+
+auto IsMoveIntoItselfOrChild(const QString& source_path,
+                             const QString& target_dir, bool source_is_dir,
+                             Qt::CaseSensitivity cs) -> bool {
+  // Folded to one case first where the volume does not tell case apart; the
+  // paths are only compared, never opened.
+  const auto fold = [cs](const QString& path) {
+    return cs == Qt::CaseInsensitive ? path.toCaseFolded() : path;
+  };
+
+  if (IsSameOrUnder(fold(NormalizedAbsolutePath(source_path)),
+                    fold(NormalizedAbsolutePath(target_dir)), source_is_dir)) {
     return true;
   }
 
@@ -118,7 +135,7 @@ auto IsMoveIntoItselfOrChild(const QString& source_path,
   const auto source = QFileInfo(source_path).canonicalFilePath();
   const auto target = QFileInfo(target_dir).canonicalFilePath();
   if (source.isEmpty() || target.isEmpty()) return false;
-  return IsSameOrUnder(source, target, source_is_dir);
+  return IsSameOrUnder(fold(source), fold(target), source_is_dir);
 }
 
 auto IsSameDirectoryOperation(const QStringList& source_paths,
