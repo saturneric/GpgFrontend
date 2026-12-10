@@ -154,6 +154,20 @@ class GF_UI_EXPORT SecretEntryPanel : public QWidget {
    */
   static auto ScrubField(QLineEdit* edit) -> bool;
 
+  /**
+   * @brief Grade @p text on a strength bar and the label beside it.
+   *
+   * Every passphrase prompt paints its meter through this, so they grade and
+   * colour alike: the shell's score, the bar's chunk in its colour, and the
+   * label through its palette rather than a style sheet, which would fight
+   * the theme's own.
+   *
+   * @param quiet leave both empty while nothing is typed, instead of a red
+   *        "Very weak" before the user has begun
+   */
+  static void ShowStrength(QProgressBar* bar, QLabel* label,
+                           const QString& text, bool quiet);
+
   /// @brief Put the caret in the first field the user has to fill.
   void FocusFirstField();
 

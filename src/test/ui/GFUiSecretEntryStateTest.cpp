@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "shell/rules/PassphraseEntryRules.h"
 #include "ui/widgets/SecretEntryPanel.h"
 
 namespace GpgFrontend::Test {
@@ -55,6 +56,28 @@ TEST(SecretEntryStateTest, ScrubbingAFieldZeroesItsOwnBuffer) {
           EXPECT_EQ(changes, 0) << "silent";
         }
       });
+}
+
+// The passphrase dialog and the secret panels grade a passphrase alike.
+TEST(SecretEntryStateTest, EveryPromptGradesAPassphraseAlike) {
+  RunOnMainThread([] {
+    QProgressBar bar;
+    QLabel label;
+    const auto text = QString(u"correct horse "_s) + u"battery staple"_s;
+    UI::SecretEntryPanel::ShowStrength(&bar, &label, text, false);
+    const auto strength = Shell::CalculatePassphraseStrength(text);
+    EXPECT_EQ(bar.value(), strength);
+    EXPECT_EQ(label.text(), Shell::PassphraseStrengthDescription(strength));
+    // Coloured through the palette, never a sheet of the label's own.
+    EXPECT_TRUE(label.styleSheet().isEmpty());
+
+    // Nothing typed: quiet where asked, graded where not.
+    UI::SecretEntryPanel::ShowStrength(&bar, &label, {}, true);
+    EXPECT_EQ(bar.value(), 0);
+    EXPECT_TRUE(label.text().isEmpty());
+    UI::SecretEntryPanel::ShowStrength(&bar, &label, {}, false);
+    EXPECT_FALSE(label.text().isEmpty());
+  });
 }
 
 }  // namespace GpgFrontend::Test
