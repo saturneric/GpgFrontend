@@ -163,6 +163,74 @@ TEST(ModulePackagerCliTest, TheKeyGeneratorRefusesAFlagWithoutItsValue) {
       << run.err.toStdString();
 }
 
+// The key generator decides from what it finds, never from a flag: generate
+// on a fresh tree, an orphaned seed or a new build id; reuse on the same one;
+// refuse where the trust root exists but its seed is gone or is another one,
+// since the Host built beside it would reject everything signed then.
+TEST(ModulePackagerCliTest, TheKeyGeneratorFollowsItsDecisionTable) {
+  QTemporaryDir tree;
+  ASSERT_TRUE(tree.isValid());
+  QTemporaryDir other_tree;
+  ASSERT_TRUE(other_tree.isValid());
+
+  const auto read = [](const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+  };
+  const auto keygen = [](const QString& root, const QString& build_id) {
+    return RunTool(QString(GF_TEST_MODULE_KEYGEN),
+                   {"--key-dir", root + "/keys", "--source-out",
+                    root + "/gen/trust_root.cpp", "--build-id", build_id});
+  };
+  const auto seed = tree.path() + "/keys/module-build.seed";
+  const auto source = tree.path() + "/gen/trust_root.cpp";
+
+  // A fresh tree.
+  auto run = keygen(tree.path(), "build-1");
+  ASSERT_EQ(run.exit_code, 0) << run.err.toStdString();
+  const auto first_seed = read(seed);
+  const auto first_source = read(source);
+  EXPECT_EQ(first_seed.size(), 32);
+  EXPECT_TRUE(first_source.contains("\"build-1\""));
+  EXPECT_EQ(read(tree.path() + "/keys/build-id"), QByteArray("build-1\n"));
+  EXPECT_FALSE(read(tree.path() + "/keys/module-build.pub").isEmpty());
+
+  // The same build: nothing rewritten.
+  run = keygen(tree.path(), "build-1");
+  ASSERT_EQ(run.exit_code, 0) << run.err.toStdString();
+  EXPECT_EQ(read(seed), first_seed);
+  EXPECT_EQ(read(source), first_source);
+
+  // A new build: a new key, for the new id.
+  run = keygen(tree.path(), "build-2");
+  ASSERT_EQ(run.exit_code, 0) << run.err.toStdString();
+  const auto second_seed = read(seed);
+  EXPECT_NE(second_seed, first_seed);
+  EXPECT_TRUE(read(source).contains("\"build-2\""));
+
+  // Another tree's seed beside this trust root.
+  ASSERT_EQ(keygen(other_tree.path(), "build-2").exit_code, 0);
+  ASSERT_TRUE(QFile::remove(seed));
+  ASSERT_TRUE(QFile::copy(other_tree.path() + "/keys/module-build.seed", seed));
+  run = keygen(tree.path(), "build-2");
+  EXPECT_EQ(run.exit_code, 1);
+  EXPECT_TRUE(run.err.contains("does not derive")) << run.err.toStdString();
+
+  // No seed beside it.
+  ASSERT_TRUE(QFile::remove(seed));
+  run = keygen(tree.path(), "build-2");
+  EXPECT_EQ(run.exit_code, 1);
+  EXPECT_TRUE(run.err.contains("seed is gone")) << run.err.toStdString();
+
+  // A seed without its trust root is a fresh start.
+  ASSERT_TRUE(QFile::copy(other_tree.path() + "/keys/module-build.seed", seed));
+  ASSERT_TRUE(QFile::remove(source));
+  run = keygen(tree.path(), "build-3");
+  ASSERT_EQ(run.exit_code, 0) << run.err.toStdString();
+  EXPECT_TRUE(read(source).contains("\"build-3\""));
+  EXPECT_EQ(read(seed).size(), 32);
+}
+
 #endif
 
 }  // namespace GpgFrontend::Test
