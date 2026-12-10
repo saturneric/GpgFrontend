@@ -39,6 +39,7 @@
 #include "core/utils/IOUtils.h"
 #include "shell/rules/KeyExportRules.h"
 #include "ui/UISignalStation.h"
+#include "ui/function/ExportKey.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 
@@ -172,25 +173,13 @@ auto OfferSecretKeyBackup(QWidget* parent, int channel, const GpgKeyPtr& key)
       key->Name(), key->Email(), key->ID(),
       Shell::KeyExportOptionsFor(Shell::KeyExportKind::kFullSecret).type);
 
-  const auto file_name = QFileDialog::getSaveFileName(
-      parent,
-      QCoreApplication::translate("GpgFrontend::UI",
-                                  "Export Secret Key Backup"),
-      file_string,
-      QCoreApplication::translate("GpgFrontend::UI", "Key Files") +
-          " (*.asc *.txt);;" +
-          QCoreApplication::translate("GpgFrontend::UI", "All Files") + " (*)");
-  if (file_name.isEmpty()) return false;  // backup declined -> abort the move
-
-  if (!WriteFileGFBuffer(file_name, buffer)) {
-    QMessageBox::critical(
-        parent, QCoreApplication::translate("GpgFrontend::UI", "Export Error"),
-        QCoreApplication::translate("GpgFrontend::UI",
-                                    "Couldn't open %1 for writing")
-            .arg(file_name));
-    return false;
-  }
-  return true;
+  // Declined, or not written: the move is not made without the backup.
+  return !SaveExportedKeyToFile(
+              parent,
+              QCoreApplication::translate("GpgFrontend::UI",
+                                          "Export Secret Key Backup"),
+              file_string, buffer)
+              .isEmpty();
 }
 
 }  // namespace

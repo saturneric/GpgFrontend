@@ -35,6 +35,18 @@
 namespace GpgFrontend::UI {
 
 /**
+ * @brief Ask where to save an exported key, offering @p suggested_name, and
+ * write @p data there.
+ *
+ * A write that fails is reported in a message box parented to @p parent.
+ *
+ * @return the path written; empty when the user declined or the write failed
+ */
+auto SaveExportedKeyToFile(QWidget* parent, const QString& title,
+                           const QString& suggested_name, const GFBuffer& data)
+    -> QString;
+
+/**
  * @brief Export one key to a file the user picks.
  *
  * Was private to the key details dialog's Operations tab, which meant the only

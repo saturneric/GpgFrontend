@@ -118,21 +118,34 @@ void ExportKey::run_export(int channel, const ExportFunction& export_function,
     return;
   }
 
-  auto filepath = QFileDialog::getSaveFileName(
-      dialog_parent, tr("Export Key To File"), file_name,
-      tr("Key Files") + " (*.asc *.txt);;All Files (*)");
-
+  const auto filepath = SaveExportedKeyToFile(
+      dialog_parent, tr("Export Key To File"), file_name, *gf_buffer);
   if (filepath.isEmpty()) return;
-
-  if (!WriteFileGFBuffer(filepath, *gf_buffer)) {
-    QMessageBox::critical(dialog_parent, tr("Export Error"),
-                          tr("Couldn't open %1 for writing").arg(filepath));
-    return;
-  }
 
   QMessageBox::information(
       dialog_parent, tr("Export Successful"),
       tr("The key has been successfully exported to %1.").arg(filepath));
+}
+
+auto SaveExportedKeyToFile(QWidget* parent, const QString& title,
+                           const QString& suggested_name, const GFBuffer& data)
+    -> QString {
+  const auto path = QFileDialog::getSaveFileName(
+      parent, title, suggested_name,
+      QCoreApplication::translate("GpgFrontend::UI", "Key Files") +
+          " (*.asc *.txt);;" +
+          QCoreApplication::translate("GpgFrontend::UI", "All Files") + " (*)");
+  if (path.isEmpty()) return {};
+
+  if (!WriteFileGFBuffer(path, data)) {
+    QMessageBox::critical(
+        parent, QCoreApplication::translate("GpgFrontend::UI", "Export Error"),
+        QCoreApplication::translate("GpgFrontend::UI",
+                                    "Couldn't open %1 for writing")
+            .arg(path));
+    return {};
+  }
+  return path;
 }
 
 void ExportKey::ExecPublic(int channel, const GpgKeyPtr& key) {
