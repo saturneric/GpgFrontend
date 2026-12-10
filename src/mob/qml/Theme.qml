@@ -275,4 +275,25 @@ QtObject {
     function alpha(color, a) {
         return Qt.rgba(color.r, color.g, color.b, a)
     }
+
+    // How light @p color is to the eye (WCAG's relative luminance), 0 to 1.
+    function luminance(color) {
+        const c = Qt.lighter(color, 1.0)
+        const linear = v => v <= 0.04045 ? v / 12.92
+                                         : Math.pow((v + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    // How far apart @p a and @p b are to the eye, 1 to 21 (WCAG).
+    function contrast(a, b) {
+        const la = luminance(a)
+        const lb = luminance(b)
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+    }
+
+    // A mark drawn on @p color, a chosen swatch's tick: white, unless it
+    // stands out less than 3:1 there (on the light ones); then dark.
+    function markOn(color) {
+        return contrast("white", color) >= 3 ? "white" : "#212121"
+    }
 }

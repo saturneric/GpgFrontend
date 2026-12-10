@@ -148,7 +148,7 @@ BottomSheet {
                                 visible: swatch.chosen
                                 symbol: "check_circle"
                                 sourceSize: Qt.size(20, 20)
-                                color: "white"
+                                color: Theme.markOn(swatch.modelData.color)
                             }
                         }
                     }
