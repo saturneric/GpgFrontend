@@ -75,7 +75,7 @@ constexpr std::chrono::seconds kKeyClipboardExpiry{60};
 auto WarningLabel(QWidget* parent) -> QLabel* {
   auto* label = new QLabel(parent);
   label->setWordWrap(true);
-  SetLabelTextColor(label, WarningColor(parent->palette()));
+  SetLabelTextTone(label, TextTone::kWARNING);
   label->hide();
   return label;
 }

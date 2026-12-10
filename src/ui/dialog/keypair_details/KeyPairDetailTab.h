@@ -30,6 +30,7 @@
 
 #include "core/model/GpgKey.h"
 #include "core/typedef/GpgTypedef.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -56,7 +57,7 @@ class KeyPairDetailTab : public QWidget {
    * empty @p info hides the line.
    */
   void slot_refresh_notice(const QString& icon, const QString& info,
-                           const QColor& tone);
+                           TextTone tone);
 
  private:
   int current_gpg_context_channel_;

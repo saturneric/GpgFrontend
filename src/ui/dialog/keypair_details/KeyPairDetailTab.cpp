@@ -253,14 +253,13 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   // miss, so it is not flagged as if something were wrong with it.
   if (!key_->IsPrivateKey()) {
     primary_key_exist_var_label_->setText(tr("Public key only"));
-    SetLabelTextColor(primary_key_exist_var_label_, MutedTextColor(palette()));
+    SetLabelTextTone(primary_key_exist_var_label_, TextTone::kMUTED);
   } else if (key_->IsHasMasterKey()) {
     primary_key_exist_var_label_->setText(tr("Exists"));
-    SetLabelTextColor(primary_key_exist_var_label_,
-                      AccentColor(palette(), true));
+    SetLabelTextTone(primary_key_exist_var_label_, TextTone::kPOSITIVE);
   } else {
     primary_key_exist_var_label_->setText(tr("Does not exist"));
-    SetLabelTextColor(primary_key_exist_var_label_, WarningColor(palette()));
+    SetLabelTextTone(primary_key_exist_var_label_, TextTone::kWARNING);
   }
 
   name_var_label_->setText(key_->Name());
@@ -299,9 +298,9 @@ void KeyPairDetailTab::slot_refresh_key_info() {
     const auto expires = Shell::ExpiryOrNull(key_.get());
     expire_var_label_->setText(expires.isNull() ? tr("Never Expire")
                                                 : LongDateTimeText(expires));
-    SetLabelTextColor(expire_var_label_, key_->IsExpired()
-                                             ? DangerColor(palette())
-                                             : AccentColor(palette(), true));
+    SetLabelTextTone(expire_var_label_, key_->IsExpired()
+                                            ? TextTone::kDANGER
+                                            : TextTone::kPOSITIVE);
   } else {
     expire_var_label_->clear();
   }
@@ -329,19 +328,19 @@ void KeyPairDetailTab::slot_refresh_key_info() {
     slot_refresh_notice(":/icons/error.png",
                         tr("This key has been revoked and must not be used "
                            "any more."),
-                        DangerColor(palette()));
+                        TextTone::kDANGER);
   } else if (key_->IsExpired()) {
     slot_refresh_notice(":/icons/warning.png", tr("This key has expired."),
-                        WarningColor(palette()));
+                        TextTone::kWARNING);
   } else if (key_->IsPrivateKey() && !key_->IsHasMasterKey()) {
     slot_refresh_notice(
         ":/icons/info.png",
         tr("The primary key's secret is not on this device. The subkeys can "
            "still sign and decrypt, but this key cannot certify or be "
            "changed."),
-        MutedTextColor(palette()));
+        TextTone::kMUTED);
   } else {
-    slot_refresh_notice({}, {}, {});
+    slot_refresh_notice({}, {}, TextTone::kNORMAL);
   }
 }
 
@@ -359,8 +358,7 @@ void KeyPairDetailTab::slot_refresh_key() {
 }
 
 void KeyPairDetailTab::slot_refresh_notice(const QString& icon,
-                                           const QString& info,
-                                           const QColor& tone) {
+                                           const QString& info, TextTone tone) {
   if (info.isEmpty()) {
     notice_frame_->hide();
     return;
@@ -369,7 +367,7 @@ void KeyPairDetailTab::slot_refresh_notice(const QString& icon,
   icon_label_->setPixmap(
       QIcon(icon).pixmap(QSize(kNoticeIconSize, kNoticeIconSize)));
   exp_label_->setText(info);
-  SetLabelTextColor(exp_label_, tone);
+  SetLabelTextTone(exp_label_, tone);
   notice_frame_->show();
 }
 }  // namespace GpgFrontend::UI

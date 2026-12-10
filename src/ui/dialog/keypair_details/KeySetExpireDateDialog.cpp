@@ -317,8 +317,8 @@ void KeySetExpireDateDialog::refresh_widgets_state() {
       non_expired_ ||
       chosen_date_time_ > CurrentDateTime().addSecs(kMinimumValiditySecs);
 
-  SetLabelTextColor(summary_label_, valid ? AccentColor(palette(), true)
-                                          : DangerColor(palette()));
+  SetLabelTextTone(summary_label_,
+                   valid ? TextTone::kPOSITIVE : TextTone::kDANGER);
 
   if (non_expired_) {
     summary_label_->setText(tr("Will never expire."));

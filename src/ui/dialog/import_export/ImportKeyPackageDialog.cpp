@@ -191,7 +191,7 @@ void ImportKeyPackageDialog::build_files_page() {
 
   problem_label_ = new QLabel(page);
   problem_label_->setWordWrap(true);
-  SetLabelTextColor(problem_label_, WarningColor(palette()));
+  SetLabelTextTone(problem_label_, TextTone::kWARNING);
   problem_label_->hide();
   layout->addWidget(problem_label_);
 
@@ -306,14 +306,14 @@ void ImportKeyPackageDialog::build_keys_page() {
          "importing them, in each key's details."),
       page);
   unprotected_label_->setWordWrap(true);
-  SetLabelTextColor(unprotected_label_, WarningColor(palette()));
+  SetLabelTextTone(unprotected_label_, TextTone::kWARNING);
   unprotected_label_->hide();
   layout->addWidget(unprotected_label_);
 
   // Keys the header counts and nobody could read: said, not dropped quietly.
   unreadable_label_ = new QLabel(page);
   unreadable_label_->setWordWrap(true);
-  SetLabelTextColor(unreadable_label_, WarningColor(palette()));
+  SetLabelTextTone(unreadable_label_, TextTone::kWARNING);
   unreadable_label_->hide();
   layout->addWidget(unreadable_label_);
 
@@ -357,6 +357,7 @@ void ImportKeyPackageDialog::build_keys_page() {
   keys_table_->verticalHeader()->hide();
   keys_table_->horizontalHeader()->setHighlightSections(false);
   keys_table_->setAccessibleName(tr("Keys in the package"));
+  KeepItemTextTones(keys_table_);
 
   // Name and email share what is left; the ID and the status take what they
   // need, so neither is ever elided.
@@ -627,7 +628,6 @@ void ImportKeyPackageDialog::slot_state_changed() {
 
 void ImportKeyPackageDialog::fill_key_table() {
   const auto rows = BuildKeyPackageImportKeyRows(found_);
-  const auto muted = MutedTextColor(palette());
 
   // Not behind a QSignalBlocker: the view learns about rows from the same
   // signals, and would stay empty. The rows are half built until the loop
@@ -645,7 +645,9 @@ void ImportKeyPackageDialog::fill_key_table() {
       item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       item->setEditable(false);
       // Nothing new but updates: still offered, in a quieter colour.
-      if (row.already_present && c == 3) item->setForeground(muted);
+      if (row.already_present && c == 3) {
+        SetItemTextTone(item, TextTone::kMUTED);
+      }
       if (c == 0) {
         item->setCheckable(true);
         item->setCheckState(Qt::Checked);

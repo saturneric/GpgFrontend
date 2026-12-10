@@ -197,19 +197,19 @@ auto KeyImportDetailDialog::create_counts_row() -> QWidget* {
   layout->setHorizontalSpacing(32);
   layout->setVerticalSpacing(10);
 
-  // From the palette, so the figures stay legible in a dark theme.
-  const auto color_of = [this](Shell::KeyImportCountTone tone) -> QColor {
+  // Tones, so the figures stay legible in a dark theme and after a switch.
+  const auto tone_of = [](Shell::KeyImportCountTone tone) -> TextTone {
     switch (tone) {
       case Shell::KeyImportCountTone::kGood:
-        return AccentColor(palette(), true);
+        return TextTone::kPOSITIVE;
       case Shell::KeyImportCountTone::kInfo:
-        return palette().color(QPalette::Link);
+        return TextTone::kLINK;
       case Shell::KeyImportCountTone::kBad:
-        return DangerColor(palette());
+        return TextTone::kDANGER;
       case Shell::KeyImportCountTone::kNeutral:
         break;
     }
-    return palette().color(QPalette::WindowText);
+    return TextTone::kNORMAL;
   };
 
   // Packed to the left: a grid whose every column stretches set two figures
@@ -227,10 +227,10 @@ auto KeyImportDetailDialog::create_counts_row() -> QWidget* {
     value_font.setPointSizeF(value_font.pointSizeF() * 1.5);
     value_font.setBold(true);
     value_label->setFont(value_font);
-    SetLabelTextColor(value_label, color_of(count.tone));
+    SetLabelTextTone(value_label, tone_of(count.tone));
 
     auto* caption_label = new QLabel(count.label, cell);
-    SetLabelTextColor(caption_label, MutedTextColor(palette()));
+    SetLabelTextTone(caption_label, TextTone::kMUTED);
 
     cell_layout->addWidget(value_label);
     cell_layout->addWidget(caption_label);
@@ -260,6 +260,7 @@ void KeyImportDetailDialog::create_keys_table() {
   keys_table_->setContextMenuPolicy(Qt::CustomContextMenu);
   keys_table_->setAccessibleName(tr("Imported keys"));
   keys_table_->verticalHeader()->hide();
+  KeepItemTextTones(keys_table_);
 
   // The key ID rather than the fingerprint: a v6 fingerprint alone is 64
   // digits and took the width the name and status needed. The whole of it is
@@ -307,12 +308,12 @@ void KeyImportDetailDialog::create_keys_table() {
 
     auto* status_item =
         new QTableWidgetItem(get_status_string(imp_key.import_status));
-    status_item->setForeground(get_status_color(imp_key.import_status));
+    SetItemTextTone(status_item, get_status_tone(imp_key.import_status));
 
     if (failed) {
       const auto reason = DescribeGFError(imp_key.error).second;
       status_item->setText(tr("Not Imported"));
-      status_item->setForeground(DangerColor(palette()));
+      SetItemTextTone(status_item, TextTone::kDANGER);
       status_item->setToolTip(Qt::convertFromPlainText(reason));
     }
 
@@ -320,7 +321,7 @@ void KeyImportDetailDialog::create_keys_table() {
         OtherKeyPairsSharingAKey(current_gpg_context_channel_, imp_key.fpr);
     if (!failed && !others.isEmpty()) {
       status_item->setText(status_item->text() + ", " + tr("Shares a Key"));
-      status_item->setForeground(WarningColor(palette()));
+      SetItemTextTone(status_item, TextTone::kWARNING);
       // As plain text: the user IDs are whatever their authors wrote.
       status_item->setToolTip(Qt::convertFromPlainText(
           tr("A key of this key pair is also part of:") + "\n" +
@@ -401,16 +402,16 @@ auto KeyImportDetailDialog::get_status_string(int key_status) -> QString {
   return Shell::DescribeKeyImportStatus(key_status);
 }
 
-auto KeyImportDetailDialog::get_status_color(int key_status) const -> QColor {
+auto KeyImportDetailDialog::get_status_tone(int key_status) -> TextTone {
   switch (Shell::KeyImportChangeOf(key_status)) {
     case Shell::KeyImportChange::kUnchanged:
-      return MutedTextColor(palette());
+      return TextTone::kMUTED;
     case Shell::KeyImportChange::kNewKey:
-      return AccentColor(palette(), true);
+      return TextTone::kPOSITIVE;
     case Shell::KeyImportChange::kUpdated:
-      return palette().color(QPalette::Link);
+      return TextTone::kLINK;
   }
-  return MutedTextColor(palette());
+  return TextTone::kMUTED;
 }
 
 void KeyImportDetailDialog::create_button_box() {

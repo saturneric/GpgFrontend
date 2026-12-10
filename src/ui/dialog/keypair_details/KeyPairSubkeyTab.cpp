@@ -562,14 +562,13 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   card_key_label_->setText(smart_card_info);
 
   // A public key has no secret to miss: muted, not flagged.
-  SetLabelTextColor(master_key_exist_var_label_,
-                    s_key.IsSecretKey()    ? AccentColor(palette(), true)
-                    : key_->IsPrivateKey() ? WarningColor(palette())
-                                           : MutedTextColor(palette()));
+  SetLabelTextTone(master_key_exist_var_label_,
+                   s_key.IsSecretKey()    ? TextTone::kPOSITIVE
+                   : key_->IsPrivateKey() ? TextTone::kWARNING
+                                          : TextTone::kMUTED);
 
-  SetLabelTextColor(card_key_label_,
-                    s_key.IsCardKey() ? AccentColor(palette(), true)
-                                      : palette().color(QPalette::WindowText));
+  SetLabelTextTone(card_key_label_,
+                   s_key.IsCardKey() ? TextTone::kPOSITIVE : TextTone::kNORMAL);
 
   if (set_expire_supported_) {
     const auto expires = Shell::ExpiryOrNull(&s_key);
@@ -577,11 +576,10 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
     expire_var_label_->setText(expires.isNull() ? tr("Never Expires")
                                                 : LongDateTimeText(expires));
 
-    SetLabelTextColor(
-        expire_var_label_,
-        !expires.isNull() && expires < QDateTime::currentDateTime()
-            ? DangerColor(palette())
-            : AccentColor(palette(), true));
+    SetLabelTextTone(expire_var_label_,
+                     !expires.isNull() && expires < QDateTime::currentDateTime()
+                         ? TextTone::kDANGER
+                         : TextTone::kPOSITIVE);
   } else {
     expire_var_label_->clear();
   }
@@ -603,9 +601,8 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
                                                  : tr("Subkey"));
 
   revoke_var_label_->setText(s_key.IsRevoked() ? tr("Yes") : tr("No"));
-  SetLabelTextColor(revoke_var_label_, s_key.IsRevoked()
-                                           ? DangerColor(palette())
-                                           : AccentColor(palette(), true));
+  SetLabelTextTone(revoke_var_label_,
+                   s_key.IsRevoked() ? TextTone::kDANGER : TextTone::kPOSITIVE);
 }
 
 void KeyPairSubkeyTab::create_subkey_opera_menu() {
