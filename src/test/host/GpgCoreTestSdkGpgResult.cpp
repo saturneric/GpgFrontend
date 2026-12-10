@@ -85,6 +85,16 @@ TEST(SdkGpgResultTest, ANullOutParameterIsRejectedRatherThanDereferenced) {
 // A refused analysis used to return without touching the struct, so a caller
 // freeing its parts freed whatever was on its stack; and the host wrote its
 // own struct_size and every field whatever room the caller had.
+// An import shares the module's bytes rather than copying them through an
+// int, so it has no 2 GiB ceiling of its own; what it still refuses is a
+// handle the module may not read, before anything is imported.
+TEST(SdkGpgResultTest, AnImportFromAHandleTheModuleMayNotReadIsRefused) {
+  SdkTestContext other("com.example.sdk.gpgresult.other");
+  auto foreign = GFBuf::Copy(other.get(), QByteArray("data"));
+  EXPECT_EQ(GFGpgImportKeys(Ctx(), 0, nullptr), -1);
+  EXPECT_EQ(GFGpgImportKeys(Ctx(), 0, foreign.View()), -1);
+}
+
 TEST(SdkGpgResultTest, ARefusedAnalysisLeavesEveryPartNull) {
   static SdkTestContext no_gpg("com.example.sdk.gpgresult.nogpg",
                                GF_HOST_CAP_UI);

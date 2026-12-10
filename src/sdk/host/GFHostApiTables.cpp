@@ -553,17 +553,12 @@ auto GpgImportKeys(GFHostContextRef ctx, int channel, void* parent,
   // The parent is ignored: the Host parents its own import dialog, and a
   // pointer from a module is never taken for a widget.
   (void)parent;
-  // A stale or foreign handle is a refusal, not an empty import; and the
-  // size goes through int, so anything larger is refused rather than cut.
+  // A stale or foreign handle is a refusal, not an empty import. The bytes
+  // are shared, as for GpgImportKeysMatching, so no size is narrowed on the
+  // way and there is no 2 GiB ceiling for it to need.
   const auto bytes = gf_sdk_internal::ReadBuffer(data, "gpg.import_keys");
   if (!bytes) return -1;
-  if (bytes->Size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
-    LOG_W() << "gpg.import_keys: refusing" << bytes->Size()
-            << "bytes; the import takes at most 2 GiB";
-    return -1;
-  }
-  return GFGpgImportKeys(channel, static_cast<const char*>(bytes->Data()),
-                         static_cast<int>(bytes->Size()));
+  return GFGpgImportKeys(channel, *bytes);
 }
 
 auto GpgImportKeysMatching(GFHostContextRef ctx, int channel, GFBufferView data,

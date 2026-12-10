@@ -187,7 +187,7 @@ auto GFAnalyseVerifyResultInfoByCapsule(int channel, uint32_t err,
 auto GFGpgPublicKey(int channel, const char* key_id, int ascii) -> GFBufferRef;
 auto GFGpgExportKey(int channel, const char* key_id, int ascii,
                     GFBufferRef* out) -> int;
-auto GFGpgImportKeys(int channel, const char* data, int size) -> int;
+auto GFGpgImportKeys(int channel, const GpgFrontend::GFBuffer& data) -> int;
 auto GFGpgImportKeysMatching(int channel, const GpgFrontend::GFBuffer& data,
                              const QStringList& wanted, int* dropped) -> int;
 

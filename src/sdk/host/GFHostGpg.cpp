@@ -147,13 +147,12 @@ auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id)
                                 primary_uid.GetComment()};
 }
 
-auto GFGpgImportKeys(int channel, const char* data, int size) -> int {
+auto GFGpgImportKeys(int channel, const GpgFrontend::GFBuffer& data) -> int {
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
   if (!lease) return -1;
-  auto in_buffer = GpgFrontend::GFBuffer(QByteArray::fromRawData(data, size));
   // The Host parents its own import dialog; nothing from a module is ever
   // taken for a widget.
-  GpgFrontend::UI::ImportKeys(nullptr, channel, in_buffer);
+  GpgFrontend::UI::ImportKeys(nullptr, channel, data);
   return 0;
 }
 
