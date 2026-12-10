@@ -1390,6 +1390,52 @@ fn a_key_file_gives_only_the_public_part_of_its_secret_keys() {
     assert!(pack.secret_key(&signer.entry).unwrap().is_none());
 }
 
+/// `block`'s packets as a GnuPG keyring holds them: a Trust packet (tag 12)
+/// after each one, with a Marker in front and Padding after each User ID.
+fn as_in_a_keyring(block: &[u8]) -> Vec<u8> {
+    use crate::testutil::packets::{marker_packet, packet, padding_packet};
+    use pgp::packet::{Packet, PacketParser};
+    use pgp::ser::Serialize;
+    let mut out = marker_packet();
+    for p in PacketParser::new(std::io::Cursor::new(block)).flatten() {
+        let user_id = matches!(p, Packet::UserId(_));
+        out.extend(p.to_bytes().expect("packet bytes"));
+        out.extend(packet(12, &[0, 0]));
+        if user_id {
+            out.extend(padding_packet(4));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_keyring_with_trust_packets_keeps_every_key_whole() {
+    // rPGP would stop reading a key at its first Trust packet: the User IDs
+    // and subkeys after it would be lost, or join no key at all.
+    use pgp::packet::{Packet, PacketParser};
+    let file = [
+        as_in_a_keyring(&binary(&V4_SIGN.public_armored)),
+        as_in_a_keyring(&binary(&V6_SIGN.public_armored)),
+    ]
+    .concat();
+    for file in [file.clone(), armored(&file).into_bytes()] {
+        let made = public_package_from_key_file(&file, NOW).expect("made");
+        assert_eq!(made.unreadable_left_out, 0);
+        assert_eq!(made.written.header.key_count, 2);
+        let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+        for fixture in [&*V4_SIGN, &*V6_SIGN] {
+            let found = pack.find(&fixture.primary_fpr).unwrap().expect("found");
+            assert_eq!(found.entry.subkeys.len(), 2);
+            assert_eq!(found.entry.user_ids.len(), 1);
+            let kept = PacketParser::new(std::io::Cursor::new(&found.entry.public_key[..]))
+                .flatten()
+                .filter(|p| matches!(p, Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_)))
+                .count();
+            assert_eq!(kept, 0, "nothing but the key is stored");
+        }
+    }
+}
+
 /// `packets` in a public key block's armor, as they are.
 fn armored(packets: &[u8]) -> String {
     struct Raw<'a>(&'a [u8]);

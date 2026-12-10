@@ -1321,6 +1321,44 @@ mod inspect_tests {
     }
 
     #[test]
+    fn decompression_stops_at_the_document_budget_with_a_note() {
+        // A literal packet of one MiB more than MAX_BLOCK_SIZE, all zeros,
+        // deflates to a few dozen KiB; the walk inflates no more than the
+        // budget and says it stopped.
+        use flate2::write::DeflateEncoder;
+        use std::io::Write;
+
+        let len = MAX_BLOCK_SIZE + 1024 * 1024;
+        let mut literal = vec![0xcbu8, 0xff]; // new format, tag 11, 5-octet length
+        literal.extend_from_slice(&((len + 6) as u32).to_be_bytes());
+        literal.extend_from_slice(&[b'b', 0, 0, 0, 0, 0]);
+        let mut encoder = DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(&literal).expect("deflate");
+        let zeros = vec![0u8; 1024 * 1024];
+        for _ in 0..len / zeros.len() {
+            encoder.write_all(&zeros).expect("deflate");
+        }
+        let mut body = vec![1u8]; // ZIP
+        body.extend(encoder.finish().expect("deflate"));
+        let mut bomb = vec![0xc8u8, 0xff]; // new format, tag 8
+        bomb.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        bomb.extend(body);
+        assert!(bomb.len() < 1024 * 1024, "{}", bomb.len());
+
+        let nodes = packets(&bomb);
+        assert_eq!(tags(&nodes), vec![8]);
+        assert!(
+            nodes[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("byte budget, truncated")),
+            "{:?}",
+            nodes[0].error
+        );
+        assert_eq!(tags(&nodes[0].children), vec![11], "the literal is listed");
+    }
+
+    #[test]
     fn a_flat_stream_of_markers_stops_at_the_node_budget() {
         let data = [0xcau8, 0x00].repeat(MAX_NODES + 2);
 
