@@ -64,11 +64,22 @@ auto ResolveKeyCategoryColor(int channel, const QString& id,
   return KeyCategoryDefaultColor(id);
 }
 
+auto CheckedKeysDotRingColor(const QWidget& widget) -> QColor {
+  // The window colour of the first widget up the chain that has a solid one.
+  // A widget styled "background: transparent" has a transparent Window colour
+  // in its own palette, and the ring drawn in it vanished.
+  for (const auto* w = &widget; w != nullptr; w = w->parentWidget()) {
+    const auto color = w->palette().color(QPalette::Window);
+    if (color.alpha() == 255) return color;
+  }
+  return QApplication::palette().color(QPalette::Window);
+}
+
 void PaintCheckedKeysDot(const QWidget& widget, QPainter& p,
                          const QPointF& center, qreal radius) {
   // The ring in the surrounding window colour keeps the dot legible over both
   // the swatch colours and the toolbar icons, in either theme.
-  p.setPen(QPen(widget.palette().color(QPalette::Window), 1.5));
+  p.setPen(QPen(CheckedKeysDotRingColor(widget), 1.5));
   p.setBrush(widget.palette().color(QPalette::Highlight));
   p.drawEllipse(center, radius, radius);
 }

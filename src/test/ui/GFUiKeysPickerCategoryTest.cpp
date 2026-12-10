@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
 #include <array>
 
 #include "GpgFrontendTest.h"
@@ -338,6 +339,23 @@ TEST(KeysPickerSubkeyTest, OnlyUsableSubkeysCanBePinned) {
   EXPECT_EQ(EncryptionPickerOffers(key.get()),
             key->IsHasEncrCap() && !key->IsRevoked());
   EXPECT_FALSE(SigningPickerOffers(nullptr));
+}
+
+// The rail is styled with a transparent background, which leaves its own
+// window colour transparent. The ring around the checked-keys dot was drawn in
+// it and vanished; it takes the solid colour around the rail.
+TEST(KeyCategoryRailTest, TheCheckedKeysDotKeepsItsRing) {
+  RunOnMainThread([] {
+    QWidget window;
+    auto* rail = new UI::KeyCategoryRail(kRpgpChannelForUnitTest, &window);
+    window.show();
+    QApplication::processEvents();
+    rail->ensurePolished();
+
+    const auto ring = UI::CheckedKeysDotRingColor(*rail);
+    EXPECT_EQ(ring.alpha(), 255);
+    EXPECT_EQ(ring, window.palette().color(QPalette::Window));
+  });
 }
 
 }  // namespace GpgFrontend::Test

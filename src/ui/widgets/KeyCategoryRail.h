@@ -38,8 +38,16 @@ auto GF_UI_EXPORT ResolveKeyCategoryColor(int channel, const QString& id,
                                           const QString& hint) -> QColor;
 
 /**
- * @brief Paint the accent dot that marks checked keys, ringed in @p widget's
- * window colour so it reads over swatches and icons in either theme.
+ * @brief The colour of the ring around the checked-keys dot: the window colour
+ * around @p widget, taken from the nearest widget, @p widget included, whose
+ * window colour is solid.
+ */
+auto GF_UI_EXPORT CheckedKeysDotRingColor(const QWidget& widget) -> QColor;
+
+/**
+ * @brief Paint the accent dot that marks checked keys, ringed in the window
+ * colour around @p widget (CheckedKeysDotRingColor()) so it reads over
+ * swatches and icons in either theme.
  */
 void GF_UI_EXPORT PaintCheckedKeysDot(const QWidget& widget, QPainter& p,
                                       const QPointF& center, qreal radius);
