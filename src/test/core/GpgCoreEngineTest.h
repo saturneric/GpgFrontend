@@ -41,11 +41,6 @@
 
 namespace GpgFrontend::Test {
 
-/// @brief Dedicated channels for the engine-independent test suite, kept
-/// separate from the single-engine fixtures so each suite owns its own context.
-const int kEngineTestGnupgChannel = 16;
-const int kEngineTestRpgpChannel = 17;
-
 #if GF_ENGINE_GNUPG
 /// @brief Feeds the fixture passphrase to GnuPG. Generated test keys carry no
 /// passphrase, but the callback is installed defensively.

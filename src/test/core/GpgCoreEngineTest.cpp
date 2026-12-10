@@ -81,18 +81,15 @@ auto EnsureEngine(const EngineTestParam& p) -> bool {
 
   const auto db_path = MakeFixtureKeyringDir();
 
-  auto succ = BuildOpenPGPContext(
-      p.channel, OpenPGPContextInitArgs{
-                     .engine = p.engine,
-                     // One id per channel, so the two
-                     // engines do not share the state
-                     // keyed by it.
-                     .db_id = QString("test-engine-db-%1").arg(p.channel),
-                     .db_name = "test-engine-db",
-                     .db_path = db_path,
-                     .offline_mode = true,
-                     .auto_import_missing_key = false,
-                 });
+  auto succ = BuildOpenPGPContext(p.channel,
+                                  OpenPGPContextInitArgs{
+                                      .engine = p.engine,
+                                      .db_id = EngineTestDatabaseId(p.channel),
+                                      .db_name = "test-engine-db",
+                                      .db_path = db_path,
+                                      .offline_mode = true,
+                                      .auto_import_missing_key = false,
+                                  });
   if (!succ) {
     LOG_E() << "configure engine context for unit test failed, channel:"
             << p.channel;

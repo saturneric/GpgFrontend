@@ -104,6 +104,17 @@ void ReserveUnitTestChannels() {
     RegisterChannelHandle(channel, QString(), false,
                           kUnitTestChannelGeneration);
   }
+
+  // The engine suite's channels the same way, but already for the database
+  // its fixture opens there: a slot is only ever handed to the database it
+  // was registered for.
+  for (const auto channel : {kEngineTestGnupgChannel, kEngineTestRpgpChannel}) {
+    if (LookupChannelHandle(channel).state != ChannelHandleState::kUNKNOWN) {
+      continue;
+    }
+    RegisterChannelHandle(channel, EngineTestDatabaseId(channel), false,
+                          kUnitTestChannelGeneration);
+  }
 }
 
 }  // namespace

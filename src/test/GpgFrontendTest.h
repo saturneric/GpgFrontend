@@ -149,6 +149,18 @@ auto AllEnginesRequired() -> bool;
 const int kGpgChannelForUnitTest = 0;
 const int kRpgpChannelForUnitTest = 1;
 
+/// @brief Dedicated channels for the engine-independent test suite, kept
+/// separate from the single-engine fixtures so each suite owns its own context.
+const int kEngineTestGnupgChannel = 16;
+const int kEngineTestRpgpChannel = 17;
+
+/// @brief The key database id the engine suite builds a channel's context
+/// with: one per channel, so the two engines do not share the state keyed by
+/// it.
+inline auto EngineTestDatabaseId(int channel) -> QString {
+  return QString("test-engine-db-%1").arg(channel);
+}
+
 /**
  * @brief
  *
