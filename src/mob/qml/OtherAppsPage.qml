@@ -47,9 +47,15 @@ Page {
                 detail: qsTr("Mail apps such as Thunderbird or FairEmail can "
                              + "then encrypt, decrypt and sign with them. Each "
                              + "app asks you first.")
+                // The row is the one control, its state said with its name
+                // (checkable, so TalkBack reads it), the switch only drawn.
+                checkable: true
+                checked: apps.enabled
+                onToggled: checked = Qt.binding(() => apps.enabled)
                 onClicked: apps.enabled = !apps.enabled
 
                 Switch {
+                    Accessible.ignored: true
                     checked: apps.enabled
                     onToggled: apps.enabled = checked
                 }

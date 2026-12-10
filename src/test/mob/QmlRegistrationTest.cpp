@@ -299,6 +299,32 @@ TEST(QmlRegistrationTest, SettingsNamesTheLanguage) {
   });
 }
 
+// An on-off setting is one control for TalkBack: the row is checkable and
+// checked as the setting is, rather than a plain button with a nameless
+// switch read after it.
+TEST(QmlRegistrationTest, AnOnOffSettingIsOneCheckableRow) {
+  RunOnMainThread([]() {
+    QQmlEngine engine;
+    QQmlComponent page_type(&engine, "GpgFrontend.Mobile", "SettingsPage");
+    std::unique_ptr<QObject> page(page_type.create());
+    ASSERT_NE(page, nullptr) << page_type.errorString().toStdString();
+    int switches = 0;
+    for (int i = 0;; ++i) {
+      auto* row = FindItem(page.get(), QStringLiteral("setting_%1").arg(i));
+      if (row == nullptr) break;
+      const bool on_off = row->property("type").toString() == "bool";
+      EXPECT_EQ(row->property("checkable").toBool(), on_off)
+          << row->property("text").toString().toStdString();
+      if (!on_off) continue;
+      ++switches;
+      EXPECT_EQ(row->property("checked").toBool(),
+                row->property("value").toBool())
+          << row->property("text").toString().toStdString();
+    }
+    EXPECT_GT(switches, 0);
+  });
+}
+
 // Settings names the key database in use, and its sheet offers the others
 // and a new one by name.
 TEST(QmlRegistrationTest, KeyDatabaseSheetOffersTheDatabases) {
