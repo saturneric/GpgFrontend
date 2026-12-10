@@ -263,6 +263,9 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
           [this, show_view](bool on) {
             show_view(on);
             StoreKeyGenExpertMode(on);
+            // A choice made in Expert Mode has no tile here: Generate waits
+            // for one rather than make a subkey nothing on screen shows.
+            refresh_generate();
             fit_height();
           });
 
@@ -351,7 +354,11 @@ void SubkeyGenerateDialog::refresh_generate() {
   const auto usable = gen_subkey_info_->IsAllowEncr() ||
                       gen_subkey_info_->IsAllowSign() ||
                       gen_subkey_info_->IsAllowAuth();
-  generate_button_->setEnabled(editor_->IsComplete() && usable);
+  // The easy view shows only its tiles: with none chosen, what would be made
+  // is whatever Expert Mode last held, which is not on screen.
+  const auto shown =
+      expert_switch_->isChecked() || purpose_group_->checkedId() != -1;
+  generate_button_->setEnabled(editor_->IsComplete() && usable && shown);
 
   const auto weak = KeyAlgoNeedsCurveWarning(gen_subkey_info_->GetAlgo());
   if (curve_warning_->isHidden() == weak) {
