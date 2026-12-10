@@ -309,6 +309,31 @@ TEST(ShellKeyPresentationTest, ErrorsAreToldInPlainWords) {
   EXPECT_FALSE(ok.text.isEmpty());
 }
 
+// One classing of failures for every interface: a passphrase that could not
+// be accepted is not a wrong one, in an operation's report or a key sheet.
+TEST(ShellKeyPresentationTest, FailuresAreClassedOnce) {
+  const auto kind = [](GFErrorCode code) {
+    return Shell::FailureKindOf(GFError::Application(code));
+  };
+  EXPECT_EQ(kind(GFErrorCode::kBAD_PASSPHRASE), u"bad_passphrase"_s);
+  EXPECT_EQ(kind(GFErrorCode::kNO_PASSPHRASE), u"no_passphrase"_s);
+  EXPECT_EQ(kind(GFErrorCode::kUNUSABLE_SECRET_KEY), u"no_secret_key"_s);
+  EXPECT_EQ(kind(GFErrorCode::kBAD_ARMOR), u"not_openpgp"_s);
+  EXPECT_TRUE(kind(GFErrorCode::kINVALID_PASSPHRASE).isEmpty());
+  EXPECT_TRUE(kind(GFErrorCode::kGENERAL).isEmpty());
+
+  // A key sheet says the same kinds.
+  for (const auto code :
+       {GFErrorCode::kBAD_PASSPHRASE, GFErrorCode::kNO_PASSPHRASE}) {
+    EXPECT_EQ(Shell::DescribeErrorForPeople(GFError::Application(code)).reason,
+              kind(code));
+  }
+  EXPECT_EQ(Shell::DescribeErrorForPeople(
+                GFError::Application(GFErrorCode::kINVALID_PASSPHRASE))
+                .reason,
+            u"failed"_s);
+}
+
 // A GnuPG stub primary or a public-only subkey was offered for signing and
 // failed when used.
 TEST(ShellKeyPresentationTest, OnlySubkeysWithTheirSecretHereSign) {

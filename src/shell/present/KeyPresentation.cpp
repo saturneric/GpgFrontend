@@ -345,6 +345,41 @@ auto DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
   return text;
 }
 
+auto FailureKindOf(const GFError& err) -> QString {
+  switch (err.code) {
+    case GFErrorCode::kNO_SECRET_KEY:
+    case GFErrorCode::kUNUSABLE_SECRET_KEY:
+      return u"no_secret_key"_s;
+    case GFErrorCode::kNO_PUBLIC_KEY:
+    case GFErrorCode::kUNUSABLE_PUBLIC_KEY:
+      return u"no_public_key"_s;
+    case GFErrorCode::kNO_KEY:
+      return u"no_key"_s;
+    case GFErrorCode::kBAD_PASSPHRASE:
+      return u"bad_passphrase"_s;
+    case GFErrorCode::kNO_PASSPHRASE:
+      return u"no_passphrase"_s;
+    case GFErrorCode::kNO_DATA:
+    case GFErrorCode::kBAD_ARMOR:
+    case GFErrorCode::kINVALID_DATA:
+      return u"not_openpgp"_s;
+    case GFErrorCode::kBAD_DATA:
+      return u"damaged"_s;
+    case GFErrorCode::kDECRYPT_FAILED:
+      return u"decrypt_failed"_s;
+    case GFErrorCode::kBAD_SIGNATURE:
+      return u"bad_signature"_s;
+    case GFErrorCode::kKEY_EXPIRED:
+      return u"key_expired"_s;
+    case GFErrorCode::kKEY_REVOKED:
+      return u"key_revoked"_s;
+    case GFErrorCode::kUNSUPPORTED_ALGORITHM:
+      return u"unsupported_algorithm"_s;
+    default:
+      return {};
+  }
+}
+
 auto DescribeErrorForPeople(const GFError& err) -> FriendlyErrorText {
   // An engine that reports success but hands back nothing has still failed:
   // describing its success code would read as "Success". The words were the
@@ -356,17 +391,22 @@ auto DescribeErrorForPeople(const GFError& err) -> FriendlyErrorText {
             QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
                                         "Cancelled.")};
   }
+  // The passphrase kinds as every failure is classed, so a sheet and an
+  // operation's report never tell one error two ways.
+  const auto kind = FailureKindOf(failed);
+  if (kind == u"bad_passphrase"_s) {
+    return {kind,
+            QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
+                                        "The passphrase was wrong. Try "
+                                        "again with the right one.")};
+  }
+  if (kind == u"no_passphrase"_s) {
+    return {kind,
+            QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
+                                        "No passphrase was given, so the "
+                                        "key could not be used.")};
+  }
   switch (failed.code) {
-    case GFErrorCode::kBAD_PASSPHRASE:
-      return {u"bad_passphrase"_s,
-              QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
-                                          "The passphrase was wrong. Try "
-                                          "again with the right one.")};
-    case GFErrorCode::kNO_PASSPHRASE:
-      return {u"no_passphrase"_s,
-              QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
-                                          "No passphrase was given, so the "
-                                          "key could not be used.")};
     case GFErrorCode::kINVALID_VALUE:
     case GFErrorCode::kINVALID_ARGUMENT:
       return {u"invalid"_s,

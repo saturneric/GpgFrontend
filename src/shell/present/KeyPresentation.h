@@ -276,10 +276,29 @@ auto GF_SHELL_EXPORT DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
     -> KeyDeletionText;
 
 /**
+ * @brief What kind of failure @p err is, for an interface to put in its own
+ * words; from the error's code, never its wording. One of "no_secret_key",
+ * "no_public_key", "no_key", "bad_passphrase" (the passphrase was wrong: ask
+ * again), "no_passphrase" (none was given), "not_openpgp", "damaged",
+ * "decrypt_failed", "bad_signature", "key_expired", "key_revoked",
+ * "unsupported_algorithm"; empty where no kind says more than the engine's
+ * own text.
+ *
+ * A passphrase that could not be accepted (kINVALID_PASSPHRASE: the two
+ * entries differ, or the engine refuses it) is not a wrong one: asked again
+ * for the same, nothing would change.
+ *
+ * @param err the error
+ * @return the kind, or empty
+ */
+auto GF_SHELL_EXPORT FailureKindOf(const GFError& err) -> QString;
+
+/**
  * @brief An error told to people: a kind the caller can act on, and words.
  *
  * reason is one of "cancelled" (nothing to say), "bad_passphrase" and
- * "no_passphrase" (ask again), "invalid" (what was entered cannot be used),
+ * "no_passphrase" (ask again, as FailureKindOf() names them), "invalid" (what
+ * was entered cannot be used),
  * "failed" (anything else, in the engine's own words).
  */
 struct GF_SHELL_EXPORT FriendlyErrorText {
