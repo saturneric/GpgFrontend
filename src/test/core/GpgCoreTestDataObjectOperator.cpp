@@ -403,6 +403,57 @@ TEST(SettingsObjectTest, StoreOverridingUnreadableWritesThrough) {
   EXPECT_EQ(stored->object().value("repaired").toInt(), 42);
 }
 
+TEST(SettingsObjectTest, CommitWritesBeforeDestruction) {
+  auto& op = DataObjectOperator::GetInstance();
+  const QString name = "so-commit-test";
+  op.RemoveDataObj(name);
+
+  {
+    SettingsObject so(name);
+    so.insert("v", 3);
+    ASSERT_TRUE(so.Commit());
+
+    auto stored = op.GetDataObject(name);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->object().value("v").toInt(), 3);
+
+    // Committed is clean: the destructor must not write it again.
+    op.RemoveDataObj(name);
+  }
+  EXPECT_FALSE(op.GetDataObject(name).has_value());
+}
+
+// A write that does not reach the disk must not be reported as saved: trust
+// decisions and the key database list are answered from Commit().
+TEST(SettingsObjectTest, CommitReportsAFailedWrite) {
+  auto& op = DataObjectOperator::GetInstance();
+  const QString name = "so-commit-fails-test";
+
+  const auto ref = op.StoreDataObj(name, QJsonDocument(QJsonObject{}));
+  ASSERT_FALSE(ref.isEmpty());
+  ASSERT_TRUE(op.RemoveDataObj(name));
+
+  SettingsObject so(name);
+  ASSERT_FALSE(so.LoadFailed());
+
+  // A non-empty directory where the object goes: no write can replace it.
+  const auto blocker = StoredObjectPath(ref);
+  ASSERT_TRUE(QDir().mkpath(blocker));
+  {
+    QFile pin(blocker + "/pin");
+    ASSERT_TRUE(pin.open(QIODevice::WriteOnly));
+  }
+
+  so.insert("v", 4);
+  EXPECT_FALSE(so.Commit());
+
+  ASSERT_TRUE(QDir(blocker).removeRecursively());
+  EXPECT_TRUE(so.Commit());
+  auto stored = op.GetDataObject(name);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(stored->object().value("v").toInt(), 4);
+}
+
 // Nothing decrypted, but objects are asking for a key we do not hold: the key
 // is wrong, not the objects. Collecting here is what destroyed profiles.
 TEST(DataObjectGCTest, KeySetSuspectWhenNothingDecrypts) {

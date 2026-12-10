@@ -76,7 +76,9 @@ auto StoreList(const char* name, const T& value) -> bool {
             << "-- refusing to overwrite it";
     return false;
   }
-  return so.Store(value.ToJson());
+  // Written now: the answer is the trust decision, and it must not read as
+  // made while it lives only in memory.
+  return so.Store(value.ToJson()) && so.Commit();
 }
 
 auto NowUtc() -> QString {

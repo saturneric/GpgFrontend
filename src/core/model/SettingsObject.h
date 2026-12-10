@@ -85,6 +85,18 @@ class GF_CORE_EXPORT SettingsObject : public QJsonObject {
   void StoreOverridingUnreadable(const QJsonObject&);
 
   /**
+   * @brief Write the held content to disk now, rather than at destruction.
+   *
+   * For a caller whose answer depends on the change being saved: a trust
+   * decision, or a list the next start opens. Nothing is written when nothing
+   * changed since the load or the last commit, and the destructor writes
+   * nothing more after a successful commit.
+   *
+   * @return false when the write was refused (see LoadFailed()) or failed
+   */
+  auto Commit() -> bool;
+
+  /**
    * @brief Whether a stored object exists but could not be read at load time.
    *
    * True means the settings are on disk, encrypted under a key this session
