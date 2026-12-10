@@ -422,21 +422,13 @@ endif()
 
 string(TOLOWER "${APP_NAME}" APP_NAME_LOWER)
 
-# Get Git Information. The commit is the one the version was derived from, so
-# a source archive (no .git) still names it through the VERSION file.
+# Get Git Information, both from cmake/GitVersion.cmake. The commit is the one
+# the version was derived from, so a source archive (no .git) still names it
+# through the VERSION file. The branch is the one the version rules read:
+# GPGFRONTEND_VERSION_REF, else the runner's GITHUB_REF (a CI checkout is
+# detached), else the work tree's branch.
 set(GIT_COMMIT_HASH "${GF_VERSION_COMMIT}")
-set(GIT_BRANCH_NAME "")
-find_package(Git QUIET)
-
-if(GIT_FOUND)
-  execute_process(
-    COMMAND ${GIT_EXECUTABLE} symbolic-ref --short -q HEAD
-    OUTPUT_VARIABLE GIT_BRANCH_NAME
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  )
-endif()
+set(GIT_BRANCH_NAME "${GF_VERSION_REF}")
 
 set(BUILD_VERSION ${PROJECT_VERSION}_${CMAKE_SYSTEM}_${CMAKE_SYSTEM_PROCESSOR}_${CMAKE_BUILD_TYPE})
 set(GIT_VERSION ${GIT_BRANCH_NAME}_${GIT_COMMIT_HASH})
@@ -717,8 +709,10 @@ set(GF_SDK_ABI_MIN_SUPPORTED 4)
 # record, not in a compiled byte.
 set(GPGFRONTEND_BUILD_REPOSITORY "saturneric/GpgFrontend"
   CACHE STRING "The repository this build claims to come from")
-set(GPGFRONTEND_BUILD_REF "${GIT_BRANCH_NAME}"
-  CACHE STRING "The ref this build was made from")
+# The ref is not a cache entry: one would keep the branch of the first
+# configure for the life of the tree. Pass GPGFRONTEND_VERSION_REF to name it.
+unset(GPGFRONTEND_BUILD_REF CACHE)
+set(GPGFRONTEND_BUILD_REF "${GIT_BRANCH_NAME}")
 message(STATUS "GpgFrontend Build Flavor: ${GPGFRONTEND_BUILD_FLAVOR}")
 message(STATUS "GpgFrontend Build Mode: ${GPGFRONTEND_BUILD_MODE}")
 
