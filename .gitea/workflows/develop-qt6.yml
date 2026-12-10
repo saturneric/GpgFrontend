@@ -401,6 +401,8 @@ jobs:
   # core, the startup library and the core tests, with no GnuPG engine. No
   # GpgME, libgpg-error or libassuan is installed, so an include of one fails
   # the build here, and check_no_gpgme.sh proves none was linked either.
+  #
+  # The shortest job, so it also runs the checks that need no build.
   android-host:
     runs-on: ubuntu-latest
     steps:
@@ -427,6 +429,26 @@ jobs:
         uses: ./.github/actions/install-qt6
         with:
           cache: ${{ env.CACHE_OK != '0' }}
+
+      # The checks that need no build run here, in the shortest job, so they
+      # add nothing to the pipeline's wall time; before the build, so a
+      # failure shows early.
+      #
+      # The release tooling's and the CI helpers' own tests. minisign and
+      # openssl let the trust and signing cases run instead of skipping.
+      - name: Run Script Tests
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -y install minisign openssl
+          python3 -m unittest discover -s scripts/tests
+
+      # Every source file carries its GPL header (check only, never writes).
+      - name: Check Copyright Headers
+        run: python3 scripts/copyright_checking.py
+
+      # Every desktop string is in the hand-kept catalog; lupdate is Qt's.
+      - name: Check The UI Catalog
+        run: python3 scripts/check_ui_catalog.py
 
       - name: ccache
         if: env.CACHE_OK != '0'
