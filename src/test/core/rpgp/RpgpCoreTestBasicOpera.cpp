@@ -524,7 +524,7 @@ TEST_F(RpgpCoreTest, CoreEncryptSignDecryptVerifyTest) {
   auto encrypt_text = GFBuffer(QString("Hello RPGP!"));
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)

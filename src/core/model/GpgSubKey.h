@@ -147,15 +147,6 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
   [[nodiscard]] auto IsDisabled() const -> bool override;
 
   /**
-   * @brief Whether the secret part of this subkey is held; the same answer as
-   * IsPrivateKey(), under the name the subkey views use.
-   *
-   * @return true
-   * @return false
-   */
-  [[nodiscard]] auto IsSecretKey() const -> bool;
-
-  /**
    * @brief
    *
    * @return true

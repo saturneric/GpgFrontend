@@ -382,7 +382,7 @@ TEST_F(GpgCoreTest, CoreFileSignVerifyNormalBinaryTest) {
   ASSERT_TRUE(sign_key != nullptr);
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto input_file = CreateTempFileAndWriteData("Hello GpgFrontend!");
   auto output_file = GetTempFilePath();
@@ -421,7 +421,7 @@ TEST_F(GpgCoreTest, CoreFileEncryptSignDecrVerifyTest) {
   auto output_file = GetTempFilePath();
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       FileCryptoOperation::GetInstance().EncryptSignFileSync(
@@ -469,7 +469,7 @@ TEST_F(GpgCoreTest, CoreFileEncryptSignDecrVerifyBinaryTest) {
   auto output_file = GetTempFilePath();
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       FileCryptoOperation::GetInstance().EncryptSignFileSync(

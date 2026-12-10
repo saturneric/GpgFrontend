@@ -306,7 +306,7 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
   auto output_file = GetTempFilePath();
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)

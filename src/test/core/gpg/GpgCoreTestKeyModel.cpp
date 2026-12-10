@@ -110,10 +110,10 @@ TEST_F(GpgCoreTest, GpgKeyTest) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_FALSE(key.IsHasSignCap());
   ASSERT_FALSE(key.IsHasAuthCap());
-  ASSERT_FALSE(key.IsHasActualCertCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_FALSE(key.IsHasActualSignCap());
-  ASSERT_FALSE(key.IsHasActualAuthCap());
+  ASSERT_FALSE(key.IsHasCertCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_FALSE(key.IsHasSignCap());
+  ASSERT_FALSE(key.IsHasAuthCap());
 
   ASSERT_EQ(key.Name(), "GpgFrontendTest");
   ASSERT_TRUE(key.Comment().isEmpty());

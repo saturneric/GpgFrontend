@@ -83,8 +83,8 @@ TEST_P(GpgCoreEngineTest, GenerateKeyWithSubkey) {
 
   EXPECT_TRUE(key->IsGood());
   EXPECT_TRUE(key->IsPrivateKey());
-  EXPECT_TRUE(key->IsHasActualSignCap());
-  EXPECT_TRUE(key->IsHasActualEncrCap());
+  EXPECT_TRUE(key->IsHasSignCap());
+  EXPECT_TRUE(key->IsHasEncrCap());
   EXPECT_FALSE(key->SubKeys().empty());
 
   DeleteKey(key);
@@ -2261,7 +2261,7 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
     ASSERT_TRUE(key != nullptr);
     EXPECT_TRUE(key->IsHasMasterKey()) << "the primary secret stays";
     for (const auto& sub : key->SubKeys()) {
-      EXPECT_TRUE(sub.IsSecretKey()) << sub.ID().toStdString();
+      EXPECT_TRUE(sub.IsPrivateKey()) << sub.ID().toStdString();
     }
     auto [after_err, full_after] = io.ExportKey(key, true, true, false);
     ASSERT_TRUE(after_err.Ok());
@@ -2283,7 +2283,7 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
       EXPECT_FALSE(key->IsHasMasterKey()) << "the primary is a stub";
       QStringList held;
       for (const auto& sub : key->SubKeys()) {
-        if (sub.IsSecretKey()) held << sub.Fingerprint();
+        if (sub.IsPrivateKey()) held << sub.Fingerprint();
       }
       auto sorted = wanted;
       sorted.sort();

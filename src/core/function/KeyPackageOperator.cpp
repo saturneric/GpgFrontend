@@ -668,7 +668,7 @@ auto KeyPackageOperator::HasExportableSecret(const GpgAbstractKey& key)
   if (gpg_key == nullptr || !gpg_key->IsPrivateKey()) return false;
   const auto subkeys = gpg_key->SubKeys();
   return std::any_of(subkeys.begin(), subkeys.end(), [](const GpgSubKey& sub) {
-    return sub.IsSecretKey() && !sub.IsCardKey();
+    return sub.IsPrivateKey() && !sub.IsCardKey();
   });
 }
 

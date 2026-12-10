@@ -98,7 +98,7 @@ auto IsLive(const GpgSubKey& s_key) -> bool {
 
 auto IsUsableSigningSubkey(const GpgSubKey& s_key) -> bool {
   // Offering a subkey whose secret is not here would fail at signing time.
-  return s_key.IsHasSignCap() && s_key.IsSecretKey() && IsLive(s_key);
+  return s_key.IsHasSignCap() && s_key.IsPrivateKey() && IsLive(s_key);
 }
 
 auto IsUsableEncryptionSubkey(const GpgSubKey& s_key) -> bool {

@@ -201,10 +201,10 @@ auto CapableKeyMetadata() -> GFKeyMetadata {
 TEST(KeyModelTest, AUsableKeyHasEveryActualCapability) {
   const GpgKey key(CapableKeyMetadata());
 
-  EXPECT_TRUE(key.IsHasActualCertCap());
-  EXPECT_TRUE(key.IsHasActualSignCap());
-  EXPECT_TRUE(key.IsHasActualAuthCap());
-  EXPECT_TRUE(key.IsHasActualEncrCap());
+  EXPECT_TRUE(key.IsHasCertCap());
+  EXPECT_TRUE(key.IsHasSignCap());
+  EXPECT_TRUE(key.IsHasAuthCap());
+  EXPECT_TRUE(key.IsHasEncrCap());
 }
 
 // A revoked, expired or disabled key cannot be used through any subkey, even
@@ -217,10 +217,10 @@ TEST(KeyModelTest, TheKeyStateGatesEverySubkey) {
     if (which == 2) meta.is_disabled = true;
     const GpgKey key(meta);
 
-    EXPECT_FALSE(key.IsHasActualCertCap()) << which;
-    EXPECT_FALSE(key.IsHasActualSignCap()) << which;
-    EXPECT_FALSE(key.IsHasActualAuthCap()) << which;
-    EXPECT_FALSE(key.IsHasActualEncrCap()) << which;
+    EXPECT_FALSE(key.IsHasCertCap()) << which;
+    EXPECT_FALSE(key.IsHasSignCap()) << which;
+    EXPECT_FALSE(key.IsHasAuthCap()) << which;
+    EXPECT_FALSE(key.IsHasEncrCap()) << which;
   }
 }
 
@@ -284,8 +284,8 @@ TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   EXPECT_TRUE(key.Name().isEmpty());
   EXPECT_FALSE(key.IsPrivateKey());
   EXPECT_FALSE(key.IsHasMasterKey());
-  EXPECT_FALSE(key.IsHasActualCertCap());
-  EXPECT_FALSE(key.IsHasActualEncrCap());
+  EXPECT_FALSE(key.IsHasCertCap());
+  EXPECT_FALSE(key.IsHasEncrCap());
   EXPECT_TRUE(key.SubKeys().isEmpty());
   EXPECT_TRUE(key.UIDs().isEmpty());
   EXPECT_FALSE(key.PrimaryKey().IsGood());
@@ -295,7 +295,7 @@ TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   EXPECT_FALSE(sub.IsGood());
   EXPECT_TRUE(sub.ID().isEmpty());
   EXPECT_FALSE(sub.IsHasEncrCap());
-  EXPECT_FALSE(sub.IsSecretKey());
+  EXPECT_FALSE(sub.IsPrivateKey());
   EXPECT_TRUE(sub.Convert2GpgKey() == nullptr);
   EXPECT_TRUE(key.PrimaryKey().ID().isEmpty());
 }

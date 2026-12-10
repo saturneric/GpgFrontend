@@ -65,10 +65,10 @@ TEST_F(RpgpCoreTest, GpgKeyTest) {
   ASSERT_TRUE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
   ASSERT_TRUE(key.IsHasAuthCap());
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
 
   ASSERT_EQ(key.Name(), "uuuuuu");
   ASSERT_EQ(key.Comment(), "uuuuu");

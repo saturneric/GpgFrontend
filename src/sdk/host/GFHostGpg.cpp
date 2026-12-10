@@ -484,8 +484,8 @@ auto FindKeyBriefRows(int channel, const QString& email)
       // address is a separate question, answered by the matched_uid_* fields
       // and by the caller -- never folded into this number.
       row.usability = static_cast<int>(GpgFrontend::GetKeyStatus(key.get()));
-      row.can_encrypt = key->IsHasActualEncrCap() ? 1 : 0;
-      row.can_sign = key->IsHasActualSignCap() ? 1 : 0;
+      row.can_encrypt = key->IsHasEncrCap() ? 1 : 0;
+      row.can_sign = key->IsHasSignCap() ? 1 : 0;
       row.matched_uid_is_primary = i == 0 ? 1 : 0;
       row.matched_uid_revoked = uid.GetRevoked() ? 1 : 0;
       rows.append(row);

@@ -302,10 +302,10 @@ TEST_F(GpgCoreTest, GenerateKeyRSA2048Test) {
   ASSERT_TRUE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -398,10 +398,10 @@ TEST_F(GpgCoreTest, GenerateKeyDSA2048Test) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -455,10 +455,10 @@ TEST_F(GpgCoreTest, GenerateKeyED25519Test) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -534,10 +534,10 @@ TEST_F(GpgCoreTest, GenerateKeyED25519CV25519Test) {
   ASSERT_TRUE(s_key.IsHasEncrCap());
   ASSERT_FALSE(s_key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -613,10 +613,10 @@ TEST_F(GpgCoreTest, GenerateKeyED25519NISTP256Test) {
   ASSERT_TRUE(s_key.IsHasEncrCap());
   ASSERT_FALSE(s_key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -692,10 +692,10 @@ TEST_F(GpgCoreTest, GenerateKeyED25519BRAINPOOLP256R1Test) {
   ASSERT_TRUE(s_key.IsHasEncrCap());
   ASSERT_FALSE(s_key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -749,10 +749,10 @@ TEST_F(GpgCoreTest, GenerateKeyNISTP256Test) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -810,10 +810,10 @@ TEST_F(GpgCoreTest, GenerateKeyED448Test) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);
@@ -867,10 +867,10 @@ TEST_F(GpgCoreTest, GenerateKeySECP256K1Test) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
 
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(p_key);

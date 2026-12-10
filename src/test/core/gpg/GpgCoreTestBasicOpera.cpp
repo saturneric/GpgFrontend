@@ -253,7 +253,7 @@ TEST_F(GpgCoreTest, CoreEncryptSignDecrVerifyTest) {
   auto encrypt_text = GFBuffer(QString("Hello GpgFrontend!"));
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       MessageCryptoOperation::GetInstance().EncryptSignSync(

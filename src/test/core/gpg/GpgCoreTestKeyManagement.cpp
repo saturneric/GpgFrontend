@@ -791,7 +791,7 @@ TEST_F(GpgCoreTest, CoreMoveKeyToCardValidationA) {
   for (int i = 0; i < static_cast<int>(subkeys.size()) && !checked_mismatch;
        i++) {
     const auto& sk = subkeys[i];
-    if (!sk.IsSecretKey()) continue;
+    if (!sk.IsPrivateKey()) continue;
     const auto candidates = GpgSmartCardManager::CandidateSlots(sk);
     for (int slot : {1, 2, 3}) {
       if (candidates.contains(slot)) continue;

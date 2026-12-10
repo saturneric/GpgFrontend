@@ -81,11 +81,11 @@ auto AddressOf(const QString& user_id) -> QString {
 }
 
 auto CanEncryptTo(const GpgKey& key) -> bool {
-  return Usable(key) && key.IsHasActualEncrCap();
+  return Usable(key) && key.IsHasEncrCap();
 }
 
 auto CanSignWith(const GpgKey& key) -> bool {
-  return Usable(key) && key.IsPrivateKey() && key.IsHasActualSignCap();
+  return Usable(key) && key.IsPrivateKey() && key.IsHasSignCap();
 }
 
 auto UserIdsOf(const GpgKey& key) -> QStringList {

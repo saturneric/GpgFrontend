@@ -455,7 +455,7 @@ void KeyPairSubkeyTab::slot_refresh_subkey_list() {
       }
     }
 
-    if (!s_key.IsSecretKey()) {
+    if (!s_key.IsPrivateKey()) {
       for (auto i = 0; i < subkey_list_->columnCount(); i++) {
         auto* item = subkey_list_->item(row, i);
         if (item == nullptr) continue;
@@ -551,7 +551,7 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
 
   // Show the situation that secret key not exists.
   master_key_exist_var_label_->setText(
-      s_key.IsSecretKey() ? tr("Exists") : tr("Does not exist"));
+      s_key.IsPrivateKey() ? tr("Exists") : tr("Does not exist"));
 
   // Show the situation if key in a smart card.
   auto smart_card_info = s_key.IsCardKey() ? tr("Yes") : tr("No");
@@ -563,7 +563,7 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
 
   // A public key has no secret to miss: muted, not flagged.
   SetLabelTextTone(master_key_exist_var_label_,
-                   s_key.IsSecretKey()    ? TextTone::kPOSITIVE
+                   s_key.IsPrivateKey()   ? TextTone::kPOSITIVE
                    : key_->IsPrivateKey() ? TextTone::kWARNING
                                           : TextTone::kMUTED);
 
@@ -721,7 +721,7 @@ void KeyPairSubkeyTab::update_subkey_actions() {
 
   const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&
                           only_subkeys && all([](const GpgSubKey& s_key) {
-                            return s_key.IsSecretKey() && !s_key.IsADSK();
+                            return s_key.IsPrivateKey() && !s_key.IsADSK();
                           });
   const bool can_edit_expire =
       set_expire_supported_ && editable && only_subkeys &&
@@ -734,14 +734,14 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   const bool can_modify_passphrase =
       modify_subkey_passphrase_supported_ && editable && one && only_subkeys &&
       all([](const GpgSubKey& s_key) {
-        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsRevoked();
+        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsRevoked();
       });
   // Only a usable private key that isn't already a card stub can be moved;
   // the primary key too.
   const bool can_move_to_card =
       move_to_card_supported_ && editable && one &&
       all([](const GpgSubKey& s_key) {
-        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsCardKey() &&
+        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsCardKey() &&
                !s_key.IsRevoked() && !s_key.IsExpired();
       });
 
@@ -916,7 +916,7 @@ void KeyPairSubkeyTab::slot_modify_subkey_passphrase() {
   if (!modify_subkey_passphrase_supported_) return;
 
   const auto& s_key = get_selected_subkey();
-  if (!s_key.IsSecretKey() || s_key.IsADSK()) return;
+  if (!s_key.IsPrivateKey() || s_key.IsADSK()) return;
 
   // GnuPG changes a subkey's passphrase through gpg-agent's own prompt, not
   // through GpgFrontend's passphrase dialog: say so, so the other look is

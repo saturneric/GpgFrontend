@@ -145,8 +145,9 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto PrimaryKeyLength() const -> unsigned int;
 
   /**
-   * @brief Whether a usable part of the key can encrypt; the same answer as
-   * IsHasActualEncrCap(), under the GpgAbstractKey interface name.
+   * @brief Whether a usable part of the key can encrypt: an encryption subkey
+   * that is not expired, revoked or disabled, on a key that is none of these.
+   * A GpgSubKey's own IsHasEncrCap() is only that subkey's flag.
    *
    * @return true
    * @return false
@@ -154,17 +155,7 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasEncrCap() const -> bool override;
 
   /**
-   * @brief
-
-   *
-   * @return true
-   * @return false
-   */
-  [[nodiscard]] auto IsHasActualEncrCap() const -> bool;
-
-  /**
-   * @brief Whether a usable part of the key can sign; the same answer as
-   * IsHasActualSignCap(), under the GpgAbstractKey interface name.
+   * @brief Whether a usable subkey whose secret is held can sign.
    *
    * @return true
    * @return false
@@ -172,16 +163,8 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasSignCap() const -> bool override;
 
   /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
-  [[nodiscard]] auto IsHasActualSignCap() const -> bool;
-
-  /**
-   * @brief Whether a usable part of the key can certify; the same answer as
-   * IsHasActualCertCap(), under the GpgAbstractKey interface name.
+   * @brief Whether the primary key's secret is held and the key is not
+   * expired, revoked or disabled, so it can certify.
    *
    * @return true
    * @return false
@@ -189,29 +172,12 @@ class GF_CORE_EXPORT GpgKey : public GpgAbstractKey {
   [[nodiscard]] auto IsHasCertCap() const -> bool override;
 
   /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
-  [[nodiscard]] auto IsHasActualCertCap() const -> bool;
-
-  /**
-   * @brief Whether a usable part of the key can authenticate; the same answer
-   * as IsHasActualAuthCap(), under the GpgAbstractKey interface name.
+   * @brief Whether a usable subkey whose secret is held can authenticate.
    *
    * @return true
    * @return false
    */
   [[nodiscard]] auto IsHasAuthCap() const -> bool override;
-
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
-  [[nodiscard]] auto IsHasActualAuthCap() const -> bool;
 
   /**
    * @brief

@@ -524,7 +524,7 @@ auto GpgSmartCardManager::MoveKeyToCard(const GpgKeyPtr& key, int subkey_index,
   // the local container (which outlives skey), so a reference is safe here.
   const auto& skey = subkeys[subkey_index];
 
-  if (!skey.IsSecretKey()) {
+  if (!skey.IsPrivateKey()) {
     return {GPG_ERR_INV_ARG, "No private key material to move."};
   }
   if (skey.IsCardKey()) {

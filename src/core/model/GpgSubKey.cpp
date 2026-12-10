@@ -149,10 +149,6 @@ auto GpgSubKey::IsDisabled() const -> bool {
          (km_ref_ != nullptr && km_ref_->is_disabled);
 }
 
-auto GpgSubKey::IsSecretKey() const -> bool {
-  return SubMeta(skm_ref_).has_secret;
-}
-
 auto GpgSubKey::IsCardKey() const -> bool {
   return SubMeta(skm_ref_).is_card_key;
 }
