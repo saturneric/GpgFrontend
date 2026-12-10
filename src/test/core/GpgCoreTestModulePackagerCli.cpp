@@ -30,18 +30,17 @@
 
 namespace GpgFrontend::Test {
 
-#ifdef GF_TEST_MODULE_PACKAGER
-
 namespace {
 
-struct PackagerRun {
+struct ToolRun {
   int exit_code = -1;
   QString err;
 };
 
-auto RunPackager(const QStringList& args) -> PackagerRun {
+[[maybe_unused]] auto RunTool(const QString& program, const QStringList& args)
+    -> ToolRun {
   QProcess process;
-  process.start(QString(GF_TEST_MODULE_PACKAGER), args);
+  process.start(program, args);
   if (!process.waitForFinished(30000)) {
     process.kill();
     process.waitForFinished();
@@ -50,6 +49,16 @@ auto RunPackager(const QStringList& args) -> PackagerRun {
   return {
       process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1,
       QString::fromUtf8(process.readAllStandardError())};
+}
+
+}  // namespace
+
+#ifdef GF_TEST_MODULE_PACKAGER
+
+namespace {
+
+auto RunPackager(const QStringList& args) -> ToolRun {
+  return RunTool(QString(GF_TEST_MODULE_PACKAGER), args);
 }
 
 }  // namespace
@@ -94,6 +103,45 @@ TEST(ModulePackagerCliTest, AMalformedNumberIsRefused) {
   EXPECT_EQ(epoch.exit_code, 2);
   EXPECT_TRUE(epoch.err.contains("--security-epoch needs an integer"))
       << epoch.err.toStdString();
+}
+
+#endif
+
+#ifdef GF_TEST_MODULE_EXTERNALIZE
+
+// The externalizer took the next flag, or nothing, as a flag's value.
+TEST(ModulePackagerCliTest, TheExternalizerRefusesAFlagWithoutItsValue) {
+  const auto tool = QString(GF_TEST_MODULE_EXTERNALIZE);
+
+  auto before_flag = RunTool(
+      tool, {"--input", "--publisher-key", "key", "--output-root", "out"});
+  EXPECT_EQ(before_flag.exit_code, 2);
+  EXPECT_TRUE(before_flag.err.contains("--input needs a value"))
+      << before_flag.err.toStdString();
+
+  auto new_key = RunTool(tool, {"new-key", "--out"});
+  EXPECT_EQ(new_key.exit_code, 2);
+  EXPECT_TRUE(new_key.err.contains("--out needs a value"))
+      << new_key.err.toStdString();
+
+  auto fingerprint = RunTool(tool, {"fingerprint", "--key", "--out"});
+  EXPECT_EQ(fingerprint.exit_code, 2);
+  EXPECT_TRUE(fingerprint.err.contains("--key needs a value"))
+      << fingerprint.err.toStdString();
+}
+
+#endif
+
+#ifdef GF_TEST_MODULE_KEYGEN
+
+// The key generator took the next flag as the key directory.
+TEST(ModulePackagerCliTest, TheKeyGeneratorRefusesAFlagWithoutItsValue) {
+  auto run = RunTool(
+      QString(GF_TEST_MODULE_KEYGEN),
+      {"--key-dir", "--source-out", "source.cpp", "--build-id", "test"});
+  EXPECT_EQ(run.exit_code, 2);
+  EXPECT_TRUE(run.err.contains("--key-dir needs a value"))
+      << run.err.toStdString();
 }
 
 #endif

@@ -35,6 +35,8 @@
 #include <QSaveFile>
 #include <QTextStream>
 
+#include "../common/ToolArgs.h"
+
 /**
  * @file main.cpp
  * @brief Generate the one module-build keypair a Host build signs with.
@@ -260,11 +262,13 @@ auto main(int argc, char** argv) -> int {
   QString build_id;
 
   const auto args = QCoreApplication::arguments();
+  auto missing_value = false;
   for (auto i = 1; i < args.size(); ++i) {
     const auto& flag = args.at(i);
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return GpgFrontend::Tools::TakeValue("gf_module_keygen", args, i,
+                                           missing_value, err);
     };
 
     if (flag == "--key-dir") {
@@ -278,6 +282,7 @@ auto main(int argc, char** argv) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   if (key_dir.isEmpty() || source_out.isEmpty() || build_id.isEmpty()) {
     err << "usage: gf_module_keygen --key-dir DIR --source-out FILE "

@@ -32,6 +32,7 @@
 #include <QFileInfo>
 #include <QTextStream>
 
+#include "../common/ToolArgs.h"
 #include "core/module/ModuleDescriptor.h"
 #include "core/module/ModuleDescriptorBuilder.h"
 #include "core/module/ModuleEntryBinding.h"
@@ -109,35 +110,10 @@ auto ParseExpectCount(const QString& text, int& out, QTextStream& err) -> bool {
   return true;
 }
 
-/// The value of a numeric flag. Like --expect-count, a malformed one is a
-/// refusal: toInt() would turn it into 0, and a descriptor would be signed
-/// with an SDK ABI or a security epoch nobody asked for.
-auto ParseIntFlag(const QString& flag, const QString& text, int minimum,
-                  int& out, QTextStream& err) -> bool {
-  auto ok = false;
-  const auto parsed = text.toInt(&ok);
-  if (!ok || parsed < minimum) {
-    err << "gf_module_packager: " << flag << " needs an integer of at least "
-        << minimum << ", got \"" << text << "\"\n";
-    return false;
-  }
-  out = parsed;
-  return true;
-}
+using GpgFrontend::Tools::ParseIntFlag;
+using GpgFrontend::Tools::TakeValue;
 
-/// The value after args[i], advancing i. A flag at the end of the line, or
-/// one followed directly by another flag, has none: that is reported and
-/// @p missing set, rather than the next flag being taken as the value (which
-/// let `--assert-no-native-outside --print-entries` drop the release gate).
-auto TakeValue(const QStringList& args, int& i, bool& missing, QTextStream& err)
-    -> QString {
-  if (i + 1 >= args.size() || args.at(i + 1).startsWith(QLatin1String("--"))) {
-    err << "gf_module_packager: " << args.at(i) << " needs a value\n";
-    missing = true;
-    return {};
-  }
-  return args.at(++i);
-}
+constexpr auto kTool = "gf_module_packager";
 
 }  // namespace
 
@@ -160,7 +136,7 @@ auto VerifyModuleSetCommand(const QStringList& args, QTextStream& err) -> int {
     const auto& flag = args.at(i);
     if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      return TakeValue(args, i, missing_value, err);
+      return TakeValue(kTool, args, i, missing_value, err);
     };
 
     if (flag == "--namespace-root") {
@@ -302,7 +278,7 @@ auto ResealCommand(const QStringList& args, QTextStream& err) -> int {
     const auto& flag = args.at(i);
     if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      return TakeValue(args, i, missing_value, err);
+      return TakeValue(kTool, args, i, missing_value, err);
     };
 
     if (flag == "--namespace-root") {
@@ -499,7 +475,7 @@ auto main(int argc, char** argv) -> int {
 
     if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      return TakeValue(args, i, missing_value, err);
+      return TakeValue(kTool, args, i, missing_value, err);
     };
 
     if (flag == "--output") {
@@ -509,11 +485,12 @@ auto main(int argc, char** argv) -> int {
     } else if (flag == "--version") {
       spec.version = value();
     } else if (flag == "--sdk-abi") {
-      if (!ParseIntFlag(flag, value(), 1, spec.sdk_abi, err)) return 2;
+      if (!ParseIntFlag(kTool, flag, value(), 1, spec.sdk_abi, err)) return 2;
     } else if (flag == "--min-host-version") {
       spec.min_host_version = value();
     } else if (flag == "--security-epoch") {
-      if (!ParseIntFlag(flag, value(), 0, spec.security_epoch, err)) return 2;
+      if (!ParseIntFlag(kTool, flag, value(), 0, spec.security_epoch, err))
+        return 2;
     } else if (flag == "--os") {
       spec.platform_os = value();
     } else if (flag == "--arch") {

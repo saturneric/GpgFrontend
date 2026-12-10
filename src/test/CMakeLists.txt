@@ -60,11 +60,21 @@ if(TARGET gfpipe)
     GF_TEST_GFPIPE="$<TARGET_FILE:gfpipe>")
 endif()
 
-# The module packager's command line (GpgCoreTestModulePackagerCli.cpp).
+# The module tools' command lines (GpgCoreTestModulePackagerCli.cpp).
 if(TARGET gf_module_packager)
   add_dependencies(gf_core_tests gf_module_packager)
   target_compile_definitions(gf_core_tests PRIVATE
     GF_TEST_MODULE_PACKAGER="$<TARGET_FILE:gf_module_packager>")
+endif()
+if(TARGET gf_module_externalize)
+  add_dependencies(gf_core_tests gf_module_externalize)
+  target_compile_definitions(gf_core_tests PRIVATE
+    GF_TEST_MODULE_EXTERNALIZE="$<TARGET_FILE:gf_module_externalize>")
+endif()
+if(TARGET gf_module_keygen)
+  add_dependencies(gf_core_tests gf_module_keygen)
+  target_compile_definitions(gf_core_tests PRIVATE
+    GF_TEST_MODULE_KEYGEN="$<TARGET_FILE:gf_module_keygen>")
 endif()
 
 # The phone application's own tests.
