@@ -180,6 +180,9 @@ class PassphraseBroker : public QObject {
 
   /// Ask the request now at the front, if it is not asked yet.
   void present_front();
+  /// Forget what was to be saved for @p operation that a new answer for
+  /// @p entry shows did not work.
+  void drop_superseded_saves(int operation, const QString& entry);
   /// Ask @p context by typing: the platform's dialog or the sheet.
   void ask_typed(const QSharedPointer<GpgPassphraseContext>& context,
                  const QString& error);

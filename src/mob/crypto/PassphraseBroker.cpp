@@ -31,6 +31,7 @@
 #include <QGuiApplication>
 #include <QJSEngine>
 #include <QWindow>
+#include <algorithm>
 #include <atomic>
 
 #include "core/function/CoreSignalStation.h"
@@ -38,6 +39,7 @@
 #include "core/model/GpgPassphraseContext.h"
 #include "crypto/BiometricUnlock.h"
 #include "crypto/OperationQueue.h"
+#include "model/KeyActionsController.h"
 #include "plat/common/PlatformPrivacy.h"
 #include "shell/rules/PassphraseEntryRules.h"
 
@@ -378,9 +380,12 @@ void PassphraseBroker::ask_typed(
   spec.ok = tr("OK");
   spec.cancel = tr("Cancel");
   // Saved only for a key, after an operation it unlocked has succeeded;
-  // never one being chosen, which nothing has opened yet.
+  // never one being chosen, which nothing has opened yet. Nor while key work
+  // runs beside the operation (a key change, which asks too): its prompts
+  // cannot be told from the operation's, and how it ended is not the
+  // operation's.
   if (!choosing && !entry.isEmpty() && operation != 0 &&
-      platform.biometric_available()) {
+      !KeyActionsController::AnyRunning() && platform.biometric_available()) {
     spec.remember = tr("Unlock with biometrics next time");
   }
 
@@ -396,6 +401,7 @@ void PassphraseBroker::ask_typed(
       cancel();
       return;
     }
+    if (operation != 0) drop_superseded_saves(operation, entry);
     if (answer.remember && !entry.isEmpty() && operation != 0) {
       const auto key = context->GetKey();
       pending_saves_.push_back({operation, entry,
@@ -404,6 +410,26 @@ void PassphraseBroker::ask_typed(
     }
     answer_front(answer.secret);
   });
+}
+
+void PassphraseBroker::drop_superseded_saves(int operation,
+                                             const QString& entry) {
+  // Asked again within one operation, what was typed before did not open
+  // what it was asked for: the same key asked again after it was turned
+  // down, or, in a decryption, the next key tried after one that failed.
+  // Saved, it would be handed to the engine next time, and fail.
+  auto* queue = OperationQueue::Instance();
+  const auto* record =
+      queue != nullptr ? queue->Log()->Find(operation) : nullptr;
+  const bool decrypting =
+      record != nullptr && record->params.op == QLatin1String("decrypt");
+  pending_saves_.erase(
+      std::remove_if(pending_saves_.begin(), pending_saves_.end(),
+                     [&](const PendingSave& save) {
+                       return save.operation == operation &&
+                              (decrypting || save.entry == entry);
+                     }),
+      pending_saves_.end());
 }
 
 void PassphraseBroker::OperationEnded(int id, OperationPhase phase,

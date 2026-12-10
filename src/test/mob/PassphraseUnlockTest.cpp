@@ -36,6 +36,7 @@
 #include "crypto/BiometricUnlock.h"
 #include "crypto/TextCryptoController.h"
 #include "lifecycle/AppLifecycle.h"
+#include "model/KeyActionsController.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -299,6 +300,48 @@ TEST_F(PassphraseUnlockTest, OnlyAPassphraseThatWorkedIsSaved) {
   EXPECT_TRUE(entry.startsWith(PassphraseEntryName({})));
   EXPECT_EQ(Read<QString>([&entry](FakeUnlock& f) { return f.vault[entry]; }),
             QString(kPassphrase));
+}
+
+// A decryption tries the next key only after one failed: a passphrase
+// typed for a key that did not open the message is not saved, though the
+// message was opened with another.
+TEST_F(PassphraseUnlockTest, APassphraseThatOpenedNothingIsNotSaved) {
+  RunOnMainThread([this]() { fake_->native = false; });
+  const auto other = GenerateKey("Unlock Other", kPassphrase);
+  ASSERT_FALSE(other.isEmpty());
+  RunOnMainThread([this]() { fake_->native = true; });
+  Start([&other](auto* c) { c->encrypt(kMessage, {key_, other}); });
+  const auto to_both = Finish().value("output").toString();
+  ASSERT_FALSE(to_both.isEmpty());
+
+  ClearRpgpPasswordCache();
+  Start([&to_both](auto* c) { c->decrypt(to_both); });
+  ASSERT_TRUE(WaitForFake([](auto& f) { return bool(f.prompt); }));
+  AnswerDialog("not the passphrase", true);
+  // The other key is asked for next, and opens it.
+  ASSERT_TRUE(WaitForFake(
+      [](auto& f) { return f.prompts.size() >= 2 && bool(f.prompt); }));
+  AnswerDialog(kPassphrase, false);
+  EXPECT_EQ(Finish().value("output").toString(), QString(kMessage));
+  EXPECT_TRUE(
+      Read<QStringList>([](FakeUnlock& f) { return f.sealed; }).isEmpty());
+}
+
+// Key work beside an operation (a key change) asks for passphrases too, and
+// its prompts cannot be told from the operation's: saving is not offered
+// then, so an answer is never saved by an operation it did not open.
+TEST_F(PassphraseUnlockTest, NothingIsOfferedToSaveWhileKeyWorkRuns) {
+  RunOnMainThread(
+      []() { GpgFrontend::Mobile::KeyActionsController::CountRunning(+1); });
+  Decrypt();
+  ASSERT_TRUE(WaitForFake([](auto& f) { return bool(f.prompt); }));
+  const auto remember =
+      Read<QString>([](FakeUnlock& f) { return f.prompts.back().remember; });
+  AnswerDialog(kPassphrase, false);
+  EXPECT_EQ(Finish().value("output").toString(), QString(kMessage));
+  RunOnMainThread(
+      []() { GpgFrontend::Mobile::KeyActionsController::CountRunning(-1); });
+  EXPECT_TRUE(remember.isEmpty());
 }
 
 TEST_F(PassphraseUnlockTest, ASavedPassphraseOpensWithoutTyping) {
