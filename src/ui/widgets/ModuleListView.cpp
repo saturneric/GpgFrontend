@@ -309,7 +309,9 @@ void ModuleListView::init_view_style() {
   setEditTriggers(QAbstractItemView::NoEditTriggers);
   setSelectionMode(QAbstractItemView::SingleSelection);
   setMouseTracking(true);
-  setUniformItemSizes(true);
+  // Not uniform: a card without a description is a line shorter, and uniform
+  // sizes gave every card the first one's height, so the cards below it
+  // overlapped.
   setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
