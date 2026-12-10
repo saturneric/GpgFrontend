@@ -37,6 +37,7 @@
 #include "shell/models/GpgKeyTreeModel.h"
 #include "shell/models/KeyDatabaseSettingsModel.h"
 #include "shell/present/KeyPresentation.h"
+#include "shell/present/KeyStatus.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "shell/rules/RecipientRules.h"
 
@@ -122,6 +123,25 @@ TEST(ShellKeyPresentationTest, NeverExpiringIsNoDate) {
   EXPECT_EQ(ExpiryOrNull(&KeyOf(meta)->SubKeys().at(1)), when);
   EXPECT_TRUE(
       ExpiryOrNull(static_cast<const GpgAbstractKey*>(nullptr)).isNull());
+}
+
+// IsKeyNeverExpires tested == 0 and ExpiryOrNull <= 0: a key with a negative
+// timestamp was "never expires" in one place and dated 1969 in the other.
+TEST(ShellKeyPresentationTest, NeverExpiringMeansOneThing) {
+  auto meta = PublicKeyMeta();
+  for (const qint64 never : {qint64{0}, qint64{-1}}) {
+    meta.expires_at = never;
+    const auto key = KeyOf(meta);
+    EXPECT_TRUE(IsKeyNeverExpires(key.get())) << never;
+    EXPECT_TRUE(ExpiryOrNull(key.get()).isNull()) << never;
+  }
+
+  const auto when = QDateTime(QDate(2030, 1, 2), QTime(3, 4), QTimeZone::UTC);
+  meta.expires_at = when.toSecsSinceEpoch();
+  const auto dated = KeyOf(meta);
+  EXPECT_FALSE(IsKeyNeverExpires(dated.get()));
+  EXPECT_EQ(ExpiryOrNull(dated.get()), when);
+  EXPECT_TRUE(IsKeyNeverExpires(nullptr));
 }
 
 // The key's own getters ask what this device can do; someone else's key read

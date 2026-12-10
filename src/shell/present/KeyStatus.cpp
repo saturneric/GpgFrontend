@@ -35,12 +35,13 @@
 #include "core/model/SettingsObject.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend {
 
 auto IsKeyNeverExpires(const GpgAbstractKey* key) -> bool {
-  if (key == nullptr) return true;
-  return key->ExpirationTime().toSecsSinceEpoch() == 0;
+  // The one reading of "no expiry date" every row and badge uses.
+  return !Shell::ExpiryOrNull(key).isValid();
 }
 
 auto GetKeyExpiringSoonDays() -> int {
