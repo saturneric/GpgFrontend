@@ -70,6 +70,10 @@ enum ModuleItemRole {
   /// a descriptor that did not parse has none -- so this is what identifies
   /// the row.
   kModuleRefusedDescriptorRole,
+
+  /// What tells a row from every other: a refusal may carry the id of a
+  /// registered module, or no id at all, so the id cannot.
+  kModuleRowKeyRole,
 };
 
 /**
@@ -190,5 +194,20 @@ class ModuleListView : public QListView {
 
   void init_view_style();
   void load_module_information();
+
+  /// The kModuleRowKeyRole of the selected row; empty when none is.
+  auto current_row_key() -> QString;
+
+  /**
+   * @brief Select the row @p row_key again after the list changed.
+   *
+   * @param row_key current_row_key() from before the change
+   * @param module_id the module id of that row, tried when the row is gone
+   *        and @p by_id_too: a refused package the user approved comes back
+   *        as a registered module
+   */
+  void restore_selection(const QString& row_key,
+                         const Module::ModuleIdentifier& module_id,
+                         bool by_id_too);
 };
 };  // namespace GpgFrontend::UI
