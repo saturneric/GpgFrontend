@@ -36,6 +36,7 @@
 #include "core/function/CacheManager.h"
 #include "core/function/DataObjectOperator.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
+#include "core/model/CacheObject.h"
 #include "core/profile/ProfilePackage.h"
 
 namespace GpgFrontend::Test {
@@ -191,6 +192,55 @@ TEST_F(GFCoreTest, ResetDurableCacheOnMissingKeyIsHarmless) {
 
   EXPECT_NO_FATAL_FAILURE((void)cm.ResetDurableCache("never-saved-key"));
   EXPECT_FALSE(DataObjectForCacheKey("never-saved-key").has_value());
+}
+
+// The durable cache never writes an empty value, so saving one must remove
+// the key: otherwise the old copy comes back at the next start.
+TEST_F(GFCoreTest, SavingAnEmptyDurableValueRemovesTheKey) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "durable-save-empty";
+
+  cm.SaveSecDurableCache(key, GFBuffer("to-be-emptied"), true);
+  ASSERT_TRUE(DataObjectForCacheKey(key).has_value());
+  ASSERT_TRUE(RegistryContains(key));
+
+  cm.SaveDurableCache(key, QJsonDocument{}, true);
+
+  EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
+  EXPECT_FALSE(RegistryContains(key));
+  EXPECT_TRUE(cm.LoadSecDurableCache(key).Empty());
+}
+
+// Reading a key that is not there must not register it.
+TEST_F(GFCoreTest, ReadingAMissingCacheObjectRegistersNothing) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "cache-object-never-saved";
+  cm.ResetDurableCache(key);
+
+  {
+    const CacheObject cache(key);
+    EXPECT_TRUE(cache.isNull());
+  }
+  cm.FlushCacheStorage();
+
+  EXPECT_FALSE(RegistryContains(key));
+  EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
+}
+
+TEST_F(GFCoreTest, AChangedCacheObjectIsSaved) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "cache-object-changed";
+  cm.ResetDurableCache(key);
+
+  {
+    CacheObject cache(key);
+    cache.setArray(QJsonArray{1, 2});
+  }
+  cm.FlushCacheStorage();
+
+  EXPECT_TRUE(RegistryContains(key));
+  EXPECT_EQ(cm.LoadDurableCache(key).array(), (QJsonArray{1, 2}));
+  cm.ResetDurableCache(key);
 }
 
 // Modules read and write the runtime cache from their own threads; the QCache

@@ -36,9 +36,13 @@ CacheObject::CacheObject(QString cache_name)
     : cache_name_(std::move(cache_name)) {
   this->QJsonDocument::operator=(
       CacheManager::GetInstance().LoadDurableCache(cache_name_));
+  original_ = *this;
 }
 
 CacheObject::~CacheObject() {
+  // A read leaves the cache as it was: saving what was loaded would register
+  // a key that is not there.
+  if (static_cast<const QJsonDocument&>(*this) == original_) return;
   CacheManager::GetInstance().SaveDurableCache(cache_name_, *this);
 }
 

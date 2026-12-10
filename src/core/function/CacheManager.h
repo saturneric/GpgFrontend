@@ -85,6 +85,8 @@ class GF_CORE_EXPORT CacheManager
   /**
    * @brief Store a JSON document in the durable encrypted on-disk cache.
    *
+   * An empty (null) document removes the key, as ResetDurableCache() does.
+   *
    * @param key cache key
    * @param value JSON document to store
    * @param flush if true, write dirty entries to disk immediately
@@ -94,6 +96,8 @@ class GF_CORE_EXPORT CacheManager
 
   /**
    * @brief Store a raw binary value in the durable encrypted on-disk cache.
+   *
+   * An empty value removes the key, as ResetDurableCache() does.
    *
    * @param key cache key
    * @param value binary value to store

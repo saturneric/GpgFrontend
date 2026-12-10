@@ -130,6 +130,14 @@ class CacheManager::Impl : public QObject {
       new_key = !key_set_.contains(key);
     }
 
+    // An empty value is never written to disk, so keeping it would leave the
+    // old copy there to come back at the next start, and a new key in the
+    // registry with nothing behind it. It is a removal.
+    if (value.Empty()) {
+      if (!new_key) ResetDurableCache(key);
+      return;
+    }
+
     // Don't touch disk when nothing actually changed. A save that repeats the
     // value we already hold (e.g. re-applying the same column filter to every
     // key-list tab at startup) is a no-op: the on-disk copy is already correct.
