@@ -25793,6 +25793,11 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <source>Its manifest says version %1 and the module inside says %2.</source>
         <translation>Jego manifest podaje wersję %1, a zawarty moduł podaje %2.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="208"/>
+        <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
+        <translation>Ten pakiet kluczy jest uszkodzony: otworzył się, ale części jego zawartości nie można odczytać.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

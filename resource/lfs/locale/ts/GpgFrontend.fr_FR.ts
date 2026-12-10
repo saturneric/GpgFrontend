@@ -26846,6 +26846,11 @@ Annulez ces modifications, ou choisissez Annuler pour abandonner tout ce que vou
         <source>Its manifest says version %1 and the module inside says %2.</source>
         <translation>Son manifeste indique la version %1 et le module qu&apos;il contient indique %2.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="208"/>
+        <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
+        <translation>Ce paquet de clés est endommagé : il s&apos;est ouvert, mais une partie de son contenu ne peut pas être lue.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

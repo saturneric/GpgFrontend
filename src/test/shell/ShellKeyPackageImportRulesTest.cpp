@@ -224,8 +224,9 @@ TEST(ShellKeyPackageImportRulesTest,
   for (const auto* error :
        {kKeyPackageReadError, kKeyPackageKeyFileReadError,
         kKeyPackageKeyFileDecryptError, kKeyPackageDecryptError,
-        kKeyPackageDamagedError, kKeyPackageNoSelectedKeyError,
-        kKeyPackageImportKeysError, Shell::kKeyPackageKeysUnreadableError,
+        kKeyPackageDamagedError, kKeyPackageContentDamagedError,
+        kKeyPackageNoSelectedKeyError, kKeyPackageImportKeysError,
+        Shell::kKeyPackageKeysUnreadableError,
         Shell::kKeyPackageHoldsNoKeysError}) {
     EXPECT_NE(DescribeKeyPackageImportError(error).message, unknown) << error;
   }

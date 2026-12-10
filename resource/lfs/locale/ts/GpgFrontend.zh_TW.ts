@@ -26426,6 +26426,11 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <source>Its manifest says version %1 and the module inside says %2.</source>
         <translation>其清單寫的是版本 %1，而內部模組寫的是 %2。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="208"/>
+        <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
+        <translation>此金鑰套件已損毀：它已開啟，但其部分內容無法讀取。</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

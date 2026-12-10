@@ -452,6 +452,46 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithADamagedHeaderSaysSo) {
   DeleteKey(key);
 }
 
+// A version 3 package whose header reads but whose keys do not says it is
+// damaged with its own stage, not with the engine's sentence, which no import
+// wizard knows and which fell through to "could not be imported".
+TEST_P(GpgCoreEngineTest, KeyPackageV3WithDamagedKeysSaysSo) {
+  auto key = GenerateFullKey("key_package_v3_damaged_keys");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath("pkg.key");
+  request.keys = {key};
+  request.protection = KeyPackageProtection::kPIN_FILE;
+  request.pin = GFBuffer(QString("1234-pin"));
+
+  auto& opera = KeyPackageOperator::GetInstance(Channel());
+  const auto written = opera.GenerateKeyPackageV3Sync(request);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  // Keep the header, garble the end, where the sealed keys are.
+  auto [read_ok, bytes] = ReadFileGFBuffer(request.package_path);
+  ASSERT_TRUE(read_ok);
+  auto damaged = bytes.ConvertToQByteArray();
+  ASSERT_GT(damaged.size(), 128);
+  for (qsizetype i = damaged.size() - 32; i < damaged.size(); ++i) {
+    damaged[i] = static_cast<char>(damaged.at(i) ^ 0x5A);
+  }
+  ASSERT_TRUE(WriteFileGFBuffer(request.package_path, GFBuffer(damaged)));
+  EXPECT_FALSE(
+      KeyPackageOperator::InspectKeyPackage(request.package_path).damaged);
+
+  auto [err, data] =
+      opera.OpenKeyPackage(request.package_path, request.key_path, request.pin);
+  EXPECT_EQ(err, QString{kKeyPackageContentDamagedError});
+  EXPECT_TRUE(data.Empty());
+
+  DeleteKey(key);
+}
+
 TEST_P(GpgCoreEngineTest, AGeneratedPrivateKeyHasAnExportableSecret) {
   auto key = GenerateFullKey("key_package_exportable_secret");
   ASSERT_TRUE(key != nullptr);

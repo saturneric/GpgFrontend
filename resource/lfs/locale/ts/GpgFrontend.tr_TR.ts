@@ -25040,6 +25040,11 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <source>Its manifest says version %1 and the module inside says %2.</source>
         <translation>Bildirimi %1 sürümünü diyor, içindeki modül ise %2 diyor.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="208"/>
+        <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
+        <translation>Bu anahtar paketi hasarlı: açıldı, ancak içeriğinin bir kısmı okunamıyor.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

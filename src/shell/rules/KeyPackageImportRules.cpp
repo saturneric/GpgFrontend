@@ -204,6 +204,11 @@ auto DescribeKeyPackageImportError(const QString& error)
                         "read, so it cannot be opened."),
             false};
   }
+  if (error == QLatin1String(kKeyPackageContentDamagedError)) {
+    return {QObject::tr("This key package is damaged: it opened, but some of "
+                        "its content cannot be read."),
+            false};
+  }
   if (error == QLatin1String(kKeyPackageKeysUnreadableError)) {
     return {QObject::tr("The package opened, but none of its keys could be "
                         "read."),

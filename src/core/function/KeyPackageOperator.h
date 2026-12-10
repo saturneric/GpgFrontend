@@ -154,6 +154,9 @@ inline constexpr auto kKeyPackageDecryptError =
     "Decrypt the Key Package Failed";
 /// The package starts like a version 3 one, but its header cannot be read.
 inline constexpr auto kKeyPackageDamagedError = "The Key Package Is Damaged";
+/// The package's header reads, but its index or a key in it does not.
+inline constexpr auto kKeyPackageContentDamagedError =
+    "The Key Package Content Is Damaged";
 /// None of the keys asked for is in the package.
 inline constexpr auto kKeyPackageNoSelectedKeyError =
     "No Selected Key Found in the Key Package";

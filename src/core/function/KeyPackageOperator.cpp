@@ -155,13 +155,19 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
   // Closed before the file it reads from.
   const auto close = qScopeGuard([&pack]() { Rust::gfr_keypack_close(pack); });
   if (status != Rust::GfrStatus::Success) {
-    auto detail = RustErrorDetail(QString{kKeyPackageDecryptError});
+    // The stage, never the engine's sentence: the import wizards match the
+    // stage to say it in their words, and an engine sentence matched none.
+    LOG_W() << "cannot open the key package:"
+            << RustErrorDetail(u"no detail"_s);
     // A wrong PIN or key reads the same as with version 2, so the import
     // wizard asks for it again where it was typed.
     if (status == Rust::GfrStatus::ErrorWrongPassword) {
-      detail = QString{kKeyPackageKeyFileDecryptError};
+      return {QString{kKeyPackageKeyFileDecryptError}, {}};
     }
-    return {detail, {}};
+    if (status == Rust::GfrStatus::ErrorDataCorrupted) {
+      return {QString{kKeyPackageContentDamagedError}, {}};
+    }
+    return {QString{kKeyPackageDecryptError}, {}};
   }
 
   // Every key, binary and back to back, as one keyring: listing and
@@ -176,7 +182,10 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
     }
     Rust::gfr_keypack_free_key(&key);
     if (read != Rust::GfrStatus::Success) {
-      return {RustErrorDetail(QString{kKeyPackageDecryptError}), {}};
+      // The package opened, so what does not read is its content.
+      LOG_W() << "cannot read key" << i
+              << "of the key package:" << RustErrorDetail(u"no detail"_s);
+      return {QString{kKeyPackageContentDamagedError}, {}};
     }
   }
   return {QString{}, key_data};

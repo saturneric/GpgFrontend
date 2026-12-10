@@ -26941,6 +26941,11 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <source>Its manifest says version %1 and the module inside says %2.</source>
         <translation>В его манифесте указана версия %1, а во вложенном модуле — %2.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="208"/>
+        <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
+        <translation>Этот пакет ключей повреждён: он открылся, но часть его содержимого не удаётся прочитать.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>
