@@ -45,6 +45,9 @@ Page {
         profileStore.SignalPassphraseNeeded.connect(function(error) {
             profileSheet.begin("import", error)
         })
+        profileStore.SignalNameNeeded.connect(function(name, error) {
+            profileSheet.askName(name, error)
+        })
         profileStore.SignalImported.connect(function(ok, error, id, name, note) {
             if (!ok) {
                 done.show(error)
@@ -179,11 +182,13 @@ Page {
                 profileStore.holdExportPassphrase(value)
                 exportDialog.currentFile = profileStore.exportFileName()
                 exportDialog.open()
+            } else if (mode === "name") {
+                profileStore.importAs(value)
             } else {
                 profileStore.importWith(value)
             }
         }
-        onDismissed: if (mode === "import") profileStore.cancelImport()
+        onDismissed: if (mode === "import" || mode === "name") profileStore.cancelImport()
     }
 
     FileDialog {

@@ -451,6 +451,22 @@ TEST(QmlRegistrationTest, ProfilesPageChecksWhatIsTyped) {
     QMetaObject::invokeMethod(sheet, "submit");
     EXPECT_FALSE(problem().isEmpty());
     EXPECT_EQ(accepted.count(), 1);
+
+    // An import's name: offered, held to the same rule, taken as typed.
+    QMetaObject::invokeMethod(sheet, "askName", Q_ARG(QVariant, "Imported (2)"),
+                              Q_ARG(QVariant, QString()));
+    EXPECT_EQ(FindItem(body, "profileName")->property("text").toString(),
+              "Imported (2)");
+    EXPECT_TRUE(sheet->property("naming").toBool());
+    FindItem(body, "profileName")
+        ->setProperty("text", row->property("text").toString());
+    QMetaObject::invokeMethod(sheet, "submit");
+    EXPECT_FALSE(problem().isEmpty());
+    EXPECT_EQ(accepted.count(), 1);
+    FindItem(body, "profileName")->setProperty("text", "Imported (2)");
+    QMetaObject::invokeMethod(sheet, "submit");
+    ASSERT_EQ(accepted.count(), 2);
+    EXPECT_EQ(accepted.back().front().toString(), "Imported (2)");
   });
 }
 

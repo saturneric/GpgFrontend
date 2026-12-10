@@ -116,6 +116,10 @@ struct ProfilesController::Pending {
   Scratch scratch;  ///< the copy in the cache
   QString package;  ///< its path
   bool sealed = false;
+  /// Read and waiting for its name: the profile unpacked, its key in it
+  /// unprotected, removed with the last holder; and what the package said.
+  std::shared_ptr<Shell::ProfilePackageStaging> tree;
+  Shell::ProfilePackageImportRead read;
 };
 
 void ProfilesController::RemoveLeftPackages() {
@@ -341,14 +345,26 @@ void ProfilesController::cancelImport() {
   pending_.reset();
 }
 
+void ProfilesController::importAs(const QString& name) {
+  if (busy_ || pending_ == nullptr || pending_->tree == nullptr) {
+    emit SignalImported(
+        false, tr("Another profile package is still being written or read."),
+        {}, {}, {});
+    return;
+  }
+  // As a new profile is named, and the desktop names an import.
+  if (const auto problem = nameProblem(name); !problem.isEmpty()) {
+    emit SignalNameNeeded(name, problem);
+    return;
+  }
+  set_busy(true);
+  adopt(name.trimmed());
+}
+
 void ProfilesController::read_package(const QString& passphrase) {
   struct Outcome {
     Shell::ProfilePackageImportRead read;
     QString error;
-    QString id;
-    QString name;
-    /// What the person needs to know of the profile imported, if anything.
-    QString note;
   };
 
   const auto root = ProfilesRoot();
@@ -363,15 +379,12 @@ void ProfilesController::read_package(const QString& passphrase) {
   auto outcome = QSharedPointer<Outcome>::create();
   OffThread(
       this, kPackageRunner, u"mobile_profile_package"_s,
-      [outcome, package, scratch, staging, root, taken = TakenNames(),
-       secret = GFBuffer(passphrase)]() {
-        // Whatever happens, the extracted tree does not stay behind: it holds
-        // the profile's key unprotected. Taken over here, so it goes when
-        // this work ends.
-        const auto tree = std::move(*staging);
-
-        outcome->read =
-            Shell::ReadProfilePackageForImport(package, tree.Path(), secret);
+      [outcome, package, scratch, staging, secret = GFBuffer(passphrase)]() {
+        // The extracted tree does not stay behind: it holds the profile's
+        // key unprotected. Kept only while its name is asked for, by the
+        // import waiting for it; else it goes with this work.
+        outcome->read = Shell::ReadProfilePackageForImport(
+            package, staging->Path(), secret);
         const auto& manifest = outcome->read.read.manifest;
         if (outcome->read.stage == Shell::ProfilePackageImportStage::kTooNew) {
           outcome->error = QObject::tr(
@@ -380,33 +393,8 @@ void ProfilesController::read_package(const QString& passphrase) {
                                .arg(manifest.writer_version);
           return;
         }
-        if (outcome->read.stage != Shell::ProfilePackageImportStage::kRead) {
-          return;
-        }
-
-        const auto name =
-            Shell::FreeProfileName(outcome->read.suggested_name, taken);
-        const auto imported = Shell::AdoptImportedProfilePackage(
-            tree.Path(), root, name, manifest);
-        outcome->error = imported.error;
-        if (imported.error.isEmpty()) {
-          outcome->id = imported.id;
-          outcome->name = name;
-          // Keys kept outside the profile never travel: said once, as the
-          // desktop says it.
-          if (!imported.unavailable_database.isEmpty()) {
-            outcome->note =
-                QObject::tr("\"%1\" is unavailable")
-                    .arg(imported.unavailable_database) +
-                "\n" +
-                QObject::tr(
-                    "It pointed at keys kept outside the profile, "
-                    "which do not travel. Point it somewhere on this "
-                    "computer to use it.");
-          }
-        }
       },
-      [this, outcome]() {
+      [this, outcome, staging]() {
         const auto& read = outcome->read.read;
         if (outcome->read.stage ==
                 Shell::ProfilePackageImportStage::kBadPassphrase &&
@@ -423,8 +411,50 @@ void ProfilesController::read_package(const QString& passphrase) {
           finish_import(false, read.detail);
           return;
         }
-        finish_import(outcome->error.isEmpty(), outcome->error, outcome->id,
-                      outcome->name, outcome->note);
+        if (outcome->read.stage != Shell::ProfilePackageImportStage::kRead ||
+            pending_ == nullptr) {
+          finish_import(false, outcome->error);
+          return;
+        }
+        // Named by the person, as the desktop asks for the name: offered
+        // one that is free here.
+        pending_->tree = staging;
+        pending_->read = outcome->read;
+        set_busy(false);
+        emit SignalNameNeeded(
+            Shell::FreeProfileName(outcome->read.suggested_name, TakenNames()),
+            {});
+      });
+}
+
+void ProfilesController::adopt(const QString& name) {
+  const auto tree = pending_->tree;
+  const auto manifest = pending_->read.read.manifest;
+  auto imported = QSharedPointer<Shell::ProfilePackageImported>::create();
+  OffThread(
+      this, kPackageRunner, u"mobile_profile_package"_s,
+      [imported, tree, manifest, name, root = ProfilesRoot()]() {
+        *imported = Shell::AdoptImportedProfilePackage(tree->Path(), root, name,
+                                                       manifest);
+      },
+      [this, imported, name]() {
+        if (!imported->error.isEmpty()) {
+          finish_import(false, imported->error);
+          return;
+        }
+        // Keys kept outside the profile never travel: said once, as the
+        // desktop says it.
+        QString note;
+        if (!imported->unavailable_database.isEmpty()) {
+          note = QObject::tr("\"%1\" is unavailable")
+                     .arg(imported->unavailable_database) +
+                 "\n" +
+                 QObject::tr(
+                     "It pointed at keys kept outside the profile, "
+                     "which do not travel. Point it somewhere on this "
+                     "computer to use it.");
+        }
+        finish_import(true, {}, imported->id, name, note);
       });
 }
 

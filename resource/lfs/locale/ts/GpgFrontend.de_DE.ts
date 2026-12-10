@@ -23405,6 +23405,16 @@ Im Browser öffnen?</translation>
             <numerusform>Verwenden Sie mindestens %n Zeichen.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="91"/>
+        <source>Name the imported profile</source>
+        <translation>Importiertes Profil benennen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="101"/>
+        <source>What should it be called on this phone?</source>
+        <translation>Wie soll es auf diesem Telefon heißen?</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>

@@ -69,6 +69,7 @@ class ProfilesTest : public ::testing::Test {
  protected:
   ProfilesController* profiles_ = nullptr;
   QStringList events_;  ///< "exported:1", "passphrase:<error>", ...
+  QString offered_name_;  ///< the name the last SignalNameNeeded offered
   QString imported_id_;
   QString imported_note_;
   QStringList made_;  ///< profiles to delete afterwards
@@ -90,6 +91,11 @@ class ProfilesTest : public ::testing::Test {
       QObject::connect(
           profiles_, &ProfilesController::SignalPassphraseNeeded,
           [this](const QString& error) { events_ << "passphrase:" + error; });
+      QObject::connect(profiles_, &ProfilesController::SignalNameNeeded,
+                       [this](const QString& name, const QString& error) {
+                         offered_name_ = name;
+                         events_ << "name:" + error;
+                       });
       QObject::connect(profiles_, &ProfilesController::SignalImported,
                        [this](bool ok, const QString& error, const QString& id,
                               const QString&, const QString& note) {
@@ -220,7 +226,24 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(events.front().startsWith("passphrase:"));
   EXPECT_GT(events.front().size(), QString("passphrase:").size());
 
+  // Read: its name asked for, as the desktop asks, one free here offered.
   events = Act([&](auto* p) { p->importWith("a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_EQ(events.front(), "name:");
+  QString open_name;
+  RunOnMainThread([&]() { open_name = profiles_->CurrentName(); });
+  EXPECT_EQ(offered_name_, open_name + " (2)");
+  const auto free_name = offered_name_;
+
+  // A name already here is refused, and asked for again, the name typed kept.
+  const auto taken = " " + open_name.toUpper();
+  events = Act([&](auto* p) { p->importAs(taken); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("name:"));
+  EXPECT_GT(events.front().size(), QString("name:").size());
+  EXPECT_EQ(offered_name_, taken);
+
+  events = Act([&](auto* p) { p->importAs(free_name); });
   ASSERT_EQ(events.size(), 1);
   EXPECT_TRUE(events.front().startsWith("imported:1"))
       << events.front().toStdString();
@@ -246,6 +269,46 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
       QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
       "/profile-packages");
   EXPECT_TRUE(cache.entryList(QDir::Files).isEmpty());
+}
+
+// Dropped while its name is asked for: nothing is added, and the profile
+// unpacked for it is not left behind.
+TEST_F(ProfilesTest, AnImportDroppedAtItsNameAddsNothing) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto url = QUrl::fromLocalFile(dir.filePath("dropped.gfp"));
+  auto events = Act([&](auto* p) { p->exportTo(url, "a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_TRUE(events.front().startsWith("exported:1"));
+
+  int before = 0;
+  RunOnMainThread(
+      [&]() { before = static_cast<int>(profiles_->Profiles().size()); });
+  const auto unpacked = [&]() {
+    return QDir(ProfilesRoot())
+        .entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)
+        .size();
+  };
+  const auto folders = unpacked();
+
+  events = Act([&](auto* p) { p->importFrom(url); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_EQ(events.front(), "passphrase:");
+  events = Act([&](auto* p) { p->importWith("a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_EQ(events.front(), "name:");
+
+  RunOnMainThread([&]() { profiles_->cancelImport(); });
+  int after = 0;
+  RunOnMainThread(
+      [&]() { after = static_cast<int>(profiles_->Profiles().size()); });
+  EXPECT_EQ(after, before);
+  EXPECT_TRUE(PollUntil([&]() { return unpacked() == folders; }, 10000));
+
+  // Nothing waits for a name any more.
+  events = Act([&](auto* p) { p->importAs("Too Late"); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("imported:0:"));
 }
 
 // The page hands the export's passphrase over before the save picker opens:

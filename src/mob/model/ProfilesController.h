@@ -103,12 +103,15 @@ class ProfilesController : public QObject {
   [[nodiscard]] auto HoldsExportPassphrase() const -> bool;
 
   /// Read the package at @p url. A sealed one asks for its passphrase
-  /// (SignalPassphraseNeeded, then importWith()); reported by
+  /// (SignalPassphraseNeeded, then importWith()); once read, its name is
+  /// asked for (SignalNameNeeded, then importAs()); reported by
   /// SignalImported.
   Q_INVOKABLE void importFrom(const QUrl& url);
   /// Go on with the import waiting for its passphrase.
   Q_INVOKABLE void importWith(const QString& passphrase);
-  /// Drop the import waiting for its passphrase.
+  /// Go on with the import waiting for its name: added as @p name.
+  Q_INVOKABLE void importAs(const QString& name);
+  /// Drop the import waiting for its passphrase or its name.
   Q_INVOKABLE void cancelImport();
 
   /// Open the profile @p id from the next start on, and start again now.
@@ -155,6 +158,9 @@ class ProfilesController : public QObject {
   /// The package at the URL given is sealed: importWith() goes on. @p error
   /// says why the last passphrase did not open it, empty the first time.
   void SignalPassphraseNeeded(const QString& error);
+  /// The package is read: importAs() goes on, @p name offered. @p error
+  /// says why the last name was not taken, empty the first time.
+  void SignalNameNeeded(const QString& name, const QString& error);
   /// @p id is the new profile's, @p name its name; @p note what the person
   /// needs to know of it (a key database that did not travel), else empty.
   void SignalImported(bool succeeded, const QString& error, const QString& id,
@@ -168,6 +174,8 @@ class ProfilesController : public QObject {
   /// its length in characters (SecretCharacterCount()).
   void export_to(const QUrl& url, GFBuffer passphrase, int length);
   void read_package(const QString& passphrase);
+  /// Add the profile read as @p name, a name already checked.
+  void adopt(const QString& name);
   void finish_import(bool succeeded, const QString& error,
                      const QString& id = {}, const QString& name = {},
                      const QString& note = {});

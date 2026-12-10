@@ -21844,6 +21844,16 @@ Tarayıcınızda açılsın mı?</translation>
             <numerusform>En az %n karakter kullanın.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="91"/>
+        <source>Name the imported profile</source>
+        <translation>İçe aktarılan profili adlandır</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="101"/>
+        <source>What should it be called on this phone?</source>
+        <translation>Bu telefonda nasıl adlandırılsın?</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>

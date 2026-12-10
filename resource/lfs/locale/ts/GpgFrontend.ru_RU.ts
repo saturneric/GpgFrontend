@@ -23501,6 +23501,16 @@ Open it in your browser?</source>
             <numerusform>Используйте не менее %n символов.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="91"/>
+        <source>Name the imported profile</source>
+        <translation>Назовите импортированный профиль</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="101"/>
+        <source>What should it be called on this phone?</source>
+        <translation>Как назвать его на этом телефоне?</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>

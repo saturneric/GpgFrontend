@@ -22986,6 +22986,16 @@ Open it in your browser?</source>
             <numerusform>請至少使用 %n 個字元。</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="91"/>
+        <source>Name the imported profile</source>
+        <translation>為匯入的設定檔命名</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="101"/>
+        <source>What should it be called on this phone?</source>
+        <translation>在此手機上應如何稱呼它？</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>

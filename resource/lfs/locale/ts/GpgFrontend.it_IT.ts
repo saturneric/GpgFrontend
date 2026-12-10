@@ -23410,6 +23410,16 @@ Aprirlo nel browser?</translation>
             <numerusform>Usa almeno %n caratteri.</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="91"/>
+        <source>Name the imported profile</source>
+        <translation>Dai un nome al profilo importato</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="101"/>
+        <source>What should it be called on this phone?</source>
+        <translation>Come dovrebbe chiamarsi su questo telefono?</translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>

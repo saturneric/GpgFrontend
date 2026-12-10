@@ -217,6 +217,28 @@ Item {
             compare(problems.join("; "), "")
         }
 
+        // An import's name: asked for as a new profile's is, the name
+        // offered already typed, and no passphrase field.
+        function test_an_imports_name_is_asked_with_the_one_offered() {
+            const component = Qt.createComponent(
+                "qrc:/qt/qml/GpgFrontend/Mobile/qml/components/ProfileSheet.qml")
+            compare(component.status, Component.Ready, component.errorString())
+            const sheet = component.createObject(root)
+            verify(sheet, "created")
+            sheet.askName("Work (2)", "")
+            tryVerify(() => sheet.opened)
+            const parts = descendants(sheet.contentItem, [])
+            const name = parts.find(i => i.objectName === "profileName")
+            const secret = parts.find(i => i.objectName === "profileSecret")
+            verify(name.visible)
+            compare(name.text, "Work (2)")
+            verify(!secret.visible)
+            verify(sheet.naming)
+            sheet.close()
+            tryVerify(() => !sheet.visible)
+            sheet.destroy()
+        }
+
         function test_the_key_summary_holds_its_words_data() {
             return [{"tag": "en x1", "language": "en_US", "scale": 1},
                     {"tag": "de x1", "language": "de_DE", "scale": 1},
