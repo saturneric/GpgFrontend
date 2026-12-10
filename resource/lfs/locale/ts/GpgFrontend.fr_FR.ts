@@ -14623,6 +14623,11 @@ Empreinte : %2</translation>
         <source>&lt;b&gt;This key is also part of other key pairs:&lt;/b&gt;</source>
         <translation>&lt;b&gt;Cette clé fait aussi partie d&apos;autres paires de clés :&lt;/b&gt;</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="927"/>
+        <source>GnuPG will ask for the old and the new passphrase in its own window.</source>
+        <translation>GnuPG demandera l&apos;ancienne et la nouvelle phrase secrète dans sa propre fenêtre.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>

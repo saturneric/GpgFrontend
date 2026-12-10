@@ -14691,6 +14691,11 @@ Fingerprint: %2</source>
         <source>&lt;b&gt;This key is also part of other key pairs:&lt;/b&gt;</source>
         <translation>&lt;b&gt;Этот ключ также входит в другие пары ключей:&lt;/b&gt;</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="927"/>
+        <source>GnuPG will ask for the old and the new passphrase in its own window.</source>
+        <translation>GnuPG запросит старую и новую парольную фразу в своём собственном окне.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>

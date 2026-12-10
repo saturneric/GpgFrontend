@@ -918,6 +918,16 @@ void KeyPairSubkeyTab::slot_modify_subkey_passphrase() {
   const auto& s_key = get_selected_subkey();
   if (!s_key.IsSecretKey() || s_key.IsADSK()) return;
 
+  // GnuPG changes a subkey's passphrase through gpg-agent's own prompt, not
+  // through GpgFrontend's passphrase dialog: say so, so the other look is
+  // expected.
+  if (engine_ == OpenPGPEngine::kGNUPG) {
+    QMessageBox::information(
+        this, tr("Change Passphrase"),
+        tr("GnuPG will ask for the old and the new passphrase in its own "
+           "window."));
+  }
+
   // See KeyPairOperaTab::slot_modify_password(): the tab may be gone by the
   // time the answer comes.
   QPointer<KeyPairSubkeyTab> self = this;

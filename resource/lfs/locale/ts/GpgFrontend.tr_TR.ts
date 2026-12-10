@@ -13868,6 +13868,11 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>&lt;b&gt;This key is also part of other key pairs:&lt;/b&gt;</source>
         <translation>&lt;b&gt;Bu anahtar ayrıca diğer anahtar çiftlerinin de parçasıdır:&lt;/b&gt;</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairSubkeyTab.cpp" line="927"/>
+        <source>GnuPG will ask for the old and the new passphrase in its own window.</source>
+        <translation>GnuPG eski ve yeni parolayı kendi penceresinde soracak.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyPairUIDTab</name>
