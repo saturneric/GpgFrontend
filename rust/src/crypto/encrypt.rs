@@ -822,12 +822,7 @@ where
     } else {
         let fetch_pwd_for_key =
             signer_password_fetcher(channel, fetch_cb, "Unlock key for signing");
-        add_builder_signers(
-            &mut builder,
-            &parsed_skeys,
-            &fetch_pwd_for_key,
-            now_unix_secs() as u32,
-        )?
+        add_builder_signers(&mut builder, &parsed_skeys, &fetch_pwd_for_key)?
     };
 
     let mut recipients = Vec::new();

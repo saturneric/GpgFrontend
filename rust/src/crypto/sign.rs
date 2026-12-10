@@ -144,14 +144,14 @@ where
 
     let mut rng = thread_rng();
     let mut created_signatures = Vec::new();
-    let current_time = now_unix_secs() as u32;
 
-    // Helper closure to record successful signatures
-    let mut record_sig = |fpr: String, pub_algo: String| {
+    // Helper closure to record successful signatures, with the creation time
+    // each one carries.
+    let mut record_sig = |fpr: String, pub_algo: String, created_at: u32| {
         created_signatures.push(SignatureResultInternal {
             fpr,
             status: GfrSignatureStatus::Valid,
-            created_at: current_time,
+            created_at,
             expires_at: 0,
             pub_algo,
             hash_algo: "SHA512".to_string(), // rpgp uses SHA512 by default in our builder
@@ -173,8 +173,7 @@ where
             // Hand over the stream directly to the builder for chunked processing
             let filename_bytes = name.as_bytes().to_vec();
             let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
-            let signatures =
-                add_builder_signers(&mut builder, &parsed_keys, &fetch_pwd_for_key, current_time)?;
+            let signatures = add_builder_signers(&mut builder, &parsed_keys, &fetch_pwd_for_key)?;
 
             // Execute the pipeline: read from input, sign chunks, write to output.
             // RFC 9580 §6.1: a CRC24 footer only when every signer is v4.
@@ -387,6 +386,8 @@ where
 struct PendingSignature<'a> {
     key: SelectedKey<'a>,
     hasher: pgp::packet::SignatureHasher,
+    /// The creation time hashed into the signature.
+    created: u32,
     pwd: Password,
     fpr: String,
     algo_str: String,
@@ -441,12 +442,13 @@ pub(super) fn signer_password_fetcher(
 
 /// Add a SHA-512 signer to an Inline `builder` for every key in
 /// `parsed_keys`, each passphrase checked first, and return one record per
-/// signature, made at `created_at`. rPGP signs while the message is written.
+/// signature. rPGP signs while the message is written; each signature carries
+/// the creation time its record reports, taken once its key is unlocked (the
+/// subpackets rPGP gives a signature by default, with that time).
 pub(super) fn add_builder_signers<'a, R: Read>(
     builder: &mut MessageBuilder<'a, R>,
     parsed_keys: &'a [ParsedSigner],
     fetch_pwd: &dyn Fn(bool, &str) -> Result<Password, GfrStatus>,
-    created_at: u32,
 ) -> Result<Vec<SignatureResultInternal>, GfrStatus> {
     let mut signatures = Vec::with_capacity(parsed_keys.len());
     for (skey, target) in parsed_keys {
@@ -456,15 +458,23 @@ pub(super) fn add_builder_signers<'a, R: Read>(
             let pwd = fetch_pwd(selected_key.is_encrypted(), &fpr)?;
             selected_key.check_passphrase(&pwd)?;
 
+            let created = Timestamp::now();
+            let subpackets = match selected_key {
+                SelectedKey::Primary(k) => builder_subpackets(k, created),
+                SelectedKey::Sub(k) => builder_subpackets(k, created),
+            }?;
             match selected_key {
-                SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
+                SelectedKey::Primary(k) => {
+                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
+                }
+                SelectedKey::Sub(k) => {
+                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
+                }
             };
-
             signatures.push(SignatureResultInternal {
                 fpr,
                 status: GfrSignatureStatus::Valid,
-                created_at,
+                created_at: created.as_secs(),
                 expires_at: 0,
                 pub_algo: algo_str,
                 hash_algo: "SHA512".to_string(),
@@ -483,6 +493,32 @@ pub(super) fn add_builder_signers<'a, R: Read>(
     Ok(signatures)
 }
 
+/// The subpackets rPGP gives an Inline signature by `key` by default (issuer
+/// fingerprint and creation time hashed, for a v4 key its key ID unhashed),
+/// with the creation time `created`.
+fn builder_subpackets(
+    key: &impl SigningKey,
+    created: Timestamp,
+) -> Result<pgp::composed::SubpacketConfig, GfrStatus> {
+    let internal = |e: pgp::errors::Error| {
+        set_last_error(&format!("cannot prepare a signature: {e}"));
+        GfrStatus::ErrorInternal
+    };
+    let hashed = vec![
+        Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))
+            .map_err(internal)?,
+        Subpacket::regular(SubpacketData::SignatureCreationTime(created)).map_err(internal)?,
+    ];
+    let mut unhashed = Vec::new();
+    if key.version() <= KeyVersion::V4 {
+        unhashed.push(
+            Subpacket::regular(SubpacketData::IssuerKeyId(key.legacy_key_id()))
+                .map_err(internal)?,
+        );
+    }
+    Ok(pgp::composed::SubpacketConfig::UserDefined { hashed, unhashed })
+}
+
 /// Choose each signer's key, ask for its passphrase and make its hasher, all
 /// before any data is read, so one pass over the data feeds every signer.
 fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
@@ -498,13 +534,14 @@ fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
             let algo_str = algo_to_string_simple(key.algorithm());
             let pwd = fetch_pwd(key.is_encrypted(), &fpr)?;
             key.check_passphrase(&pwd)?;
-            let hasher = match key {
+            let (hasher, created) = match key {
                 SelectedKey::Primary(k) => signature_hasher(&mut *rng, k, typ),
                 SelectedKey::Sub(k) => signature_hasher(&mut *rng, k, typ),
             }?;
             Ok(PendingSignature {
                 key,
                 hasher,
+                created,
                 pwd,
                 fpr,
                 algo_str,
@@ -517,13 +554,14 @@ fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
 /// Make the signatures whose hashers have seen all the data, recording each.
 fn finish_signers(
     pending: Vec<PendingSignature<'_>>,
-    record_sig: &mut dyn FnMut(String, String),
+    record_sig: &mut dyn FnMut(String, String, u32),
 ) -> Result<Vec<DetachedSignature>, GfrStatus> {
     let mut sigs = Vec::with_capacity(pending.len());
     for signer in pending {
         let PendingSignature {
             key,
             hasher,
+            created,
             pwd,
             fpr,
             algo_str,
@@ -538,7 +576,7 @@ fn finish_signers(
             set_last_error(&format!("signing failed for key {}: {}", fpr, e));
             GfrStatus::ErrorInternal
         })?;
-        record_sig(fpr, algo_str);
+        record_sig(fpr, algo_str, created);
         sigs.push(DetachedSignature::new(signature));
     }
     Ok(sigs)
@@ -547,18 +585,19 @@ fn finish_signers(
 /// A hasher for a SHA-512 signature of type `typ` by `key`, with the
 /// subpackets rPGP's own signers give one: issuer fingerprint and creation
 /// time hashed (in the order rPGP's detached and clear-text signers use), and
-/// for a v4 key its key ID unhashed.
+/// for a v4 key its key ID unhashed. Also the creation time it hashes.
 fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
     rng: R,
     key: &impl SigningKey,
     typ: SignatureType,
-) -> Result<pgp::packet::SignatureHasher, GfrStatus> {
+) -> Result<(pgp::packet::SignatureHasher, u32), GfrStatus> {
     let internal = |e: pgp::errors::Error| {
         set_last_error(&format!("cannot prepare a signature: {e}"));
         GfrStatus::ErrorInternal
     };
-    let created = Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))
-        .map_err(internal)?;
+    let now = Timestamp::now();
+    let created =
+        Subpacket::regular(SubpacketData::SignatureCreationTime(now)).map_err(internal)?;
     let mut config = sha512_signature_config(rng, key, typ).map_err(internal)?;
     crate::utils::push_issuer(&mut config, key)?;
     if typ == SignatureType::Text {
@@ -566,7 +605,7 @@ fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
     } else {
         config.hashed_subpackets.push(created);
     }
-    config.into_hasher().map_err(internal)
+    Ok((config.into_hasher().map_err(internal)?, now.as_secs()))
 }
 
 /// A SHA-512 signature config for `key`. The hash is chosen before the config
@@ -1930,5 +1969,112 @@ mod cleartext_refusal_tests {
         assert!(text.starts_with("-----BEGIN PGP SIGNED MESSAGE-----\n"));
         assert!(text.contains("zweite Zeile: \u{fc}\n"));
         assert!(text.trim_end().ends_with("-----END PGP SIGNATURE-----"));
+    }
+}
+
+#[cfg(test)]
+mod creation_time_tests {
+    //! The creation time a signing result reports is the one its signature
+    //! carries. It was read once before the passphrase prompts, while each
+    //! signature is stamped after its key's prompt.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    /// Supplies the right passphrase after the user took a while to type it.
+    extern "C" fn pwd_slow(
+        channel: i32,
+        state: crate::types::GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut crate::types::GfrPasswordFetchStatus,
+        user_data: *mut std::ffi::c_void,
+    ) -> i32 {
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        cb::pwd_correct(channel, state, out_pwd, out_status, user_data)
+    }
+
+    fn locked_signer() -> String {
+        let key = &keys::V4_NISTP256;
+        let sk = key.protected(cb::CORRECT_PASSPHRASE);
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&sk.primary_key.fingerprint().to_string());
+        for sub in &sk.secret_subkeys {
+            crate::cache::PASSWORD_CACHE.remove_by_fpr(&sub.key.fingerprint().to_string());
+        }
+        crate::utils::armored_secret_key(&sk).unwrap().to_string()
+    }
+
+    fn verified_created_at(signed: &[u8], mode: GfrSignMode) -> u32 {
+        cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+        let res = crate::crypto::verify_internal(
+            signed,
+            &[],
+            mode,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verified");
+        assert!(res.is_verified);
+        res.signatures[0].created_at
+    }
+
+    #[test]
+    fn a_signature_reports_the_creation_time_it_carries() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            let secret = locked_signer();
+            let data = b"signed after a slow prompt\n";
+            let res =
+                sign_internal(0, "", data, &[&secret], Some(pwd_slow), mode, true).expect("signed");
+            let carried = if mode == GfrSignMode::Detached {
+                cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+                let res = crate::crypto::verify_internal(
+                    data,
+                    &res.data,
+                    mode,
+                    Some(cb::pubkey_fetch),
+                    std::ptr::null_mut(),
+                )
+                .expect("verified");
+                assert!(res.is_verified);
+                res.signatures[0].created_at
+            } else {
+                verified_created_at(&res.data, mode)
+            };
+            assert_eq!(res.signatures[0].created_at, carried, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn an_encrypted_signature_reports_the_creation_time_it_carries() {
+        let secret = locked_signer();
+        let res = crate::crypto::encrypt_and_sign_internal(
+            0,
+            "",
+            b"signed and encrypted after a slow prompt\n",
+            &[&keys::V4_SIGN.public_armored],
+            &[&secret],
+            Some(pwd_slow),
+            false,
+        )
+        .expect("encrypted");
+        cb::set_seckey_answer(&keys::V4_SIGN.secret_armored);
+        cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+        let opened = crate::crypto::decrypt_and_verify_internal(
+            0,
+            &res.data,
+            Some(cb::seckey_fetch),
+            None,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("decrypted");
+        assert!(opened.is_verified);
+        assert_eq!(
+            res.signatures[0].created_at,
+            opened.signatures[0].created_at
+        );
     }
 }
