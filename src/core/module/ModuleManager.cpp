@@ -406,19 +406,37 @@ class ModuleManager::Impl {
   }
 
   auto LoadPreparedModule(const ModuleLoadCandidate& candidate) -> bool {
-    // Every refusal below owes the same three things: say why, stop waiting
-    // for this module, and count it. Written out each time, one copy would
+    // Every refusal below owes the same four things: say why, keep the
+    // reason where the Controller and --module-status look, stop waiting for
+    // this module, and count it. Written out each time, one copy would
     // eventually forget one of them -- and a forgotten decrement is a startup
     // that never finishes waiting for registration.
-    const auto refuse = [this](const QString& why) {
-      LOG_W() << "module manager refuses module: " << why;
+    const auto refuse = [this, &candidate](const QString& why) {
+      LOG_W() << "module manager refuses module: " << candidate.source_path
+              << ", reason: " << why;
+      // Phase one forgot what it said about this package last time, since
+      // it verified; without a record here, a package refused at this stage
+      // was counted as refused and listed nowhere.
+      RecordRefusal(
+          {candidate.source_path,
+           candidate.origin,
+           candidate.manifest.has_value() ? candidate.manifest->id : QString(),
+           why,
+           {},
+           false});
       DropFromExpectedRegistrations();
       ModuleLoadStats::GetInstance().AddRefusedModule();
       return false;
     };
 
+    // Phase one already recorded why, and a second record would replace its
+    // reason with a worse one.
     if (!candidate.ok || !candidate.manifest.has_value()) {
-      return refuse(candidate.source_path);
+      LOG_D() << "module manager skips a module phase one refused: "
+              << candidate.source_path;
+      DropFromExpectedRegistrations();
+      ModuleLoadStats::GetInstance().AddRefusedModule();
+      return false;
     }
 
     // Phase two is serial because QLibrary::load() below runs third-party
@@ -451,7 +469,7 @@ class ModuleManager::Impl {
     // external namespace is writable by the user, and a library swapped in
     // after verification would run with the signed package's identity.
     if (CaptureModuleFileIdentity(library_path) != candidate.identity) {
-      return refuse(QString("%1, reason: it changed after it was verified")
+      return refuse(QObject::tr("Its library changed after it was verified: %1")
                         .arg(library_path));
     }
 
@@ -462,18 +480,18 @@ class ModuleManager::Impl {
              ModuleNativeRoot{QFileInfo(library_path).absolutePath()},
              library_path)
              .isEmpty()) {
-      return refuse(QString("%1, reason: files appeared beside it after it "
-                            "was verified")
-                        .arg(library_path));
+      return refuse(
+          QObject::tr("Files appeared beside its library after it was "
+                      "verified: %1")
+              .arg(library_path));
     }
 
     auto module_library = std::make_unique<QLibrary>(library_path);
 
     ScopedModuleLibrarySearchPath search_path(library_path);
     if (!module_library->load()) {
-      return refuse(
-          QString("%1, reason: %2")
-              .arg(module_library->fileName(), module_library->errorString()));
+      return refuse(QObject::tr("Its library could not be loaded: %1")
+                        .arg(module_library->errorString()));
     }
 
     // Ownership moves into the Module, which is what gives teardown something
@@ -487,7 +505,8 @@ class ModuleManager::Impl {
     if (!module->IsGood()) {
       module->UnloadLibrary(false);
       return refuse(
-          QString("%1, reason: it is not a usable module").arg(library_path));
+          QObject::tr("Its library is not a usable module. It may have been "
+                      "built for another version of this application."));
     }
 
     // Runtime identity against signed identity. Without this the signature
@@ -497,9 +516,9 @@ class ModuleManager::Impl {
     if (module->GetModuleIdentifier() != manifest.id) {
       const auto said = module->GetModuleIdentifier();
       module->UnloadLibrary(false);
-      return refuse(QString("%1, reason: its manifest says %2 and the module "
-                            "inside says %3")
-                        .arg(package_path, manifest.id, said));
+      return refuse(QObject::tr("Its manifest says %1 and the module inside "
+                                "says %2.")
+                        .arg(manifest.id, said));
     }
 
     // The same argument applies to the version: it is what an update
@@ -507,10 +526,9 @@ class ModuleManager::Impl {
     if (module->GetModuleVersion() != manifest.version) {
       const auto said = module->GetModuleVersion();
       module->UnloadLibrary(false);
-      return refuse(
-          QString("%1, reason: its manifest says version %2 and the module "
-                  "inside says %3")
-              .arg(package_path, manifest.version, said));
+      return refuse(QObject::tr("Its manifest says version %1 and the module "
+                                "inside says %2.")
+                        .arg(manifest.version, said));
     }
 
     module->SetModuleMetaData(manifest.metadata);
