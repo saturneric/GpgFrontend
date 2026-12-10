@@ -77,7 +77,8 @@ class KeptStore {
 
   /// What the index lists, every file there; files and folders it does not
   /// list are removed. An index that cannot be read, or that a newer
-  /// version wrote, removes nothing: every file is listed by its name.
+  /// version wrote, removes nothing: every file is listed by its name, and
+  /// taken for a decrypted one unless its bytes are OpenPGP data.
   auto Load() -> QList<KeptRecord>;
 
   /// Write the index: exactly @p records.

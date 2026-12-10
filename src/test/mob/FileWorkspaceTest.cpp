@@ -1756,6 +1756,10 @@ TEST(KeptStoreTest, TheIndexIsWhatTheStoreHolds) {
   EXPECT_FALSE(QFile::exists(outside));
   EXPECT_EQ(ReadFile(adopted), QByteArray("made"));
 
+  // An encrypted one, by its bytes.
+  const auto message = store.NewPath("letter.txt.asc");
+  WriteFile(message, "-----BEGIN PGP MESSAGE-----\n\nhQ==\n");
+
   // An index that cannot be read deletes nothing: every file there is
   // listed again by its name, kept as it was.
   QFile index(root + "/index.json");
@@ -1763,20 +1767,26 @@ TEST(KeptStoreTest, TheIndexIsWhatTheStoreHolds) {
   index.write("{ not json");
   index.close();
   auto recovered = store.Load();
-  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_EQ(recovered.size(), 3);
   EXPECT_TRUE(QFile::exists(kept));
   EXPECT_TRUE(QFile::exists(adopted));
   QStringList names;
-  for (const auto& record : recovered) names << record.name;
+  for (const auto& record : recovered) {
+    names << record.name;
+    // Whether it was decrypted is not known: it is, unless its bytes are a
+    // message or a signature (kept an hour when shared, not a day).
+    EXPECT_EQ(record.plaintext, record.name != "letter.txt.asc")
+        << record.name.toStdString();
+  }
   names.sort();
-  EXPECT_EQ(names, (QStringList{"a.txt", "made.bin"}));
+  EXPECT_EQ(names, (QStringList{"a.txt", "letter.txt.asc", "made.bin"}));
 
   // Nor does one a newer version wrote, whatever it lists.
   ASSERT_TRUE(index.open(QIODevice::WriteOnly | QIODevice::Truncate));
   index.write(R"({"version": 99, "files": []})");
   index.close();
   recovered = store.Load();
-  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_EQ(recovered.size(), 3);
   EXPECT_TRUE(QFile::exists(kept));
   EXPECT_TRUE(QFile::exists(adopted));
 }
