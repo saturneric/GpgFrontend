@@ -151,6 +151,9 @@ auto GF_CORE_EXPORT PlanProfileMigration(const ProfileMarker &marker,
 /**
  * @brief The rungs that apply to one stage of one upgrade.
  *
+ * The consecutive rungs of @p stage from @p from on, up to the first rung of
+ * the other stage: the rungs above that one wait until it ran.
+ *
  * @param from starting layout version
  * @param to target layout version
  * @param stage which stage is running

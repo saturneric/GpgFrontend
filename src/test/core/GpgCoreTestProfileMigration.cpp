@@ -31,6 +31,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
+#include <algorithm>
 
 #include "core/profile/ProfileMarker.h"
 #include "core/profile/ProfileMigration.h"
@@ -290,9 +291,49 @@ TEST(ProfileMigrationLadderTest, StagesAreSeparate) {
   EXPECT_EQ(ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPRE_KEY, ladder)
                 .size(),
             1);
-  EXPECT_EQ(ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder)
+  // The loader plans the second stage from the version the first committed.
+  EXPECT_EQ(ProfileMigrationsFor(3, 4, ProfileMigrationStage::kPOST_KEY, ladder)
                 .size(),
             1);
+  EXPECT_TRUE(
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder)
+          .isEmpty())
+      << "the kPOST_KEY rung waits for the kPRE_KEY rung below it";
+}
+
+// A rung of one stage above an unrun rung of the other must not be applied
+// first: it would run on a profile that has not had the rung below it, and
+// its version bump would skip that rung for good.
+TEST(ProfileMigrationLadderTest, ARungAboveTheOtherStagesRungWaits) {
+  const QList<ProfileMigration> ladder = {
+      NoopRung(2, 3, ProfileMigrationStage::kPOST_KEY),
+      NoopRung(3, 4, ProfileMigrationStage::kPRE_KEY),
+  };
+
+  EXPECT_TRUE(
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPRE_KEY, ladder)
+          .isEmpty());
+  const auto post =
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder);
+  ASSERT_EQ(post.size(), 1);
+  EXPECT_EQ(post.front().from, 2);
+}
+
+// The loader runs the kPRE_KEY stage, then the kPOST_KEY stage, then stamps
+// the current version: a kPRE_KEY rung above a kPOST_KEY one would never run.
+TEST(ProfileMigrationPlanTest, TheShippedLadderRunsItsPreKeyRungsFirst) {
+  auto ladder = AllProfileMigrations();
+  std::sort(ladder.begin(), ladder.end(),
+            [](const ProfileMigration& a, const ProfileMigration& b) {
+              return a.from < b.from;
+            });
+
+  bool post_seen = false;
+  for (const auto& rung : ladder) {
+    if (rung.stage == ProfileMigrationStage::kPOST_KEY) post_seen = true;
+    EXPECT_FALSE(post_seen && rung.stage == ProfileMigrationStage::kPRE_KEY)
+        << "kPRE_KEY rung above a kPOST_KEY one: " << rung.name.toStdString();
+  }
 }
 
 TEST(ProfileMigrationLadderTest, EqualOrInvertedRangeYieldsNothing) {
