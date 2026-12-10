@@ -146,17 +146,27 @@ TEST(PinentryTest, OnlyWindowsNeedsNoPinentryOfItsOwn) {
 
 // gfpipe asks with the desktop's prompt only for someone at the desktop.
 TEST(PipeSessionTest, ADesktopIsAskedOnUnlessGfpipeRunsOverSsh) {
-  EXPECT_TRUE(PipeGuiSession(":0", nullptr, nullptr));
-  EXPECT_TRUE(PipeGuiSession(nullptr, "wayland-0", nullptr));
-  EXPECT_TRUE(PipeGuiSession(":0", "wayland-0", ""));
-  EXPECT_FALSE(PipeGuiSession(nullptr, nullptr, nullptr));
-  EXPECT_FALSE(PipeGuiSession("", "", nullptr));
+  EXPECT_TRUE(PipeGuiSession(":0", nullptr, nullptr, false));
+  EXPECT_TRUE(PipeGuiSession(nullptr, "wayland-0", nullptr, false));
+  EXPECT_TRUE(PipeGuiSession(":0", "wayland-0", "", false));
+  EXPECT_FALSE(PipeGuiSession(nullptr, nullptr, nullptr, false));
+  EXPECT_FALSE(PipeGuiSession("", "", nullptr, false));
   // ssh -X, or DISPLAY=:0 set by hand in an SSH login: the system prompt
   // would show on the desktop's seat, where nobody need be.
   EXPECT_FALSE(PipeGuiSession("localhost:10.0", nullptr,
-                              "192.0.2.1 50000 192.0.2.2 22"));
+                              "192.0.2.1 50000 192.0.2.2 22", false));
   EXPECT_FALSE(
-      PipeGuiSession(":0", "wayland-0", "192.0.2.1 50000 192.0.2.2 22"));
+      PipeGuiSession(":0", "wayland-0", "192.0.2.1 50000 192.0.2.2 22", false));
+}
+
+// A tmux or screen shell keeps the desktop's DISPLAY even when it was
+// reattached over SSH, so the terminal is asked instead.
+TEST(PipeSessionTest, AMultiplexedShellIsAskedOnItsTerminal) {
+  EXPECT_TRUE(PipeInMultiplexer("/tmp/tmux-1000/default,1234,0", nullptr));
+  EXPECT_TRUE(PipeInMultiplexer(nullptr, "1234.pts-0.host"));
+  EXPECT_FALSE(PipeInMultiplexer(nullptr, nullptr));
+  EXPECT_FALSE(PipeInMultiplexer("", ""));
+  EXPECT_FALSE(PipeGuiSession(":0", "wayland-0", nullptr, true));
 }
 
 namespace {

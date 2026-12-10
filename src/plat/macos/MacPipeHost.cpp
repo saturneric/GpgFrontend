@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "plat/common/PipeHost.h"
+#include "plat/common/PipeSession.h"
 #include "plat/macos/MacCFRef.h"
 
 namespace GpgFrontend {
@@ -243,7 +244,11 @@ auto MakePipeHost() -> Rust::GfrPipeHost {
   host.ask_gui = AskGui;
   host.ask_terminal = PipeAskTerminal;
   // Over SSH there is nobody at the screen to answer an alert.
-  host.gui_session = std::getenv("SSH_CONNECTION") == nullptr;
+  // As on Linux: not over SSH, and not in a tmux or screen session that may
+  // have been reattached from anywhere.
+  host.gui_session =
+      std::getenv("SSH_CONNECTION") == nullptr &&
+      !PipeInMultiplexer(std::getenv("TMUX"), std::getenv("STY"));
   return host;
 }
 

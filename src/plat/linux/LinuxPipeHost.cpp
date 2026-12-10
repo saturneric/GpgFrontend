@@ -326,9 +326,10 @@ auto MakePipeHost() -> Rust::GfrPipeHost {
   host.store_remove = StoreRemove;
   host.ask_gui = AskGui;
   host.ask_terminal = PipeAskTerminal;
-  host.gui_session =
-      PipeGuiSession(std::getenv("DISPLAY"), std::getenv("WAYLAND_DISPLAY"),
-                     std::getenv("SSH_CONNECTION"));
+  host.gui_session = PipeGuiSession(
+      std::getenv("DISPLAY"), std::getenv("WAYLAND_DISPLAY"),
+      std::getenv("SSH_CONNECTION"),
+      PipeInMultiplexer(std::getenv("TMUX"), std::getenv("STY")));
   return host;
 }
 

@@ -34,21 +34,39 @@
 namespace GpgFrontend {
 
 /**
+ * @brief Whether gfpipe runs inside a terminal multiplexer: tmux (@p tmux,
+ * the TMUX variable) or GNU screen (@p sty, the STY variable).
+ *
+ * Such a shell keeps the environment it was started with, a desktop's
+ * DISPLAY included, while the person typing may have reattached to it from
+ * anywhere, over SSH too. Nothing tells where they are now; the terminal they
+ * type in is the one place sure to reach them.
+ */
+inline auto PipeInMultiplexer(const char* tmux, const char* sty) -> bool {
+  const auto set = [](const char* value) {
+    return value != nullptr && *value != '\0';
+  };
+  return set(tmux) || set(sty);
+}
+
+/**
  * @brief Whether gfpipe may ask with the desktop's own prompt.
  *
  * Only when there is a desktop (@p display or @p wayland_display, the
- * variables of those names) and gfpipe was not started over SSH
- * (@p ssh_connection). Over SSH nobody need be at the screen: the system
+ * variables of those names), gfpipe was not started over SSH
+ * (@p ssh_connection) and not in a terminal multiplexer (@p multiplexed, see
+ * PipeInMultiplexer()). Over SSH nobody need be at the screen: the system
  * prompt goes to the desktop's seat through the session bus, not to a
  * forwarded display, and would wait there while the terminal prompt that
  * works is never tried. A null or empty value is a variable not set.
  */
 inline auto PipeGuiSession(const char* display, const char* wayland_display,
-                           const char* ssh_connection) -> bool {
+                           const char* ssh_connection, bool multiplexed)
+    -> bool {
   const auto set = [](const char* value) {
     return value != nullptr && *value != '\0';
   };
-  if (set(ssh_connection)) return false;
+  if (set(ssh_connection) || multiplexed) return false;
   return set(display) || set(wayland_display);
 }
 
