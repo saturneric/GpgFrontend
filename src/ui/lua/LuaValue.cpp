@@ -239,6 +239,11 @@ auto NodeToCbor(const LuaTree& tree, int index, const QCborMap& schema,
     if (n.type == LuaNode::Type::kINTEGER) return QCborValue(n.integer);
     if (n.type == LuaNode::Type::kNUMBER && std::floor(n.number) == n.number &&
         std::isfinite(n.number)) {
+      // Outside [-2^63, 2^63) the conversion is undefined, and in practice
+      // sent INT64_MIN in place of the number the script gave.
+      if (n.number < -0x1p63 || n.number >= 0x1p63) {
+        return fail("an integer out of range");
+      }
       return QCborValue(static_cast<qint64>(n.number));
     }
     return fail("expected an integer");

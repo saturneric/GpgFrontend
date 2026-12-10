@@ -1164,6 +1164,34 @@ ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
   EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
 }
 
+// A whole number past what an int64 holds is refused, not converted: the
+// conversion is undefined, and sent INT64_MIN in place of the number given.
+TEST_F(LuaApiTest, AnIntegerArgumentOutOfRangeIsRefused) {
+  auto rt = Make();
+  const auto before = g_maybe_calls.load();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local maybe = commands.get("com.example.luat.maybe")
+ui.subscribe { event = "app.ui_ready", handler = function()
+  big_ok, big_err = pcall(commands.invoke, maybe, { n = 2^63 })
+  low_ok = pcall(commands.invoke, maybe, { n = -2^64 })
+  edge_ok = pcall(commands.invoke, maybe, { n = -2^63 })
+  fits_ok = pcall(commands.invoke, maybe, { n = 2^53 })
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = maybe, update = function()
+    assert(not big_ok and tostring(big_err):find("out of range"),
+           tostring(big_err))
+    assert(not low_ok, "a number below the range was sent")
+    assert(edge_ok and fits_ok, "a number in range was refused")
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return g_maybe_calls.load() >= before + 2; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+}
+
 TEST_F(LuaApiTest, SecretsStayOutOfOrdinaryLuaValues) {
   auto rt = Make();
   ASSERT_TRUE(Load(*rt, R"lua(
