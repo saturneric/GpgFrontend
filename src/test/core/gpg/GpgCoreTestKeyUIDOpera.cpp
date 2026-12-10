@@ -26,6 +26,7 @@
  *
  */
 
+#include <array>
 #include <optional>
 
 #include "GpgCoreTest.h"
@@ -217,6 +218,73 @@ TEST(GpgAttributeParseTest, LogLinesBeforeTheBlobsAreSkipped) {
   ASSERT_EQ(attrs.size(), 1);
   EXPECT_TRUE(attrs.front().valid);
   EXPECT_EQ(attrs.front().payload, QByteArray("\xFF\xD8\xFFmine"));
+}
+
+// The image header gives its own length in its first two bytes (little
+// endian), and its encoding in the fourth. A header that is too short, longer
+// than the blob, or a blob too short for any header, is not an image; one
+// that is not marked JPEG is still one, kept as bytes unless they say JPEG.
+TEST(GpgAttributeParseTest, TheImageHeaderIsReadAsItSays) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto parse = [&fpr](const QByteArray& blob) {
+    return GpgAttributeHelper::ParseAttributes(AttributeLine(fpr, blob.size()),
+                                               blob, fpr);
+  };
+  // A header of @p size bytes that says it is @p length long.
+  const auto with_header = [](int length, int size, int encoding,
+                              const QByteArray& payload) {
+    QByteArray blob(size, '\0');
+    blob[0] = static_cast<char>(length & 0xFF);
+    blob[1] = static_cast<char>((length >> 8) & 0xFF);
+    blob[2] = 1;
+    blob[3] = static_cast<char>(encoding);
+    return blob + payload;
+  };
+
+  struct Case {
+    const char* what;
+    QByteArray blob;
+    bool valid;
+    QByteArray payload;
+    QString ext;
+  };
+  const std::array cases{
+      Case{"a header shorter than 16 bytes", with_header(8, 16, 1, "pic"),
+           false},
+      Case{"a header longer than the blob", with_header(256, 16, 1, "pic"),
+           false},
+      Case{"a blob too short for a header", QByteArray(15, '\x10'), false},
+      Case{"a longer header", with_header(20, 20, 1, "pic"), true, "pic",
+           u"jpg"_s},
+      Case{"no encoding, JPEG bytes", with_header(16, 16, 0, "\xFF\xD8\xFFpic"),
+           true, "\xFF\xD8\xFFpic", u"jpg"_s},
+      Case{"no encoding, other bytes", with_header(16, 16, 0, "\x89PNG"), true,
+           "\x89PNG", u"bin"_s},
+  };
+
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.what);
+    const auto attrs = parse(c.blob);
+    ASSERT_EQ(attrs.size(), 1);
+    EXPECT_EQ(attrs.front().valid, c.valid);
+    if (!c.valid) continue;
+    EXPECT_EQ(attrs.front().payload, c.payload);
+    EXPECT_EQ(attrs.front().ext, c.ext);
+  }
+}
+
+// A status line promising more bytes than the stream holds takes none of
+// them.
+TEST(GpgAttributeParseTest, ABlobLongerThanTheStreamIsNotTaken) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto blob = PhotoBlob("\xFF\xD8\xFFmine");
+
+  const auto attrs = GpgAttributeHelper::ParseAttributes(
+      AttributeLine(fpr, blob.size() + 1), blob, fpr);
+
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_FALSE(attrs.front().valid);
+  EXPECT_TRUE(attrs.front().payload.isEmpty());
 }
 
 TEST_F(GpgCoreTest, CoreRevokeUIDBehindPhotoTest) {
