@@ -271,12 +271,16 @@ TEST(ModuleEventRegistryTest, NoBuiltModuleReachesTheHostDirectly) {
   const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
   const QString root = GF_TEST_MODULE_NAMESPACE_ROOT;
 
-  if (!QFile::exists(script)) {
-    GTEST_SKIP() << "boundary script missing: " << script.toStdString();
+  // The script is part of the source tree and the root is this build's own:
+  // a missing one is a broken build, not a reason to skip the check. Only a
+  // build that registers no module has no root to scan.
+  ASSERT_TRUE(QFile::exists(script))
+      << "boundary script missing: " << script.toStdString();
+  if (GF_REGISTERED_MODULE_COUNT == 0 && !QDir(root).exists()) {
+    GTEST_SKIP() << "this build registers no module";
   }
-  if (!QDir(root).exists()) {
-    GTEST_SKIP() << "no module namespace root at " << root.toStdString();
-  }
+  ASSERT_TRUE(QDir(root).exists())
+      << "no module namespace root at " << root.toStdString();
 
   QProcess proc;
   proc.start(script, {"--namespace-root", root, "--expect-count",
@@ -302,9 +306,8 @@ TEST(ModuleEventRegistryTest, TheBoundaryCheckSeesEveryKindOfHostImport) {
 #else
   const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
   const QString offender = GF_TEST_BOUNDARY_OFFENDER;
-  if (!QFile::exists(script)) {
-    GTEST_SKIP() << "boundary script missing: " << script.toStdString();
-  }
+  ASSERT_TRUE(QFile::exists(script))
+      << "boundary script missing: " << script.toStdString();
   ASSERT_TRUE(QFile::exists(offender)) << offender.toStdString();
 
   QProcess proc;

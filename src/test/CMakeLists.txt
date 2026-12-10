@@ -128,8 +128,8 @@ target_compile_definitions(${LIBRARY_TARGET} PRIVATE
   # where they are: the capability vocabulary, which exists in both CMake and
   # C++, and the module boundary script, which a test runs over the built
   # natives. Same reasoning as the module key list above -- a path CMake
-  # knows is passed in. An absent capability file fails; the two boundary
-  # tests still skip when the script or the directory they scan is missing.
+  # knows is passed in. An absent capability file fails, and so does an
+  # absent boundary script or a directory the boundary tests scan.
   GF_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   GF_TEST_MODULE_BOUNDARY_SCRIPT="${CMAKE_SOURCE_DIR}/scripts/check_module_boundary.sh"
   # Where the application and the host libraries actually land, so the
