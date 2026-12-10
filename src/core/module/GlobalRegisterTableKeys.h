@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <array>
+
 /**
  * @file GlobalRegisterTableKeys.h
  * @brief The keys the host itself keeps up to date in the register table.
@@ -57,10 +59,11 @@
  *   stats.operations.<op>.failed       int      ...and those that errored
  *   stats.module_load.<field>          int      loaded/refused/hashed_bytes/
  *                                               peak_native
- *   gpgme.ctx.list.<channel>.<field>   mixed    the key databases in use:
+ *   keydb.list.<channel>.<field>       mixed    the key databases in use:
  *                                               channel/database_id/
  *                                               database_name/database_path/
  *                                               backend_type ("gnupg"/"rpgp")
+ *   gpgme.ctx.list.<channel>.<field>   mixed    the same, under its old name
  *
  * A module or command id holds dots, and the table splits keys on dots, so an
  * id is folded into ONE path segment (<seg>) with GRTSegment(). Without that,
@@ -144,12 +147,30 @@ inline auto GRTModuleLoadStatKey(const QString& field) -> QString {
   return u"stats.module_load.%1"_s.arg(field);
 }
 
-/// The list of key databases in use, one child per channel. Published under
-/// this name for every engine, GnuPG or not.
-inline auto GRTKeyDatabaseListKey() -> QString { return u"gpgme.ctx.list"_s; }
+/// The list of key databases in use, one child per channel, for every engine,
+/// GnuPG or not.
+inline auto GRTKeyDatabaseListKey() -> QString { return u"keydb.list"_s; }
 
 inline auto GRTKeyDatabaseListKey(int channel) -> QString {
   return GRTKeyDatabaseListKey() + "." + QString::number(channel);
+}
+
+/// The same list under the GnuPG-only name it had before, which modules may
+/// still read. Published and removed together with GRTKeyDatabaseListKey(),
+/// for one release; drop it after that.
+inline auto GRTLegacyKeyDatabaseListKey() -> QString {
+  return u"gpgme.ctx.list"_s;
+}
+
+/// Both names of the key database list, for publishing and removing.
+inline auto GRTKeyDatabaseListKeys() -> std::array<QString, 2> {
+  return {GRTKeyDatabaseListKey(), GRTLegacyKeyDatabaseListKey()};
+}
+
+inline auto GRTKeyDatabaseListKeys(int channel) -> std::array<QString, 2> {
+  const auto suffix = "." + QString::number(channel);
+  return {GRTKeyDatabaseListKey() + suffix,
+          GRTLegacyKeyDatabaseListKey() + suffix};
 }
 
 }  // namespace GpgFrontend::Module

@@ -32,6 +32,7 @@
 
 #include "GFCoreTest.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/GlobalRegisterTableTreeModel.h"
 #include "core/module/ModuleManager.h"
@@ -293,6 +294,34 @@ TEST_F(GFCoreTest, GRTSegmentFoldsAnIdIntoOneLowerCaseSegment) {
             QString("commands.org/gpgfrontend/x.owner"));
   EXPECT_EQ(Module::GRTEventStatKey("TAB_CREATED", "fired"),
             QString("stats.events.tab_created.fired"));
+}
+
+// The key database list has an engine-neutral name now, and keeps its old
+// GnuPG one for modules that still read it: both hold the same entries.
+TEST_F(GFCoreTest, GRTPublishesTheKeyDatabasesUnderBothNames) {
+  EXPECT_EQ(Module::GRTKeyDatabaseListKeys(3),
+            (std::array<QString, 2>{"keydb.list.3", "gpgme.ctx.list.3"}));
+
+  PublishRuntimeToRegisterTable();
+  const auto [list, legacy] = Module::GRTKeyDatabaseListKeys();
+  const auto channels = Module::ListRTChildKeys("core", list);
+  EXPECT_EQ(channels, Module::ListRTChildKeys("core", legacy));
+  for (const auto& channel : channels) {
+    for (const auto* field :
+         {"channel", "database_id", "database_name", "database_path"}) {
+      const auto suffix = "." + channel + "." + field;
+      const auto value = Module::ModuleManager::GetInstance().RetrieveRTValue(
+          "core", list + suffix);
+      const auto old = Module::ModuleManager::GetInstance().RetrieveRTValue(
+          "core", legacy + suffix);
+      ASSERT_EQ(value.has_value(), old.has_value()) << field;
+    }
+    EXPECT_EQ(
+        Module::RetrieveRTValueTypedOrDefault(
+            "core", list + "." + channel + ".database_path", QString{}),
+        Module::RetrieveRTValueTypedOrDefault(
+            "core", legacy + "." + channel + ".database_path", QString{}));
+  }
 }
 
 TEST_F(GFCoreTest, GRTPublishesTheSupportedEngines) {
