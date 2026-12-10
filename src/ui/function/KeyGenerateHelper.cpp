@@ -39,6 +39,7 @@
 #include "ui/dialog/key_generate/KeyGenerateWizard.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -245,6 +246,29 @@ void PopulateAlgoComboBox(QComboBox* combo_box, const QList<KeyAlgo>& algos) {
 
     combo_box->addItem(label, data);
   }
+}
+
+auto CreateFieldProblemLabel(QWidget* parent) -> QLabel* {
+  auto* label = CreateDetailLabel({}, parent);
+  SetLabelTextTone(label, TextTone::kWARNING);
+  label->hide();
+  return label;
+}
+
+void ShowFieldProblem(QLabel* label, const QString& problem) {
+  label->setText(problem);
+  label->setVisible(!problem.isEmpty());
+}
+
+auto FieldWithProblem(QWidget* field, QLabel* problem, QWidget* parent)
+    -> QWidget* {
+  auto* cell = new QWidget(parent);
+  auto* layout = new QVBoxLayout(cell);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(2);
+  layout->addWidget(field);
+  layout->addWidget(problem);
+  return cell;
 }
 
 auto ConfirmShortUserIdName(QWidget* parent, const QString& name) -> bool {

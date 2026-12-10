@@ -52,9 +52,21 @@ class GenerateCardKeyDialog : public GeneralDialog {
    */
   void slot_generate_card_key();
 
+  /**
+   * @brief Say under each field what is wrong with it.
+   *
+   * @param generating whether Generate was pressed: only then is an empty
+   * name or email a mistake
+   * @return whether the card can be given this user ID
+   */
+  auto refresh_identity_problems(bool generating) -> bool;
+
  private:
   int channel_;
   QString serial_number_;
   QSharedPointer<Ui_GenerateCardKeyDialog> ui_;  ///<
+  QLabel* name_problem_{};     ///< what is wrong with the name
+  QLabel* email_problem_{};    ///< what is wrong with the email
+  QLabel* comment_problem_{};  ///< what is wrong with the comment
 };
 };  // namespace GpgFrontend::UI

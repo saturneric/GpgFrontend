@@ -49,19 +49,6 @@ namespace {
 
 auto StepIndex(KeyGenerateStep step) -> int { return static_cast<int>(step); }
 
-/// A line under a field that says what is wrong with it, or nothing.
-auto MakeProblemLabel(QWidget* parent) -> QLabel* {
-  auto* label = CreateDetailLabel({}, parent);
-  SetLabelTextColor(label, WarningColor(label->palette()));
-  label->hide();
-  return label;
-}
-
-void ShowProblem(QLabel* label, const QString& problem) {
-  label->setText(problem);
-  label->setVisible(!problem.isEmpty());
-}
-
 auto BoldLabel(const QString& text, QWidget* parent) -> QLabel* {
   auto* label = new QLabel(text, parent);
   auto font = label->font();
@@ -158,19 +145,13 @@ void KeyGenerateWizard::build_identity_page() {
   comment_edit_->setObjectName(u"commentEdit"_s);
   comment_edit_->setPlaceholderText(tr("optional: Work"));
 
-  name_problem_ = MakeProblemLabel(page);
-  email_problem_ = MakeProblemLabel(page);
-  comment_problem_ = MakeProblemLabel(page);
+  name_problem_ = CreateFieldProblemLabel(page);
+  email_problem_ = CreateFieldProblemLabel(page);
+  comment_problem_ = CreateFieldProblemLabel(page);
 
   const auto field = [page](QLineEdit* edit, QLabel* problem) {
-    auto* cell = new QWidget(page);
-    auto* cell_layout = new QVBoxLayout(cell);
-    cell_layout->setContentsMargins(0, 0, 0, 0);
-    cell_layout->setSpacing(2);
     edit->setClearButtonEnabled(true);
-    cell_layout->addWidget(edit);
-    cell_layout->addWidget(problem);
-    return cell;
+    return FieldWithProblem(edit, problem, page);
   };
 
   auto* form = new QFormLayout();
@@ -303,7 +284,7 @@ void KeyGenerateWizard::build_key_type_page() {
 
   // Under the tiles, where the choice is seen; a tile's profile may be an
   // Ed25519 one on an engine without Ed448.
-  curve_warning_ = MakeProblemLabel(page);
+  curve_warning_ = CreateFieldProblemLabel(page);
   curve_warning_->setText(Curve256Warning());
   curve_warning_->hide();
   layout->addWidget(curve_warning_);
@@ -532,7 +513,7 @@ void KeyGenerateWizard::build_protection_page() {
   passphrase_twice_->setVisible(false);
   protection_layout->addWidget(passphrase_twice_);
 
-  passphrase_warning_ = MakeProblemLabel(protection);
+  passphrase_warning_ = CreateFieldProblemLabel(protection);
   // The words the phone shows too (same context, so the translations stay).
   passphrase_warning_->setText(Shell::NoPassphraseKeyWarning());
   protection_layout->addWidget(passphrase_warning_);
@@ -590,10 +571,11 @@ void KeyGenerateWizard::refresh_identity_problems() {
       name_edit_->text(), email_edit_->text(), comment_edit_->text());
   // An empty name is not yet a mistake: it is only one once Continue is
   // refused, and that says so itself.
-  ShowProblem(name_problem_,
-              name_edit_->text().trimmed().isEmpty() ? QString() : check.name);
-  ShowProblem(email_problem_, check.email);
-  ShowProblem(comment_problem_, check.comment);
+  ShowFieldProblem(name_problem_, name_edit_->text().trimmed().isEmpty()
+                                      ? QString()
+                                      : check.name);
+  ShowFieldProblem(email_problem_, check.email);
+  ShowFieldProblem(comment_problem_, check.comment);
 }
 
 void KeyGenerateWizard::fill_from_pattern() {

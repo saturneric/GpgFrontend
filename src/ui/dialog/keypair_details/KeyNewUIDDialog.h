@@ -63,8 +63,8 @@ class KeyNewUIDDialog : public GeneralDialog {
 
  private:
   /**
-   * @brief Recompute input validity and reflect it inline: update the summary
-   * line's text/colour and enable or disable the Create button.
+   * @brief Recompute input validity and reflect it inline: say under each
+   * field what is wrong with it, and enable or disable the Create button.
    */
   void refresh_widgets_state();
 
@@ -75,7 +75,10 @@ class KeyNewUIDDialog : public GeneralDialog {
   QLineEdit* email_{};    ///<
   QLineEdit* comment_{};  ///<
 
+  QLabel* name_problem_{};     ///< what is wrong with the name
+  QLabel* email_problem_{};    ///< what is wrong with the email
+  QLabel* comment_problem_{};  ///< what is wrong with the comment
+
   QDialogButtonBox* button_box_{};  ///<
-  QLabel* summary_label_{};         ///< inline live-validation feedback
 };
 }  // namespace GpgFrontend::UI

@@ -37,7 +37,6 @@
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/KeyGenerateHelper.h"
-#include "ui/function/UIStyle.h"
 #include "ui_GenerateCardKeyDialog.h"
 
 namespace GpgFrontend::UI {
@@ -65,6 +64,34 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
   ui_->tipLabel->setText(
       tr("Warning: This Operation will overwrite keys which exist on card!"));
   ui_->generateButton->setText(tr("Generate"));
+
+  // What is wrong with a field is said under it, in the words key generation
+  // uses. Each caption keeps the height of its edit, so it stays level with
+  // the edit when a line shows under it.
+  name_problem_ = CreateFieldProblemLabel(this);
+  email_problem_ = CreateFieldProblemLabel(this);
+  comment_problem_ = CreateFieldProblemLabel(this);
+  const std::array fields = {
+      std::tuple{ui_->nameLabel, ui_->nameEdit, name_problem_},
+      std::tuple{ui_->emailLabel, ui_->emailEdit, email_problem_},
+      std::tuple{ui_->commentLabel, ui_->commentEdit, comment_problem_},
+  };
+  for (const auto& [caption, edit, problem] : fields) {
+    int row = 0;
+    int column = 0;
+    int row_span = 0;
+    int column_span = 0;
+    ui_->gridLayout->getItemPosition(ui_->gridLayout->indexOf(edit), &row,
+                                     &column, &row_span, &column_span);
+    ui_->gridLayout->removeWidget(edit);
+    ui_->gridLayout->addWidget(FieldWithProblem(edit, problem, this), row,
+                               column, row_span, column_span);
+    caption->setMinimumHeight(edit->sizeHint().height());
+    ui_->gridLayout->setAlignment(caption, Qt::AlignLeft | Qt::AlignTop);
+    connect(edit, &QLineEdit::textChanged, this,
+            [this]() { refresh_identity_problems(false); });
+  }
+  ui_->errLabel->hide();
 
   // At least three days, two years to start with. Setting the minimum twice
   // made two years the shortest expiry there was.
@@ -94,37 +121,38 @@ GenerateCardKeyDialog::GenerateCardKeyDialog(int channel,
   this->activateWindow();
 }
 
+auto GenerateCardKeyDialog::refresh_identity_problems(bool generating) -> bool {
+  const auto name = ui_->nameEdit->text().trimmed();
+  const auto email = ui_->emailEdit->text().trimmed();
+
+  // The rule key generation uses; the card's generation also needs an
+  // email address, which GnuPG's card dialog asks for. An empty field is
+  // only a mistake once Generate is pressed.
+  const auto check = CheckKeyGenIdentity(name, email, ui_->commentEdit->text());
+  const auto email_missing = email.isEmpty();
+
+  ShowFieldProblem(name_problem_,
+                   name.isEmpty() && !generating ? QString() : check.name);
+  ShowFieldProblem(email_problem_,
+                   email_missing && generating
+                       ? tr("Please give a valid email address.")
+                       : check.email);
+  ShowFieldProblem(comment_problem_, check.comment);
+
+  return check.Ok() && !email_missing;
+}
+
 void GenerateCardKeyDialog::slot_generate_card_key() {
   const auto name = ui_->nameEdit->text().trimmed();
   const auto email = ui_->emailEdit->text().trimmed();
   const auto comment = ui_->commentEdit->text().trimmed();
 
-  // The rule key generation uses; the card's generation also needs an
-  // email address, which GnuPG's card dialog asks for.
-  const auto check = CheckKeyGenIdentity(name, email, comment);
-  QStringList errors;
-  if (name.isEmpty()) {
-    errors << tr("Name must not be empty.");
-  } else if (!check.name.isEmpty() || !check.comment.isEmpty()) {
-    // The name and comment become part of an RFC 2822 mail name-addr.
-    errors << tr(
-        "Name and comment must not contain the characters '(', ')', '<', '>' "
-        "or control characters.");
-  }
-  if (email.isEmpty() || !check.email.isEmpty()) {
-    errors << tr("Please give a valid email address.");
-  }
-
-  if (!errors.isEmpty()) {
-    SetLabelTextColor(ui_->errLabel, DangerColor(palette()));
-    ui_->errLabel->setText(errors.join(u'\n'));
-
+  if (!refresh_identity_problems(true)) {
     this->show();
     this->raise();
     this->activateWindow();
     return;
   }
-  ui_->errLabel->clear();
 
   if (!ConfirmShortUserIdName(this, name)) return;
 
