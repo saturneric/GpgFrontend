@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <thread>
 
 #include "RpgpCoreTest.h"
@@ -45,6 +46,7 @@
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
@@ -1666,6 +1668,111 @@ TEST_F(RpgpCoreTest, CoreVerifySharedSigningKeyNamesEveryKeyPair) {
   EXPECT_FALSE(info.warnings.isEmpty());
   EXPECT_TRUE(analyse.GetOpInfo().description.contains("more than one"))
       << analyse.GetOpInfo().description.toStdString();
+}
+
+namespace {
+
+// Made with GnuPG 2.4: a key whose encryption subkey a message is sent to
+// with --throw-keyids, so the message names no recipient, and a key that can
+// only sign. Each is protected by its own passphrase.
+constexpr auto kHiddenRecipientFpr = "88F3F68C0B95A9A5EE20C3BBA8856EAD57C81011";
+constexpr auto kHiddenRecipientSubkeyFpr =
+    "7F1AD2F3BB8F1F31D38BD19E68BC69FBFF723921";
+constexpr auto kSignOnlyFpr = "3514A3A988C60E7A94A1EFBB4480DEF6825B2DC7";
+
+constexpr auto kHiddenRecipientKey = R"(-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lIYEaxpJcxYJKwYBBAHaRw8BAQdAPYJeDEdPsF/mE64Cupdjfb3H0xzOqHE+zdQt
+RwD91a3+BwMCDUgV6zMepUD/vtX7DOvLCHuGTYi4RhnQ7g4jl6r6iIWpCpPciK4D
+WEY1dw8q7Ja9CGaeMhyiEjIPZeOmTjhHw/FmDqbNtUTHKSTSXbq7Z7QlSGlkZGVu
+IFJlY2lwaWVudCA8aGlkZGVuQGV4YW1wbGUub3JnPoiQBBMWCgA4FiEEiPP2jAuV
+qaXuIMO7qIVurVfIEBEFAmsaSXMCGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AA
+CgkQqIVurVfIEBG8KAD/cqeoq9jVymWnX+JdgLeUxXI5AAxeIu8c/6eLZWBKndwA
+/0WcNJMIjkNfagilgMJJbX4FV4CxHB8etzrVboXphp0KnIsEaxpJcxIKKwYBBAGX
+VQEFAQEHQAwFi47u6lFSsFazExIq7OroYjtFt0WQ6lqZYFcHc1lqAwEIB/4HAwJ8
+CYFCkl9kLf+bc5Ts0RJ0Jed3DWImTA5/ChS6O4yDdGdxLyRFDbBBM84tdDa0Ob98
+ugFDSI9+06+SCsaAGSk7wnnC83g1GtHaTFGyKvBGiHgEGBYKACAWIQSI8/aMC5Wp
+pe4gw7uohW6tV8gQEQUCaxpJcwIbDAAKCRCohW6tV8gQEcwmAQDc7gVMktQHBzqR
+rLNAt1evF5RgV+0PLh998MXvGtrI0gD+KRXapIFWHIpy7w/NfJ5RTUGBzPiTKqe6
+rWsSB9xz8Ak=
+=7MD/
+-----END PGP PRIVATE KEY BLOCK-----)";
+
+constexpr auto kSignOnlyKey = R"(-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lIYEaxpJdhYJKwYBBAHaRw8BAQdACFz6ayDL7oZJ6BVzlkH2XGmJbmyhvHvZObiR
+tMcXYTL+BwMCoCUhMms7Vk//S/njBjc7DkIS7/Tm/qTLRHhA1ozCvG/6KFG78G5C
+qTbjW2HvG6Mz870WYGjVVINYuL+NIs6oIL5MiTjqD/7yUaWQBVmjdLQgU2lnbiBP
+bmx5IDxzaWdub25seUBleGFtcGxlLm9yZz6IkAQTFgoAOBYhBDUUo6mIxg56lKHv
+u0SA3vaCWy3HBQJrGkl2AhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEESA
+3vaCWy3HePsA/REuvsEPz1buPYkKWkEhskT6/5TwBjjFKuNcbiknTKLRAQCBYBzQ
+pYKp/4C4EHJvpghh4uapQvPh0KP7FTT3cGhLBQ==
+=9Zf4
+-----END PGP PRIVATE KEY BLOCK-----)";
+
+constexpr auto kMessageToNobodyNamed = R"(-----BEGIN PGP MESSAGE-----
+
+hF4DAAAAAAAAAAASAQdAmyNDLYb8Rg+AG5rTScjGGal7PNuuN/5qgdGQzJWMrV0w
+HMc6t4KTKj5pKKNzRtf8/3bqxgDeSFcSZX0TKb6+Lze5Q+hf4zVyarf27OOK+ojq
+0l8B1hi2HN9nLIQEDZXp+Z8nxuYK6DyFNzttDF7YJq8eg605wqkoRCXr9Tko46EW
+BLT4oRrzjxcn5qPU5A8TtbDJm9vqn5kz3xk5a2lmPaM69YRtOEhuDgLXs1L3G97k
+wg==
+=aYNt
+-----END PGP MESSAGE-----)";
+
+}  // namespace
+
+// A message that names no recipient is tried with every key that can decrypt
+// it. Only those: a key that can only sign is never offered, so its
+// passphrase is never asked for.
+TEST_F(RpgpCoreTest, AHiddenRecipientIsTriedOnlyWithKeysThatDecrypt) {
+  auto& import = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+  for (const auto* armored : {kHiddenRecipientKey, kSignOnlyKey}) {
+    const auto info = import.ImportKey(GFBuffer(QString::fromLatin1(armored)));
+    ASSERT_NE(info, nullptr);
+  }
+  AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest).FlushCache();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  for (const auto* fpr : {kSignOnlyFpr, kHiddenRecipientFpr}) {
+    const auto key = repo.GetPubkeyPtr(fpr, false);
+    ASSERT_TRUE(key != nullptr) << fpr;
+    ASSERT_TRUE(key->IsPrivateKey()) << fpr;
+  }
+
+  struct Asked {
+    std::mutex lock;
+    QStringList fprs;
+  };
+  const auto asked = std::make_shared<Asked>();
+  SetChannelPasswordFetcher(
+      kRpgpChannelForUnitTest, [asked](const PassphraseState& state) {
+        {
+          const std::lock_guard<std::mutex> guard(asked->lock);
+          asked->fprs.append(state.fpr.toUpper());
+        }
+        if (state.fpr.compare(kSignOnlyFpr, Qt::CaseInsensitive) == 0) {
+          return GFBuffer(QString("signonly-pass"));
+        }
+        if (state.fpr.compare(kHiddenRecipientFpr, Qt::CaseInsensitive) == 0 ||
+            state.fpr.compare(kHiddenRecipientSubkeyFpr, Qt::CaseInsensitive) ==
+                0) {
+          return GFBuffer(QString("hidden-pass"));
+        }
+        return GFBuffer(QString("123456"));
+      });
+
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .DecryptSync(GFBuffer(QString::fromLatin1(kMessageToNobodyNamed)));
+
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgDecryptResult, GFBuffer>()));
+  EXPECT_EQ(ExtractParams<GFBuffer>(data_object, 1),
+            GFBuffer(QString("a message for nobody named\n")));
+
+  const std::lock_guard<std::mutex> guard(asked->lock);
+  EXPECT_FALSE(asked->fprs.contains(QString(kSignOnlyFpr)))
+      << "asked for: " << asked->fprs.join(u", "_s).toStdString();
 }
 
 }  // namespace GpgFrontend::Test
