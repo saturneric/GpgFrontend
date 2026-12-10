@@ -776,13 +776,15 @@ void Aggregate(InfoBoardReport& report, const InfoBoardBatchContext& context,
       (counts.Total() > 1 || single_description.isEmpty());
   if (plain_success) {
     if (claims.isEmpty()) {
-      report.summary =
-          counts.Total() == 1
-              ? StandardSuccess(report.operation_label)
-              : QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                            "%1 of %2 items completed.")
-                    .arg(counts.Completed())
-                    .arg(counts.Total());
+      // The count is a variable: lupdate drops every string of a file whose
+      // %n argument is a call.
+      const auto total = counts.Total();
+      report.summary = total == 1
+                           ? StandardSuccess(report.operation_label)
+                           : QCoreApplication::translate(
+                                 "GpgFrontend::UI::InfoBoardReport",
+                                 "%1 of %n items completed.", nullptr, total)
+                                 .arg(counts.Completed());
       report.summary_restates_headline = true;
     } else {
       report.summary = claims.join(u' ');
@@ -811,10 +813,11 @@ void Aggregate(InfoBoardReport& report, const InfoBoardBatchContext& context,
       return;
     }
   } else {
+    const auto total = counts.Total();
     summary << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                           "%1 of %2 items completed.")
-                   .arg(counts.Completed())
-                   .arg(counts.Total());
+                                           "%1 of %n items completed.", nullptr,
+                                           total)
+                   .arg(counts.Completed());
     InfoBoardOutcomeCounts rest = counts;
     rest.succeeded = 0;
     rest.warning = 0;
@@ -1060,42 +1063,41 @@ auto HeadlineText(InfoBoardHeadline headline) -> QString {
 }
 
 auto CountSummaryText(const InfoBoardOutcomeCounts& c) -> QString {
+  // Counts in plural forms; each %n argument is a variable, never a call
+  // (lupdate drops every string of a file that has one).
   QStringList parts;
-  if (c.Completed() > 0) {
+  const auto completed = c.Completed();
+  if (completed > 0) {
     parts << (c.warning > 0
                   ? QCoreApplication::translate(
                         "GpgFrontend::UI::InfoBoardReport",
-                        "%1 completed (%2 with warnings)")
-                        .arg(c.Completed())
+                        "%n completed (%1 with warnings)", nullptr, completed)
                         .arg(c.warning)
                   : QCoreApplication::translate(
-                        "GpgFrontend::UI::InfoBoardReport", "%1 completed")
-                        .arg(c.Completed()));
+                        "GpgFrontend::UI::InfoBoardReport", "%n completed",
+                        nullptr, completed));
   }
   if (c.not_saved > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not saved")
-                 .arg(c.not_saved);
+                                         "%n not saved", nullptr, c.not_saved);
   }
   if (c.failed > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 failed")
-                 .arg(c.failed);
+                                         "%n failed", nullptr, c.failed);
   }
   if (c.cancelled > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 cancelled")
-                 .arg(c.cancelled);
+                                         "%n cancelled", nullptr, c.cancelled);
   }
   if (c.not_supported > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not supported")
-                 .arg(c.not_supported);
+                                         "%n not supported", nullptr,
+                                         c.not_supported);
   }
   if (c.not_reported > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not reported")
-                 .arg(c.not_reported);
+                                         "%n not reported", nullptr,
+                                         c.not_reported);
   }
   return parts.join(u" · "_s);
 }

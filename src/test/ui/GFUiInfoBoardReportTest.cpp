@@ -345,7 +345,9 @@ TEST(InfoBoardReportTest, CompletedCountsSucceededAndWarnings) {
   counts.cancelled = 2;
   EXPECT_EQ(counts.Completed(), 3);
   EXPECT_TRUE(GpgFrontend::CountSummaryText(counts).startsWith(
-      Key("%1 completed (%2 with warnings)").arg(3).arg(1)));
+      QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
+                                  "%n completed (%1 with warnings)", nullptr, 3)
+          .arg(1)));
 }
 
 TEST(InfoBoardReportTest, ACancelledBatchCountsWhatFinishedBeforeIt) {

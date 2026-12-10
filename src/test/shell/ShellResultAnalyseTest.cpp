@@ -444,6 +444,31 @@ TEST(ShellResultAnalyseTest, NothingPostedCountsNothing) {
       << report.summary.toStdString();
 }
 
+// The counts were "%1 failed" with arg(): no plural form a translator could
+// give. Every one is a %n string now, and the number is filled in.
+TEST(ShellResultAnalyseTest, EveryCountIsAPluralWithItsNumber) {
+  const auto plural = [](const char* text, int n) {
+    return QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport", text,
+                                       nullptr, n);
+  };
+  InfoBoardOutcomeCounts counts;
+  counts.succeeded = 2;
+  counts.not_saved = 1;
+  counts.failed = 3;
+  counts.cancelled = 1;
+  counts.not_supported = 1;
+  counts.not_reported = 1;
+
+  const auto text = CountSummaryText(counts);
+  EXPECT_EQ(
+      text,
+      QStringList({plural("%n completed", 2), plural("%n not saved", 1),
+                   plural("%n failed", 3), plural("%n cancelled", 1),
+                   plural("%n not supported", 1), plural("%n not reported", 1)})
+          .join(u" · "_s));
+  EXPECT_FALSE(text.contains(u'%')) << text.toStdString();
+}
+
 TEST(ShellResultAnalyseTest, ColoursMixedByNothingStayTheFirst) {
   EXPECT_EQ(BlendReportColor(Qt::red, Qt::blue, 0, 0), QColor(Qt::red));
   EXPECT_EQ(
