@@ -35,7 +35,9 @@
 #include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
+#include "ui/dialog/FileSystemItemNameDialog.h"
 #include "ui/function/FileSystemItemRules.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::Test {
 
@@ -258,6 +260,50 @@ TEST(FileSystemItemRulesTest, ADroppedFileNeverReplacesOne) {
   QFile kept(QDir(dir.path()).filePath(QStringLiteral("Hello.eml")));
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), QByteArray("kept"));
+}
+
+// The dialog says what is wrong with a name in the same row where it says
+// what will happen with a good one. The two must not look alike: the error
+// is drawn as one, the confirmation and the prompt for a name are muted.
+TEST(FileSystemItemRulesTest, TheNameDialogDrawsAnErrorAsOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  {
+    QFile taken(QDir(dir.path()).filePath(QStringLiteral("taken.txt")));
+    ASSERT_TRUE(taken.open(QIODevice::WriteOnly));
+  }
+
+  RunOnMainThread([&] {
+    UI::FileSystemItemNameDialog dialog(
+        UI::FileSystemItemNameDialog::ItemType::kFILE, dir.path());
+    auto* edit = dialog.findChild<QLineEdit*>();
+    ASSERT_NE(edit, nullptr);
+
+    // The row that carries the hint is the one whose text changes with it.
+    const auto hint_colour = [&dialog](const QString& text) -> QColor {
+      for (auto* label : dialog.findChildren<QLabel*>()) {
+        if (label->text() == text) {
+          return label->palette().color(QPalette::WindowText);
+        }
+      }
+      return {};
+    };
+
+    const auto danger = UI::DangerColor(dialog.palette());
+    const auto muted = UI::MutedTextColor(dialog.palette());
+
+    EXPECT_EQ(hint_colour(QStringLiteral("Enter a file name.")), muted);
+
+    edit->setText(QStringLiteral("taken.txt"));
+    EXPECT_EQ(hint_colour(QStringLiteral(
+                  "A file or folder with this name already exists.")),
+              danger);
+
+    edit->setText(QStringLiteral("fresh.txt"));
+    EXPECT_EQ(hint_colour(QStringLiteral(
+                  "An empty file will be created in the selected location.")),
+              muted);
+  });
 }
 
 }  // namespace GpgFrontend::Test
