@@ -238,6 +238,41 @@ TEST(CommandCodecTest, DecodingIsStrict) {
       << error.toStdString();
 }
 
+// A number too wide for its field used to be narrowed with a bare cast, so
+// it wrapped round to a different, valid value instead of being refused.
+TEST(CommandCodecTest, AnIntegerOutsideItsFieldIsRefusedNotWrapped) {
+  struct Narrow {
+    int small = 0;
+    uint32_t count = 0;
+    Mode mode = Mode::kPlain;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("small", &Narrow::small),
+                             gf::cmd::F("count", &Narrow::count),
+                             gf::cmd::F("mode", &Narrow::mode));
+    }
+  };
+  const auto with = [](qint64 small, qint64 count, qint64 mode) {
+    return QCborMap{
+        {u"small"_s, small}, {u"count"_s, count}, {u"mode"_s, mode}};
+  };
+  constexpr qint64 kWraps = (qint64{1} << 32) + 1;  // 1 once narrowed
+
+  Narrow out;
+  QString error;
+  ASSERT_TRUE(gf::cmd::DecodeMap(with(-5, 4294967295, 2), {}, out, &error))
+      << error.toStdString();
+  EXPECT_EQ(out.small, -5);
+  EXPECT_EQ(out.count, 4294967295U);
+  EXPECT_EQ(out.mode, Mode::kArmor);
+
+  EXPECT_FALSE(gf::cmd::DecodeMap(with(kWraps, 0, 1), {}, out, &error));
+  EXPECT_TRUE(error.contains("out of range")) << error.toStdString();
+  EXPECT_FALSE(gf::cmd::DecodeMap(with(0, kWraps, 1), {}, out, &error));
+  EXPECT_FALSE(gf::cmd::DecodeMap(with(0, 0, kWraps + 1), {}, out, &error))
+      << "an enum takes its underlying type's range";
+  EXPECT_FALSE(gf::cmd::DecodeMap(with(0, -1, 1), {}, out, &error));
+}
+
 // The "New Text Editor" menu action used to hand document.new the
 // current-document target every other menu command takes, and document.new
 // refused it ("missing field type") on every click.
