@@ -245,12 +245,19 @@ class CacheManager::Impl : public QObject {
   void SaveSecCache(const QString& key, const GFBuffer& value, qint64 ttl) {
     LOG_D() << "save cache, key: " << key << "ttl: " << ttl;
     // Modules read and write it from their own threads (GFModuleCacheGet and
-    // friends), and QCache is not thread safe.
+    // friends), and QHash is not thread safe.
     std::lock_guard<std::mutex> lock(runtime_cache_mutex_);
-    runtime_cache_storage_.insert(
-        key,
-        new CacheObject(
-            value, ttl < 0 ? -1 : QDateTime::currentSecsSinceEpoch() + ttl));
+    const auto now = QDateTime::currentSecsSinceEpoch();
+
+    // Expired entries go when a new one comes in, so the store holds what is
+    // still live and nothing else. A count limit would drop a live entry,
+    // even one saved with no expiry.
+    runtime_cache_storage_.removeIf(
+        [now](std::pair<const QString&, CacheObject&> entry) {
+          return IsExpired(entry.second, now);
+        });
+    runtime_cache_storage_.insert(key,
+                                  CacheObject(value, ttl < 0 ? -1 : now + ttl));
   }
 
   auto LoadCache(const QString& key) -> QString {
@@ -259,27 +266,19 @@ class CacheManager::Impl : public QObject {
 
   auto LoadSecCache(const QString& key) -> GFBuffer {
     std::lock_guard<std::mutex> lock(runtime_cache_mutex_);
-    if (!runtime_cache_storage_.contains(key)) return {};
+    auto it = runtime_cache_storage_.find(key);
+    if (it == runtime_cache_storage_.end()) return {};
     LOG_D() << "hit cache, key: " << key;
 
-    auto* value = runtime_cache_storage_.object(key);
-    if (value == nullptr) {
-      LOG_E() << "hit cache but got nullptr by value, key" << key;
-      return {};
-    }
-
-    if (value->ttl < 0) return value->value;
-
     // deal with expiration
-    auto current_timestamp = QDateTime::currentSecsSinceEpoch();
-    if (current_timestamp > value->ttl) {
+    if (IsExpired(*it, QDateTime::currentSecsSinceEpoch())) {
       LOG_D() << "hit cache but expired, key: " << key
-              << "expiration timestamp:" << value->ttl;
-      runtime_cache_storage_.remove(key);
+              << "expiration timestamp:" << it->ttl;
+      runtime_cache_storage_.erase(it);
       return {};
     }
 
-    return value->value;
+    return it->value;
   }
 
   void ResetCache(const QString& key) {
@@ -434,17 +433,22 @@ class CacheManager::Impl : public QObject {
 
   struct CacheObject {
     GFBuffer value;
-    qint64 ttl;
+    qint64 ttl = -1;  ///< expiry in seconds since the epoch, -1 for none
 
+    CacheObject() = default;
     CacheObject(const GFBuffer& value, qint64 ttl) : value(value), ttl(ttl) {}
   };
+
+  static auto IsExpired(const CacheObject& object, qint64 now) -> bool {
+    return object.ttl >= 0 && now > object.ttl;
+  }
 
   int channel_;
   GpgFrontend::DataObjectOperator& opera_ =
       GpgFrontend::DataObjectOperator::GetInstance(channel_);
 
-  /// Left at QCache's default cost limit of 100, and every entry costs 1.
-  QCache<QString, CacheObject> runtime_cache_storage_;
+  /// No count limit: expired entries are pruned on every save instead.
+  QHash<QString, CacheObject> runtime_cache_storage_;
   std::mutex runtime_cache_mutex_;  ///< guards runtime_cache_storage_
   ThreadSafeMap<QString, GFBuffer> durable_cache_storage_;
   QJsonArray key_storage_;

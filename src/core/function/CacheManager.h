@@ -36,10 +36,10 @@ namespace GpgFrontend {
 /**
  * @brief Singleton manager providing two-tier caching: runtime and durable.
  *
- * Runtime cache: volatile in-memory LRU store with optional TTL, holding
+ * Runtime cache: volatile in-memory store with optional TTL, holding
  * strings (SaveCache/LoadCache) or raw binary (SaveSecCache/LoadSecCache).
- * It keeps at most 100 entries across the host and every module; the least
- * recently used one is dropped beyond that, even one with no expiry.
+ * An entry stays until it expires or is reset; expired ones are pruned on
+ * every save, and there is no count limit.
  *
  * Durable cache: encrypted on-disk store backed by DataObjectOperator,
  * holding JSON (SaveDurableCache/LoadDurableCache) or raw binary

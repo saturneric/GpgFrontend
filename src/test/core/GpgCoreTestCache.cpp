@@ -89,6 +89,24 @@ TEST_F(GFCoreTest, CoreCacheTestC) {
   ASSERT_EQ(CacheManager::GetInstance().LoadCache("ABCDEF"), QString(""));
 }
 
+// The store was a QCache with a cost limit of 100: the 101st key evicted the
+// least recently used one, even one saved with no expiry.
+TEST_F(GFCoreTest, RuntimeCacheKeepsEveryEntryWithoutExpiry) {
+  auto& cm = CacheManager::GetInstance();
+  constexpr auto kCount = 150;
+  for (auto i = 0; i < kCount; ++i) {
+    cm.SaveCache(QString("keep-%1").arg(i), QString("v%1").arg(i));
+  }
+  auto kept = 0;
+  for (auto i = 0; i < kCount; ++i) {
+    if (cm.LoadCache(QString("keep-%1").arg(i)) == QString("v%1").arg(i)) {
+      ++kept;
+    }
+    cm.ResetCache(QString("keep-%1").arg(i));
+  }
+  EXPECT_EQ(kept, kCount);
+}
+
 TEST_F(GFCoreTest, DurableCacheSaveReachesDisk) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-reaches-disk";
@@ -243,7 +261,7 @@ TEST_F(GFCoreTest, AChangedCacheObjectIsSaved) {
   cm.ResetDurableCache(key);
 }
 
-// Modules read and write the runtime cache from their own threads; the QCache
+// Modules read and write the runtime cache from their own threads; the store
 // under it is not thread safe and was used without a lock.
 TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
   auto& cm = CacheManager::GetInstance();
@@ -256,11 +274,9 @@ TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
         const auto value = QString("v%1").arg(i);
         cm.SaveCache(key, value);
         const auto read = cm.LoadCache(key);
-        // Only this thread writes this key, so a value read is this thread's
-        // last one. The cache is bounded (a QCache), and the other threads'
-        // writes may evict the key between the two calls: an empty read is
-        // an eviction, not a race.
-        if (!read.isEmpty() && read != value) ++mismatches;
+        // Only this thread writes this key, and nothing evicts a live entry,
+        // so the value read is this thread's last one.
+        if (read != value) ++mismatches;
         if (i % 7 == 0) cm.ResetCache(key);
       }
     });
