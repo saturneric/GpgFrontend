@@ -78,13 +78,15 @@ auto PurposeOf(int operation) -> QString {
   return {};
 }
 
-/// What a new passphrase is chosen for, in a line. The engine says it only
-/// in its own words (@p info, e.g. "Generate Primary Key"), never shown.
+/// What a new passphrase is chosen for, in a line: a passphrase to encrypt
+/// with names what is encrypted; else as the shell says it.
 auto PurposeOfNew(const GpgPassphraseContext& context, int operation)
     -> QString {
-  if (context.GetKey() != nullptr) {
-    return PassphraseBroker::tr("To set a new passphrase for this key");
-  }
+  const auto shared = [&context]() {
+    return Shell::DescribePassphrasePurpose(true, context.GetKey() != nullptr,
+                                            context.GetPassphraseInfo());
+  };
+  if (context.GetKey() != nullptr) return shared();
   auto* queue = OperationQueue::Instance();
   const auto* record = queue != nullptr && operation != 0
                            ? queue->Log()->Find(operation)
@@ -99,11 +101,7 @@ auto PurposeOfNew(const GpgPassphraseContext& context, int operation)
                : PassphraseBroker::tr("To encrypt %1 with a passphrase")
                      .arg(file);
   }
-  // Nothing else asks for a new passphrase without a key: making one.
-  return context.GetPassphraseInfo().contains(QLatin1String("subkey"),
-                                              Qt::CaseInsensitive)
-             ? PassphraseBroker::tr("To protect the new subkey")
-             : PassphraseBroker::tr("To protect the new key");
+  return shared();
 }
 
 }  // namespace
@@ -362,7 +360,7 @@ void PassphraseBroker::ask_typed(
     spec.key_email = key->Email();
     spec.key_id = key->ID();
   } else if (!choosing) {
-    spec.message = tr("The passphrase this message was encrypted with.");
+    spec.message = Shell::DescribePassphrasePurpose(false, false, {});
   }
   if (choosing) {
     spec.repeat = tr("Repeat the passphrase");
@@ -373,7 +371,7 @@ void PassphraseBroker::ask_typed(
   if (!error.isEmpty()) {
     spec.error = error;
   } else if (context->IsPreWasBad()) {
-    spec.error = tr("That passphrase was wrong. Try again.");
+    spec.error = Shell::PassphraseRetryLine();
   }
   spec.label = tr("Passphrase");
   spec.show = tr("Show passphrase");

@@ -64,9 +64,7 @@ PassphraseDialog::PassphraseDialog(
   if (ctx_->IsPreWasBad()) {
     setWindowTitle(tr("Incorrect Passphrase"));
 
-    retry_label = new QLabel(
-        tr("The passphrase you entered was incorrect. Please try again."),
-        this);
+    retry_label = new QLabel(Shell::PassphraseRetryLine(), this);
     retry_label->setWordWrap(true);
 
     SetLabelTextColor(retry_label, DangerColor(palette()));
@@ -85,21 +83,19 @@ PassphraseDialog::PassphraseDialog(
   details_layout->setContentsMargins(12, 10, 12, 10);
   details_layout->setSpacing(6);
 
-  QString detail_text =
-      tr("Passphrase info: %1").arg(ctx_->GetPassphraseInfo());
-
-  if (ctx_->IsAskForNew()) {
-    detail_text +=
-        "\n" + tr("This passphrase will be used to set a new password.");
-  }
-
+  // What it is for, in the words the phone uses, rather than the engine's
+  // own name for what it asks; then the key, where there is one.
   auto key = ctx_->GetKey();
+  QStringList details;
+  const auto purpose = Shell::DescribePassphrasePurpose(
+      ctx_->IsAskForNew(), key != nullptr, ctx_->GetPassphraseInfo());
+  if (!purpose.isEmpty()) details << purpose;
   if (key != nullptr) {
-    detail_text += "\n" + tr("Key ID: %1").arg(key->ID());
-    detail_text += "\n" + tr("Key UID: %1").arg(key->UID());
+    details << tr("Key ID: %1").arg(key->ID());
+    details << tr("Key UID: %1").arg(key->UID());
   }
 
-  auto* details_label = new QLabel(detail_text, details_frame);
+  auto* details_label = new QLabel(details.join('\n'), details_frame);
   details_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
   details_label->setWordWrap(true);
   details_layout->addWidget(details_label);
