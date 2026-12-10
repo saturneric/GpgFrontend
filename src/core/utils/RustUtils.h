@@ -38,8 +38,7 @@ namespace GpgFrontend {
  * them immediately to the running engine.
  *
  * Declared unconditionally so it is callable from targets (e.g. the UI) that
- * are not compiled with HAS_RUST_SUPPORT; it is a no-op when the Rust engine is
- * not built in.
+ * are not compiled with HAS_RUST_SUPPORT.
  *
  * @param ttl_secs sliding idle window, renewed on each cache hit; a value of 0
  * leaves the engine's current timeouts untouched
@@ -94,8 +93,7 @@ auto GF_CORE_EXPORT RpgpArgon2ParamsOfProfile(const QString& profile)
  * encrypting with a passphrase, and apply them immediately.
  *
  * Only affects messages created from now on; a message already made carries the
- * parameters it was made with. Declared unconditionally, and a no-op when the
- * Rust engine is not built in.
+ * parameters it was made with. Declared unconditionally.
  *
  * @param params parameters to install; a triple the engine would reject leaves
  * the current ones in place
@@ -120,8 +118,7 @@ struct RpgpEngineInfo {
  * @brief Return build-time details of the embedded Rust engine.
  *
  * Declared unconditionally so it is callable from targets (e.g. the UI) that
- * are not compiled with HAS_RUST_SUPPORT; it returns a default-constructed
- * (empty) value when the Rust engine is not built in.
+ * are not compiled with HAS_RUST_SUPPORT.
  */
 auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo;
 
@@ -134,8 +131,7 @@ auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo;
  * parser.
  *
  * Declared unconditionally so it is callable from targets that are not
- * compiled with HAS_RUST_SUPPORT; it returns 0 when the Rust engine is not
- * built in.
+ * compiled with HAS_RUST_SUPPORT.
  *
  * @param key_block armored key block; only the first armor block is inspected.
  * Must be armored ASCII, not a binary export — the Rust side requires valid
@@ -151,7 +147,7 @@ auto GF_CORE_EXPORT DetectKeyVersionByRpgp(const GFBuffer& key_block) -> int;
  *
  * @p wanted holds full fingerprints or 16-hex-digit key IDs; shorter IDs never
  * match. Used on what a key server sends back, which may be any keys at all.
- * Declared unconditionally; without the Rust engine nothing is kept.
+ * Declared unconditionally.
  *
  * @param key_block armored key material
  * @param wanted identifiers the caller asked for
@@ -169,8 +165,7 @@ auto GF_CORE_EXPORT FilterRequestedPublicKeys(const GFBuffer& key_block,
  * key ID when the certificate names only that; upper-cased, empty when
  * @p rev_cert is not a key revocation certificate.
  *
- * Read with rPGP whichever engine imports it. Declared unconditionally;
- * empty without the Rust engine.
+ * Read with rPGP whichever engine imports it. Declared unconditionally.
  */
 auto GF_CORE_EXPORT RevocationCertificateTarget(const GFBuffer& rev_cert)
     -> QString;
@@ -189,8 +184,7 @@ auto GF_CORE_EXPORT RevocationCertificateTarget(const GFBuffer& rev_cert)
  * not the same as absent.
  *
  * Declared unconditionally so it is callable from targets that are not
- * compiled with HAS_RUST_SUPPORT; it returns an empty list when the Rust
- * engine is not built in.
+ * compiled with HAS_RUST_SUPPORT.
  *
  * @param in_buffer encrypted data buffer to analyse
  * @return one identifier per PKESK packet, in the order they appear

@@ -604,8 +604,9 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   progress.Report(CoreInitStage::kCORE, 0.6,
                   CoreInitStep::kCHECKING_RUST_ENGINE);
   if (HasRustSupport()) {
-    GpgFrontend::Rust::gfr_rust_hello();
+    // The logger first: the greeting is logged.
     GpgFrontend::Rust::gfr_init_logger();
+    GpgFrontend::Rust::gfr_rust_hello();
     LOG_I() << "Rust support detected, rPGP engine is available.";
     LOG_I() << "rPGP engine version: " << RustEngineVersion();
 

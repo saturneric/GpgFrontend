@@ -19,3 +19,16 @@ namespace = "GpgFrontend::Rust"
 
 [enum]
 rename_variants = "None"
+
+[export]
+# The key package's own format constants: internal to the Rust side, and
+# FORMAT_VERSION would read as the package version the C++ API calls v3.
+exclude = [
+  "PACKAGE_ID_LEN",
+  "NODE_LEN",
+  "CAP_SIGN",
+  "CAP_ENCRYPT",
+  "CAP_CERTIFY",
+  "CAP_AUTH",
+  "FORMAT_VERSION",
+]
