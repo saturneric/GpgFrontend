@@ -32,7 +32,6 @@ use crate::types::{
     GfrBuffer, GfrEncryptAndSignResultC, GfrEncryptResultC, GfrInvalidRecipientC,
     GfrPasswordFetchCb, GfrRecipientResultC, GfrSignatureResultC, GfrStatus,
 };
-use std::fs::File;
 use std::path::Path;
 use std::{
     ffi::{CStr, CString, c_char},
@@ -774,10 +773,7 @@ pub extern "C" fn gfr_crypto_encrypt_file_symmetric(
             .to_string_lossy();
 
         // 4. Open input and output files
-        let in_file = File::open(in_path_str).map_err(|e| {
-            log::error!("Failed to open input file: {}", e);
-            GfrStatus::ErrorInvalidInput
-        })?;
+        let in_file = crypto::open_input_file(in_path_str)?;
 
         let mut stage = crypto::stage_output_file(out_path_str)?;
 
@@ -1386,7 +1382,7 @@ mod ffi_encrypt_tests {
             CString::new(dir.path().join("out.pgp").to_string_lossy().as_ref()).expect("no NUL");
         let certs = [kbuf(&keys::V4_SIGN.public_armored)];
         let mut out = MaybeUninit::<GfrEncryptResultC>::zeroed();
-        assert_ne!(
+        assert_eq!(
             gfr_crypto_encrypt_file(
                 0,
                 in_c.as_ptr(),
@@ -1396,8 +1392,31 @@ mod ffi_encrypt_tests {
                 false,
                 out.as_mut_ptr()
             ),
-            GfrStatus::Success
+            GfrStatus::ErrorIo
         );
+    }
+
+    #[test]
+    fn symmetric_file_encryption_with_a_missing_input_is_an_io_error() {
+        // It opened the file by hand, and said neither the status the other
+        // entry points give nor why.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let in_c = CString::new("/nonexistent/definitely/not/here").expect("no NUL");
+        let out_c =
+            CString::new(dir.path().join("out.pgp").to_string_lossy().as_ref()).expect("no NUL");
+        let mut out = MaybeUninit::<GfrEncryptResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_encrypt_file_symmetric(
+                0,
+                in_c.as_ptr(),
+                out_c.as_ptr(),
+                false,
+                cb::pwd_correct,
+                out.as_mut_ptr()
+            ),
+            GfrStatus::ErrorIo
+        );
+        assert!(crate::err::last_error().contains("cannot open the input file"));
     }
 
     #[test]

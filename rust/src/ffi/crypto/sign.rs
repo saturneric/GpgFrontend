@@ -31,7 +31,6 @@ use crate::types::{
     GfrBuffer, GfrPasswordFetchCb, GfrPublicKeyFetchCb, GfrSignMode, GfrSignResultC,
     GfrSignatureResultC, GfrStatus, GfrVerifyResultC,
 };
-use std::fs::File;
 use std::path::Path;
 use std::{
     ffi::{CStr, CString, c_char},
@@ -393,13 +392,8 @@ pub extern "C" fn gfr_crypto_verify_file(
                     return Err(GfrStatus::ErrorInvalidInput);
                 }
 
-                let in_file = File::open(in_path_str).map_err(|e| {
-                    log::error!("Failed to open input file: {}", e);
-                    GfrStatus::ErrorInvalidInput
-                })?;
-
-                let sig_data =
-                    std::fs::read(sig_path_str).map_err(|_| GfrStatus::ErrorInvalidInput)?;
+                let in_file = crate::crypto::open_input_file(in_path_str)?;
+                let sig_data = crate::crypto::read_input_file(sig_path_str)?;
 
                 crate::crypto::verify_detached_stream_internal(
                     channel,
@@ -1033,7 +1027,7 @@ mod ffi_sign_tests {
         let out_c = CString::new("/tmp/should-not-be-written.sig").expect("no NUL");
         let keys_arr = [kbuf(&keys::V4_SIGN.secret_armored)];
         let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
-        assert_ne!(
+        assert_eq!(
             gfr_crypto_sign_file(
                 0,
                 in_c.as_ptr(),
@@ -1045,8 +1039,38 @@ mod ffi_sign_tests {
                 true,
                 out.as_mut_ptr(),
             ),
-            GfrStatus::Success
+            GfrStatus::ErrorIo
         );
+    }
+
+    #[test]
+    fn verifying_a_missing_file_or_signature_is_an_io_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let present = dir.path().join("payload.bin");
+        std::fs::write(&present, b"payload").expect("write");
+        let missing = dir.path().join("absent");
+        let verify = |data: &std::path::Path, sig: &std::path::Path| {
+            let data_c = CString::new(data.to_string_lossy().as_ref()).expect("no NUL");
+            let sig_c = CString::new(sig.to_string_lossy().as_ref()).expect("no NUL");
+            let mut out = MaybeUninit::<GfrVerifyResultC>::zeroed();
+            let status = gfr_crypto_verify_file(
+                0,
+                data_c.as_ptr(),
+                sig_c.as_ptr(),
+                std::ptr::null(),
+                cb::pubkey_none,
+                std::ptr::null_mut(),
+                GfrSignMode::Detached,
+                out.as_mut_ptr(),
+            );
+            (status, crate::err::last_error())
+        };
+        let (status, detail) = verify(&missing, &present);
+        assert_eq!(status, GfrStatus::ErrorIo);
+        assert!(detail.contains("cannot open the input file"), "{detail}");
+        let (status, detail) = verify(&present, &missing);
+        assert_eq!(status, GfrStatus::ErrorIo);
+        assert!(detail.contains("cannot open the input file"), "{detail}");
     }
 
     #[test]

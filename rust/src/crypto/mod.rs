@@ -2206,13 +2206,26 @@ pub(crate) fn commit_output(stage: staging::StagedFile) -> Result<(), GfrStatus>
     })
 }
 
-/// Open an input file, recording why it cannot be read.
+/// Open an input file, recording why it cannot be read. A file that is
+/// missing or may not be read is an I/O error, as an output that cannot be
+/// written is: nothing was read that could be invalid.
 pub(crate) fn open_input_file(in_file_path: &str) -> Result<File, GfrStatus> {
     File::open(in_file_path).map_err(|e| {
         log::error!("Failed to open input file: {}", e);
         set_last_error(&format!("cannot open the input file: {e}"));
-        GfrStatus::ErrorInvalidInput
+        GfrStatus::ErrorIo
     })
+}
+
+/// Read a whole input file, such as a detached signature, recording why it
+/// cannot be read (see [`open_input_file`]).
+pub(crate) fn read_input_file(path: &str) -> Result<Vec<u8>, GfrStatus> {
+    let mut data = Vec::new();
+    open_input_file(path)?.read_to_end(&mut data).map_err(|e| {
+        set_last_error(&format!("cannot read the input file: {e}"));
+        GfrStatus::ErrorIo
+    })?;
+    Ok(data)
 }
 
 /// A parsed signing key paired with an optional target subkey fingerprint.

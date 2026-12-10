@@ -1146,7 +1146,7 @@ fn open_ciphertext(in_file_path: &str) -> Result<(File, u64), GfrStatus> {
     let in_file = File::open(in_file_path).map_err(|e| {
         log::error!("Failed to open encrypted input file: {}", e);
         set_last_error(&format!("cannot open encrypted input file: {}", e));
-        GfrStatus::ErrorInvalidInput
+        GfrStatus::ErrorIo
     })?;
     let len = in_file.metadata().map(|m| m.len()).unwrap_or(0);
     Ok((in_file, len))
@@ -3271,7 +3271,7 @@ mod seipd_file_tests {
         );
         assert_eq!(
             run(&dir.path().join("absent.pgp"), &dir.path().join("out.bin")),
-            Some(GfrStatus::ErrorInvalidInput)
+            Some(GfrStatus::ErrorIo)
         );
         assert_eq!(names(dir.path()), vec!["in.pgp"]);
     }

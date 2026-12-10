@@ -1186,7 +1186,7 @@ mod ffi_decrypt_tests {
         let out_c =
             CString::new(dir.path().join("o.bin").to_string_lossy().as_ref()).expect("no NUL");
         let mut out = MaybeUninit::<GfrDecryptResultC>::zeroed();
-        assert_ne!(
+        assert_eq!(
             gfr_crypto_decrypt_file(
                 0,
                 in_c.as_ptr(),
@@ -1197,7 +1197,7 @@ mod ffi_decrypt_tests {
                 std::ptr::null_mut(),
                 out.as_mut_ptr(),
             ),
-            GfrStatus::Success
+            GfrStatus::ErrorIo
         );
     }
 
