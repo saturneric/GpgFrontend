@@ -4483,9 +4483,9 @@ pub fn import_rev_cert_internal(
 /// would change keys the person never saw while they looked at this one.
 pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<String, GfrStatus> {
     let payload = crate::crypto::dearmor_all(rev_cert_block.as_bytes());
-    let mut fingerprint: Option<String> = None;
-    let mut key_ids: Vec<String> = Vec::new();
-    let mut key_fingerprints: Vec<String> = Vec::new();
+    let mut fingerprint: Option<pgp::types::Fingerprint> = None;
+    let mut key_ids: Vec<[u8; 8]> = Vec::new();
+    let mut key_fingerprints: Vec<pgp::types::Fingerprint> = Vec::new();
     let mut revocations = 0usize;
 
     for packet in pgp::packet::PacketParser::new(Cursor::new(&payload[..])) {
@@ -4496,20 +4496,21 @@ pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<Stri
                 }
                 revocations += 1;
                 if let Some(fp) = sig.issuer_fingerprint().first() {
-                    let fp = fp.to_string().to_uppercase();
                     match &fingerprint {
-                        Some(seen) if *seen != fp => return Err(GfrStatus::ErrorInvalidInput),
-                        _ => fingerprint = Some(fp),
+                        Some(seen) if seen != *fp => return Err(GfrStatus::ErrorInvalidInput),
+                        _ => fingerprint = Some((*fp).clone()),
                     }
                 } else if let Some(id) = sig.issuer_key_id().first() {
-                    key_ids.push(id.to_string().to_uppercase());
+                    let id: [u8; 8] = id
+                        .as_ref()
+                        .try_into()
+                        .map_err(|_| GfrStatus::ErrorInvalidInput)?;
+                    key_ids.push(id);
                 } else {
                     return Err(GfrStatus::ErrorInvalidInput);
                 }
             }
-            Packet::PublicKey(key) => {
-                key_fingerprints.push(key.fingerprint().to_string().to_uppercase());
-            }
+            Packet::PublicKey(key) => key_fingerprints.push(key.fingerprint()),
             // Packets without meaning here that a keyring export may carry.
             Packet::Marker(_) | Packet::Trust(_) => {}
             _ => return Err(GfrStatus::ErrorInvalidInput),
@@ -4519,29 +4520,27 @@ pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<Stri
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    // Every Key ID, and every key packet, must be the one issuer.
-    let target = match fingerprint {
-        Some(fp) => {
-            if key_ids.iter().any(|id| !fp.ends_with(id.as_str())) {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            fp
-        }
-        None => {
-            let first = key_ids[0].clone();
-            if key_ids.iter().any(|id| *id != first) {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            first
-        }
+    // Every Key ID, and every key packet, must be the one issuer. A Key ID
+    // is compared as RFC 9580 §5.5.4 derives it from a fingerprint: the low
+    // 64 bits of a v4 one, the high 64 bits of a v6 one.
+    let target_id = match &fingerprint {
+        Some(fp) => key_id_of(fp).ok_or(GfrStatus::ErrorInvalidInput)?,
+        None => key_ids[0],
     };
-    if key_fingerprints
-        .iter()
-        .any(|fp| !(fp == &target || fp.ends_with(target.as_str())))
-    {
+    if key_ids.iter().any(|id| *id != target_id) {
         return Err(GfrStatus::ErrorInvalidInput);
     }
-    Ok(target)
+    let same_key = |key_fp: &pgp::types::Fingerprint| match &fingerprint {
+        Some(fp) => key_fp == fp,
+        None => key_id_of(key_fp) == Some(target_id),
+    };
+    if !key_fingerprints.iter().all(same_key) {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(match fingerprint {
+        Some(fp) => fp.to_string().to_uppercase(),
+        None => hex::encode_upper(target_id),
+    })
 }
 
 #[cfg(test)]
@@ -6351,6 +6350,84 @@ mod key_tests {
         let target = extract_rev_cert_target_fpr_internal(&String::from_utf8(block).unwrap())
             .expect("a Key ID names the target");
         assert!(target.eq_ignore_ascii_case(&primary.legacy_key_id().to_string()));
+    }
+
+    /// A key revocation (0x20) by `primary` that names its issuer by Key ID
+    /// only, the way GnuPG before 2.1 and PGP wrote them.
+    fn key_id_only_revocation(primary: &pgp::packet::SecretKey) -> Signature {
+        use pgp::types::Timestamp;
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerKeyId(primary.legacy_key_id())).unwrap(),
+        ];
+        cfg.unhashed_subpackets = Vec::new();
+        cfg.sign_key(primary, &Password::empty(), primary.public_key())
+            .unwrap()
+    }
+
+    fn armored_signature_block(packets: Vec<pgp::packet::Packet>) -> String {
+        let mut block = Vec::new();
+        pgp::armor::write(
+            &packets,
+            pgp::armor::BlockType::Signature,
+            &mut block,
+            None,
+            true,
+        )
+        .unwrap();
+        String::from_utf8(block).unwrap()
+    }
+
+    #[test]
+    fn a_v6_key_id_names_the_same_target_as_its_fingerprint() {
+        // A v6 Key ID is the high 64 bits of the fingerprint (§5.5.4), not
+        // the low 64 bits a v4 one is.
+        let fixture = &keys::V6_SIGN;
+        let primary = &fixture.secret.primary_key;
+        let by_id = key_id_only_revocation(primary);
+        let cert = generate_key_rev_cert_internal(
+            0,
+            &fixture.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let with_id_only = format!(
+            "{cert}\n{}",
+            armored_signature_block(vec![by_id.clone().into()])
+        );
+        assert_eq!(
+            extract_rev_cert_target_fpr_internal(&with_id_only)
+                .expect("one target")
+                .to_uppercase(),
+            fixture.primary_fpr
+        );
+
+        // Named by Key ID only, beside the key's own packet (§10.1.2).
+        let with_key =
+            armored_signature_block(vec![primary.public_key().clone().into(), by_id.into()]);
+        let target = extract_rev_cert_target_fpr_internal(&with_key).expect("one target");
+        assert!(target.eq_ignore_ascii_case(&primary.legacy_key_id().to_string()));
+        assert!(fixture.primary_fpr.starts_with(&target.to_uppercase()));
+    }
+
+    #[test]
+    fn a_v6_key_id_of_another_key_names_no_target() {
+        let cert = generate_key_rev_cert_internal(
+            0,
+            &keys::V6_SIGN.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let other = key_id_only_revocation(&keys::V4_SIGN.secret.primary_key);
+        let mixed = format!("{cert}\n{}", armored_signature_block(vec![other.into()]));
+        assert!(extract_rev_cert_target_fpr_internal(&mixed).is_err());
     }
 
     #[test]
