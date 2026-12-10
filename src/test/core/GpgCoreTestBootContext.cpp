@@ -155,4 +155,36 @@ TEST(BootLogTest, RustLogFollowsTheLevelUnlessTheUserSetIt) {
   EXPECT_EQ(qgetenv("RUST_LOG"), QByteArray("trace"));
 }
 
+// Each level lets through its own messages and the more severe ones. Trace
+// and debug both let everything through: trace is told apart from debug by
+// its Qt category, not by this gate.
+TEST(BootLogTest, TheGateLetsThroughWhatEachLevelAllows) {
+  const std::array types{QtDebugMsg, QtInfoMsg, QtWarningMsg, QtCriticalMsg,
+                         QtFatalMsg};
+  struct Row {
+    int level;
+    std::array<bool, 5> logged;  // in the order of `types`
+  };
+  const std::array rows{
+      Row{static_cast<int>(GFLogLevel::kTRACE), {true, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kDEBUG), {true, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kINFO), {false, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kWARNING),
+          {false, false, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kCRITICAL),
+          {false, false, false, true, true}},
+      Row{static_cast<int>(GFLogLevel::kFATAL),
+          {false, false, false, false, true}},
+      // Not a level: everything but debug, as at the info level.
+      Row{42, {false, true, true, true, true}},
+  };
+
+  for (const auto& row : rows) {
+    for (std::size_t i = 0; i < types.size(); ++i) {
+      EXPECT_EQ(ShouldLogMessage(types[i], row.level), row.logged[i])
+          << "level " << row.level << ", message type " << types[i];
+    }
+  }
+}
+
 }  // namespace GpgFrontend::Test

@@ -35,25 +35,29 @@ namespace {
 
 std::atomic<int> g_log_level{static_cast<int>(GpgFrontend::GFLogLevel::kINFO)};
 
-auto ShouldLogMessage(QtMsgType type, GpgFrontend::GFLogLevel level) -> bool {
-  switch (level) {
+}  // namespace
+
+namespace GpgFrontend {
+
+auto ShouldLogMessage(QtMsgType type, int level) -> bool {
+  switch (static_cast<GFLogLevel>(level)) {
     // Trace rides on QtDebugMsg and is separated from debug by its own Qt
     // category, not by this gate -- so the gate must let it through here, or
     // the most verbose level would be the one that silences it.
-    case GpgFrontend::GFLogLevel::kTRACE:
-    case GpgFrontend::GFLogLevel::kDEBUG:
+    case GFLogLevel::kTRACE:
+    case GFLogLevel::kDEBUG:
       return true;
 
-    case GpgFrontend::GFLogLevel::kINFO:
+    case GFLogLevel::kINFO:
       return type != QtDebugMsg;
 
-    case GpgFrontend::GFLogLevel::kWARNING:
+    case GFLogLevel::kWARNING:
       return type != QtDebugMsg && type != QtInfoMsg;
 
-    case GpgFrontend::GFLogLevel::kCRITICAL:
+    case GFLogLevel::kCRITICAL:
       return type == QtCriticalMsg || type == QtFatalMsg;
 
-    case GpgFrontend::GFLogLevel::kFATAL:
+    case GFLogLevel::kFATAL:
       return type == QtFatalMsg;
 
     default:
@@ -61,20 +65,13 @@ auto ShouldLogMessage(QtMsgType type, GpgFrontend::GFLogLevel level) -> bool {
   }
 }
 
-}  // namespace
-
-namespace GpgFrontend {
-
 void SetGFLogLevel(int level) {
   g_log_level.store(level, std::memory_order_relaxed);
 }
 
 void GFMessageHandler(QtMsgType type, const QMessageLogContext& context,
                       const QString& msg) {
-  const auto level =
-      static_cast<GFLogLevel>(g_log_level.load(std::memory_order_relaxed));
-
-  if (!ShouldLogMessage(type, level)) {
+  if (!ShouldLogMessage(type, g_log_level.load(std::memory_order_relaxed))) {
     return;
   }
 

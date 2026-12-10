@@ -31,6 +31,14 @@
 namespace GpgFrontend {
 
 /**
+ * @brief Whether a message of @p type is logged at log level @p level.
+ *
+ * @param type the Qt message type
+ * @param level a GFLogLevel; one outside them logs all but debug
+ */
+auto ShouldLogMessage(QtMsgType type, int level) -> bool;
+
+/**
  * @brief
  *
  * @param level
