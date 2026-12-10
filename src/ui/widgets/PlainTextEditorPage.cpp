@@ -59,6 +59,62 @@ constexpr int kLargeDocumentChars = 256 * 1024;
 /// How soon after an edit a module-persisted view's record is pulled.
 constexpr int kModuleSnapshotMs = 3000;
 
+/**
+ * @brief Dims the armor of a clear-signed message: its header lines, up to the
+ * blank line, and its signature block.
+ *
+ * Block by block, with where the block ends as its state, so an edit
+ * re-reads only what it touched. The grey is the page's muted text colour at
+ * the time it is painted.
+ */
+class ArmorHighlighter : public QSyntaxHighlighter {
+ public:
+  ArmorHighlighter(QPlainTextEdit *view, QWidget *palette_source)
+      : QSyntaxHighlighter(view->document()),
+        view_(view),
+        palette_source_(palette_source) {}
+
+ protected:
+  void highlightBlock(const QString &text) override {
+    // Where the previous block left off; -1 for the first one.
+    constexpr int kOutside = 0;
+    constexpr int kHeader = 1;
+    constexpr int kSignature = 2;
+    const int previous = std::max(previousBlockState(), kOutside);
+
+    int state = previous;
+    bool dim = true;
+    if (previous == kOutside) {
+      if (text.startsWith(QLatin1String(GpgFrontend::kPgpSignedBegin))) {
+        state = kHeader;
+      } else if (text.startsWith(
+                     QLatin1String(GpgFrontend::kPgpSignatureBegin))) {
+        state = kSignature;
+      } else {
+        dim = false;
+      }
+    } else if (previous == kHeader && text.isEmpty()) {
+      // The blank line ends the header; the signed text follows.
+      state = kOutside;
+      dim = false;
+    } else if (previous == kSignature &&
+               text.startsWith(QLatin1String(GpgFrontend::kPgpSignatureEnd))) {
+      state = kOutside;
+    }
+    setCurrentBlockState(state);
+    if (!dim) return;
+
+    QTextCharFormat format;
+    format.setForeground(MutedTextColor(palette_source_->palette()));
+    format.setFontPointSize(std::max(8, view_->font().pointSize() - 1));
+    setFormat(0, static_cast<int>(text.size()), format);
+  }
+
+ private:
+  QPlainTextEdit *view_;
+  QWidget *palette_source_;
+};
+
 }  // namespace
 
 PlainTextEditorPage::PlainTextEditorPage(QString file_path, QWidget *parent)
@@ -333,7 +389,6 @@ void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
 
   auto *text_page = GetTextPage();
 
-  sign_marked_ = false;
   text_page->blockSignals(true);
   text_page->document()->blockSignals(true);
   text_page->setUndoRedoEnabled(false);
@@ -341,8 +396,6 @@ void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
   load_bytes_into_editor(bytes);
   read_bytes_ = static_cast<size_t>(bytes.size());
   read_done_ = true;
-  // A format change is an edit to the document: made after undo came back on,
-  // a signed file opened modified, and the first Ctrl+Z took the dimming away.
   slot_format_gpg_header();
 
   text_page->blockSignals(false);
@@ -428,37 +481,27 @@ void PlainTextEditorPage::CloseNoteByClass(const char *className) {
 }
 
 void PlainTextEditorPage::slot_format_gpg_header() {
-  const QString content = ui_->textPage->toPlainText();
+  if (armor_highlighter_ != nullptr) return;
 
-  const auto start = content.indexOf(GpgFrontend::kPgpSignedBegin);
-  const auto start_sig = content.indexOf(GpgFrontend::kPgpSignatureBegin);
-  const auto end_sig = content.indexOf(GpgFrontend::kPgpSignatureEnd);
-
-  if (start < 0 || start_sig < 0 || end_sig < 0 || sign_marked_) {
-    return;
+  const auto *document = ui_->textPage->document();
+  for (const auto *marker :
+       {GpgFrontend::kPgpSignedBegin, GpgFrontend::kPgpSignatureBegin,
+        GpgFrontend::kPgpSignatureEnd}) {
+    if (document
+            ->find(QLatin1String(marker), 0, QTextDocument::FindCaseSensitively)
+            .isNull()) {
+      return;
+    }
   }
 
-  sign_marked_ = true;
+  armor_highlighter_ = new ArmorHighlighter(ui_->textPage, this);
+}
 
-  QTextCharFormat sign_format;
-  sign_format.setForeground(QBrush(MutedTextColor(palette())));
-  sign_format.setFontPointSize(
-      std::max(8, ui_->textPage->font().pointSize() - 1));
-
-  QTextCursor cursor(ui_->textPage->document());
-
-  const int signature_end =
-      end_sig + QString(GpgFrontend::kPgpSignatureEnd).size();
-
-  cursor.setPosition(start_sig, QTextCursor::MoveAnchor);
-  cursor.setPosition(signature_end, QTextCursor::KeepAnchor);
-  cursor.setCharFormat(sign_format);
-
-  const int head_end = content.indexOf("\n\n", start);
-  if (head_end > start) {
-    cursor.setPosition(start, QTextCursor::MoveAnchor);
-    cursor.setPosition(head_end, QTextCursor::KeepAnchor);
-    cursor.setCharFormat(sign_format);
+void PlainTextEditorPage::changeEvent(QEvent *event) {
+  QWidget::changeEvent(event);
+  // The grey is read when painted; a new theme needs a repaint to show it.
+  if (event->type() == QEvent::PaletteChange && armor_highlighter_ != nullptr) {
+    armor_highlighter_->rehighlight();
   }
 }
 

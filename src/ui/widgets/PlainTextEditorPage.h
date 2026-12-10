@@ -35,6 +35,7 @@ class Ui_PlainTextEditor;
 class QActionGroup;
 
 class QLabel;
+class QSyntaxHighlighter;
 class QToolButton;
 
 namespace GpgFrontend::UI {
@@ -512,6 +513,13 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    */
   void closeEvent(QCloseEvent* event) override;
 
+  /**
+   * @brief Repaints the dimmed armor in the new theme's grey.
+   *
+   * @param event Change event.
+   */
+  void changeEvent(QEvent* event) override;
+
  private slots:
   /**
    * @brief Marks the document modified because the primary view was edited.
@@ -523,11 +531,13 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void slot_primary_view_modified();
 
   /**
-   * @brief Applies a subdued text style to OpenPGP cleartext signature
-   * metadata.
+   * @brief Dims the armor of a clear-signed file: the signed message header
+   * and the signature block show in a smaller, muted font.
    *
-   * The OpenPGP signed message header and signature block are formatted with a
-   * smaller gray font. The method runs only once per loaded content.
+   * Done by a highlighter, not by formatting the document: it is no edit, so
+   * the file opens unmodified with nothing to undo, and its grey is read when
+   * painted, so it follows a theme change. Set up once, for a file read with
+   * all three armor lines in it.
    */
   void slot_format_gpg_header();
 
@@ -594,7 +604,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void set_status_row_visible(bool visible);
 
   QString full_file_path_;  ///< File path associated with this editor page.
-  bool sign_marked_{};  ///< Whether OpenPGP signature metadata was formatted.
+  /// Dims a clear-signed file's armor; see slot_format_gpg_header().
+  QSyntaxHighlighter* armor_highlighter_{};
   bool read_done_ = false;  ///< Whether asynchronous file loading has finished.
   size_t read_bytes_ = 0;   ///< Number of file bytes inserted into the editor.
   /// Whether the document is written with CRLF line endings: true when the
