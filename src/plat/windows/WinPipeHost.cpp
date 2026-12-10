@@ -285,8 +285,11 @@ auto AskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
 
   const auto end = line.find_first_of(L"\r\n");
   const auto len = end == std::wstring::npos ? line.size() : end;
-  // Ctrl+Z on an empty line: the user gave up.
-  const bool given = ended || len > 0;
+  // Ctrl+Z, then Enter: the user gave up. ReadConsoleW hands over the ^Z
+  // itself; only ReadFile turns it into the end of the input. An input that
+  // closed gives no line at all.
+  const bool gave_up = !line.empty() && line.front() == L'\x1a';
+  const bool given = (ended || len > 0) && !gave_up;
   const bool fits =
       given && !too_long &&
       CopyWideSecret(line.data(), static_cast<int>(len), out, cap, out_len);
