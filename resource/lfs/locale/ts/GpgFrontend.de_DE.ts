@@ -21097,6 +21097,16 @@ Im Browser öffnen?</translation>
         <source>This file is too large to be a key file.</source>
         <translation>Diese Datei ist zu groß für eine Schlüsseldatei.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ImportSheet.qml" line="125"/>
+        <source>From a key package</source>
+        <translation>Aus einem Schlüsselpaket</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ImportSheet.qml" line="126"/>
+        <source>A .gfpack file exported by GpgFrontend, with its key file.</source>
+        <translation>Eine von GpgFrontend exportierte .gfpack-Datei mit ihrer Schlüsseldatei.</translation>
+    </message>
 </context>
 <context>
     <name>KeyAlgoChooser</name>
@@ -28647,6 +28657,124 @@ Machen Sie diese Änderungen rückgängig oder wählen Sie Abbrechen, um alle Ih
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="126"/>
         <source>Re-encrypt</source>
         <translation>Erneut verschlüsseln</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/Wording.qml" line="29"/>
+        <source>Key package</source>
+        <translation>Schlüsselpaket</translation>
+    </message>
+</context>
+<context>
+    <name>KeyPackageImportSheet</name>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="80"/>
+        <source>Import a key package</source>
+        <translation>Schlüsselpaket importieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="83"/>
+        <source>Step 1 of 2. This package holds public keys only. It needs no key file and no PIN.</source>
+        <translation>Schritt 1 von 2. Dieses Paket enthält nur öffentliche Schlüssel. Es braucht weder Schlüsseldatei noch PIN.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="85"/>
+        <source>Step 1 of 3. Choose the key package and the key file that came with it. You can pick both at once.</source>
+        <translation>Schritt 1 von 3. Wählen Sie das Schlüsselpaket und die dazugehörige Schlüsseldatei. Sie können beide auf einmal auswählen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="89"/>
+        <source>Step 2 of 3. Enter the key that was shown when the package was exported. It starts with gfkp3:.</source>
+        <translation>Schritt 2 von 3. Geben Sie den Schlüssel ein, der beim Export des Pakets angezeigt wurde. Er beginnt mit gfkp3:.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="91"/>
+        <source>Step 2 of 3. Enter the PIN that protects the key file. It was chosen when the package was exported. Nothing is imported yet.</source>
+        <translation>Schritt 2 von 3. Geben Sie die PIN ein, die die Schlüsseldatei schützt. Sie wurde beim Export des Pakets gewählt. Noch wird nichts importiert.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="96"/>
+        <source>Step 2 of 2. These keys are in the package. Untick any you do not want to import.</source>
+        <translation>Schritt 2 von 2. Diese Schlüssel sind im Paket. Entfernen Sie den Haken bei denen, die Sie nicht importieren möchten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="98"/>
+        <source>Step 3 of 3. These keys are in the package. Untick any you do not want to import.</source>
+        <translation>Schritt 3 von 3. Diese Schlüssel sind im Paket. Entfernen Sie den Haken bei denen, die Sie nicht importieren möchten.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="166"/>
+        <source>Key package</source>
+        <translation>Schlüsselpaket</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="168"/>
+        <source>Not chosen yet</source>
+        <translation>Noch nicht ausgewählt</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="184"/>
+        <source>Key file</source>
+        <translation>Schlüsseldatei</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="187"/>
+        <source>Not needed: you can type the key next</source>
+        <translation>Nicht nötig: Sie können den Schlüssel als Nächstes eingeben</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="205"/>
+        <source>PIN</source>
+        <translation>PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="215"/>
+        <source>The key file you picked opens it. To use another key, enter it here.</source>
+        <translation>Die gewählte Schlüsseldatei öffnet es. Um einen anderen Schlüssel zu verwenden, geben Sie ihn hier ein.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="235"/>
+        <source>The private keys in this package have no passphrase. Set one after importing them, in each key&apos;s details.</source>
+        <translation>Die privaten Schlüssel in diesem Paket haben keine Passphrase. Legen Sie nach dem Import für jeden Schlüssel in den Schlüsseldetails eine fest.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="265"/>
+        <source>Select all</source>
+        <translation>Alle auswählen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="265"/>
+        <source>Select none</source>
+        <translation>Keine auswählen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="311"/>
+        <source>Import %1</source>
+        <translation>%1 importieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="351"/>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="358"/>
+        <source>Next</source>
+        <translation>Weiter</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="373"/>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="380"/>
+        <source>Import</source>
+        <translation>Importieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="389"/>
+        <source>Done</source>
+        <translation>Fertig</translation>
     </message>
 </context>
 </TS>
