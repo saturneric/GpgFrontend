@@ -531,26 +531,27 @@ if(LINUX)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-stdlib=libstdc++>)
   endif()
 
+  include_directories(
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
+  )
+
   # The target system, not the build host's uname: they differ when cross
   # building.
   if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     message(STATUS "FreeBSD BOX")
     add_compile_definitions(FREEBSD)
     set(FREEBSD TRUE)
-  endif()
 
-  include_directories(
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
-    /usr/include
-    /usr/local/include
-  )
-  # /lib and /usr/lib are searched anyway. No directory of the source tree:
-  # it came first in every binary's run path, ahead of the libraries the
-  # build makes, so a library dropped there was loaded instead.
-  link_directories(
-    /usr/local/lib/
-  )
+    # Packages install under /usr/local there, which the compiler and the
+    # linker do not search on their own. On Linux they do, and naming it here
+    # put /usr/local/lib into the run path of every binary of a build that
+    # keeps its link path (a nightly), ahead of the libraries it ships. No
+    # directory of the source tree either: a library dropped there was loaded
+    # instead of the build's own.
+    include_directories(/usr/local/include)
+    link_directories(/usr/local/lib)
+  endif()
 
   # Http Request User Agent
   set(HTTP_REQUEST_USER_AGENT "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:123.0) Gecko/20100101 Firefox/123.0")
