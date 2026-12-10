@@ -558,8 +558,16 @@ pub fn add_subkey_internal(
             GfrStatus::ErrorKeygenFailed
         })?;
 
-    // 7. Lock the new subkey if a passphrase is required by the user's config
-    if config.has_passphrase {
+    // 7. Lock the new subkey if its configuration asks for a passphrase. Under
+    // a protected primary it takes the primary's passphrase, verified above,
+    // as at key generation and as GnuPG's addkey does: one key, one
+    // passphrase. Only a subkey under an unprotected primary is asked for its
+    // own.
+    if config.has_passphrase && secret_key.primary_key.secret_params().is_encrypted() {
+        raw_subkey
+            .set_password(&mut rng, &primary_pw)
+            .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
+    } else if config.has_passphrase {
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
             PasswordCachePolicy::Bypass,
@@ -1593,6 +1601,68 @@ mod keygen_more_tests {
                 .verify_subkey_binding(primary, sub.key.public_key())
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_protected_subkey_added_to_a_protected_key_takes_its_passphrase() {
+        // One key, one passphrase, as at generation and with GnuPG's addkey:
+        // the primary's passphrase is asked for once, to sign the binding,
+        // and also locks the new subkey.
+        use crate::testutil::cb;
+        let mut primary = v4_primary();
+        primary.has_passphrase = true;
+        let base = create_key_internal(
+            0,
+            "Add locked <add-locked@example.test>",
+            primary,
+            &[],
+            Some(cb::pwd_correct),
+        )
+        .expect("create");
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let mut sub = enc_sub(GfrOpenPGPKeyVersion::V4);
+        sub.has_passphrase = true;
+
+        cb::reset_prompt_count();
+        let out = add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct));
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let out = out.expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the unlock prompt");
+
+        let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+        let subkey = &key.secret_subkeys[0].key;
+        assert!(subkey.secret_params().is_encrypted());
+        let pwd = Password::from(cb::CORRECT_PASSPHRASE);
+        assert!(
+            subkey.unlock(&pwd, |_, _| Ok(())).is_ok(),
+            "the subkey opens with the primary's passphrase"
+        );
+    }
+
+    #[test]
+    fn a_protected_subkey_added_to_an_unprotected_key_asks_for_its_own() {
+        use crate::testutil::cb;
+        let base = create_key_internal(
+            0,
+            "Add open <add-open@example.test>",
+            v4_primary(),
+            &[],
+            None,
+        )
+        .expect("create");
+        let mut sub = enc_sub(GfrOpenPGPKeyVersion::V4);
+        sub.has_passphrase = true;
+
+        cb::reset_prompt_count();
+        let out =
+            add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct)).expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the new passphrase");
+
+        let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+        assert!(!key.primary_key.secret_params().is_encrypted());
+        let subkey = &key.secret_subkeys[0].key;
+        let pwd = Password::from(cb::CORRECT_PASSPHRASE);
+        assert!(subkey.unlock(&pwd, |_, _| Ok(())).is_ok());
     }
 
     #[test]
