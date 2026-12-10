@@ -72,24 +72,57 @@ def strip_expressions(text):
     return re.sub(r"\$\{\{[^}]*\}\}", "WORKSPACE", text)
 
 
+def _env_scope(lines, number, indent, job):
+    """Who the `env:` block opening at line `number` belongs to.
+
+    ("workflow", None) at the top level; ("job", job) for a job's own block
+    or its container's; ("step", line) for the step whose list item opens at
+    `line`; ("other", None) for anything else, such as a service container,
+    whose names no step sees.
+    """
+    if indent == 0:
+        return ("workflow", None)
+    for parent in range(number - 1, 0, -1):
+        text = lines[parent - 1]
+        if not text.strip() or text.lstrip().startswith("#"):
+            continue
+        if len(text) - len(text.lstrip()) >= indent:
+            continue
+        if re.match(r"^  [A-Za-z0-9_-]+:\s*$", text) or \
+                re.match(r"^\s*container:\s*$", text):
+            return ("job", job)
+        if re.match(r"^\s*- ", text):
+            return ("step", parent)
+        break
+    return ("other", None)
+
+
 def declared_env(lines):
-    """Every name declared in an `env:` block, keyed by the line it opens at.
+    """Every name declared in an `env:` block, with the scope it reaches.
 
     A step's `env:` is the normal way a secret or a matrix value reaches its
     shell, and those names are set by the runner rather than by the script.
-    Returned as a list of (indent, line, names) so a step can claim the blocks
-    that enclose it -- workflow, job and its own.
+    Returned as a list of (scope, owner, names) so a step can claim the blocks
+    that enclose it -- workflow, its job and its own -- and no other: a name
+    in an earlier job's or an earlier step's `env:` is gone by this step,
+    which is the loss this check exists to catch.
     """
     blocks = []
     current = None
+    job = None
     for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
         indent = len(line) - len(line.lstrip())
+        job_match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if job_match:
+            job = job_match.group(1)
         env_match = re.match(r"^(\s*)env:\s*$", line)
         if env_match:
-            current = (len(env_match.group(1)), number, set())
-            blocks.append(current)
+            indent = len(env_match.group(1))
+            scope, owner = _env_scope(lines, number, indent, job)
+            current = (indent, set())
+            blocks.append((scope, owner, current[1]))
             continue
         if current is None:
             continue
@@ -98,7 +131,7 @@ def declared_env(lines):
             continue
         key = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:", line)
         if key:
-            current[2].add(key.group(1))
+            current[1].add(key.group(1))
     return blocks
 
 
@@ -301,15 +334,6 @@ def pwsh_uses(body):
     return uses
 
 
-def _past_step(lines, step, line):
-    """True once `line` has left the step that starts at `step["line"]`."""
-    for number in range(step["line"] + 1, line):
-        text = lines[number - 1]
-        if text.strip() and (len(text) - len(text.lstrip())) <= step["indent"]:
-            return True
-    return False
-
-
 def check(path):
     """Report every step-variable in `path` that no reachable step sets."""
     lines = strip_expressions(path.read_text()).splitlines()
@@ -326,12 +350,10 @@ def check(path):
         carried = set(exported.get(step["job"], set()))
         # Every `env:` block that encloses this step: the workflow's, the
         # job's, and the step's own, which sits just above its `run:`.
-        for indent, line, names in env_blocks:
-            if line < step["line"] or (
-                line > step["line"]
-                and indent > step["indent"]
-                and not _past_step(lines, step, line)
-            ):
+        for scope, owner, names in env_blocks:
+            if scope == "workflow" or \
+                    (scope == "job" and owner == step["job"]) or \
+                    (scope == "step" and owner == step["line"]):
                 carried |= names
 
         if "pwsh" in shell or "powershell" in shell:
