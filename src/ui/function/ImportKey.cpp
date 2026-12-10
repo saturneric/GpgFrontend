@@ -56,16 +56,20 @@ void ShowImportReport(QWidget* parent, int channel,
   // refresh lands.
   // The parent is held weakly for the same reason: a raw pointer here was a
   // dialog parented to a widget that might already be gone.
+  //
+  // Single-shot through Qt rather than a Connection the slot disconnects and
+  // deletes itself: a module's import gets here off the GUI thread, and a
+  // refresh finishing between connect() and the store into that Connection
+  // ran the slot on the GUI thread, which deleted it before the store.
   const QPointer<QWidget> weak_parent = parent;
-  auto* connection = new QMetaObject::Connection;
-  *connection = QObject::connect(
+  QObject::connect(
       UISignalStation::GetInstance(),
       &UISignalStation::SignalKeyDatabaseRefreshDone,
-      UISignalStation::GetInstance(), [=]() -> void {
+      UISignalStation::GetInstance(),
+      [=]() -> void {
         (new KeyImportDetailDialog(channel, info, weak_parent.data()));
-        QObject::disconnect(*connection);
-        delete connection;
-      });
+      },
+      Qt::SingleShotConnection);
 
   emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 }
