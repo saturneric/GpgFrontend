@@ -1654,7 +1654,7 @@ TEST(ProfileAdoptionTest, AHandMadePackageCannotBringCodeOrNetworkUse) {
   WriteFile(tree + "/config/config.ini",
             "[basic]\nlang=de_DE\nmodule_loading_policy=all\n"
             "[network]\nprohibit_update_check=false\n"
-            "auto_import_missing_key=true\n"
+            "fetch_missing_keys=true\n"
             "[proxy]\nenable=true\nproxy_type=HTTP\n"
             "proxy_host=10.0.0.1\nport=3128\n");
 
@@ -1676,7 +1676,7 @@ TEST(ProfileAdoptionTest, AHandMadePackageCannotBringCodeOrNetworkUse) {
   QSettings settings(imported + "/config/config.ini", QSettings::IniFormat);
   for (const auto *key :
        {"basic/module_loading_policy", "network/prohibit_update_check",
-        "network/auto_import_missing_key", "proxy/enable", "proxy/proxy_type",
+        "network/fetch_missing_keys", "proxy/enable", "proxy/proxy_type",
         "proxy/proxy_host", "proxy/port"}) {
     EXPECT_FALSE(settings.contains(key)) << key;
   }
