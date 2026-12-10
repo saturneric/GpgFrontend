@@ -3212,6 +3212,11 @@
         <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
         <translation>Windows bu adı bir aygıt için ayırır, bu yüzden hiçbir klasör bu adı alamaz. Başka bir ad seçin.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyDatabasesController.cpp" line="230"/>
+        <source>The key database list could not be saved.</source>
+        <translation>Anahtar veritabanı listesi kaydedilemedi.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>

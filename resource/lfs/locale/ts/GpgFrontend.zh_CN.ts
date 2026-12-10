@@ -3216,6 +3216,11 @@
         <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
         <translation>Windows 将此名称保留给设备，任何文件夹都不能使用它。请换一个名称。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyDatabasesController.cpp" line="230"/>
+        <source>The key database list could not be saved.</source>
+        <translation>无法保存密钥数据库列表。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>

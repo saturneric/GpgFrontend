@@ -222,8 +222,14 @@ void KeyDatabasesController::switchTo(const QString& id) {
     }
     model.choice_id = id;
     model.ApplyTo(list);
+    // As the desktop does: a choice that did not reach the disk is not
+    // applied, or the next start would open another one.
     const auto lock = LockKeyDatabaseListWrites();
-    if (so.Store(list.ToJson())) so.Commit();
+    if (!so.Store(list.ToJson()) || !so.Commit()) {
+      emit SignalSwitched(false,
+                          tr("The key database list could not be saved."));
+      return;
+    }
   }
 
   apply(id);
@@ -313,8 +319,14 @@ void KeyDatabasesController::create(const QString& name) {
     // Made to work in: what one makes a new database for.
     model.choice_id = info.id;
     model.ApplyTo(list);
+    // Not listed on the disk: the folder made for it goes again.
     const auto lock = LockKeyDatabaseListWrites();
-    if (so.Store(list.ToJson())) so.Commit();
+    if (!so.Store(list.ToJson()) || !so.Commit()) {
+      QDir().rmdir(path);
+      emit SignalCreated(false,
+                         tr("The key database list could not be saved."));
+      return;
+    }
   }
 
   creating_ = true;
@@ -322,11 +334,11 @@ void KeyDatabasesController::create(const QString& name) {
   apply(info.id);
 }
 
-void KeyDatabasesController::keep_choice_in_use() {
+auto KeyDatabasesController::keep_choice_in_use() -> bool {
   // Stored as it is in use: the next start opens that one, not the one
   // that would not open. One made just now that would not open goes too.
   SettingsObject so(QString::fromLatin1(kKeyDatabaseListObject));
-  if (so.LoadFailed()) return;
+  if (so.LoadFailed()) return false;
   KeyDatabaseListSO list(so);
   KeyDatabaseSettingsModel model;
   model.Load(GetAllKeyDatabaseInfoBySettings(), list.default_database_id, {});
@@ -338,7 +350,7 @@ void KeyDatabasesController::keep_choice_in_use() {
   model.choice_id = CurrentId();
   model.ApplyTo(list);
   const auto lock = LockKeyDatabaseListWrites();
-  if (so.Store(list.ToJson())) so.Commit();
+  return so.Store(list.ToJson()) && so.Commit();
 }
 
 void KeyDatabasesController::apply(const QString& id) {
@@ -359,13 +371,18 @@ void KeyDatabasesController::apply(const QString& id) {
         emit SignalChanged();
         // A database that would not open is passed over for another.
         const auto ok = CurrentId() == id;
-        if (!ok) keep_choice_in_use();
+        const auto kept = ok || keep_choice_in_use();
         made_ = {};
         QString error;
         if (!ok) {
           error = result->errors.isEmpty()
                       ? tr("This key database could not be opened.")
                       : result->errors.join(QLatin1Char('\n'));
+        }
+        // The next start would try the one that would not open again.
+        if (!kept) {
+          error += QLatin1Char('\n') +
+                   tr("The key database list could not be saved.");
         }
         if (std::exchange(creating_, false)) {
           emit SignalCreated(ok, error);

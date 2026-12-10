@@ -113,8 +113,8 @@ class KeyDatabasesController : public QObject {
   /// one may be made.
   [[nodiscard]] static auto WorkUnderWay() -> QString;
   /// After a database would not open: the one in use stays the choice,
-  /// and one made for it goes.
-  void keep_choice_in_use();
+  /// and one made for it goes. False when the list could not be saved.
+  auto keep_choice_in_use() -> bool;
 };
 
 }  // namespace GpgFrontend::Mobile

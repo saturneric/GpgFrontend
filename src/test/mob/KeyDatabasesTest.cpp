@@ -26,6 +26,7 @@
  *
  */
 #include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include "MobileTest.h"
@@ -318,6 +319,40 @@ TEST_F(KeyDatabasesTest, AFolderAlreadyThereIsNeverTakenOver) {
   EXPECT_TRUE(entry.isEmpty());
 
   QDir(path).removeRecursively();
+}
+
+// A list that does not reach the disk is reported, as on the desktop, and
+// the database made for it is neither kept nor opened.
+TEST_F(KeyDatabasesTest, AListThatCannotBeSavedIsReported) {
+  const QString name = "Mobile Unsaved DB";
+  const auto path = ManagedKeyDatabasePath(
+      GlobalSettingStation::GetInstance().GetAppDataPath(), name);
+  QDir(path).removeRecursively();  // left by an earlier run that crashed
+
+  // No new file in the settings folder: no write can land there.
+  const auto objects = GlobalSettingStation::GetInstance().GetDataObjectsDir();
+  const auto permissions = QFile::permissions(objects);
+  ASSERT_TRUE(QFile::setPermissions(
+      objects, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+  {
+    QFile probe(objects + "/probe");
+    if (probe.open(QIODevice::WriteOnly)) {
+      probe.remove();
+      QFile::setPermissions(objects, permissions);
+      GTEST_SKIP() << "the folder stays writable (run as root?)";
+    }
+  }
+
+  const auto made = Act([&](auto* dbs) { dbs->create(name); });
+  QFile::setPermissions(objects, permissions);
+
+  EXPECT_FALSE(made.succeeded);
+  EXPECT_FALSE(made.error.isEmpty());
+  EXPECT_FALSE(QDir(path).exists());
+  EXPECT_EQ(CurrentDatabaseId(), original_);
+  QVariantMap entry;
+  RunOnMainThread([&]() { entry = FindDatabase(dbs_->Databases(), name); });
+  EXPECT_TRUE(entry.isEmpty());
 }
 
 }  // namespace GpgFrontend::Test::Mobile

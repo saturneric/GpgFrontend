@@ -3231,6 +3231,11 @@
         <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
         <translation>Windows reserviert diesen Namen für ein Gerät, daher kann kein Ordner so heißen. Wähle einen anderen Namen.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyDatabasesController.cpp" line="230"/>
+        <source>The key database list could not be saved.</source>
+        <translation>Die Liste der Schlüsseldatenbanken konnte nicht gespeichert werden.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>

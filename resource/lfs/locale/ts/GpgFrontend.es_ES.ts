@@ -3249,6 +3249,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <source>Windows keeps this name for a device, so no folder can have it. Choose another name.</source>
         <translation>Windows reserva este nombre para un dispositivo, así que ninguna carpeta puede llamarse así. Elige otro nombre.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/model/KeyDatabasesController.cpp" line="230"/>
+        <source>The key database list could not be saved.</source>
+        <translation>No se pudo guardar la lista de bases de datos de claves.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyGenProfilesController</name>
