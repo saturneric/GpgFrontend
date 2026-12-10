@@ -362,8 +362,8 @@ auto GF_CORE_EXPORT ScanManagedKeyDatabaseDir(const QString& app_data_path)
  * @brief The scanned folders no configuration refers to: the Recycle Bin.
  *
  * A folder is left out when any of @p referenced_paths is the same location,
- * however either is spelled, and when its name is reserved for the built-in
- * database.
+ * however either is spelled, or lies inside it or holds it, and when its name
+ * is reserved for the built-in database.
  *
  * @param discovered what ScanManagedKeyDatabaseDir() found
  * @param referenced_paths every folder the settings, the Runtime or a pending
@@ -868,6 +868,17 @@ auto GF_CORE_EXPORT ResolveKeyDatabaseResourceId(const QString& backend_type,
  */
 auto GF_CORE_EXPORT IsSameKeyDatabaseLocation(const QString& a,
                                               const QString& b) -> bool;
+
+/**
+ * @brief Whether removing one of two key database paths touches the other.
+ *
+ * The same directory, or one inside the other: a database kept in a folder
+ * of a managed database's folder, or one whose folder holds it, goes with it.
+ *
+ * @return true when the two physical directories overlap
+ */
+auto GF_CORE_EXPORT KeyDatabaseLocationsOverlap(const QString& a,
+                                                const QString& b) -> bool;
 
 /**
  * @brief Keep only the first of several databases at one location.

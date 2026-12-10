@@ -2723,6 +2723,48 @@ TEST(RecycledKeyDatabaseTest, PendingMovesKeepTheirFoldersOutOfTheBin) {
   EXPECT_EQ(NamesOf(recycled), QStringList{"unrelated"});
 }
 
+// Deleting a folder deletes what is inside it, and a folder inside a database
+// is part of that database: either way round, a referenced one is touched.
+TEST(RecycledKeyDatabaseTest, AFolderHoldingOrInsideAReferencedOneStaysOut) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  QDir dbs(root.path() + "/dbs");
+  ASSERT_TRUE(dbs.mkpath("Work/gnupg"));
+  ASSERT_TRUE(dbs.mkpath("Work-old"));
+  ASSERT_TRUE(dbs.mkpath("unrelated"));
+
+  // A Local Only database pointed into a managed folder.
+  EXPECT_EQ(NamesOf(SelectRecycledKeyDatabaseFolders(
+                ScanManagedKeyDatabaseDir(root.path()),
+                {dbs.filePath("Work/gnupg"), dbs.path()})),
+            QStringList{})
+      << "the second one holds every folder";
+
+  auto names = NamesOf(SelectRecycledKeyDatabaseFolders(
+      ScanManagedKeyDatabaseDir(root.path()), {dbs.filePath("Work/gnupg")}));
+  names.sort();
+  EXPECT_EQ(names, (QStringList{"Work-old", "unrelated"}));
+
+  // "Work-old" is not inside "Work".
+  EXPECT_FALSE(KeyDatabaseLocationsOverlap(dbs.filePath("Work"),
+                                           dbs.filePath("Work-old")));
+  EXPECT_TRUE(KeyDatabaseLocationsOverlap(dbs.filePath("Work"),
+                                          dbs.filePath("Work/gnupg")));
+}
+
+TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderHoldingAReferencedOne) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/Work/gnupg"));
+  ASSERT_TRUE(MakeSentinel(root.path() + "/dbs/Work/gnupg", "live keys"));
+
+  const auto result =
+      DeleteRecycledKeyDatabase(root.path(), root.path() + "/dbs/Work",
+                                {root.path() + "/dbs/Work/gnupg"});
+  EXPECT_FALSE(result.deleted);
+  EXPECT_EQ(ReadSentinel(root.path() + "/dbs/Work/gnupg"), "live keys");
+}
+
 TEST(RecycledKeyDatabaseTest, TheEngineIsJudgedByTheFilesLeftBehind) {
   QTemporaryDir root;
   ASSERT_TRUE(root.isValid());
@@ -3016,6 +3058,45 @@ TEST(KeyDatabaseGateTest, AReservationAndAnOpenExcludeEachOther) {
   const auto deleted = DeleteRecycledKeyDatabase(root.path(), path);
   EXPECT_TRUE(deleted.deleted) << deleted.error.toStdString();
   EXPECT_FALSE(QFileInfo::exists(path));
+}
+
+// A database open inside a folder goes with the folder: the folder is not
+// reserved for deletion while it is open, and nothing opens inside a folder
+// that is.
+TEST(KeyDatabaseGateTest, AFolderHoldingAnOpenDatabaseIsNotReserved) {
+  if (!GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP)) {
+    GTEST_SKIP() << "this build has no rPGP engine";
+  }
+
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/outer/inner"));
+  const auto outer = root.path() + "/dbs/outer";
+  const auto inner = outer + "/inner";
+
+  {
+    const auto reservation = ReserveKeyDatabaseLocationForDeletion(outer);
+    ASSERT_NE(reservation, nullptr);
+
+    KeyDatabaseApplyResult result;
+    const auto candidate = PrepareKeyDatabaseRuntime(
+        {RpgpDatabase("id-gate-inner", "gate-inner", inner)}, 0,
+        RpgpOnlyOptions(), result);
+    EXPECT_FALSE(candidate.ok);
+    EXPECT_TRUE(QDir(inner).isEmpty()) << "the refused open wrote into it";
+    RetireRuntimeGeneration(candidate.generation);
+  }
+
+  KeyDatabaseApplyResult result;
+  const auto candidate = PrepareKeyDatabaseRuntime(
+      {RpgpDatabase("id-gate-inner", "gate-inner", inner)}, 0,
+      RpgpOnlyOptions(), result);
+  ASSERT_TRUE(candidate.ok) << result.errors.join("; ").toStdString();
+  EXPECT_EQ(ReserveKeyDatabaseLocationForDeletion(outer), nullptr);
+
+  RetireRuntimeGeneration(candidate.generation);
+  EXPECT_TRUE(WaitFor([&] { return !IsKeyDatabaseLocationInUse(inner); }));
+  EXPECT_NE(ReserveKeyDatabaseLocationForDeletion(outer), nullptr);
 }
 
 TEST(KeyDatabaseGateTest, OpeningAndDeletingNeverOverlap) {

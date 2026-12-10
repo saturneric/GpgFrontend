@@ -965,6 +965,13 @@ auto IsSameKeyDatabaseLocation(const QString& a, const QString& b) -> bool {
   return !la.isEmpty() && la == KeyDatabasePhysicalLocation(b);
 }
 
+auto KeyDatabaseLocationsOverlap(const QString& a, const QString& b) -> bool {
+  const auto la = KeyDatabasePhysicalLocation(a);
+  const auto lb = KeyDatabasePhysicalLocation(b);
+  if (la.isEmpty() || lb.isEmpty()) return false;
+  return IsPathInsideDirectory(la, lb) || IsPathInsideDirectory(lb, la);
+}
+
 auto DropDuplicateKeyDatabaseLocations(const QList<KeyDatabaseInfo>& infos)
     -> QList<KeyDatabaseInfo> {
   QList<KeyDatabaseInfo> out;
@@ -1642,7 +1649,7 @@ auto SelectRecycledKeyDatabaseFolders(
         std::any_of(referenced_paths.begin(), referenced_paths.end(),
                     [&](const QString& path) -> bool {
                       return !path.isEmpty() &&
-                             IsSameKeyDatabaseLocation(path, folder.path);
+                             KeyDatabaseLocationsOverlap(path, folder.path);
                     });
     if (!referenced) recycled.append(folder);
   }

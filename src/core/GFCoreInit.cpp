@@ -1518,8 +1518,9 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
     referenced.append(move.from);
     referenced.append(move.to);
   }
+  // Inside it, or holding it, counts too: the removal takes either along.
   for (const auto& other : referenced) {
-    if (!other.isEmpty() && IsSameKeyDatabaseLocation(other, canonical)) {
+    if (!other.isEmpty() && KeyDatabaseLocationsOverlap(other, canonical)) {
       return refuse(QCoreApplication::tr(
           "The current configuration still refers to this folder."));
     }

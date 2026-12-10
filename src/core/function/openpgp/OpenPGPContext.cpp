@@ -28,6 +28,7 @@
 
 #include "core/function/openpgp/OpenPGPContext.h"
 
+#include <algorithm>
 #include <cassert>
 #include <condition_variable>
 #include <map>
@@ -95,6 +96,27 @@ struct KeyDatabaseSessions {
   std::set<QString> reserved;
 };
 
+/// Two physical locations where removing one takes the other along: the same
+/// directory, or one inside the other.
+auto LocationsOverlap(const QString& a, const QString& b) -> bool {
+  return IsPathInsideDirectory(a, b) || IsPathInsideDirectory(b, a);
+}
+
+auto OverlapsAny(const QString& location, const std::set<QString>& reserved)
+    -> bool {
+  return std::any_of(
+      reserved.begin(), reserved.end(),
+      [&](const QString& item) { return LocationsOverlap(location, item); });
+}
+
+auto OverlapsAny(const QString& location,
+                 const std::map<QString, KeyDatabaseSessions::Entry>& open)
+    -> bool {
+  return std::any_of(open.begin(), open.end(), [&](const auto& item) {
+    return LocationsOverlap(location, item.first);
+  });
+}
+
 auto Sessions() -> KeyDatabaseSessions& {
   static KeyDatabaseSessions sessions;
   return sessions;
@@ -117,9 +139,10 @@ auto AcquireKeyDatabaseSession(const QString& path)
     sessions.closed.wait(lock);
   }
 
-  // Being deleted. Refused under the same lock the reservation was taken
-  // under, so no open can slip in between a deletion's checks and its work.
-  if (sessions.reserved.count(location) != 0) {
+  // Being deleted, or inside a folder that is. Refused under the same lock
+  // the reservation was taken under, so no open can slip in between a
+  // deletion's checks and its work.
+  if (OverlapsAny(location, sessions.reserved)) {
     LOG_W() << "key database location is being deleted, not opening it:"
             << location;
     return nullptr;
@@ -746,16 +769,29 @@ auto ReserveKeyDatabaseLocationForDeletion(const QString& path)
   {
     auto& sessions = Sessions();
     std::lock_guard<std::mutex> lock(sessions.mutex);
-    if (sessions.reserved.count(location) != 0) return nullptr;
-    if (sessions.open.find(location) != sessions.open.end()) return nullptr;
+    // A database open inside the folder, or holding it, goes with it too.
+    if (OverlapsAny(location, sessions.reserved)) return nullptr;
+    if (OverlapsAny(location, sessions.open)) return nullptr;
     sessions.reserved.insert(location);
     reservation.reset(new KeyDatabaseDeletionReservation(location));
   }
 
   // Taken first and checked after: from the moment it is held no session can
   // open there, so a handle still on the location is one opened before, and
-  // it is seen here. Dropping the reservation releases it again.
-  if (IsKeyDatabaseLocationInUse(path)) return nullptr;
+  // it is seen here, inside the folder too. Dropping the reservation releases
+  // it again.
+  {
+    auto& registry = Registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    for (const auto& [handle, info] : registry.handles) {
+      if (info.reclaimed || info.state == ChannelHandleState::kUNKNOWN ||
+          info.state == ChannelHandleState::kUNAVAILABLE) {
+        continue;
+      }
+      const auto held = KeyDatabasePhysicalLocation(info.path);
+      if (!held.isEmpty() && LocationsOverlap(held, location)) return nullptr;
+    }
+  }
   return reservation;
 }
 
