@@ -734,7 +734,7 @@ pub fn encrypt_and_sign_stream_hiding_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     public_key_blocks: &[&str],
     hidden: &[bool],
     secret_key_blocks: &[&str],
@@ -811,8 +811,17 @@ where
 
     let parsed_skeys = parse_secret_signers(secret_key_blocks)?;
 
-    // Wrap the source so a user cancel request aborts the streaming read.
-    let input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // Wrap the source so a user cancel request aborts the streaming read. A
+    // failed read or write is an I/O error, as the verifiers report one.
+    let failures = StreamFailures::default();
+    let input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
     let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
     builder.partial_chunk_size(512 * 1024).into_gfr()?; // Set chunk size to 512KB for better performance on large files
 
@@ -911,11 +920,10 @@ where
         }
     };
 
-    result
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+    result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     output_stream
         .flush()
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+        .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
     Ok(EncryptAndSignStreamResultInternal {
         signatures: created_signatures,
@@ -970,7 +978,7 @@ pub fn encrypt_stream_with_password_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     ascii_armor: bool,
 ) -> Result<(), GfrStatus>
@@ -981,8 +989,17 @@ where
     let mut rng = thread_rng();
     let filename_bytes = name.as_bytes().to_vec();
 
-    // Wrap the source so a user cancel request aborts the streaming read.
-    let input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // Wrap the source so a user cancel request aborts the streaming read. A
+    // failed read or write is an I/O error, as the verifiers report one.
+    let failures = StreamFailures::default();
+    let input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
     let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
     builder.partial_chunk_size(512 * 1024).into_gfr()?;
 
@@ -1025,11 +1042,10 @@ where
         enc_builder.to_writer(&mut rng, &mut output_stream)
     };
 
-    result
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+    result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     output_stream
         .flush()
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+        .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     Ok(())
 }
 

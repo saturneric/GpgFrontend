@@ -111,7 +111,7 @@ pub fn sign_stream_text_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     secret_key_blocks: &[&str],
     fetch_cb: Option<GfrPasswordFetchCb>,
     mode: GfrSignMode,
@@ -133,8 +133,17 @@ where
 
     // Wrap the source so a user cancel request aborts the streaming read,
     // whether the mode hands the reader to rPGP (Inline) or drains it to a
-    // buffer (ClearText / Detached).
-    let mut input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // buffer (ClearText / Detached). A failed read or write is an I/O error,
+    // as the verifiers report one.
+    let failures = StreamFailures::default();
+    let mut input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
 
     log::info!(
         "Parsed {} secret key blocks for signing operation '{}'",
@@ -186,12 +195,10 @@ where
                 builder.to_writer(&mut rng, &mut output_stream)
             };
 
-            result.record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
-            output_stream.flush().record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
+            result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
+            output_stream
+                .flush()
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
             Ok(SignStreamResultInternal { signatures })
         }
@@ -209,8 +216,14 @@ where
                 &mut rng,
                 &fetch_pwd_for_key,
             )?;
-            let write_failed =
-                |_| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal);
+            // Only the output can fail a write: a hasher takes everything.
+            let write_failed = |e: std::io::Error| {
+                if crate::cancel::is_cancelled(channel) {
+                    return GfrStatus::ErrorCanceled;
+                }
+                set_last_error(&format!("cannot write the output: {e}"));
+                GfrStatus::ErrorIo
+            };
 
             // The armor header. All signatures are SHA-512; RFC 9580
             // §6.2.2.3 wants the `Hash:` header only for a v4 signature.
@@ -253,10 +266,18 @@ where
             loop {
                 let more = cleartext::next_line(&mut input, &mut line, cleartext::MAX_LINE)
                     .map_err(|e| {
-                        if e.kind() == std::io::ErrorKind::InvalidData {
+                        // A line too long to be text, or the input could not
+                        // be read.
+                        if e.kind() == std::io::ErrorKind::InvalidData
+                            && !failures.read.load(std::sync::atomic::Ordering::Relaxed)
+                        {
                             set_last_error(&e.to_string());
+                            return crate::cancel::status_or_canceled(
+                                channel,
+                                GfrStatus::ErrorInvalidInput,
+                            );
                         }
-                        crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
+                        failures.status(channel, &e, GfrStatus::ErrorInvalidInput)
                     })?;
                 if !more {
                     break;
@@ -338,9 +359,9 @@ where
             // A text signature's hasher (rPGP's `SignatureConfig::into_hasher`)
             // hashes every line end as CRLF itself.
             let mut hashers = HasherFanOut(pending.iter_mut().map(|p| &mut p.hasher).collect());
-            std::io::copy(&mut input_stream, &mut hashers).record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
-            })?;
+            // A hasher takes everything: only the input can fail.
+            std::io::copy(&mut input_stream, &mut hashers)
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
             let all_sigs = finish_signers(pending, &mut record_sig)?;
 
             // One detached signature is "one or more Signature packets" (RFC
@@ -367,12 +388,10 @@ where
                 all_sigs.to_bytes().record_err(GfrStatus::ErrorInternal)?
             };
 
-            output_stream.write_all(&all_out).map_err(|_| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
-            output_stream.flush().map_err(|_| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
+            output_stream
+                .write_all(&all_out)
+                .and_then(|_| output_stream.flush())
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
             Ok(SignStreamResultInternal {
                 signatures: created_signatures,
@@ -2075,6 +2094,144 @@ mod creation_time_tests {
         assert_eq!(
             res.signatures[0].created_at,
             opened.signatures[0].created_at
+        );
+    }
+}
+
+#[cfg(test)]
+mod io_failure_tests {
+    //! A signing or encryption whose input cannot be read, or whose output
+    //! cannot be written, ends with an I/O error, as a verification does. It
+    //! was an invalid input or an internal error depending on the mode.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    /// Reads a few bytes, then fails: a file on a failing disk.
+    struct FailingReader(usize);
+
+    impl Read for FailingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::Error::other("the disk failed"));
+            }
+            let n = self.0.min(buf.len()).min(16);
+            buf[..n].fill(b'a');
+            self.0 -= n;
+            Ok(n)
+        }
+    }
+
+    /// Takes nothing: a full disk.
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn sign<R, W>(input: R, output: W, mode: GfrSignMode) -> Option<GfrStatus>
+    where
+        R: Read + Send + Sync,
+        W: Write + Send + Sync,
+    {
+        sign_stream_text_internal(
+            0,
+            "",
+            input,
+            output,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            mode,
+            true,
+            false,
+            ClearTextStage::TempFile,
+        )
+        .err()
+    }
+
+    #[test]
+    fn a_failed_read_while_signing_is_an_io_error() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            crate::err::clear_last_error();
+            let mut out = Vec::new();
+            assert_eq!(
+                sign(FailingReader(100), &mut out, mode),
+                Some(GfrStatus::ErrorIo),
+                "{mode:?}"
+            );
+            assert!(
+                crate::err::last_error().contains("cannot read the input"),
+                "{mode:?}: {}",
+                crate::err::last_error()
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_write_while_signing_is_an_io_error() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            assert_eq!(
+                sign(&b"text\n"[..], FullDisk, mode),
+                Some(GfrStatus::ErrorIo),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_read_or_write_while_encrypting_is_an_io_error() {
+        let encrypt = |input: &mut (dyn Read + Send + Sync),
+                       output: &mut (dyn Write + Send + Sync)| {
+            crate::crypto::encrypt_stream_internal(
+                0,
+                "",
+                input,
+                output,
+                &[&keys::V4_SIGN.public_armored],
+                false,
+            )
+            .err()
+        };
+        assert_eq!(
+            encrypt(&mut FailingReader(100), &mut Vec::new()),
+            Some(GfrStatus::ErrorIo)
+        );
+        assert_eq!(
+            encrypt(&mut &b"plaintext"[..], &mut FullDisk),
+            Some(GfrStatus::ErrorIo)
+        );
+        let with_password = |input: &mut (dyn Read + Send + Sync),
+                             output: &mut (dyn Write + Send + Sync)| {
+            crate::crypto::encrypt_stream_with_password_internal(
+                0,
+                "",
+                input,
+                output,
+                Some(cb::pwd_correct),
+                false,
+            )
+            .err()
+        };
+        assert_eq!(
+            with_password(&mut FailingReader(100), &mut Vec::new()),
+            Some(GfrStatus::ErrorIo)
+        );
+        assert_eq!(
+            with_password(&mut &b"plaintext"[..], &mut FullDisk),
+            Some(GfrStatus::ErrorIo)
         );
     }
 }

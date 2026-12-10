@@ -1788,6 +1788,76 @@ impl<R: Read> Read for ReadErrorTrap<'_, R> {
     }
 }
 
+/// A reader or writer that notes in `failed` that a read or a write through
+/// it failed. rPGP's message writer reports a failed read of the input and a
+/// failed write of the output as one error, which was reported as an
+/// internal error.
+pub(crate) struct IoFailureTrap<'a, T> {
+    pub(crate) inner: T,
+    pub(crate) failed: &'a std::sync::atomic::AtomicBool,
+}
+
+impl<T: Read> Read for IoFailureTrap<'_, T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf).inspect_err(|_| {
+            self.failed
+                .store(true, std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+}
+
+impl<T: Write> Write for IoFailureTrap<'_, T> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.inner.write(buf).inspect_err(|_| {
+            self.failed
+                .store(true, std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush().inspect_err(|_| {
+            self.failed
+                .store(true, std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+}
+
+/// Which side of a streaming sign or encrypt failed: reading its input or
+/// writing its output (see [`IoFailureTrap`]).
+#[derive(Default)]
+pub(crate) struct StreamFailures {
+    pub(crate) read: std::sync::atomic::AtomicBool,
+    pub(crate) write: std::sync::atomic::AtomicBool,
+}
+
+impl StreamFailures {
+    /// The status a streaming sign or encrypt ends with on `err`: canceled
+    /// when the user stopped it, an I/O error when reading the input or
+    /// writing the output failed, `otherwise` for anything else. The
+    /// verifiers report a failed read the same way.
+    pub(crate) fn status(
+        &self,
+        channel: i32,
+        err: &dyn std::fmt::Display,
+        otherwise: GfrStatus,
+    ) -> GfrStatus {
+        use std::sync::atomic::Ordering::Relaxed;
+        if crate::cancel::is_cancelled(channel) {
+            return GfrStatus::ErrorCanceled;
+        }
+        if self.read.load(Relaxed) {
+            set_last_error(&format!("cannot read the input: {err}"));
+            return GfrStatus::ErrorIo;
+        }
+        if self.write.load(Relaxed) {
+            set_last_error(&format!("cannot write the output: {err}"));
+            return GfrStatus::ErrorIo;
+        }
+        set_last_error(&err.to_string());
+        otherwise
+    }
+}
+
 /// The error a stream verification ends with when a read failed: canceled
 /// when the user stopped it, else an I/O error, never a verdict on a
 /// signature over data that was never read.
