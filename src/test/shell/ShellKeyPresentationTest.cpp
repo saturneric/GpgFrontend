@@ -56,6 +56,8 @@ using Shell::IsSecondaryUserId;
 using Shell::KeyCapabilitiesOf;
 using Shell::KeyDeletionFacts;
 using Shell::KeyIdOfFingerprint;
+using Shell::KeySecretStateOf;
+using Shell::KeyTypeMark;
 using Shell::OwnKeyChange;
 using Shell::SubkeyPositions;
 
@@ -331,6 +333,50 @@ TEST(ShellKeyPresentationTest, AKeyWithoutUserIdsGetsARow) {
   auto checked = model.GetAllCheckedKeys();
   ASSERT_EQ(checked.size(), 1);
   EXPECT_EQ(checked.front()->Fingerprint(), QString::fromLatin1(kPrimaryFpr));
+}
+
+// How much of a key's secret is here was worked out by the desktop's table,
+// its tree and the phone each on its own. One reading now; each keeps its
+// notation (the phone's "sec>" is for a primary on a card, the desktop's "^"
+// for any part on one).
+TEST(ShellKeyPresentationTest, TheSecretStateIsReadOnce) {
+  auto meta = PublicKeyMeta();
+  const auto public_only = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(public_only.secret);
+  EXPECT_EQ(KeyTypeMark(public_only), u"pub"_s);
+
+  meta.has_secret = true;
+  meta.subkeys[0].has_secret = true;
+  meta.subkeys[1].has_secret = true;
+  const auto full = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_TRUE(full.secret);
+  EXPECT_TRUE(full.primary_secret);
+  EXPECT_FALSE(full.any_on_card);
+  EXPECT_EQ(KeyTypeMark(full), u"pub/sec"_s);
+
+  meta.subkeys[1].is_card_key = true;
+  const auto subkey_on_card = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(subkey_on_card.primary_on_card);
+  EXPECT_TRUE(subkey_on_card.any_on_card);
+  EXPECT_EQ(KeyTypeMark(subkey_on_card), u"pub/sec^"_s);
+
+  meta.subkeys[0].is_card_key = true;
+  EXPECT_TRUE(KeySecretStateOf(KeyOf(meta).get()).primary_on_card);
+
+  meta.subkeys[0].is_card_key = false;
+  meta.subkeys[0].has_secret = false;
+  const auto offline = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(offline.primary_secret);
+  EXPECT_FALSE(offline.primary_on_card);
+  EXPECT_EQ(KeyTypeMark(offline), u"pub/sec#^"_s);
+
+  // The tree shows the same mark.
+  GpgKeyTreeModel model(4099, {KeyOf(meta)},
+                        [](GpgAbstractKey*) { return true; });
+  EXPECT_EQ(model.data(model.index(0, 1, {}), Qt::DisplayRole).toString(),
+            u"pub/sec#^"_s);
+
+  EXPECT_FALSE(KeySecretStateOf(nullptr).secret);
 }
 
 TEST(ShellKeyPresentationTest, ARowThatCannotBeCheckedStaysUnchecked) {

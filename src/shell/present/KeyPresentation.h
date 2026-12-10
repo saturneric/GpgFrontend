@@ -103,6 +103,35 @@ auto GF_SHELL_EXPORT CapabilityWords(const KeyCapabilities& caps)
     -> QStringList;
 
 /**
+ * @brief How much of a key's secret is here, and what of it is on a smart
+ * card: read once, for the desktop's lists and the phone's alike.
+ */
+struct GF_SHELL_EXPORT KeySecretState {
+  /// Some secret part of the key is here.
+  bool secret = false;
+  /// The primary key's own secret is here (on this device or on a card); a
+  /// key with secret subkeys only has it offline.
+  bool primary_secret = false;
+  /// The primary key's secret is on a smart card.
+  bool primary_on_card = false;
+  /// Some secret part, the primary's or a subkey's, is on a smart card.
+  bool any_on_card = false;
+};
+
+/**
+ * @brief The secret state of @p key; all false for a subkey, a key group or
+ * nullptr.
+ */
+auto GF_SHELL_EXPORT KeySecretStateOf(const GpgAbstractKey* key)
+    -> KeySecretState;
+
+/**
+ * @brief The desktop lists' type mark: "pub", or "pub/sec" with "#" when the
+ * primary's secret is not here and "^" when any secret part is on a card.
+ */
+auto GF_SHELL_EXPORT KeyTypeMark(const KeySecretState& state) -> QString;
+
+/**
  * @brief A fingerprint in the groups GnuPG prints it in: fours for a v4 key
  * (40 hex digits), fives for a longer one (v5 and v6, 64). Whitespace in
  * @p fingerprint is ignored; anything else of another length is grouped in

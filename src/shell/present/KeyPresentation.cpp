@@ -120,6 +120,34 @@ auto CapabilityLetters(const KeyCapabilities& caps) -> QString {
   return letters;
 }
 
+auto KeySecretStateOf(const GpgAbstractKey* key) -> KeySecretState {
+  KeySecretState state;
+  const auto* g_key = dynamic_cast<const GpgKey*>(key);
+  if (g_key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
+    return state;
+  }
+  if (!g_key->IsPrivateKey()) return state;
+
+  state.secret = true;
+  state.primary_secret = g_key->IsHasMasterKey();
+  // The primary is surfaced as the first of the subkeys.
+  const auto subkeys = g_key->SubKeys();
+  state.primary_on_card =
+      state.primary_secret && !subkeys.isEmpty() && subkeys.front().IsCardKey();
+  state.any_on_card =
+      std::any_of(subkeys.cbegin(), subkeys.cend(),
+                  [](const GpgSubKey& s_key) { return s_key.IsCardKey(); });
+  return state;
+}
+
+auto KeyTypeMark(const KeySecretState& state) -> QString {
+  if (!state.secret) return QStringLiteral("pub");
+  QString mark = QStringLiteral("pub/sec");
+  if (!state.primary_secret) mark += QLatin1Char('#');
+  if (state.any_on_card) mark += QLatin1Char('^');
+  return mark;
+}
+
 auto CapabilityWords(const KeyCapabilities& caps) -> QStringList {
   QStringList words;
   if (caps.certify) words << QCoreApplication::translate("Wording", "Certify");

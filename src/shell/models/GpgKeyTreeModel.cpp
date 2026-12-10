@@ -278,11 +278,7 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
 
   auto g_key = qSharedPointerDynamicCast<GpgKey>(key);
 
-  QString type;
-  type += g_key->IsPrivateKey() ? "pub/sec" : "pub";
-  if (g_key->IsPrivateKey() && !g_key->IsHasMasterKey()) type += "#";
-  if (g_key->IsHasCardKey()) type += "^";
-  columns << type;
+  columns << Shell::KeyTypeMark(Shell::KeySecretStateOf(g_key.get()));
 
   // A key may come with no user ID at all (rPGP imports such keys).
   columns << g_key->UID();

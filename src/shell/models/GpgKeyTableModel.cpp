@@ -99,11 +99,7 @@ auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
       return index.row();
     }
     case kTYPE_COLUMN: {
-      QString type_sym;
-      type_sym += key->IsPrivateKey() ? "pub/sec" : "pub";
-      if (key->IsPrivateKey() && !gpg_key->IsHasMasterKey()) type_sym += "#";
-      if (gpg_key->IsHasCardKey()) type_sym += "^";
-      return type_sym;
+      return Shell::KeyTypeMark(Shell::KeySecretStateOf(gpg_key));
     }
     case kNAME_COLUMN: {
       return key->Name();
