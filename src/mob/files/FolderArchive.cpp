@@ -255,10 +255,17 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   policy.reject_case_colliding_paths = true;
   policy.max_depth = kMaxFolderTreeDepth + 1;
   policy.max_path_length = 4096;
+  // Stopped while it is unpacked, not only once it is out: up to the limit,
+  // which takes a while.
+  policy.keep_going = [&stop](qint64) { return !stop.load(); };
   QString refused;
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
           archive, staging_dir, policy, {}, {}, &refused) != 0) {
     clean();
+    if (stop.load()) {
+      result.cancelled = true;
+      return result;
+    }
     result.reason =
         refused.isEmpty()
             ? QCoreApplication::translate(

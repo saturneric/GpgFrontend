@@ -186,6 +186,51 @@ TEST(FolderArchiveTest, AnUnsafeArchiveExtractsNothing) {
   EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty());
 }
 
+// Stopped, an extraction stops while it unpacks: it says it was stopped,
+// not that the archive was refused for what comes later in it, and leaves
+// nothing.
+TEST(FolderArchiveTest, AStoppedExtractionStopsAsItUnpacks) {
+  QTemporaryDir dir;
+  const auto archive = dir.filePath("twice.tar");
+  {
+    QFile out(archive);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    int given = 0;
+    // The second entry is refused (a name twice), once the first is out.
+    const auto status = ArchiveFileOperator::NewArchiveFromMembersToSink(
+        [&given](ArchiveMemberEntry& member) {
+          if (given == 2) return false;
+          ++given;
+          member.relative_path = QStringLiteral("a.txt");
+          member.bytes = GFBuffer(QByteArray(4096, 'a'));
+          return true;
+        },
+        [&out](const char* data, qint64 size) {
+          return out.write(data, size) == size;
+        },
+        ArchiveCompression::kNONE, ArchiveFormat::kPAX_RESTRICTED);
+    ASSERT_EQ(status, 0);
+  }
+  ASSERT_TRUE(QDir().mkpath(dir.filePath("dest")));
+  const auto destination = QUrl::fromLocalFile(dir.filePath("dest"));
+  const auto staging = dir.filePath("staging");
+
+  std::atomic_bool stop{false};
+  auto result = ExtractArchiveToFolder(archive, destination, "out", staging,
+                                       1 << 20, stop);
+  EXPECT_FALSE(result.cancelled);
+  EXPECT_FALSE(result.reason.isEmpty());
+
+  stop = true;
+  result = ExtractArchiveToFolder(archive, destination, "out", staging, 1 << 20,
+                                  stop);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.cancelled);
+  EXPECT_TRUE(result.reason.isEmpty()) << result.reason.toStdString();
+  EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty());
+  EXPECT_FALSE(QFile::exists(staging));
+}
+
 // What is not a TAR archive is not taken for one, whatever it is called.
 TEST(FolderArchiveTest, OnlyATarHeaderMakesAnArchive) {
   QTemporaryDir dir;
