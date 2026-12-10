@@ -608,6 +608,29 @@ TEST(ProfileSelectionTest, EveryValueTakingOptionIsSkippedByTheScan) {
   EXPECT_NE(r.selection.kind, ProfileKind::kPACKAGED);
 }
 
+// main()'s parser and the scans read one list: an option the parser takes a
+// value for is skipped with its value by the scans, and no other is.
+TEST(ProfileSelectionTest, TheParserAndTheScansReadOneListOfOptions) {
+  const auto options = ApplicationCommandLineOptions();
+  ASSERT_FALSE(options.isEmpty());
+  for (const auto& option : options) {
+    ASSERT_FALSE(option.names().isEmpty());
+    for (const auto& name : option.names()) {
+      const auto arg = name.size() == 1 ? "-" + name : "--" + name;
+      EXPECT_EQ(IsValueTakingOption(arg), !option.valueName().isEmpty())
+          << arg.toStdString();
+    }
+  }
+  // The launcher's spellings are among them.
+  const auto declared = [&](const QString& arg) {
+    return std::any_of(options.cbegin(), options.cend(), [&](const auto& o) {
+      return o.names().contains(arg.mid(2));
+    });
+  };
+  EXPECT_TRUE(declared(kTemporaryProfileOption));
+  EXPECT_TRUE(declared(kTemporaryProfileSettingsOption));
+}
+
 // "--" ends the options for the parser, and now for the scans too.
 TEST(ProfileSelectionTest, AfterTheEndOfOptionsEverythingIsPositional) {
   const auto package =

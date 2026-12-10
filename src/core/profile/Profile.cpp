@@ -720,11 +720,48 @@ auto EphemeralProfile::Mount(const ProfileMountContext & /*ctx*/)
   return {};
 }
 
+auto ApplicationCommandLineOptions() -> QList<QCommandLineOption> {
+  // The two temporary-profile switches are spelled where the launcher writes
+  // them; the parser wants them without their dashes. An option with one name
+  // is given it alone: an empty name beside it is dropped with a warning.
+  const auto bare = [](const char *option) {
+    return QString::fromLatin1(option).mid(2);
+  };
+  return {
+      {{"v", "version"}, "show version information"},
+      {{"e", "environment"}, "show environment information"},
+      // A testing aid: start, let the module system settle, write what it did
+      // as JSON, and exit. The smoke tests used to grep a log line for this,
+      // which coupled them to a sentence, to a hardcoded module count, and to
+      // knowing where a given flavor puts its log.
+      {QStringLiteral("module-status"),
+       "load modules, write a JSON status report to FILE, and exit", "file"},
+      {{"l", "log-level"},
+       "set the log level (trace, debug, info, warn, error)",
+       "level"},
+      // Resolved long before main()'s parser exists, because where the
+      // settings live is exactly what it decides. Declared to the parser only
+      // so that parser.process() does not reject it as unknown.
+      {QStringLiteral("profile"), "open the named local profile", "id"},
+      {bare(kTemporaryProfileOption),
+       "open an empty profile that is destroyed when its window closes"},
+      {bare(kTemporaryProfileSettingsOption),
+       "settings the temporary profile starts with (written by the launcher)",
+       "token"},
+  };
+}
+
 auto IsValueTakingOption(const QString &arg) -> bool {
-  // The same options main()'s parser declares with a value name.
-  static const QStringList kValueOptions = {"--profile", "--log-level", "-l",
-                                            kTemporaryProfileSettingsOption,
-                                            "--module-status"};
+  static const QStringList kValueOptions = [] {
+    QStringList options;
+    for (const auto &option : ApplicationCommandLineOptions()) {
+      if (option.valueName().isEmpty()) continue;
+      for (const auto &name : option.names()) {
+        options << (name.size() == 1 ? "-" + name : "--" + name);
+      }
+    }
+    return options;
+  }();
   return kValueOptions.contains(arg);
 }
 

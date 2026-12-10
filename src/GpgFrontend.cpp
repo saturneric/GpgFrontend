@@ -111,32 +111,9 @@ auto main(int argc, char* argv[]) -> int {
 
   QCommandLineParser parser;
   parser.addHelpOption();
-  // An option given a value name here goes into IsValueTakingOption() too:
-  // the profile scans read the command line before this parser exists.
-  parser.addOptions({
-      {{"v", "version"}, "show version information"},
-      {{"e", "environment"}, "show environment information"},
-      // A testing aid: start, let the module system settle, write what it did
-      // as JSON, and exit. The smoke tests used to grep a log line for this,
-      // which coupled them to a sentence, to a hardcoded module count, and to
-      // knowing where a given flavor puts its log.
-      {{{}, "module-status"},
-       "load modules, write a JSON status report to FILE, and exit",
-       "file"},
-      {{"l", "log-level"},
-       "set the log level (trace, debug, info, warn, error)",
-       "level"},
-      // Declaration only: this was already resolved during InitApplication(),
-      // long before this parser existed, because where the settings live is
-      // exactly what it decides. Registering it here just stops
-      // parser.process() rejecting it as unknown.
-      {{{}, "profile"}, "open the named local profile", "id"},
-      {{{}, "temp-profile"},
-       "open an empty profile that is destroyed when its window closes"},
-      {{{}, "temp-profile-settings"},
-       "settings the temporary profile starts with (written by the launcher)",
-       "token"},
-  });
+  // The list the profile scans read too, so both agree on which options take
+  // a value.
+  parser.addOptions(GpgFrontend::ApplicationCommandLineOptions());
   parser.addPositionalArgument("file", "a .gfp package to open", "[file]");
 
 #ifdef GF_BUILD_TESTS

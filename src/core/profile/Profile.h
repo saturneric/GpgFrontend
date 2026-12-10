@@ -62,13 +62,28 @@ constexpr auto kTemporaryProfileOption = "--temp-profile";
 constexpr auto kTemporaryProfileSettingsOption = "--temp-profile-settings";
 
 /**
+ * @brief The options of the application's command line, as main() declares
+ * them to its parser.
+ *
+ * Here, not in main(), because the profile is chosen from the command line
+ * before that parser exists: IsValueTakingOption() reads this same list, so
+ * the scans and the parser cannot disagree on which options take a value.
+ * The test runner's and the screenshot build's own options are added by
+ * main() and never reach a scan.
+ *
+ * @return the options
+ */
+auto GF_CORE_EXPORT ApplicationCommandLineOptions()
+    -> QList<QCommandLineOption>;
+
+/**
  * @brief Whether @p arg is an option of the application's command line that
  * takes the next argument as its value.
  *
  * The one list every scan of the command line skips values by: the profile
- * selection, and the arguments a new window is started with. main() declares
- * the same options to its parser. Screenshot builds add hidden options of
- * their own, which never reach either scan.
+ * selection, and the arguments a new window is started with. It is read from
+ * ApplicationCommandLineOptions(): an option declared there with a value name
+ * takes a value, by its long and its short name.
  *
  * @param arg one argument, as given
  * @return true when the argument after it is its value
