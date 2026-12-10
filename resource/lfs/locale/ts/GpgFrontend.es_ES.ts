@@ -11761,14 +11761,20 @@ Los resultados aparecerán aquí como un documento resumen.</translation>
         <translation>Todos los perfiles incluidos con GpgFrontend ya están en la lista.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>¿Volver a añadir 1 perfil integrado faltante? Sus propios perfiles permanecen como están.</translation>
+        <translation type="vanished">¿Volver a añadir 1 perfil integrado faltante? Sus propios perfiles permanecen como están.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>¿Volver a añadir %1 perfiles integrados faltantes? Sus propios perfiles permanecen como están.</translation>
+        <translation type="vanished">¿Volver a añadir %1 perfiles integrados faltantes? Sus propios perfiles permanecen como están.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>¿Volver a añadir %n perfil integrado faltante? Sus propios perfiles permanecen como están.</numerusform>
+            <numerusform>¿Volver a añadir %n perfiles integrados faltantes? Sus propios perfiles permanecen como están.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15301,9 +15307,16 @@ Haga clic derecho en una clave de otra pestaña y use Categoría para archivarla
         <translation>Actualización automática</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 entradas</translation>
+        <translation type="vanished">%1 entradas</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n entrada</numerusform>
+            <numerusform>%n entradas</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18775,9 +18788,16 @@ Faltan las siguientes huellas:
         <translation>Archivos sin Guardar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 archivo(s) contiene información sin guardar. &lt;br/&gt;¿Quiere guardar los cambios antes de cerrar?</translation>
+        <translation type="vanished">%1 archivo(s) contiene información sin guardar. &lt;br/&gt;¿Quiere guardar los cambios antes de cerrar?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n archivo contiene información sin guardar.&lt;br/&gt;¿Quiere guardar los cambios antes de cerrar?</numerusform>
+            <numerusform>%n archivos contienen información sin guardar.&lt;br/&gt;¿Quiere guardar los cambios antes de cerrar?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

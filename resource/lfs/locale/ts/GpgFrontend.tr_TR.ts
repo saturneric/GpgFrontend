@@ -11306,14 +11306,19 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
         <translation>GpgFrontend ile gelen tüm profiller zaten listede.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>Eksik 1 yerleşik profil geri eklensin mi? Kendi profilleriniz olduğu gibi kalır.</translation>
+        <translation type="vanished">Eksik 1 yerleşik profil geri eklensin mi? Kendi profilleriniz olduğu gibi kalır.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>Eksik %1 yerleşik profil geri eklensin mi? Kendi profilleriniz olduğu gibi kalır.</translation>
+        <translation type="vanished">Eksik %1 yerleşik profil geri eklensin mi? Kendi profilleriniz olduğu gibi kalır.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>Eksik %n yerleşik profil geri eklensin mi? Kendi profilleriniz olduğu gibi kalır.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -14510,9 +14515,15 @@ Başka bir sekmede bir anahtara sağ tıklayın ve onu buraya koymak için Kateg
         <translation>Otomatik yenileme</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 kayıt</translation>
+        <translation type="vanished">%1 kayıt</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n kayıt</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -17485,9 +17496,15 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <translation>Kaydedilmemiş dosyalar</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 dosya kaydedilmemiş bilgi içeriyor.&lt;br/&gt;Kapatmadan önce değişiklikler kaydedilsin mi?</translation>
+        <translation type="vanished">%1 dosya kaydedilmemiş bilgi içeriyor.&lt;br/&gt;Kapatmadan önce değişiklikler kaydedilsin mi?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n dosya kaydedilmemiş bilgi içeriyor.&lt;br/&gt;Kapatmadan önce değişiklikler kaydedilsin mi?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

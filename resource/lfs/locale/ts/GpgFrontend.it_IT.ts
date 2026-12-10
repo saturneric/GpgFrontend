@@ -11743,14 +11743,20 @@ I risultati verranno visualizzati qui come documento di riepilogo.</translation>
         <translation>Tutti i profili forniti con GpgFrontend sono già nell&apos;elenco.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>Aggiungere di nuovo 1 profilo integrato mancante? I tuoi profili restano invariati.</translation>
+        <translation type="vanished">Aggiungere di nuovo 1 profilo integrato mancante? I tuoi profili restano invariati.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>Aggiungere di nuovo %1 profili integrati mancanti? I tuoi profili restano invariati.</translation>
+        <translation type="vanished">Aggiungere di nuovo %1 profili integrati mancanti? I tuoi profili restano invariati.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>Aggiungere di nuovo %n profilo integrato mancante? I tuoi profili restano invariati.</numerusform>
+            <numerusform>Aggiungere di nuovo %n profili integrati mancanti? I tuoi profili restano invariati.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15283,9 +15289,16 @@ Fai clic destro su una chiave in un&apos;altra scheda e usa Categoria per archiv
         <translation>Auto-Aggiorna</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 voci</translation>
+        <translation type="vanished">%1 voci</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n voce</numerusform>
+            <numerusform>%n voci</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18758,9 +18771,16 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <translation>File non salvati</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 file contengono informazioni non salvate.&lt;br/&gt;Salvare le modifiche prima di chiudere?</translation>
+        <translation type="vanished">%1 file contengono informazioni non salvate.&lt;br/&gt;Salvare le modifiche prima di chiudere?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n file contiene informazioni non salvate.&lt;br/&gt;Salvare le modifiche prima di chiudere?</numerusform>
+            <numerusform>%n file contengono informazioni non salvate.&lt;br/&gt;Salvare le modifiche prima di chiudere?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

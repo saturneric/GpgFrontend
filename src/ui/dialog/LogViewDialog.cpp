@@ -289,7 +289,8 @@ void LogViewDialog::ReloadLogs() {
 }
 
 void LogViewDialog::update_status_label(qsizetype total) {
-  status_label_->setText(tr("%1 entries").arg(total));
+  const auto count = static_cast<int>(total);
+  status_label_->setText(tr("%n entries", nullptr, count));
 }
 
 void LogViewDialog::slot_copy_to_clipboard() {

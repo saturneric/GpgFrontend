@@ -1011,14 +1011,12 @@ void KeyGenerationTab::slot_restore_defaults() {
         tr("Every profile GpgFrontend comes with is already in the list."));
     return;
   }
+  const auto missing = static_cast<int>(added);
   if (QMessageBox::question(
           this, tr("Restore Defaults"),
-          (added == 1
-               ? tr("Add back 1 missing built-in profile? Your own profiles "
-                    "stay as they are.")
-               : tr("Add back %1 missing built-in profiles? Your own "
-                    "profiles stay as they are.")
-                     .arg(added))) != QMessageBox::Yes) {
+          tr("Add back %n missing built-in profile(s)? Your own profiles stay "
+             "as they are.",
+             nullptr, missing)) != QMessageBox::Yes) {
     return;
   }
   const auto first_added = static_cast<int>(settings_.profiles.size());

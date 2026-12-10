@@ -11499,14 +11499,21 @@ Wyniki pojawią się tutaj jako podsumowanie.</translation>
         <translation>Wszystkie profile dostarczane z GpgFrontend są już na liście.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>Dodać ponownie 1 brakujący profil wbudowany? Twoje własne profile pozostaną bez zmian.</translation>
+        <translation type="vanished">Dodać ponownie 1 brakujący profil wbudowany? Twoje własne profile pozostaną bez zmian.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>Dodać ponownie %1 brakujących profili wbudowanych? Twoje własne profile pozostaną bez zmian.</translation>
+        <translation type="vanished">Dodać ponownie %1 brakujących profili wbudowanych? Twoje własne profile pozostaną bez zmian.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>Dodać ponownie %n brakujący profil wbudowany? Twoje własne profile pozostaną bez zmian.</numerusform>
+            <numerusform>Dodać ponownie %n brakujące profile wbudowane? Twoje własne profile pozostaną bez zmian.</numerusform>
+            <numerusform>Dodać ponownie %n brakujących profili wbudowanych? Twoje własne profile pozostaną bez zmian.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -14859,9 +14866,17 @@ Kliknij klucz w innej karcie prawym przyciskiem i użyj Kategoria, aby go tu umi
         <translation>Automatyczne odświeżanie</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>Wpisów: %1</translation>
+        <translation type="vanished">Wpisów: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n wpis</numerusform>
+            <numerusform>%n wpisy</numerusform>
+            <numerusform>%n wpisów</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18104,9 +18119,17 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
         <translation>Niezapisane pliki</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>Plików z niezapisanymi informacjami: %1.&lt;br/&gt;Zapisać zmiany przed zamknięciem?</translation>
+        <translation type="vanished">Plików z niezapisanymi informacjami: %1.&lt;br/&gt;Zapisać zmiany przed zamknięciem?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n plik zawiera niezapisane informacje.&lt;br/&gt;Zapisać zmiany przed zamknięciem?</numerusform>
+            <numerusform>%n pliki zawierają niezapisane informacje.&lt;br/&gt;Zapisać zmiany przed zamknięciem?</numerusform>
+            <numerusform>%n plików zawiera niezapisane informacje.&lt;br/&gt;Zapisać zmiany przed zamknięciem?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

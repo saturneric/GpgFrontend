@@ -77,9 +77,10 @@ QuitDialog::QuitDialog(QWidget* parent,
   auto* warn_icon = new QLabel();
   warn_icon->setPixmap(pixmap);
 
-  const auto info = tr("%1 files contain unsaved information.<br/>Save the "
-                       "changes before closing?")
-                        .arg(row);
+  const auto info =
+      tr("%n file(s) contain unsaved information.<br/>Save the changes before "
+         "closing?",
+         nullptr, row);
   auto* warn_label = new QLabel(info);
   auto* warn_box_layout = new QHBoxLayout();
   warn_box_layout->addWidget(warn_icon);

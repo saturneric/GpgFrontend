@@ -11775,14 +11775,21 @@ Results will appear here as a summary document.</source>
         <translation>Все профили, поставляемые с GpgFrontend, уже есть в списке.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>Добавить обратно 1 недостающий встроенный профиль? Ваши собственные профили останутся без изменений.</translation>
+        <translation type="vanished">Добавить обратно 1 недостающий встроенный профиль? Ваши собственные профили останутся без изменений.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>Добавить обратно %1 недостающих встроенных профилей? Ваши собственные профили останутся без изменений.</translation>
+        <translation type="vanished">Добавить обратно %1 недостающих встроенных профилей? Ваши собственные профили останутся без изменений.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>Добавить обратно %n недостающий встроенный профиль? Ваши собственные профили останутся без изменений.</numerusform>
+            <numerusform>Добавить обратно %n недостающих встроенных профиля? Ваши собственные профили останутся без изменений.</numerusform>
+            <numerusform>Добавить обратно %n недостающих встроенных профилей? Ваши собственные профили останутся без изменений.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15343,9 +15350,17 @@ Right-click a key in another tab and use Category to file it here.</source>
         <translation>Автообновление</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 записей</translation>
+        <translation type="vanished">%1 записей</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n запись</numerusform>
+            <numerusform>%n записи</numerusform>
+            <numerusform>%n записей</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18832,9 +18847,17 @@ Would you like to fetch these keys from the key server?</source>
         <translation>Несохранённые файлы</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 файл(ов) содержат несохранённые данные.&lt;br/&gt;Сохранить изменения перед закрытием?</translation>
+        <translation type="vanished">%1 файл(ов) содержат несохранённые данные.&lt;br/&gt;Сохранить изменения перед закрытием?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n файл содержит несохранённые данные.&lt;br/&gt;Сохранить изменения перед закрытием?</numerusform>
+            <numerusform>%n файла содержат несохранённые данные.&lt;br/&gt;Сохранить изменения перед закрытием?</numerusform>
+            <numerusform>%n файлов содержат несохранённые данные.&lt;br/&gt;Сохранить изменения перед закрытием?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

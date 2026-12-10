@@ -11704,14 +11704,19 @@ Results will appear here as a summary document.</source>
         <translation>GpgFrontend 自带的每个配置文件都已在列表中。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>是否重新添加 1 个缺失的内置配置文件？你自己的配置文件保持不变。</translation>
+        <translation type="vanished">是否重新添加 1 个缺失的内置配置文件？你自己的配置文件保持不变。</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>是否重新添加 %1 个缺失的内置配置文件？你自己的配置文件保持不变。</translation>
+        <translation type="vanished">是否重新添加 %1 个缺失的内置配置文件？你自己的配置文件保持不变。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>是否重新添加 %n 个缺失的内置配置文件？你自己的配置文件保持不变。</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15216,9 +15221,15 @@ Right-click a key in another tab and use Category to file it here.</source>
         <translation>自动刷新</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 条记录</translation>
+        <translation type="vanished">%1 条记录</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n 条记录</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18675,9 +18686,15 @@ Would you like to fetch these keys from the key server?</source>
         <translation>未保存的文件</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 个文件包含未保存的信息。&lt;br/&gt;要在关闭前保存更改吗？</translation>
+        <translation type="vanished">%1 个文件包含未保存的信息。&lt;br/&gt;要在关闭前保存更改吗？</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n 个文件包含未保存的信息。&lt;br/&gt;要在关闭前保存更改吗？</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>

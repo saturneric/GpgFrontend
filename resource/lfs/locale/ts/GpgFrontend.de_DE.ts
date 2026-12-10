@@ -11739,14 +11739,20 @@ Ergebnisse werden hier als Zusammenfassungsbericht angezeigt.</translation>
         <translation>Jedes mit GpgFrontend gelieferte Profil ist bereits in der Liste.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="939"/>
         <source>Add back 1 missing built-in profile? Your own profiles stay as they are.</source>
-        <translation>1 fehlendes integriertes Profil wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</translation>
+        <translation type="vanished">1 fehlendes integriertes Profil wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="941"/>
         <source>Add back %1 missing built-in profiles? Your own profiles stay as they are.</source>
-        <translation>%1 fehlende integrierte Profile wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</translation>
+        <translation type="vanished">%1 fehlende integrierte Profile wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/settings/SettingsKeyGeneration.cpp" line="1017"/>
+        <source>Add back %n missing built-in profile(s)? Your own profiles stay as they are.</source>
+        <translation>
+            <numerusform>%n fehlendes integriertes Profil wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</numerusform>
+            <numerusform>%n fehlende integrierte Profile wieder hinzufügen? Ihre eigenen Profile bleiben unverändert.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -15279,9 +15285,16 @@ Klicken Sie in einem anderen Tab mit der rechten Maustaste auf einen Schlüssel 
         <translation>Automatische Aktualisierung</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="249"/>
         <source>%1 entries</source>
-        <translation>%1 Einträge</translation>
+        <translation type="vanished">%1 Einträge</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="293"/>
+        <source>%n entries</source>
+        <translation>
+            <numerusform>%n Eintrag</numerusform>
+            <numerusform>%n Einträge</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/LogViewDialog.cpp" line="260"/>
@@ -18753,9 +18766,16 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <translation>Nicht gespeicherte Dateien</translation>
     </message>
     <message>
-        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="80"/>
         <source>%1 files contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
-        <translation>%1 Dateien enthalten nicht gespeicherte Informationen.&lt;br/&gt;Änderungen vor dem Schließen speichern?</translation>
+        <translation type="vanished">%1 Dateien enthalten nicht gespeicherte Informationen.&lt;br/&gt;Änderungen vor dem Schließen speichern?</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="81"/>
+        <source>%n file(s) contain unsaved information.&lt;br/&gt;Save the changes before closing?</source>
+        <translation>
+            <numerusform>%n Datei enthält nicht gespeicherte Informationen.&lt;br/&gt;Änderungen vor dem Schließen speichern?</numerusform>
+            <numerusform>%n Dateien enthalten nicht gespeicherte Informationen.&lt;br/&gt;Änderungen vor dem Schließen speichern?</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/QuitDialog.cpp" line="94"/>
