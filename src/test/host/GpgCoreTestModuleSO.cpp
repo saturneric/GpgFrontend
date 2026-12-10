@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include "core/function/DataObjectOperator.h"
 #include "core/function/GFBufferFactory.h"
 #include "core/module/ModuleManager.h"
 #include "core/struct/settings_object/ModuleSO.h"
@@ -238,10 +239,15 @@ TEST_F(GFCoreTest, AFileThatGrewHasAnotherIdentity) {
 // both reset a choice the user had made the moment the module was rebuilt --
 // which an upgrade always does.
 TEST_F(GFCoreTest, ASettingsReconcileKeepsTheUsersChoiceAcrossARebuild) {
-  // Fresh per run: the settings persist in the profile, and a second run
-  // there would otherwise start from the first run's choice.
-  const auto id = u"com.example.reconcile.integrated.%1"_s.arg(
-      GenerateRandomString(8).toLower());
+  // The settings persist in the profile: removed before, or the test would
+  // start from the last run's choice, and after, or each run would leave one.
+  const auto id = u"com.example.reconcile.integrated"_s;
+  const auto forget = [&id] {
+    DataObjectOperator::GetInstance().RemoveDataObj(
+        Module::ModuleSettingsObjectName(id));
+  };
+  forget();
+  const auto cleanup = qScopeGuard(forget);
 
   const auto first = Module::ReconcileModuleSettings(id, "hash-1", true);
   EXPECT_TRUE(first.auto_activate) << "integrated modules start on";
