@@ -305,10 +305,12 @@ void KeyPairUIDTab::slot_refresh_sig_list() {
       sig_list_->setItem(sig_row, 0, tmp0);
 
       if (sig.GetStatus().code == GFErrorCode::kNO_PUBLIC_KEY) {
-        auto* tmp2 = new QTableWidgetItem("<Unknown>");
+        // The signer's public key is not here, so neither are its name and
+        // email.
+        auto* tmp2 = new QTableWidgetItem(tr("Unknown"));
         sig_list_->setItem(sig_row, 1, tmp2);
 
-        auto* tmp3 = new QTableWidgetItem("<Unknown>");
+        auto* tmp3 = new QTableWidgetItem(tr("Unknown"));
         sig_list_->setItem(sig_row, 2, tmp3);
       } else {
         auto* tmp2 = new QTableWidgetItem(sig.GetName());
