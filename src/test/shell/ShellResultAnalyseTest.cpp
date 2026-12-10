@@ -365,6 +365,43 @@ TEST(ShellResultAnalyseTest, APassphraseMessageKeepsItsFacts) {
   EXPECT_TRUE(analyse.GetResultReport().contains(u"notes.txt"_s));
 }
 
+// A message whose sender hid its recipients lists each by the all-zero key
+// ID. Decrypted fine, it was graded a warning that a recipient's key "could
+// not be found in your keyring", though nothing was missing.
+TEST(ShellResultAnalyseTest, AHiddenRecipientIsNoMissingKey) {
+  GFDecryptResult raw;
+  raw.symkey_algo = u"AES256.OCB"_s;
+  raw.recipients.append({QString(16, QChar('0')), u"ECDH"_s, GFError{}});
+  GpgDecryptResultAnalyse analyse(kUnusedChannel, GFError{},
+                                  GpgDecryptResult(raw));
+  analyse.Analyse();
+
+  EXPECT_GT(analyse.GetStatus(), 0) << analyse.GetResultReport().toStdString();
+  const auto& info = analyse.GetOpInfo();
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_TRUE(info.recipients.front().hidden);
+  EXPECT_FALSE(info.description.contains(u"could not be found"_s))
+      << info.description.toStdString();
+
+  const auto cards = ConvertOpInfoToCards(info);
+  const auto recipient =
+      std::find_if(cards.cbegin(), cards.cend(), [](const InfoBoardCard& c) {
+        return c.kind == InfoBoardCardKind::kRECIPIENT;
+      });
+  ASSERT_NE(recipient, cards.cend());
+  EXPECT_EQ(recipient->status, kINFO_ERROR_OK);
+
+  // A key that is really not there still is.
+  GFDecryptResult other;
+  other.recipients.append({u"1234567890ABCDEF"_s, u"ECDH"_s, GFError{}});
+  GpgDecryptResultAnalyse missing(kUnusedChannel, GFError{},
+                                  GpgDecryptResult(other));
+  missing.Analyse();
+  EXPECT_EQ(missing.GetStatus(), 0);
+  ASSERT_EQ(missing.GetOpInfo().recipients.size(), 1);
+  EXPECT_FALSE(missing.GetOpInfo().recipients.front().hidden);
+}
+
 // The reason field's role was lost on the way through JSON, so a module's
 // failure showed its reason twice.
 TEST(ShellResultAnalyseTest, ACardKeepsWhichFieldIsTheReason) {

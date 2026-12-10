@@ -168,6 +168,9 @@ struct GF_SHELL_EXPORT GpgRecipientInfo {
   QString pubkeyAlgo;  ///< Public-key algorithm used to encrypt the session key
   bool keyFound =
       false;  ///< True when the key was located in the local keyring
+  /// True for a hidden recipient: the message names it by the all-zero
+  /// wildcard key ID, so no key can be looked up for it, and none is missing.
+  bool hidden = false;
   bool algoIsPrimaryKey =
       false;  ///< True when pubkeyAlgo/keyId describe the primary key rather
               ///< than the encryption subkey actually used (GnuPG engine, which
