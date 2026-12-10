@@ -643,14 +643,19 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncOnItsOwnRunnerTest) {
 
   runner->PostTask(new Thread::Task(
       [&](const DataObjectPtr&) -> int {
-        auto context = GpgCommandExecutor::ExecuteContext{
-            {},
-            {"--version"},
-            [&](int, const QByteArray&, const QByteArray&) { ++callbacks; },
-            runner};
-        exit_code =
-            std::get<0>(GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
-                            .GpgExecuteSync(context));
+        {
+          // Scoped: the context holds the runner, and must let it go before
+          // the test can, or the runner's last reference goes on its own
+          // thread.
+          auto context = GpgCommandExecutor::ExecuteContext{
+              {},
+              {"--version"},
+              [&](int, const QByteArray&, const QByteArray&) { ++callbacks; },
+              runner};
+          exit_code = std::get<0>(
+              GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+                  .GpgExecuteSync(context));
+        }
         ended.release();
         return 0;
       },
