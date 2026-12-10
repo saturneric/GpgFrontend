@@ -295,6 +295,9 @@ auto RunKeyGeneration(QWidget* parent, int channel,
   // WaitForOpera() runs a nested event loop and returns only after the
   // completion callback has run, so the result is settled when it returns.
   auto result = std::make_shared<std::optional<QString>>();
+  // The window can be closed while the wait's loop runs; the boxes below are
+  // then shown without it.
+  const QPointer<QWidget> window(parent);
 
   GpgOperaHelper::WaitForOpera(
       parent, QObject::tr("Generating"), [=](const OperaWaitingHd& hd) -> void {
@@ -313,7 +316,7 @@ auto RunKeyGeneration(QWidget* parent, int channel,
                 emit UISignalStation::GetInstance()
                     -> SignalKeyDatabaseRefresh();
                 QMessageBox::warning(
-                    parent, QObject::tr("Subkey Not Added"),
+                    window.data(), QObject::tr("Subkey Not Added"),
                     QObject::tr("The key was created, but its subkey could "
                                 "not be added (%1). The key is in your "
                                 "keyring: add a subkey to it from its "
@@ -323,7 +326,7 @@ auto RunKeyGeneration(QWidget* parent, int channel,
                 return;
               }
               if (!err.Ok()) {
-                RaiseFailureMessageBox(parent, err,
+                RaiseFailureMessageBox(window.data(), err,
                                        KeyGenerationErrorDetail(data_obj));
                 return;
               }

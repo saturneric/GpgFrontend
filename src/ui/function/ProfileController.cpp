@@ -546,6 +546,8 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
 
   auto result = std::make_shared<ProfilePackageWriteResult>();
   auto saved = std::make_shared<bool>(false);
+  // The window can be gone by the time the write reports.
+  const QPointer<QWidget> window(parent);
   GpgOperaHelper::WaitForOpera(
       parent, QObject::tr("Saving Profile"), [=](const OperaWaitingHd& op_hd) {
         RunOperaAsync(
@@ -560,7 +562,7 @@ auto MaybeWriteBackPackageSession(QWidget* parent,
                 // The window stays open: the session is still there, so the
                 // changes are still there, and a retry is still possible.
                 QMessageBox::critical(
-                    parent, QObject::tr("Cannot Save Changes"),
+                    window.data(), QObject::tr("Cannot Save Changes"),
                     result->error + "\n\n" + file, QMessageBox::Ok);
                 return;
               }
