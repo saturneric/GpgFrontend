@@ -926,6 +926,35 @@ TEST(TaskLifeCycleTest, AHeldTaskThatThrowsStillEnds) {
   EXPECT_TRUE(destroyed->load());
 }
 
+// A subclass task (Task(QString)) ignored DeliverCallbacksToThisThread and
+// always ended on the application's thread.
+TEST(TaskLifeCycleTest, ASubclassTaskEndsWhereItWasAskedFor) {
+  class NamedTask : public Thread::Task {
+   public:
+    NamedTask() : Task("named_task") {}
+    auto Run() -> int override { return 0; }
+  };
+
+  auto ended_on = std::make_shared<std::atomic<QThread*>>(nullptr);
+  Thread::Task* task = nullptr;
+  {
+    const Thread::DeliverCallbacksToThisThread here;
+    task = new NamedTask();
+  }
+  QObject::connect(task, &Thread::Task::SignalTaskEnd,
+                   [ended_on]() { ended_on->store(QThread::currentThread()); });
+  QEventLoop loop;
+  QObject::connect(task, &Thread::Task::SignalTaskEnd, &loop, &QEventLoop::quit,
+                   Qt::QueuedConnection);
+  QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+  loop.exec();
+
+  EXPECT_EQ(ended_on->load(), QThread::currentThread());
+}
+
 // A task that holds its life cycle may end on two paths at once (it finished,
 // and it was stopped from outside). Only the first end counts: the second
 // would run the callback again and reach the task after it was deleted.

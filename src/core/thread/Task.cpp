@@ -57,7 +57,10 @@ auto CallbackContextOfThisThread() -> QSharedPointer<QObject> {
 class Task::Impl {
  public:
   Impl(Task *parent, QString name)
-      : parent_(parent), uuid_(generate_uuid()), name_(std::move(name)) {
+      : parent_(parent),
+        uuid_(generate_uuid()),
+        name_(std::move(name)),
+        callback_context_(CallbackContextOfThisThread()) {
     init();
   }
 
