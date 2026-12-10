@@ -52,6 +52,7 @@ auto SampleCardStatus() -> QStringList {
       "KEYPAIRINFO 1234ABCD OPENPGP.1 SC - ed25519",
       "KEY-FPR 1 aabbccddeeff00112233445566778899aabbccdd",
       "KEY-TIME 1 1700000000",
+      "SIG-COUNTER 17",
       "SIGCOUNT 42",
   };
 }
@@ -74,6 +75,13 @@ TEST_F(GFCoreTest, OpenPGPCardParsesIdentity) {
 
   // DISP-NAME is stored surname first, it is shown given name first
   EXPECT_EQ(card.card_holder, "Chris Lee");
+}
+
+// scdaemon's LEARN reports how many signatures the card made as SIG-COUNTER.
+TEST_F(GFCoreTest, OpenPGPCardParsesTheSignatureCounter) {
+  const GpgOpenPGPCard card(SampleCardStatus());
+  EXPECT_EQ(card.sig_counter, 17);
+  EXPECT_FALSE(card.additional_card_infos.contains("SIG-COUNTER"));
 }
 
 TEST_F(GFCoreTest, OpenPGPCardParsesChvStatus) {

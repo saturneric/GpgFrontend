@@ -56,6 +56,8 @@ void GpgFrontend::GpgOpenPGPCard::parse_card_info(const QString& name,
     display_sex = value == "1" ? "Male" : value == "2" ? "Female" : "Unknown";
   } else if (name == "CHV-STATUS") {
     parse_chv_status(value);
+  } else if (name == "SIG-COUNTER") {
+    sig_counter = value.trimmed().toInt();
   } else if (name == "EXTCAP") {
     parse_ext_capability(value);
   } else if (name == "KDF") {
