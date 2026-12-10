@@ -187,12 +187,26 @@ TEST(SdkTeardownRaceStress,
     worker = std::make_unique<Caller>(host, released, stop);
     worker->start();
   }
+  // A failed ASSERT returns early: the workers are stopped and joined first,
+  // or they would outlive the flags they read.
+  const auto join = qScopeGuard([&] {
+    stop.store(true, std::memory_order_release);
+    for (auto& worker : workers) worker->wait();
+  });
+  const auto total = [&](std::atomic<int> Caller::* counter) {
+    int sum = 0;
+    for (auto& worker : workers) sum += ((*worker).*counter).load();
+    return sum;
+  };
 
   // Let them get genuinely into the loop before pulling the rug out. Without
   // this the release could land before the first call and the served side of
-  // the test would never be exercised at all.
+  // the test would never be exercised at all. Counted, not timed: a loaded
+  // machine may take long to schedule them.
   const auto iterations = Iterations();
-  QThread::msleep(static_cast<unsigned long>(iterations));
+  ASSERT_TRUE(PollUntil(
+      [&] { return total(&Caller::served_before) >= iterations; }, 60000))
+      << "the workers never got going";
 
   // Shut down in the order ShutdownGpgFrontendModules() does: revoke the
   // grant, wait for calls already past the gate, then sweep. The workers are
@@ -203,7 +217,10 @@ TEST(SdkTeardownRaceStress,
       << "a call that passed the gate before the release never finished";
   const auto swept = Module::ModuleSdkSweepHandles(kRacingModule);
 
-  QThread::msleep(static_cast<unsigned long>(iterations));
+  // And as many calls again into the revoked grant.
+  ASSERT_TRUE(PollUntil(
+      [&] { return total(&Caller::refused_after) >= iterations; }, 60000))
+      << "the workers stopped calling after the release";
   stop.store(true, std::memory_order_release);
 
   int served_before = 0;
