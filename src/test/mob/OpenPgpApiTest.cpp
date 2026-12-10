@@ -683,6 +683,46 @@ TEST(OpenPgpApiKeysTest, AddressesAndKeyIds) {
   EXPECT_LT(GpgFrontend::Mobile::ApiKeyIdOf("BDB8BB6BDDFA8497"), 0);
 }
 
+// A mail application is told what the phone's result sheet says: a
+// signature the analysis rejects is invalid, one whose key may be any of
+// several key pairs' is never confirmed, not even for one's own key.
+TEST(OpenPgpApiSignatureTest, AGoodSignatureIsGradedAsTheResultSheetGradesIt) {
+  using GpgFrontend::Mobile::GoodSignatureResult;
+  const auto read = [](GpgSigValidity validity, bool trust_model,
+                       bool rejected = false) {
+    GpgVerifySigInfo info;
+    info.validity = validity;
+    info.trustModel = trust_model;
+    info.rejected = rejected;
+    return info;
+  };
+  // rPGP: no trust model, so only one's own key is confirmed.
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, false), true),
+      OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, false), false),
+      OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  // GnuPG vouches for a fully valid key; not for one not fully trusted.
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, true), false),
+      OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_NOT_FULLY_TRUSTED, true), false),
+            OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_NOT_FULLY_TRUSTED, true), true),
+            OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  // A signing key several key pairs carry: valid, never confirmed.
+  EXPECT_EQ(GoodSignatureResult(read(GpgSigValidity::kVALID_WITH_ISSUES, false),
+                                true),
+            OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  // A key GnuPG rates never valid: the sheet calls it bad, so is it here.
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_WITH_ISSUES, true, true), true),
+            OpenPgpApiSignature::kINVALID_SIGNATURE);
+}
+
 TEST(OpenPgpApiAppsTest, AllowedByPackageAndCertificate) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

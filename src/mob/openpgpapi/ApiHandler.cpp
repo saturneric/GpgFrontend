@@ -40,6 +40,7 @@
 #include "core/typedef/GFTypedef.h"
 #include "core/utils/GpgUtils.h"
 #include "openpgpapi/ApiKeys.h"
+#include "shell/result_analyse/GpgVerifyResultAnalyse.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -755,20 +756,22 @@ auto OpenPgpApiHandler::sign(Context& ctx, bool detached) -> OpenPgpApiReply {
 
 namespace {
 
-auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
-                     const QString& sender) -> OpenPgpApiSignatureResult {
+auto SignatureResult(int channel, const GpgKeyPtrList& keys, const GFError& err,
+                     const GpgVerifyResult& result, const QString& sender)
+    -> OpenPgpApiSignatureResult {
   OpenPgpApiSignatureResult out;
   const auto signatures = result.GetSignature();
   if (signatures.isEmpty()) return out;
 
   // The first good signature speaks for the message; else the first.
-  auto signature = signatures.first();
-  for (const auto& candidate : signatures) {
-    if (candidate.GetStatus().Ok()) {
-      signature = candidate;
+  qsizetype chosen = 0;
+  for (qsizetype i = 0; i < signatures.size(); ++i) {
+    if (signatures.at(i).GetStatus().Ok()) {
+      chosen = i;
       break;
     }
   }
+  const auto& signature = signatures.at(chosen);
 
   const auto key = KeyOfFingerprint(keys, signature.GetFingerprint());
   out.key_id = key != nullptr
@@ -782,18 +785,19 @@ auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
     out.primary_user_id = out.user_ids.value(0);
   }
 
-  // Confirmed: the key is one's own, or GnuPG's trust model vouches for it.
-  // The rPGP engine has none, so another's key is unconfirmed, as an
-  // uncertified key is to OpenKeychain.
   const bool own = key != nullptr && key->IsPrivateKey();
-  const bool trusted = signature.HasTrustModel() &&
-                       (signature.GetSummary() & kSIGSUM_VALID) != 0 &&
-                       (signature.GetSummary() & kSIGSUM_GREEN) != 0;
   switch (signature.GetStatus().code) {
-    case GFErrorCode::kOK:
-      out.result = own || trusted ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
-                                  : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GFErrorCode::kOK: {
+      // Read as the result sheet reads it: what the analysis finds of the
+      // key behind it is said here too.
+      GpgVerifyResultAnalyse analyse(channel, err, result);
+      analyse.Analyse();
+      const auto analysed = analyse.GetOpInfo().signatures;
+      out.result = chosen < analysed.size()
+                       ? GoodSignatureResult(analysed.at(chosen), own)
+                       : OpenPgpApiSignature::kINVALID_SIGNATURE;
       break;
+    }
     case GFErrorCode::kNO_PUBLIC_KEY:
       out.result = OpenPgpApiSignature::kKEY_MISSING;
       break;
@@ -834,6 +838,32 @@ auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
   return out;
 }
 
+}  // namespace
+
+auto GoodSignatureResult(const GpgVerifySigInfo& analysed, bool own)
+    -> OpenPgpApiSignature {
+  if (analysed.rejected) return OpenPgpApiSignature::kINVALID_SIGNATURE;
+  switch (analysed.validity) {
+    case GpgSigValidity::kFULLY_VALID:
+      // Confirmed: the key is one's own, or GnuPG's trust model vouches for
+      // it. The rPGP engine has none, so another's key is unconfirmed, as
+      // an uncertified key is to OpenKeychain.
+      return own || analysed.trustModel
+                 ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
+                 : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GpgSigValidity::kVALID_NOT_FULLY_TRUSTED:
+      return own ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
+                 : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GpgSigValidity::kVALID_WITH_ISSUES:
+      // Valid, but not to be credited to one identity: not even one's own.
+      return OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    default:
+      return OpenPgpApiSignature::kINVALID_SIGNATURE;
+  }
+}
+
+namespace {
+
 auto IsClearSigned(const GFBuffer& input) -> bool {
   return input.ConvertToQByteArray().trimmed().startsWith(
       "-----BEGIN PGP SIGNED MESSAGE-----");
@@ -863,8 +893,8 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
                    tr("Not verified: %1").arg(Describe(err)));
     }
     auto reply = Success();
-    reply.signature =
-        SignatureResult(ctx.keys, result, ctx.call.sender_address);
+    reply.signature = SignatureResult(ctx.channel, ctx.keys, err, result,
+                                      ctx.call.sender_address);
     reply.decryption = OpenPgpApiDecryption::kNOT_ENCRYPTED;
     const auto content = ExtractParams<GFBuffer>(data, 1);
     if (!metadata_only && signature.Empty()) reply.output = content;
@@ -932,8 +962,8 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
   reply.decryption = decrypt_result.MessageIntegrityProtected()
                          ? OpenPgpApiDecryption::kENCRYPTED
                          : OpenPgpApiDecryption::kINSECURE;
-  reply.signature =
-      SignatureResult(ctx.keys, verify_result, ctx.call.sender_address);
+  reply.signature = SignatureResult(ctx.channel, ctx.keys, err, verify_result,
+                                    ctx.call.sender_address);
   reply.metadata = OpenPgpApiMetadata{
       decrypt_result.Filename(), QStringLiteral("application/octet-stream"), 0,
       static_cast<qint64>(plain.Size())};

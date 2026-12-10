@@ -38,6 +38,7 @@
 #include "core/model/GFBuffer.h"
 #include "openpgpapi/ApiApps.h"
 #include "plat/common/PlatformOpenPgpApi.h"
+#include "shell/result_analyse/GpgOpResultInfo.h"
 
 /**
  * @file ApiHandler.h
@@ -132,5 +133,21 @@ class OpenPgpApiHandler {
   auto autocrypt_status(Context& ctx) -> OpenPgpApiReply;
   auto address_lookup(Context& ctx) -> OpenPgpApiReply;
 };
+
+/**
+ * @brief The API's result for a signature the engine found good, from the
+ * shell's reading of it (GpgVerifyResultAnalyse), so that a mail application
+ * is told what the phone's own result sheet says: one the analysis rejects
+ * (GnuPG rates its key never valid) is invalid; one valid with issues (its
+ * signing key is in several key pairs, or GnuPG flags it) is never
+ * confirmed; else it is confirmed when the key is one's own (@p own) or a
+ * trust model vouches for it.
+ *
+ * @param analysed the signature as the analysis read it
+ * @param own the signing key is one's own
+ * @return kVALID_KEY_CONFIRMED, kVALID_KEY_UNCONFIRMED or kINVALID_SIGNATURE
+ */
+auto GoodSignatureResult(const GpgVerifySigInfo& analysed, bool own)
+    -> OpenPgpApiSignature;
 
 }  // namespace GpgFrontend::Mobile
