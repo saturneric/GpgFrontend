@@ -73,17 +73,24 @@ auto CopyWideSecret(const wchar_t* text, int len, uint8_t* out, std::size_t cap,
   return fits;
 }
 
-/// What Windows says about `code`.
+/// What Windows says about `code`, as UTF-8: gfpipe reads it as such, and
+/// the ANSI code page would garble it in most languages.
 auto Reason(DWORD code) -> std::string {
-  std::array<char, 256> buffer{};
-  const auto n = FormatMessageA(
+  std::array<wchar_t, 512> buffer{};
+  auto n = FormatMessageW(
       FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, code,
       0, buffer.data(), static_cast<DWORD>(buffer.size()), nullptr);
-  std::string text(buffer.data(), n);
-  while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
-    text.pop_back();
-  }
-  return text.empty() ? "error " + std::to_string(code) : text;
+  while (n > 0 && (buffer[n - 1] == L'\n' || buffer[n - 1] == L'\r')) --n;
+  const auto len = static_cast<int>(n);
+  const int size = len == 0
+                       ? 0
+                       : WideCharToMultiByte(CP_UTF8, 0, buffer.data(), len,
+                                             nullptr, 0, nullptr, nullptr);
+  if (size <= 0) return "error " + std::to_string(code);
+  std::string text(static_cast<std::size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, buffer.data(), len, text.data(), size,
+                      nullptr, nullptr);
+  return text;
 }
 
 /// Credential Manager keys an entry by one target name.
