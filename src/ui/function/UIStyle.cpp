@@ -154,11 +154,131 @@ void SetChip(QLabel* label, const QString& text, const QColor& color) {
                      .arg(color.name(QColor::HexRgb), text.toHtmlEscaped()));
 }
 
-void SetLabelTextColor(QLabel* label, const QColor& color) {
+namespace {
+
+/// The dynamic property a toned label keeps its tone in.
+constexpr auto kTextToneProperty = "gfTextTone";
+
+/// Set on a widget once a TextToneKeeper watches it.
+constexpr auto kToneKeptProperty = "gfTextToneKept";
+
+/// The item data role a toned cell keeps its tone in.
+constexpr int kTextToneRole = Qt::UserRole + 0x7654;
+
+void PaintLabelText(QLabel* label, const QColor& color) {
+  // Also what ends the PaletteChange that setPalette() sends back.
+  if (label->palette().color(QPalette::WindowText) == color) return;
   auto palette = label->palette();
   palette.setColor(QPalette::WindowText, color);
   label->setPalette(palette);
 }
+
+void ApplyLabelTextTone(QLabel* label) {
+  const auto tone = label->property(kTextToneProperty);
+  if (!tone.isValid()) return;
+  // From the application's palette rather than the label's own, which holds
+  // the colour painted last, or its parent's, which a stylesheet can tint.
+  PaintLabelText(label, TextToneColor(QApplication::palette(label),
+                                      static_cast<TextTone>(tone.toInt())));
+}
+
+void ApplyItemTextTones(QAbstractItemModel* model, const QPalette& palette,
+                        const QModelIndex& parent = {}) {
+  for (int row = 0; row < model->rowCount(parent); ++row) {
+    for (int column = 0; column < model->columnCount(parent); ++column) {
+      const auto index = model->index(row, column, parent);
+      const auto tone = index.data(kTextToneRole);
+      if (tone.isValid()) {
+        model->setData(
+            index,
+            QBrush(TextToneColor(palette, static_cast<TextTone>(tone.toInt()))),
+            Qt::ForegroundRole);
+      }
+      if (column == 0 && model->hasChildren(index)) {
+        ApplyItemTextTones(model, palette, index);
+      }
+    }
+  }
+}
+
+/**
+ * @brief Colours a toned label, or the toned cells of a view, again when the
+ * theme changes.
+ *
+ * One per watched widget, as its child. No Q_OBJECT: it declares no signals or
+ * slots.
+ */
+class TextToneKeeper : public QObject {
+ public:
+  explicit TextToneKeeper(QWidget* watched) : QObject(watched) {
+    watched->installEventFilter(this);
+  }
+
+  static void Watch(QWidget* widget) {
+    if (widget->property(kToneKeptProperty).toBool()) return;
+    widget->setProperty(kToneKeptProperty, true);
+    new TextToneKeeper(widget);
+  }
+
+ protected:
+  auto eventFilter(QObject* watched, QEvent* event) -> bool override {
+    if (event->type() == QEvent::PaletteChange) {
+      if (auto* label = qobject_cast<QLabel*>(watched)) {
+        ApplyLabelTextTone(label);
+      } else if (auto* view = qobject_cast<QAbstractItemView*>(watched);
+                 view != nullptr && view->model() != nullptr) {
+        ApplyItemTextTones(view->model(), QApplication::palette(view));
+      }
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
+
+}  // namespace
+
+void SetLabelTextColor(QLabel* label, const QColor& color) {
+  // A colour given outright is no longer a tone.
+  label->setProperty(kTextToneProperty, QVariant());
+  auto palette = label->palette();
+  palette.setColor(QPalette::WindowText, color);
+  label->setPalette(palette);
+}
+
+auto TextToneColor(const QPalette& palette, TextTone tone) -> QColor {
+  switch (tone) {
+    case TextTone::kNORMAL:
+      break;
+    case TextTone::kMUTED:
+      return MutedTextColor(palette);
+    case TextTone::kPOSITIVE:
+      return AccentColor(palette, true);
+    case TextTone::kLINK:
+      return palette.color(QPalette::Link);
+    case TextTone::kWARNING:
+      return WarningColor(palette);
+    case TextTone::kDANGER:
+      return DangerColor(palette);
+  }
+  return palette.color(QPalette::WindowText);
+}
+
+void SetLabelTextTone(QLabel* label, TextTone tone) {
+  label->setProperty(kTextToneProperty, static_cast<int>(tone));
+  TextToneKeeper::Watch(label);
+  ApplyLabelTextTone(label);
+}
+
+void SetItemTextTone(QTableWidgetItem* item, TextTone tone) {
+  item->setData(kTextToneRole, static_cast<int>(tone));
+  item->setForeground(TextToneColor(QApplication::palette(), tone));
+}
+
+void SetItemTextTone(QStandardItem* item, TextTone tone) {
+  item->setData(static_cast<int>(tone), kTextToneRole);
+  item->setForeground(TextToneColor(QApplication::palette(), tone));
+}
+
+void KeepItemTextTones(QAbstractItemView* view) { TextToneKeeper::Watch(view); }
 
 auto CreateCard(const QString& title, QWidget* content, QWidget* parent)
     -> QFrame* {
@@ -209,7 +329,7 @@ auto CreateDetailLabel(const QString& text, QWidget* parent) -> QLabel* {
   font.setPointSizeF(font.pointSizeF() * 0.92);
   label->setFont(font);
 
-  SetLabelTextColor(label, MutedTextColor(label->palette()));
+  SetLabelTextTone(label, TextTone::kMUTED);
   return label;
 }
 
@@ -276,8 +396,7 @@ auto CreateDialogHeader(const QString& icon, const QString& title,
   if (!subtitle.isEmpty()) {
     auto* subtitle_label = new QLabel(subtitle, parent);
     subtitle_label->setWordWrap(true);
-    SetLabelTextColor(subtitle_label,
-                      MutedTextColor(subtitle_label->palette()));
+    SetLabelTextTone(subtitle_label, TextTone::kMUTED);
     header->addWidget(subtitle_label);
   }
 

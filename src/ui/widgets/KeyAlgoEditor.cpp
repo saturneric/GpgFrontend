@@ -107,7 +107,7 @@ KeyAlgoEditor::KeyAlgoEditor(int channel, QList<KeyAlgo> algos, QWidget* parent)
   form_->addRow(tr("Usage"), usage_row_);
   form_->addRow(tr("Expires"), expiry_);
   // Said while the choice is made, as the no-passphrase warning is.
-  SetLabelTextColor(curve_warning_, WarningColor(palette()));
+  SetLabelTextTone(curve_warning_, TextTone::kWARNING);
   form_->addRow(curve_warning_);
   set_row_visible(curve_warning_, false);
 

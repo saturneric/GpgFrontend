@@ -181,6 +181,62 @@ void GF_UI_EXPORT PaintTabCloseMark(QPainter* painter, const QPointF& center,
  */
 void GF_UI_EXPORT SetLabelTextColor(QLabel* label, const QColor& color);
 
+/// @brief What a coloured text says, whichever theme it is painted in.
+enum class TextTone : std::uint8_t {
+  kNORMAL,    ///< the ordinary text colour
+  kMUTED,     ///< MutedTextColor()
+  kPOSITIVE,  ///< AccentColor(palette, true)
+  kLINK,      ///< the palette's link colour
+  kWARNING,   ///< WarningColor()
+  kDANGER,    ///< DangerColor()
+};
+
+/**
+ * @brief The colour a tone has in @p palette.
+ *
+ * @param palette the palette the text is painted in
+ * @param tone what the text says
+ * @return one of the colours above
+ */
+auto GF_UI_EXPORT TextToneColor(const QPalette& palette, TextTone tone)
+    -> QColor;
+
+/**
+ * @brief Recolour a plain label by tone, and keep it so.
+ *
+ * SetLabelTextColor() fixes a colour worked out from the palette of the
+ * moment, so a switch between light and dark leaves a grey meant for a white
+ * window on a dark one. A tone is worked out again from the application
+ * palette whenever the label's palette changes. A later SetLabelTextColor()
+ * on the label ends it.
+ *
+ * @param label the label to recolour
+ * @param tone what its text says
+ */
+void GF_UI_EXPORT SetLabelTextTone(QLabel* label, TextTone tone);
+
+/**
+ * @brief Colour an item view's cell by tone.
+ *
+ * The tone is kept in the item, and a view given to KeepItemTextTones()
+ * colours it again when the theme changes.
+ *
+ * @param item the cell
+ * @param tone what its text says
+ */
+void GF_UI_EXPORT SetItemTextTone(QTableWidgetItem* item, TextTone tone);
+
+/// @copydoc SetItemTextTone(QTableWidgetItem*, TextTone)
+void GF_UI_EXPORT SetItemTextTone(QStandardItem* item, TextTone tone);
+
+/**
+ * @brief Colour the cells of @p view given a tone again when its palette
+ * changes.
+ *
+ * @param view the view; its model may be replaced later
+ */
+void GF_UI_EXPORT KeepItemTextTones(QAbstractItemView* view);
+
 /**
  * @brief Wrap content in a titled card.
  *

@@ -181,9 +181,7 @@ MetaListPanel::MetaListPanel(QWidget* parent) : QWidget(parent) {
   // rather than made transparent: a checkbox draws its own box out of Base, and
   // a transparent Base is a checkbox nobody can see.
   tree_->viewport()->setAutoFillBackground(false);
-  auto blended = tree_->palette();
-  blended.setColor(QPalette::Base, blended.color(QPalette::Window));
-  tree_->setPalette(blended);
+  blend_view_palette();
 
   layout->addWidget(tree_, 0, Qt::AlignTop);
 
@@ -210,6 +208,22 @@ MetaListPanel::MetaListPanel(QWidget* parent) : QWidget(parent) {
         rows_[index].checked = checked;
         emit SignalRowToggled(index, checked);
       });
+}
+
+void MetaListPanel::blend_view_palette() {
+  // The panel's own window colour: on a theme change the panel hears of it
+  // before the view does, and the view's Base is its own, so it would keep the
+  // old one.
+  auto blended = tree_->palette();
+  blended.setColor(QPalette::Base, palette().color(QPalette::Window));
+  tree_->setPalette(blended);
+}
+
+void MetaListPanel::changeEvent(QEvent* event) {
+  QWidget::changeEvent(event);
+  if (event->type() != QEvent::PaletteChange) return;
+  blend_view_palette();
+  rebuild();
 }
 
 void MetaListPanel::SetRows(const QList<MetaListRow>& rows) {

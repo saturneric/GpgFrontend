@@ -189,7 +189,15 @@ class GF_UI_EXPORT MetaListPanel : public QWidget {
    */
   void SignalRowToggled(int index, bool checked);
 
+ protected:
+  /// @brief Builds the rows again when the theme changes: their colours are
+  /// worked out from the palette as they are built.
+  void changeEvent(QEvent* event) override;
+
  private:
+  /// @brief Let the view take the window's colour for its own background.
+  void blend_view_palette();
+
   /// @brief Drop every item and build the list again.
   void rebuild();
 

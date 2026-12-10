@@ -125,6 +125,25 @@ TEST(UIStyleTest, TheDarkFusionPaletteIsDark) {
 // Checked in code under a QSignalBlocker, as the key generation dialogs turn
 // Expert Mode on: the switch must be drawn on. Its knob only followed
 // toggled(), which the blocker suppresses.
+TEST(UIStyleTest, EachToneIsTheColourOfItsTheme) {
+  using UI::TextTone;
+  for (const auto& p : {LightPalette(), DarkPalette()}) {
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kNORMAL),
+              p.color(QPalette::WindowText));
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kMUTED), UI::MutedTextColor(p));
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kPOSITIVE),
+              UI::AccentColor(p, true));
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kLINK), p.color(QPalette::Link));
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kWARNING), UI::WarningColor(p));
+    EXPECT_EQ(UI::TextToneColor(p, TextTone::kDANGER), UI::DangerColor(p));
+  }
+
+  // Why a label keeps its tone rather than a colour: the muted grey for a
+  // light window is not the one for a dark window.
+  EXPECT_NE(UI::TextToneColor(LightPalette(), TextTone::kMUTED),
+            UI::TextToneColor(DarkPalette(), TextTone::kMUTED));
+}
+
 TEST(ToggleSwitchTest, CheckedUnderASignalBlockerIsDrawnOn) {
   RunOnMainThread([] {
     UI::ToggleSwitch on(u"Expert Mode"_s);
