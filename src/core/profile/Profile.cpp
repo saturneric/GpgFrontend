@@ -449,6 +449,13 @@ auto PackagedProfile::Mount(const ProfileMountContext &ctx)
     const auto peeked =
         PeekProfilePackageManifest(package_path_, ctx.passphrase);
     if (peeked.Ok()) declared_bytes_ = peeked.manifest.uncompressed_bytes;
+
+    // The one answer worth acting on here. Provisioned now, the storage would
+    // be kept, sized by the guess, for the right passphrase that follows, and
+    // that one would never get to peek.
+    if (peeked.status == ProfilePackageReadStatus::kBAD_PASSPHRASE) {
+      return {ProfileMountStatus::kBAD_PASSPHRASE, peeked.detail};
+    }
   }
 
   // The storage is what decides where the tree may be unpacked, so it has to

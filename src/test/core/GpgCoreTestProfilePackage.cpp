@@ -1841,6 +1841,36 @@ TEST(PackagedProfileTest, TheWrongPassphraseLeavesNothingBehind) {
                   .isEmpty());
 }
 
+// A mistyped passphrase claims no storage: claimed then, it would be kept,
+// sized from the compressed file, for the right passphrase that follows, and
+// a profile that compressed well would not fit in it.
+TEST(PackagedProfileTest, AWrongPassphraseClaimsNoStorageForTheRightOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.passphrase = GFBuffer(QString("pass"));
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  PackagedProfile packaged(package, dir.path());
+  EXPECT_EQ(packaged.Mount({GFBuffer(QString("wrong")), 3}).status,
+            ProfileMountStatus::kBAD_PASSPHRASE);
+  EXPECT_TRUE(packaged.Root().isEmpty())
+      << "storage was claimed before the passphrase was known to be right";
+
+  const auto mounted = packaged.Mount({request.passphrase, 3});
+  ASSERT_TRUE(mounted.Ok()) << mounted.detail.toStdString();
+  EXPECT_GT(packaged.Manifest().uncompressed_bytes, 0);
+
+  const auto session_root = packaged.Root();
+  packaged.Unmount(ProfileUnmountMode::kNORMAL);
+  EXPECT_FALSE(QFileInfo::exists(session_root));
+}
+
 TEST(PackagedProfileTest, ALayoutFromTheFutureIsRefusedBeforeAdoption) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
