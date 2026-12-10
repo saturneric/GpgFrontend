@@ -30,6 +30,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QDir>
 #include <QLabel>
 #include <algorithm>
 
@@ -118,5 +119,33 @@ TEST(FilePathBarTest, ResizingRefitsWithoutLeavingOldCrumbsBehind) {
     EXPECT_FALSE(ShowsCrumb(bar, u"…"_s));
   });
 }
+
+#ifdef _WIN32
+// A network share keeps its "//server/share" root: every crumb pointed to
+// "/server/..." on the current drive.
+TEST(FilePathBarTest, ANetworkShareKeepsItsRoot) {
+  RunOnMainThread([]() {
+    UI::FilePathBar bar;
+    bar.SetPath(u"//server/share/dir"_s);
+    bar.resize(1400, 32);
+    bar.show();
+    QApplication::processEvents();
+
+    QStringList requested;
+    QObject::connect(&bar, &UI::FilePathBar::SignalPathRequested,
+                     [&requested](const QString& path) { requested << path; });
+    const auto buttons = bar.findChildren<QAbstractButton*>();
+    const auto root = std::find_if(
+        buttons.cbegin(), buttons.cend(), [](const QAbstractButton* b) {
+          return b->text() == QDir::toNativeSeparators(u"//server/share"_s);
+        });
+    ASSERT_NE(root, buttons.cend());
+    (*root)->click();
+
+    ASSERT_EQ(requested.size(), 1);
+    EXPECT_EQ(QDir::cleanPath(requested.front()), u"//server/share"_s);
+  });
+}
+#endif
 
 }  // namespace GpgFrontend::Test
