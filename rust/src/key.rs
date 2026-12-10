@@ -130,6 +130,16 @@ pub struct ExtractedMetadata {
 /// The revocation is verified, not merely matched by its Issuer subpacket, so a
 /// fabricated revocation smuggled into a foreign certificate is never honored,
 /// and a genuine self-revocation always is. See [[project_rpgp_rfc9580_verify_gaps]].
+///
+/// A revocation is never lifted by a newer self-certification of the same
+/// User ID. This is deliberately stricter than GnuPG and Sequoia, which both
+/// un-revoke a User ID that its owner certifies again after revoking it. What
+/// a user sees: such a User ID is listed revoked, and a v4 key whose only User
+/// ID it is shows no usable capabilities and no expiry, and its signatures are
+/// reported as not authorized (the key is usable again once it gets a new User
+/// ID). GpgFrontend never writes such a certification itself: changing the
+/// expiry skips a revoked User ID (`update_primary_expiration`), and adding
+/// one with a revoked User ID's text is refused (`add_user_id_at`).
 pub(crate) fn is_user_id_revoked(primary: &PublicKey, user: &SignedUser) -> bool {
     user_id_revoked_at(primary, user, None)
 }
@@ -3156,6 +3166,8 @@ const MAX_SIGNATURE_CHECKS: usize = 4096;
 // * Of a duplicate's unhashed area only an issuer agreeing with one already
 //   named, and an embedded primary key binding that verifies, are taken
 //   over; sequoia merges the whole area.
+// * A User ID revocation stays in force when the User ID is certified
+//   again later; sequoia (and GnuPG) un-revoke it. See `is_user_id_revoked`.
 //
 // Deviation: stored secret key material always wins; an incoming secret
 // only fills a key that has none. A GnuPG stub (S2K 101 "GNU", mode 1001
