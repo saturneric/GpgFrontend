@@ -326,9 +326,6 @@ auto main(int argc, char* argv[]) -> int {
       }
     }
 
-    // Left at its default, this reads as a crash, and a crash is relaunched:
-    // every report would start another instance, for ever.
-    ctx->rtn = GpgFrontend::kNonRestartCode;
     ShutdownGlobalBasicEnv(ctx, &GpgFrontend::UI::RelaunchApplication);
     return rtn;
   }

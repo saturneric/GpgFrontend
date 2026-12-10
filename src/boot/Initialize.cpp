@@ -444,6 +444,10 @@ auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
   return arguments;
 }
 
+auto IsRelaunchRequested(int rtn) -> bool {
+  return rtn == GpgFrontend::kDeepRestartCode;
+}
+
 void AbandonProcess(int exit_code) {
   // Honour a pending deep restart even though teardown wedged, otherwise the
   // process would just disappear instead of coming back.
@@ -465,8 +469,7 @@ void ShutdownGlobalBasicEnv(const BootCxtWPtr &p_ctx,
   // Capture relaunch parameters now, on the main thread and while qApp is still
   // valid, so a pending deep restart can be honoured even if teardown wedges
   // and the watchdog has to force-exit (see PerformDeepRestartRelaunch).
-  if (ctx->rtn == GpgFrontend::kDeepRestartCode ||
-      ctx->rtn == GpgFrontend::kCrashCode) {
+  if (IsRelaunchRequested(ctx->rtn)) {
     QStringList args = qApp->arguments();
     if (!args.isEmpty()) {
       // The .AppImage file inside an AppImage, not its temporary mount.

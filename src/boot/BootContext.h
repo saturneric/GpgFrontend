@@ -51,7 +51,9 @@ struct BootContext {
   bool gather_external_gnupg_info = false;
   bool unit_test_mode = false;
 
-  int rtn = GpgFrontend::kCrashCode;
+  /// How the program ended; shutdown starts the next instance only for
+  /// kDeepRestartCode (see IsRelaunchRequested()).
+  int rtn = GpgFrontend::kNonRestartCode;
 
   /// The exit code when shutdown wedges and the watchdog ends the process: a
   /// test program sets its result here, so a hang at exit does not turn a

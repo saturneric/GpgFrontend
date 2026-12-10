@@ -68,6 +68,17 @@ auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
     -> QStringList;
 
 /**
+ * @brief Whether a program that ended with @p rtn starts its next instance.
+ *
+ * Only a deep restart does. Nothing reaching shutdown is a crash, so the crash
+ * code is not one: a caller that forgot to set BootContext::rtn would
+ * otherwise relaunch itself for ever.
+ *
+ * @param rtn BootContext::rtn
+ */
+auto IsRelaunchRequested(int rtn) -> bool;
+
+/**
  * @brief Leave at once when teardown cannot finish: the profile is given back,
  * a pending deep restart is still honoured, and no destructor runs.
  *

@@ -52,8 +52,18 @@ TEST(BootContextTest, FlagsAreOffUnlessSet) {
 
   EXPECT_FALSE(ctx->unit_test_mode);
   EXPECT_FALSE(ctx->gather_external_gnupg_info);
+  EXPECT_EQ(ctx->rtn, kNonRestartCode);
 
   ctx->~BootContext();
+}
+
+// rtn defaulted to the crash code, and shutdown relaunched on it: a program
+// that forgot to set it started itself again for ever.
+TEST(BootContextTest, OnlyADeepRestartRelaunches) {
+  EXPECT_TRUE(IsRelaunchRequested(kDeepRestartCode));
+  for (const auto rtn : {kNonRestartCode, kRestartCode, kCrashCode, 1, 2}) {
+    EXPECT_FALSE(IsRelaunchRequested(rtn)) << rtn;
+  }
 }
 
 TEST(BootContextTest, CoreInitArgsAreOffUnlessSet) {

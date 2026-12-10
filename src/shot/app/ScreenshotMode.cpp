@@ -983,9 +983,6 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
 #endif
   }
 
-  // Anything but a deep restart or the crash default, which would make
-  // shutdown relaunch this very command line.
-  ctx->rtn = rtn;
   ShutdownGlobalBasicEnv(ctx, &UI::RelaunchApplication);
   KillAgents(run);
   return rtn;
