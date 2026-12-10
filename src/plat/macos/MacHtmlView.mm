@@ -43,12 +43,14 @@
 #include <map>
 #include <memory>
 
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformHtmlView.h"
 #include "ui/html/HtmlViewService.h"
 
 #import <WebKit/WebKit.h>
 
 namespace HtmlView = GpgFrontend::UI::HtmlView;
+using GpgFrontend::WipeByteArray;
 using GpgFrontend::UI::HtmlViewService;
 
 namespace {
@@ -80,11 +82,6 @@ auto Fail() -> NSError* {
   return [NSError errorWithDomain:NSURLErrorDomain
                              code:NSURLErrorResourceUnavailable
                          userInfo:nil];
-}
-
-void Wipe(QByteArray& bytes) {
-  if (!bytes.isEmpty()) bytes.fill('\0');
-  bytes.clear();
 }
 
 }  // namespace
@@ -132,13 +129,13 @@ API_AVAILABLE(macos(12.0))
 }
 
 - (void)dealloc {
-  Wipe(document_);
+  WipeByteArray(document_);
 }
 
 - (void)load:(const QString&)session
     document:(const QByteArray&)document
         into:(WKWebView*)web_view {
-  Wipe(document_);
+  WipeByteArray(document_);
   session_ = session;
   document_ = document;
   NSURL* url = [NSURL
@@ -154,7 +151,7 @@ API_AVAILABLE(macos(12.0))
 
 - (void)clear:(WKWebView*)web_view {
   session_.clear();
-  Wipe(document_);
+  WipeByteArray(document_);
   awaiting_load_ = false;
   expected_navigation_ = nil;
   expected_main_ = [NSURL URLWithString:@"about:blank"];
@@ -170,7 +167,7 @@ API_AVAILABLE(macos(12.0))
   }
   tasks_.clear();
   session_.clear();
-  Wipe(document_);
+  WipeByteArray(document_);
   awaiting_load_ = false;
   expected_navigation_ = nil;
   expected_main_ = nil;

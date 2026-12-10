@@ -43,6 +43,7 @@
 #include <memory>
 #include <utility>
 
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformWebEditor.h"
 #include "ui/html/WebEditorDocument.h"
 #include "ui/html/WebEditorService.h"
@@ -50,6 +51,7 @@
 #import <WebKit/WebKit.h>
 
 namespace WebEditor = GpgFrontend::UI::WebEditor;
+using GpgFrontend::WipeByteArray;
 using GpgFrontend::UI::WebEditorRestarts;
 using GpgFrontend::UI::WebEditorService;
 
@@ -112,11 +114,6 @@ auto Fail() -> NSError* {
   return [NSError errorWithDomain:NSURLErrorDomain
                              code:NSURLErrorResourceUnavailable
                          userInfo:nil];
-}
-
-void Wipe(QByteArray& bytes) {
-  if (!bytes.isEmpty()) bytes.fill('\0');
-  bytes.clear();
 }
 
 }  // namespace
@@ -188,7 +185,7 @@ API_AVAILABLE(macos(12.0))
 }
 
 - (void)dealloc {
-  for (auto& json : outbox_) Wipe(json);
+  for (auto& json : outbox_) WipeByteArray(json);
 }
 
 - (void)loadInto:(WKWebView*)web_view {
@@ -220,7 +217,7 @@ API_AVAILABLE(macos(12.0))
   awaiting_load_ = false;
   expected_navigation_ = nil;
   expected_main_ = nil;
-  for (auto& json : outbox_) Wipe(json);
+  for (auto& json : outbox_) WipeByteArray(json);
   outbox_.clear();
 }
 
@@ -369,7 +366,7 @@ API_AVAILABLE(macos(12.0))
   const auto early = std::exchange(outbox_, {});
   for (auto json : early) {
     [self post:json to:webView];
-    Wipe(json);
+    WipeByteArray(json);
   }
   WebEditorService::Instance().Ready(kOwner, editor_);
 }
