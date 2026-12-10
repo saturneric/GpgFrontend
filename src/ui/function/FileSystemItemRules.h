@@ -98,8 +98,9 @@ auto GF_UI_EXPORT ValidateFileSystemItemName(
  * @brief Whether a move would put an item inside itself.
  *
  * Covers both the item dropped onto itself and the item dropped into one of
- * its own descendants. Pure: the caller reports whether the source is a
- * directory, since only a directory can contain anything.
+ * its own descendants, also through a link that points there. The caller
+ * reports whether the source is a directory, since only a directory can
+ * contain anything.
  *
  * @param source_path the item being dragged
  * @param target_dir the directory it was dropped on

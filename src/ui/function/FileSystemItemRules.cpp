@@ -62,7 +62,7 @@ auto HasWindowsForbiddenCharacter(const QString& name) -> bool {
 }
 
 /**
- * @brief A path both cleaned and, on Windows, brought to one separator.
+ * @brief A path made absolute and cleaned, which brings its separators to "/".
  *
  * The comparisons below are plain string comparisons, so the two sides have to
  * agree on how a path is spelled before they meet.
@@ -71,6 +71,14 @@ auto NormalizedAbsolutePath(const QString& path) -> QString {
   auto normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 
   return normalized;
+}
+
+/// Whether @p target is @p source, or under it when @p source_is_dir.
+auto IsSameOrUnder(const QString& source, const QString& target,
+                   bool source_is_dir) -> bool {
+  if (source == target) return true;
+  if (!source_is_dir) return false;
+  return target.startsWith(source + "/");
 }
 
 }  // namespace
@@ -116,14 +124,17 @@ auto ValidateFileSystemItemName(const QString& name,
 auto IsMoveIntoItselfOrChild(const QString& source_path,
                              const QString& target_dir, bool source_is_dir)
     -> bool {
-  const auto source = NormalizedAbsolutePath(source_path);
-  const auto target = NormalizedAbsolutePath(target_dir);
+  if (IsSameOrUnder(NormalizedAbsolutePath(source_path),
+                    NormalizedAbsolutePath(target_dir), source_is_dir)) {
+    return true;
+  }
 
-  if (source == target) return true;
-
-  if (!source_is_dir) return false;
-
-  return target.startsWith(source + "/");
+  // Through links as well: a folder dropped on a link that points inside it
+  // was copied into itself again and again.
+  const auto source = QFileInfo(source_path).canonicalFilePath();
+  const auto target = QFileInfo(target_dir).canonicalFilePath();
+  if (source.isEmpty() || target.isEmpty()) return false;
+  return IsSameOrUnder(source, target, source_is_dir);
 }
 
 auto IsSameDirectoryOperation(const QStringList& source_paths,

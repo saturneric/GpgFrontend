@@ -162,6 +162,26 @@ TEST(FileSystemItemRulesTest, DropTargetsAreComparedAfterCleaning) {
   EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/a/", "/x/a", true));
 }
 
+#ifndef _WIN32
+// A folder dropped on a link that points inside it is a drop into itself: the
+// copy found its own new folder in the tree and copied it again, 128 deep.
+TEST(FileSystemItemRulesTest, AFolderCannotBeDroppedOnALinkIntoItself) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto folder = dir.path() + "/A";
+  ASSERT_TRUE(QDir().mkpath(folder + "/sub"));
+  ASSERT_TRUE(QFile::link(folder + "/sub", dir.path() + "/L"));
+  ASSERT_TRUE(QFile::link(folder, dir.path() + "/same"));
+
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/L", true));
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/same", true));
+  // A link elsewhere is a folder like any other.
+  ASSERT_TRUE(QDir().mkpath(dir.path() + "/B"));
+  ASSERT_TRUE(QFile::link(dir.path() + "/B", dir.path() + "/toB"));
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/toB", true));
+}
+#endif
+
 TEST(FileSystemItemRulesTest, ADropIsANoOpOnlyWhenEverySourceIsAlreadyThere) {
   EXPECT_TRUE(UI::IsSameDirectoryOperation({"/x/a", "/x/b"}, "/x"));
   EXPECT_TRUE(UI::IsSameDirectoryOperation({"/x/./a"}, "/x"));
