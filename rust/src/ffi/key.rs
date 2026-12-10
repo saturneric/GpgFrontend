@@ -1039,6 +1039,8 @@ pub extern "C" fn gfr_crypto_canonicalize_key_block(
 
 /// Keep only the certificates in `key_block` whose primary key was asked for.
 ///
+/// `key_block` is armored text or binary packets.
+///
 /// `wanted` holds full fingerprints or 16-hex-digit key IDs, one per line. On
 /// success `*out_public_block` is the kept certificates, armored, or null when
 /// none matched, and `*out_dropped` the number left out. Free the block with
@@ -1063,7 +1065,8 @@ pub extern "C" fn gfr_crypto_filter_public_keys(
     }
 
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        let block = unsafe { key_block.as_str() }?;
+        // Armored or binary, as an import takes either.
+        let block = unsafe { key_block.as_slice() }.ok_or(GfrStatus::ErrorInvalidInput)?;
         let wanted = unsafe { wanted.as_str() }?;
         let wanted: Vec<&str> = wanted.lines().filter(|l| !l.trim().is_empty()).collect();
 

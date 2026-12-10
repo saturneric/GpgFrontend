@@ -1858,7 +1858,7 @@ pub struct FilteredPublicKeys {
     pub dropped: usize,
 }
 
-/// Keep only the certificates in `key_blocks` whose primary key is one of
+/// Keep only the certificates in `key_data` whose primary key is one of
 /// `wanted`: a full fingerprint, or a 16-hex-digit key ID. Shorter IDs are
 /// never matched, since anyone can make a key with a chosen short ID.
 ///
@@ -1866,8 +1866,10 @@ pub struct FilteredPublicKeys {
 /// importing that verbatim let a server, or anyone between it and an
 /// `http://` URL, slip in keys nobody asked for. Secret blocks are reduced
 /// to their public part, which is all a key server has any business sending.
+///
+/// `key_data` is armored text or binary packets, as an import takes either.
 pub fn filter_public_keys_internal(
-    key_blocks: &str,
+    key_data: &[u8],
     wanted: &[&str],
 ) -> Result<FilteredPublicKeys, GfrStatus> {
     let normalise = |s: &str| -> String {
@@ -1882,14 +1884,29 @@ pub fn filter_public_keys_internal(
         .filter(|w| w.len() >= 16)
         .collect();
 
-    let key_blocks = stripped_key_text(key_blocks);
     let mut certs: Vec<SignedPublicKey> = Vec::new();
-    for block in split_pgp_blocks(&key_blocks) {
-        if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
-            certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+    match std::str::from_utf8(key_data) {
+        Ok(text) if text.contains("-----BEGIN PGP") => {
+            let key_blocks = stripped_key_text(text);
+            for block in split_pgp_blocks(&key_blocks) {
+                if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
+                    certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+                }
+                if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
+                    certs.extend(pk_iter.flatten());
+                }
+            }
         }
-        if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
-            certs.extend(pk_iter.flatten());
+        _ => {
+            // Binary: secret certificates first, as a key file holds one kind.
+            if let Ok(sk_iter) = SignedSecretKey::from_bytes_many(key_data) {
+                certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+            }
+            if certs.is_empty()
+                && let Ok(pk_iter) = SignedPublicKey::from_bytes_many(key_data)
+            {
+                certs.extend(pk_iter.flatten());
+            }
         }
     }
 
@@ -7393,7 +7410,8 @@ mod key_tests {
         let v4_id = v4.legacy_key_id().to_string();
 
         for wanted in [v4_fpr.as_str(), v4_id.as_str()] {
-            let filtered = filter_public_keys_internal(&both, &[wanted]).expect("filter");
+            let filtered =
+                filter_public_keys_internal(both.as_bytes(), &[wanted]).expect("filter");
             assert_eq!(filtered.dropped, 1, "{wanted}");
             let metas = extract_metadata_many_internal(&filtered.armored).expect("metadata");
             assert_eq!(metas.len(), 1);
@@ -7405,9 +7423,37 @@ mod key_tests {
 
         // A short key ID is anyone's to choose, so it never matches.
         let short = &v4_id[v4_id.len() - 8..];
-        let filtered = filter_public_keys_internal(&both, &[short]).expect("filter");
+        let filtered = filter_public_keys_internal(both.as_bytes(), &[short]).expect("filter");
         assert!(filtered.armored.is_empty());
         assert_eq!(filtered.dropped, 2);
+    }
+
+    #[test]
+    fn filtering_takes_binary_certificates_too() {
+        let v4 = SignedPublicKey::from(keys::V4_SIGN.secret.clone());
+        let v6 = SignedPublicKey::from(keys::V6_SIGN.secret.clone());
+        let mut binary = Vec::new();
+        pgp::ser::Serialize::to_writer(&v4, &mut binary).expect("v4 bytes");
+        pgp::ser::Serialize::to_writer(&v6, &mut binary).expect("v6 bytes");
+        let v6_fpr = v6.fingerprint().to_string();
+
+        let filtered = filter_public_keys_internal(&binary, &[v6_fpr.as_str()]).expect("filter");
+        assert_eq!(filtered.dropped, 1);
+        let metas = extract_metadata_many_internal(&filtered.armored).expect("metadata");
+        assert_eq!(metas.len(), 1);
+        assert_eq!(
+            metas[0].fpr.to_ascii_uppercase(),
+            v6_fpr.to_ascii_uppercase()
+        );
+
+        // A binary secret certificate is kept as its public part only.
+        let mut secret = Vec::new();
+        pgp::ser::Serialize::to_writer(&keys::V4_SIGN.secret, &mut secret).expect("secret bytes");
+        let v4_fpr = v4.fingerprint().to_string();
+        let filtered = filter_public_keys_internal(&secret, &[v4_fpr.as_str()]).expect("filter");
+        assert_eq!(filtered.dropped, 0);
+        assert!(filtered.armored.contains("PUBLIC KEY BLOCK"));
+        assert!(!filtered.armored.contains("PRIVATE KEY BLOCK"));
     }
 
     #[test]
