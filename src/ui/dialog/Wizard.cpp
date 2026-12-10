@@ -44,6 +44,7 @@
 #include "ui/GpgFrontendUIInit.h"
 #include "ui/function/LanguageOptions.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/LinkCard.h"
 
 namespace GpgFrontend::UI {
 namespace {
@@ -79,22 +80,6 @@ struct BrandHeader {
   QLabel* tagline_label{nullptr};
 };
 
-// A card built by CreateLinkCard/CreateStarCard. It carries its url and anchor
-// markup so a page can re-text it after a language change without repeating
-// the markup at every call site.
-struct LinkCard {
-  QFrame* frame{nullptr};
-  QLabel* title_label{nullptr};
-  QLabel* desc_label{nullptr};
-  QString url;
-  QString title_markup;
-
-  void SetText(const QString& title, const QString& description) const {
-    title_label->setText(title_markup.arg(url, title));
-    desc_label->setText(description);
-  }
-};
-
 // A branded hero header for the very first wizard page: the GpgFrontend
 // wordmark, its version, and a short tagline. The logo itself already lives in
 // the wizard header band on every page, so the hero stays a text wordmark to
@@ -122,53 +107,6 @@ auto CreateBrandHeader() -> BrandHeader {
   return {widget, tagline_label};
 }
 
-auto CreateLinkCard(const QString& url) -> LinkCard {
-  auto* frame = new QFrame;
-  frame->setObjectName(u"WizardLinkCard"_s);
-  frame->setFrameShape(QFrame::StyledPanel);
-  frame->setCursor(Qt::PointingHandCursor);
-
-  auto* title_label = CreateBodyLabel();
-  auto* desc_label = CreateMutedLabel();
-
-  auto* layout = new QVBoxLayout(frame);
-  layout->setContentsMargins(14, 10, 14, 10);
-  layout->setSpacing(4);
-  layout->addWidget(title_label);
-  layout->addWidget(desc_label);
-
-  return {frame, title_label, desc_label, url,
-          u"<a href=\"%1\"><b>%2</b></a>"_s};
-}
-
-// A highlighted variant of the link card used to invite the user to star the
-// project on GitHub. It mirrors the plain link card but carries a GitHub-star
-// amber accent and a star glyph so it stands out as a call to action instead of
-// reading as just another documentation link.
-auto CreateStarCard(const QString& url) -> LinkCard {
-  auto* frame = new QFrame;
-  frame->setObjectName(u"WizardStarCard"_s);
-  frame->setFrameShape(QFrame::StyledPanel);
-  frame->setCursor(Qt::PointingHandCursor);
-  frame->setStyleSheet(
-      u"QFrame#WizardStarCard {"
-      "  border: 1px solid #e3b341;"
-      "  border-radius: 8px;"
-      "}"_s);
-
-  auto* title_label = CreateBodyLabel();
-  auto* desc_label = CreateMutedLabel();
-
-  auto* layout = new QVBoxLayout(frame);
-  layout->setContentsMargins(14, 10, 14, 10);
-  layout->setSpacing(4);
-  layout->addWidget(title_label);
-  layout->addWidget(desc_label);
-
-  return {frame, title_label, desc_label, url,
-          u"<a href=\"%1\" style=\"text-decoration:none;\">&#9733; "
-          "<b>%2</b></a>"_s};
-}
 }  // namespace
 
 WizardPage::WizardPage(QWidget* parent) : QWizardPage(parent) {}
@@ -282,14 +220,14 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
   auto* intro_label = CreateBodyLabel();
   auto* privacy_label = CreateMutedLabel();
 
-  const auto star_card = CreateStarCard(Shell::kProjectSourceUrl.toString());
+  auto* star_card = new LinkCard(Shell::kProjectSourceUrl.toString(), true);
 
   // The order the manual's Getting Started gives: the basic ideas first, then
   // where things are in the main window.
-  const auto concepts_card = CreateLinkCard(
+  auto* concepts_card = new LinkCard(
       u"https://gpgfrontend.bktus.com/guides/fundamental-concepts/"_s);
 
-  const auto interface_card = CreateLinkCard(
+  auto* interface_card = new LinkCard(
       u"https://gpgfrontend.bktus.com/guides/understand-interface/"_s);
 
   auto* layout = new QVBoxLayout;
@@ -299,9 +237,9 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
   layout->addLayout(lang_layout);
   layout->addWidget(intro_label);
   layout->addSpacing(4);
-  layout->addWidget(star_card.frame);
-  layout->addWidget(concepts_card.frame);
-  layout->addWidget(interface_card.frame);
+  layout->addWidget(star_card);
+  layout->addWidget(concepts_card);
+  layout->addWidget(interface_card);
   layout->addWidget(privacy_label);
   layout->addStretch();
 
@@ -323,18 +261,18 @@ IntroPage::IntroPage(QWidget* parent) : WizardPage(parent) {
         tr("<b>GpgFrontend</b> encrypts, decrypts, signs and checks text and "
            "files with OpenPGP. This window shows you where to start."));
 
-    star_card.SetText(
+    star_card->SetText(
         tr("Star GpgFrontend on GitHub"),
         tr("GpgFrontend is free and open source. A star helps more people "
            "discover it and keeps the project moving forward."));
 
-    concepts_card.SetText(
+    concepts_card->SetText(
         tr("Fundamental Concepts"),
         tr("New to OpenPGP? Read this first. It explains what a key is and how "
            "encryption works, in plain words."));
 
-    interface_card.SetText(tr("The Main Window"),
-                           tr("Learn where things are in the main window."));
+    interface_card->SetText(tr("The Main Window"),
+                            tr("Learn where things are in the main window."));
 
     privacy_label->setText(
         tr("Nothing in this window is permanent. You can change everything it "
@@ -374,36 +312,36 @@ ChoosePage::ChoosePage(QWidget* parent) : WizardPage(parent) {
   layout->setSpacing(10);
 
   // The quick links of the manual's Getting Started, in its order.
-  const auto generate_card =
-      CreateLinkCard(u"https://gpgfrontend.bktus.com/guides/generate-key/"_s);
+  auto* generate_card =
+      new LinkCard(u"https://gpgfrontend.bktus.com/guides/generate-key/"_s);
 
-  const auto file_card = CreateLinkCard(
-      u"https://gpgfrontend.bktus.com/guides/file-operations/"_s);
+  auto* file_card =
+      new LinkCard(u"https://gpgfrontend.bktus.com/guides/file-operations/"_s);
 
-  const auto text_card = CreateLinkCard(
-      u"https://gpgfrontend.bktus.com/guides/text-operations/"_s);
+  auto* text_card =
+      new LinkCard(u"https://gpgfrontend.bktus.com/guides/text-operations/"_s);
 
-  const auto import_export_card = CreateLinkCard(
+  auto* import_export_card = new LinkCard(
       u"https://gpgfrontend.bktus.com/guides/import-export-key-pair/"_s);
 
   // Smart cards need GnuPG, and sandboxes leave the card controller out, so
   // the guide is offered only where the Advanced menu offers the controller.
-  std::optional<LinkCard> smart_card_card;
+  LinkCard* smart_card_card = nullptr;
 #if GF_ENGINE_GNUPG
   if (!IsRunningInSandBox() &&
       GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
     smart_card_card =
-        CreateLinkCard(u"https://gpgfrontend.bktus.com/guides/smart-card/"_s);
+        new LinkCard(u"https://gpgfrontend.bktus.com/guides/smart-card/"_s);
   }
 #endif
 
   auto* hint_label = CreateMutedLabel();
 
-  layout->addWidget(generate_card.frame);
-  layout->addWidget(file_card.frame);
-  layout->addWidget(text_card.frame);
-  layout->addWidget(import_export_card.frame);
-  if (smart_card_card) layout->addWidget(smart_card_card->frame);
+  layout->addWidget(generate_card);
+  layout->addWidget(file_card);
+  layout->addWidget(text_card);
+  layout->addWidget(import_export_card);
+  if (smart_card_card != nullptr) layout->addWidget(smart_card_card);
   layout->addSpacing(2);
   layout->addWidget(hint_label);
   layout->addStretch();
@@ -415,21 +353,21 @@ ChoosePage::ChoosePage(QWidget* parent) : WizardPage(parent) {
     setTitle(tr("Choose a guide"));
     setSubTitle(tr("Pick a topic to learn the basics first."));
 
-    generate_card.SetText(tr("Generate Your First Key Pair"),
-                          tr("Make the key you need to encrypt and sign."));
+    generate_card->SetText(tr("Generate Your First Key Pair"),
+                           tr("Make the key you need to encrypt and sign."));
 
-    file_card.SetText(
+    file_card->SetText(
         tr("Encrypting Files"),
         tr("Encrypt, decrypt, sign and check files and folders."));
 
-    text_card.SetText(tr("Encrypting Text Messages"),
-                      tr("Encrypt, decrypt, sign and check text."));
+    text_card->SetText(tr("Encrypting Text Messages"),
+                       tr("Encrypt, decrypt, sign and check text."));
 
-    import_export_card.SetText(
+    import_export_card->SetText(
         tr("Import/Export Keys"),
         tr("Share your public key, and back up your keys."));
 
-    if (smart_card_card) {
+    if (smart_card_card != nullptr) {
       smart_card_card->SetText(tr("Using Smart Cards (YubiKey, etc.)"),
                                tr("Keep your private key on a hardware card."));
     }
@@ -445,10 +383,9 @@ ConclusionPage::ConclusionPage(QWidget* parent) : WizardPage(parent) {
   layout->setContentsMargins(8, 8, 8, 8);
   layout->setSpacing(10);
 
-  const auto contact_card =
-      CreateLinkCard(Shell::kProjectContactUrl.toString());
+  auto* contact_card = new LinkCard(Shell::kProjectContactUrl.toString());
 
-  const auto issue_card = CreateLinkCard(Shell::kProjectIssuesUrl.toString());
+  auto* issue_card = new LinkCard(Shell::kProjectIssuesUrl.toString());
 
   check_updates_checkbox_ = new QCheckBox;
   check_updates_checkbox_->setChecked(false);
@@ -464,8 +401,8 @@ ConclusionPage::ConclusionPage(QWidget* parent) : WizardPage(parent) {
   registerField(u"hideWizard"_s, dont_show_wizard_checkbox_);
   registerField(u"checkUpdate"_s, check_updates_checkbox_);
 
-  layout->addWidget(contact_card.frame);
-  layout->addWidget(issue_card.frame);
+  layout->addWidget(contact_card);
+  layout->addWidget(issue_card);
   layout->addSpacing(8);
   layout->addWidget(check_updates_checkbox_);
   layout->addWidget(dont_show_wizard_checkbox_);
@@ -479,12 +416,12 @@ ConclusionPage::ConclusionPage(QWidget* parent) : WizardPage(parent) {
         tr("GpgFrontend is ready. You can change these options before you "
            "finish."));
 
-    contact_card.SetText(
+    contact_card->SetText(
         tr("Contact and feedback"),
         tr("Report issues, ask questions, or send feedback to help improve "
            "GpgFrontend."));
 
-    issue_card.SetText(
+    issue_card->SetText(
         tr("Submit an issue on GitHub"),
         tr("Use GitHub issues if you want to report a bug or track a technical "
            "problem."));

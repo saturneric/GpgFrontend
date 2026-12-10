@@ -28,9 +28,6 @@
 
 #include "AboutDialog.h"
 
-#include <QDesktopServices>
-#include <functional>
-
 #include "core/function/GlobalSettingStation.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/BuildInfoUtils.h"
@@ -40,6 +37,7 @@
 #include "shell/present/ProjectLinks.h"
 #include "ui/UIModuleManager.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/LinkCard.h"
 #include "ui/widgets/MetaListPanel.h"
 
 namespace GpgFrontend::UI {
@@ -56,85 +54,16 @@ auto CreateBodyLabel(const QString& text, QWidget* parent = nullptr)
   return label;
 }
 
-// A QFrame that invokes a callback when clicked. It needs no signals/slots, so
-// it deliberately omits Q_OBJECT and just overrides the mouse handler.
-class ClickableFrame : public QFrame {
- public:
-  explicit ClickableFrame(std::function<void()> on_click,
-                          QWidget* parent = nullptr)
-      : QFrame(parent), on_click_(std::move(on_click)) {}
-
- protected:
-  void mouseReleaseEvent(QMouseEvent* event) override {
-    if (event->button() == Qt::LeftButton &&
-        rect().contains(event->position().toPoint()) && on_click_) {
-      on_click_();
-    }
-    QFrame::mouseReleaseEvent(event);
-  }
-
- private:
-  std::function<void()> on_click_;
-};
-
-// Open an external URL, degrading gracefully when the system has no browser or
-// URL handler (plausible on a hardened, offline machine): the URL is copied to
-// the clipboard and the user is told, so the link is never a dead end. Nothing
-// is opened unless the user explicitly clicks.
-void OpenExternalUrlWithFallback(QWidget* parent, const QString& url) {
-  if (QDesktopServices::openUrl(QUrl(url))) return;
-
-  QApplication::clipboard()->setText(url);
-  QMessageBox::information(
-      parent, QObject::tr("Open Link"),
-      QObject::tr("Could not open a web browser on this system.\n\n"
-                  "The link has been copied to your clipboard:\n%1")
-          .arg(url));
-}
-
 // A highlighted call-to-action card inviting the user to star the project on
-// GitHub. It carries a GitHub-star amber accent and a star glyph so it stands
-// out from the plain information cards, mirroring the same card in the setup
-// wizard. The whole card is clickable; the URL is opened only on that click,
-// with a clipboard fallback, and nothing is fetched.
-auto CreateStarCard(QWidget* parent = nullptr) -> QFrame* {
-  const auto url = Shell::kProjectSourceUrl.toString();
-
-  auto* frame = new ClickableFrame(
-      [parent, url]() { OpenExternalUrlWithFallback(parent, url); }, parent);
-  frame->setObjectName(u"AboutStarCard"_s);
-  frame->setFrameShape(QFrame::StyledPanel);
-  frame->setCursor(Qt::PointingHandCursor);
-  frame->setStyleSheet(
-      u"QFrame#AboutStarCard {"
-      "  border: 1px solid #e3b341;"
-      "  border-radius: 8px;"
-      "}"_s);
-
-  // The title looks like a link but isn't interactive itself: the parent frame
-  // handles the click so the whole card is the hit target.
-  auto* title_label = new QLabel(
-      u"<span style=\"color:#d29922;\">&#9733;</span> <b>%1</b>"_s.arg(
-          QObject::tr("Star GpgFrontend on GitHub")),
-      frame);
-  title_label->setTextFormat(Qt::RichText);
-  title_label->setWordWrap(true);
-  title_label->setTextInteractionFlags(Qt::NoTextInteraction);
-
-  auto* desc_label = new QLabel(
-      QObject::tr("GpgFrontend is free and open source. A star helps more "
-                  "people discover it and keeps the project moving forward."),
-      frame);
-  desc_label->setWordWrap(true);
-  desc_label->setTextInteractionFlags(Qt::NoTextInteraction);
-
-  auto* layout = new QVBoxLayout(frame);
-  layout->setContentsMargins(14, 10, 14, 10);
-  layout->setSpacing(4);
-  layout->addWidget(title_label);
-  layout->addWidget(desc_label);
-
-  return frame;
+// GitHub, the same card as in the setup wizard. The URL is opened only on a
+// click, and nothing is fetched.
+auto CreateStarCard(QWidget* parent = nullptr) -> LinkCard* {
+  auto* card = new LinkCard(Shell::kProjectSourceUrl.toString(), true, parent);
+  card->SetText(QObject::tr("Star GpgFrontend on GitHub"),
+                QObject::tr("GpgFrontend is free and open source. A star helps "
+                            "more people discover it and keeps the project "
+                            "moving forward."));
+  return card;
 }
 
 auto CreateCopyButton(const QString& text, const QString& content,
