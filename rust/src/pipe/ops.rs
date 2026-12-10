@@ -1933,15 +1933,15 @@ fn signed_file_of(sig: &OsStr) -> Option<OsString> {
 
 /// A writer that counts what passes through it, for PLAINTEXT_LENGTH, and
 /// refuses to write past `limit` (`--max-output`).
-struct Counting<'a> {
-    inner: &'a mut (dyn Write + Send + Sync),
+struct Counting<'a, W: ?Sized = dyn Write + Send + Sync> {
+    inner: &'a mut W,
     written: u64,
     limit: Option<u64>,
     exceeded: bool,
 }
 
-impl<'a> Counting<'a> {
-    fn new(inner: &'a mut (dyn Write + Send + Sync), limit: Option<u64>) -> Self {
+impl<'a, W: Write + ?Sized> Counting<'a, W> {
+    fn new(inner: &'a mut W, limit: Option<u64>) -> Self {
         Self {
             inner,
             written: 0,
@@ -1972,7 +1972,7 @@ fn max_output_exceeded(limit: u64) -> PipeError {
     ))
 }
 
-impl Write for Counting<'_> {
+impl<W: Write + ?Sized> Write for Counting<'_, W> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         if let Some(limit) = self.limit
             && self.written.saturating_add(buf.len() as u64) > limit
@@ -1987,6 +1987,16 @@ impl Write for Counting<'_> {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.inner.flush()
+    }
+}
+
+// A decryption that tries the payload again with another key starts the
+// count again too.
+impl<W: crate::crypto::Restage + ?Sized> crate::crypto::Restage for Counting<'_, W> {
+    fn restage(&mut self) -> std::io::Result<()> {
+        self.written = 0;
+        self.exceeded = false;
+        self.inner.restage()
     }
 }
 
