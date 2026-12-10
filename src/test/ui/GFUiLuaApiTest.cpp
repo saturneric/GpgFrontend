@@ -32,7 +32,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QMenu>
 #include <QSettings>
+#include <QShortcut>
+#include <QShortcutEvent>
 #include <QTemporaryDir>
 #include <atomic>
 #include <functional>
@@ -1053,6 +1056,59 @@ TEST_F(LuaApiTest, AShortcutNeedsAModifierUnlessItIsAFunctionKey) {
       << error.toStdString();
   EXPECT_TRUE(Load(*rt, action("alt", "Alt+J").constData(), &error))
       << error.toStdString();
+}
+
+// The Host binds some keys with a QShortcut, not an action (the file
+// browser's path bar takes Ctrl+L). A module's entry must not take such a key
+// too: Qt runs neither of two bindings of one key in a window.
+TEST_F(LuaApiTest, AModuleShortcutGivesWayToTheWindowsOwnKeys) {
+  const QString module = "com.example.luakeys";
+  QWidget* window = nullptr;
+  RunOnMainThread([&] {
+    QString error;
+    ASSERT_TRUE(UI::Lua::LuaHost::Instance().Load(module, GF_HOST_CAP_UI,
+                                                  QByteArray(R"lua(
+local echo = commands.get("com.example.luat.echo")
+ui.action { id = "taken", anchor = ui.anchor("main.menu.advanced"),
+            command = echo, shortcut = "Ctrl+Alt+Shift+L" }
+ui.action { id = "free", anchor = ui.anchor("main.menu.advanced"),
+            command = echo, shortcut = "Ctrl+Alt+Shift+J" }
+)lua"),
+                                                  "keys", &error))
+        << error.toStdString();
+    window = new QWidget();
+    auto* own = new QShortcut(QKeySequence(u"Ctrl+Alt+Shift+L"_s), window);
+    own->setContext(Qt::WindowShortcut);
+    auto* menu = new QMenu(window);
+    UI::Lua::LuaPlacements::AttachMenu("main.menu.advanced", menu,
+                                       [] { return UiContext{}; });
+  });
+  ASSERT_NE(window, nullptr);
+
+  // What carries each module entry's key in the window.
+  const auto carrier = [&window, &module](const QString& id) -> QAction* {
+    for (auto* a : window->findChildren<QAction*>()) {
+      if (a->property("gf_lua_shortcut").toString() == module + "." + id) {
+        return a;
+      }
+    }
+    return nullptr;
+  };
+  RunOnMainThread([&] {
+    EXPECT_EQ(carrier("taken"), nullptr) << "the window's own key was taken";
+    auto* free = carrier("free");
+    ASSERT_NE(free, nullptr);
+    EXPECT_EQ(free->shortcut(), QKeySequence(u"Ctrl+Alt+Shift+J"_s));
+
+    // A binding made after the check, and Qt finds the key ambiguous: the
+    // module's gives the key back.
+    QShortcutEvent ambiguous(free->shortcut(), nullptr, true);
+    QCoreApplication::sendEvent(free, &ambiguous);
+    EXPECT_TRUE(free->shortcut().isEmpty());
+
+    delete window;
+    UI::Lua::LuaHost::Instance().Teardown(module);
+  });
 }
 
 TEST_F(LuaApiTest, TriggerReevaluatesAgainstTheContextOfNow) {
