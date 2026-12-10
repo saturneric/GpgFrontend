@@ -220,70 +220,23 @@ void GeneralDialog::done(int result) {
 
 void GeneralDialog::setPosCenterOfScreen() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  target_rect.moveCenter(screen_rect_.center());
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-
-  this->setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), {}, screen_rect_));
 }
 
 void GeneralDialog::movePosition2CenterOfParent() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  const bool has_parent = !parent_rect_.isNull() && parent_rect_.isValid();
-
-  if (has_parent) {
-    target_rect.moveCenter(parent_rect_.center());
-    target_rect.translate(24, 24);
-  } else {
-    target_rect.moveCenter(screen_rect_.center());
-  }
-
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-  setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), parent_rect_, screen_rect_));
 }
 
 void GeneralDialog::update_rect_cache() {
   rect_ = geometry();
 
-  auto *parent_widget = qobject_cast<QWidget *>(parent());
-
-  if (parent_widget != nullptr) {
-    QWidget *anchor_widget = parent_widget->window();
-
-    if (anchor_widget == nullptr) {
-      anchor_widget = parent_widget;
-    }
-
-    parent_rect_ =
-        QRect(anchor_widget->mapToGlobal(QPoint(0, 0)), anchor_widget->size());
-
-    screen_rect_ = AvailableGeometryOf(anchor_widget);
-    return;
-  }
-
-  parent_rect_ = QRect{0, 0, 0, 0};
-  screen_rect_ = AvailableGeometryOf(this);
+  // The parent's window, not the parent: a dialog opened from a widget deep
+  // inside a window is placed against that window.
+  auto *parent_widget = parentWidget();
+  parent_rect_ = ParentWindowRect(parent_widget);
+  screen_rect_ = AvailableGeometryOf(
+      parent_widget != nullptr ? parent_widget->window() : this);
 }
 
 auto GeneralDialog::isRectRestored() const -> bool { return rect_restored_; }

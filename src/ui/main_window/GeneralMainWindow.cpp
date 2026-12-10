@@ -122,20 +122,10 @@ void GeneralMainWindow::restoreSettings() noexcept {
       pos_ = {window_state.x, window_state.y};
       size_ = {window_state.width, window_state.height};
 
-      if (this->parent() != nullptr) {
-        auto *parent_widget = qobject_cast<QWidget *>(parent());
-        if (parent_widget != nullptr) {
-          const auto parent_rect = parent_widget->geometry();
-
-          if (parent_rect.isValid() && !parent_rect.isNull()) {
-            pos_ = parent_rect.center() -
-                   QPoint(size_.width() / 2, size_.height() / 2);
-          }
-
-          // add a small offset to avoid completely overlapping with parent if
-          // the window is opened multiple times
-          pos_ += QPoint(24, 24);
-        }
+      // A window with a parent opens over it, at the size it had, wherever
+      // it was left.
+      if (parentWidget() != nullptr) {
+        pos_ = CenteredWindowRect(size_, parent_rect_, screen_rect_).topLeft();
       }
 
       const int min_width =
@@ -201,62 +191,21 @@ void GeneralMainWindow::slot_save_settings() noexcept {
 
 void GeneralMainWindow::setPosCenterOfScreen() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  target_rect.moveCenter(screen_rect_.center());
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-
-  setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), {}, screen_rect_));
 }
 
 void GeneralMainWindow::movePosition2CenterOfParent() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  if (!parent_rect_.isNull() && parent_rect_.isValid()) {
-    target_rect.moveCenter(parent_rect_.center());
-  } else {
-    target_rect.moveCenter(screen_rect_.center());
-  }
-
-  // add a small offset to avoid completely overlapping with parent if the
-  // window is opened multiple times
-  target_rect.translate(24, 24);
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-  setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), parent_rect_, screen_rect_));
 }
 
 void GeneralMainWindow::update_rect_cache() {
   rect_ = geometry();
 
-  auto *parent_widget = qobject_cast<QWidget *>(parent());
-
-  if (parent_widget != nullptr) {
-    parent_rect_ = parent_widget->geometry();
-    screen_rect_ = AvailableGeometryOf(parent_widget);
-    return;
-  }
-
-  parent_rect_ = QRect{0, 0, 0, 0};
-  screen_rect_ = AvailableGeometryOf(this);
+  auto *parent_widget = parentWidget();
+  parent_rect_ = ParentWindowRect(parent_widget);
+  screen_rect_ =
+      AvailableGeometryOf(parent_widget != nullptr ? parent_widget : this);
 }
 
 auto GeneralMainWindow::restoreWindowState() noexcept -> bool {

@@ -76,6 +76,30 @@ TEST(WindowGeometryTest, AnOffsetAvailableAreaIsHonoured) {
   EXPECT_TRUE(available.contains(out));
 }
 
+// Dialogs, wizards and main windows open in the same place.
+TEST(WindowGeometryTest, AWindowOpensNudgedOverItsParent) {
+  const QRect parent(100, 100, 600, 400);  // centre (399, 299)
+  const auto out = UI::CenteredWindowRect(QSize(200, 100), parent, kAvailable);
+  EXPECT_EQ(out.size(), QSize(200, 100));
+  EXPECT_EQ(out.center(), parent.center() + QPoint(24, 24));
+}
+
+TEST(WindowGeometryTest, WithoutAParentAWindowOpensMidScreen) {
+  const auto out = UI::CenteredWindowRect(QSize(200, 100), QRect(), kAvailable);
+  EXPECT_EQ(out.center(), kAvailable.center());
+  EXPECT_TRUE(UI::ParentWindowRect(nullptr).isNull());
+}
+
+TEST(WindowGeometryTest, ACentredWindowStaysOnScreen) {
+  // A parent at the screen's edge: the nudge must not push it off.
+  const QRect parent(800, 650, 200, 150);
+  const auto out = UI::CenteredWindowRect(QSize(400, 300), parent, kAvailable);
+  EXPECT_TRUE(kAvailable.contains(out));
+  // Not laid out yet: no size is taken as a small one, never as none.
+  EXPECT_EQ(UI::CenteredWindowRect(QSize(0, -1), {}, kAvailable).size(),
+            QSize(100, 100));
+}
+
 TEST(WindowGeometryTest, AMaximizedWindowIsRememberedAsMaximized) {
   UI::WindowStateSO state;
   EXPECT_FALSE(state.maximized);

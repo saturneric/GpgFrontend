@@ -205,23 +205,13 @@ void GeneralWizard::place_first_time() {
     size.rheight() += std::max(0, tallest - current->sizeHint().height());
   }
 
-  QRect rect{QPoint{}, size};
-
+  // Placed as GeneralDialog places itself, so a wizard over its parent is
+  // not mistaken for part of it.
   auto* parent_widget = parentWidget();
-  QWidget* anchor = parent_widget != nullptr ? parent_widget->window() : this;
-  const auto available = AvailableGeometryOf(anchor);
-
-  if (parent_widget != nullptr) {
-    // The same nudge GeneralDialog gives, so a wizard over its parent is not
-    // mistaken for part of it.
-    rect.moveCenter(
-        QRect(anchor->mapToGlobal(QPoint(0, 0)), anchor->size()).center());
-    rect.translate(24, 24);
-  } else {
-    rect.moveCenter(available.center());
-  }
-
-  setGeometry(ClampRectToAvailableGeometry(rect, available));
+  const auto available = AvailableGeometryOf(
+      parent_widget != nullptr ? parent_widget->window() : this);
+  setGeometry(
+      CenteredWindowRect(size, ParentWindowRect(parent_widget), available));
 }
 
 void GeneralWizard::save_geometry() {

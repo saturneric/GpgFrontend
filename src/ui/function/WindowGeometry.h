@@ -59,4 +59,30 @@ auto GF_UI_EXPORT ClampRectToAvailableGeometry(QRect rect,
  */
 auto GF_UI_EXPORT AvailableGeometryOf(QWidget* widget) -> QRect;
 
+/**
+ * @brief Where @p parent's window is on screen, frame excluded, as a window
+ * opened over it is placed against it.
+ *
+ * @param parent the parent widget; may be null
+ * @return the window's rect in global coordinates, or a null rect without one
+ */
+auto GF_UI_EXPORT ParentWindowRect(QWidget* parent) -> QRect;
+
+/**
+ * @brief Where a window of @p size opens when nothing says otherwise: over its
+ * parent's window, nudged down and to the right so it is not mistaken for part
+ * of it, or in the middle of the screen without a parent; always on
+ * @p available.
+ *
+ * Dialogs, wizards and the main windows all place themselves through this.
+ * Pure, so the placement is assertable without a screen.
+ *
+ * @param size the window's size; a side of 0 or less counts as 100
+ * @param parent ParentWindowRect() of its parent; null for none
+ * @param available the screen area it must fit inside
+ * @return the window's geometry
+ */
+auto GF_UI_EXPORT CenteredWindowRect(QSize size, const QRect& parent,
+                                     const QRect& available) -> QRect;
+
 }  // namespace GpgFrontend::UI

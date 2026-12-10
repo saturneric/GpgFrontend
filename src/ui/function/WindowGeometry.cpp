@@ -72,4 +72,25 @@ auto AvailableGeometryOf(QWidget* widget) -> QRect {
   return screen->availableGeometry();
 }
 
+auto ParentWindowRect(QWidget* parent) -> QRect {
+  if (parent == nullptr) return {};
+  auto* anchor = parent->window();
+  return {anchor->mapToGlobal(QPoint(0, 0)), anchor->size()};
+}
+
+auto CenteredWindowRect(QSize size, const QRect& parent, const QRect& available)
+    -> QRect {
+  if (size.width() <= 0) size.setWidth(100);
+  if (size.height() <= 0) size.setHeight(100);
+
+  QRect rect{QPoint{}, size};
+  if (parent.isValid()) {
+    rect.moveCenter(parent.center());
+    rect.translate(24, 24);
+  } else {
+    rect.moveCenter(available.center());
+  }
+  return ClampRectToAvailableGeometry(rect, available);
+}
+
 }  // namespace GpgFrontend::UI
