@@ -114,4 +114,45 @@ TEST(MetaListTest, WhatAModuleSuppliesIsShownAsText) {
   EXPECT_TRUE(MetaListToolTip({}).isEmpty());
 }
 
+TEST(MetaListTest, OnlyValuesAreUpdatedInPlace) {
+  const QList<MetaListRow> rows = {
+      {.kind = MetaRowKind::kSection, .caption = "Contents"},
+      {.caption = "Keys", .value = "3", .checkable = true, .checked = true},
+      {.caption = "Settings", .value = "12", .detail = "all of them"},
+      {.caption = "Home", .value = "site", .link = "https://example.org"},
+  };
+
+  // A new value, a ticked box, a hover sentence: the same list.
+  auto changed = rows;
+  changed[1].value = "4";
+  changed[1].checked = false;
+  changed[2].detail = "some of them";
+  EXPECT_TRUE(MetaListKeepsShape(rows, changed));
+
+  // A row that turns degraded gains the line under its value.
+  auto degraded = rows;
+  degraded[2].degraded = true;
+  EXPECT_FALSE(MetaListKeepsShape(rows, degraded));
+
+  // A link row's value is drawn by a label built with the list.
+  auto relinked = rows;
+  relinked[3].value = "other site";
+  EXPECT_FALSE(MetaListKeepsShape(rows, relinked));
+
+  // A claim brings the caveat, which is placed when the list is built.
+  auto claimed = rows;
+  claimed[1].unverified = true;
+  EXPECT_FALSE(MetaListKeepsShape(rows, claimed));
+
+  auto retitled = rows;
+  retitled[0].caption = "Other";
+  EXPECT_FALSE(MetaListKeepsShape(rows, retitled));
+
+  auto sized = rows;
+  sized[2].bytes = 2048;
+  EXPECT_FALSE(MetaListKeepsShape(rows, sized));
+
+  EXPECT_FALSE(MetaListKeepsShape(rows, rows.mid(1)));
+}
+
 }  // namespace GpgFrontend::UI::Test

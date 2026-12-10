@@ -136,6 +136,51 @@ auto MetaListToolTip(const QString& text) -> QString {
   return Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
 }
 
+auto MetaListKeepsShape(const QList<MetaListRow>& before,
+                        const QList<MetaListRow>& after) -> bool {
+  if (before.size() != after.size()) return false;
+
+  const auto has_size = [](const QList<MetaListRow>& rows) {
+    return std::any_of(rows.begin(), rows.end(),
+                       [](const MetaListRow& row) { return row.bytes >= 0; });
+  };
+  if (has_size(before) != has_size(after)) return false;
+
+  const auto inline_detail = [](const MetaListRow& row) {
+    return ShowsDetailInline(row.detail, row.degraded || row.danger)
+               ? row.detail
+               : QString();
+  };
+
+  for (int i = 0; i < before.size(); ++i) {
+    const auto& old_row = before.at(i);
+    const auto& new_row = after.at(i);
+
+    if (old_row.kind != new_row.kind ||
+        old_row.checkable != new_row.checkable ||
+        old_row.unverified != new_row.unverified ||
+        old_row.path != new_row.path) {
+      return false;
+    }
+
+    // Headings, notes and rules are drawn once, as the list is built.
+    if (old_row.kind != MetaRowKind::kValue &&
+        (old_row.caption != new_row.caption ||
+         old_row.detail != new_row.detail)) {
+      return false;
+    }
+
+    // A link row's value lives in a label of its own.
+    if (old_row.link != new_row.link ||
+        (!new_row.link.isEmpty() && old_row.value != new_row.value)) {
+      return false;
+    }
+
+    if (inline_detail(old_row) != inline_detail(new_row)) return false;
+  }
+  return true;
+}
+
 auto ToMetaListRows(const QList<QPair<QString, QString>>& fields)
     -> QList<MetaListRow> {
   QList<MetaListRow> rows;
@@ -237,16 +282,9 @@ void MetaListPanel::RefreshValues(const QList<MetaListRow>& rows) {
   // Only the values may move. A list whose shape changed is a different list,
   // and quietly updating half of it would leave captions describing values that
   // are no longer theirs.
-  if (rows.size() != rows_.size()) {
+  if (!MetaListKeepsShape(rows_, rows)) {
     SetRows(rows);
     return;
-  }
-  for (int i = 0; i < rows.size(); ++i) {
-    if (rows.at(i).kind != rows_.at(i).kind ||
-        rows.at(i).checkable != rows_.at(i).checkable) {
-      SetRows(rows);
-      return;
-    }
   }
 
   // Writing a check state back into an item emits itemChanged, which would
@@ -270,7 +308,9 @@ void MetaListPanel::apply_row(QTreeWidgetItem* item, const MetaListRow& row) {
   if (row.kind != MetaRowKind::kValue) return;
 
   item->setText(0, row.caption);
-  item->setText(1, row.value);
+  // A link row's value is its label's; the item's own text would be painted
+  // underneath it, a few pixels apart.
+  item->setText(1, row.link.isEmpty() ? row.value : QString());
   if (!row.icon.isEmpty()) item->setIcon(0, QIcon(row.icon));
   item->setText(2, row.bytes >= 0 ? HumanSize(row.bytes) : QString());
 
@@ -381,10 +421,6 @@ void MetaListPanel::rebuild() {
     item->setSizeHint(0, QSize(0, tree_->fontMetrics().height() + kRowPadding));
 
     if (!row.link.isEmpty()) {
-      // The item's own text has to go, or the view paints it underneath the
-      // label and the value is drawn twice, a few pixels apart.
-      item->setText(1, {});
-
       // Opened only when the reader clicks it; nothing is ever fetched to
       // render the row.
       auto* label = new QLabel(MetaListLinkHtml(row.link, row.value), tree_);

@@ -140,6 +140,21 @@ auto GF_UI_EXPORT MetaListLinkHtml(const QString& link, const QString& value)
 auto GF_UI_EXPORT MetaListToolTip(const QString& text) -> QString;
 
 /**
+ * @brief Whether @p after can be shown by updating @p before's rows in place.
+ *
+ * Only a row's own text, size, colour, weight and check state can change in
+ * place. Anything the panel builds around a row is fixed when the list is
+ * built: the label of a link row, an inline detail line, the caveat under
+ * unverified rows, a size column, a section heading or a note.
+ *
+ * @param before the rows on screen
+ * @param after the new rows
+ * @return true when only those values differ
+ */
+auto GF_UI_EXPORT MetaListKeepsShape(const QList<MetaListRow>& before,
+                                     const QList<MetaListRow>& after) -> bool;
+
+/**
  * @brief The one key/value list in the application.
  *
  * Always used as the content of a CreateCard(), or dropped straight into a
@@ -166,12 +181,7 @@ class GF_UI_EXPORT MetaListPanel : public QWidget {
    *
    * For a list that reacts to a control inside itself: rebuilding would destroy
    * the checkbox whose signal is being handled. Falls back to a rebuild when
-   * the shape of the list has actually changed (row count, kind, checkable).
-   *
-   * Only each row's own item is refreshed. A link row's label, an inline
-   * detail line and the unverified caveat keep what the last SetRows() made,
-   * and a link row's value is drawn again under its label, so a list with
-   * links, inline details or unverified rows has to use SetRows().
+   * anything beyond the values changed; MetaListKeepsShape() decides.
    *
    * @param rows the same rows, with new values
    */
