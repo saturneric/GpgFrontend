@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/KeyCategoryRules.h"
@@ -145,11 +146,14 @@ TEST(KeyCategoryColorTest, BuiltInTabsHaveTheirOwnColours) {
   EXPECT_EQ(KeyCategoryDefaultColor(u"expiring_soon"_s), QColor(0xF59E0B));
   EXPECT_EQ(KeyCategoryDefaultColor(u"cat:0123456789ABCD"_s),
             KeyCategoryFallbackColor(u"cat:0123456789ABCD"_s));
+  // No tab or category is called "mine": it has no colour of its own.
+  EXPECT_EQ(KeyCategoryDefaultColor(u"mine"_s),
+            KeyCategoryFallbackColor(u"mine"_s));
 }
 
 TEST(KeyCategoryRulesTest, OnlyTheBuiltInTabsAreBuiltIn) {
   for (const auto* id :
-       {"all", "key_group", "only_public_key", "has_private_key",
+       {"default", "all", "key_group", "only_public_key", "has_private_key",
         "expiring_soon", "no_primary_key", "revoked", "expired", "disabled"}) {
     EXPECT_TRUE(IsBuiltinKeyCategory(QString::fromLatin1(id))) << id;
   }
@@ -157,6 +161,25 @@ TEST(KeyCategoryRulesTest, OnlyTheBuiltInTabsAreBuiltIn) {
   EXPECT_FALSE(IsBuiltinKeyCategory({}));
   // Without a key there is nothing to decide.
   EXPECT_FALSE(MatchesBuiltinKeyCategory(u"revoked"_s, nullptr).has_value());
+}
+
+// The main window's "Default" tab had a matcher of its own beside the shared
+// ones: the keys still in use, none revoked, disabled or expired.
+TEST(KeyCategoryRulesTest, TheDefaultTabHoldsWhatIsStillInUse) {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'D');
+  meta.key_id = meta.fpr.right(16);
+  const auto in_default = [&meta]() {
+    const auto key = QSharedPointer<GpgKey>::create(meta);
+    return MatchesBuiltinKeyCategory(u"default"_s, key.get());
+  };
+
+  EXPECT_EQ(in_default(), std::optional<bool>(true));
+  meta.is_revoked = true;
+  EXPECT_EQ(in_default(), std::optional<bool>(false));
+  meta.is_revoked = false;
+  meta.is_disabled = true;
+  EXPECT_EQ(in_default(), std::optional<bool>(false));
 }
 
 TEST(KeyCategoryRulesTest, CustomIdsAreTheCatPrefixed) {

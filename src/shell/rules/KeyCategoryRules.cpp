@@ -171,7 +171,6 @@ auto KeyCategoryDefaultColor(const QString& id) -> QColor {
   // Semantic default colours for the well-known built-in tabs.
   static const QHash<QString, QString> kBuiltinColors = {
       {"default", "#3B82F6"},          // blue
-      {"mine", "#10B981"},             // emerald
       {"key_group", "#8B5CF6"},        // violet
       {"only_public_key", "#06B6D4"},  // cyan
       {"has_private_key", "#F43F5E"},  // rose

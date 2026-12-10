@@ -840,7 +840,7 @@ void MainWindow::create_dock_windows() {
       GpgKeyTableDisplayMode::kPUBLIC_KEY |
           GpgKeyTableDisplayMode::kPRIVATE_KEY,
       [](const GpgAbstractKey* key) -> bool {
-        return !(key->IsRevoked() || key->IsDisabled() || key->IsExpired());
+        return MatchesBuiltinKeyCategory(u"default"_s, key).value_or(false);
       });
 
   m_key_list_->AddListGroupTab(

@@ -50,15 +50,11 @@ auto GetKeyExpiringSoonDays() -> int {
 
 auto IsBuiltinKeyCategory(const QString& id) -> bool {
   static const QSet<QString> kBuiltin = {
-      u"all"_s,
-      u"key_group"_s,
-      u"only_public_key"_s,
-      u"has_private_key"_s,
-      u"expiring_soon"_s,
-      u"no_primary_key"_s,
-      u"revoked"_s,
-      u"expired"_s,
-      u"disabled"_s,
+      u"default"_s,         u"all"_s,
+      u"key_group"_s,       u"only_public_key"_s,
+      u"has_private_key"_s, u"expiring_soon"_s,
+      u"no_primary_key"_s,  u"revoked"_s,
+      u"expired"_s,         u"disabled"_s,
   };
   return kBuiltin.contains(id);
 }
@@ -67,6 +63,7 @@ auto MatchesBuiltinKeyCategory(const QString& id, const GpgAbstractKey* key)
     -> std::optional<bool> {
   if (key == nullptr || !IsBuiltinKeyCategory(id)) return std::nullopt;
   const auto lapsed = key->IsRevoked() || key->IsDisabled() || key->IsExpired();
+  if (id == u"default"_s) return !lapsed;
   if (id == u"all"_s) return true;
   if (id == u"key_group"_s) {
     return key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;

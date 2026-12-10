@@ -80,10 +80,11 @@ auto GF_SHELL_EXPORT IsBuiltinKeyCategory(const QString& id) -> bool;
  * @brief Whether @p key belongs in the built-in key category @p id, as the
  * desktop's Key Management tabs and the phone's key list decide it.
  *
- * "all", "key_group", "only_public_key", "has_private_key", "expiring_soon",
- * "no_primary_key", "revoked", "expired" and "disabled". A key that is
- * revoked, disabled or expired is in none of "only_public_key",
- * "has_private_key" and "no_primary_key": it needs a different remedy.
+ * "default" (the main window's working set), "all", "key_group",
+ * "only_public_key", "has_private_key", "expiring_soon", "no_primary_key",
+ * "revoked", "expired" and "disabled". A key that is revoked, disabled or
+ * expired is in none of "default", "only_public_key", "has_private_key" and
+ * "no_primary_key": it needs a different remedy.
  *
  * @param id the category's id
  * @param key key or key group to inspect
