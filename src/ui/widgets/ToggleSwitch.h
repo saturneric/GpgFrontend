@@ -53,6 +53,14 @@ class GF_UI_EXPORT ToggleSwitch : public QAbstractButton {
 
   void leaveEvent(QEvent* event) override;
 
+  /**
+   * @brief Called by setChecked(), even under a QSignalBlocker.
+   *
+   * The knob moves on toggled(), which a blocker suppresses: the switch was
+   * then drawn off while checked. Then it is set here, without the slide.
+   */
+  void checkStateSet() override;
+
  private:
   QVariantAnimation* slide_;
   qreal position_ = 0;  ///< 0 off, 1 on; animated between

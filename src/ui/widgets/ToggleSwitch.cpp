@@ -69,6 +69,15 @@ ToggleSwitch::ToggleSwitch(const QString& text, QWidget* parent)
   });
 }
 
+void ToggleSwitch::checkStateSet() {
+  QAbstractButton::checkStateSet();
+  // Unblocked, toggled() follows and slides the knob from where it is.
+  if (!signalsBlocked()) return;
+  slide_->stop();
+  position_ = isChecked() ? 1 : 0;
+  update();
+}
+
 auto ToggleSwitch::sizeHint() const -> QSize {
   const auto text_width = fontMetrics().horizontalAdvance(text());
   return {text_width + kGap + kTrackWidth + 4,

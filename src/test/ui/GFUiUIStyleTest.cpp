@@ -30,6 +30,7 @@
 
 #include "GpgFrontendTest.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/ToggleSwitch.h"
 
 namespace GpgFrontend::Test {
 
@@ -119,6 +120,40 @@ TEST(UIStyleTest, TheDarkFusionPaletteIsDark) {
   EXPECT_GT(p.color(QPalette::WindowText).lightness(),
             p.color(QPalette::Window).lightness());
   EXPECT_LT(p.color(QPalette::Base).lightness(), 128);
+}
+
+// Checked in code under a QSignalBlocker, as the key generation dialogs turn
+// Expert Mode on: the switch must be drawn on. Its knob only followed
+// toggled(), which the blocker suppresses.
+TEST(ToggleSwitchTest, CheckedUnderASignalBlockerIsDrawnOn) {
+  RunOnMainThread([] {
+    UI::ToggleSwitch on(u"Expert Mode"_s);
+    on.resize(200, 30);
+    {
+      const QSignalBlocker blocker(&on);
+      on.setChecked(true);
+    }
+    UI::ToggleSwitch off(u"Expert Mode"_s);
+    off.resize(200, 30);
+
+    // Where the knob sits when off: the white knob there, or the accent track
+    // when on. The track is 34 wide at the trailing edge, 2 from it.
+    const auto sample = [](UI::ToggleSwitch& sw) {
+      const int x = sw.isRightToLeft() ? 2 + 34 - 8 : sw.width() - 2 - 34 + 8;
+      const auto image = sw.grab().toImage();
+      return image.pixelColor(
+          (QPointF(x, sw.height() / 2.0) * image.devicePixelRatio()).toPoint());
+    };
+    const auto near = [](const QColor& a, const QColor& b) {
+      return std::abs(a.red() - b.red()) <= 3 &&
+             std::abs(a.green() - b.green()) <= 3 &&
+             std::abs(a.blue() - b.blue()) <= 3;
+    };
+
+    const auto accent = on.palette().color(QPalette::Highlight);
+    EXPECT_TRUE(near(sample(on), accent)) << sample(on).name().toStdString();
+    EXPECT_FALSE(near(sample(off), accent)) << sample(off).name().toStdString();
+  });
 }
 
 }  // namespace GpgFrontend::Test
