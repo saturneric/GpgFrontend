@@ -154,6 +154,26 @@ class GF_SHELL_EXPORT GpgResultAnalyse : public QObject {
    */
   void recordEngineError(const GFError& err, const QString& engine_detail);
 
+  /**
+   * @brief Write the report's first lines, alike for every operation:
+   * "# <title> (<engine>) - Success", or "- Failed: <reason>" with the
+   * engine's own detail under it. A failure lowers the status to -1.
+   *
+   * @param title the operation's heading, translated by the caller
+   * @param err the engine call's error
+   * @param engine_detail the result's own detail text; may be empty
+   */
+  void writeHeader(const QString& title, const GFError& err,
+                   const QString& engine_detail);
+
+  /**
+   * @brief Why the operation failed, for its one-sentence description: the
+   * engine's own detail when it gave one, else what the error code says.
+   */
+  [[nodiscard]] static auto failureReason(const GFError& err,
+                                          const QString& engine_detail)
+      -> QString;
+
   // Structured result info populated by doAnalyse()
   GpgOpResultInfo op_info_;
   // OpenPGP context channel for this analysis

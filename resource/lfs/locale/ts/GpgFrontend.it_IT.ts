@@ -1818,21 +1818,6 @@
         <translation>Operazione di decifratura</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="47"/>
-        <source>Success</source>
-        <translation>Successo</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="49"/>
-        <source>Failed</source>
-        <translation>Fallito</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="53"/>
-        <source>Detail</source>
-        <translation>Dettaglio</translation>
-    </message>
-    <message>
         <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="58"/>
         <source>Unsupported Algo</source>
         <translation>Algoritmo non supportato</translation>
@@ -1973,21 +1958,6 @@
         <location filename="../../../../src/shell/result_analyse/GpgEncryptResultAnalyse.cpp" line="48"/>
         <source>Encrypt Operation</source>
         <translation>Operazione di cifratura</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgEncryptResultAnalyse.cpp" line="51"/>
-        <source>Success</source>
-        <translation>Successo</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgEncryptResultAnalyse.cpp" line="53"/>
-        <source>Failed</source>
-        <translation>Fallito</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgEncryptResultAnalyse.cpp" line="56"/>
-        <source>Detail</source>
-        <translation>Dettagli</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgEncryptResultAnalyse.cpp" line="74"/>
@@ -2175,26 +2145,29 @@
     </message>
 </context>
 <context>
+    <name>GpgFrontend::GpgResultAnalyse</name>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgResultAnalyse.cpp" line="74"/>
+        <source>Success</source>
+        <translation>Successo</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgResultAnalyse.cpp" line="78"/>
+        <source>Failed</source>
+        <translation>Fallito</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgResultAnalyse.cpp" line="81"/>
+        <source>Detail</source>
+        <translation>Dettagli</translation>
+    </message>
+</context>
+<context>
     <name>GpgFrontend::GpgSignResultAnalyse</name>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="48"/>
         <source>Sign Operation</source>
         <translation>Operazione di firma</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="51"/>
-        <source>Success</source>
-        <translation>Successo</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="53"/>
-        <source>Failed</source>
-        <translation>Fallito</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="56"/>
-        <source>Detail</source>
-        <translation>Dettaglio</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgSignResultAnalyse.cpp" line="67"/>
@@ -2332,16 +2305,6 @@
         <translation>Verifica il funzionamento</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="50"/>
-        <source>Success</source>
-        <translation>Successo</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="52"/>
-        <source>Failed</source>
-        <translation>Fallito</translation>
-    </message>
-    <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="65"/>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="70"/>
         <source>Signed On</source>
@@ -2413,11 +2376,6 @@
         <location filename="../../../../src/shell/result_analyse/GpgOpResultInfo.cpp" line="84"/>
         <source>Verify</source>
         <translation>Verifica</translation>
-    </message>
-    <message>
-        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="55"/>
-        <source>Detail</source>
-        <translation>Dettagli</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="87"/>

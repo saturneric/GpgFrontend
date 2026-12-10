@@ -34,6 +34,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <array>
 
 #include "core/GpgCoreEngineTest.h"
 #include "core/function/GFKeyDatabase.h"
@@ -46,6 +47,7 @@
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
+#include "core/model/GpgSignResult.h"
 #include "core/model/GpgSubKey.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/rpgp/RpgpCoreTest.h"
@@ -56,6 +58,7 @@
 #include "shell/result_analyse/GpgDecryptResultAnalyse.h"
 #include "shell/result_analyse/GpgEncryptResultAnalyse.h"
 #include "shell/result_analyse/GpgOpResultInfo.h"
+#include "shell/result_analyse/GpgSignResultAnalyse.h"
 #include "shell/result_analyse/GpgVerifyResultAnalyse.h"
 #include "shell/result_analyse/InfoBoardCard.h"
 
@@ -446,6 +449,44 @@ TEST(ShellResultAnalyseTest, ColoursMixedByNothingStayTheFirst) {
   EXPECT_EQ(
       BlendReportColor(QColor(0, 0, 0, 0), QColor(0, 0, 0, 255), 1, 1).alpha(),
       127);
+}
+
+// The four analysers wrote their heading each on its own, and the copies had
+// drifted: signing left out the colon after "Failed", verifying put a space
+// in front of the dash.
+TEST(ShellResultAnalyseTest, EveryOperationHeadsAFailureAlike) {
+  const GFError failed{GFErrorCode::kGENERAL, GFErrorOrigin::kRPGP, 0};
+  const auto detail = u"the engine said why"_s;
+
+  GFEncryptResult encrypted;
+  encrypted.error_detail = detail;
+  GFDecryptResult decrypted;
+  decrypted.error_detail = detail;
+  GFSignResult signed_result;
+  signed_result.error_detail = detail;
+  GFVerifyResult verified;
+  verified.error_detail = detail;
+
+  GpgEncryptResultAnalyse encrypt(kUnusedChannel, failed,
+                                  GpgEncryptResult(encrypted));
+  GpgDecryptResultAnalyse decrypt(kUnusedChannel, failed,
+                                  GpgDecryptResult(decrypted));
+  GpgSignResultAnalyse sign(kUnusedChannel, failed,
+                            GpgSignResult(signed_result));
+  GpgVerifyResultAnalyse verify(kUnusedChannel, failed,
+                                GpgVerifyResult(verified));
+  for (GpgResultAnalyse* analyse :
+       std::array<GpgResultAnalyse*, 4>{&encrypt, &decrypt, &sign, &verify}) {
+    analyse->Analyse();
+    const auto heading = analyse->GetResultReport().section(u'\n', 0, 1);
+    EXPECT_TRUE(heading.contains(u") - Failed: "_s)) << heading.toStdString();
+    EXPECT_TRUE(heading.contains(u"    - Detail: "_s + detail))
+        << heading.toStdString();
+    EXPECT_EQ(analyse->GetStatus(), -1);
+  }
+  // The one-sentence description names the engine's reason.
+  EXPECT_TRUE(sign.GetOpInfo().description.contains(detail))
+      << sign.GetOpInfo().description.toStdString();
 }
 
 }  // namespace GpgFrontend::Test

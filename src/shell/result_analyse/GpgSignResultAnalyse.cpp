@@ -45,19 +45,7 @@ void GpgSignResultAnalyse::doAnalyse() {
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());
 
-  stream_ << "# " << tr("Sign Operation") << " (" << EngineInfo() << ") ";
-
-  if (error_.Ok()) {
-    stream_ << "- " << tr("Success") << " " << Qt::endl;
-  } else {
-    stream_ << "- " << tr("Failed") << " " << DescribeGFError(error_).second
-            << Qt::endl;
-    if (!result_.ErrorDetail().isEmpty()) {
-      stream_ << "    - " << tr("Detail") << ": " << result_.ErrorDetail()
-              << Qt::endl;
-    }
-    setStatus(-1);
-  }
+  writeHeader(tr("Sign Operation"), error_, result_.ErrorDetail());
 
   if (!signatures.empty() || !invalid_signers.empty()) {
     stream_ << Qt::endl;
@@ -173,10 +161,9 @@ void GpgSignResultAnalyse::doAnalyse() {
           tr("Signing completed with warnings. Please review the details.");
     }
   } else {
-    const auto detail = result_.ErrorDetail();
     op_info_.description =
         tr("Signing failed: %1.")
-            .arg(detail.isEmpty() ? DescribeGFError(error_).second : detail);
+            .arg(failureReason(error_, result_.ErrorDetail()));
   }
 }
 

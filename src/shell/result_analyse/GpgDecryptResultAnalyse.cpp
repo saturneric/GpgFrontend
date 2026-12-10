@@ -41,18 +41,8 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());
 
-  stream_ << "# " << tr("Decrypt Operation") << " (" << EngineInfo() << ") ";
-
-  if (error_.Ok()) {
-    stream_ << "- " << tr("Success") << " " << Qt::endl;
-  } else {
-    stream_ << "- " << tr("Failed") << ": " << DescribeGFError(error_).second
-            << Qt::endl;
-    setStatus(-1);
-    if (!result_.ErrorDetail().isEmpty()) {
-      stream_ << "    - " << tr("Detail") << ": " << result_.ErrorDetail()
-              << Qt::endl;
-    }
+  writeHeader(tr("Decrypt Operation"), error_, result_.ErrorDetail());
+  if (!error_.Ok()) {
     if (!result_.UnsupportedAlgorithm().isEmpty()) {
       stream_ << Qt::endl;
       stream_ << "## " << tr("Unsupported Algo") << ": "
@@ -159,10 +149,9 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
            "protection, so tampering with it cannot be detected. It may be a "
            "legacy message.");
   } else {
-    const auto detail = result_.ErrorDetail();
     op_info_.description =
         tr("Decryption failed: %1.")
-            .arg(detail.isEmpty() ? DescribeGFError(error_).second : detail);
+            .arg(failureReason(error_, result_.ErrorDetail()));
   }
 }
 

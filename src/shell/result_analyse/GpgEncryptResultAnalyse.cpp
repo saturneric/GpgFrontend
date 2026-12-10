@@ -45,19 +45,7 @@ void GpgEncryptResultAnalyse::doAnalyse() {
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());
 
-  stream_ << "# " << tr("Encrypt Operation") << " (" << EngineInfo() << ") ";
-
-  if (error_.Ok()) {
-    stream_ << "- " << tr("Success") << " " << Qt::endl;
-  } else {
-    stream_ << "- " << tr("Failed") << ": " << DescribeGFError(error_).second
-            << Qt::endl;
-    if (!result_.ErrorDetail().isEmpty()) {
-      stream_ << "    - " << tr("Detail") << ": " << result_.ErrorDetail()
-              << Qt::endl;
-    }
-    setStatus(-1);
-  }
+  writeHeader(tr("Encrypt Operation"), error_, result_.ErrorDetail());
 
   // Read the engine-agnostic list: rPGP results carry no gpgme handle, so
   // GetRaw() alone would drop every recipient the rPGP engine rejected.
@@ -97,10 +85,9 @@ void GpgEncryptResultAnalyse::doAnalyse() {
             : tr("Your data has been encrypted. Only the intended recipients "
                  "can decrypt and read it.");
   } else {
-    const auto detail = result_.ErrorDetail();
     op_info_.description =
         tr("Encryption failed: %1.")
-            .arg(detail.isEmpty() ? DescribeGFError(error_).second : detail);
+            .arg(failureReason(error_, result_.ErrorDetail()));
   }
 }
 

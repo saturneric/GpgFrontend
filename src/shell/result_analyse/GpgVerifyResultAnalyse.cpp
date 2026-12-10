@@ -57,19 +57,7 @@ void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());
 
-  stream_ << "# " << tr("Verify Operation") << " (" << EngineInfo() << ") ";
-
-  if (error_.Ok()) {
-    stream_ << " - " << tr("Success") << " " << Qt::endl;
-  } else {
-    stream_ << " - " << tr("Failed") << ": " << DescribeGFError(error_).second
-            << Qt::endl;
-    if (!result_.ErrorDetail().isEmpty()) {
-      stream_ << "    - " << tr("Detail") << ": " << result_.ErrorDetail()
-              << Qt::endl;
-    }
-    setStatus(-1);
-  }
+  writeHeader(tr("Verify Operation"), error_, result_.ErrorDetail());
 
   if (signatures.empty()) {
     stream_
