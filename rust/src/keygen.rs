@@ -1046,7 +1046,17 @@ mod keygen_more_tests {
             ],
         )
         .expect("keygen");
-        assert_eq!(key.secret_subkeys.len(), 3);
+        // Expiry and passphrase settings are applied to subkeys by index, so
+        // the order is load-bearing.
+        let roles: Vec<(bool, bool)> = key
+            .secret_subkeys
+            .iter()
+            .map(|sub| {
+                let flags = sub.signatures[0].key_flags();
+                (flags.sign(), flags.encrypt_comms())
+            })
+            .collect();
+        assert_eq!(roles, [(true, false), (false, true), (true, false)]);
     }
 
     #[test]

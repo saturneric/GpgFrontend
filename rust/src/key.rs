@@ -5046,17 +5046,38 @@ mod key_tests {
 
     #[test]
     fn a_revoked_user_id_is_flagged() {
-        let revoked = crate::user_id::revoke_user_id_internal(
+        let block = crate::user_id::add_user_id_internal(
             0,
             &keys::V4_SIGN.secret_armored,
-            &meta_of(&keys::V4_SIGN.secret_armored).user_ids[0].user_id,
+            "Kept <kept@example.test>",
+            None,
+        )
+        .expect("add uid");
+        let gone = meta_of(&keys::V4_SIGN.secret_armored).user_ids[0]
+            .user_id
+            .clone();
+        let revoked = crate::user_id::revoke_user_id_internal(
+            0,
+            &block,
+            &gone,
             GfrRevocationCode::UserIdInvalid,
             None,
             None,
         )
         .expect("revoke uid");
         let meta = meta_of(&revoked);
-        assert!(meta.user_ids.iter().any(|u| u.is_revoked));
+        let mut flags: Vec<(String, bool)> = meta
+            .user_ids
+            .iter()
+            .map(|u| (u.user_id.clone(), u.is_revoked))
+            .collect();
+        flags.sort();
+        let mut want = vec![
+            (gone, true),
+            ("Kept <kept@example.test>".to_string(), false),
+        ];
+        want.sort();
+        assert_eq!(flags, want, "the revoked User ID, and only it");
     }
 
     #[test]
@@ -7516,7 +7537,7 @@ mod key_tests {
             .iter()
             .find(|s| s.fpr.to_uppercase() == fpr)
             .expect("listed");
-        assert!(listed.expires_at > 0);
+        assert_eq!(u64::from(listed.expires_at), expiry);
 
         let deleted = delete_subkey_internal(&block, &fpr).expect("delete");
         let (deleted, _) = SignedSecretKey::from_string(&deleted.secret).expect("parse");
