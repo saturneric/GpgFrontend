@@ -2224,15 +2224,14 @@ mod packet_syntax_tests {
     }
 
     /// Run `f`, returning true when it neither panicked nor succeeded — the
-    /// property every adversarial input must satisfy.
+    /// property every adversarial input must satisfy. The process-wide panic
+    /// hook is left alone: taking it out and putting it back raced with the
+    /// tests that install the engine's own hook, which was then lost for the
+    /// rest of the run.
     fn errors_without_panicking<T>(
         f: impl FnOnce() -> Result<T, GfrStatus> + std::panic::UnwindSafe,
     ) -> bool {
-        let prev = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
-        let outcome = std::panic::catch_unwind(f);
-        std::panic::set_hook(prev);
-        matches!(outcome, Ok(Err(_)))
+        matches!(std::panic::catch_unwind(f), Ok(Err(_)))
     }
 
     // -- §4.2.1 new-format body lengths ------------------------------------
