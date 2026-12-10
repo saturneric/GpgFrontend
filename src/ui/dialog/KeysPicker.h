@@ -109,6 +109,17 @@ auto GF_UI_EXPORT PickedKeyOwner(const GpgAbstractKeyPtr& picked) -> QString;
 auto GF_UI_EXPORT PickedKeySpec(const GpgAbstractKeyPtr& picked) -> QString;
 
 /**
+ * @brief Whether the signing picker offers this row: a key that can sign, or
+ * a subkey that UsableSigningSubkeys() would count -- live, able to sign,
+ * and with its secret here. A subkey that cannot sign now is not pinned.
+ */
+auto GF_UI_EXPORT SigningPickerOffers(const GpgAbstractKey* k) -> bool;
+
+/// SigningPickerOffers() for encryption: a key that can encrypt and is not
+/// revoked, or a subkey UsableEncryptionSubkeys() would count.
+auto GF_UI_EXPORT EncryptionPickerOffers(const GpgAbstractKey* k) -> bool;
+
+/**
  * @brief Dialog to pick key(s) or a particular subkey for one purpose.
  *
  * Expanding a key lets the user pin a specific subkey; the chosen subkey is
@@ -179,7 +190,8 @@ class KeysPicker : public GeneralDialog {
   [[nodiscard]] auto category_members(const QString& id) const -> QSet<QString>;
 };
 
-/// Recipient key(s) or encryption subkey(s). Revoked subkeys are not offered.
+/// Recipient key(s) or encryption subkey(s). Revoked, expired and disabled
+/// subkeys are not offered.
 class EncryptionKeysPicker : public KeysPicker {
   Q_OBJECT
 

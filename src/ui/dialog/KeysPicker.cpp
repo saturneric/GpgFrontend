@@ -37,6 +37,7 @@
 #include "core/model/GpgSubKey.h"
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/KeyCategoryRules.h"
+#include "shell/rules/RecipientRules.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyTreeView.h"
@@ -148,6 +149,26 @@ auto PickedKeySpec(const GpgAbstractKeyPtr& picked) -> QString {
   const auto owner = OwnerOfPick(picked);
   if (owner.fpr.isEmpty()) return {};
   return owner.whole_key ? owner.fpr : owner.part + QLatin1Char('!');
+}
+
+auto SigningPickerOffers(const GpgAbstractKey* k) -> bool {
+  if (k == nullptr) return false;
+  // The rule the phone and the "which subkey?" question use: a subkey that
+  // is revoked, expired, or has no secret here would only fail at signing.
+  if (k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+    const auto* s_key = dynamic_cast<const GpgSubKey*>(k);
+    return s_key != nullptr && IsUsableSigningSubkey(*s_key);
+  }
+  return k->IsHasSignCap();
+}
+
+auto EncryptionPickerOffers(const GpgAbstractKey* k) -> bool {
+  if (k == nullptr) return false;
+  if (k->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+    const auto* s_key = dynamic_cast<const GpgSubKey*>(k);
+    return s_key != nullptr && IsUsableEncryptionSubkey(*s_key);
+  }
+  return k->IsHasEncrCap() && !k->IsRevoked();
 }
 
 auto MergePickedRecipients(const GpgAbstractKeyPtrList& confirmed,
@@ -488,9 +509,7 @@ EncryptionKeysPicker::EncryptionKeysPicker(
               "subkey."),
            tr("Confirm"), tr("Cancel"), tr("No Key Selected"),
            tr("Please select at least one encryption key or subkey.")},
-          [](const GpgAbstractKey* k) {
-            return k->IsHasEncrCap() && !k->IsRevoked();
-          },
+          &EncryptionPickerOffers,
           [](const GpgAbstractKey* k) { return k->IsHasEncrCap(); },
           KeysPickerBuiltinCategories(false), parent) {}
 
@@ -509,7 +528,7 @@ SigningKeysPicker::SigningKeysPicker(int channel,
               "subkey."),
            tr("Confirm"), tr("Cancel"), tr("No Key Selected"),
            tr("Please select at least one signing key or subkey.")},
-          [](const GpgAbstractKey* k) { return k->IsHasSignCap(); },
+          &SigningPickerOffers,
           [](const GpgAbstractKey* k) {
             return k->IsPrivateKey() && k->IsHasSignCap();
           },
