@@ -2775,6 +2775,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <source>Key Create Date</source>
         <translation>Fecha de Creación de la Clave</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="372"/>
+        <source>The signing key had already been revoked when this signature was made</source>
+        <translation>La clave de firma ya había sido revocada cuando se creó esta firma</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -8978,6 +8983,70 @@ Open it in your browser?</source>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
         <source>The module could not complete the operation: %1</source>
         <translation>El módulo no pudo completar la operación: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="784"/>
+        <source>%1 of %n items completed.</source>
+        <translation>
+            <numerusform>%1 de %n elemento completado.</numerusform>
+            <numerusform>%1 de %n elementos completados.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1072"/>
+        <source>%n completed (%1 with warnings)</source>
+        <translation>
+            <numerusform>Completado: %n (%1 con advertencias)</numerusform>
+            <numerusform>Completados: %n (%1 con advertencias)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1076"/>
+        <source>%n completed</source>
+        <translation>
+            <numerusform>Completado: %n</numerusform>
+            <numerusform>Completados: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1081"/>
+        <source>%n not saved</source>
+        <translation>
+            <numerusform>No guardado: %n</numerusform>
+            <numerusform>No guardados: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1085"/>
+        <source>%n failed</source>
+        <translation>
+            <numerusform>Fallido: %n</numerusform>
+            <numerusform>Fallidos: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1089"/>
+        <source>%n cancelled</source>
+        <translation>
+            <numerusform>Cancelado: %n</numerusform>
+            <numerusform>Cancelados: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1093"/>
+        <source>%n not supported</source>
+        <translation>
+            <numerusform>%n no compatible</numerusform>
+            <numerusform>%n no compatibles</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1098"/>
+        <source>%n not reported</source>
+        <translation>
+            <numerusform>%n no reportado</numerusform>
+            <numerusform>%n no reportados</numerusform>
+        </translation>
     </message>
 </context>
 <context>

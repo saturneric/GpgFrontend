@@ -2757,6 +2757,11 @@
         <source>Hash Algo</source>
         <translation>Algorithme de hachage</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="372"/>
+        <source>The signing key had already been revoked when this signature was made</source>
+        <translation>La clé de signature avait déjà été révoquée lorsque cette signature a été créée</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -8960,6 +8965,70 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
         <source>The module could not complete the operation: %1</source>
         <translation>Le module n&apos;a pas pu terminer l&apos;opération : %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="784"/>
+        <source>%1 of %n items completed.</source>
+        <translation>
+            <numerusform>%1 sur %n élément terminé.</numerusform>
+            <numerusform>%1 sur %n éléments terminés.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1072"/>
+        <source>%n completed (%1 with warnings)</source>
+        <translation>
+            <numerusform>%n terminé (%1 avec avertissements)</numerusform>
+            <numerusform>%n terminés (%1 avec avertissements)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1076"/>
+        <source>%n completed</source>
+        <translation>
+            <numerusform>%n terminé</numerusform>
+            <numerusform>%n terminés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1081"/>
+        <source>%n not saved</source>
+        <translation>
+            <numerusform>%n non enregistré</numerusform>
+            <numerusform>%n non enregistrés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1085"/>
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n échoué</numerusform>
+            <numerusform>%n échoués</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1089"/>
+        <source>%n cancelled</source>
+        <translation>
+            <numerusform>%n annulé</numerusform>
+            <numerusform>%n annulés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1093"/>
+        <source>%n not supported</source>
+        <translation>
+            <numerusform>%n non pris en charge</numerusform>
+            <numerusform>%n non pris en charge</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1098"/>
+        <source>%n not reported</source>
+        <translation>
+            <numerusform>%n non signalé</numerusform>
+            <numerusform>%n non signalés</numerusform>
+        </translation>
     </message>
 </context>
 <context>

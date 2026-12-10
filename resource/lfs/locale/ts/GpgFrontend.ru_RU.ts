@@ -2772,6 +2772,11 @@
         <source>Key Create Date</source>
         <translation>Дата создания ключа</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="372"/>
+        <source>The signing key had already been revoked when this signature was made</source>
+        <translation>Ключ подписи был отозван ещё до создания этой подписи</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -8991,6 +8996,78 @@ Open it in your browser?</source>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
         <source>The module could not complete the operation: %1</source>
         <translation>Модулю не удалось завершить операцию: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="784"/>
+        <source>%1 of %n items completed.</source>
+        <translation>
+            <numerusform>%1 из %n элемента выполнено.</numerusform>
+            <numerusform>%1 из %n элементов выполнено.</numerusform>
+            <numerusform>%1 из %n элементов выполнено.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1072"/>
+        <source>%n completed (%1 with warnings)</source>
+        <translation>
+            <numerusform>Завершено: %n (%1 с предупреждениями)</numerusform>
+            <numerusform>Завершено: %n (%1 с предупреждениями)</numerusform>
+            <numerusform>Завершено: %n (%1 с предупреждениями)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1076"/>
+        <source>%n completed</source>
+        <translation>
+            <numerusform>Завершено: %n</numerusform>
+            <numerusform>Завершено: %n</numerusform>
+            <numerusform>Завершено: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1081"/>
+        <source>%n not saved</source>
+        <translation>
+            <numerusform>Не сохранено: %n</numerusform>
+            <numerusform>Не сохранено: %n</numerusform>
+            <numerusform>Не сохранено: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1085"/>
+        <source>%n failed</source>
+        <translation>
+            <numerusform>Не удалось: %n</numerusform>
+            <numerusform>Не удалось: %n</numerusform>
+            <numerusform>Не удалось: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1089"/>
+        <source>%n cancelled</source>
+        <translation>
+            <numerusform>Отменено: %n</numerusform>
+            <numerusform>Отменено: %n</numerusform>
+            <numerusform>Отменено: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1093"/>
+        <source>%n not supported</source>
+        <translation>
+            <numerusform>%n не поддерживается</numerusform>
+            <numerusform>%n не поддерживаются</numerusform>
+            <numerusform>%n не поддерживаются</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1098"/>
+        <source>%n not reported</source>
+        <translation>
+            <numerusform>%n не сообщено</numerusform>
+            <numerusform>%n не сообщено</numerusform>
+            <numerusform>%n не сообщено</numerusform>
+        </translation>
     </message>
 </context>
 <context>

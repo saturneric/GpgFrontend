@@ -2768,6 +2768,11 @@
         <source>Key Create Date</source>
         <translation>Data utworzenia klucza</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgVerifyResultAnalyse.cpp" line="372"/>
+        <source>The signing key had already been revoked when this signature was made</source>
+        <translation>Klucz podpisujący był już unieważniony w chwili złożenia tego podpisu</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::KeyGenProfile</name>
@@ -8807,6 +8812,78 @@ Otworzyć go w przeglądarce?</translation>
         <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1875"/>
         <source>The module could not complete the operation: %1</source>
         <translation>Moduł nie mógł ukończyć operacji: %1</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="784"/>
+        <source>%1 of %n items completed.</source>
+        <translation>
+            <numerusform>Ukończono %1 z %n elementu.</numerusform>
+            <numerusform>Ukończono %1 z %n elementów.</numerusform>
+            <numerusform>Ukończono %1 z %n elementów.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1072"/>
+        <source>%n completed (%1 with warnings)</source>
+        <translation>
+            <numerusform>%n ukończono (%1 z ostrzeżeniami)</numerusform>
+            <numerusform>%n ukończono (%1 z ostrzeżeniami)</numerusform>
+            <numerusform>%n ukończono (%1 z ostrzeżeniami)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1076"/>
+        <source>%n completed</source>
+        <translation>
+            <numerusform>%n ukończono</numerusform>
+            <numerusform>%n ukończono</numerusform>
+            <numerusform>%n ukończono</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1081"/>
+        <source>%n not saved</source>
+        <translation>
+            <numerusform>%n nie zapisano</numerusform>
+            <numerusform>%n nie zapisano</numerusform>
+            <numerusform>%n nie zapisano</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1085"/>
+        <source>%n failed</source>
+        <translation>
+            <numerusform>%n nie powiodło się</numerusform>
+            <numerusform>%n nie powiodło się</numerusform>
+            <numerusform>%n nie powiodło się</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1089"/>
+        <source>%n cancelled</source>
+        <translation>
+            <numerusform>%n anulowano</numerusform>
+            <numerusform>%n anulowano</numerusform>
+            <numerusform>%n anulowano</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1093"/>
+        <source>%n not supported</source>
+        <translation>
+            <numerusform>%n nie jest obsługiwany</numerusform>
+            <numerusform>%n nie są obsługiwane</numerusform>
+            <numerusform>%n nie jest obsługiwanych</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/shell/present/InfoBoardReport.cpp" line="1098"/>
+        <source>%n not reported</source>
+        <translation>
+            <numerusform>%n nie zgłoszono</numerusform>
+            <numerusform>%n nie zgłoszono</numerusform>
+            <numerusform>%n nie zgłoszono</numerusform>
+        </translation>
     </message>
 </context>
 <context>
