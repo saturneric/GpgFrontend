@@ -46,11 +46,12 @@ namespace GpgFrontend::Mobile {
 // ------------------------------------------------------------- passphrases
 
 void ApiPassphrases::Hold(const QString& fpr, const GFBuffer& passphrase,
-                          qint64 now_ms) {
+                          qint64 now_ms, bool saved) {
   const std::lock_guard<std::mutex> lock(mutex_);
   drop_expired(now_ms);
-  held_.insert(fpr.toUpper(), {passphrase, now_ms});
+  held_.insert(fpr.toUpper(), {passphrase, now_ms, saved});
   wrong_.remove(fpr.toUpper());
+  wrong_saved_.remove(fpr.toUpper());
 }
 
 auto ApiPassphrases::Find(const QString& fpr, qint64 now_ms)
@@ -64,6 +65,8 @@ auto ApiPassphrases::Find(const QString& fpr, qint64 now_ms)
 
 void ApiPassphrases::MarkWrong(const QString& fpr) {
   const std::lock_guard<std::mutex> lock(mutex_);
+  const auto it = held_.constFind(fpr.toUpper());
+  if (it != held_.cend() && it->saved) wrong_saved_.insert(fpr.toUpper());
   held_.remove(fpr.toUpper());
   wrong_.insert(fpr.toUpper());
 }
@@ -73,10 +76,16 @@ auto ApiPassphrases::WasWrong(const QString& fpr) const -> bool {
   return wrong_.contains(fpr.toUpper());
 }
 
+auto ApiPassphrases::TakeWrongSaved(const QString& fpr) -> bool {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return wrong_saved_.remove(fpr.toUpper());
+}
+
 void ApiPassphrases::Clear() {
   const std::lock_guard<std::mutex> lock(mutex_);
   held_.clear();
   wrong_.clear();
+  wrong_saved_.clear();
 }
 
 void ApiPassphrases::DropExpired(qint64 now_ms) {

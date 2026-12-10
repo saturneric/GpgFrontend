@@ -563,6 +563,58 @@ TEST_F(OpenPgpApiTest, TheBiometricCheckSaysWhoAsksAndWhatFor) {
   EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
 }
 
+// A saved passphrase the engine turned down is forgotten, as the passphrase
+// sheet forgets one: the next call types it and says why, and once that has
+// expired the sensor is not asked for the old one again.
+TEST_F(OpenPgpApiTest, ASavedPassphraseThatNoLongerWorksIsForgotten) {
+  RunOnMainThread([this]() {
+    bool saved = true;
+    QStringList asked;
+    GpgFrontend::Mobile::UnlockPlatform platform;
+    platform.has_native_prompt = []() { return true; };
+    platform.biometric_available = []() { return true; };
+    platform.has_secret = [&saved](const QString&) { return saved; };
+    platform.forget_secret = [&saved](const QString&) { saved = false; };
+    platform.open = [&asked](const QString&, const BiometricTexts&,
+                             BiometricCallback done) {
+      asked << QStringLiteral("sensor");
+      // Changed on the desktop since it was saved.
+      done({BiometricStatus::kOK, GFBuffer(QStringLiteral("the old one"))});
+    };
+    platform.show_prompt = [&asked](const SecretPromptSpec& spec,
+                                    SecretPromptCallback done) {
+      asked << QStringLiteral("typed:") + spec.error;
+      done({GFBuffer(QString(kAlicePassphrase)), false});
+    };
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
+    const auto ask = [this]() {
+      bool unlocked = false;
+      OpenPgpApiUnlock::Ask(
+          UsableDefaultChannelHandle(), alice_,
+          OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
+                                    Action("DECRYPT_VERIFY")),
+          handler_->Passphrases(), [this]() { return now_; },
+          [&unlocked](bool ok) { unlocked = ok; });
+      return unlocked;
+    };
+
+    EXPECT_TRUE(ask());
+    // The call it unlocked failed on it (CallPassphrases::Rejected).
+    handler_->Passphrases().MarkWrong(alice_);
+    EXPECT_TRUE(ask());
+    EXPECT_FALSE(saved);
+    // The typed one expires; the next call types it again.
+    now_ += ApiPassphrases::kLifeMs + 1;
+    EXPECT_TRUE(ask());
+    ASSERT_EQ(asked.size(), 3);
+    EXPECT_EQ(asked.at(0), "sensor");
+    EXPECT_TRUE(asked.at(1).contains("no longer works"))
+        << asked.at(1).toStdString();
+    EXPECT_EQ(asked.at(2), "typed:");
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
+  });
+}
+
 // ------------------------------------------------------------ passphrases
 
 TEST(OpenPgpApiPassphrasesTest, AnExpiredHoldIsLetGoWithoutBeingAskedFor) {

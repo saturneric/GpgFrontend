@@ -36,8 +36,8 @@ namespace GpgFrontend::Mobile {
 namespace {
 
 void AskTyped(const QString& fpr, const GpgAbstractKeyPtr& key,
-              const QString& purpose, bool wrong, ApiPassphrases& held,
-              const std::function<qint64()>& now,
+              const QString& purpose, const QString& error,
+              ApiPassphrases& held, const std::function<qint64()>& now,
               const std::function<void(bool)>& done) {
   const auto& platform = Unlock();
   if (!platform.has_native_prompt || !platform.has_native_prompt()) {
@@ -50,9 +50,7 @@ void AskTyped(const QString& fpr, const GpgAbstractKeyPtr& key,
   spec.key_name = key != nullptr ? key->Name() : QString();
   spec.key_email = key != nullptr ? key->Email() : QString();
   spec.key_id = key != nullptr ? key->ID() : fpr;
-  spec.error =
-      wrong ? OpenPgpApiUnlock::tr("The passphrase was wrong. Try again.")
-            : QString();
+  spec.error = error;
   spec.label = OpenPgpApiUnlock::tr("Passphrase");
   spec.show = OpenPgpApiUnlock::tr("Show passphrase");
   spec.ok = OpenPgpApiUnlock::tr("Unlock");
@@ -103,6 +101,18 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
   const auto entry =
       key != nullptr ? PassphraseEntryName(key->Fingerprint()) : QString();
   const auto& platform = Unlock();
+  // The saved passphrase was turned down: changed elsewhere since. Forgotten,
+  // as the passphrase sheet forgets one, or every call after the typed one
+  // has expired would try it again.
+  QString error;
+  if (held.TakeWrongSaved(fpr) && !entry.isEmpty() && platform.forget_secret) {
+    platform.forget_secret(entry);
+    error =
+        tr("The saved passphrase no longer works, so biometric unlock was "
+           "turned off for this key.");
+  } else if (wrong) {
+    error = tr("The passphrase was wrong. Try again.");
+  }
   if (!entry.isEmpty() && !wrong && platform.biometric_available &&
       platform.biometric_available() && platform.has_secret(entry)) {
     // Who asks and what for, as the typed prompt says it: one touch unlocks
@@ -115,14 +125,14 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
         [fpr, key, purpose, &held, now, done](BiometricResult opened) {
           switch (opened.status) {
             case BiometricStatus::kOK:
-              held.Hold(fpr, opened.secret, now());
+              held.Hold(fpr, opened.secret, now(), true);
               done(true);
               return;
             case BiometricStatus::kUSE_FALLBACK:
             case BiometricStatus::kINVALIDATED:
             case BiometricStatus::kABSENT:
             case BiometricStatus::kUNAVAILABLE:
-              AskTyped(fpr, key, purpose, false, held, now, done);
+              AskTyped(fpr, key, purpose, {}, held, now, done);
               return;
             case BiometricStatus::kCANCELLED:
             default:
@@ -132,7 +142,7 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
         });
     return;
   }
-  AskTyped(fpr, key, purpose, wrong, held, now, done);
+  AskTyped(fpr, key, purpose, error, held, now, done);
 }
 
 }  // namespace GpgFrontend::Mobile

@@ -60,12 +60,17 @@ class ApiPassphrases {
   /// How long one is held, in milliseconds.
   static constexpr qint64 kLifeMs = qint64{2} * 60 * 1000;
 
-  void Hold(const QString& fpr, const GFBuffer& passphrase, qint64 now_ms);
+  /// Hold @p passphrase for @p fpr; @p saved: it came from the passphrase
+  /// saved for biometric unlock, not typed.
+  void Hold(const QString& fpr, const GFBuffer& passphrase, qint64 now_ms,
+            bool saved = false);
   [[nodiscard]] auto Find(const QString& fpr, qint64 now_ms)
       -> std::optional<GFBuffer>;
   /// The one held for @p fpr was wrong: dropped, and the next prompt says so.
   void MarkWrong(const QString& fpr);
   [[nodiscard]] auto WasWrong(const QString& fpr) const -> bool;
+  /// Whether the one marked wrong for @p fpr was the saved one; told once.
+  auto TakeWrongSaved(const QString& fpr) -> bool;
   void Clear();
   /// Let go of every one held longer than kLifeMs at @p now_ms, so none
   /// stays in memory only because no call came to find it.
@@ -77,11 +82,13 @@ class ApiPassphrases {
   struct Held {
     GFBuffer passphrase;
     qint64 at = 0;
+    bool saved = false;
   };
   void drop_expired(qint64 now_ms);
   mutable std::mutex mutex_;
   QHash<QString, Held> held_;
   QSet<QString> wrong_;
+  QSet<QString> wrong_saved_;
 };
 
 class OpenPgpApiHandler {
