@@ -104,12 +104,12 @@ else()
   target_compile_definitions(${LIBRARY_TARGET} PRIVATE GF_NO_MODULE_BUILD_KEY)
 endif()
 
-# The integrated module native-binding policy this build was configured with.
-# Generated for the same reason the trust root is: one definition, compiled in,
-# so gf_core and gf_module_packager cannot hold different answers.
-set_source_files_properties("${GF_MODULE_HOST_POLICY_SOURCE}"
-  PROPERTIES GENERATED TRUE SKIP_PRECOMPILE_HEADERS ON)
-target_sources(${LIBRARY_TARGET} PRIVATE "${GF_MODULE_HOST_POLICY_SOURCE}")
+# The integrated module native-binding policy this build was configured with,
+# read by module/ModuleHostPolicy.cpp alone. PRIVATE is enough: the packager
+# and the tests ask gf_core's HostIntegratedBindingRequirement(), so there is
+# one compiled answer and nothing else that could hold a different one.
+target_compile_definitions(${LIBRARY_TARGET} PRIVATE
+  GF_INTEGRATED_MODULE_BINDING_REQUIRED=${GF_INTEGRATED_MODULE_BINDING_REQUIRED})
 
 # link libsodium
 target_link_libraries(${LIBRARY_TARGET} PUBLIC sodium)

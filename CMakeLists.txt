@@ -758,8 +758,8 @@ set(GF_MODULE_TRUST_ROOT_SOURCE
   "${CMAKE_BINARY_DIR}/generated/ModuleTrustRootGenerated.cpp")
 
 # Validate and resolve the integrated binding policy, once, here -- so that
-# every consumer (the generated constant, the packager command line, the CI
-# gates) is reading one already-checked answer rather than re-deciding.
+# every consumer (gf_core's compile definition, the packager command line, the
+# CI gates) is reading one already-checked answer rather than re-deciding.
 if(GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING STREQUAL "REQUIRED")
   set(GF_INTEGRATED_MODULE_BINDING_REQUIRED 1)
 elseif(GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING STREQUAL "OFF")
@@ -804,12 +804,6 @@ message(STATUS
   "Integrated module native binding: "
   "${GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING} "
   "(${GF_INTEGRATED_MODULE_BINDING_ALGORITHM})")
-
-set(GF_MODULE_HOST_POLICY_SOURCE
-  "${CMAKE_BINARY_DIR}/generated/ModuleHostPolicyGenerated.cpp")
-configure_file(
-  "${CMAKE_SOURCE_DIR}/cmake/ModuleHostPolicyGenerated.cpp.in"
-  "${GF_MODULE_HOST_POLICY_SOURCE}" @ONLY)
 
 # Set build information. Generated into this build tree, mirroring src/, and
 # never into the source tree: two build trees (a desktop and an android one,
