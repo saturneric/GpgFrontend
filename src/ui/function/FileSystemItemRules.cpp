@@ -159,7 +159,12 @@ constexpr int kMaxCopyDepth = 128;
 }  // namespace
 
 auto CopyIntoDirectory(const QString& source, const QString& target_dir,
-                       QStringList& errors, int depth) -> bool {
+                       QStringList& errors, int depth,
+                       const std::atomic_bool* stop) -> bool {
+  // Stopped by the person: what is left is not copied, and that is not an
+  // error of each item.
+  if (stop != nullptr && stop->load()) return false;
+
   const QFileInfo info(source);
   const auto name = info.fileName();
   const auto target = QDir(target_dir).absoluteFilePath(name);
@@ -216,8 +221,8 @@ auto CopyIntoDirectory(const QString& source, const QString& target_dir,
                              QDir::Hidden | QDir::System,
                          QDir::DirsFirst | QDir::Name);
   for (const auto& entry : entries) {
-    all_ok &=
-        CopyIntoDirectory(entry.absoluteFilePath(), target, errors, depth + 1);
+    all_ok &= CopyIntoDirectory(entry.absoluteFilePath(), target, errors,
+                                depth + 1, stop);
   }
   return all_ok;
 }

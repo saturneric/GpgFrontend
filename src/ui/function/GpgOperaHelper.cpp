@@ -887,10 +887,24 @@ auto GpgOperaHelper::RunOffGuiThread(QWidget* parent, const QString& title,
 void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
                                   const OperaWaitingCb& opera,
                                   int cancel_channel) {
+  wait_for_opera(parent, title, opera, cancel_channel, {});
+}
+
+void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
+                                  const OperaWaitingCb& opera,
+                                  const std::function<void()>& on_cancel) {
+  wait_for_opera(parent, title, opera, -1, on_cancel);
+}
+
+void GpgOperaHelper::wait_for_opera(QWidget* parent, const QString& title,
+                                    const OperaWaitingCb& opera,
+                                    int cancel_channel,
+                                    const std::function<void()>& on_cancel) {
   // A cancel affects this operation only: clear any leftover request for the
   // channel now, and one made while it runs once it is over, so it cannot skip
   // later work on the channel. Only cancelable operations carry a channel.
   const GpgOperationCancelScope cancel_scope(cancel_channel);
+  const bool cancelable = cancel_channel >= 0 || on_cancel != nullptr;
 
   // A cancelable dialog cannot be closed by the user: Escape and the window's
   // close only request cancellation, and the dialog finishes once the
@@ -898,10 +912,10 @@ void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
   const InitiatorBusyGuard busy(parent);
   QEventLoop looper;
   QPointer<WaitingDialog> const dialog =
-      new WaitingDialog(title, false, parent, cancel_channel >= 0);
+      new WaitingDialog(title, false, parent, cancelable);
   // Not cancelable means not closable either: Escape used to close it and
   // end the wait while the operation was still running.
-  if (cancel_channel < 0) dialog->SetUserClosable(false);
+  if (!cancelable) dialog->SetUserClosable(false);
 
   QObject::connect(dialog, &QDialog::finished, &looper, &QEventLoop::quit);
 
@@ -924,6 +938,10 @@ void GpgOperaHelper::WaitForOpera(QWidget* parent, const QString& title,
     QObject::connect(
         dialog, &WaitingDialog::SignalCancelRequested, dialog,
         [cancel_channel]() { RequestCancelGpgOperation(cancel_channel); });
+  }
+  if (on_cancel != nullptr) {
+    QObject::connect(dialog, &WaitingDialog::SignalCancelRequested, dialog,
+                     on_cancel);
   }
 
   // Only present the dialog if the operation runs longer than the threshold.

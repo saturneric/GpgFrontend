@@ -223,6 +223,23 @@ TEST(FileSystemItemRulesTest, CopyIntoDirectorySkipsLinksAndKeepsGoing) {
 }
 #endif
 
+// A copy the person stopped copies nothing more, and reports no error per
+// item it left.
+TEST(FileSystemItemRulesTest, AStoppedCopyCopiesNothingMore) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto source = dir.path() + "/src";
+  const auto target = dir.path() + "/dst";
+  ASSERT_TRUE(QDir().mkpath(source + "/sub"));
+  ASSERT_TRUE(QDir().mkpath(target));
+
+  const std::atomic_bool stop{true};
+  QStringList errors;
+  EXPECT_FALSE(UI::CopyIntoDirectory(source, target, errors, 0, &stop));
+  EXPECT_FALSE(QFileInfo::exists(target + "/src"));
+  EXPECT_TRUE(errors.isEmpty()) << errors.join("; ").toStdString();
+}
+
 // --- Files a drag carries by content (GF_UI_MIME_NAMED_FILES) -------------
 
 TEST(FileSystemItemRulesTest, NamedFilesAreReadFromTheirCborArray) {

@@ -1196,9 +1196,12 @@ void FileTreeView::dropEvent(QDropEvent* event) {
   } else {
     // Off the GUI thread: a large folder used to be copied inside dropEvent,
     // with the window frozen until it was done.
+    // A folder dropped by mistake can be large: Cancel stops the copy before
+    // the next file.
     struct CopyOutcome {
       QStringList copied;
       QStringList errors;
+      std::atomic_bool stop{false};
     };
     auto outcome = std::make_shared<CopyOutcome>();
     GpgOperaHelper::WaitForOpera(
@@ -1209,7 +1212,7 @@ void FileTreeView::dropEvent(QDropEvent* event) {
                target_dir](const DataObjectPtr&) -> GFOperaStatus {
                 for (const auto& source_path : source_paths) {
                   if (CopyIntoDirectory(source_path, target_dir,
-                                        outcome->errors)) {
+                                        outcome->errors, 0, &outcome->stop)) {
                     outcome->copied.append(
                         QDir(target_dir)
                             .absoluteFilePath(
@@ -1220,8 +1223,13 @@ void FileTreeView::dropEvent(QDropEvent* event) {
               },
               [hd](GFOperaStatus, const DataObjectPtr&) { hd(); },
               "file_panel_copy");
-        });
+        },
+        [outcome]() { outcome->stop = true; });
     result_paths = outcome->copied;
+    if (outcome->stop) {
+      outcome->errors.prepend(
+          tr("The copy was stopped. What was copied stays in the folder."));
+    }
     all_ok = outcome->errors.isEmpty();
     if (!all_ok) {
       // One report for the whole drop, naming what went wrong; it used to be

@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <atomic>
+
 namespace GpgFrontend::UI {
 
 /**
@@ -134,11 +136,15 @@ auto GF_UI_EXPORT IsSameDirectoryOperation(const QStringList& source_paths,
  * parent folder never ended. An existing name in @p target_dir is refused.
  *
  * @param depth how deep in the copy this is; callers pass 0
+ * @param stop when given and set, nothing more is copied: checked before each
+ *        file and folder, so a file already being copied is finished
  * @return true when everything under @p source was copied
  */
 auto GF_UI_EXPORT CopyIntoDirectory(const QString& source,
                                     const QString& target_dir,
-                                    QStringList& errors, int depth = 0) -> bool;
+                                    QStringList& errors, int depth = 0,
+                                    const std::atomic_bool* stop = nullptr)
+    -> bool;
 
 /// One file a drag carries by content: see GF_UI_MIME_NAMED_FILES.
 struct NamedFile {
