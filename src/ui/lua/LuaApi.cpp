@@ -911,6 +911,19 @@ void LuaApi::UiAction(lua_State* L, BindingOutcome& out) {
     if (seq.count() != 1 || shortcut.isEmpty()) {
       return fail("\"shortcut\" is a key sequence, e.g. \"Ctrl+M\"");
     }
+    // Window-wide, it is seen before the key reaches a list or a tree, which
+    // do not claim plain keys first: "F" or "Space" would take the user's
+    // typing. Only a function key goes without a modifier.
+    const auto combo = seq[0];
+    const auto modified =
+        (combo.keyboardModifiers() &
+         (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0;
+    const auto function_key =
+        combo.key() >= Qt::Key_F1 && combo.key() <= Qt::Key_F35;
+    if (!modified && !function_key) {
+      return fail(
+          "\"shortcut\" needs Ctrl, Alt or Meta, unless it is a function key");
+    }
     if (!QLatin1StringView(aref.spec->id).startsWith("main.menu."_L1)) {
       return fail(
           u"\"shortcut\" is for main menu anchors, "

@@ -1031,6 +1031,30 @@ ui.action { id = "ops", anchor = ui.anchor("main.menu.operations"),
   }
 }
 
+// Window-wide, a key without a modifier is seen before a list or a tree sees
+// it, and would take the user's typing there. A function key is the exception.
+TEST_F(LuaApiTest, AShortcutNeedsAModifierUnlessItIsAFunctionKey) {
+  auto rt = Make();
+  const auto action = [](const char* id, const char* shortcut) {
+    return QString(R"lua(ui.action { id = "%1",
+  anchor = ui.anchor("main.menu.help"),
+  command = commands.get("com.example.luat.echo"), shortcut = "%2" })lua")
+        .arg(QLatin1StringView(id), QLatin1StringView(shortcut))
+        .toUtf8();
+  };
+  for (const char* plain : {"F", "Space", "Shift+A", "Return", "Del"}) {
+    QString error;
+    EXPECT_FALSE(Load(*rt, action("plain", plain).constData(), &error))
+        << plain;
+    EXPECT_TRUE(error.contains("shortcut")) << error.toStdString();
+  }
+  QString error;
+  EXPECT_TRUE(Load(*rt, action("fkey", "F5").constData(), &error))
+      << error.toStdString();
+  EXPECT_TRUE(Load(*rt, action("alt", "Alt+J").constData(), &error))
+      << error.toStdString();
+}
+
 TEST_F(LuaApiTest, TriggerReevaluatesAgainstTheContextOfNow) {
   auto rt = Make();
   ASSERT_TRUE(Load(*rt, kEchoAction));
