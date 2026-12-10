@@ -776,8 +776,9 @@ Page {
     }
 
     function fileShared(id, outcome) { page.shared(outcome) }
-    function fileNotReceived(name) {
-        notice.show(qsTr("“%1” could not be copied in.").arg(name))
+    function fileNotReceived(name, tooLarge) {
+        notice.show(tooLarge ? qsTr("“%1” is too large to work on here.").arg(name)
+                             : qsTr("“%1” could not be copied in.").arg(name))
     }
     function fileOpened(id, outcome) {
         // A dismissal says nothing; no app at all, where else to go.

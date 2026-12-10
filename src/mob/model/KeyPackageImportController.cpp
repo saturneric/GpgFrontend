@@ -200,7 +200,8 @@ void KeyPackageImportController::choose(const QList<QUrl>& urls) {
         for (int i = 0; i < picks.size(); ++i) {
           auto& pick = *picks.at(i);
           const auto& from = sources.at(i);
-          if (CopyLimited(from, pick.file.path, Shell::kMaxKeyPackageBytes)) {
+          if (CopyLimited(from, pick.file.path, Shell::kMaxKeyPackageBytes) ==
+              CopyOutcome::kCopied) {
             pick.file.is_file = true;
             pick.file.readable = true;
             pick.file.bytes = QFile(pick.file.path).size();

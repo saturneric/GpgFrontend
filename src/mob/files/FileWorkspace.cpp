@@ -456,14 +456,15 @@ auto FileWorkspace::receiveFiles(const QList<QUrl>& urls) -> QVariantList {
 
     CopyOffThread(
         LocalOrContent(url), path, kMaxStagedInputSize, this,
-        [self, id, name, path](bool copied) {
+        [self, id, name, path](CopyOutcome copied) {
           auto* entry = self->find(id);
           if (entry == nullptr) return;
           // The copy is over either way.
           entry->progress = -1;
-          if (!copied) {
+          if (copied != CopyOutcome::kCopied) {
             self->remove({id});
-            emit self->SignalReceiveFailed(name);
+            emit self->SignalReceiveFailed(name,
+                                           copied == CopyOutcome::kTooLarge);
             return;
           }
           entry->available = true;
@@ -653,8 +654,11 @@ auto FileWorkspace::extract(int id, const QUrl& folder) -> bool {
         // Told apart by its bytes, so its name needs no suffix.
         const auto copy = staging_dir + QStringLiteral(".archive");
         if (archive.startsWith(QStringLiteral("content:"))) {
-          if (!CopyLimited(archive, copy, kMaxStagedInputSize)) {
-            outcome->reason = tr("The file could not be read.");
+          const auto copied = CopyLimited(archive, copy, kMaxStagedInputSize);
+          if (copied != CopyOutcome::kCopied) {
+            outcome->reason = copied == CopyOutcome::kTooLarge
+                                  ? tr("The file is too large to work on here.")
+                                  : tr("The file could not be read.");
             QDir().rmdir(QFileInfo(staging_dir).absolutePath());
             return 0;
           }
@@ -938,7 +942,8 @@ void FileWorkspace::saveAs(int id, const QUrl& url) {
   const auto saved_name = DisplayName(url);
   reading(id, +1);
   CopyOffThread(from, LocalOrContent(url), std::numeric_limits<qint64>::max(),
-                this, [self, id, saved_name](bool saved) {
+                this, [self, id, saved_name](CopyOutcome copied) {
+                  const auto saved = copied == CopyOutcome::kCopied;
                   self->reading(id, -1);
                   // The name the picker gave it, which may not be the one
                   // offered: a folder that has one already numbers it.
@@ -1058,10 +1063,10 @@ void FileWorkspace::hand_off(int id, bool open) {
   reading(id, +1);
   CopyOffThread(
       entry->ReadPath(), copy, std::numeric_limits<qint64>::max(), this,
-      [self, report, id, name, plaintext, copy, open](bool copied) {
+      [self, report, id, name, plaintext, copy, open](CopyOutcome copied) {
         if (self != nullptr) self->reading(id, -1);
         auto* store = SharedFileStore();
-        if (!copied || store == nullptr) {
+        if (copied != CopyOutcome::kCopied || store == nullptr) {
           QFile::remove(copy);
           report(id, QStringLiteral("failed"));
           return;
@@ -1150,7 +1155,8 @@ void FileWorkspace::shareAll(const QVariantList& ids) {
       [items](const DataObjectPtr&) -> int {
         for (auto& item : *items) {
           item.copied = CopyLimited(item.from, item.copy,
-                                    std::numeric_limits<qint64>::max());
+                                    std::numeric_limits<qint64>::max()) ==
+                        CopyOutcome::kCopied;
         }
         return 0;
       },
@@ -1695,9 +1701,12 @@ void FileWorkspace::stage(const Entry& entry, StagedFile& into,
   QPointer<FileWorkspace> self(this);
   CopyOffThread(
       LocalOrContent(entry.url), path, kMaxStagedInputSize, this,
-      [self, id = entry.id, path, done = std::move(done)](bool copied) {
+      [self, id = entry.id, path, done = std::move(done)](CopyOutcome copied) {
         self->copying(id, -1, 0);
-        done(copied, path);
+        if (copied == CopyOutcome::kTooLarge) {
+          self->stage_problem_ = tr("The file is too large to work on here.");
+        }
+        done(copied == CopyOutcome::kCopied, path);
       },
       [self, id = entry.id](qint64 copied, qint64 total) {
         self->copying(id, copied, total);

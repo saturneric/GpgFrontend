@@ -67,6 +67,13 @@ auto SharedFileStore() -> ShareRetentionStore*;
 /// How far a copy is: bytes copied, of how many (0 when not known).
 using CopyProgress = std::function<void(qint64 copied, qint64 total)>;
 
+/// How a copy ended.
+enum class CopyOutcome {
+  kCopied,
+  kFailed,    ///< not read, not written, or not finished
+  kTooLarge,  ///< more than the limit: stopped there
+};
+
 /**
  * @brief Copy @p from to @p to here, refusing more than @p limit bytes.
  *
@@ -79,7 +86,7 @@ using CopyProgress = std::function<void(qint64 copied, qint64 total)>;
  * provider may hand over a pipe.
  */
 auto CopyLimited(const QString& from, const QString& to, qint64 limit,
-                 const CopyProgress& progress = {}) -> bool;
+                 const CopyProgress& progress = {}) -> CopyOutcome;
 
 /**
  * @brief Write @p size bytes at @p data to @p to, as CopyLimited() writes:
@@ -89,11 +96,11 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
 auto WriteWhole(const char* data, qint64 size, const QString& to) -> bool;
 
 /// Copy @p from to @p to on the I/O runner, refusing more than @p limit
-/// bytes; @p done gets whether it worked, on @p context's thread. A copy of
+/// bytes; @p done gets how it went, on @p context's thread. A copy of
 /// more than one piece reports each piece to @p progress first, on the
 /// interface thread, unless @p context has gone.
 void CopyOffThread(const QString& from, const QString& to, qint64 limit,
-                   QObject* context, std::function<void(bool)> done,
+                   QObject* context, std::function<void(CopyOutcome)> done,
                    CopyProgress progress = {});
 
 /**

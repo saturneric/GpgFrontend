@@ -64,7 +64,7 @@ auto IsDocument(const QString& to) -> bool {
 }  // namespace
 
 auto CopyLimited(const QString& from, const QString& to, qint64 limit,
-                 const CopyProgress& progress) -> bool {
+                 const CopyProgress& progress) -> CopyOutcome {
   // A local file is written beside itself and put in its place only once
   // whole: a copy that fails leaves what was there before as it was. A
   // document is written where it is; one that fails once written to is
@@ -72,7 +72,7 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
   // may have handed over a file the person already had, to be replaced.
   const auto document = IsDocument(to);
   QFile in(from);
-  if (!in.open(QIODevice::ReadOnly)) return false;
+  if (!in.open(QIODevice::ReadOnly)) return CopyOutcome::kFailed;
   QSaveFile local(to);
   QFile direct(to);
   QFileDevice& out = document ? static_cast<QFileDevice&>(direct) : local;
@@ -80,16 +80,16 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
   // does unless asked ("wt", not "w").
   if (!out.open(document ? QIODevice::WriteOnly | QIODevice::Truncate
                          : QIODevice::WriteOnly)) {
-    return false;
+    return CopyOutcome::kFailed;
   }
-  const auto fail = [&]() {
+  const auto fail = [&](CopyOutcome outcome = CopyOutcome::kFailed) {
     if (document) {
       direct.close();
       DeleteFolderDocument(QUrl(to));
     } else {
       local.cancelWriting();
     }
-    return false;
+    return outcome;
   };
 
   constexpr qint64 kChunk = 1024 * 1024;
@@ -104,15 +104,17 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
       break;
     }
     copied += chunk.size();
-    if (copied > limit) return fail();
+    if (copied > limit) return fail(CopyOutcome::kTooLarge);
     if (out.write(chunk) != chunk.size()) return fail();
     if (progress && total > kChunk) progress(copied, total);
   }
-  if (!document) return local.commit();
+  if (!document) {
+    return local.commit() ? CopyOutcome::kCopied : CopyOutcome::kFailed;
+  }
   // A provider may only say a write failed once it is closed.
   if (!direct.flush()) return fail();
   direct.close();
-  return direct.error() == QFileDevice::NoError || fail();
+  return direct.error() == QFileDevice::NoError ? CopyOutcome::kCopied : fail();
 }
 
 auto WriteWhole(const char* data, qint64 size, const QString& to) -> bool {
@@ -142,9 +144,9 @@ auto FileStagingArea() -> StagingArea* { return g_staging; }
 auto SharedFileStore() -> ShareRetentionStore* { return g_retention; }
 
 void CopyOffThread(const QString& from, const QString& to, qint64 limit,
-                   QObject* context, std::function<void(bool)> done,
+                   QObject* context, std::function<void(CopyOutcome)> done,
                    CopyProgress progress) {
-  auto copied = QSharedPointer<bool>::create(false);
+  auto copied = QSharedPointer<CopyOutcome>::create(CopyOutcome::kFailed);
   QPointer<QObject> guard(context);
   // Reported through the application object, which outlives the copy:
   // @p context may be gone by the time a report arrives.
@@ -184,9 +186,9 @@ void SaveIntoFolder(const QString& from, const QUrl& folder,
   }
   CopyOffThread(
       from, LocalOrContent(to), std::numeric_limits<qint64>::max(), context,
-      [folder, name, replace, to, done = std::move(done)](bool copied) {
+      [folder, name, replace, to, done = std::move(done)](CopyOutcome copied) {
         // Made for this copy, and nothing came of it.
-        if (!copied) {
+        if (copied != CopyOutcome::kCopied) {
           DeleteFolderDocument(to);
           done({});
           return;

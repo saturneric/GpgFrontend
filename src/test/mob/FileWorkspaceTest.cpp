@@ -62,6 +62,7 @@
 namespace GpgFrontend::Test::Mobile {
 
 using GpgFrontend::SharedItems;
+using GpgFrontend::Mobile::CopyOutcome;
 using GpgFrontend::Mobile::FileFilterModel;
 using GpgFrontend::Mobile::FileWorkspace;
 using GpgFrontend::Mobile::OperationQueue;
@@ -1843,14 +1844,20 @@ TEST_F(FileWorkspaceTest, ASharedFileIsCopiedInAndIsTheApplicationsOwn) {
 
 TEST_F(FileWorkspaceTest, ASharedFileThatCannotBeCopiedIsTakenOffAgain) {
   QString failed;
+  bool too_large = true;
   RunOnMainThread([&]() {
     QObject::connect(files_, &FileWorkspace::SignalReceiveFailed, files_,
-                     [&failed](const QString& name) { failed = name; });
+                     [&](const QString& name, bool over) {
+                       failed = name;
+                       too_large = over;
+                     });
     files_->receiveFiles({QUrl::fromLocalFile(dir_.filePath("gone.txt"))});
     EXPECT_EQ(files_->Count(), 1);
   });
   EXPECT_TRUE(PollUntil([&]() { return Count() == 0; }, 30000));
   EXPECT_EQ(failed, "gone.txt");
+  // Not read at all: not a matter of its size.
+  EXPECT_FALSE(too_large);
 }
 
 TEST_F(FileWorkspaceTest, TheListIsSearchedAndNarrowedByWhatFilesAre) {
@@ -2152,17 +2159,25 @@ TEST(CopyLimitedTest, ACopyThatFailsLeavesTheFileThereAsItWas) {
     ASSERT_TRUE(out.open(QIODevice::WriteOnly));
     out.write("kept");
   }
-  // Over the limit part way: what was there stays, whole.
-  EXPECT_FALSE(GpgFrontend::Mobile::CopyLimited(from, to, 16));
+  // Over the limit part way: what was there stays, whole, and the copy says
+  // it was too large, not that it failed.
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 16),
+            CopyOutcome::kTooLarge);
   QFile kept(to);
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), "kept");
   kept.close();
   EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files).size(), 2);
 
-  EXPECT_TRUE(GpgFrontend::Mobile::CopyLimited(from, to, 64));
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64),
+            CopyOutcome::kCopied);
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), QByteArray(64, 'n'));
+  kept.close();
+
+  // One that cannot be read failed, whatever its size.
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(dir.filePath("gone"), to, 64),
+            CopyOutcome::kFailed);
 }
 
 #ifndef _WIN32
@@ -2182,7 +2197,8 @@ TEST(CopyLimitedTest, APipeIsReadUntilItsWriterIsDone) {
     out.write(sent);
   });
   const auto to = dir.filePath("to");
-  EXPECT_TRUE(GpgFrontend::Mobile::CopyLimited(pipe, to, sent.size()));
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(pipe, to, sent.size()),
+            CopyOutcome::kCopied);
   writer.join();
   QFile copied(to);
   ASSERT_TRUE(copied.open(QIODevice::ReadOnly));

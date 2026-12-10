@@ -274,7 +274,8 @@ void ProfilesController::export_to(const QUrl& url, GFBuffer passphrase,
         }
         CopyOffThread(written, LocalOrContent(url),
                       std::numeric_limits<qint64>::max(), this,
-                      [this, scratch](bool copied) {
+                      [this, scratch](CopyOutcome outcome) {
+                        const auto copied = outcome == CopyOutcome::kCopied;
                         set_busy(false);
                         emit SignalExported(
                             copied, copied ? QString{}
@@ -300,8 +301,8 @@ void ProfilesController::importFrom(const QUrl& url) {
   // is written does not leave it behind.
   CopyOffThread(LocalOrContent(url), pending_->package,
                 std::numeric_limits<qint64>::max(), this,
-                [this, scratch = pending_->scratch](bool copied) {
-                  if (!copied || pending_ == nullptr) {
+                [this, scratch = pending_->scratch](CopyOutcome copied) {
+                  if (copied != CopyOutcome::kCopied || pending_ == nullptr) {
                     finish_import(false, tr("The file could not be read."));
                     return;
                   }
