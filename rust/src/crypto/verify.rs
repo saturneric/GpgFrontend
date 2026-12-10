@@ -81,16 +81,22 @@ where
     //    a spurious "not verified" result.
     let mut is_verified = false;
     let io_failed = std::cell::Cell::new(false);
-    attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-        signature_verdict_stream(
-            cert,
-            &sig_packets[i],
-            &mut data_stream,
-            channel,
-            t,
-            &io_failed,
-        )
-    });
+    attribute_entries(
+        &mut signatures,
+        &certs,
+        &mut is_verified,
+        |i, cert, t, now| {
+            signature_verdict_stream(
+                cert,
+                &sig_packets[i],
+                &mut data_stream,
+                channel,
+                t,
+                now,
+                &io_failed,
+            )
+        },
+    );
     mark_uncheckable(
         &mut signatures,
         sig_packets.iter().map(signature_is_checkable),
@@ -318,9 +324,12 @@ pub fn verify_internal(
 
             // verify() only checks signature at index 0; attribute each index to
             // the exact issuer that made it (per-index attribution).
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                message_index_verdict(&msg, i, cert, t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| message_index_verdict(&msg, i, cert, t, now),
+            );
             settle_message_entries(&mut signatures, &msg);
             unsigned_is_no_verified_content(&signatures)?;
 
@@ -361,9 +370,14 @@ pub fn verify_internal(
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| {
+                    signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t, now)
+                },
+            );
             mark_uncheckable(
                 &mut signatures,
                 sig_packets.iter().map(signature_is_checkable),
@@ -401,9 +415,12 @@ pub fn verify_internal(
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                signature_verdict(cert, &sig_packets[i], data, t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| signature_verdict(cert, &sig_packets[i], data, t, now),
+            );
             mark_uncheckable(
                 &mut signatures,
                 sig_packets.iter().map(signature_is_checkable),
@@ -2446,6 +2463,56 @@ mod verify_tests {
         )
         .expect("verifies");
         assert!(res.is_verified);
+    }
+
+    /// Counts the bytes read through it.
+    struct CountingReader {
+        data: std::io::Cursor<Vec<u8>>,
+        read: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl std::io::Read for CountingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.read(buf)?;
+            self.read.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+            Ok(n)
+        }
+    }
+
+    impl std::io::Seek for CountingReader {
+        fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.data.seek(pos)
+        }
+    }
+
+    #[test]
+    fn a_good_signature_over_a_stream_hashes_it_once() {
+        // Whether the key is still good now was asked by verifying the
+        // signature again: every valid signature over a file read it twice.
+        let fixture = &keys::V4_SIGN;
+        let (by_subkey, _) = sign_with_subkey(fixture);
+        for sig in [primary_detached_at(fixture, now_secs()), by_subkey] {
+            cb::set_pubkey_answer(&fixture.public_armored);
+            let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let res = crate::crypto::verify_detached_stream_internal(
+                0,
+                CountingReader {
+                    data: std::io::Cursor::new(AUTHZ_DATA.to_vec()),
+                    read: read.clone(),
+                },
+                &sig,
+                Some(cb::pubkey_fetch),
+                std::ptr::null_mut(),
+            )
+            .expect("verifies");
+            assert!(res.is_verified);
+            assert_eq!(res.signatures[0].status, GfrSignatureStatus::Valid);
+            assert_eq!(
+                read.load(std::sync::atomic::Ordering::Relaxed),
+                AUTHZ_DATA.len(),
+                "read once"
+            );
+        }
     }
 }
 

@@ -1027,37 +1027,65 @@ pub fn cert_primary_revoked(cert: &SignedPublicKey) -> bool {
         != crate::key::RevocationState::NotRevoked
 }
 
-/// `cert`'s verdict on a signature made at `t`: the best [`KeyVerdict`]
-/// among its keys under which `verifies` reports the signature
+/// A certificate's verdicts on one signature: as of the time the signature
+/// was made, and as of now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Verdicts {
+    pub(crate) made: KeyVerdict,
+    pub(crate) now: KeyVerdict,
+}
+
+impl Verdicts {
+    /// The same verdict at both times.
+    pub(crate) const fn both(verdict: KeyVerdict) -> Self {
+        Verdicts {
+            made: verdict,
+            now: verdict,
+        }
+    }
+}
+
+/// `cert`'s verdicts on a signature made at `made`, then at `now`: the best
+/// [`KeyVerdict`] among its keys under which `verifies` reports the signature
 /// cryptographically valid (`None` asks about the primary, `Some` about a
 /// subkey). Cryptographic validity and certificate authorization stay
 /// separate: a key that verifies the signature but that the certificate does
-/// not authorize at `t` yields `NotAuthorized`, `Expired` or `Revoked`, never
-/// `Authorized` (RFC 9580 §5.2.1.8, §5.2.3.10, §5.2.3.13, §5.2.3.31).
-pub(crate) fn cert_verdict<F>(cert: &SignedPublicKey, t: u32, mut verifies: F) -> KeyVerdict
+/// not authorize at a time yields `NotAuthorized`, `Expired` or `Revoked`,
+/// never `Authorized` (RFC 9580 §5.2.1.8, §5.2.3.10, §5.2.3.13, §5.2.3.31).
+///
+/// `verifies` is asked at most once per key, for both times: on the stream
+/// path every call hashes the whole signed file again.
+pub(crate) fn cert_verdicts<F>(
+    cert: &SignedPublicKey,
+    made: u32,
+    now: u32,
+    mut verifies: F,
+) -> Verdicts
 where
     F: FnMut(Option<&pgp::composed::SignedPublicSubKey>) -> bool,
 {
-    let mut best = KeyVerdict::NoMatch;
+    let mut best = Verdicts::both(KeyVerdict::NoMatch);
     if verifies(None) {
-        best = best.max(crate::key::primary_signing_verdict(
-            &cert.primary_key,
-            &cert.details,
-            t,
-        ));
+        let at = |t| crate::key::primary_signing_verdict(&cert.primary_key, &cert.details, t);
+        best.made = best.made.max(at(made));
+        best.now = best.now.max(at(now));
     }
     for sk in &cert.public_subkeys {
-        if best == KeyVerdict::Authorized {
+        if best == Verdicts::both(KeyVerdict::Authorized) {
             break;
         }
         if verifies(Some(sk)) {
-            best = best.max(crate::key::subkey_signing_verdict(
-                &cert.primary_key,
-                &cert.details,
-                &sk.key,
-                &sk.signatures,
-                t,
-            ));
+            let at = |t| {
+                crate::key::subkey_signing_verdict(
+                    &cert.primary_key,
+                    &cert.details,
+                    &sk.key,
+                    &sk.signatures,
+                    t,
+                )
+            };
+            best.made = best.made.max(at(made));
+            best.now = best.now.max(at(now));
         }
     }
     best
@@ -1071,8 +1099,8 @@ where
 /// issuer ([`cert_contains_issuer`], fingerprint *or* key id) are considered; an
 /// entry with no matching cert keeps its `NoKey` status (an unknown signer must
 /// never be downgraded to `BadSignature`). When a matching cert exists, the
-/// caller-supplied `verdict` closure returns the [`KeyVerdict`] of the cert on
-/// the signature *at that entry's index*, made at the entry's creation time —
+/// caller-supplied `verdict` closure returns the [`Verdicts`] of the cert on
+/// the signature *at that entry's index*, at the entry's creation time and now:
 /// the substrate differs per path (a parsed one-pass [`Message`] index via
 /// [`message_index_verdict`], or a standalone packet over a data buffer /
 /// seekable stream via [`signature_verdict`] / [`signature_verdict_stream`]).
@@ -1091,8 +1119,9 @@ pub(crate) fn attribute_entries<F>(
     is_verified: &mut bool,
     mut verdict: F,
 ) where
-    F: FnMut(usize, &SignedPublicKey, u32) -> KeyVerdict,
+    F: FnMut(usize, &SignedPublicKey, u32, u32) -> Verdicts,
 {
+    let now = now_unix_secs() as u32;
     for (i, entry) in entries.iter_mut().enumerate() {
         // The first issuer the signature names that a certificate has: a
         // bogus Issuer before the real one only costs a lookup.
@@ -1115,9 +1144,13 @@ pub(crate) fn attribute_entries<F>(
             continue;
         }
         let created_at = entry.created_at;
-        let best = matching
+        let verdicts: Vec<Verdicts> = matching
             .iter()
-            .map(|cert| verdict(i, cert, created_at))
+            .map(|cert| verdict(i, cert, created_at, now))
+            .collect();
+        let best = verdicts
+            .iter()
+            .map(|v| v.made)
             .max()
             .unwrap_or(KeyVerdict::NoMatch);
         apply_signature_gate(entry, best, is_verified);
@@ -1137,10 +1170,9 @@ pub(crate) fn attribute_entries<F>(
         // key is still good is a separate fact, reported as GnuPG does: a key
         // expired or revoked since leaves the signature valid but flagged.
         if entry.status == GfrSignatureStatus::Valid {
-            let now = now_unix_secs() as u32;
-            let now_best = matching
+            let now_best = verdicts
                 .iter()
-                .map(|cert| verdict(i, cert, now))
+                .map(|v| v.now)
                 .max()
                 .unwrap_or(KeyVerdict::NoMatch);
             entry.status = match now_best {
@@ -1152,16 +1184,17 @@ pub(crate) fn attribute_entries<F>(
     }
 }
 
-/// The *message* verification substrate: the [`KeyVerdict`] of `cert` on
-/// signature `index` of a parsed one-pass [`Message`], made at `created_at`
-/// (see [`cert_verdict`]). Used by the inline and decrypt-and-verify paths via
-/// [`attribute_entries`].
+/// The *message* verification substrate: the [`Verdicts`] of `cert` on
+/// signature `index` of a parsed one-pass [`Message`], made at `created_at`,
+/// and at `now` (see [`cert_verdicts`]). Used by the inline and
+/// decrypt-and-verify paths via [`attribute_entries`].
 pub(crate) fn message_index_verdict(
     msg: &Message,
     index: usize,
     cert: &SignedPublicKey,
     created_at: u32,
-) -> KeyVerdict {
+    now: u32,
+) -> Verdicts {
     let sig = match msg {
         Message::Signed { reader, .. } if !encloses_signed_message(msg, index) => {
             match reader.signature(index) {
@@ -1172,9 +1205,9 @@ pub(crate) fn message_index_verdict(
         _ => None,
     };
     let Some(sig) = sig else {
-        return cert_verdict(cert, created_at, |_| false);
+        return cert_verdicts(cert, created_at, now, |_| false);
     };
-    cert_verdict(cert, created_at, |key| match key {
+    cert_verdicts(cert, created_at, now, |key| match key {
         None => {
             !ecdsa_hash_too_short(sig, cert.primary_key.public_params())
                 && msg.verify_nested_explicit(index, cert).is_ok()
@@ -1675,20 +1708,21 @@ pub(crate) fn pkesk_recipient_id(
     }
 }
 
-/// The [`KeyVerdict`] of `cert` on signature packet `sig` over `data`, made at
-/// `created_at` (see [`cert_verdict`]). [`pgp::packet::Signature::verify`]
-/// checks issuer matching and text-mode line normalization; the §9.5 weak-hash
-/// and §5.2.3.18 expiry gates are applied afterwards by
-/// [`apply_signature_gate`]. The packet-over-buffer analogue of
-/// [`message_index_verdict`], used on the cleartext and detached in-memory
-/// paths.
+/// The [`Verdicts`] of `cert` on signature packet `sig` over `data`, made at
+/// `created_at`, and at `now` (see [`cert_verdicts`]).
+/// [`pgp::packet::Signature::verify`] checks issuer matching and text-mode
+/// line normalization; the §9.5 weak-hash and §5.2.3.18 expiry gates are
+/// applied afterwards by [`apply_signature_gate`]. The packet-over-buffer
+/// analogue of [`message_index_verdict`], used on the cleartext and detached
+/// in-memory paths.
 pub(crate) fn signature_verdict(
     cert: &SignedPublicKey,
     sig: &pgp::packet::Signature,
     data: &[u8],
     created_at: u32,
-) -> KeyVerdict {
-    cert_verdict(cert, created_at, |key| {
+    now: u32,
+) -> Verdicts {
+    cert_verdicts(cert, created_at, now, |key| {
         signature_is_evaluable(sig)
             && match key {
                 None => {
@@ -1713,9 +1747,10 @@ pub(crate) fn signature_verdict_stream<R: Read + Seek>(
     stream: &mut R,
     channel: i32,
     created_at: u32,
+    now: u32,
     io_failed: &std::cell::Cell<bool>,
-) -> KeyVerdict {
-    cert_verdict(cert, created_at, |key| {
+) -> Verdicts {
+    cert_verdicts(cert, created_at, now, |key| {
         let params = match key {
             None => cert.primary_key.public_params(),
             Some(sk) => sk.key.public_params(),
@@ -3167,8 +3202,8 @@ mod attribution_tests {
                 .collect();
         let mut is_verified = false;
         // An empty certificate list means no key was found for any issuer.
-        attribute_entries(&mut entries, &[], &mut is_verified, |_, _, _| {
-            KeyVerdict::Authorized
+        attribute_entries(&mut entries, &[], &mut is_verified, |_, _, _, _| {
+            Verdicts::both(KeyVerdict::Authorized)
         });
         assert!(!is_verified);
         assert_eq!(entries[0].status, GfrSignatureStatus::NoKey);
@@ -3189,12 +3224,12 @@ mod attribution_tests {
         let certs = vec![corpus::AUX_SHA1_CERT.clone()];
         let mut is_verified = false;
         // Claim only index 0 verifies.
-        attribute_entries(&mut entries, &certs, &mut is_verified, |i, _, _| {
-            if i == 0 {
+        attribute_entries(&mut entries, &certs, &mut is_verified, |i, _, _, _| {
+            Verdicts::both(if i == 0 {
                 KeyVerdict::Authorized
             } else {
                 KeyVerdict::NoMatch
-            }
+            })
         });
 
         assert_eq!(entries[0].status, GfrSignatureStatus::Valid);
@@ -3219,8 +3254,8 @@ mod attribution_tests {
 
         let certs = vec![corpus::AUX_SHA1_CERT.clone()];
         let mut is_verified = false;
-        attribute_entries(&mut entries, &certs, &mut is_verified, |_, _, _| {
-            KeyVerdict::Authorized
+        attribute_entries(&mut entries, &certs, &mut is_verified, |_, _, _, _| {
+            Verdicts::both(KeyVerdict::Authorized)
         });
 
         assert_eq!(entries.len(), 1);
@@ -3232,8 +3267,8 @@ mod attribution_tests {
     fn attribution_on_an_empty_entry_list_is_a_no_op() {
         let mut entries: Vec<SignatureResultInternal> = Vec::new();
         let mut is_verified = false;
-        attribute_entries(&mut entries, &[], &mut is_verified, |_, _, _| {
-            KeyVerdict::Authorized
+        attribute_entries(&mut entries, &[], &mut is_verified, |_, _, _, _| {
+            Verdicts::both(KeyVerdict::Authorized)
         });
         assert!(!is_verified);
     }

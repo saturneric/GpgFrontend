@@ -251,9 +251,22 @@ where
     // Per-index attribution over the spooled text, rewound for every attempt
     // as the detached stream verifier does it.
     let io_failed = std::cell::Cell::new(false);
-    attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-        signature_verdict_stream(cert, &sig_packets[i], &mut spool, channel, t, &io_failed)
-    });
+    attribute_entries(
+        &mut signatures,
+        &certs,
+        &mut is_verified,
+        |i, cert, t, now| {
+            signature_verdict_stream(
+                cert,
+                &sig_packets[i],
+                &mut spool,
+                channel,
+                t,
+                now,
+                &io_failed,
+            )
+        },
+    );
     mark_uncheckable(
         &mut signatures,
         sig_packets.iter().map(signature_is_checkable),

@@ -1114,9 +1114,12 @@ where
     if message.is_signed() && fetch_pubkey_cb.is_some() {
         signatures = signature_entries_from_message(&message);
         let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
-        attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-            message_index_verdict(&message, i, cert, t)
-        });
+        attribute_entries(
+            &mut signatures,
+            &certs,
+            &mut is_verified,
+            |i, cert, t, now| message_index_verdict(&message, i, cert, t, now),
+        );
         settle_message_entries(&mut signatures, &message);
     }
 
