@@ -28,6 +28,9 @@
 
 #include "RustUtils.h"
 
+#include <array>
+#include <cstddef>
+
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/rpgp/KeyStorage.h"
@@ -114,6 +117,70 @@ auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo {
   }
 
   return info;
+}
+
+auto RustAbiLayoutMismatches() -> QStringList {
+  struct Layout {
+    const char* name;
+    std::size_t size;
+    std::size_t align;
+  };
+  // Every type rust/src/types.rs gives a C layout; the engine's own test
+  // checks that its table names them all.
+#define GF_RUST_ABI_LAYOUT(T) \
+  Layout { #T, sizeof(Rust::T), alignof(Rust::T) }
+  const std::array kLayouts{
+      GF_RUST_ABI_LAYOUT(GfrStatus),
+      GF_RUST_ABI_LAYOUT(GfrBuffer),
+      GF_RUST_ABI_LAYOUT(GfrOpenPGPKeyVersion),
+      GF_RUST_ABI_LAYOUT(GfrKeyAlgo),
+      GF_RUST_ABI_LAYOUT(GfrSignMode),
+      GF_RUST_ABI_LAYOUT(GfrRevocationCode),
+      GF_RUST_ABI_LAYOUT(GfrKeyConfig),
+      GF_RUST_ABI_LAYOUT(GfrKeyGenerateResult),
+      GF_RUST_ABI_LAYOUT(GfrSubkeyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrUserIdC),
+      GF_RUST_ABI_LAYOUT(GfrKeyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrSignatureStatus),
+      GF_RUST_ABI_LAYOUT(GfrSignatureResultC),
+      GF_RUST_ABI_LAYOUT(GfrRecipientStatus),
+      GF_RUST_ABI_LAYOUT(GfrRecipientResultC),
+      GF_RUST_ABI_LAYOUT(GfrInvalidRecipientC),
+      GF_RUST_ABI_LAYOUT(GfrSignMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrVerifyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptResultC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptResultC),
+      GF_RUST_ABI_LAYOUT(GfrSignResultC),
+      GF_RUST_ABI_LAYOUT(GfrVerifyResultC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptAndSignResultC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptAndVerifyResultC),
+      GF_RUST_ABI_LAYOUT(GfrPassphraseState),
+      GF_RUST_ABI_LAYOUT(GfrPasswordFetchStatus),
+      GF_RUST_ABI_LAYOUT(GfrKeypackProtection),
+      GF_RUST_ABI_LAYOUT(GfrKeypackHeaderC),
+      GF_RUST_ABI_LAYOUT(GfrKeypackWriteResultC),
+      GF_RUST_ABI_LAYOUT(GfrKeypackKeyC),
+      GF_RUST_ABI_LAYOUT(GfrPipeStore),
+      GF_RUST_ABI_LAYOUT(GfrPipeAsk),
+      GF_RUST_ABI_LAYOUT(GfrPipeHost),
+  };
+#undef GF_RUST_ABI_LAYOUT
+
+  QStringList mismatches;
+  for (const auto& layout : kLayouts) {
+    uintptr_t size = 0;
+    uintptr_t align = 0;
+    if (!Rust::gfr_abi_type_layout(layout.name, &size, &align) ||
+        size != layout.size || align != layout.align) {
+      LOG_E() << "the engine header and the engine disagree on" << layout.name
+              << "header size" << layout.size << "align" << layout.align
+              << "engine size" << size << "align" << align;
+      mismatches << QString::fromLatin1(layout.name);
+    }
+  }
+  return mismatches;
 }
 
 auto KeyAlgoId2GfrKeyAlgo(const QString& algo_id) -> Rust::GfrKeyAlgo {

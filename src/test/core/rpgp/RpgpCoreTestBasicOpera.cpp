@@ -869,6 +869,13 @@ TEST_F(RpgpCoreTest, CoreSignWithRsaUnder2048BitsIsUnusableTest) {
   EXPECT_EQ(err.code, GFErrorCode::kUNUSABLE_SECRET_KEY);
 }
 
+// The engine header is generated at build time; a build tree that links an
+// engine built from other sources would read every result struct at the wrong
+// offsets. Each type the header lays out must match the linked engine.
+TEST(RustEngineAbiTest, TheHeaderLaysOutTypesAsTheEngineDoes) {
+  EXPECT_EQ(RustAbiLayoutMismatches(), QStringList{});
+}
+
 TEST_F(RpgpCoreTest, EngineBuildInfoTest) {
   const auto info = RustEngineBuildInfo();
 

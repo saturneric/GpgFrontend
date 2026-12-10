@@ -36,6 +36,7 @@
 #include "core/function/PassphraseGenerator.h"
 #include "core/function/SecureMemoryAllocator.h"
 #include "core/function/SecureRandomGenerator.h"
+#include "core/function/rpgp/RustEngineFunctions.h"
 #include "core/utils/MemoryUtils.h"
 
 namespace GpgFrontend::Test {
@@ -674,6 +675,51 @@ TEST(MemoryWipeTest, WipeByteArrayOverwritesAnUnsharedArrayWhereItLies) {
 
   EXPECT_TRUE(WipeByteArray(secret));
   EXPECT_TRUE(secret.isEmpty());
+}
+
+// The engine gives back the host's length-delimited buffers (a passphrase's
+// bytes) through gfc_secure_free_buffer: wiped by their length, never up to a
+// terminator, and released by the secure allocator they came from. Under the
+// ASan build a read past the buffer fails here.
+TEST(SecureMemoryAllocatorTest, TheEngineFreesAHostBufferByItsLength) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(2);
+
+  constexpr std::size_t kLen = 48;
+  auto* bytes = static_cast<uint8_t*>(SMASecMalloc(kLen));
+  ASSERT_NE(bytes, nullptr);
+  std::memset(bytes, 0xAA, kLen);  // no NUL anywhere for a strlen to stop at
+  ASSERT_TRUE(SMASecIsGuarded(bytes));
+  gfc_secure_free_buffer(bytes, kLen);
+  EXPECT_FALSE(SMASecIsGuarded(bytes));
+
+  // Nothing to wipe, but still released.
+  auto* empty = static_cast<uint8_t*>(SMASecMalloc(1));
+  ASSERT_NE(empty, nullptr);
+  ASSERT_TRUE(SMASecIsGuarded(empty));
+  gfc_secure_free_buffer(empty, 0);
+  EXPECT_FALSE(SMASecIsGuarded(empty));
+
+  // No buffer is nothing to do, whatever the length says.
+  gfc_secure_free_buffer(nullptr, kLen);
+}
+
+// gfc_secure_free_cstr is for C strings only: it wipes up to the terminator.
+TEST(SecureMemoryAllocatorTest, TheEngineFreesAHostStringUpToItsEnd) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(2);
+
+  constexpr std::array<char, 7> kText{"secret"};
+  auto* text = static_cast<char*>(SMASecMalloc(kText.size()));
+  ASSERT_NE(text, nullptr);
+  std::memcpy(text, kText.data(), kText.size());
+  ASSERT_TRUE(SMASecIsGuarded(text));
+  gfc_secure_free_cstr(text);
+  EXPECT_FALSE(SMASecIsGuarded(text));
+
+  gfc_secure_free_cstr(nullptr);
 }
 
 TEST(MemoryWipeTest,

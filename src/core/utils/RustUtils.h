@@ -123,6 +123,19 @@ struct RpgpEngineInfo {
 auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo;
 
 /**
+ * @brief The types of the generated engine header (core/GFCoreRust.h) whose
+ * size or alignment is not what the linked engine gives them.
+ *
+ * The header is generated at build time, so a build tree can link an engine
+ * built from other sources than the header it compiled against; every result
+ * struct handed across would then be read at the wrong offsets. A type the
+ * engine does not know at all is listed as well. Declared unconditionally.
+ *
+ * @return the header names of the types that disagree; empty when all agree
+ */
+auto GF_CORE_EXPORT RustAbiLayoutMismatches() -> QStringList;
+
+/**
  * @brief Report the OpenPGP packet version of the primary key in an armored
  * key block, using the Rust engine's parser.
  *
