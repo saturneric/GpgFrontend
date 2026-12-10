@@ -64,7 +64,8 @@ auto IsDocument(const QString& to) -> bool {
 }  // namespace
 
 auto CopyLimited(const QString& from, const QString& to, qint64 limit,
-                 const CopyProgress& progress) -> CopyOutcome {
+                 const CopyProgress& progress, const std::atomic_bool* stop)
+    -> CopyOutcome {
   // A local file is written beside itself and put in its place only once
   // whole: a copy that fails leaves what was there before as it was. A
   // document is written where it is; one that fails once written to is
@@ -98,6 +99,7 @@ auto CopyLimited(const QString& from, const QString& to, qint64 limit,
   // Read until nothing comes: a document provider may hand over a pipe,
   // whose atEnd() is true before anything has been read.
   for (;;) {
+    if (stop != nullptr && stop->load()) return fail();
     const auto chunk = in.read(kChunk);
     if (chunk.isEmpty()) {
       if (in.error() != QFileDevice::NoError) return fail();

@@ -30,6 +30,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <atomic>
 #include <functional>
 
 namespace GpgFrontend {
@@ -83,10 +84,12 @@ enum class CopyOutcome {
  * whose source could not be, is left as it was: the picker may have handed
  * over a file the person already had. @p progress hears each piece of a
  * copy of more than one. Read until nothing comes, not by atEnd(): a
- * provider may hand over a pipe.
+ * provider may hand over a pipe. Once @p stop is set, the copy ends at the
+ * next piece as one that failed does.
  */
 auto CopyLimited(const QString& from, const QString& to, qint64 limit,
-                 const CopyProgress& progress = {}) -> CopyOutcome;
+                 const CopyProgress& progress = {},
+                 const std::atomic_bool* stop = nullptr) -> CopyOutcome;
 
 /**
  * @brief Write @p size bytes at @p data to @p to, as CopyLimited() writes:

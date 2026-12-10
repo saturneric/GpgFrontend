@@ -287,9 +287,21 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   policy.reject_case_colliding_paths = true;
   policy.max_depth = kMaxFolderTreeDepth + 1;
   policy.max_path_length = 4096;
+  // Unpacked, then copied over: each pass moves the archive's bytes once, so
+  // each is half of the way. What the unpacking comes to is known only once
+  // it is out: the archive's own size stands in (a ZIP's is less, and its
+  // half is full before it is done).
+  const auto estimate = std::max<qint64>(QFileInfo(archive).size(), 1);
   // Stopped while it is unpacked, not only once it is out: up to the limit,
   // which takes a while.
-  policy.keep_going = [&stop](qint64) { return !stop.load(); };
+  policy.keep_going = [&stop, &progress, estimate,
+                       reported = qint64{0}](qint64 written) mutable {
+    if (progress && written - reported >= kChunk) {
+      reported = written;
+      progress(std::min(written, estimate), 2 * estimate);
+    }
+    return !stop.load();
+  };
   QString refused;
   auto refusal = ArchiveRefusal::kNONE;
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
@@ -312,6 +324,7 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
     result.cancelled = true;
     return result;
   }
+  if (progress) progress(1, 2);
 
   // What it holds, a folder before what is in it.
   struct Item {
@@ -408,7 +421,7 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
       copied += chunk.size();
       if (progress && copied - reported >= kChunk) {
         reported = copied;
-        progress(copied, total);
+        progress(total + copied, 2 * total);
       }
     }
     // A document provider may tell of a failed write only as it closes: a

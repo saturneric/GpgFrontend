@@ -112,6 +112,20 @@ void SetContent(E& entry, const FileKind& kind) {
   entry.content_refuted = kind.refuted;
 }
 
+/// @p report for one part of a longer job: what is done of the part, as
+/// the share of the whole from @p from to @p to.
+auto ShareOfProgress(const std::function<void(qint64, qint64)>& report,
+                     double from, double to)
+    -> std::function<void(qint64, qint64)> {
+  return [report, from, to](qint64 done, qint64 total) {
+    if (!report || total <= 0) return;
+    constexpr qint64 kScale = 1000;
+    const auto part = std::clamp(
+        static_cast<double>(done) / static_cast<double>(total), 0.0, 1.0);
+    report(static_cast<qint64>((from + ((to - from) * part)) * kScale), kScale);
+  };
+}
+
 }  // namespace
 
 FileWorkspace::FileWorkspace(OperationQueue* queue, AppLifecycle* lifecycle,
@@ -653,19 +667,31 @@ auto FileWorkspace::extract(int id, const QUrl& folder) -> bool {
         auto readable = archive;
         // Told apart by its bytes, so its name needs no suffix.
         const auto copy = staging_dir + QStringLiteral(".archive");
+        auto extracting = report;
         if (archive.startsWith(QStringLiteral("content:"))) {
-          const auto copied = CopyLimited(archive, copy, kMaxStagedInputSize);
+          // The copy moves the archive's bytes once more: a third of the
+          // way, the extraction the rest.
+          const auto copied =
+              CopyLimited(archive, copy, kMaxStagedInputSize,
+                          ShareOfProgress(report, 0.0, 1.0 / 3), stop.get());
           if (copied != CopyOutcome::kCopied) {
-            outcome->reason = copied == CopyOutcome::kTooLarge
-                                  ? tr("The file is too large to work on here.")
-                                  : tr("The file could not be read.");
+            // Stopped: no reason, as for one stopped while it unpacks.
+            outcome->cancelled = stop->load();
+            if (!outcome->cancelled) {
+              outcome->reason =
+                  copied == CopyOutcome::kTooLarge
+                      ? tr("The file is too large to work on here.")
+                      : tr("The file could not be read.");
+            }
             QDir().rmdir(QFileInfo(staging_dir).absolutePath());
             return 0;
           }
           readable = copy;
+          extracting = ShareOfProgress(report, 1.0 / 3, 1.0);
         }
-        *outcome = ExtractArchiveToFolder(readable, folder, name, staging_dir,
-                                          kMaxStagedInputSize, *stop, report);
+        *outcome =
+            ExtractArchiveToFolder(readable, folder, name, staging_dir,
+                                   kMaxStagedInputSize, *stop, extracting);
         QFile::remove(copy);
         // The staging area's own directory for it.
         QDir().rmdir(QFileInfo(staging_dir).absolutePath());

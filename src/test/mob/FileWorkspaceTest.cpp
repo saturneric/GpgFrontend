@@ -38,6 +38,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <array>
+#include <atomic>
 #include <thread>
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -2178,6 +2179,35 @@ TEST(CopyLimitedTest, ACopyThatFailsLeavesTheFileThereAsItWas) {
   // One that cannot be read failed, whatever its size.
   EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(dir.filePath("gone"), to, 64),
             CopyOutcome::kFailed);
+}
+
+// Stopped, as an extraction that copies a picked archive in is: the copy
+// ends as one that failed, and what was there stays as it was.
+TEST(CopyLimitedTest, AStoppedCopyLeavesTheFileThereAsItWas) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto from = dir.filePath("from");
+  const auto to = dir.filePath("to");
+  {
+    QFile in(from);
+    ASSERT_TRUE(in.open(QIODevice::WriteOnly));
+    in.write(QByteArray(64, 'n'));
+    QFile out(to);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    out.write("kept");
+  }
+  std::atomic_bool stop{true};
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64, {}, &stop),
+            CopyOutcome::kFailed);
+  QFile kept(to);
+  ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
+  EXPECT_EQ(kept.readAll(), "kept");
+  kept.close();
+  EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files).size(), 2);
+
+  stop = false;
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64, {}, &stop),
+            CopyOutcome::kCopied);
 }
 
 #ifndef _WIN32

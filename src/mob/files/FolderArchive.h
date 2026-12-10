@@ -136,7 +136,9 @@ auto DescribeArchiveRefusal(ArchiveRefusal refusal) -> QString;
 /// only by case, and more than @p limit bytes; only an archive that passes
 /// is copied over, folders included, empty ones too. Anything that fails
 /// after the destination folder was made deletes it again. @p staging_dir is
-/// always removed.
+/// always removed. @p stop ends it at the next piece, in either pass;
+/// @p progress hears both, the extraction the first half and the copy the
+/// second.
 auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
                             const QString& name, const QString& staging_dir,
                             qint64 limit, const std::atomic_bool& stop,
