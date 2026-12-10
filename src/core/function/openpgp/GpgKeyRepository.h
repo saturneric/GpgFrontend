@@ -204,4 +204,14 @@ class GF_CORE_EXPORT GpgKeyRepository
   class Impl;
   SecureUniquePtr<Impl> p_;
 };
+
+#ifdef GF_BUILD_TESTS
+/**
+ * @brief Have every key cache flush call @p hook with its channel once its
+ * listing is read, before it is put in place; nullptr for none.
+ */
+void GF_CORE_EXPORT
+SetKeyListingReadHookForTesting(std::function<void(int)> hook);
+#endif
+
 }  // namespace GpgFrontend

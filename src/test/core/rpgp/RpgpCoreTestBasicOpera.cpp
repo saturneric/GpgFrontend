@@ -28,6 +28,8 @@
 
 #include <QTemporaryDir>
 #include <algorithm>
+#include <atomic>
+#include <thread>
 
 #include "RpgpCoreTest.h"
 #include "core/GFCoreRust.h"
@@ -1338,6 +1340,57 @@ TEST_F(RpgpCoreTest, CoreKeyMissingFromDatabaseDeliversResultTest) {
     EXPECT_EQ(err.code, GFErrorCode::kNO_PUBLIC_KEY);
     EXPECT_TRUE((data_object->Check<GpgEncryptResult, GpgSignResult>()));
   }
+}
+
+// Two flushes can run at once. One that read the keyring before a key was
+// deleted, but ends after the flush that followed the delete, used to put its
+// older listing in place and bring the key back.
+TEST_F(RpgpCoreTest, CoreStaleKeyListingDoesNotReplaceANewerOneTest) {
+  auto key = GenerateThrowawayRpgpKey("stale-listing@gpgfrontend.bktus.com");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+
+  QSemaphore stale_read;
+  QSemaphore let_stale_end;
+  std::atomic<std::thread::id> stale_id{};
+  SetKeyListingReadHookForTesting([&](int channel) {
+    if (channel != kRpgpChannelForUnitTest ||
+        std::this_thread::get_id() != stale_id.load()) {
+      return;
+    }
+    stale_read.release();
+    let_stale_end.acquire();
+  });
+
+  std::thread stale([&] {
+    stale_id = std::this_thread::get_id();
+    repo.FlushKeyCache();
+  });
+  bool joined = false;
+  const auto end_stale = qScopeGuard([&] {
+    if (!joined) {
+      let_stale_end.release();
+      stale.join();
+    }
+    SetKeyListingReadHookForTesting(nullptr);
+  });
+
+  // Read, with the key still there, and held before it is put in place.
+  EXPECT_TRUE(stale_read.tryAcquire(1, 30000));
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+  repo.FlushKeyCache();
+
+  let_stale_end.release();
+  stale.join();
+  joined = true;
+
+  EXPECT_EQ(repo.GetKeyPtr(fpr), nullptr);
+  const auto keys = repo.Fetch();
+  EXPECT_TRUE(std::none_of(keys.begin(), keys.end(), [&](const auto& k) {
+    return k->Fingerprint() == fpr;
+  }));
 }
 
 // When the secret key is missing, file decryption must still name the

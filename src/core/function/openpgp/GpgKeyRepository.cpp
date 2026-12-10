@@ -38,6 +38,27 @@
 
 namespace GpgFrontend {
 
+#ifdef GF_BUILD_TESTS
+namespace {
+std::mutex g_listing_read_hook_mutex;
+std::function<void(int)> g_listing_read_hook;
+
+void CallListingReadHook(int channel) {
+  std::function<void(int)> hook;
+  {
+    const std::lock_guard<std::mutex> lock(g_listing_read_hook_mutex);
+    hook = g_listing_read_hook;
+  }
+  if (hook) hook(channel);
+}
+}  // namespace
+
+void SetKeyListingReadHookForTesting(std::function<void(int)> hook) {
+  const std::lock_guard<std::mutex> lock(g_listing_read_hook_mutex);
+  g_listing_read_hook = std::move(hook);
+}
+#endif
+
 void IndexKeyForSearch(QMap<QString, GpgAbstractKeyPtr>& index,
                        const GpgKeyPtr& key) {
   index.insert(key->ID(), key);
@@ -174,6 +195,14 @@ class GpgKeyRepository::Impl
       RunRegisteredForward<FlushKeyDatabaseOpTag>(ctx_);
     }
 
+    // Numbered before the listing starts: of two flushes running at once,
+    // the one numbered later read the keyring later.
+    std::uint64_t ticket = 0;
+    {
+      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+      ticket = ++flushes_started_;
+    }
+
     // Read into fresh containers and swapped in whole: a reader on another
     // thread -- a page resolving a fingerprint while a key is generated --
     // sees the old keyring or the new one, never one being cleared or filled.
@@ -181,6 +210,10 @@ class GpgKeyRepository::Impl
     auto search = QSharedPointer<QMap<QString, GpgAbstractKeyPtr>>::create();
     const auto flushed =
         RunRegisteredForward<FlushKeyCacheOpTag>(ctx_, keys, search);
+
+#ifdef GF_BUILD_TESTS
+    CallListingReadHook(GetChannel());
+#endif
 
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
     // Tried once per flush, whatever came of it: an empty keyring is a
@@ -195,6 +228,15 @@ class GpgKeyRepository::Impl
               << GetChannel();
       return false;
     }
+
+    // A listing that started before the one already in place, but ended
+    // after it, would bring back a key deleted in between.
+    if (ticket < flush_applied_) {
+      LOG_D() << "a newer key listing is already in place, channel:"
+              << GetChannel();
+      return true;
+    }
+    flush_applied_ = ticket;
 
     keys_cache_ = keys;
     keys_search_cache_ = search;
@@ -276,6 +318,10 @@ class GpgKeyRepository::Impl
   /// engine has to export and parse the key to answer. Its own mutex: the
   /// dispatched op re-enters this repository and would deadlock on
   /// keys_cache_mutex_.
+  /// The number the last flush started was given, and the number of the
+  /// one whose listing is in place. Under keys_cache_mutex_.
+  std::uint64_t flushes_started_ = 0;
+  std::uint64_t flush_applied_ = 0;
   QMap<QString, int> key_version_cache_;
   mutable std::mutex key_version_cache_mutex_;
 
