@@ -635,8 +635,18 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
           break;
         }
 
-        // A name that cannot be read is taken as the root, as before.
-        auto source_path = EntryPathName(entry).value_or(QString());
+        // A name that cannot be read would come out as an empty path, which
+        // reads as the root: the walk would descend into it and pack its
+        // subtree under names of its own choosing. Packing stops instead, as
+        // extraction does for such a name.
+        const auto decoded_source_path = EntryPathName(entry);
+        if (!decoded_source_path) {
+          FLOG_W("refusing to pack a file whose name cannot be decoded");
+          archive_entry_free(entry);
+          ret = -1;
+          break;
+        }
+        const auto &source_path = *decoded_source_path;
 
         const auto relative_path_name = base_path.relativeFilePath(source_path);
         const auto filetype = archive_entry_filetype(entry);
