@@ -2235,3 +2235,107 @@ mod io_failure_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod text_signature_tests {
+    //! Text signatures (RFC 9580 §5.2.1.2, type 0x01), as gfpipe makes them
+    //! for gpg's `--textmode`: every line end is hashed as CRLF, so the
+    //! signature holds over the text whatever its line ends become. A binary
+    //! signature (0x00) holds over the exact octets only.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    const LF: &[u8] = b"first line\nsecond line\n";
+    const CRLF: &[u8] = b"first line\r\nsecond line\r\n";
+
+    fn detached(data: &[u8], fixture: &keys::Fixture, text: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        sign_stream_text_internal(
+            0,
+            "",
+            data,
+            &mut out,
+            &[&fixture.secret_armored],
+            None,
+            GfrSignMode::Detached,
+            false,
+            text,
+            ClearTextStage::TempFile,
+        )
+        .expect("signed");
+        out
+    }
+
+    fn verifies(data: &[u8], sig: &[u8], fixture: &keys::Fixture) -> bool {
+        cb::set_pubkey_answer(&fixture.public_armored);
+        crate::crypto::verify_internal(
+            data,
+            sig,
+            GfrSignMode::Detached,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verify returns a result")
+        .is_verified
+    }
+
+    fn signature_type(sig: &[u8]) -> Option<SignatureType> {
+        let sigs = crate::crypto::parse_all_signature_packets(sig);
+        assert_eq!(sigs.len(), 1);
+        sigs[0].typ()
+    }
+
+    #[test]
+    fn a_text_signature_is_type_0x01_and_holds_over_either_line_end() {
+        for fixture in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            for signed in [LF, CRLF] {
+                let sig = detached(signed, fixture, true);
+                assert_eq!(signature_type(&sig), Some(SignatureType::Text));
+                assert!(verifies(LF, &sig, fixture), "over LF");
+                assert!(verifies(CRLF, &sig, fixture), "over CRLF");
+                assert!(!verifies(b"first line\nsecond line!\n", &sig, fixture));
+            }
+        }
+    }
+
+    #[test]
+    fn a_binary_signature_holds_over_its_own_octets_only() {
+        let sig = detached(LF, &keys::V4_SIGN, false);
+        assert_eq!(signature_type(&sig), Some(SignatureType::Binary));
+        assert!(verifies(LF, &sig, &keys::V4_SIGN));
+        assert!(!verifies(CRLF, &sig, &keys::V4_SIGN));
+    }
+
+    #[test]
+    fn only_a_detached_signature_becomes_a_text_signature() {
+        // Inline signatures stay binary; clear-text ones are text anyway.
+        for (mode, armor, want) in [
+            (GfrSignMode::Inline, false, SignatureType::Binary),
+            (GfrSignMode::ClearText, true, SignatureType::Text),
+        ] {
+            let mut out = Vec::new();
+            sign_stream_text_internal(
+                0,
+                "",
+                LF,
+                &mut out,
+                &[&keys::V4_SIGN.secret_armored],
+                None,
+                mode,
+                armor,
+                true,
+                ClearTextStage::TempFile,
+            )
+            .expect("signed");
+            if mode == GfrSignMode::ClearText {
+                let at = out
+                    .windows(29)
+                    .position(|w| w == b"-----BEGIN PGP SIGNATURE-----")
+                    .expect("a signature block");
+                out.drain(..at);
+            }
+            assert_eq!(signature_type(&out), Some(want), "{mode:?}");
+        }
+    }
+}
