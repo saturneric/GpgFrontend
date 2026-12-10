@@ -32,6 +32,7 @@
 #include "GFCoreTest.h"
 #include "boot/BootContext.h"
 #include "boot/BootLog.h"
+#include "boot/Initialize.h"
 #include "core/GFCoreInit.h"
 #include "core/GFCoreLog.h"
 #include "core/function/basic/SingletonStorageCollection.h"
@@ -62,6 +63,20 @@ TEST(BootContextTest, CoreInitArgsAreOffUnlessSet) {
 
   EXPECT_FALSE(args->unit_test_mode);
   EXPECT_FALSE(args->gather_external_gnupg_info);
+}
+
+// A package double-clicked on macOS arrives as an event, not in argv. A deep
+// restart passed on argv alone, and came back on the default profile.
+TEST(BootContextTest, ADeepRestartKeepsAHandedOverPackage) {
+  const QStringList args{u"--log-level"_s, u"info"_s};
+  const auto package = u"/Users/me/work.gfp"_s;
+
+  EXPECT_EQ(DeepRestartArguments(args, package),
+            (QStringList{u"--log-level"_s, u"info"_s, package}));
+  // Typed on the command line already: not twice.
+  EXPECT_EQ(DeepRestartArguments({package}, package), QStringList{package});
+  // None handed over: argv as it was.
+  EXPECT_EQ(DeepRestartArguments(args, {}), args);
 }
 
 // Teardown that could not stop every thread leaves the singletons to the

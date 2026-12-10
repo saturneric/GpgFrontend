@@ -226,7 +226,10 @@ void BootContext::SelectProfile(const QString& handed_package) {
     // putting a handed-over document at the end gives it exactly the standing a
     // typed one has — below an explicit profile, above the environment — with
     // no second copy of the precedence rules to keep in step.
-    if (!handed_package.isEmpty()) in.args << handed_package;
+    if (!handed_package.isEmpty()) {
+      in.args << handed_package;
+      handed_profile_package = handed_package;
+    }
 
     // A scan rather than an index, so there is nothing here that can disagree
     // with the filesystem. Cheap, and it is the only thing that makes naming a

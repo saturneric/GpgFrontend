@@ -425,6 +425,14 @@ void ReleaseProfile() {
   ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
 }
 
+auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
+    -> QStringList {
+  if (!handed_package.isEmpty() && !arguments.contains(handed_package)) {
+    arguments << handed_package;
+  }
+  return arguments;
+}
+
 void AbandonProcess(int exit_code) {
   // Honour a pending deep restart even though teardown wedged, otherwise the
   // process would just disappear instead of coming back.
@@ -453,8 +461,9 @@ void ShutdownGlobalBasicEnv(const BootCxtWPtr &p_ctx,
       // The .AppImage file inside an AppImage, not its temporary mount.
       g_relaunch_program = RelaunchProgram(args.takeFirst());
       // The successor inherits this process's argv, profile selection
-      // included, so a deep restart always comes back on the same profile.
-      g_relaunch_args = args;
+      // included, and a package handed over outside it, so a deep restart
+      // always comes back on the same profile.
+      g_relaunch_args = DeepRestartArguments(args, ctx->handed_profile_package);
       g_relaunch_pending.store(true);
     }
   }

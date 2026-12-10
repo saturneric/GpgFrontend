@@ -73,6 +73,15 @@ struct BootContext {
   ProfileSelection profile_selection;
 
   /**
+   * @brief A package the platform handed over outside argv and SelectProfile()
+   * took into the selection, empty when none was.
+   *
+   * macOS hands a double-clicked document over as an event, never in argv, so
+   * a deep restart that passed on only argv came back on another profile.
+   */
+  QString handed_profile_package;
+
+  /**
    * @brief The log level `--log-level` asked for, invalid when it was not set.
    *
    * Carried rather than applied and forgotten: it is the top layer of the same

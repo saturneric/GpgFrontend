@@ -47,6 +47,19 @@ using RelaunchFunction =
 void SetApplicationIdentity();
 
 /**
+ * @brief The arguments a deep restart starts the next instance with.
+ *
+ * This process's own, and the package the platform handed over outside them
+ * when it is not among them already, in the place SelectProfile() gave it:
+ * so the successor selects the same profile.
+ *
+ * @param arguments this process's arguments, the program left out
+ * @param handed_package BootContext::handed_profile_package
+ */
+auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
+    -> QStringList;
+
+/**
  * @brief Leave at once when teardown cannot finish: the profile is given back,
  * a pending deep restart is still honoured, and no destructor runs.
  *
