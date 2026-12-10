@@ -30,6 +30,8 @@
 
 #include <atomic>
 
+#include "plat/common/PlatformFs.h"
+
 namespace GpgFrontend::UI {
 
 /**
@@ -49,20 +51,6 @@ enum class FileSystemItemNameStatus : uint8_t {
   kUNCHANGED,       ///< rename only: identical to the original name
   kALREADY_EXISTS,  ///< something else already sits at that path
 };
-
-/**
- * @brief Whether the reserved-name rule applies to this platform.
- *
- * Only Windows refuses these names, but the check itself is worth asserting
- * everywhere, so it reaches ValidateFileSystemItemName() as an argument
- * instead of hiding behind an #ifdef inside it.
- */
-constexpr bool kEnforceOSReservedNames =
-#ifdef Q_OS_WIN
-    true;
-#else
-    false;
-#endif
 
 /**
  * @brief Whether Windows reserves this name for a device.
@@ -88,12 +76,13 @@ auto GF_UI_EXPORT IsOSReservedName(const QString& name) -> bool;
  * @param original_name the name being replaced, empty when creating
  * @param target_exists whether something already sits at the resulting path
  * @param enforce_os_reserved_names whether the Windows device names and
- * forbidden characters apply
+ * forbidden characters apply; only Windows refuses them, but the check is
+ * worth asserting everywhere, so it is an argument instead of an #ifdef
  * @return why the name cannot be used, or kOK
  */
 auto GF_UI_EXPORT ValidateFileSystemItemName(
     const QString& name, const QString& original_name, bool target_exists,
-    bool enforce_os_reserved_names = kEnforceOSReservedNames)
+    bool enforce_os_reserved_names = Platform::RefusesWindowsUnsafeNames())
     -> FileSystemItemNameStatus;
 
 /**

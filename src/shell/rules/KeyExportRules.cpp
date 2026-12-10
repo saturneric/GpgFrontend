@@ -29,6 +29,7 @@
 #include "shell/rules/KeyExportRules.h"
 
 #include "core/utils/FilesystemUtils.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend::Shell {
 
@@ -66,10 +67,9 @@ auto KeyFileStem(const QString& name, const QString& email, const QString& id,
 auto NativeFileNameStyle() -> FileNameStyle {
 #if defined(Q_OS_ANDROID)
   return FileNameStyle::kAndroid;
-#elif defined(Q_OS_WINDOWS)
-  return FileNameStyle::kWindows;
 #else
-  return FileNameStyle::kPosix;
+  return Platform::RefusesWindowsUnsafeNames() ? FileNameStyle::kWindows
+                                               : FileNameStyle::kPosix;
 #endif
 }
 

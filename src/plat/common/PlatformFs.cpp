@@ -41,6 +41,14 @@ auto FileNameCaseSensitivity() -> Qt::CaseSensitivity {
 #endif
 }
 
+auto RefusesWindowsUnsafeNames() -> bool {
+#ifdef Q_OS_WINDOWS
+  return true;
+#else
+  return false;
+#endif
+}
+
 auto CaseFoldedPath(const QString &path) -> QString {
 #ifdef Q_OS_WINDOWS
   return path.toLower();

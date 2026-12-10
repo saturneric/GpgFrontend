@@ -115,6 +115,16 @@ auto GF_CORE_EXPORT CloseFd(int fd) -> int;
 auto GF_CORE_EXPORT FileNameCaseSensitivity() -> Qt::CaseSensitivity;
 
 /**
+ * @brief Whether this platform refuses the names Windows cannot store: device
+ * names (CON, NUL.txt, ...), forbidden characters, and a trailing dot or space.
+ *
+ * True only on Windows. The rule itself (IsWindowsUnsafeFileName()) can be
+ * asserted anywhere; this only says whether it applies here, so callers need
+ * no #ifdef of their own.
+ */
+auto GF_CORE_EXPORT RefusesWindowsUnsafeNames() -> bool;
+
+/**
  * @brief @p path folded to one case where the platform's filesystems never
  * tell case apart (Windows), unchanged everywhere else.
  *

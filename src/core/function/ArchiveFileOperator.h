@@ -33,21 +33,9 @@
 #include "core/model/DataObject.h"
 #include "core/model/GFBuffer.h"
 #include "core/model/GFDataExchanger.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend {
-
-/**
- * @brief Whether extraction refuses names Windows cannot store as they are.
- *
- * Only Windows refuses them, so only there is it the default; the rule itself
- * is a policy field and can be asserted anywhere.
- */
-constexpr bool kArchiveRejectsWindowsUnsafeNames =
-#ifdef Q_OS_WINDOWS
-    true;
-#else
-    false;
-#endif
 
 /**
  * @brief Compression filter applied when building an archive.
@@ -126,8 +114,10 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   int max_depth = 64;
 
   /// Refuse device names (CON, NUL.txt, ...), names ending in a period or a
-  /// space, and characters Windows refuses or reads as a stream name.
-  bool reject_windows_unsafe_names = kArchiveRejectsWindowsUnsafeNames;
+  /// space, and characters Windows refuses or reads as a stream name. Only
+  /// Windows refuses them, so only there is it the default; the rule itself is
+  /// a policy field and can be asserted anywhere.
+  bool reject_windows_unsafe_names = Platform::RefusesWindowsUnsafeNames();
 
   /**
    * @brief Refuse to extract unless the destination is a new empty directory.

@@ -33,6 +33,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
+#include "core/function/ArchiveFileOperator.h"
 #include "plat/common/PlatformFs.h"
 #include "plat/common/PlatformModule.h"
 
@@ -219,6 +220,18 @@ TEST(PlatformFsTest, CaseIsFoldedOnlyWhereNoFilesystemKeepsItApart) {
 #else
   EXPECT_EQ(Platform::FileNameCaseSensitivity(), Qt::CaseSensitive);
 #endif
+}
+
+// The archive policy, the file panel and the export names all ask this one
+// question, so they cannot disagree about which platform refuses the names.
+TEST(PlatformFsTest, OnlyWindowsRefusesWindowsUnsafeNames) {
+#ifdef Q_OS_WINDOWS
+  EXPECT_TRUE(Platform::RefusesWindowsUnsafeNames());
+#else
+  EXPECT_FALSE(Platform::RefusesWindowsUnsafeNames());
+#endif
+  EXPECT_EQ(ArchiveExtractPolicy{}.reject_windows_unsafe_names,
+            Platform::RefusesWindowsUnsafeNames());
 }
 
 // Every question has an answer on every platform, so callers need no
