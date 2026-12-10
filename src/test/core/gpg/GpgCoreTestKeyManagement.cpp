@@ -47,11 +47,14 @@
 #include "core/function/openpgp/UserIdOperation.h"
 #include "core/model/GpgImportInformation.h"
 #include "core/model/GpgSubKey.h"
+#include "core/module/ModuleManager.h"
+#include "core/thread/Task.h"
+#include "core/thread/TaskRunner.h"
 #include "core/utils/GpgUtils.h"
+#include "core/utils/IOUtils.h"
 
 static const char* test_private_key_data = R"(
 -----BEGIN PGP PRIVATE KEY BLOCK-----
-#include "core/utils/IOUtils.h"
 
 lQOYBGcSdI8BCACwi1n2Bx1v6qmQxRgrONYlmzKrSBvNyoSOdAVcTJDXYjdlNFCq
 p1DJ9zbW63XxU9gtGtf21L9/mrq4tNmR8j+xKOf7Mlth/WKOMmch0yuk11Ffh3O6
@@ -192,9 +195,6 @@ TEST_F(GpgCoreTest, CoreDeleteSubkeyTestA) {
   KeyManagementOperation::GetInstance(kGpgChannelForUnitTest).DeleteKey(key);
 }
 
-TEST_F(GpgCoreTest, CoreSetOwnerTrustA) {
-  auto info = KeyImportExportOperation::GetInstance().ImportKey(
-      GFBuffer(QString::fromLatin1(test_private_key_data)));
 // A subkey's ID names that subkey whether the cache has listed its key yet or
 // not. On a miss it used to name the key pair, so the same ID was another kind
 // of recipient before the next refresh than after it.
@@ -233,6 +233,9 @@ TEST_F(GpgCoreTest, CoreSubkeyIdIsTheSubkeyOnACacheMissTest) {
   keys.FlushKeyCache();
 }
 
+TEST_F(GpgCoreTest, CoreSetOwnerTrustA) {
+  auto info = KeyImportExportOperation::GetInstance().ImportKey(
+      GFBuffer(QString::fromLatin1(test_private_key_data)));
 
   ASSERT_EQ(info->not_imported, 0);
   ASSERT_EQ(info->imported, 1);
@@ -589,6 +592,100 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
   EXPECT_EQ(exit_code, 0);
   EXPECT_EQ(called_with, exit_code);
   EXPECT_TRUE(out.contains("gpg"));
+}
+
+// A command waited for on a task runner must not start that runner's next
+// task inside the wait. It used to wait in an event loop there, which ran the
+// queued task nested in the waiting one, so it ended first.
+TEST_F(GpgCoreTest, CoreCommandExecutorSyncDoesNotNestQueuedTasksTest) {
+  auto runner = QSharedPointer<Thread::TaskRunner>::create();
+  runner->Start();
+
+  std::atomic<bool> waiting{false};
+  std::atomic<bool> ran_inside_the_wait{false};
+  std::atomic<int> exit_code{-100};
+  QSemaphore ended;
+
+  runner->PostTask(new Thread::Task(
+      [&](const DataObjectPtr&) -> int {
+        runner->PostTask(new Thread::Task(
+            [&](const DataObjectPtr&) -> int {
+              ran_inside_the_wait = waiting.load();
+              ended.release();
+              return 0;
+            },
+            "queued_behind_the_command"));
+
+        waiting = true;
+        exit_code =
+            std::get<0>(GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+                            .GpgExecuteSync({{}, {"--version"}}));
+        waiting = false;
+        ended.release();
+        return 0;
+      },
+      "waits_for_a_command"));
+
+  ASSERT_TRUE(ended.tryAcquire(2, 60000));
+  EXPECT_EQ(exit_code.load(), 0);
+  EXPECT_FALSE(ran_inside_the_wait.load());
+}
+
+// Waited for on the thread that runs the commands, a command still runs: it
+// cannot be posted there and waited for.
+TEST_F(GpgCoreTest, CoreCommandExecutorSyncOnItsOwnRunnerTest) {
+  auto runner = QSharedPointer<Thread::TaskRunner>::create();
+  runner->Start();
+
+  std::atomic<int> exit_code{-100};
+  std::atomic<int> callbacks{0};
+  QSemaphore ended;
+
+  runner->PostTask(new Thread::Task(
+      [&](const DataObjectPtr&) -> int {
+        auto context = GpgCommandExecutor::ExecuteContext{
+            {},
+            {"--version"},
+            [&](int, const QByteArray&, const QByteArray&) { ++callbacks; },
+            runner};
+        exit_code =
+            std::get<0>(GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+                            .GpgExecuteSync(context));
+        ended.release();
+        return 0;
+      },
+      "waits_on_its_own_runner"));
+
+  ASSERT_TRUE(ended.tryAcquire(1, 60000));
+  EXPECT_EQ(exit_code.load(), 0);
+  EXPECT_EQ(callbacks.load(), 1);
+}
+
+// Several commands waited for together off the application's thread: every
+// callback is called, on the waiting thread, before the wait returns.
+TEST_F(GpgCoreTest, CoreCommandExecutorConcurrentSyncCallsEveryCallbackTest) {
+  const auto gpg = Module::RetrieveRTValueTypedOrDefault<>(
+      "core", "gpgme.ctx.app_path", QString{});
+  ASSERT_FALSE(gpg.isEmpty());
+
+  QList<QThread*> called_on;
+  QList<int> codes;
+  GpgCommandExecutor::ExecuteContexts contexts;
+  for (int i = 0; i < 3; ++i) {
+    contexts.append({gpg,
+                     {"--version"},
+                     [&](int code, const QByteArray&, const QByteArray&) {
+                       called_on.append(QThread::currentThread());
+                       codes.append(code);
+                     }});
+  }
+  GpgCommandExecutor::ExecuteConcurrentlySync(contexts);
+
+  ASSERT_EQ(codes.size(), 3);
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(codes[i], 0);
+    EXPECT_EQ(called_on[i], QThread::currentThread());
+  }
 }
 
 TEST(GpgSmartCardVersionTest, ScdaemonTwoThreeZeroItselfIsSupported) {

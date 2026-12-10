@@ -38,6 +38,89 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/**
+ * @brief Run the command on this thread and wait for it to end.
+ *
+ * @return exit code (-1 when it did not finish normally), standard output and
+ * standard error
+ */
+auto RunCommandProcess(const QString &cmd, const QStringList &arguments,
+                       const GpgCommandExecutorInterator &interact_func)
+    -> std::tuple<int, QByteArray, QByteArray> {
+  const QString joined_argument = arguments.join(" ");
+
+  // create process
+  auto *pcs = new QProcess();
+  // move to current thread
+  //
+  pcs->moveToThread(QThread::currentThread());
+  // set process channel mode
+  // this is to make sure we can get all output from stdout and stderr
+  pcs->setProcessChannelMode(QProcess::SeparateChannels);
+  pcs->setProgram(cmd);
+
+  // set arguments
+  QStringList q_arguments;
+  for (const auto &argument : arguments) {
+    q_arguments.append(argument);
+  }
+  pcs->setArguments(q_arguments);
+
+  QObject::connect(pcs, &QProcess::started, [cmd, joined_argument]() -> void {
+    LOG_D() << "\n== Process Execute Started ==\nCommand: " << cmd
+            << "\nArguments: " << joined_argument
+            << " \n========================";
+  });
+  QObject::connect(pcs, &QProcess::readyReadStandardOutput,
+                   [interact_func, pcs]() {
+                     if (interact_func) interact_func(pcs);
+                   });
+  QObject::connect(pcs, &QProcess::errorOccurred,
+                   [=](QProcess::ProcessError error) {
+                     LOG_W() << "caught error while executing command: " << cmd
+                             << joined_argument << ", error:" << error;
+                   });
+
+  LOG_D() << "\n== Process Execute Ready ==\nCommand: " << cmd
+          << "\nArguments: " << joined_argument << "\n========================";
+
+  pcs->start();
+  // No timeout: these commands can sit behind a pinentry prompt for as long
+  // as the user takes. The default cut them off after 30 s, and the exit code
+  // of a process that has not finished reads as 0, a success.
+  const auto finished = pcs->waitForFinished(-1);
+
+  auto out = pcs->readAllStandardOutput();
+  auto err = pcs->readAllStandardError();
+  auto code = pcs->exitCode();
+  // Never started, crashed or killed: exitCode() says nothing then, and
+  // whatever it holds must not be taken for the command's answer.
+  if (!finished || pcs->exitStatus() != QProcess::NormalExit) {
+    LOG_W() << "command did not finish normally:" << cmd << joined_argument
+            << ", error:" << pcs->error();
+    code = -1;
+  }
+
+  LOG_D() << "\n==== Process Execution Summary ====\n"
+          << "Command: " << cmd << "\n"
+          << "Arguments: " << joined_argument << "\n"
+          << "Exit Code: " << code << "\n"
+          << "---- Standard Output ----\n"
+          << out << "\n"
+          << "---- Standard Error ----\n"
+          << err << "\n"
+          << "===============================";
+
+  pcs->close();
+  pcs->deleteLater();
+
+  return {code, out, err};
+}
+
+}  // namespace
+
 auto BuildTaskFromExecCtx(const GpgCommandExecutor::ExecuteContext &context)
     -> Thread::Task * {
   const auto &cmd = context.cmd;
@@ -81,74 +164,8 @@ auto BuildTaskFromExecCtx(const GpgCommandExecutor::ExecuteContext &context)
     auto interact_func =
         ExtractParams<GpgCommandExecutorInterator>(data_object, 2);
     auto callback = ExtractParams<GpgCommandExecutorCallback>(data_object, 3);
-    const QString joined_argument = arguments.join(" ");
 
-    // create process
-    auto *pcs = new QProcess();
-    // move to current thread
-    //
-    pcs->moveToThread(QThread::currentThread());
-    // set process channel mode
-    // this is to make sure we can get all output from stdout and stderr
-    pcs->setProcessChannelMode(QProcess::SeparateChannels);
-    pcs->setProgram(cmd);
-
-    // set arguments
-    QStringList q_arguments;
-    for (const auto &argument : arguments) {
-      q_arguments.append(argument);
-    }
-    pcs->setArguments(q_arguments);
-
-    QObject::connect(pcs, &QProcess::started, [cmd, joined_argument]() -> void {
-      LOG_D() << "\n== Process Execute Started ==\nCommand: " << cmd
-              << "\nArguments: " << joined_argument
-              << " \n========================";
-    });
-    QObject::connect(pcs, &QProcess::readyReadStandardOutput,
-                     [interact_func, pcs]() {
-                       if (interact_func) interact_func(pcs);
-                     });
-    QObject::connect(
-        pcs, &QProcess::errorOccurred, [=](QProcess::ProcessError error) {
-          LOG_W() << "caught error while executing command: " << cmd
-                  << joined_argument << ", error:" << error;
-        });
-
-    LOG_D() << "\n== Process Execute Ready ==\nCommand: " << cmd
-            << "\nArguments: " << joined_argument
-            << "\n========================";
-
-    pcs->start();
-    // No timeout: these commands can sit behind a pinentry prompt for as long
-    // as the user takes. The default cut them off after 30 s, and the exit code
-    // of a process that has not finished reads as 0, a success.
-    const auto finished = pcs->waitForFinished(-1);
-
-    auto out = pcs->readAllStandardOutput();
-    auto err = pcs->readAllStandardError();
-    auto code = pcs->exitCode();
-    // Never started, crashed or killed: exitCode() says nothing then, and
-    // whatever it holds must not be taken for the command's answer.
-    if (!finished || pcs->exitStatus() != QProcess::NormalExit) {
-      LOG_W() << "command did not finish normally:" << cmd << joined_argument
-              << ", error:" << pcs->error();
-      code = -1;
-    }
-
-    LOG_D() << "\n==== Process Execution Summary ====\n"
-            << "Command: " << cmd << "\n"
-            << "Arguments: " << joined_argument << "\n"
-            << "Exit Code: " << code << "\n"
-            << "---- Standard Output ----\n"
-            << out << "\n"
-            << "---- Standard Error ----\n"
-            << err << "\n"
-            << "===============================";
-
-    pcs->close();
-    pcs->deleteLater();
-
+    auto [code, out, err] = RunCommandProcess(cmd, arguments, interact_func);
     data_object->Swap({code, out, err, callback});
     return 0;
   };
@@ -159,7 +176,86 @@ auto BuildTaskFromExecCtx(const GpgCommandExecutor::ExecuteContext &context)
       TransferParams(cmd, arguments, int_func, cb), std::move(result_callback));
 }
 
+namespace {
+
+auto TargetTaskRunner(const GpgCommandExecutor::ExecuteContext &context)
+    -> Thread::TaskRunnerPtr {
+  if (context.task_runner != nullptr) return context.task_runner;
+  return Thread::TaskRunnerGetter::GetInstance().GetTaskRunner(
+      Thread::TaskRunnerGetter::kTaskRunnerType_External_Process);
+}
+
+/**
+ * @brief Whether this thread waits for a command in an event loop.
+ *
+ * Only the application's thread does. Anywhere else such a loop also runs what
+ * is queued to this thread meanwhile: on a task runner, its next tasks start
+ * nested inside the waiting one and end before it, in reverse order.
+ */
+auto WaitsInEventLoop() -> bool {
+  auto *app = QCoreApplication::instance();
+  return app != nullptr && QThread::currentThread() == app->thread();
+}
+
+/**
+ * @brief Run the commands and block, without an event loop, until all ended;
+ * then call their callbacks on this thread, in order.
+ */
+void ExecuteBlocking(const GpgCommandExecutor::ExecuteContexts &contexts) {
+  struct Outcome {
+    int code = -1;
+    QByteArray out;
+    QByteArray err;
+  };
+  auto outcomes = QSharedPointer<std::vector<Outcome>>::create(contexts.size());
+  auto ended = QSharedPointer<QSemaphore>::create(0);
+  int posted = 0;
+
+  for (qsizetype i = 0; i < contexts.size(); ++i) {
+    const auto &context = contexts[i];
+    auto runner = TargetTaskRunner(context);
+
+    // Posted to this very thread, it would never start while we wait.
+    if (runner->GetThread() == QThread::currentThread()) {
+      auto [code, out, err] =
+          RunCommandProcess(context.cmd, context.arguments, context.int_func);
+      (*outcomes)[i] = {code, out, err};
+      continue;
+    }
+
+    runner->PostTask(new Thread::Task(
+        [outcomes, ended, i, cmd = context.cmd, arguments = context.arguments,
+         int_func = context.int_func](const DataObjectPtr &) -> int {
+          const auto release = qScopeGuard([&ended] { ended->release(); });
+          auto [code, out, err] = RunCommandProcess(cmd, arguments, int_func);
+          (*outcomes)[i] = {code, out, err};
+          return 0;
+        },
+        QString("GpgCommamdExecutor(%1){%2}")
+            .arg(context.cmd)
+            .arg(context.arguments.join(' '))));
+    ++posted;
+  }
+
+  FLOG_D() << "blocking until" << posted << "gpg commands finish...";
+  ended->acquire(posted);
+
+  for (qsizetype i = 0; i < contexts.size(); ++i) {
+    const auto &outcome = (*outcomes)[i];
+    if (contexts[i].cb_func) {
+      contexts[i].cb_func(outcome.code, outcome.out, outcome.err);
+    }
+  }
+}
+
+}  // namespace
+
 void GpgCommandExecutor::ExecuteSync(const ExecuteContext &context) {
+  if (!WaitsInEventLoop()) {
+    ExecuteBlocking({context});
+    return;
+  }
+
   // The wait below is an event loop on this thread: the callback comes here,
   // not to a GUI thread that may itself be waiting.
   Thread::Task *task = nullptr;
@@ -210,6 +306,11 @@ void GpgCommandExecutor::ExecuteConcurrentlySync(
     const ExecuteContexts &contexts) {
   // Nothing would ever end the wait below.
   if (contexts.empty()) return;
+
+  if (!WaitsInEventLoop()) {
+    ExecuteBlocking(contexts);
+    return;
+  }
 
   QEventLoop looper;
   auto remaining_tasks = contexts.size();
