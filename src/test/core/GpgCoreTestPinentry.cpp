@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include "core/utils/GpgUtils.h"
+#include "plat/common/PipeSession.h"
 #include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend::Test {
@@ -140,6 +141,21 @@ TEST(PinentryTest, OnlyWindowsNeedsNoPinentryOfItsOwn) {
 #else
   EXPECT_TRUE(Platform::PinentrySearchOrder().must_be_found);
 #endif
+}
+
+// gfpipe asks with the desktop's prompt only for someone at the desktop.
+TEST(PipeSessionTest, ADesktopIsAskedOnUnlessGfpipeRunsOverSsh) {
+  EXPECT_TRUE(PipeGuiSession(":0", nullptr, nullptr));
+  EXPECT_TRUE(PipeGuiSession(nullptr, "wayland-0", nullptr));
+  EXPECT_TRUE(PipeGuiSession(":0", "wayland-0", ""));
+  EXPECT_FALSE(PipeGuiSession(nullptr, nullptr, nullptr));
+  EXPECT_FALSE(PipeGuiSession("", "", nullptr));
+  // ssh -X, or DISPLAY=:0 set by hand in an SSH login: the system prompt
+  // would show on the desktop's seat, where nobody need be.
+  EXPECT_FALSE(PipeGuiSession("localhost:10.0", nullptr,
+                              "192.0.2.1 50000 192.0.2.2 22"));
+  EXPECT_FALSE(
+      PipeGuiSession(":0", "wayland-0", "192.0.2.1 50000 192.0.2.2 22"));
 }
 
 TEST(PlatformEnvTest, InstallLayoutAnswersArePerPlatform) {

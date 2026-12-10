@@ -41,6 +41,7 @@
 #include "plat/common/LibSecretAbi.h"
 #include "plat/common/LibSecretLoader.h"
 #include "plat/common/PipeHost.h"
+#include "plat/common/PipeSession.h"
 
 namespace GpgFrontend {
 
@@ -364,7 +365,8 @@ auto MakePipeHost() -> Rust::GfrPipeHost {
   host.ask_gui = AskGui;
   host.ask_terminal = PipeAskTerminal;
   host.gui_session =
-      !Getenv("DISPLAY").empty() || !Getenv("WAYLAND_DISPLAY").empty();
+      PipeGuiSession(std::getenv("DISPLAY"), std::getenv("WAYLAND_DISPLAY"),
+                     std::getenv("SSH_CONNECTION"));
   return host;
 }
 
