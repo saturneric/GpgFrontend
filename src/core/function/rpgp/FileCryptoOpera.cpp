@@ -126,12 +126,16 @@ namespace {
 /// with large RSA keys and armor, without reading a multi-GB payload.
 constexpr qint64 kRecipientSniffWindow = 1024 * 1024;
 
-/// The leading bytes of an encrypted file, for SniffRecipients when the engine
-/// found no secret key; message decryption passes the whole input instead.
-/// Only read on that failure, so a normal decryption never pays for it.
+/// The leading bytes of an encrypted file, for SniffRecipients when the
+/// decryption failed; message decryption passes the whole input instead.
+/// Only read on a failure other than a cancel, so a normal decryption never
+/// pays for it.
 auto ReadRecipientSniffWindow(Rust::GfrStatus err, const QString& path)
     -> GFBuffer {
-  if (err != Rust::GfrStatus::ErrorNoKey) return {};
+  if (err == Rust::GfrStatus::Success ||
+      err == Rust::GfrStatus::ErrorCanceled) {
+    return {};
+  }
 
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) {

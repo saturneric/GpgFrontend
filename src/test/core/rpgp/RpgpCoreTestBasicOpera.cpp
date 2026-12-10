@@ -1418,6 +1418,53 @@ TEST_F(RpgpCoreTest, CoreFileDecryptWithoutSecretKeyNamesRecipientsTest) {
   EXPECT_FALSE(decr_result.Recipients().empty());
 }
 
+// A decryption that fails for another reason than a missing key (here: the
+// integrity check) still names its recipients, as GnuPG's failed result does.
+// It used to list them only when no secret key was found.
+TEST_F(RpgpCoreTest, CoreFailedDecryptNamesRecipientsTest) {
+  auto encrypt_key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                         .GetPubkeyPtr(kFixtureFpr);
+  ASSERT_TRUE(encrypt_key != nullptr);
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSync({encrypt_key}, GFBuffer(QString("Hello RPGP!")), false);
+  ASSERT_TRUE(err.Ok());
+
+  // The last byte belongs to the encrypted data, so the session-key packets
+  // still read and only the integrity check fails.
+  auto cipher = ExtractParams<GFBuffer>(data_object, 1).ConvertToQByteArray();
+  ASSERT_FALSE(cipher.isEmpty());
+  cipher[cipher.size() - 1] = static_cast<char>(cipher.back() ^ 0x01);
+
+  // A message's result also carries the (empty) output; a file's does not.
+  auto check = [](const GFError& failed, const DataObjectPtr& obj) {
+    EXPECT_FALSE(failed.Ok());
+    EXPECT_NE(failed.code, GFErrorCode::kNO_SECRET_KEY);
+    ASSERT_TRUE((obj->Check<GpgDecryptResult, GFBuffer>() ||
+                 obj->Check<GpgDecryptResult>()));
+    const auto result = ExtractParams<GpgDecryptResult>(obj, 0);
+    ASSERT_FALSE(result.Recipients().empty());
+    for (const auto& rec : result.Recipients()) {
+      EXPECT_NE(rec.status.code, GFErrorCode::kNO_SECRET_KEY)
+          << rec.keyid.toStdString();
+    }
+  };
+
+  {
+    auto [err_0, data_object_0] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(GFBuffer(cipher));
+    check(err_0, data_object_0);
+  }
+  {
+    auto [err_1, data_object_1] =
+        FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptFileSync(CreateTempFileAndWriteData(GFBuffer(cipher)),
+                             GetTempFilePath());
+    check(err_1, data_object_1);
+  }
+}
+
 // Both halves of a combined operation fail together; each must carry the
 // engine's reason, not only the half that happened to read it first.
 TEST_F(RpgpCoreTest, CoreDecryptVerifyFailureDetailOnBothHalvesTest) {

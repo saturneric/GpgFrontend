@@ -182,10 +182,11 @@ auto HandleEncryptResult(Rust::GfrStatus err,
  *
  * Failures take FromRpgpStatus's code, except ErrorNoKey: the recipients
  * sniffed from @p in_buffer decide between kUNUSABLE_SECRET_KEY and
- * kNO_SECRET_KEY.
+ * kNO_SECRET_KEY. Every failure but a cancel lists those recipients.
  *
  * @param key_db the database the recipients are looked up in
- * @param in_buffer the start of the encrypted input, read only on ErrorNoKey
+ * @param in_buffer the start of the encrypted input, read only on a failure
+ * other than a cancel
  * @param err the engine status
  * @param gfr_result the engine's result, read only on success
  * @return std::tuple<GFError, GFDecryptResult>

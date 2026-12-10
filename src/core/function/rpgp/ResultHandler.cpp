@@ -434,6 +434,12 @@ auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
     LOG_E() << "Decryption failed, engine status:" << static_cast<int>(err);
   }
 
+  // Whatever stopped it, a failed result still names the recipients, as
+  // GnuPG's does: it lists them before it tries a key.
+  if (err != Rust::GfrStatus::ErrorCanceled) {
+    result.recipients = SniffRecipients(key_db, in_buffer);
+  }
+
   // ErrorDataCorrupted is a failed MDC/AEAD check (RFC 9580 13.7): it reads as
   // an integrity problem through FromRpgpStatus, and the engine kept no output.
   //
@@ -444,7 +450,6 @@ auto HandleDecryptResult(GFKeyDatabase& key_db, const GFBuffer& in_buffer,
   // passphrase problem.
   if (err == Rust::GfrStatus::ErrorNoKey) {
     bool has_secret_recipient = false;
-    result.recipients = SniffRecipients(key_db, in_buffer);
     for (auto& rec : result.recipients) {
       if (rec.status.code != GFErrorCode::kNO_SECRET_KEY) {
         rec.status = RpgpError(GFErrorCode::kUNUSABLE_SECRET_KEY, err);
