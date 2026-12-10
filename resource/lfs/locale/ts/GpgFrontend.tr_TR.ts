@@ -1578,6 +1578,11 @@
         <source>Share decrypted files?</source>
         <translation>Şifresi çözülen dosyalar paylaşılsın mı?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>“%1” burada üzerinde çalışmak için çok büyük.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3057,6 +3062,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>Bir klasör yalnızca şifrelenebilir.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>Dosya burada üzerinde çalışmak için çok büyük.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3515,6 +3525,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 bu anahtarı kullanmak istiyor</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>Kayıtlı parola artık çalışmıyor, bu yüzden bu anahtar için biyometrik kilit açma kapatıldı.</translation>
     </message>
 </context>
 <context>
@@ -19762,6 +19777,11 @@ Tarayıcınızda açılsın mı?</translation>
     <message>
         <source>Done</source>
         <translation type="vanished">Bitti</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>“%1” değiştirilemedi.</translation>
     </message>
 </context>
 <context>

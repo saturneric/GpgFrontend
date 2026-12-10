@@ -1591,6 +1591,11 @@
         <source>Share decrypted files?</source>
         <translation>Partager les fichiers déchiffrés ?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>« %1 » est trop volumineux pour être traité ici.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3076,6 +3081,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>Un dossier peut seulement être chiffré.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>Le fichier est trop volumineux pour être traité ici.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3534,6 +3544,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 demande à utiliser cette clé</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>La phrase secrète enregistrée ne fonctionne plus : le déverrouillage biométrique a été désactivé pour cette clé.</translation>
     </message>
 </context>
 <context>
@@ -21293,6 +21308,11 @@ L&apos;ouvrir dans votre navigateur ?</translation>
     <message>
         <source>Done</source>
         <translation type="vanished">Terminé</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>« %1 » n’a pas pu être modifié.</translation>
     </message>
 </context>
 <context>

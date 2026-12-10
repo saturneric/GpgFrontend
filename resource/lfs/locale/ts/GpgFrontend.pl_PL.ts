@@ -1604,6 +1604,11 @@
         <source>Share decrypted files?</source>
         <translation>Udostępnić odszyfrowane pliki?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>„%1” jest zbyt duży, aby pracować z nim tutaj.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3087,6 +3092,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>Folder można tylko zaszyfrować.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>Plik jest zbyt duży, aby pracować z nim tutaj.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3545,6 +3555,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 prosi o użycie tego klucza</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>Zapisane hasło już nie działa, więc odblokowanie biometryczne tego klucza zostało wyłączone.</translation>
     </message>
 </context>
 <context>
@@ -20417,6 +20432,11 @@ Otworzyć go w przeglądarce?</translation>
     <message>
         <source>Done</source>
         <translation type="vanished">Gotowe</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>Nie udało się zmienić „%1”.</translation>
     </message>
 </context>
 <context>

@@ -1578,6 +1578,11 @@
         <source>Share decrypted files?</source>
         <translation>要分享解密後的檔案嗎？</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>「%1」太大，無法在此處理。</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3060,6 +3065,11 @@
         <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="1632"/>
         <source>A folder can only be encrypted.</source>
         <translation>資料夾只能加密。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>檔案太大，無法在此處理。</translation>
     </message>
 </context>
 <context>
@@ -20968,6 +20978,11 @@ Open it in your browser?</source>
         <source>Done</source>
         <translation type="vanished">完成</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>無法變更「%1」。</translation>
+    </message>
 </context>
 <context>
     <name>KeyDatabaseSheet</name>
@@ -28429,6 +28444,14 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="389"/>
         <source>Done</source>
         <translation>完成</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::Mobile::OpenPgpApiUnlock</name>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>儲存的通關片語已失效，此金鑰的生物辨識解鎖已關閉。</translation>
     </message>
 </context>
 </TS>

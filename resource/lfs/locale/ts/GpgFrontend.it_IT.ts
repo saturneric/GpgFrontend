@@ -1591,6 +1591,11 @@
         <source>Share decrypted files?</source>
         <translation>Condividere i file decifrati?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>«%1» è troppo grande per essere elaborato qui.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3076,6 +3081,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>Una cartella può solo essere cifrata.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>Il file è troppo grande per essere elaborato qui.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3534,6 +3544,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 chiede di usare questa chiave</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>La frase d&apos;accesso salvata non funziona più, quindi lo sblocco biometrico è stato disattivato per questa chiave.</translation>
     </message>
 </context>
 <context>
@@ -21297,6 +21312,11 @@ Aprirlo nel browser?</translation>
     <message>
         <source>Done</source>
         <translation type="vanished">Fatto</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>Impossibile modificare «%1».</translation>
     </message>
 </context>
 <context>

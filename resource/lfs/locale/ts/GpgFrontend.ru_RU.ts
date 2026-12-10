@@ -1604,6 +1604,11 @@
         <source>Share decrypted files?</source>
         <translation>Поделиться расшифрованными файлами?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>«%1» слишком велик для работы с ним здесь.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3091,6 +3096,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>Папку можно только зашифровать.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>Файл слишком велик для работы с ним здесь.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3549,6 +3559,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 запрашивает использование этого ключа</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>Сохранённая парольная фраза больше не подходит, поэтому биометрическая разблокировка этого ключа отключена.</translation>
     </message>
 </context>
 <context>
@@ -21365,6 +21380,11 @@ Open it in your browser?</source>
     <message>
         <source>Done</source>
         <translation type="vanished">Готово</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>Не удалось изменить «%1».</translation>
     </message>
 </context>
 <context>

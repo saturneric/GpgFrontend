@@ -1578,6 +1578,11 @@
         <source>Share decrypted files?</source>
         <translation>分享解密后的文件？</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>“%1”太大，无法在此处理。</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3061,6 +3066,11 @@
         <source>A folder can only be encrypted.</source>
         <translation>文件夹只能加密。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>文件太大，无法在此处理。</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3519,6 +3529,11 @@
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 请求使用此密钥</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>保存的口令已不再有效，此密钥的生物识别解锁已关闭。</translation>
     </message>
 </context>
 <context>
@@ -21220,6 +21235,11 @@ Open it in your browser?</source>
     <message>
         <source>Done</source>
         <translation type="vanished">完成</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>无法更改“%1”。</translation>
     </message>
 </context>
 <context>

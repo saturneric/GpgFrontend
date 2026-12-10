@@ -1591,6 +1591,11 @@
         <source>Share decrypted files?</source>
         <translation>¿Compartir los archivos descifrados?</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/FilesPage.qml" line="789"/>
+        <source>“%1” is too large to work on here.</source>
+        <translation>«%1» es demasiado grande para trabajar con él aquí.</translation>
+    </message>
 </context>
 <context>
     <name>FingerprintView</name>
@@ -3097,6 +3102,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <source>A folder can only be encrypted.</source>
         <translation>Una carpeta solo se puede cifrar.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FileWorkspace.cpp" line="660"/>
+        <source>The file is too large to work on here.</source>
+        <translation>El archivo es demasiado grande para trabajar con él aquí.</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Mobile::KeyActionsController</name>
@@ -3555,6 +3565,11 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="85"/>
         <source>%1 asks to use this key</source>
         <translation>%1 pide usar esta clave</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/openpgpapi/ApiUnlock.cpp" line="111"/>
+        <source>The saved passphrase no longer works, so biometric unlock was turned off for this key.</source>
+        <translation>La frase de contraseña guardada ya no funciona, así que se desactivó el desbloqueo biométrico para esta clave.</translation>
     </message>
 </context>
 <context>
@@ -21314,6 +21329,11 @@ Open it in your browser?</source>
     <message>
         <source>Done</source>
         <translation type="vanished">Listo</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyCategoriesSheet.qml" line="35"/>
+        <source>“%1” could not be changed.</source>
+        <translation>No se pudo cambiar «%1».</translation>
     </message>
 </context>
 <context>
