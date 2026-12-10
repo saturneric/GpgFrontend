@@ -143,6 +143,24 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
 }
 
 void InitGlobalPathEnv() {
+  // A deep restart starts the next instance with this process's environment.
+  // What an earlier instance put there from its settings is taken back out
+  // first, so a setting switched off since then is off in the successor too,
+  // and the custom directory is not put in front of PATH once per restart.
+  if (qEnvironmentVariableIsSet(kEnvPathPrepended)) {
+    const auto prefix =
+        qgetenv(kEnvPathPrepended) + QString(QDir::listSeparator()).toLatin1();
+    const auto path_value = qgetenv("PATH");
+    if (path_value.startsWith(prefix)) {
+      qputenv("PATH", path_value.mid(prefix.size()));
+    }
+    qunsetenv(kEnvPathPrepended);
+  }
+  if (qEnvironmentVariableIsSet(kEnvGpgmeDebugFromSetting)) {
+    qunsetenv("GPGME_DEBUG");
+    qunsetenv(kEnvGpgmeDebugFromSetting);
+  }
+
   // read settings
   bool use_custom_gnupg_install_path =
       SettingItems::kUseCustomGnuPGInstallPath.Read(GetSettings());
@@ -153,9 +171,9 @@ void InitGlobalPathEnv() {
   // add custom gnupg install path into env $PATH
   if (use_custom_gnupg_install_path && !custom_gnupg_install_path.isEmpty()) {
     const auto path_value = qEnvironmentVariable("PATH");
-    const auto modified = QDir::toNativeSeparators(
-                              QDir(custom_gnupg_install_path).absolutePath()) +
-                          QDir::listSeparator() + path_value;
+    const auto entry = QDir::toNativeSeparators(
+        QDir(custom_gnupg_install_path).absolutePath());
+    const auto modified = entry + QDir::listSeparator() + path_value;
 
     // Written in the local 8-bit encoding the C library reads it in. A PATH
     // that cannot be said in it is left alone rather than written back
@@ -163,6 +181,7 @@ void InitGlobalPathEnv() {
     const auto encoded = modified.toLocal8Bit();
     if (QString::fromLocal8Bit(encoded) == modified) {
       qputenv("PATH", encoded);
+      qputenv(kEnvPathPrepended, entry.toLocal8Bit());
     } else {
       qWarning() << "the custom gnupg path cannot be added to PATH in the "
                     "system encoding";
@@ -187,6 +206,7 @@ void InitGlobalPathEnv() {
       qputenv("GPGME_DEBUG", QByteArray::number(9) +
                                  QString(QDir::listSeparator()).toLatin1() +
                                  QFile::encodeName(log_path));
+      qputenv(kEnvGpgmeDebugFromSetting, "1");
     }
   }
 }

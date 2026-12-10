@@ -90,9 +90,21 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
                  const QSharedPointer<Profile> &profile,
                  ProfileLoaderDelegate &delegate) -> bool;
 
+/// Set while PATH starts with the custom GnuPG directory this program put
+/// there; holds that directory.
+inline constexpr auto kEnvPathPrepended = "GF_PATH_PREPENDED";
+
+/// Set while GPGME_DEBUG is the one the GpgME debug log setting asked for.
+inline constexpr auto kEnvGpgmeDebugFromSetting = "GF_GPGME_DEBUG_FROM_SETTING";
+
 /**
- * @brief init global PATH env
+ * @brief Put the GnuPG settings into the environment: the custom GnuPG
+ * directory in front of PATH, and GPGME_DEBUG for the GpgME debug log.
  *
+ * What an earlier run of this, here or in the instance that started this one
+ * by a deep restart, put there is taken out first: each is marked
+ * (kEnvPathPrepended, kEnvGpgmeDebugFromSetting), and a value the user set
+ * without the mark is left alone.
  */
 void InitGlobalPathEnv();
 
