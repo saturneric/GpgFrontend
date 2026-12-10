@@ -33,6 +33,7 @@
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/model/GFDataExchanger.h"
 #include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
@@ -76,6 +77,18 @@ TEST_F(GpgCoreTest, GpgDataReadsLargeOutputInOnePassTest) {
 
   GpgData empty;
   EXPECT_TRUE(empty.Read2GFBuffer().Empty());
+}
+
+// The data's release callback closes the exchanger. With the data holding
+// the only reference, the exchanger used to be freed before that callback ran
+// (an ASan build reports the use after free).
+TEST_F(GpgCoreTest, GpgDataClosesItsOnlyExchangerBeforeLettingItGo) {
+  auto exchanger = CreateStandardGFDataExchanger();
+  const QWeakPointer<GFDataExchanger> weak = exchanger;
+  {
+    GpgData data(std::move(exchanger));
+  }
+  EXPECT_TRUE(weak.isNull());
 }
 
 TEST_F(GpgCoreTest, GpgKeyTest) {

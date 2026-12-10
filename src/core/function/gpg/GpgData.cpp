@@ -146,6 +146,11 @@ GpgData::GpgData(Discard) : data_cbs_() {
 }
 
 GpgData::~GpgData() {
+  // First: releasing the data runs its callbacks, which read data_cbs_ and
+  // close data_ex_, and members are destroyed after this body, those two
+  // before data_ref_. The stream and descriptor are closed after it too.
+  data_ref_.reset();
+
   if (fp_ != nullptr && fclose(fp_) != 0 && fp_writes_) {
     LOG_W() << "closing an output file failed; it may be incomplete";
   }
