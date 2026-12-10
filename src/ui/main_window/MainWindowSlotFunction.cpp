@@ -219,7 +219,13 @@ void MainWindow::slot_append_keys_expire_datetime() {
   auto key = m_key_list_->GetSelectedKey();
   if (key == nullptr) return;
 
-  const auto expires = key->ExpirationTime();
+  // A key that never expires reports the epoch, which would print as
+  // 1 January 1970.
+  const auto expires = Shell::ExpiryOrNull(key.get());
+  if (expires.isNull()) {
+    edit_->SlotAppendText2CurTextPage(QObject::tr("Never") + "\n");
+    return;
+  }
   edit_->SlotAppendText2CurTextPage(
       tr("%1 (Local Time)").arg(QLocale().toString(expires)) + "\n" +
       tr("%1 (UTC)").arg(QLocale().toString(expires.toUTC())) + "\n");
