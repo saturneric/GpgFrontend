@@ -495,8 +495,11 @@ if(BUILD_APP_FOR_PACKAGE)
   # a [ -x ] test, so without these the package installs cleanly and the file
   # type silently never appears; on Debian they also carry the dpkg triggers
   # that make a postinst unnecessary.
+  #
+  # rpmbuild adds every linked library itself (AutoReq); these are what it
+  # cannot see, plus the version floors CMakeLists.txt builds against.
   set(CPACK_RPM_PACKAGE_REQUIRES
-    "gpgme >= 1.24.2, qt6-qtbase >= 6.4.2, qt6-qtbase-gui >= 6.4.2, libarchive >= 3.6.2, gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
+    "gpgme >= 1.24.2, qt6-qtbase >= 6.5, qt6-qtbase-gui >= 6.5, libarchive >= 3.6.2, gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
 
   # Weak, never required: the application works fully without a credential
   # store, it just cannot offer to protect its key with one. Spelled out by
@@ -524,8 +527,14 @@ if(BUILD_APP_FOR_PACKAGE)
   #
   set(CPACK_DEBIAN_PACKAGE_MAINTAINER "eric@bktus.com")
   set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+  # The libraries the binaries link come from dpkg-shlibdeps, as a Debian
+  # package's would: a hand-written list had already missed libsodium and
+  # several Qt libraries. Listed by hand: what no binary links. The SQLite
+  # driver is a Qt plugin, loaded by name when the key database opens.
+  # Without dpkg-shlibdeps (a DEB built off Debian) only this list is used.
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
   set(CPACK_DEBIAN_PACKAGE_DEPENDS
-    "libgpgme11t64 (>= 1.24.2), libqt6core6t64 (>= 6.4.2), libqt6gui6t64 (>= 6.4.2), libqt6widgets6t64 (>= 6.4.2), libarchive13 (>= 3.6.2), gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
+    "libqt6sql6-sqlite (>= 6.5), gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
   # See the RPM note above: weak on purpose, and invisible to dpkg-shlibdeps
   # because the library is dlopen'd.
   set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libsecret-1-0")
