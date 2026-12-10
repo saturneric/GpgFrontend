@@ -104,7 +104,8 @@ void WebEditorService::SetAssetRootForTest(const QString& consumer,
 
 auto WebEditorService::RegisterProvider(WebEditorProviderInfo info) -> int {
   if (info.engine == nullptr || info.name.isEmpty()) return kINVALID;
-  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h.
+  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h,
+  // which also says why no path unmaps a library today.
   if (!info.owner.isEmpty()) Module::PinModuleLibrary(info.owner);
   if (!OnGuiThread()) {
     QMetaObject::invokeMethod(

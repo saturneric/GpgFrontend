@@ -101,9 +101,8 @@ HtmlViewService::HtmlViewService() : link_handler_(&AskThenOpen) {
 
 auto HtmlViewService::RegisterProvider(HtmlViewProviderInfo info) -> int {
   if (info.renderer == nullptr || info.name.isEmpty()) return kINVALID;
-  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h.
-  // Here and now, from whatever thread: the pin must hold before the module
-  // could be deactivated, which it may be before the registration lands.
+  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h,
+  // which also says why no path unmaps a library today.
   if (!info.owner.isEmpty()) Module::PinModuleLibrary(info.owner);
 
   // A module registers while it activates, on its runner thread; the
