@@ -33,7 +33,9 @@
 #include "core/module/ModuleLogCategory.h"
 #include "core/module/ModuleSdkBridge.h"
 #include "host/SdkTestContext.h"
+#include "sdk/GFSDKHtmlView.h"
 #include "sdk/GFSDKLog.h"
+#include "sdk/GFSDKWebEditor.h"
 
 namespace GpgFrontend::Test {
 
@@ -150,6 +152,18 @@ TEST_F(LogCaptureFixture,
   EXPECT_EQ(only.line, 412);
   EXPECT_EQ(only.function, "connect()");
   EXPECT_FALSE(only.file.contains("GFSDKLog"));
+}
+
+// "Is there a view for me" is a question, not a mistake: asked without the
+// capability it logged an error telling the module its manifest was wrong.
+TEST_F(LogCaptureFixture, AskingWhetherAViewCanBeMadeLogsNothing) {
+  auto* ctx = Ctx();
+  captured_.clear();  // whatever minting the grant said
+
+  EXPECT_EQ(GFHtmlViewAvailable(ctx, 0), GF_HTML_VIEW_E_UNAVAILABLE);
+  EXPECT_EQ(GFWebEditorAvailable(ctx), GF_HTML_VIEW_E_UNAVAILABLE);
+
+  EXPECT_TRUE(captured_.isEmpty());
 }
 
 TEST_F(LogCaptureFixture, ANullLocationIsOmittedRatherThanCrashing) {

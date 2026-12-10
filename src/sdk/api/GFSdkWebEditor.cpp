@@ -35,14 +35,12 @@
  * @file GFSdkWebEditor.cpp
  * @brief Web editors and their engines, module-side; the rules of
  * GFSdkHtmlView.cpp: E_DENIED without the capability, except from
- * GFWebEditorAvailable(), which answers E_UNAVAILABLE. Both log the missing
- * capability.
+ * GFWebEditorAvailable(), which answers E_UNAVAILABLE and logs nothing.
  */
 
 auto GFWebEditorAvailable(GFSDKContext* ctx) -> int {
-  GF_SDK_REQUIRE(ctx, web_editor, "GFWebEditorAvailable",
-                 GF_HTML_VIEW_E_UNAVAILABLE);
-  return g->available(hctx);
+  if (!GF_SDK_HAS(ctx, web_editor)) return GF_HTML_VIEW_E_UNAVAILABLE;
+  return ctx->host->web_editor->available(ctx->host->context);
 }
 
 auto GFWebEditorCreate(GFSDKContext* ctx, uint64_t instance, void* slot,

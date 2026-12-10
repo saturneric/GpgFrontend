@@ -37,14 +37,13 @@
  *
  * A module without the capability gets E_DENIED, with the reason logged,
  * except from GFHtmlViewAvailable(): "is there a view for me" is answered
- * E_UNAVAILABLE rather than E_DENIED for a module that may not have one. The
- * missing capability is still logged as an error, as for every other call.
+ * E_UNAVAILABLE rather than E_DENIED for a module that may not have one, and
+ * the answer is not an error, so nothing is logged.
  */
 
 auto GFHtmlViewAvailable(GFSDKContext* ctx, int preset) -> int {
-  GF_SDK_REQUIRE(ctx, html_view, "GFHtmlViewAvailable",
-                 GF_HTML_VIEW_E_UNAVAILABLE);
-  return g->available(hctx, preset);
+  if (!GF_SDK_HAS(ctx, html_view)) return GF_HTML_VIEW_E_UNAVAILABLE;
+  return ctx->host->html_view->available(ctx->host->context, preset);
 }
 
 auto GFHtmlViewCreate(GFSDKContext* ctx, uint64_t instance, void* slot,

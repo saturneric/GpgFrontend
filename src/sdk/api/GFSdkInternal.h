@@ -100,6 +100,15 @@ inline void ZeroOut(T* out) {
 }  // namespace gf_sdk_api
 
 /**
+ * @brief Whether @p ctx carries capability group @p member, asked without a
+ * word: for a function whose answer to a missing group is an ordinary "no".
+ * The same check GF_SDK_REQUIRE makes.
+ */
+#define GF_SDK_HAS(ctx, member)                  \
+  ((ctx) != nullptr && (ctx)->host != nullptr && \
+   GF_SDK_GROUP_HAS((ctx)->host, member))
+
+/**
  * @brief Open a public SDK function that needs capability group @p member.
  *
  * Declares `g` as the group and `hctx` as the authorization token, read from
