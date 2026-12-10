@@ -106,11 +106,8 @@ auto SetExtensionOfOutputFile(const QString& path, GpgOperation opera,
     case kDECRYPT_VERIFY: {
       auto out_path = input_path;
 
-      if (out_path.endsWith(u".tar.gpg"_s, Qt::CaseInsensitive)) {
-        out_path.chop(u".gpg"_s.size());
-      } else if (out_path.endsWith(u".tar.asc"_s, Qt::CaseInsensitive)) {
-        out_path.chop(u".asc"_s.size());
-      } else if (out_path.endsWith(u".gpg"_s, Qt::CaseInsensitive)) {
+      // "x.tar.gpg" becomes "x.tar" like any other name.
+      if (out_path.endsWith(u".gpg"_s, Qt::CaseInsensitive)) {
         out_path.chop(u".gpg"_s.size());
       } else if (out_path.endsWith(u".pgp"_s, Qt::CaseInsensitive)) {
         out_path.chop(u".pgp"_s.size());
