@@ -33,6 +33,7 @@
 #include <QString>
 #include <array>
 
+#include "GFModuleConvert.h"
 #include "GFModuleWipe.h"
 #include "GFSDK.hpp"
 
@@ -46,6 +47,20 @@
 namespace {
 
 using namespace Qt::StringLiterals;
+
+// --- formatting --------------------------------------------------------------
+
+// Each argument used to go in with its own arg() call, which scans the text
+// substituted so far too: a value holding %2 got the next argument spliced
+// into it.
+TEST(ModuleHelpersTest, ASubstitutedValueIsNotSubstitutedInto) {
+  EXPECT_EQ(FormatString(u"reply: %1, size: %2"_s, u"search?q=a%2Fb"_s, 7),
+            u"reply: search?q=a%2Fb, size: 7"_s);
+  EXPECT_EQ(FormatString(u"%1 %2 %3"_s, std::string("%3"), "%2", 1.5),
+            u"%3 %2 1.5"_s);
+  EXPECT_EQ(FormatString(u"only %1"_s, 42), u"only 42"_s);
+  EXPECT_EQ(FormatString(u"none"_s), u"none"_s);
+}
 
 // --- key IDs -----------------------------------------------------------------
 

@@ -57,40 +57,31 @@
 
 // ---------------------------------------------------------------- formatting
 
-inline auto FormatStringHelper(const QString& format, const std::string& arg)
-    -> QString {
-  return format.arg(QString::fromStdString(arg));
+/// One argument as the text a single `QString::arg()` would put in its place.
+inline auto FormatArgText(const std::string& arg) -> QString {
+  return QString::fromStdString(arg);
 }
+
+inline auto FormatArgText(const QString& arg) -> QString { return arg; }
 
 template <typename T>
-auto FormatStringHelper(const QString& format, T arg) -> QString {
-  return format.arg(arg);
+auto FormatArgText(T arg) -> QString {
+  return QStringLiteral("%1").arg(arg);
 }
 
-template <typename... Args>
-auto FormatStringHelper(const QString& format, const std::string& arg,
-                        Args... args) -> QString {
-  return FormatStringHelper(format.arg(QString::fromStdString(arg)), args...);
-}
-
-template <typename T, typename... Args>
-auto FormatStringHelper(const QString& format, T arg, Args... args) -> QString {
-  return FormatStringHelper(format.arg(arg), args...);
-}
-
-inline auto FormatStringHelper(const QString& format) -> QString {
-  return format;
-}
-
-template <typename T>
-inline auto FormatStringHelper(const T& format) ->
-    typename std::enable_if<std::is_same<T, std::string>::value,
-                            QString>::type {
-  return FormatStringHelper(QString::fromStdString(format));
-}
-
-/// Qt-style `%1`/`%2` substitution. NOTE: `%1`, not printf's `%s`.
+/**
+ * @brief Qt-style `%1`/`%2` substitution. NOTE: `%1`, not printf's `%s`.
+ *
+ * Every argument is turned into text first and substituted in ONE pass.
+ * Chained `arg()` calls also scanned the text already substituted, so a
+ * value holding `%2` -- a percent-encoded URL, a server's error text -- had
+ * the next argument spliced into it.
+ */
 template <typename... Args>
 auto FormatString(const QString& format, Args... args) -> QString {
-  return FormatStringHelper(format, args...);
+  if constexpr (sizeof...(Args) == 0) {
+    return format;
+  } else {
+    return format.arg(FormatArgText(args)...);
+  }
 }
