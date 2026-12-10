@@ -84,7 +84,10 @@ add_custom_target(qttranslations ALL)
 
 # Absolute paths (current source dir is src/res, not the qttranslations dir).
 file(GLOB QT_TRANSLATIONS_TS ${CMAKE_SOURCE_DIR}/third_party/qttranslations/translations/*.ts)
-list(FILTER QT_TRANSLATIONS_TS INCLUDE REGEX ".*(qt|qtbase)_.*\.ts$")
+# Only the catalogs the loader asks for (qt_<lang> and qtbase_<lang>); the Qt
+# Assistant catalogs (qt_help_<lang>) would be embedded for nothing.
+list(FILTER QT_TRANSLATIONS_TS INCLUDE REGEX "/(qt|qtbase)_[^/]*\\.ts$")
+list(FILTER QT_TRANSLATIONS_TS EXCLUDE REGEX "/qt_help_[^/]*$")
 qt_add_lrelease(qttranslations
   TS_FILES ${QT_TRANSLATIONS_TS}
   QM_FILES_OUTPUT_VARIABLE QT_TRANSLATIONS_QM)
