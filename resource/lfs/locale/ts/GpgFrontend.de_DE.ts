@@ -6856,6 +6856,11 @@ GpgFrontend versucht jetzt, Schlüssel zu importieren.</translation>
         <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
         <translation>Jede Datei in einem gewählten Ordner einzeln verschlüsseln, statt den Ordner in ein Archiv zu packen.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="467"/>
+        <source>Reading volumes…</source>
+        <translation>Datenträger werden gelesen…</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -14845,6 +14850,11 @@ Fingerabdruck: %2</translation>
     <message>
         <source>Are you sure that you want to delete the following signature?</source>
         <translation type="vanished">Möchten Sie die folgende Signatur wirklich löschen?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="310"/>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
     </message>
 </context>
 <context>

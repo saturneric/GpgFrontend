@@ -6760,6 +6760,11 @@ GpgFrontend spróbuje teraz zaimportować klucz(e).</translation>
         <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
         <translation>Szyfruj każdy plik w wybranym folderze osobno, zamiast pakować folder do jednego archiwum.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="467"/>
+        <source>Reading volumes…</source>
+        <translation>Odczytywanie wolumenów…</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -14434,6 +14439,11 @@ GpgFrontend spróbuje teraz zaimportować klucz(-e).</translation>
     <message>
         <source>Are you sure that you want to delete the following signature?</source>
         <translation type="vanished">Czy na pewno chcesz usunąć następujący podpis?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="310"/>
+        <source>Unknown</source>
+        <translation>Nieznany</translation>
     </message>
 </context>
 <context>

@@ -6836,6 +6836,11 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
         <translation>将所选文件夹中的每个文件单独加密，而不是将文件夹打包成一个归档。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="467"/>
+        <source>Reading volumes…</source>
+        <translation>正在读取卷…</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -14785,6 +14790,11 @@ Fingerprint: %2</source>
     <message>
         <source>Are you sure that you want to delete the following signature?</source>
         <translation type="vanished">您确定要删除以下签名吗？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="310"/>
+        <source>Unknown</source>
+        <translation>未知</translation>
     </message>
 </context>
 <context>

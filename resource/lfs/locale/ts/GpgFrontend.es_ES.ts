@@ -6877,6 +6877,11 @@ GpgFrontend intentará ahora importar la(s) clave(s).</translation>
         <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
         <translation>Cifra cada archivo de una carpeta elegida por separado, en lugar de empaquetar la carpeta en un archivo comprimido.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="467"/>
+        <source>Reading volumes…</source>
+        <translation>Leyendo volúmenes…</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -14867,6 +14872,11 @@ Huella: %2</translation>
     <message>
         <source>Are you sure that you want to delete the following signature?</source>
         <translation type="vanished">¿Seguro que desea eliminar la siguiente firma?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="310"/>
+        <source>Unknown</source>
+        <translation>Desconocido</translation>
     </message>
 </context>
 <context>

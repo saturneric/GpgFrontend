@@ -6876,6 +6876,11 @@ GpgFrontend попытается импортировать ключ(и).</trans
         <source>Encrypt each file inside a chosen folder on its own instead of packing the folder into one archive.</source>
         <translation>Шифровать каждый файл выбранной папки отдельно, а не упаковывать папку в один архив.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/FilePage.cpp" line="467"/>
+        <source>Reading volumes…</source>
+        <translation>Чтение томов…</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::FilePathBar</name>
@@ -14906,6 +14911,11 @@ Fingerprint: %2</source>
     <message>
         <source>Are you sure that you want to delete the following signature?</source>
         <translation type="vanished">Вы уверены, что хотите удалить следующую подпись?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="310"/>
+        <source>Unknown</source>
+        <translation>Неизвестно</translation>
     </message>
 </context>
 <context>
