@@ -65,6 +65,31 @@ auto CreateFlags(const KeyGenerateInfo& params) -> unsigned int {
   return flags;
 }
 
+/// GnuPG 2.4 cannot always sign with an Ed448 key it has just made. About 3
+/// keys in 256, those whose public key starts with a byte GnuPG also takes for
+/// a point-format prefix (0x02, 0x03 or 0x40), end up under a keygrip the
+/// agent does not hold, and the self-signature fails with "No secret key".
+/// Nothing is made then, and a new attempt draws a new key.
+constexpr int kEd448GenerateAttempts = 3;
+
+auto IsEd448(const QSharedPointer<KeyGenerateInfo>& params) -> bool {
+  return params != nullptr && params->GetAlgo().Id() == u"ed448"_s;
+}
+
+/// Runs @p attempt, and again while it fails as above, up to
+/// kEd448GenerateAttempts times when @p ed448 is set.
+template <typename Attempt>
+auto RetryEd448NoSecretKey(bool ed448, Attempt&& attempt) -> gpgme_error_t {
+  auto err = attempt();
+  for (int i = 1; ed448 && i < kEd448GenerateAttempts &&
+                  gpg_err_code(err) == GPG_ERR_NO_SECKEY;
+       ++i) {
+    LOG_W() << "gnupg could not sign with the new ed448 key, trying again";
+    err = attempt();
+  }
+  return err;
+}
+
 }  // namespace
 
 auto GenerateKeyGnuPGImpl(OpenPGPContext& ctx,
@@ -100,8 +125,10 @@ auto GenerateKeyGnuPGImpl(OpenPGPContext& ctx,
           << params->IsAllowSign() << params->IsAllowAuth()
           << !params->IsSubKey();
 
-  err = gpgme_op_createkey(g_ctx.DefaultContext(), userid.toUtf8(),
-                           algo.toUtf8(), 0, expires, nullptr, flags);
+  err = RetryEd448NoSecretKey(IsEd448(params), [&]() {
+    return gpgme_op_createkey(g_ctx.DefaultContext(), userid.toUtf8(),
+                              algo.toUtf8(), 0, expires, nullptr, flags);
+  });
 
   if (CheckGpgError(err) == GPG_ERR_NO_ERROR) {
     data_object->Swap(
@@ -143,8 +170,10 @@ auto GenerateSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   LOG_D() << "subkey generation args: " << key->ID() << algo << expires
           << flags;
 
-  auto err = gpgme_op_createsubkey(g_ctx.DefaultContext(), GpgmeKeyOf(*key),
-                                   algo.toLatin1(), 0, expires, flags);
+  auto err = RetryEd448NoSecretKey(IsEd448(params), [&]() {
+    return gpgme_op_createsubkey(g_ctx.DefaultContext(), GpgmeKeyOf(*key),
+                                 algo.toLatin1(), 0, expires, flags);
+  });
   if (CheckGpgError(err) != GPG_ERR_NO_ERROR) {
     data_object->Swap({GpgGenerateKeyResult{}});
     return err;
@@ -275,8 +304,11 @@ auto GenerateKeyWithSubkeyGnuPGImpl(
     LOG_D() << "generating key with subkey in one run, algos:"
             << p_params->GetAlgo().Id() << s_params->GetAlgo().Id();
 
-    auto err = CheckGpgError(gpgme_op_genkey(
-        g_ctx.DefaultContext(), batch_params->toUtf8(), nullptr, nullptr));
+    auto err = CheckGpgError(
+        RetryEd448NoSecretKey(IsEd448(p_params) || IsEd448(s_params), [&]() {
+          return gpgme_op_genkey(g_ctx.DefaultContext(),
+                                 batch_params->toUtf8(), nullptr, nullptr);
+        }));
     if (err != GPG_ERR_NO_ERROR) {
       data_object->Swap({GpgGenerateKeyResult{}});
       return err;
