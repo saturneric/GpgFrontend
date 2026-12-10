@@ -60,17 +60,9 @@ case "$TARGET" in
     ;;
   developer-id)
     # Named explicitly, not left to the equality check above, which would pass
-    # just as happily if someone re-added this one to the policy file as well.
-    # Modules ship inside Contents/Frameworks, signed with the app's own
-    # identity, which is precisely the case Library Validation exists to
-    # permit. If modules stop loading, the fix is a module signed with the
-    # wrong Team ID -- not this exception.
-    if grep -q 'disable-library-validation' "$ACTUAL"; then
-      echo "the signed app carries disable-library-validation;" >&2
-      echo "module code is signed with the app's identity and does not" >&2
-      echo "need it -- see resource/entitlements/Normal.entitlements" >&2
-      exit 1
-    fi
+    # just as happily if someone re-added one to the policy file as well. The
+    # list, and why each entry is on it, is shared with the other checks.
+    python3 "$HERE/forbidden_entitlements.py" "signed app" "$ACTUAL"
     echo "library validation is ON: no disable-library-validation entitlement"
     ;;
   *) echo "unknown target $TARGET" >&2; exit 2 ;;
