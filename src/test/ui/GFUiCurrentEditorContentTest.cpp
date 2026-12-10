@@ -41,13 +41,17 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QCborMap>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <future>
+#include <thread>
 
 #include "GpgFrontendTest.h"
 #include "ui/UIModuleManager.h"
@@ -251,6 +255,97 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
       3000);
   EXPECT_TRUE(shown);
 
+  RunOnMainThread([&] { delete edit; });
+}
+
+// A module's handler need not run on the GUI thread. Asked from elsewhere,
+// the editor is read on the GUI thread and the answer handed back.
+TEST(GFUiCurrentEditorContentTest, AskedFromAnotherThreadTheAnswerComesBack) {
+  auto* edit = NewTextTab();
+  RunOnMainThread(
+      [&] { CurrentTextWidget(edit)->insertPlainText(u"from afar"_s); });
+
+  // This body runs on a worker thread: the call takes the hop.
+  EXPECT_EQ(UI::CurrentEditorContent(),
+            std::make_optional(QByteArray("from afar")));
+
+  const auto info = UI::CurrentDocumentInfo();
+  ASSERT_TRUE(info.has_value());
+  for (const auto& key : {u"id"_s, u"type"_s, u"title"_s, u"path"_s}) {
+    EXPECT_TRUE(info->contains(key)) << key.toStdString();
+  }
+  EXPECT_TRUE(info->value(u"modified"_s).toBool());
+  EXPECT_TRUE(info->value(u"path"_s).toString().isEmpty())
+      << "a new tab has no file";
+
+  RunOnMainThread([&] { delete edit; });
+}
+
+// Once the GUI event loop has ended a hop would never come back, so a caller
+// off the GUI thread is told "none" at once; when it runs again, so do the
+// answers.
+TEST(GFUiCurrentEditorContentTest, AfterTheGuiLoopEndsTheAnswerIsNone) {
+  auto* edit = NewTextTab();
+  RunOnMainThread(
+      [&] { CurrentTextWidget(edit)->insertPlainText(u"still here"_s); });
+  ASSERT_TRUE(UI::CurrentEditorContent().has_value());
+
+  {
+    UI::UIModuleManager::MarkGuiLoopEnded();
+    const auto restart =
+        qScopeGuard([] { UI::UIModuleManager::MarkGuiLoopStarted(); });
+    EXPECT_FALSE(UI::CurrentEditorContent().has_value());
+    EXPECT_FALSE(UI::CurrentDocumentInfo().has_value());
+  }
+
+  EXPECT_EQ(UI::CurrentEditorContent(),
+            std::make_optional(QByteArray("still here")));
+
+  RunOnMainThread([&] { delete edit; });
+}
+
+// The loop can end while a caller waits for the GUI thread, quitting just as
+// a module asks. The caller is let go, not left waiting for a GUI thread that
+// will never run its question, and the question, when the GUI thread gets to
+// it, does nothing. Whether the end lands before or after the question was
+// queued, the caller returns while the GUI thread is still busy.
+TEST(GFUiCurrentEditorContentTest, ACallerWaitingWhenTheGuiLoopEndsIsLetGo) {
+  auto* edit = NewTextTab();
+
+  // Keep the GUI thread busy until the caller has had its answer.
+  std::promise<void> release;
+  auto released = release.get_future().share();
+  std::atomic<bool> busy{false};
+  QMetaObject::invokeMethod(
+      qApp,
+      [released, &busy] {
+        busy = true;
+        released.wait();
+      },
+      Qt::QueuedConnection);
+  auto unblock = qScopeGuard([&] { release.set_value(); });
+  ASSERT_TRUE(PollUntil([&] { return busy.load(); }, 30000));
+
+  std::optional<QByteArray> answer = QByteArray("unset");
+  std::thread caller([&] { answer = UI::CurrentEditorContent(); });
+
+  UI::UIModuleManager::MarkGuiLoopEnded();
+  const auto restart =
+      qScopeGuard([] { UI::UIModuleManager::MarkGuiLoopStarted(); });
+
+  // Only a guard against the hang this is about: the caller returns as soon
+  // as it sees the loop has ended.
+  EXPECT_EQ(RunWithin(
+                [&] {
+                  caller.join();
+                  return true;
+                },
+                30000),
+            std::make_optional(true));
+  EXPECT_FALSE(answer.has_value());
+
+  unblock.dismiss();
+  release.set_value();
   RunOnMainThread([&] { delete edit; });
 }
 
