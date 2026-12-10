@@ -86,7 +86,8 @@ auto BuildProfileIdentityRows(ProfileKind kind, const QString& display_name,
   // second time. What that row would have carried becomes the sentence here,
   // which is the part that was never on the page at all.
   if (kind == ProfileKind::kINSTALLED_ROOT) {
-    rows.append({.caption = name_caption,
+    rows.append({.id = QStringLiteral("profile"),
+                 .caption = name_caption,
                  .value = display_name,
                  .detail = QCoreApplication::translate(
                      "GpgFrontend::UI::AboutStatusInfo",
@@ -97,7 +98,8 @@ auto BuildProfileIdentityRows(ProfileKind kind, const QString& display_name,
   }
 
   if (kind == ProfileKind::kPORTABLE_ROOT) {
-    rows.append({.caption = name_caption,
+    rows.append({.id = QStringLiteral("profile"),
+                 .caption = name_caption,
                  .value = display_name,
                  .detail = QCoreApplication::translate(
                      "GpgFrontend::UI::AboutStatusInfo",
@@ -106,12 +108,15 @@ auto BuildProfileIdentityRows(ProfileKind kind, const QString& display_name,
     return rows;
   }
 
-  rows.append(
-      {.caption = name_caption, .value = display_name, .emphasis = true});
+  rows.append({.id = QStringLiteral("profile"),
+               .caption = name_caption,
+               .value = display_name,
+               .emphasis = true});
 
   if (kind == ProfileKind::kPACKAGED) {
     rows.append(
-        {.caption = type_caption,
+        {.id = QStringLiteral("profile_type"),
+         .caption = type_caption,
          .value = QCoreApplication::translate(
              "GpgFrontend::UI::AboutStatusInfo", "Opened from a profile file"),
          // Asked of the profile rather than of the kind, so a shape
@@ -126,7 +131,8 @@ auto BuildProfileIdentityRows(ProfileKind kind, const QString& display_name,
   }
 
   if (kind == ProfileKind::kEPHEMERAL) {
-    rows.append({.caption = type_caption,
+    rows.append({.id = QStringLiteral("profile_type"),
+                 .caption = type_caption,
                  .value = QCoreApplication::translate(
                      "GpgFrontend::UI::AboutStatusInfo", "Temporary"),
                  .detail = QCoreApplication::translate(
@@ -137,7 +143,8 @@ auto BuildProfileIdentityRows(ProfileKind kind, const QString& display_name,
   }
 
   rows.append(
-      {.caption = type_caption,
+      {.id = QStringLiteral("profile_type"),
+       .caption = type_caption,
        .value = QCoreApplication::translate("GpgFrontend::UI::AboutStatusInfo",
                                             "Kept on this computer")});
   return rows;
@@ -295,11 +302,13 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   const auto protection =
       DescribeAppKeyProtection(facts.protection, facts.allows_keychain);
   glance.append(
-      {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+      {.id = QStringLiteral("app_key_protection"),
+       .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                               "Application Key Protection:"),
        .value = protection.value,
        .detail = protection.detail});
-  glance.append({.caption = QCoreApplication::translate(
+  glance.append({.id = QStringLiteral("secure_level"),
+                 .caption = QCoreApplication::translate(
                      "GpgFrontend::UI::StatusTab", "Secure Level:"),
                  .value = SecureLevelDisplayName(facts.secure_level)});
 
@@ -308,7 +317,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   // reason rides along untranslated so it can be pasted into a bug report.
   if (!facts.secret_store_available) {
     attention.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("credential_store"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "System Credential Store:"),
          .value = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                               "Unavailable"),
@@ -318,7 +328,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
 
   // Only ever set when the home directory could not host the agent sockets.
   if (!facts.gnupg_home_unusable_reason.isEmpty()) {
-    attention.append({.caption = QCoreApplication::translate(
+    attention.append({.id = QStringLiteral("gnupg_home"),
+                      .caption = QCoreApplication::translate(
                           "GpgFrontend::UI::StatusTab", "GnuPG Home:"),
                       .value = QCoreApplication::translate(
                           "GpgFrontend::UI::StatusTab", "Unusable"),
@@ -329,7 +340,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   QList<StatusRow> application;
   if (facts.show_running_mode) {
     application.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("running_mode"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "Running Mode:"),
          .value = facts.portable_mode
                       ? QCoreApplication::translate(
@@ -339,7 +351,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   }
   if (facts.secret_store_available) {
     application.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("credential_store"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "System Credential Store:"),
          .value = facts.secret_store_name,
          .detail = facts.secret_store_reason});
@@ -352,7 +365,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
 
   // The one value that identifies this profile in a bug report. A uuid is an
   // unbreakable token, so it gets the same treatment as a path.
-  profile_rows.append({.caption = QCoreApplication::translate(
+  profile_rows.append({.id = QStringLiteral("profile_id"),
+                       .caption = QCoreApplication::translate(
                            "GpgFrontend::UI::StatusTab", "Profile ID:"),
                        .value = facts.profile_id,
                        .path = true});
@@ -364,7 +378,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
         DescribeSessionStorage(facts.storage_volatile, facts.storage_encrypted);
 
     auto& into = storage.degraded ? attention : profile_rows;
-    into.append({.caption = QCoreApplication::translate(
+    into.append({.id = QStringLiteral("session_storage"),
+                 .caption = QCoreApplication::translate(
                      "GpgFrontend::UI::StatusTab", "Session Storage:"),
                  .value = storage.value,
                  .detail = storage.detail,
@@ -375,7 +390,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
     // thing inside it.
     if (facts.secure_area_resident) {
       profile_rows.append(
-          {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+          {.id = QStringLiteral("profile_key"),
+           .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                   "Profile Key:"),
            .value = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "Held in memory only"),
@@ -390,7 +406,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
 
   if (facts.rotating_keys) {
     profile_rows.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("profile_key_rotation"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "Profile Key Rotation:"),
          .value = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                               "On a schedule"),
@@ -403,14 +420,16 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
 
   if (facts.schema_version > 0) {
     profile_rows.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("profile_format_version"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "Profile Format Version:"),
          .value = QString::number(facts.schema_version)});
   }
 
   // The file this session is running out of.
   if (!facts.package_path.isEmpty()) {
-    profile_rows.append({.caption = QCoreApplication::translate(
+    profile_rows.append({.id = QStringLiteral("profile_file"),
+                         .caption = QCoreApplication::translate(
                              "GpgFrontend::UI::StatusTab", "Profile File:"),
                          .value = QDir::toNativeSeparators(facts.package_path),
                          .path = true});
@@ -419,7 +438,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   // A different fact from the row above: stamped by an *import*, which mints a
   // fresh identity and never touches the file again.
   if (!facts.imported_from.isEmpty()) {
-    profile_rows.append({.caption = QCoreApplication::translate(
+    profile_rows.append({.id = QStringLiteral("imported_from"),
+                         .caption = QCoreApplication::translate(
                              "GpgFrontend::UI::StatusTab", "Imported From:"),
                          .value = facts.imported_from,
                          .path = true});
@@ -429,19 +449,22 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
        profile_rows});
 
   QList<StatusRow> folders;
-  folders.append({.caption = QCoreApplication::translate(
+  folders.append({.id = QStringLiteral("profile_folder"),
+                  .caption = QCoreApplication::translate(
                       "GpgFrontend::UI::StatusTab", "Profile Folder:"),
                   .value = QDir::toNativeSeparators(facts.root),
                   .path = true});
 
   if (facts.workspace.isEmpty()) {
-    folders.append({.caption = QCoreApplication::translate(
+    folders.append({.id = QStringLiteral("workspace"),
+                    .caption = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "Workspace:"),
                     .value = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "None"),
                     .dimmed = true});
   } else {
-    folders.append({.caption = QCoreApplication::translate(
+    folders.append({.id = QStringLiteral("workspace"),
+                    .caption = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "Workspace:"),
                     .value = QDir::toNativeSeparators(facts.workspace),
                     .path = true});
@@ -450,7 +473,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   // Where this machine keeps its persisted profiles is a property of the
   // installation, not of the one profile in front of us.
   if (!facts.profiles_root.isEmpty()) {
-    folders.append({.caption = QCoreApplication::translate(
+    folders.append({.id = QStringLiteral("profiles_folder"),
+                    .caption = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "Profiles Folder:"),
                     .value = QDir::toNativeSeparators(facts.profiles_root),
                     .path = true});
@@ -463,14 +487,16 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
   // is how GnuPG asks for a passphrase, not a property of GpgFrontend.
   QList<StatusRow> engines;
   for (const auto& engine : facts.engines) {
-    engines.append({.caption = engine,
+    engines.append({.id = QStringLiteral("engine_%1").arg(engine),
+                    .caption = engine,
                     .value = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "Available")});
   }
 
   if (facts.gnupg_supported) {
     engines.append(
-        {.caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
+        {.id = QStringLiteral("gnupg_offline_mode"),
+         .caption = QCoreApplication::translate("GpgFrontend::UI::StatusTab",
                                                 "GnuPG Offline Mode:"),
          .value = facts.gnupg_offline_mode
                       ? QCoreApplication::translate(
@@ -481,7 +507,8 @@ auto BuildProfileStatus(const ProfileStatusFacts& facts)
 
     // The default is a statement, not a path.
     const auto& pinentry = facts.pinentry_program_path;
-    engines.append({.caption = QCoreApplication::translate(
+    engines.append({.id = QStringLiteral("pinentry_program_path"),
+                    .caption = QCoreApplication::translate(
                         "GpgFrontend::UI::StatusTab", "Pinentry Program Path:"),
                     .value = pinentry.isEmpty()
                                  ? QCoreApplication::translate(
@@ -526,6 +553,15 @@ auto ProfileStatusText(const QList<StatusSection>& sections) -> QString {
     }
   }
   return lines.join(u'\n');
+}
+
+auto CaptionWithoutColon(const QString& caption) -> QString {
+  auto label = caption.trimmed();
+  while (label.endsWith(u':') || label.endsWith(QChar(0xFF1A))) {
+    label.chop(1);
+    label = label.trimmed();
+  }
+  return label;
 }
 
 auto ShowsDetailInline(const QString& detail, bool degraded) -> bool {

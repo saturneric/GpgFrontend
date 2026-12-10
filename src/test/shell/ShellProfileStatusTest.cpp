@@ -218,6 +218,52 @@ TEST(ShellProfileStatusTest, TheTextCopiesEverySectionAndDetail) {
   EXPECT_TRUE(text.contains("\n\n[OpenPGP Engines]\nGnuPG Available"));
 }
 
+// Every row says which fact it is, once: a caller finds a row by that, not
+// by a caption that changes with the language.
+TEST(ShellProfileStatusTest, EveryRowSaysWhichFactItIs) {
+  auto facts = DesktopFacts();
+  facts.kind = ProfileKind::kPACKAGED;
+  facts.transient = true;
+  facts.secure_area_resident = true;
+  facts.rotating_keys = true;
+  facts.schema_version = 3;
+  facts.package_path = QStringLiteral("/tmp/p.gfprofile");
+  facts.imported_from = QStringLiteral("pkg-1");
+  facts.workspace = QStringLiteral("/tmp/ws");
+  facts.profiles_root = QStringLiteral("/home/user/.local/share/profiles");
+  facts.secret_store_available = false;
+  facts.gnupg_home_unusable_reason = QStringLiteral("path too long");
+
+  QStringList ids;
+  for (const auto& section : ProfileStatusSections(BuildProfileStatus(facts))) {
+    for (const auto& row : section.rows) {
+      EXPECT_FALSE(row.id.isEmpty()) << row.caption.toStdString();
+      ids << row.id;
+    }
+  }
+  EXPECT_EQ(ids.size(), QSet<QString>(ids.begin(), ids.end()).size())
+      << ids.join(u' ').toStdString();
+  EXPECT_TRUE(ids.contains("secure_level"));
+  EXPECT_TRUE(ids.contains("engine_rPGP"));
+  EXPECT_EQ(
+      Find(ProfileStatusSections(BuildProfileStatus(facts)), "Secure Level:")
+          ->id,
+      "secure_level");
+}
+
+// The phone's labels: the shared caption without its colon, also a
+// full-width one or one after a space, as a translation may have it.
+TEST(ShellProfileStatusTest, ACaptionLosesItsColonOnly) {
+  EXPECT_EQ(CaptionWithoutColon("Secure Level:"), "Secure Level");
+  EXPECT_EQ(
+      CaptionWithoutColon(QStringLiteral("Niveau de s\u00e9curit\u00e9 :")),
+      QStringLiteral("Niveau de s\u00e9curit\u00e9"));
+  EXPECT_EQ(
+      CaptionWithoutColon(QStringLiteral("\u5b89\u5168\u7ea7\u522b\uff1a")),
+      QStringLiteral("\u5b89\u5168\u7ea7\u522b"));
+  EXPECT_EQ(CaptionWithoutColon("rPGP"), "rPGP");
+}
+
 TEST(ShellProfileStatusTest, NoStatusRowCarriesAnEmDash) {
   auto facts = DesktopFacts();
   facts.kind = ProfileKind::kPACKAGED;

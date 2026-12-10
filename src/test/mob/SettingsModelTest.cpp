@@ -281,9 +281,18 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
     EXPECT_FALSE(build.value("Qt").isEmpty());
     // The desktop's captions, without their colon.
     EXPECT_TRUE(build.contains("Git Commit"));
+    // Every row says which fact it is, whatever its caption reads.
+    for (const auto& rows :
+         {about.build(), about.engine(), about.engineDependencies(),
+          about.androidBuild()}) {
+      for (const auto& row : rows) {
+        EXPECT_FALSE(row.toMap().value("id").toString().isEmpty())
+            << row.toMap().value("label").toString().toStdString();
+      }
+    }
     // The commit shown short, as git abbreviates it, and kept whole.
     for (const auto& row : about.build()) {
-      if (row.toMap().value("label") != "Git Commit") continue;
+      if (row.toMap().value("id") != "git_commit") continue;
       EXPECT_EQ(row.toMap().value("full"), GetProjectBuildGitCommitHash());
       EXPECT_EQ(row.toMap().value("value").toString().size(),
                 std::min<qsizetype>(12, GetProjectBuildGitCommitHash().size()));
@@ -299,7 +308,7 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
               "2026-11-04 18:07:36 UTC");
     // The Rust compiler whole: version, commit and date.
     for (const auto& row : about.engine()) {
-      if (row.toMap().value("label") != "Rust compiler") continue;
+      if (row.toMap().value("id") != "rust_compiler") continue;
       EXPECT_TRUE(row.toMap().value("value").toString().contains("("));
     }
     // Nothing without a value: a phone links no GnuPG library.
@@ -345,8 +354,12 @@ TEST(SettingsModelTest, StatusTellsTheProfileAsTheDesktopDoes) {
       titles << section.toMap().value("title").toString();
       for (const auto& row : section.toMap().value("rows").toList()) {
         rows.insert(row.toMap().value("label").toString(), row.toMap());
+        // Found by which fact it is, not by its caption.
+        EXPECT_FALSE(row.toMap().value("id").toString().isEmpty())
+            << row.toMap().value("label").toString().toStdString();
       }
     }
+    EXPECT_EQ(rows.value("Secure Level").value("id"), "secure_level");
 
     // Every section the desktop shows, with something in it.
     EXPECT_TRUE(titles.contains("At a Glance"));

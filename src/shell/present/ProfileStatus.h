@@ -41,6 +41,9 @@ namespace GpgFrontend {
  * map, and neither decides what is said.
  */
 struct GF_SHELL_EXPORT StatusRow {
+  /// Which fact it is ("secure_level"), never shown: what a caller finds a
+  /// row by, whatever its caption says in the language in use.
+  QString id;
   QString caption;        ///< the left column
   QString value;          ///< the right column
   QString detail;         ///< a sentence about the value, may be empty
@@ -250,5 +253,14 @@ auto GF_SHELL_EXPORT DescribeAppKeyProtection(AppKeyProtection protection,
  */
 auto GF_SHELL_EXPORT ShowsDetailInline(const QString& detail, bool degraded)
     -> bool;
+
+/**
+ * @brief A shared caption without the colon the desktop's forms put after it.
+ *
+ * The phone shows captions as a list's labels, which end in no colon. The
+ * captions keep theirs, so the desktop's translations stay as they are;
+ * translated, it may be a full-width one or follow a space.
+ */
+auto GF_SHELL_EXPORT CaptionWithoutColon(const QString& caption) -> QString;
 
 }  // namespace GpgFrontend
