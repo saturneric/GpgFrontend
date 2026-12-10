@@ -1088,6 +1088,25 @@ auto SettingKey(const gf_sdk_internal::Gate& gate, int scope, const char* key,
   return full;
 }
 
+/// A setting as the settings file is to keep it. A module's own values are
+/// stored typed, as CBOR: the file keeps a boolean or a number only as text,
+/// so after a restart false read back as the string "false" and 5 as "5".
+/// The Host's shared settings stay plain, for the Host's own readers.
+auto StoredSetting(int scope, const QCborValue& value) -> QVariant {
+  if (scope != GF_SETTING_MODULE) return value.toVariant();
+  return QVariant::fromValue(value);
+}
+
+/// What StoredSetting() kept: typed CBOR, or a plain value -- a Host setting,
+/// or one written before module settings were stored typed -- which reads as
+/// it always did.
+auto SettingValue(const QVariant& stored) -> QCborValue {
+  if (stored.metaType().id() == QMetaType::QCborValue) {
+    return stored.value<QCborValue>();
+  }
+  return QCborValue::fromVariant(stored);
+}
+
 auto StorageSettingGet(GFHostContextRef ctx, int scope, const char* key,
                        GFBufferRef* out) -> int {
   if (out != nullptr) *out = nullptr;
@@ -1098,7 +1117,7 @@ auto StorageSettingGet(GFHostContextRef ctx, int scope, const char* key,
 
   const auto settings = GpgFrontend::GetSettings();
   if (!settings.contains(full)) return -1;
-  const auto bytes = QCborValue::fromVariant(settings.value(full)).toCbor();
+  const auto bytes = SettingValue(settings.value(full)).toCbor();
   *out = GFBufferNewFromBytes(bytes.constData(),
                               static_cast<size_t>(bytes.size()));
   return *out == nullptr ? -1 : 0;
@@ -1122,7 +1141,7 @@ auto StorageSettingSet(GFHostContextRef ctx, int scope, const char* key,
   // A fresh QSettings per call: the object is not thread-safe, and a module
   // calls from its own threads. It writes on destruction, which is here.
   auto settings = GpgFrontend::GetSettings();
-  settings.setValue(full, value.toVariant());
+  settings.setValue(full, StoredSetting(scope, value));
   return 0;
 }
 

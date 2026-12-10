@@ -28,8 +28,14 @@
 
 #include <gtest/gtest.h>
 
+#include <QFile>
+#include <QFileInfo>
+#include <QSettings>
+#include <QTemporaryDir>
+
 #include "GpgFrontendTest.h"
 #include "SdkTestContext.h"
+#include "core/function/GlobalSettingStation.h"
 #include "core/module/ModuleSettingsPolicy.h"
 #include "sdk/GFSDK.hpp"
 #include "sdk/GFSDKHostCommands.hpp"
@@ -142,6 +148,72 @@ TEST(ModuleSettingsPolicyTest, SettingsRoundTripAndStayPrivate) {
   // Without the storage capability, nothing.
   SdkTestContext none("com.example.settings.none", GF_HOST_CAP_UI);
   EXPECT_FALSE(gf::sdk::SetSetting(none(), GF_SETTING_MODULE, "k", 1));
+}
+
+// What a restarted process reads. The settings file keeps a boolean or a
+// number only as text unless it is stored typed. A value written before
+// module settings were stored typed still reads as it always did.
+TEST(ModuleSettingsPolicyTest, SettingsKeepTheirTypesAcrossARestart) {
+  constexpr auto kModule = "com.example.settings.typed";
+  SdkTestContext a(kModule);
+  const auto full = [&](const QString& key) {
+    return Module::ResolveModuleSettingKey(kModule, ModuleSettingScope::kMODULE,
+                                           key, true);
+  };
+
+  const QVariantMap nested{
+      {"on", true}, {"n", 3}, {"inner", QVariantMap{{"s", "x"}}}};
+  ASSERT_TRUE(gf::sdk::SetSetting(a(), GF_SETTING_MODULE, "flag", false));
+  ASSERT_TRUE(gf::sdk::SetSetting(a(), GF_SETTING_MODULE, "count", 5));
+  ASSERT_TRUE(gf::sdk::SetSetting(a(), GF_SETTING_MODULE, "name", "blue"));
+  ASSERT_TRUE(gf::sdk::SetSetting(a(), GF_SETTING_MODULE, "map", nested));
+
+  // This process still holds the values it wrote. Read them back from a copy
+  // of the file, as the next start would, and put those in their place.
+  {
+    auto settings = GetSettings();
+    settings.sync();
+    if (!QFileInfo(settings.fileName()).isFile()) {
+      GTEST_SKIP() << "the settings are not kept in a file here";
+    }
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto copy = dir.filePath("reread.ini");
+    ASSERT_TRUE(QFile::copy(settings.fileName(), copy));
+    QSettings reread(copy, QSettings::IniFormat);
+    for (const auto* key : {"flag", "count", "name", "map"}) {
+      ASSERT_TRUE(reread.contains(full(key))) << key;
+      settings.setValue(full(key), reread.value(full(key)));
+    }
+    // A boolean the Host stored plain, as the next start read it: text.
+    settings.setValue(full("old_flag"), QStringLiteral("false"));
+  }
+
+  const auto flag = gf::sdk::Setting(a(), GF_SETTING_MODULE, "flag");
+  EXPECT_EQ(flag.typeId(), QMetaType::Bool);
+  EXPECT_FALSE(flag.toBool());
+
+  const auto count = gf::sdk::Setting(a(), GF_SETTING_MODULE, "count");
+  EXPECT_EQ(count.typeId(), QMetaType::LongLong);
+  EXPECT_EQ(count.toLongLong(), 5);
+
+  const auto name = gf::sdk::Setting(a(), GF_SETTING_MODULE, "name");
+  EXPECT_EQ(name.typeId(), QMetaType::QString);
+  EXPECT_EQ(name.toString(), "blue");
+
+  const auto map = gf::sdk::Setting(a(), GF_SETTING_MODULE, "map").toMap();
+  EXPECT_EQ(map.value("on").typeId(), QMetaType::Bool);
+  EXPECT_TRUE(map.value("on").toBool());
+  EXPECT_EQ(map.value("n").toLongLong(), 3);
+  EXPECT_EQ(map.value("inner").toMap().value("s").toString(), "x");
+
+  const auto old = gf::sdk::Setting(a(), GF_SETTING_MODULE, "old_flag");
+  EXPECT_EQ(old.typeId(), QMetaType::QString);
+  EXPECT_EQ(old.toString(), "false");
+
+  for (const auto* key : {"flag", "count", "name", "map", "old_flag"}) {
+    EXPECT_TRUE(gf::sdk::RemoveSetting(a(), GF_SETTING_MODULE, key)) << key;
+  }
 }
 
 // The Host's commands are types, and everything about them is derived: a
