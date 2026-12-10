@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <mutex>
 #include <optional>
 
 #include "core/GFCoreRust.h"
@@ -663,13 +664,28 @@ void GF_CORE_EXPORT
 PersistKeyDatabaseList(const QList<KeyDatabaseItemSO>& key_dbs);
 
 /**
+ * @brief Held by every write of the stored key database list.
+ *
+ * A reconciled list is written back from whichever thread read the list, and
+ * checked against the store under this lock first. A writer that does not
+ * hold it can land between that check and the write and be undone. Hold it
+ * only around the write itself (SettingsObject::Store() and Commit()): the
+ * list must not be read through GetKeyDatabasesBySettings() while it is held.
+ *
+ * @return the held lock
+ */
+[[nodiscard]] auto GF_CORE_EXPORT LockKeyDatabaseListWrites()
+    -> std::unique_lock<std::mutex>;
+
+/**
  * @brief Write a reconciled list back, unless that would undo someone else.
  *
  * Nothing is written when reconciling changed nothing, and nothing when the
  * stored list is no longer @p loaded: another thread -- the settings dialog,
  * while a key database apply reads the list on a worker -- wrote it since,
  * and its change is kept; the next read reconciles it. The check and the
- * write are one step against other calls of this.
+ * write are one step against every writer that holds
+ * LockKeyDatabaseListWrites().
  *
  * @param loaded the list as read before reconciling
  * @param reconciled what reconciling made of it

@@ -3156,4 +3156,38 @@ TEST_F(GFCoreTest, AReconciledKeyDatabaseListNeverUndoesANewerOne) {
   EXPECT_EQ(stored_name(), "reconciled");
 }
 
+// A writer outside PersistReconciledKeyDatabaseList (the settings dialog, the
+// phone's key database page) holds the same lock, so the reconciled write
+// cannot land between its check and that writer's change.
+TEST_F(GFCoreTest, AReconciledKeyDatabaseListWaitsForAWriterHoldingTheLock) {
+  const auto original = LoadKeyDatabaseList();
+  const auto restore = qScopeGuard([&]() { PersistKeyDatabaseList(original); });
+
+  auto list = [](const QString& name) {
+    KeyDatabaseItemSO item;
+    item.id = name;
+    item.name = name;
+    item.path = "/nonexistent/" + name;
+    return QList<KeyDatabaseItemSO>{item};
+  };
+
+  PersistKeyDatabaseList(list("loaded"));
+
+  std::thread reconciler;
+  {
+    const auto lock = LockKeyDatabaseListWrites();
+    reconciler = std::thread([&]() {
+      PersistReconciledKeyDatabaseList(list("loaded"), list("reconciled"));
+    });
+    // Give it time to reach the lock; it must wait there, not write.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    PersistKeyDatabaseList(list("newer"));
+  }
+  reconciler.join();
+
+  const auto stored = LoadKeyDatabaseList();
+  ASSERT_EQ(stored.size(), 1);
+  EXPECT_EQ(stored.front().name, "newer");
+}
+
 }  // namespace GpgFrontend::Test

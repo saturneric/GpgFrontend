@@ -222,7 +222,8 @@ void KeyDatabasesController::switchTo(const QString& id) {
     }
     model.choice_id = id;
     model.ApplyTo(list);
-    so.Store(list.ToJson());
+    const auto lock = LockKeyDatabaseListWrites();
+    if (so.Store(list.ToJson())) so.Commit();
   }
 
   apply(id);
@@ -312,7 +313,8 @@ void KeyDatabasesController::create(const QString& name) {
     // Made to work in: what one makes a new database for.
     model.choice_id = info.id;
     model.ApplyTo(list);
-    so.Store(list.ToJson());
+    const auto lock = LockKeyDatabaseListWrites();
+    if (so.Store(list.ToJson())) so.Commit();
   }
 
   creating_ = true;
@@ -335,7 +337,8 @@ void KeyDatabasesController::keep_choice_in_use() {
   }
   model.choice_id = CurrentId();
   model.ApplyTo(list);
-  so.Store(list.ToJson());
+  const auto lock = LockKeyDatabaseListWrites();
+  if (so.Store(list.ToJson())) so.Commit();
 }
 
 void KeyDatabasesController::apply(const QString& id) {

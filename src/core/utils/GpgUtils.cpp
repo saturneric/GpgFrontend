@@ -586,6 +586,10 @@ auto SameKeyDatabaseList(const QList<KeyDatabaseItemSO>& a,
 
 }  // namespace
 
+auto LockKeyDatabaseListWrites() -> std::unique_lock<std::mutex> {
+  return std::unique_lock<std::mutex>(g_key_db_list_persist_lock);
+}
+
 void PersistReconciledKeyDatabaseList(
     const QList<KeyDatabaseItemSO>& loaded,
     const QList<KeyDatabaseItemSO>& reconciled) {
@@ -597,7 +601,7 @@ void PersistReconciledKeyDatabaseList(
   // thread. Written over a list someone changed since it was loaded, the
   // reconciled one would undo that change; that change wins instead, and the
   // next read reconciles it.
-  std::lock_guard<std::mutex> lock(g_key_db_list_persist_lock);
+  const auto lock = LockKeyDatabaseListWrites();
   if (!SameKeyDatabaseList(LoadKeyDatabaseList(), loaded)) {
     LOG_I() << "the key database list changed while it was reconciled; "
                "keeping the newer one";

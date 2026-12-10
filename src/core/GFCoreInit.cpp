@@ -1214,7 +1214,8 @@ void RevertKeyDatabaseMoveHere(const KeyDatabaseMove& move) {
             << move.old_stored_path;
     item.name = move.old_name;
     item.path = move.old_stored_path;
-    so.Store(list.ToJson());
+    const auto lock = LockKeyDatabaseListWrites();
+    if (so.Store(list.ToJson())) so.Commit();
     return;
   }
 }
@@ -1689,7 +1690,10 @@ auto RestoreKeyDatabaseConfiguration(
   }
 
   LOG_W() << "putting the key database configuration back as it was";
-  so.Store(restored.ToJson());
+  {
+    const auto lock = LockKeyDatabaseListWrites();
+    if (!so.Store(restored.ToJson()) || !so.Commit()) return false;
+  }
 
   auto settings = GetSettings();
   if (SettingItems::kDefaultEngine.Read(settings) !=

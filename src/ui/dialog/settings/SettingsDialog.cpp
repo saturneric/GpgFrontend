@@ -595,8 +595,8 @@ void SettingsDialog::SlotAccept() {
   // Network settings are not offered in a sandbox, and are not applied there.
   if (is_offered(network_tab_)) network_tab_->ApplySettings();
 
-  // A list the user declined to overwrite names no renamed folder, so none
-  // is moved.
+  // A list the user declined to overwrite, or one that could not be saved,
+  // names no renamed folder, so none is moved.
   if (!key_dbs_tab_->ApplySettings()) {
     for (const auto& move : moves)
       ForgetPendingKeyDatabaseMove(move.database_id);

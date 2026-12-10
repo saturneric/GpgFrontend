@@ -534,12 +534,25 @@ auto KeyDatabasesTab::ApplySettings() -> bool {
       return false;
     }
 
+    const auto lock = LockKeyDatabaseListWrites();
     so.StoreOverridingUnreadable(key_database_list.ToJson());
+    if (!so.Commit()) {
+      LOG_E() << "the key database list could not be saved";
+      return false;
+    }
     write_engine();
     return true;
   }
 
-  so.Store(key_database_list.ToJson());
+  // Written now: a list that did not reach the disk must not have its
+  // folders moved, nor its engine saved.
+  {
+    const auto lock = LockKeyDatabaseListWrites();
+    if (!so.Store(key_database_list.ToJson()) || !so.Commit()) {
+      LOG_E() << "the key database list could not be saved";
+      return false;
+    }
+  }
   write_engine();
   return true;
 }
