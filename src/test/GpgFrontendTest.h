@@ -184,7 +184,22 @@ auto GetTempFilePath() -> QString;
  * @brief A new, empty directory under the temporary path for a fixture's key
  * database.
  *
- * @return its canonical path
+ * Removed with everything in it when the process exits, after the contexts
+ * that use it are shut down.
+ *
+ * @return its canonical path; empty when it could not be made
  */
 auto MakeFixtureKeyringDir() -> QString;
+
+/**
+ * @brief Import every key file in @p resource_dir into @p channel's key
+ * database, and refresh its key cache.
+ *
+ * @return the fingerprints of the keys imported, unchanged ones included; or
+ * nothing when the directory holds no key file or a file could not be read or
+ * imported, so a fixture missing its keys fails its setup instead of running
+ * without them
+ */
+auto ImportFixtureKeys(const QString& resource_dir, int channel)
+    -> std::optional<QStringList>;
 }  // namespace GpgFrontend::Test

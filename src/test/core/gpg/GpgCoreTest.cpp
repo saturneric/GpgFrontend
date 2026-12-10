@@ -35,9 +35,7 @@
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
-#include "core/utils/IOUtils.h"
 
 namespace GpgFrontend::Test {
 
@@ -46,36 +44,10 @@ bool GpgCoreTest::context_failed = false;
 
 namespace {
 
-void ImportPrivateKeys() {
-  auto key_files = QDir(":/test/gpg_keys").entryList();
-
-  for (const auto& key_file : key_files) {
-    auto [success, gf_buffer] =
-        ReadFileGFBuffer(QString(":/test/gpg_keys") + "/" + key_file);
-
-    if (success) {
-      auto info = KeyImportExportOperation::GetInstance(
-                      GpgFrontend::kGpgFrontendDefaultChannel)
-                      .ImportKey(gf_buffer);
-
-      if (info == nullptr) {
-        LOG_E() << "import key for unit test failed: " << key_file;
-        continue;
-      }
-
-      LOG_D() << "unit test key(s) imported: " << info->imported;
-
-      for (const auto& key : info->imported_keys) {
-        LOG_D() << "(+) unit test key: " << key.fpr;
-      }
-
-    } else {
-      FLOG_W() << "read from key file failed: " << key_file;
-    }
-  }
-
-  AbstractKeyRepository::GetInstance().FlushCache();
-  AbstractKeyRepository::GetInstance().Fetch();
+/// The fixture's keys, from the test resources.
+auto ImportPrivateKeys() -> bool {
+  return ImportFixtureKeys(u":/test/gpg_keys"_s, kGpgChannelForUnitTest)
+      .has_value();
 }
 
 /// What the keyring holds once the fixture keys are imported: each key's
@@ -135,7 +107,9 @@ void ResetKeyringToFixture() {
   if (reimport) {
     LOG_W() << "unit test removed or changed a fixture key; importing the "
                "fixture again";
-    ImportPrivateKeys();
+    if (!ImportPrivateKeys()) {
+      ADD_FAILURE() << "the fixture keys could not be imported again.";
+    }
   }
   if (!doomed.isEmpty() || reimport) {
     repository.FlushKeyCache();
@@ -145,6 +119,7 @@ void ResetKeyringToFixture() {
 
 auto ConfigureGpgContext() -> bool {
   const auto db_path = MakeFixtureKeyringDir();
+  if (db_path.isEmpty()) return false;
 
   auto succ = GpgFrontend::BuildOpenPGPContext(
       kGpgChannelForUnitTest, GpgFrontend::OpenPGPContextInitArgs{
@@ -185,7 +160,11 @@ void GpgCoreTest::SetUpTestSuite() {
     GpgCoreTest::context_failed = true;
     return;
   }
-  ImportPrivateKeys();
+  if (!ImportPrivateKeys()) {
+    LOG_E() << "import the fixture keys for unit test failed";
+    GpgCoreTest::context_failed = true;
+    return;
+  }
   GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).FlushKeyCache();
   g_fixture_keys = KeyringContents();
 

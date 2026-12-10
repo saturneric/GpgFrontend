@@ -80,6 +80,7 @@ auto EnsureEngine(const EngineTestParam& p) -> bool {
   if (ready.contains(p.channel)) return true;
 
   const auto db_path = MakeFixtureKeyringDir();
+  if (db_path.isEmpty()) return false;
 
   auto succ = BuildOpenPGPContext(p.channel,
                                   OpenPGPContextInitArgs{

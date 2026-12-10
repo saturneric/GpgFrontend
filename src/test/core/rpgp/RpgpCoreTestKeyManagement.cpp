@@ -1014,4 +1014,32 @@ TEST_F(RpgpCoreTest, CoreSetExpireReportsBadPassphraseTest) {
                   .GetKeyPtr(kFixtureKeyFpr) != nullptr);
 }
 
+// The fixture's keyring directories are fresh and empty, one per call.
+TEST(FixtureSupportTest, EveryFixtureKeyringDirIsNewAndEmpty) {
+  const auto first = MakeFixtureKeyringDir();
+  const auto second = MakeFixtureKeyringDir();
+  ASSERT_FALSE(first.isEmpty());
+  ASSERT_FALSE(second.isEmpty());
+  EXPECT_NE(first, second);
+  for (const auto& path : {first, second}) {
+    const QDir dir(path);
+    EXPECT_TRUE(dir.exists()) << path.toStdString();
+    EXPECT_TRUE(dir.isEmpty()) << path.toStdString();
+    EXPECT_TRUE(path.startsWith(QDir(QDir::tempPath()).canonicalPath()));
+  }
+}
+
+// The shared fixture import says which keys it brought in, and a fixture that
+// has no keys fails instead of setting up an empty keyring.
+TEST_F(RpgpCoreTest, TheFixtureImportSaysWhatItImported) {
+  const auto imported =
+      ImportFixtureKeys(u":/test/rpgp_keys"_s, kRpgpChannelForUnitTest);
+  ASSERT_TRUE(imported.has_value());
+  EXPECT_TRUE(imported->contains(QString::fromLatin1(kFixtureKeyFpr)));
+
+  EXPECT_FALSE(
+      ImportFixtureKeys(u":/test/no_such_fixture"_s, kRpgpChannelForUnitTest)
+          .has_value());
+}
+
 }  // namespace GpgFrontend::Test

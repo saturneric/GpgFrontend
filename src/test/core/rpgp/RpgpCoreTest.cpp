@@ -31,10 +31,8 @@
 #include "core/GFCoreInit.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
-#include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
-#include "core/utils/IOUtils.h"
 
 namespace GpgFrontend::Test {
 
@@ -43,35 +41,10 @@ bool RpgpCoreTest::context_failed = false;
 
 namespace {
 
-void ImportPrivateKeys() {
-  auto key_files = QDir(":/test/rpgp_keys").entryList();
-
-  for (const auto& key_file : key_files) {
-    auto [success, gf_buffer] =
-        ReadFileGFBuffer(QString(":/test/rpgp_keys") + "/" + key_file);
-
-    if (success) {
-      auto info = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
-                      .ImportKey(gf_buffer);
-
-      if (info == nullptr) {
-        LOG_E() << "import rpgp key for unit test failed: " << key_file;
-        continue;
-      }
-
-      LOG_D() << "unit test rpgp key(s) imported: " << info->imported;
-
-      for (const auto& key : info->imported_keys) {
-        LOG_D() << "(+) unit test rpgp key: " << key.fpr;
-      }
-
-    } else {
-      FLOG_W() << "read from rpgp key file failed: " << key_file;
-    }
-  }
-
-  AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest).FlushCache();
-  AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest).Fetch();
+/// The fixture's keys, from the test resources.
+auto ImportPrivateKeys() -> bool {
+  return ImportFixtureKeys(u":/test/rpgp_keys"_s, kRpgpChannelForUnitTest)
+      .has_value();
 }
 
 // Wipe the test channel's keyring and re-import the canonical keys, restoring
@@ -79,7 +52,7 @@ void ImportPrivateKeys() {
 // would otherwise leak state into the read-only model tests; resetting before
 // every test keeps the suite order-independent (important when running a
 // subset via --gtest_filter).
-void ResetKeyringState() {
+auto ResetKeyringState() -> bool {
   auto& repo = AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest);
 
   auto keys = repo.Fetch();
@@ -95,11 +68,12 @@ void ResetKeyringState() {
   // decryption gets served the passphrase set by the previous one.
   ClearRpgpPasswordCache();
 
-  ImportPrivateKeys();
+  return ImportPrivateKeys();
 }
 
 auto ConfigureGpgContext() -> bool {
   const auto db_path = MakeFixtureKeyringDir();
+  if (db_path.isEmpty()) return false;
 
   auto succ = GpgFrontend::BuildOpenPGPContext(
       kRpgpChannelForUnitTest, GpgFrontend::OpenPGPContextInitArgs{
@@ -143,7 +117,10 @@ void RpgpCoreTest::SetUpTestSuite() {
 
   InstallDefaultPassphraseFetcher();
 
-  ImportPrivateKeys();
+  if (!ImportPrivateKeys()) {
+    LOG_E() << "import the fixture keys for unit test failed";
+    RpgpCoreTest::context_failed = true;
+  }
 }
 
 void RpgpCoreTest::TearDownTestSuite() {}
@@ -167,7 +144,9 @@ void RpgpCoreTest::SetUp() {
   // answer for every test after it (and for the reimport below).
   InstallDefaultPassphraseFetcher();
 
-  ResetKeyringState();
+  if (!ResetKeyringState()) {
+    FAIL() << "the fixture keys could not be imported again.";
+  }
 }
 
 void RpgpCoreTest::TearDown() {}

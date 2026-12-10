@@ -31,6 +31,7 @@
 #include <qglobal.h>
 
 #include <QDir>
+#include <QTemporaryDir>
 #include <QUuid>
 #include <atomic>
 #include <chrono>
@@ -43,10 +44,13 @@
 
 #include "GpgFrontendTestOperation.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
 Q_LOGGING_CATEGORY(test, "test")
 
@@ -285,13 +289,65 @@ auto GenerateRandomString(size_t length) -> QString {
 }
 
 auto MakeFixtureKeyringDir() -> QString {
-  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
-  if (db_path.exists()) db_path.rmdir(".");
-  db_path.mkpath(".");
-  Q_ASSERT(db_path.exists());
+  // Held until static destruction, which comes after the shutdown that closes
+  // the contexts using them; a QTemporaryDir removes what it holds.
+  static std::vector<std::unique_ptr<QTemporaryDir>> dirs;
 
-  LOG_D() << "db path of unit test: " << db_path.canonicalPath();
-  return db_path.canonicalPath();
+  auto dir = std::make_unique<QTemporaryDir>(QDir::tempPath() +
+                                             u"/gf-test-keyring-XXXXXX"_s);
+  if (!dir->isValid()) {
+    LOG_E() << "cannot make a fixture keyring directory:" << dir->errorString();
+    return {};
+  }
+
+  const auto path = QDir(dir->path()).canonicalPath();
+  dirs.push_back(std::move(dir));
+  LOG_D() << "db path of unit test: " << path;
+  return path;
+}
+
+auto ImportFixtureKeys(const QString& resource_dir, int channel)
+    -> std::optional<QStringList> {
+  const auto key_files = QDir(resource_dir).entryList(QDir::Files);
+  if (key_files.isEmpty()) {
+    LOG_E() << "no fixture key file in" << resource_dir;
+    return std::nullopt;
+  }
+
+  QStringList fingerprints;
+  bool failed = false;
+  for (const auto& key_file : key_files) {
+    auto [success, gf_buffer] =
+        ReadFileGFBuffer(resource_dir + u"/"_s + key_file);
+    if (!success) {
+      LOG_E() << "cannot read fixture key file:" << key_file;
+      failed = true;
+      continue;
+    }
+
+    const auto info =
+        KeyImportExportOperation::GetInstance(channel).ImportKey(gf_buffer);
+    if (info == nullptr) {
+      LOG_E() << "cannot import fixture key file:" << key_file;
+      failed = true;
+      continue;
+    }
+
+    for (const auto& key : info->imported_keys) {
+      // Told, not fatal: what a key the engine refuses means is up to the
+      // tests that use it.
+      if (!key.error.Ok()) {
+        LOG_E() << "fixture key not imported:" << key.fpr;
+        continue;
+      }
+      fingerprints << key.fpr;
+    }
+  }
+
+  AbstractKeyRepository::GetInstance(channel).FlushCache();
+  AbstractKeyRepository::GetInstance(channel).Fetch();
+  if (failed) return std::nullopt;
+  return fingerprints;
 }
 
 auto GetTempFilePath() -> QString {
