@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -57,6 +58,8 @@ CAPTURE_MODES = ("window", "dialog", "composite")
 # Added to a run's own --timeout before the runner kills the binary.
 TIMEOUT_MARGIN_S = 60
 LIST_TIMEOUT_S = 300
+# How long a killed run's output pipes are still read before giving up on them.
+KILL_GRACE_S = 10
 XVFB_SCREEN = "-screen 0 3200x2000x24"
 # Must not leak from the parent environment into a render.
 SCRUB_ENV = (
@@ -213,6 +216,45 @@ def command(binary: Path, repo: Path, request: Request, out: Path,
         "--out", str(out),
         "--timeout", str(request.timeout_ms),
     ]
+
+
+def end_process_group(proc: subprocess.Popen) -> None:
+    """Kill @p proc and, outside Windows, every process in its group."""
+    if os.name != "nt":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    proc.kill()
+
+
+def run_process(cmd: list[str], env: dict[str, str],
+                timeout: float) -> subprocess.CompletedProcess:
+    """subprocess.run(capture_output=True), except that a timeout or an
+    interrupt ends the binary's whole process group, not the direct child
+    alone.
+
+    On Linux the direct child is xvfb-run, a shell script. Killed alone, it
+    left Xvfb and the application running in the fixed work dir and session
+    base that the next run empties and reuses. On Windows only the direct
+    child is killed, as before.
+    """
+    group = {} if os.name == "nt" else {"start_new_session": True}
+    with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, **group) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            end_process_group(proc)
+            try:
+                exc.stdout, exc.stderr = proc.communicate(timeout=KILL_GRACE_S)
+            except subprocess.TimeoutExpired:
+                pass  # a process outside the group holds the pipes
+            raise
+        except BaseException:
+            end_process_group(proc)
+            raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
@@ -384,9 +426,8 @@ class Runner:
     def list_scenarios(self) -> dict[str, dict[str, str]]:
         work = self.new_workdir()
         try:
-            proc = subprocess.run([*self.xvfb, str(self.binary), "--screenshot-list"],
-                                  env=self.subprocess_env(work), capture_output=True,
-                                  timeout=LIST_TIMEOUT_S, check=False)
+            proc = run_process([*self.xvfb, str(self.binary), "--screenshot-list"],
+                               self.subprocess_env(work), LIST_TIMEOUT_S)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UsageError(f"--screenshot-list did not run: {exc}") from exc
         finally:
@@ -411,9 +452,8 @@ class Runner:
             cmd = self.command(request, out)
             attempt = Attempt(cmd, None)
             try:
-                proc = subprocess.run(cmd, env=self.subprocess_env(work), capture_output=True,
-                                      timeout=request.timeout_ms / 1000 + TIMEOUT_MARGIN_S,
-                                      check=False)
+                proc = run_process(cmd, self.subprocess_env(work),
+                                   request.timeout_ms / 1000 + TIMEOUT_MARGIN_S)
                 attempt.code = proc.returncode
                 attempt.stderr = proc.stderr.decode("utf-8", "replace")
             except subprocess.TimeoutExpired as exc:

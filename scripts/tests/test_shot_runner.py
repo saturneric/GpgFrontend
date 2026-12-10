@@ -10,9 +10,11 @@ A fake binary stands in where a process is needed.
 import json
 import os
 import shutil
+import signal
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -232,6 +234,55 @@ class RunTest(unittest.TestCase):
         attempt = self.runner.run(shotrun.Request("a"), None, "x")
         self.assertIsNone(attempt.code)
         self.assertTrue(attempt.launch_error)
+
+
+# Like xvfb-run: the application runs as a child of the script it starts.
+HANG = r"""#!/bin/sh
+sleep 300 &
+echo $! >"$HANG_PIDFILE"
+wait
+"""
+
+
+def gone(pid: int, within_s: float = 5.0) -> bool:
+    """Whether @p pid has exited (a zombie counts) within @p within_s."""
+    deadline = time.monotonic() + within_s
+    while True:
+        try:
+            os.kill(pid, 0)
+            stat_file = Path(f"/proc/{pid}/stat")
+            if stat_file.exists() and stat_file.read_text().split(") ", 1)[1][:1] == "Z":
+                return True
+        except (ProcessLookupError, FileNotFoundError):
+            return True
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+
+
+@unittest.skipIf(os.name == "nt", "the fake binary is a shell script")
+class TimeoutTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = short_tempdir("gf")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.binary = self.tmp / "gf"
+        self.binary.write_text(HANG)
+        self.binary.chmod(self.binary.stat().st_mode | stat.S_IEXEC)
+        self.pidfile = self.tmp / "pid"
+        self.runner = shotrun.Runner(self.binary, self.tmp, self.tmp / "w", xvfb=[])
+        self.addCleanup(self.runner.close)
+
+    def test_a_timeout_ends_what_the_binary_started_too(self):
+        with mock.patch.object(shotrun, "TIMEOUT_MARGIN_S", 0), \
+                mock.patch.dict(os.environ, {"HANG_PIDFILE": str(self.pidfile)}):
+            attempt = self.runner.run(shotrun.Request("a", timeout_ms=500), None, "x")
+        self.assertIsNone(attempt.code)
+        self.assertIn("killed by the runner", attempt.stderr)
+        child = int(self.pidfile.read_text())
+        alive = not gone(child)
+        if alive:
+            os.kill(child, signal.SIGKILL)
+        self.assertFalse(alive, "the binary's child outlived the run it belonged to")
 
 
 @unittest.skipIf(Image is None, "Pillow is not installed")
