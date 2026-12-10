@@ -285,6 +285,45 @@ class TimeoutTest(unittest.TestCase):
         self.assertFalse(alive, "the binary's child outlived the run it belonged to")
 
 
+class GnuPGAgentTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def test_every_homedir_a_run_left_gets_its_agents_stopped(self):
+        demo = self.tmp / "demo-gnupghome"
+        (demo / "private-keys-v1.d").mkdir(parents=True)
+        db = self.tmp / "d" / "dbs" / "temp"
+        db.mkdir(parents=True)
+        (db / "S.gpg-agent").write_text("")
+        (self.tmp / "unrelated").mkdir()
+
+        self.assertEqual(shotrun.gnupg_homedirs(self.tmp), sorted([demo, db]))
+        with mock.patch.object(shotrun.shutil, "which", return_value="/bin/gpgconf"), \
+                mock.patch.object(shotrun.subprocess, "run") as run:
+            shotrun.stop_gnupg_agents(self.tmp)
+        homes = sorted(Path(c.args[0][2]) for c in run.call_args_list)
+        self.assertEqual(homes, sorted([demo, db]))
+        for c in run.call_args_list:
+            self.assertEqual(c.args[0][0], "/bin/gpgconf")
+            self.assertEqual(c.args[0][3:], ["--kill", "all"])
+
+    def test_nothing_runs_without_gpgconf(self):
+        (self.tmp / "private-keys-v1.d").mkdir()
+        with mock.patch.object(shotrun.shutil, "which", return_value=None), \
+                mock.patch.object(shotrun.subprocess, "run") as run:
+            shotrun.stop_gnupg_agents(self.tmp)
+        run.assert_not_called()
+
+    def test_windows_kills_the_whole_tree(self):
+        proc = mock.Mock(pid=4242)
+        with mock.patch.object(shotrun.os, "name", "nt"), \
+                mock.patch.object(shotrun.subprocess, "run") as run:
+            shotrun.end_process_group(proc)
+        self.assertEqual(run.call_args.args[0], ["taskkill", "/T", "/F", "/PID", "4242"])
+        proc.kill.assert_called_once()
+
+
 @unittest.skipIf(Image is None, "Pillow is not installed")
 class CheckGeometryTest(unittest.TestCase):
     def setUp(self):

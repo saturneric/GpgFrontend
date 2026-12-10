@@ -219,13 +219,42 @@ def command(binary: Path, repo: Path, request: Request, out: Path,
 
 
 def end_process_group(proc: subprocess.Popen) -> None:
-    """Kill @p proc and, outside Windows, every process in its group."""
-    if os.name != "nt":
+    """Kill @p proc and every process it started: its group outside
+    Windows, its process tree (taskkill /T) on Windows."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=KILL_GRACE_S, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass
     proc.kill()
+
+
+def gnupg_homedirs(work: Path) -> list[Path]:
+    """Every GnuPG home a run left under @p work: the demo homedirs and the
+    key databases, each with its own agent."""
+    homes = {p.parent for pattern in ("S.gpg-agent", "private-keys-v1.d")
+             for p in work.rglob(pattern)}
+    return sorted(homes)
+
+
+def stop_gnupg_agents(work: Path) -> None:
+    """Stop the agents a run started in @p work. A killed run never stopped
+    them, and they kept the next run's homedirs busy."""
+    gpgconf = shutil.which("gpgconf")
+    if gpgconf is None or not work.is_dir():
+        return
+    for home in gnupg_homedirs(work):
+        try:
+            subprocess.run([gpgconf, "--homedir", str(home), "--kill", "all"],
+                           capture_output=True, timeout=KILL_GRACE_S, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
 
 def run_process(cmd: list[str], env: dict[str, str],
@@ -236,10 +265,11 @@ def run_process(cmd: list[str], env: dict[str, str],
 
     On Linux the direct child is xvfb-run, a shell script. Killed alone, it
     left Xvfb and the application running in the fixed work dir and session
-    base that the next run empties and reuses. On Windows only the direct
-    child is killed, as before.
+    base that the next run empties and reuses. On Windows the binary gets a
+    process group of its own and its whole tree is killed.
     """
-    group = {} if os.name == "nt" else {"start_new_session": True}
+    group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+             if os.name == "nt" else {"start_new_session": True})
     with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, **group) as proc:
         try:
@@ -420,6 +450,9 @@ class Runner:
         return command(self.binary, self.repo, request, out, self.xvfb)
 
     def _cleanup(self, work: Path) -> None:
+        # Even when the work dir is kept: an agent left running would hold
+        # its homedir for the next run.
+        stop_gnupg_agents(work)
         if not self.keep_work:
             shutil.rmtree(work, ignore_errors=True)
 
