@@ -441,7 +441,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    * elsewhere, and ends its loading state.
    *
    * The document comes out clean, with no undo history, and the page becomes
-   * editable.
+   * editable. Bytes that arrive after the page was filled some other way
+   * (SetContentFromBytes(), SetOperationResultBytes()) are dropped.
    */
   void LoadFileBytes(const QByteArray& bytes);
 
@@ -673,6 +674,12 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    * @param message Optional loading message.
    */
   void set_loading_state(bool loading, const QString& message = {});
+
+  /**
+   * @brief End a file read the page no longer waits for: it was filled some
+   * other way meanwhile. Nothing when the read is done already.
+   */
+  void supersede_file_read();
 
   /**
    * @brief Updates the editor modified-state hint shown to the user.

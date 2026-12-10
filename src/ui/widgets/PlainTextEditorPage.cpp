@@ -306,17 +306,31 @@ void PlainTextEditorPage::load_bytes_into_editor(const QByteArray &bytes) {
   ui_->textPage->setPlainText(QString::fromUtf8(bytes));
 }
 
+void PlainTextEditorPage::supersede_file_read() {
+  if (read_done_) return;
+  // Filled some other way (a module, an operation's result) while its file
+  // was still being read. What it holds now is what it shows: the loading
+  // state ends here, and the file's bytes are dropped when they arrive (see
+  // LoadFileBytes()), or they would overwrite it.
+  read_done_ = true;
+  set_loading_state(false);
+  emit SignalCryptoOperationsChanged();
+}
+
 void PlainTextEditorPage::SetContentFromBytes(const QByteArray &bytes) {
   load_bytes_into_editor(bytes);
   ui_->textPage->document()->setModified(false);
 
-  read_done_ = true;
+  supersede_file_read();
   read_bytes_ = static_cast<size_t>(bytes.size());
 
   update_status_bar();
 }
 
 void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
+  // The page was filled otherwise meanwhile; see supersede_file_read().
+  if (read_done_) return;
+
   auto *text_page = GetTextPage();
 
   sign_marked_ = false;
@@ -367,7 +381,7 @@ void PlainTextEditorPage::SetOperationResultBytes(const QByteArray &bytes) {
   // freshly signed message is discarded on close without a word.
   ui_->textPage->document()->setModified(true);
 
-  read_done_ = true;
+  supersede_file_read();
   read_bytes_ = static_cast<size_t>(bytes.size());
 
   update_status_bar();

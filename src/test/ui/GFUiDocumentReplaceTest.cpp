@@ -188,4 +188,31 @@ TEST(DocumentReplaceTest, ASignedFileOpensUnmodifiedWithItsArmorDimmed) {
   });
 }
 
+// A page still waiting for its file and filled some other way meanwhile (a
+// module, an operation's result) keeps what it was given: it stops loading,
+// and the file's bytes, arriving late, do not overwrite it.
+TEST(DocumentReplaceTest, AFileReadLaterDoesNotOverwriteWhatThePageWasGiven) {
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"loading.txt"_s);
+    ASSERT_FALSE(page.ReadDone());
+    ASSERT_TRUE(page.GetTextPage()->isReadOnly());
+
+    page.SetOperationResultBytes("result\n");
+    EXPECT_TRUE(page.ReadDone());
+    EXPECT_FALSE(page.GetTextPage()->isReadOnly());
+    EXPECT_TRUE(page.GetTextPage()->isEnabled());
+
+    page.LoadFileBytes("the file\n");
+    EXPECT_EQ(page.DocumentBytes(), QByteArray("result\n"));
+    EXPECT_TRUE(page.GetTextPage()->document()->isModified());
+  });
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"loading.txt"_s);
+    page.SetContentFromBytes("module\n");
+    EXPECT_TRUE(page.ReadDone());
+    page.LoadFileBytes("the file\n");
+    EXPECT_EQ(page.DocumentBytes(), QByteArray("module\n"));
+  });
+}
+
 }  // namespace GpgFrontend::Test
