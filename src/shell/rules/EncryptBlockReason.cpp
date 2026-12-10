@@ -47,6 +47,7 @@ auto FormatDate(const QDateTime& time) -> QString {
 
 auto Label(const GpgAbstractKey& key) -> QString {
   if (key.Email().isEmpty()) return key.Name();
+  if (key.Name().isEmpty()) return key.Email();
   return QString("%1 <%2>").arg(key.Name(), key.Email());
 }
 

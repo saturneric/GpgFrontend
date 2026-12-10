@@ -26,6 +26,7 @@
  *
  */
 
+#include "core/model/GpgKeyGroup.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 
@@ -69,6 +70,19 @@ TEST(EmailAddressTest, AcceptsValidAndRejectsMalformed) {
   // otherwise the trailing text would leak into the assembled user id.
   EXPECT_FALSE(IsEmailAddress("ada bad@bktus.com >evil"));
   EXPECT_FALSE(IsEmailAddress("<ada@bktus.com>"));
+}
+
+// A key's one-line User ID puts a space only between parts it has: an
+// address-only User ID (common for Autocrypt-made keys) has no name before it.
+TEST(UserIdComponentTest, AKeysUidHasNoSpaceBeforeAMissingName) {
+  EXPECT_EQ(GpgKeyGroup("", "a@b.org", "", {}).UID(), u"<a@b.org>"_s);
+  EXPECT_EQ(GpgKeyGroup("", "", "work", {}).UID(), u"(work)"_s);
+  EXPECT_EQ(GpgKeyGroup("Ann", "a@b.org", "work", {}).UID(),
+            u"Ann (work) <a@b.org>"_s);
+  EXPECT_EQ(GpgKeyGroup("Ann", "", "", {}).UID(), u"Ann"_s);
+
+  const GpgKeyGroup key("Ann", "a@b.org", "work", {});
+  EXPECT_EQ(key.UID(), AssembleUserId(key.Name(), key.Comment(), key.Email()));
 }
 
 }  // namespace GpgFrontend::Test

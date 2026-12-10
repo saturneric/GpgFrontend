@@ -62,11 +62,16 @@ class GpgAbstractKey {
   [[nodiscard]] virtual auto ExpirationTime() const -> QDateTime = 0;
 
   [[nodiscard]] virtual auto UID() const -> QString {
-    // RFC 2822 mail name-addr convention: "Name (Comment) <email>", with the
-    // comment and email omitted when empty (see GpgFrontend::AssembleUserId).
+    // RFC 2822 mail name-addr convention: "Name (Comment) <email>", with each
+    // part and the space before it left out when empty, as
+    // GpgFrontend::AssembleUserId does: an address-only User ID has no name.
     auto uid = Name();
-    if (!Comment().isEmpty()) uid += QString(" (%1)").arg(Comment());
-    if (!Email().isEmpty()) uid += QString(" <%1>").arg(Email());
+    const auto append = [&uid](const QString& part) {
+      if (!uid.isEmpty()) uid += u' ';
+      uid += part;
+    };
+    if (!Comment().isEmpty()) append(QString("(%1)").arg(Comment()));
+    if (!Email().isEmpty()) append(QString("<%1>").arg(Email()));
     return uid;
   };
 
