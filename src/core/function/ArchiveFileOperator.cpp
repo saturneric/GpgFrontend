@@ -575,218 +575,208 @@ auto ArchiveFileOperator::NewArchive2DataExchangerSync(
     const QSharedPointer<GFDataExchanger> &exchanger,
     ArchiveCompression compression, const ArchiveEntryFilter &filter,
     ArchiveFormat format) -> GFOperaStatus {
-  {
-    {
-      auto ret = 0;
-      const auto base_path = QDir(QDir(target_directory).absolutePath());
+  auto ret = 0;
+  const auto base_path = QDir(QDir(target_directory).absolutePath());
 
-      auto *archive = archive_write_new();
-      ApplyArchiveFormat(archive, format, compression);
+  auto *archive = archive_write_new();
+  ApplyArchiveFormat(archive, format, compression);
 
-      // Unchecked, a failed open still took headers and dropped them, and the
-      // pack reported an empty archive as a success. The close callback never
-      // runs then, so the reader is released here.
-      if (archive_write_open(archive, exchanger.get(), nullptr,
-                             ArchiveWriteCallback,
-                             ArchiveCloseWriteCallback) != ARCHIVE_OK) {
-        FLOG_W("archive_write_open() failed: %s",
-               archive_error_string(archive));
-        archive_write_free(archive);
-        exchanger->CloseWrite();
-        return -1;
-      }
-
-      // What leaves with the archive is the tree and its contents, not who
-      // owns it here: no account names (so no name lookup), no extended
-      // attributes, ACLs or file flags. The extractor never restored any of
-      // them anyway.
-      auto *disk = archive_read_disk_new();
-      archive_read_disk_set_behavior(disk, ARCHIVE_READDISK_NO_XATTR |
-                                               ARCHIVE_READDISK_NO_ACL |
-                                               ARCHIVE_READDISK_NO_FFLAGS);
-
-#ifdef Q_OS_WINDOWS
-      auto r =
-          archive_read_disk_open_w(disk, ArchiveWide(target_directory).c_str());
-#else
-      auto r = archive_read_disk_open(disk, target_directory.toUtf8());
-#endif
-
-      if (r != ARCHIVE_OK) {
-        FLOG_W("archive_read_disk_open() failed: %s, abort...",
-               archive_error_string(disk));
-        archive_read_free(disk);
-        archive_write_free(archive);
-        return -1;
-      }
-
-      for (;;) {
-        auto *entry = archive_entry_new();
-        r = archive_read_next_header2(disk, entry);
-        if (r == ARCHIVE_EOF) {
-          archive_entry_free(entry);
-          break;
-        }
-        if (r != ARCHIVE_OK) {
-          FLOG_W("archive_read_next_header2() failed, ret: %d, explain: %s", r,
-                 archive_error_string(disk));
-          archive_entry_free(entry);
-          ret = -1;
-          break;
-        }
-
-        // A name that cannot be read would come out as an empty path, which
-        // reads as the root: the walk would descend into it and pack its
-        // subtree under names of its own choosing. Packing stops instead, as
-        // extraction does for such a name.
-        const auto decoded_source_path = EntryPathName(entry);
-        if (!decoded_source_path) {
-          FLOG_W("refusing to pack a file whose name cannot be decoded");
-          archive_entry_free(entry);
-          ret = -1;
-          break;
-        }
-        const auto &source_path = *decoded_source_path;
-
-        const auto relative_path_name = base_path.relativeFilePath(source_path);
-        const auto filetype = archive_entry_filetype(entry);
-        const auto is_dir = filetype == AE_IFDIR;
-
-        // the traversal starts at the root itself, which is the archive's
-        // frame of reference rather than a member of it
-        if (relative_path_name.isEmpty() || relative_path_name == ".") {
-          archive_read_disk_descend(disk);
-          archive_entry_free(entry);
-          continue;
-        }
-
-        // deciding before descending is what makes excluding a directory
-        // cost nothing: the whole subtree is never walked
-        if (filter && !filter(relative_path_name)) {
-          archive_entry_free(entry);
-          continue;
-        }
-
-        archive_read_disk_descend(disk);
-
-        archive_entry_set_pathname(entry, relative_path_name.toUtf8());
-        StripLocalIdentity(entry);
-
-        if (is_dir) {
-          // a directory carries no data, and saying so keeps libarchive from
-          // reserving space for a body that never arrives
-          archive_entry_set_size(entry, 0);
-          r = archive_write_header(archive, entry);
-          if (r < ARCHIVE_OK) {
-            FLOG_W("archive_write_header() failed for dir %s, explain: %s",
-                   qPrintable(relative_path_name),
-                   archive_error_string(archive));
-          }
-          if (r < ARCHIVE_WARN ||
-              archive_write_finish_entry(archive) < ARCHIVE_WARN) {
-            ret = -1;
-            archive_entry_free(entry);
-            break;
-          }
-          archive_entry_free(entry);
-          continue;
-        }
-
-        // Every way a member can go missing or come out short is a failed
-        // archive. This used to skip them and return success, and the
-        // encryption built on top of it then reported a complete backup that
-        // lacked files or held zero-filled ones.
-        if (filetype != AE_IFREG) {
-          r = archive_write_header(archive, entry);
-          if (r < ARCHIVE_WARN) {
-            FLOG_W("archive_write_header() failed for %s, explain: %s",
-                   qPrintable(relative_path_name),
-                   archive_error_string(archive));
-            ret = -1;
-            archive_entry_free(entry);
-            break;
-          }
-          if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
-            ret = -1;
-            archive_entry_free(entry);
-            break;
-          }
-          archive_entry_free(entry);
-          continue;
-        }
-
-        QFile file(source_path);
-        if (!file.open(QIODevice::ReadOnly)) {
-          FLOG_W("cannot open %s for the archive: %s", qPrintable(source_path),
-                 qPrintable(file.errorString()));
-          ret = -1;
-          archive_entry_free(entry);
-          break;
-        }
-
-#ifdef Q_OS_WINDOWS
-        archive_entry_copy_sourcepath_w(entry,
-                                        ArchiveWide(source_path).c_str());
-#else
-        archive_entry_copy_sourcepath(entry, source_path.toUtf8());
-#endif
-
-        r = archive_write_header(archive, entry);
-        if (r < ARCHIVE_WARN) {
-          FLOG_W("archive_write_header() failed, ret: %d, explain: %s", r,
-                 archive_error_string(archive));
-          ret = -1;
-          archive_entry_free(entry);
-          break;
-        }
-
-        // The header promised this many bytes. A file that shrank or could
-        // not be read to the end would be padded with zeros by the format.
-        const auto declared = static_cast<qint64>(archive_entry_size(entry));
-        qint64 copied = 0;
-        while (copied < declared) {
-          const auto buffer =
-              file.read(std::min(kArchiveCopyChunk, declared - copied));
-          if (buffer.isEmpty()) break;
-          const auto n =
-              archive_write_data(archive, buffer.data(), buffer.size());
-          if (n < 0) break;
-          copied += buffer.size();
-        }
-        if (copied < declared) {
-          FLOG_W("%s could not be archived in full: %lld of %lld bytes",
-                 qPrintable(source_path), static_cast<long long>(copied),
-                 static_cast<long long>(declared));
-          ret = -1;
-          archive_entry_free(entry);
-          break;
-        }
-
-        // Where the last block of an entry is padded and handed on.
-        if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
-          FLOG_W("archive_write_finish_entry() failed for %s: %s",
-                 qPrintable(source_path), archive_error_string(archive));
-          ret = -1;
-          archive_entry_free(entry);
-          break;
-        }
-        archive_entry_free(entry);
-      }
-
-      archive_read_free(disk);
-
-      // The close is where buffered output and the format's trailer are
-      // written, so it can still fail after every entry went through.
-      if (archive_write_close(archive) != ARCHIVE_OK) {
-        FLOG_W("archive_write_close() failed: %s",
-               archive_error_string(archive));
-        ret = -1;
-      }
-      if (archive_write_free(archive) != ARCHIVE_OK) ret = -1;
-
-      return ret;
-    }
+  // Unchecked, a failed open still took headers and dropped them, and the
+  // pack reported an empty archive as a success. The close callback never
+  // runs then, so the reader is released here.
+  if (archive_write_open(archive, exchanger.get(), nullptr,
+                         ArchiveWriteCallback,
+                         ArchiveCloseWriteCallback) != ARCHIVE_OK) {
+    FLOG_W("archive_write_open() failed: %s", archive_error_string(archive));
+    archive_write_free(archive);
+    exchanger->CloseWrite();
+    return -1;
   }
+
+  // What leaves with the archive is the tree and its contents, not who
+  // owns it here: no account names (so no name lookup), no extended
+  // attributes, ACLs or file flags. The extractor never restored any of
+  // them anyway.
+  auto *disk = archive_read_disk_new();
+  archive_read_disk_set_behavior(disk, ARCHIVE_READDISK_NO_XATTR |
+                                           ARCHIVE_READDISK_NO_ACL |
+                                           ARCHIVE_READDISK_NO_FFLAGS);
+
+#ifdef Q_OS_WINDOWS
+  auto r =
+      archive_read_disk_open_w(disk, ArchiveWide(target_directory).c_str());
+#else
+  auto r = archive_read_disk_open(disk, target_directory.toUtf8());
+#endif
+
+  if (r != ARCHIVE_OK) {
+    FLOG_W("archive_read_disk_open() failed: %s, abort...",
+           archive_error_string(disk));
+    archive_read_free(disk);
+    archive_write_free(archive);
+    return -1;
+  }
+
+  for (;;) {
+    auto *entry = archive_entry_new();
+    r = archive_read_next_header2(disk, entry);
+    if (r == ARCHIVE_EOF) {
+      archive_entry_free(entry);
+      break;
+    }
+    if (r != ARCHIVE_OK) {
+      FLOG_W("archive_read_next_header2() failed, ret: %d, explain: %s", r,
+             archive_error_string(disk));
+      archive_entry_free(entry);
+      ret = -1;
+      break;
+    }
+
+    // A name that cannot be read would come out as an empty path, which
+    // reads as the root: the walk would descend into it and pack its
+    // subtree under names of its own choosing. Packing stops instead, as
+    // extraction does for such a name.
+    const auto decoded_source_path = EntryPathName(entry);
+    if (!decoded_source_path) {
+      FLOG_W("refusing to pack a file whose name cannot be decoded");
+      archive_entry_free(entry);
+      ret = -1;
+      break;
+    }
+    const auto &source_path = *decoded_source_path;
+
+    const auto relative_path_name = base_path.relativeFilePath(source_path);
+    const auto filetype = archive_entry_filetype(entry);
+    const auto is_dir = filetype == AE_IFDIR;
+
+    // the traversal starts at the root itself, which is the archive's
+    // frame of reference rather than a member of it
+    if (relative_path_name.isEmpty() || relative_path_name == ".") {
+      archive_read_disk_descend(disk);
+      archive_entry_free(entry);
+      continue;
+    }
+
+    // deciding before descending is what makes excluding a directory
+    // cost nothing: the whole subtree is never walked
+    if (filter && !filter(relative_path_name)) {
+      archive_entry_free(entry);
+      continue;
+    }
+
+    archive_read_disk_descend(disk);
+
+    archive_entry_set_pathname(entry, relative_path_name.toUtf8());
+    StripLocalIdentity(entry);
+
+    if (is_dir) {
+      // a directory carries no data, and saying so keeps libarchive from
+      // reserving space for a body that never arrives
+      archive_entry_set_size(entry, 0);
+      r = archive_write_header(archive, entry);
+      if (r < ARCHIVE_OK) {
+        FLOG_W("archive_write_header() failed for dir %s, explain: %s",
+               qPrintable(relative_path_name), archive_error_string(archive));
+      }
+      if (r < ARCHIVE_WARN ||
+          archive_write_finish_entry(archive) < ARCHIVE_WARN) {
+        ret = -1;
+        archive_entry_free(entry);
+        break;
+      }
+      archive_entry_free(entry);
+      continue;
+    }
+
+    // Every way a member can go missing or come out short is a failed
+    // archive. This used to skip them and return success, and the
+    // encryption built on top of it then reported a complete backup that
+    // lacked files or held zero-filled ones.
+    if (filetype != AE_IFREG) {
+      r = archive_write_header(archive, entry);
+      if (r < ARCHIVE_WARN) {
+        FLOG_W("archive_write_header() failed for %s, explain: %s",
+               qPrintable(relative_path_name), archive_error_string(archive));
+        ret = -1;
+        archive_entry_free(entry);
+        break;
+      }
+      if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
+        ret = -1;
+        archive_entry_free(entry);
+        break;
+      }
+      archive_entry_free(entry);
+      continue;
+    }
+
+    QFile file(source_path);
+    if (!file.open(QIODevice::ReadOnly)) {
+      FLOG_W("cannot open %s for the archive: %s", qPrintable(source_path),
+             qPrintable(file.errorString()));
+      ret = -1;
+      archive_entry_free(entry);
+      break;
+    }
+
+#ifdef Q_OS_WINDOWS
+    archive_entry_copy_sourcepath_w(entry, ArchiveWide(source_path).c_str());
+#else
+    archive_entry_copy_sourcepath(entry, source_path.toUtf8());
+#endif
+
+    r = archive_write_header(archive, entry);
+    if (r < ARCHIVE_WARN) {
+      FLOG_W("archive_write_header() failed, ret: %d, explain: %s", r,
+             archive_error_string(archive));
+      ret = -1;
+      archive_entry_free(entry);
+      break;
+    }
+
+    // The header promised this many bytes. A file that shrank or could
+    // not be read to the end would be padded with zeros by the format.
+    const auto declared = static_cast<qint64>(archive_entry_size(entry));
+    qint64 copied = 0;
+    while (copied < declared) {
+      const auto buffer =
+          file.read(std::min(kArchiveCopyChunk, declared - copied));
+      if (buffer.isEmpty()) break;
+      const auto n = archive_write_data(archive, buffer.data(), buffer.size());
+      if (n < 0) break;
+      copied += buffer.size();
+    }
+    if (copied < declared) {
+      FLOG_W("%s could not be archived in full: %lld of %lld bytes",
+             qPrintable(source_path), static_cast<long long>(copied),
+             static_cast<long long>(declared));
+      ret = -1;
+      archive_entry_free(entry);
+      break;
+    }
+
+    // Where the last block of an entry is padded and handed on.
+    if (archive_write_finish_entry(archive) < ARCHIVE_WARN) {
+      FLOG_W("archive_write_finish_entry() failed for %s: %s",
+             qPrintable(source_path), archive_error_string(archive));
+      ret = -1;
+      archive_entry_free(entry);
+      break;
+    }
+    archive_entry_free(entry);
+  }
+
+  archive_read_free(disk);
+
+  // The close is where buffered output and the format's trailer are
+  // written, so it can still fail after every entry went through.
+  if (archive_write_close(archive) != ARCHIVE_OK) {
+    FLOG_W("archive_write_close() failed: %s", archive_error_string(archive));
+    ret = -1;
+  }
+  if (archive_write_free(archive) != ARCHIVE_OK) ret = -1;
+
+  return ret;
 }
 
 void ArchiveFileOperator::NewArchive2DataExchanger(
