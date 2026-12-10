@@ -111,11 +111,13 @@ auto ShareRetentionStore::Drop(const QString& id) -> bool {
 
 void ShareRetentionStore::Cleanup(const QDateTime& now) {
   const auto utc = now.toUTC();
-  // Due later than one keep period from now means the clock was wrong when
-  // it was shared (or the record was edited): it is due now, not in years.
-  const auto latest = utc.addSecs(policy_.keep.count());
+  // Due later than its own keep period from now means the clock was wrong
+  // when it was shared (or the record was edited): it is due now, not in
+  // years. A decrypted file's period is the shorter one.
   QList<RetainedFile> kept;
   for (const auto& entry : entries_) {
+    const auto latest = utc.addSecs(
+        (entry.plaintext ? policy_.keep_plaintext : policy_.keep).count());
     if (entry.eligible <= utc || entry.eligible > latest) {
       drop(entry);
     } else {

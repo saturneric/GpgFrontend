@@ -135,6 +135,25 @@ TEST_F(RetentionTest, AFileSharedUnderAWrongClockStillGoes) {
   EXPECT_TRUE(store->Entries().isEmpty());
 }
 
+TEST_F(RetentionTest, ADecryptedFileSharedUnderAFastClockGoesWithinTheHour) {
+  // Shared while the clock read 20 hours ahead: due "in 21 hours" is within
+  // the day a file not decrypted may be kept, but more than a decrypted file
+  // is ever kept, so it goes now. One shared under the right clock stays.
+  auto store = Make();
+  const auto decrypted =
+      store->Retain(Staged("a.txt"), "a.txt", true, T0().addSecs(20 * 3600));
+  const auto encrypted =
+      store->Retain(Staged("b.txt.gpg"), "b.txt.gpg", false, T0());
+  ASSERT_TRUE(decrypted.has_value());
+  ASSERT_TRUE(encrypted.has_value());
+
+  store->Cleanup(T0());
+  EXPECT_FALSE(QFile::exists(decrypted->path));
+  EXPECT_TRUE(QFile::exists(encrypted->path));
+  ASSERT_EQ(store->Entries().size(), 1);
+  EXPECT_EQ(store->Entries().front().id, encrypted->id);
+}
+
 TEST_F(RetentionTest, AShareNobodySawIsDroppedAtOnce) {
   auto store = Make();
   const auto entry = store->Retain(Staged("a.txt"), "a.txt", true, T0());
