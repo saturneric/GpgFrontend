@@ -1253,6 +1253,130 @@ fn a_wrong_or_missing_passphrase_fails_without_asking_again() {
 }
 
 #[test]
+fn a_bad_passphrase_names_the_signer_it_did_not_open() {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    use pgp::ser::Serialize as _;
+    use pgp::types::Password;
+    // Keys of their own: the engine's passphrase cache is process-wide.
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    let key = |uid: &str, passphrase: &str| {
+        let mut key = generate(uid, &cfg(GfrKeyAlgo::ED25519, true, false, v4), &[]);
+        key.primary_key
+            .set_password(rand::thread_rng(), &Password::from(passphrase))
+            .unwrap();
+        key
+    };
+    let first = key("First <first@example.test>", "first");
+    let second = key("Second <second@example.test>", "second");
+    let fpr = |k: &SignedSecretKey| k.primary_key.fingerprint().to_string().to_uppercase();
+    let key_id = |k: &SignedSecretKey| k.primary_key.legacy_key_id().to_string().to_uppercase();
+    let f = Fixture::with(
+        &[first.to_bytes().unwrap(), second.to_bytes().unwrap()],
+        "default",
+    );
+    let pw = f.file("pw.txt", b"first\n");
+    let out = f.run(
+        &[
+            "--status-fd=2",
+            "--passphrase-file",
+            &pw,
+            "-u",
+            &fpr(&first),
+            "-u",
+            &fpr(&second),
+            "-bsa",
+        ],
+        PAYLOAD,
+    );
+    for k in [&first, &second] {
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr(k));
+    }
+    let err = out.stderr.text();
+    assert_eq!(out.code, 2, "{err}");
+    assert!(
+        err.contains(&format!("[GNUPG:] BAD_PASSPHRASE {}\n", key_id(&second))),
+        "{err}"
+    );
+    assert!(
+        !err.contains(&format!("BAD_PASSPHRASE {}", key_id(&first))),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_bad_passphrase_names_the_recipient_key_it_did_not_open() {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    use pgp::ser::Serialize as _;
+    use pgp::types::Password;
+    // The message is to X, then Y; the package holds only Y's secret, locked.
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    let key = |uid: &str| {
+        generate(
+            uid,
+            &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            &[cfg(GfrKeyAlgo::CV25519, false, true, v4)],
+        )
+    };
+    let x = key("X <x@example.test>");
+    let mut y = key("Y <y@example.test>");
+    let pw = Password::from("y passphrase");
+    y.primary_key.set_password(rand::thread_rng(), &pw).unwrap();
+    y.secret_subkeys[0]
+        .key
+        .set_password(rand::thread_rng(), &pw)
+        .unwrap();
+    let public = |k: &SignedSecretKey| {
+        SignedPublicKey::from(k.clone())
+            .to_armored_string(crate::utils::armor_opts())
+            .unwrap()
+    };
+    let msg = crate::crypto::encrypt_internal(0, "", PAYLOAD, &[&public(&x), &public(&y)], true)
+        .expect("encrypt to both")
+        .data;
+    let sub_id = |k: &SignedSecretKey| {
+        k.secret_subkeys[0]
+            .key
+            .legacy_key_id()
+            .to_string()
+            .to_uppercase()
+    };
+    let f = Fixture::with(&[y.to_bytes().unwrap()], "default");
+    let pw_file = f.file("pw.txt", b"wrong\n");
+    let out = f.run(
+        &[
+            "--batch",
+            "--status-fd=2",
+            "--passphrase-file",
+            &pw_file,
+            "--decrypt",
+        ],
+        &msg,
+    );
+    for k in [
+        &y.primary_key.fingerprint(),
+        &y.secret_subkeys[0].key.fingerprint(),
+    ] {
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&k.to_string());
+    }
+    let err = out.stderr.text();
+    assert_eq!(out.code, 2, "{err}");
+    let enc_to: Vec<&str> = err
+        .lines()
+        .filter_map(|l| l.strip_prefix("[GNUPG:] ENC_TO "))
+        .collect();
+    assert!(
+        enc_to[0].starts_with(&sub_id(&x)),
+        "X is listed first: {err}"
+    );
+    assert!(
+        err.contains(&format!("[GNUPG:] BAD_PASSPHRASE {}\n", sub_id(&y))),
+        "{err}"
+    );
+}
+
+#[test]
 fn rpm_signs_a_package_with_a_binary_detached_signature() {
     // rpm's %__gpg_sign_cmd.
     let f = Fixture::new();

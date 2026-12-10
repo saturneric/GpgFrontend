@@ -141,6 +141,39 @@ fn has_passphrase() -> bool {
     PASSPHRASE.with(|p| p.borrow().is_some())
 }
 
+thread_local! {
+    /// The upper-case fingerprint of the key the engine last asked a
+    /// passphrase for. When the engine then reports a bad passphrase, it is
+    /// the key whose passphrase was wrong, which BAD_PASSPHRASE names.
+    static LAST_ASKED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The fingerprint the engine last asked a passphrase for, taken.
+fn take_last_asked() -> Option<String> {
+    LAST_ASKED.with(|l| l.borrow_mut().take())
+}
+
+/// Whether `fpr` (upper-case hex) is the primary key or a subkey of `entry`.
+fn holds_fpr(entry: &KeyEntry, fpr: &str) -> bool {
+    entry.fpr_hex() == fpr
+        || entry
+            .subkeys
+            .iter()
+            .any(|s| hex::encode_upper(&s.fingerprint) == fpr)
+}
+
+/// Whether the key whose upper-case hex fingerprint is `fpr` has the Key ID
+/// `key_id` (RFC 9580 §5.5.4: the low 64 bits of a v4 fingerprint, the high
+/// 64 bits of a v6 one).
+fn fpr_has_key_id(fpr: &str, key_id: &str) -> bool {
+    let id = match fpr.len() {
+        40 => &fpr[24..],
+        64 => &fpr[..16],
+        _ => return false,
+    };
+    id.eq_ignore_ascii_case(key_id)
+}
+
 /// The first line of `reader`, read a byte at a time so nothing after it is
 /// taken from a shared stream. A CR before the LF is dropped.
 fn read_line(reader: &mut dyn Read) -> std::io::Result<Zeroizing<Vec<u8>>> {
@@ -218,6 +251,14 @@ extern "C" fn pipe_password(
     out_status: *mut GfrPasswordFetchStatus,
     _user_data: *mut c_void,
 ) -> i32 {
+    if !state.fpr.is_null() {
+        let fpr = unsafe { CStr::from_ptr(state.fpr) }
+            .to_string_lossy()
+            .to_uppercase();
+        if !fpr.is_empty() {
+            LAST_ASKED.with(|l| *l.borrow_mut() = Some(fpr));
+        }
+    }
     let given = PASSPHRASE.with(|p| p.borrow().clone());
     let given = match given {
         Some(passphrase) => Some(passphrase),
@@ -1539,6 +1580,7 @@ fn sign(
     let what = label(args, 0);
     let data = input(args, 0, Op::Sign, io)?;
     let out = target(args, beside_input(args, ext));
+    take_last_asked();
     let result = with_output(args, io, out, Op::Sign, &what, |mut sink| {
         // A stage beside the output file is deleted when signing fails.
         let stage = match sink {
@@ -1558,10 +1600,16 @@ fn sign(
             stage,
         )
         .map_err(|e| {
+            // The signer the engine last asked a passphrase for is the one
+            // that failed, whichever of them it is.
+            let asked = take_last_asked();
+            let failed = asked
+                .and_then(|fpr| signers.iter().find(|(_, entry)| holds_fpr(entry, &fpr)))
+                .map_or(&signers[0].1, |(_, entry)| entry);
             if e == GfrStatus::ErrorBadPassphrase {
-                status.push(format!("BAD_PASSPHRASE {}", signers[0].1.key_id_hex()));
+                status.push(format!("BAD_PASSPHRASE {}", failed.key_id_hex()));
             }
-            cannot_sign(&signers[0].1, e)
+            cannot_sign(failed, e)
         })
     })?;
 
@@ -2433,6 +2481,7 @@ fn open_message(
     }
 
     let recipients = crate::crypto::sniff_recipients(&head.packets);
+    take_last_asked();
     // The package holds the secret keys a message to keys needs; one sealed
     // with a passphrase only needs none.
     let pack = if recipients.is_empty() || has_passphrase() || args.list_only {
@@ -2559,6 +2608,17 @@ fn open_message(
             status.push(format!("DECRYPTION_INFO {info}"));
         }
     };
+    // The recipient whose key the engine last asked a passphrase for: the one
+    // a bad passphrase was for, not merely the first one listed.
+    let bad_passphrase = |status: &mut Status| {
+        let asked = take_last_asked();
+        let named = asked
+            .and_then(|fpr| recipients.iter().find(|r| fpr_has_key_id(&fpr, &r.key_id)))
+            .or(recipients.first());
+        if let Some(r) = named {
+            status.push(format!("BAD_PASSPHRASE {}", r.key_id.to_uppercase()));
+        }
+    };
     let failed = |e: GfrStatus, status: &mut Status| {
         begin(status);
         // The engine's detail says when data that failed its check may only
@@ -2586,16 +2646,12 @@ fn open_message(
                 "No secret key".to_string()
             }
             GfrStatus::ErrorBadPassphrase | GfrStatus::ErrorWrongPassword => {
-                if let Some(r) = recipients.first() {
-                    status.push(format!("BAD_PASSPHRASE {}", r.key_id.to_uppercase()));
-                }
+                bad_passphrase(status);
                 "Bad passphrase".to_string()
             }
             GfrStatus::ErrorFetchPasswordFailed => {
                 if unlock::take_failure() == Some(Failure::Bad) {
-                    if let Some(r) = recipients.first() {
-                        status.push(format!("BAD_PASSPHRASE {}", r.key_id.to_uppercase()));
-                    }
+                    bad_passphrase(status);
                     "Bad passphrase".to_string()
                 } else {
                     "No passphrase given".to_string()
