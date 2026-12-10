@@ -39,6 +39,7 @@
 #include "core/function/rpgp/KeyManagement.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKey.h"
@@ -108,6 +109,19 @@ namespace GpgFrontend::Test {
 // A key edit is computed from the blocks it read. If another operation saved
 // the key in between, writing the edit would silently undo that change; the
 // replace must refuse instead and leave the newer key in place.
+// The key database belongs to the rPGP context. A placeholder context reports
+// rPGP as its engine but was never built as one: it has no database to hand
+// out, and asking for it is not a bug.
+TEST_F(RpgpCoreTest, CoreOnlyAnRpgpContextHasAKeyDatabaseTest) {
+  EXPECT_TRUE(RpgpKeyDatabase(OpenPGPContext::GetInstance(
+                  kRpgpChannelForUnitTest)) != nullptr);
+
+  constexpr int kNeverBuiltChannel = 4098;
+  auto& placeholder = OpenPGPContext::GetInstance(kNeverBuiltChannel);
+  EXPECT_EQ(placeholder.Engine(), OpenPGPEngine::kRPGP);
+  EXPECT_TRUE(RpgpKeyDatabase(placeholder) == nullptr);
+}
+
 TEST_F(RpgpCoreTest, CoreReplaceRefusesAKeyChangedSinceItWasReadTest) {
   constexpr auto kFpr = "3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497";
   auto info =
@@ -116,7 +130,7 @@ TEST_F(RpgpCoreTest, CoreReplaceRefusesAKeyChangedSinceItWasReadTest) {
   ASSERT_TRUE(info != nullptr);
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   const auto before = key_db->GetKeyBlocks(kFpr);
   ASSERT_TRUE(before.has_value());

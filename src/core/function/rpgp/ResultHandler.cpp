@@ -29,6 +29,7 @@
 #include "ResultHandler.h"
 
 #include "core/function/rpgp/KeyStorage.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
@@ -297,7 +298,7 @@ auto TakeEngineErrorDetail(Rust::GfrStatus err, const char* op) -> QString {
 
 auto EditSecretKeyRpgp(OpenPGPContext& ctx, const QString& fpr,
                        const char* what, const SecretKeyEdit& edit) -> GFError {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return RpgpError(GFErrorCode::kGENERAL);

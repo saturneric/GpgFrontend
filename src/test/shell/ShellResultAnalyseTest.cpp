@@ -42,6 +42,7 @@
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/DataObject.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
@@ -126,7 +127,7 @@ TEST_F(RpgpCoreTest, ShellASharedSigningKeyIsNeverAGoodSignature) {
                               "8888888888888888888888888888888888888888"};
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_NE(key_db, nullptr);
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
 

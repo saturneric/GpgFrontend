@@ -47,6 +47,7 @@
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
@@ -1565,7 +1566,7 @@ TEST_F(RpgpCoreTest, CoreDecryptUnusableStoredSecretIsNotBadPassphraseTest) {
   // Keep the metadata (which says the secret is present) but store a block
   // that is no secret key at all.
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   auto meta = key_db->GetKeyMetadata(kFixtureFpr);
   auto blocks = key_db->GetKeyBlocks(kFixtureFpr);
@@ -1614,7 +1615,7 @@ TEST_F(RpgpCoreTest, CoreVerifySharedSigningKeyNamesEveryKeyPair) {
                               "6666666666666666666666666666666666666666"};
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_NE(key_db, nullptr);
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
 

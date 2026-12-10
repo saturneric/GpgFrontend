@@ -33,6 +33,7 @@
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
@@ -285,7 +286,7 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation> {
   if (in_buffer.Empty()) return {};
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
 
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
@@ -382,7 +383,7 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                         bool secret, bool ascii, bool shortest)
     -> std::tuple<GFError, GFBuffer> {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
 
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
@@ -440,7 +441,7 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
 
 auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
                            bool ascii) -> std::tuple<GFError, GFBuffer> {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return {RpgpError(GFErrorCode::kGENERAL), {}};
@@ -549,7 +550,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 
   LOG_D() << "extracted fingerprint from revocation certificate: " << qs_fpr;
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "key database is not initialized";
     return {};

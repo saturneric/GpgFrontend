@@ -35,6 +35,7 @@
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/GpgUtils.h"
@@ -586,7 +587,7 @@ TEST_F(RpgpCoreTest, AKeyBoundAsAnotherCertificatesSubkeyStillImports) {
   ASSERT_EQ(repo.GetKeyPtr(kSecretFixtureFpr), nullptr);
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   const QString squatter = "5151515151515151515151515151515151515151";
   ASSERT_TRUE(
@@ -612,7 +613,7 @@ TEST_F(RpgpCoreTest, DeletingAKeyDeletesThatKeyNotOneSharingItsKeyId) {
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
   ASSERT_TRUE(repo.GetKeyPtr(kSecretFixtureFpr) != nullptr);
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
 
   const QString squatter = "6262626262626262626262626262626262626262";

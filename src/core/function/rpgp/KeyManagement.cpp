@@ -35,6 +35,7 @@
 #include "core/function/rpgp/KeyImportExport.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
@@ -43,7 +44,7 @@ namespace GpgFrontend {
 
 auto DeleteKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
     -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -175,7 +176,7 @@ auto RevokeSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
 auto GenerateRevCertRpgpImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
                              const QString& output_path, int reason_code,
                              const QString& reason_text) -> bool {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;

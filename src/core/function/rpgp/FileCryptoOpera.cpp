@@ -34,6 +34,7 @@
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
@@ -51,7 +52,7 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
                          const QString& in_path, bool ascii,
                          const QString& out_path,
                          const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -161,7 +162,7 @@ auto IsCleartextSignedFile(const QString& path) -> bool {
 auto DecryptFileGeneralRpgpImpl(OpenPGPContext& ctx_, bool is_archive,
                                 const QString& in_path, const QString& out_path,
                                 const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -227,7 +228,7 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
   }
 
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -264,7 +265,7 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
 auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
                         const QString& sign_path,
                         const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -305,7 +306,7 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
                              const QString& in_path, bool ascii,
                              const QString& out_path,
                              const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -427,7 +428,7 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
                                       const QString& out_path,
                                       const DataObjectPtr& data_object)
     -> GFError {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);

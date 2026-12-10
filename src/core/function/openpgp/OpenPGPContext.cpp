@@ -132,6 +132,8 @@ auto IsReservedForDeletion(const QString& path) -> bool {
   return OverlapsAny(location, sessions.reserved);
 }
 
+}  // namespace
+
 auto AcquireKeyDatabaseSession(const QString& path)
     -> QSharedPointer<GFKeyDatabase> {
   const auto location = KeyDatabasePhysicalLocation(path);
@@ -188,8 +190,6 @@ auto AcquireKeyDatabaseSession(const QString& path)
   return session;
 }
 
-}  // namespace
-
 class OpenPGPContext::Impl {
  public:
   Impl(OpenPGPContext* parent, const OpenPGPContextInitArgs& args)
@@ -199,12 +199,6 @@ class OpenPGPContext::Impl {
         key_db_name_(args.db_name),
         key_db_path_(args.db_path) {}
 
-  ~Impl() {
-    if (key_db_ != nullptr) {
-      key_db_.clear();
-    }
-  }
-
   [[nodiscard]] auto KeyDBName() const -> QString { return key_db_name_; }
 
   [[nodiscard]] auto KeyDBId() const -> QString { return args_.db_id; }
@@ -212,11 +206,6 @@ class OpenPGPContext::Impl {
   [[nodiscard]] auto KeyDBPath() const -> QString { return key_db_path_; }
 
   auto Engine() -> OpenPGPEngine { return engine_; }
-
-  auto KeyDatabase() -> QSharedPointer<GFKeyDatabase> {
-    assert(engine_ == OpenPGPEngine::kRPGP);
-    return engine_ == OpenPGPEngine::kRPGP ? key_db_ : nullptr;
-  }
 
   auto EngineVersion() -> QString {
     // only check if the operation is routable, without checking if it's fully
@@ -263,25 +252,10 @@ class OpenPGPContext::Impl {
       return false;
     }
 
-    // Only rPGP keeps its keys in the SQLite database. GnuPG never reads it,
-    // so it must not open it either: a file a newer release has upgraded would
-    // otherwise stop a GnuPG keyring from starting at all.
-    if (engine_ != OpenPGPEngine::kRPGP) return true;
-
-    // Published only once Init() has started its owner thread, so no other
-    // thread sees the database half set up. Shared with any other context on
-    // the same directory, which has already initialised it.
-    auto key_db = AcquireKeyDatabaseSession(key_db_path_);
-    good = key_db != nullptr;
-    key_db_ = key_db;
-
-    if (!good) {
-      LOG_E() << "OpenPGPContext common initialization failed, channel: "
-              << parent_->GetChannel() << ", key db name: " << key_db_name_
-              << ", key db path: " << key_db_path_
-              << ", engine: " << ConvertOpenPGPEngine2String(engine_);
-    }
-
+    // Only rPGP keeps its keys in the SQLite database, and only its context
+    // (RpgpContext) opens it. GnuPG never reads it, so it must not open it
+    // either: a file a newer release has upgraded would otherwise stop a
+    // GnuPG keyring from starting at all.
     return good;
   }
 
@@ -295,9 +269,9 @@ class OpenPGPContext::Impl {
 
   QString key_db_name_;
   QString key_db_path_;
-  // Before key_db_, so the folder is marked open until its database closes.
+  // Held until the context is gone, after RpgpContext has closed its
+  // database, so the folder is marked open until its database closes.
   std::shared_ptr<void> folder_in_use_;
-  QSharedPointer<GFKeyDatabase> key_db_;
 };
 
 OpenPGPContext::OpenPGPContext(int channel)
@@ -324,10 +298,6 @@ auto OpenPGPContext::Engine() const -> OpenPGPEngine { return p_->Engine(); }
 
 auto OpenPGPContext::EngineVersion() const -> QString {
   return p_->EngineVersion();
-}
-
-auto OpenPGPContext::KeyDatabase() -> QSharedPointer<GFKeyDatabase> {
-  return p_->KeyDatabase();
 }
 
 auto OpenPGPContext::init(const OpenPGPContextInitArgs&) -> bool {

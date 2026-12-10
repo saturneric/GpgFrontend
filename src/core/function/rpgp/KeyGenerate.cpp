@@ -30,6 +30,7 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/utils/RustUtils.h"
@@ -181,7 +182,7 @@ auto GenerateSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return RpgpError(GFErrorCode::kGENERAL);

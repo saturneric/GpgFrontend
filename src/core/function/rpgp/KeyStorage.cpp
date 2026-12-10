@@ -34,6 +34,7 @@
 #include "core/GFCoreRust.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/RustUtils.h"
 
@@ -178,7 +179,7 @@ auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
     return false;
   }
 
-  auto key_db = OpenPGPContext::GetInstance(channel).KeyDatabase();
+  auto key_db = RpgpKeyDatabase(OpenPGPContext::GetInstance(channel));
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -390,7 +391,7 @@ auto FlushKeyCacheRpgpImpl(
     OpenPGPContext& ctx, const QSharedPointer<GpgKeyPtrList>& keys_cache,
     const QSharedPointer<QMap<QString, GpgAbstractKeyPtr>>& keys_search_cache)
     -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -414,7 +415,7 @@ auto FlushKeyCacheRpgpImpl(
 
 auto GetKeyPtrRpgpImpl(OpenPGPContext& ctx, const QString& key_id, bool secret)
     -> GpgKeyPtr {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "cannot get key database for channel: " << ctx.GetChannel();
     return nullptr;
@@ -470,7 +471,7 @@ auto GetKeyVersionRpgpImpl(OpenPGPContext& ctx, const QString& fpr) -> int {
 }
 
 auto FlushKeyDatabaseRpgpImpl(OpenPGPContext& ctx) -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;

@@ -30,6 +30,7 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
 
@@ -43,7 +44,7 @@ auto BuildOpenPGPContextRpgpImpl(int channel,
                                  const OpenPGPContextInitArgs& args) -> bool {
   auto& ctx = GpgFrontend::OpenPGPContext::CreateInstance(
       channel, [=]() -> ChannelObjectPtr {
-        return BuildContext<OpenPGPContext>(channel, args);
+        return BuildContext<RpgpContext>(channel, args);
       });
 
   if (!ctx.Good()) {
