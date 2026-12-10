@@ -252,9 +252,13 @@ auto SniffParties(int channel, GFBufferView in, GFGpgRecipientListRef* out,
         GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
     if (!lease && names_any(*buffer)) return -1;
 
+    // The rows first, as GFGpgFindKeys does: a handle registered before a
+    // row builder threw would be unreachable, and blamed on the module as a
+    // leak at the sweep.
+    auto rows = rows_of(channel, *buffer);
     auto* impl = NewList<GFGpgRecipientListImpl>(origin);
     if (impl == nullptr) return -1;
-    impl->rows = rows_of(channel, *buffer);
+    impl->rows = std::move(rows);
     BuildViews(impl);
     *out = impl;
     return 0;
@@ -305,9 +309,10 @@ auto GFGpgListAddresses(int channel, int secret_only, GFStringListRef* out)
   if (!lease) return -1;
 
   try {
+    auto rows = ListKeyAddressRows(channel, secret_only != 0);
     auto* impl = NewList<GFStringListImpl>("GFGpgListAddresses");
     if (impl == nullptr) return -1;
-    impl->rows = ListKeyAddressRows(channel, secret_only != 0);
+    impl->rows = std::move(rows);
     *out = impl;
     return 0;
   } catch (...) {
@@ -365,10 +370,12 @@ namespace gf_sdk_internal {
 auto NewStringList(const QList<QString>& values, GFStringListRef* out) -> int {
   if (out == nullptr) return -1;
   try {
+    QList<QByteArray> rows;
+    rows.reserve(values.size());
+    for (const auto& v : values) rows.append(v.toUtf8());
     auto* impl = NewList<GFStringListImpl>("NewStringList");
     if (impl == nullptr) return -1;
-    impl->rows.reserve(values.size());
-    for (const auto& v : values) impl->rows.append(v.toUtf8());
+    impl->rows = std::move(rows);
     *out = impl;
     return 0;
   } catch (...) {
