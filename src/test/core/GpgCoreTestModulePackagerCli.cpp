@@ -35,6 +35,7 @@ namespace {
 struct ToolRun {
   int exit_code = -1;
   QString err;
+  QString out;
 };
 
 [[maybe_unused]] auto RunTool(const QString& program, const QStringList& args)
@@ -48,7 +49,8 @@ struct ToolRun {
   }
   return {
       process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1,
-      QString::fromUtf8(process.readAllStandardError())};
+      QString::fromUtf8(process.readAllStandardError()),
+      QString::fromUtf8(process.readAllStandardOutput())};
 }
 
 }  // namespace
@@ -105,6 +107,15 @@ TEST(ModulePackagerCliTest, AMalformedNumberIsRefused) {
       << epoch.err.toStdString();
 }
 
+// --help is asked for: the usage is the output, and nothing is an error.
+TEST(ModulePackagerCliTest, HelpGoesToStandardOutput) {
+  auto help = RunPackager({"--help"});
+  EXPECT_EQ(help.exit_code, 0);
+  EXPECT_TRUE(help.out.startsWith("usage: gf_module_packager"))
+      << help.out.toStdString();
+  EXPECT_TRUE(help.err.isEmpty()) << help.err.toStdString();
+}
+
 #endif
 
 #ifdef GF_TEST_MODULE_EXTERNALIZE
@@ -128,6 +139,14 @@ TEST(ModulePackagerCliTest, TheExternalizerRefusesAFlagWithoutItsValue) {
   EXPECT_EQ(fingerprint.exit_code, 2);
   EXPECT_TRUE(fingerprint.err.contains("--key needs a value"))
       << fingerprint.err.toStdString();
+}
+
+TEST(ModulePackagerCliTest, TheExternalizerHelpGoesToStandardOutput) {
+  auto help = RunTool(QString(GF_TEST_MODULE_EXTERNALIZE), {"--help"});
+  EXPECT_EQ(help.exit_code, 0);
+  EXPECT_TRUE(help.out.startsWith("usage: gf_module_externalize"))
+      << help.out.toStdString();
+  EXPECT_TRUE(help.err.isEmpty()) << help.err.toStdString();
 }
 
 #endif

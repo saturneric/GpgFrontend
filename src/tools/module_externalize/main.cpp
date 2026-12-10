@@ -65,8 +65,8 @@ using GpgFrontend::Tools::TakeValue;
 
 constexpr auto kTool = "gf_module_externalize";
 
-void PrintUsage(QTextStream& err) {
-  err << "usage: gf_module_externalize --input NAMESPACE_DIR|module.gfmodule\n"
+void PrintUsage(QTextStream& out) {
+  out << "usage: gf_module_externalize --input NAMESPACE_DIR|module.gfmodule\n"
       << "                             --publisher-key FILE\n"
       << "                             --output-root DIR\n"
       << "                             [--publisher-name NAME]\n"
@@ -187,7 +187,8 @@ auto main(int argc, char** argv) -> int {
     } else if (flag == "--publisher-url") {
       spec.publisher_url = value();
     } else if (flag == "-h" || flag == "--help") {
-      PrintUsage(err);
+      QTextStream out(stdout);
+      PrintUsage(out);
       return 0;
     } else {
       err << "gf_module_externalize: unknown argument: " << flag << "\n";

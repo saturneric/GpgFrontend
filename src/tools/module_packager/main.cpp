@@ -60,8 +60,8 @@
 
 namespace {
 
-void PrintUsage(QTextStream& err) {
-  err << "usage: gf_module_packager --output FILE --id ID --version V\n"
+void PrintUsage(QTextStream& out) {
+  out << "usage: gf_module_packager --output FILE --id ID --version V\n"
       << "                         --sdk-abi N --min-host-version V\n"
       << "                         --os OS --arch ARCH --qt V\n"
       << "                         [--build-id S] [--timestamp S] "
@@ -582,7 +582,10 @@ auto main(int argc, char** argv) -> int {
       spec.resources.append(GpgFrontend::Module::ModuleResourceSource{
           archive_path, source_file, {}});
     } else if (flag == "--help" || flag == "-h") {
-      PrintUsage(err);
+      // Asked for, the usage is the output; it goes to stderr only as part
+      // of a refusal.
+      QTextStream out(stdout);
+      PrintUsage(out);
       return 0;
     } else {
       err << "gf_module_packager: unknown argument: " << flag << "\n";
