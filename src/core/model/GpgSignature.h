@@ -114,6 +114,18 @@ class GF_CORE_EXPORT GpgSignature {
   [[nodiscard]] auto IsKeyExpiredAtSigning() const -> bool;
 
   /**
+   * @brief Whether the signing key had already been revoked when the
+   * signature was made.
+   *
+   * Only the rPGP engine tells the two apart. GnuPG reports a revoked key the
+   * same way whenever it was revoked, so this is always false for a gpgme
+   * signature.
+   *
+   * @return bool
+   */
+  [[nodiscard]] auto IsKeyRevokedAtSigning() const -> bool;
+
+  /**
    * @brief Whether the signature is dated in the future, beyond any clock
    * skew, and so was refused: GnuPG's time conflict, or the rPGP engine's
    * kFROM_THE_FUTURE. Its status then reads as a general error.

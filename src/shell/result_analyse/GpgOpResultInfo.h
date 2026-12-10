@@ -138,7 +138,8 @@ struct GF_SHELL_EXPORT GpgVerifySigInfo {
                             ///<   "Signing key has been revoked"
   bool rejected = false;    ///< The signature must not be relied on although
                             ///<   @ref validity names only a key state (rPGP:
-                            ///<   the key had expired before it signed)
+                            ///<   the key had expired or been revoked before
+                            ///<   it signed)
   bool trustModel = false;  ///< The engine weighed the signer's identity
                             ///<   (GnuPG's web of trust); without one (rPGP)
                             ///<   @ref validity says nothing of who signed

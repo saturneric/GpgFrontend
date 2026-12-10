@@ -81,10 +81,9 @@ auto GpgSignature::GetStatus() const -> GFError {
         return RpgpSignatureError(GFErrorCode::kSIGNATURE_EXPIRED);
       case GFSignatureStatus::kWEAK_HASH:
         return RpgpSignatureError(GFErrorCode::kUNSUPPORTED_ALGORITHM);
-      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG. For expiry, that
-      // the key was still good when it signed is kept apart from kKEY_EXPIRED
-      // by IsKeyExpiredAtSigning(); for revocation nothing keeps it, so
-      // kKEY_REVOKED_SINCE reads exactly like kKEY_REVOKED.
+      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG. That the key was
+      // still good when it signed is kept apart by IsKeyExpiredAtSigning()
+      // and IsKeyRevokedAtSigning().
       case GFSignatureStatus::kKEY_EXPIRED_SINCE:
         return RpgpSignatureError(GFErrorCode::kKEY_EXPIRED);
       case GFSignatureStatus::kKEY_REVOKED_SINCE:
@@ -192,6 +191,11 @@ auto GpgSignature::GetFingerprint() const -> QString {
 auto GpgSignature::IsKeyExpiredAtSigning() const -> bool {
   return gf_signature_ref_ != nullptr &&
          gf_signature_ref_->status == GFSignatureStatus::kKEY_EXPIRED;
+}
+
+auto GpgSignature::IsKeyRevokedAtSigning() const -> bool {
+  return gf_signature_ref_ != nullptr &&
+         gf_signature_ref_->status == GFSignatureStatus::kKEY_REVOKED;
 }
 
 auto GpgSignature::IsFromTheFuture() const -> bool {

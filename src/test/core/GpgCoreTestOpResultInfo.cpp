@@ -387,4 +387,36 @@ TEST(GpgOpResultInfoTest, ASignatureByANeverValidKeyIsNotAccepted) {
       << analyse.GetOpInfo().description.toStdString();
 }
 
+// A signature made after its key was revoked was worded, and graded, like one
+// made while the key was good.
+TEST(GpgOpResultInfoTest, ASignatureByAnAlreadyRevokedKeyIsRejected) {
+  static constexpr int kUnusedChannel = 4099;
+
+  const auto analysed = [](GFSignatureStatus status) {
+    GFSignature sig;
+    sig.issuer_fpr = u"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"_s;
+    sig.status = status;
+    GFVerifyResult result;
+    result.signatures.append(sig);
+    auto analyse = std::make_unique<GpgVerifyResultAnalyse>(
+        kUnusedChannel, GFError{}, GpgVerifyResult(result));
+    analyse->Analyse();
+    return analyse;
+  };
+
+  const auto before = analysed(GFSignatureStatus::kKEY_REVOKED);
+  EXPECT_LT(before->GetStatus(), 0);
+  ASSERT_EQ(before->GetOpInfo().signatures.size(), 1);
+  EXPECT_TRUE(before->GetOpInfo().signatures.front().rejected);
+  EXPECT_TRUE(before->GetResultReport().contains("already been revoked"))
+      << before->GetResultReport().toStdString();
+
+  const auto since = analysed(GFSignatureStatus::kKEY_REVOKED_SINCE);
+  EXPECT_LT(since->GetStatus(), 0);
+  ASSERT_EQ(since->GetOpInfo().signatures.size(), 1);
+  EXPECT_FALSE(since->GetOpInfo().signatures.front().rejected);
+  EXPECT_FALSE(since->GetResultReport().contains("already been revoked"))
+      << since->GetResultReport().toStdString();
+}
+
 }  // namespace GpgFrontend::Test

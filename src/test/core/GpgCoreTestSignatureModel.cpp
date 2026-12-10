@@ -152,6 +152,21 @@ TEST(SignatureModelTest, ValidityFollowsTheStatusWithoutATrustModel) {
   EXPECT_EQ(GpgSignature(sig).GetValidity(), GpgValidity::kMARGINAL);
 }
 
+// rPGP tells a signature made after the revocation from one made before it;
+// the second used to read exactly like the first.
+TEST(SignatureModelTest, ARevocationBeforeSigningIsToldApart) {
+  GFSignature sig;
+  sig.status = GFSignatureStatus::kKEY_REVOKED;
+  EXPECT_TRUE(GpgSignature(sig).IsKeyRevokedAtSigning());
+  EXPECT_EQ(GpgSignature(sig).GetStatus().code, GFErrorCode::kKEY_REVOKED);
+
+  sig.status = GFSignatureStatus::kKEY_REVOKED_SINCE;
+  EXPECT_FALSE(GpgSignature(sig).IsKeyRevokedAtSigning());
+  EXPECT_EQ(GpgSignature(sig).GetStatus().code, GFErrorCode::kKEY_REVOKED);
+
+  EXPECT_FALSE(GpgSignature().IsKeyRevokedAtSigning());
+}
+
 namespace {
 
 /// A key that can do everything: a certifying and signing primary and an

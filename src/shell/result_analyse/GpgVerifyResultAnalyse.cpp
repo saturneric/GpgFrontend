@@ -366,13 +366,22 @@ auto GpgFrontend::GpgVerifyResultAnalyse::analyse_signature(
       break;
     case GFErrorCode::kKEY_REVOKED:
       stream_ << tr("Key Revoked") << Qt::endl;
-      stream_ << "  - "
-              << tr("The signature is mathematically valid but the signing "
-                    "key has been revoked")
-              << Qt::endl;
+      if (sign.IsKeyRevokedAtSigning()) {
+        // rPGP: the key was revoked before it made this signature.
+        stream_ << "  - "
+                << tr("The signing key had already been revoked when this "
+                      "signature was made")
+                << Qt::endl;
+      } else {
+        stream_ << "  - "
+                << tr("The signature is mathematically valid but the signing "
+                      "key has been revoked")
+                << Qt::endl;
+      }
       print_signer(stream_, sign, signer);
       setStatus(-1);
       sig_info.validity = GpgSigValidity::kKEY_REVOKED;
+      sig_info.rejected = sign.IsKeyRevokedAtSigning();
       break;
     case GFErrorCode::kSIGNATURE_EXPIRED:
       stream_ << tr("Signature Expired") << Qt::endl;
