@@ -140,6 +140,11 @@ jobs:
         with:
           cache: ${{ env.CACHE_OK != '0' }}
 
+      # The screenshot mode's own tests (scenario contracts, the env hash
+      # shared with scripts/shot, the faked-clock checks) are compiled only
+      # into a tree that builds the mode, and this is the tree the unit gate
+      # runs. The mode adds a hidden command-line branch and drops " Testing"
+      # from the display name; nothing from this job is shipped.
       - name: Build GpgFrontend
         run: |
           cmake -B ${{github.workspace}}/build -G Ninja \
@@ -148,6 +153,7 @@ jobs:
             -DGPGFRONTEND_BUILD_FLAVOR=installed \
             -DGPGFRONTEND_LINK_GPGME_INTO_CORE=ON \
             -DGPGFRONTEND_BUILD_TESTS=ON \
+            -DGPGFRONTEND_BUILD_SCREENSHOT_MODE=ON \
             -DGPGFRONTEND_MODULES_BUILD_TESTS=ON
           cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -- -v
 
