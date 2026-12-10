@@ -79,6 +79,20 @@ TEST(BootContextTest, ADeepRestartKeepsAHandedOverPackage) {
   EXPECT_EQ(DeepRestartArguments(args, {}), args);
 }
 
+// `-v` and `-h` print and leave; asked for over SSH without a display, the
+// QApplication made before the command line was read ended the process first.
+TEST(BootContextTest, TheVersionAndTheHelpAreToldApart) {
+  for (const auto& option :
+       {u"-v"_s, u"--version"_s, u"-h"_s, u"--help"_s, u"--help-all"_s}) {
+    EXPECT_TRUE(AsksForVersionOrHelp({u"--profile"_s, u"work"_s, option}))
+        << option.toStdString();
+  }
+  EXPECT_FALSE(AsksForVersionOrHelp({}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"-e"_s}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"--profile"_s, u"-version"_s}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"/home/me/version.gfp"_s}));
+}
+
 // Teardown that could not stop every thread leaves the singletons to the
 // operating system. They have to stay usable for those threads, and the
 // static that owns them must no longer free them at exit, under them.

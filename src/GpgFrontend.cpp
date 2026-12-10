@@ -85,6 +85,21 @@ auto main(int argc, char* argv[]) -> int {
   }
 #endif
 
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+  // The version and the help need no window, but the QApplication below needs
+  // a display to start at all: over SSH without one, Qt ended the process
+  // before either was printed.
+  if (!qEnvironmentVariableIsSet("DISPLAY") &&
+      !qEnvironmentVariableIsSet("WAYLAND_DISPLAY") &&
+      !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+    QStringList arguments;
+    for (int i = 1; i < argc; ++i) arguments << QString::fromLocal8Bit(argv[i]);
+    if (GpgFrontend::AsksForVersionOrHelp(arguments)) {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+  }
+#endif
+
   auto const ctx =
       QSharedPointer<GpgFrontend::GpgFrontendContext>::create(argc, argv);
 

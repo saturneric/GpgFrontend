@@ -47,6 +47,14 @@ using RelaunchFunction =
 void SetApplicationIdentity();
 
 /**
+ * @brief Whether @p arguments ask for the version or the help, which are
+ * printed and need no window.
+ *
+ * @param arguments the command line, the program left out
+ */
+auto AsksForVersionOrHelp(const QStringList &arguments) -> bool;
+
+/**
  * @brief The arguments a deep restart starts the next instance with.
  *
  * This process's own, and the package the platform handed over outside them

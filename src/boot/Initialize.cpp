@@ -30,6 +30,7 @@
 
 #include <sodium.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -423,6 +424,16 @@ void SetApplicationIdentity() {
 
 void ReleaseProfile() {
   ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
+}
+
+auto AsksForVersionOrHelp(const QStringList &arguments) -> bool {
+  // As the desktop's parser spells them, the help options included that
+  // QCommandLineParser::addHelpOption() adds.
+  static const QStringList kOptions{
+      u"-v"_s, u"--version"_s, u"-h"_s, u"--help"_s, u"-?"_s, u"--help-all"_s};
+  return std::any_of(
+      arguments.cbegin(), arguments.cend(),
+      [](const QString &argument) { return kOptions.contains(argument); });
 }
 
 auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
