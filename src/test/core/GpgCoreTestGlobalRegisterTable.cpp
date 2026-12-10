@@ -26,6 +26,7 @@
  *
  */
 
+#include <algorithm>
 #include <thread>
 #include <vector>
 
@@ -184,6 +185,35 @@ TEST_F(GFCoreTest, GRTRemoveKeepsALeafThatHasChildren) {
   EXPECT_EQ(Module::RetrieveRTValueTypedOrDefault("test.grt.parent", "node",
                                                   QString{}),
             QString("value"));
+}
+
+// An empty key names the namespace for every method, not only for removal:
+// it used to be a child called "" for the others, so listing the namespace's
+// keys through it found nothing.
+TEST_F(GFCoreTest, GRTAnEmptyKeyNamesTheNamespaceEverywhere) {
+  Module::UpsertRTValue("test.grt.empty_key", "a", 1);
+  Module::UpsertRTValue("test.grt.empty_key", "b", 2);
+
+  auto keys = Module::ListRTChildKeys("test.grt.empty_key", {});
+  std::sort(keys.begin(), keys.end());
+  EXPECT_EQ(keys, (QList<QString>{"a", "b"}));
+  EXPECT_EQ(Module::ListRTChildKeys("test.grt.empty_key", {}),
+            Module::ListRTChildKeys("test.grt", "empty_key"));
+
+  // A value under the empty key is the namespace node's own value.
+  Module::UpsertRTValue("test.grt.empty_key", {}, QString("ns"));
+  EXPECT_EQ(
+      Module::RetrieveRTValueTypedOrDefault("test.grt", "empty_key", QString{}),
+      QString("ns"));
+  EXPECT_EQ(Module::RetrieveRTValueTypedOrDefault("test.grt.empty_key", {},
+                                                  QString{}),
+            QString("ns"));
+  EXPECT_FALSE(
+      Module::ListRTChildKeys("test.grt.empty_key", {}).contains(QString{}));
+
+  EXPECT_TRUE(Module::RemoveRTValue("test.grt.empty_key", {}));
+  EXPECT_TRUE(Module::ListRTChildKeys("test.grt.empty_key", {}).empty());
+  EXPECT_FALSE(Module::ListRTChildKeys("test.grt", {}).contains("empty_key"));
 }
 
 TEST_F(GFCoreTest, GRTTreeModelDropsRemovedRowsOnRefresh) {

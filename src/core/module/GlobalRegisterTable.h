@@ -69,7 +69,8 @@ class GlobalRegisterTable : public QObject {
    * and emits SignalPublish.
    *
    * @param ns namespace string
-   * @param key key string within the namespace
+   * @param key key string within the namespace; empty names the namespace
+   * itself, as for every method here
    * @param value typed value to store
    * @return true on success
    */
@@ -131,7 +132,7 @@ class GlobalRegisterTable : public QObject {
    * @brief List all direct child keys under the given namespace/key node.
    *
    * @param n namespace string
-   * @param k parent key string
+   * @param k parent key string; empty lists the namespace's own keys
    * @return list of child key strings
    */
   auto ListChildKeys(Namespace n, Key k) -> QList<Key>;

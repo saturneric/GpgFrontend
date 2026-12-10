@@ -80,8 +80,7 @@ class GlobalRegisterTable::Impl {
   }
 
   auto RemoveKV(const Namespace& n, const Key& k) -> bool {
-    // An empty key names the namespace itself.
-    QStringList const segments = k.isEmpty() ? n.split('.') : segments_of(n, k);
+    QStringList const segments = segments_of(n, k);
 
     {
       std::unique_lock lock(lock_);
@@ -196,8 +195,12 @@ class GlobalRegisterTable::Impl {
   }
 
  private:
-  /// The path of key @p k in namespace @p n, one node per segment.
+  /// The path of key @p k in namespace @p n, one node per segment. An empty
+  /// key names the namespace itself, for every method alike: removing it
+  /// removes the namespace, listing it lists the namespace's keys, and a
+  /// value published under it sits on the namespace's own node.
   static auto segments_of(const Namespace& n, const Key& k) -> QStringList {
+    if (k.isEmpty()) return n.split('.');
     return (n + "." + k).split('.');
   }
 
