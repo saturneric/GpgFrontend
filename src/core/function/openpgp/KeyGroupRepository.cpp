@@ -261,8 +261,7 @@ void KeyGroupRepository::fetch_key_groups() {
 
     auto node =
         SecureCreateSharedObject<GpgKeyGroupTreeNode>(GpgKeyGroup{key_group});
-    node->key_group->SetKeyGroupGetter(this);
-    key_groups_forest_.insert(key_group.id, node);
+      key_groups_forest_.insert(key_group.id, node);
   }
 
   build_gpg_key_group_tree();
@@ -345,6 +344,16 @@ void KeyGroupRepository::check_all_key_groups() {
             << "ids: " << node->key_group->KeyIds()
             << "status: " << node->disabled;
   }
+
+  // The answer goes on the group itself, so reading it later asks no engine.
+  // A group already handed out is a snapshot others may be reading, as in
+  // GpgKeyGroupTreeNode::Apply(): a changed answer goes on a copy.
+  for (const auto& node : key_groups_forest_) {
+    if (node->key_group->IsDisabled() == node->disabled) continue;
+    auto stamped = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
+    stamped->SetDisabled(node->disabled);
+    node->key_group = stamped;
+  }
 }
 
 auto KeyGroupRepository::FlushCache() -> bool {
@@ -385,7 +394,6 @@ void KeyGroupRepository::build_gpg_key_group_tree() {
 void KeyGroupRepository::AddKeyGroup(const GpgKeyGroup& key_group) {
   QMutexLocker locker(&mutex_);
   auto node = SecureCreateSharedObject<GpgKeyGroupTreeNode>(key_group);
-  node->key_group->SetKeyGroupGetter(this);
 
   // Overwriting the map entry alone would free the old node while its parents
   // and children still point at it.

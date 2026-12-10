@@ -1442,6 +1442,35 @@ TEST_P(GpgCoreEngineTest, ASubkeyRecipientIsEncryptedTo) {
   DeleteKey(second);
 }
 
+// A group says whether it can be used without reaching an engine: the
+// repository stamps the answer on it when it checks the groups, and a group
+// already handed out keeps the answer it was handed out with.
+TEST_P(GpgCoreEngineTest, AKeyGroupCarriesTheAnswerOfItsLastCheck) {
+  auto member = GenerateFullKey("stamped_member");
+  ASSERT_TRUE(member != nullptr);
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+
+  GpgKeyGroup group("stamped group", {}, {}, {});
+  const auto id = group.ID();
+  // Not checked by any repository yet.
+  EXPECT_TRUE(group.IsDisabled());
+  groups.AddKeyGroup(group);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(id, member));
+
+  const auto usable = groups.KeyGroup(id);
+  ASSERT_TRUE(usable != nullptr);
+  EXPECT_FALSE(usable->IsDisabled());
+
+  // The member goes; the next check stamps a new copy.
+  DeleteKey(member);
+  EXPECT_TRUE(groups.FlushCache());
+  ASSERT_TRUE(groups.KeyGroup(id) != nullptr);
+  EXPECT_TRUE(groups.KeyGroup(id)->IsDisabled());
+  EXPECT_FALSE(usable->IsDisabled());
+
+  EXPECT_TRUE(groups.Remove(id));
+}
+
 // Adding a group under an id that is already there replaces it. It used to
 // overwrite the map entry and free the old node while the group holding it
 // still pointed at it.

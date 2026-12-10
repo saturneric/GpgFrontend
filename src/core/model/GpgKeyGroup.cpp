@@ -28,8 +28,6 @@
 
 #include "core/model/GpgKeyGroup.h"
 
-#include "core/function/openpgp/ChannelHandle.h"
-#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
@@ -78,18 +76,7 @@ auto GpgKeyGroup::IsExpired() const -> bool { return false; }
 
 auto GpgKeyGroup::IsRevoked() const -> bool { return false; }
 
-auto GpgKeyGroup::IsDisabled() const -> bool {
-  if (channel_ < 0) return true;
-
-  // The repository belongs to its key database's channel and is reclaimed
-  // with it, so it is looked up again rather than kept: a group a view still
-  // holds after a database switch reads as disabled instead of reaching a
-  // freed repository.
-  auto why = EngineAccessError::kUNKNOWN;
-  const auto lease = TryAcquireEngineLease(channel_, &why);
-  if (!lease && why != EngineAccessError::kUNKNOWN) return true;
-  return KeyGroupRepository::GetInstance(channel_).IsKeyGroupDisabled(ID());
-}
+auto GpgKeyGroup::IsDisabled() const -> bool { return disabled_; }
 
 auto GpgKeyGroup::KeyType() const -> GpgAbstractKeyType {
   return GpgAbstractKeyType::kGPG_KEYGROUP;
@@ -135,7 +122,5 @@ void GpgKeyGroup::SetEmail(QString email) { email_ = std::move(email); }
 
 void GpgKeyGroup::SetComment(QString comment) { comment_ = std::move(comment); }
 
-void GpgKeyGroup::SetKeyGroupGetter(KeyGroupRepository *getter) {
-  channel_ = getter != nullptr ? getter->GetChannel() : -1;
-}
+void GpgKeyGroup::SetDisabled(bool disabled) { disabled_ = disabled; }
 }  // namespace GpgFrontend

@@ -174,10 +174,15 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   void SetComment(QString comment);
 
   /**
-   * @brief Tie this group to a repository's channel, or to none for nullptr.
+   * @brief Set whether this group can be used.
    *
+   * Plain setter: KeyGroupRepository works the answer out (every member still
+   * there and able to encrypt) and stamps it on the groups it hands out. A
+   * group no repository has checked reads as disabled.
+   *
+   * @param disabled true when the group cannot be used
    */
-  void SetKeyGroupGetter(KeyGroupRepository*);
+  void SetDisabled(bool disabled);
 
  private:
   QString id_;
@@ -187,7 +192,9 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   QStringList key_ids_;
   QDateTime creation_time_;
 
-  int channel_ = -1;  ///< the repository's channel, -1 for none
+  /// Stamped by KeyGroupRepository when it checks the groups; a group handed
+  /// out keeps the answer of that check, so reading it reaches no engine.
+  bool disabled_ = true;
 };
 
 }  // namespace GpgFrontend
