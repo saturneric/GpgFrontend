@@ -450,6 +450,16 @@ jobs:
       - name: Check The UI Catalog
         run: python3 scripts/check_ui_catalog.py
 
+      # The m_notes editor page: its JavaScript tests, and the committed
+      # dist/ rebuilt from the sources and the pinned package-lock.json and
+      # compared byte for byte. The runner's Node runs the JavaScript actions
+      # already; the tests need 18 or later (node --test).
+      - name: Check The Notes Editor
+        timeout-minutes: 10
+        run: |
+          node --version
+          scripts/build_note_editor.sh --check
+
       - name: ccache
         if: env.CACHE_OK != '0'
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
