@@ -129,19 +129,15 @@ auto KeySetExpireDateDialog::humanize_remaining(const QDateTime& target)
   months %= 12;
   const auto days = from.addMonths((years * 12) + months).daysTo(to);
 
-  // Spelled out per number instead of tr("%n year(s)"): without a translator
-  // loaded Qt substitutes the count but keeps the literal "(s)", which reads as
-  // "1 year(s)" in the untranslated build.
+  // Plural forms: the English catalog, always installed beneath the chosen
+  // one, spells them out, so no "(s)" is ever shown.
   QStringList parts;
-  if (years > 0) {
-    parts << (years == 1 ? tr("1 year") : tr("%1 years").arg(years));
-  }
-  if (months > 0) {
-    parts << (months == 1 ? tr("1 month") : tr("%1 months").arg(months));
-  }
+  if (years > 0) parts << tr("%n year(s)", nullptr, years);
+  if (months > 0) parts << tr("%n month(s)", nullptr, months);
   // Days would only add noise once the span is measured in years.
-  if (years == 0 && (days > 0 || parts.isEmpty())) {
-    parts << (days == 1 ? tr("1 day") : tr("%1 days").arg(days));
+  const auto day_count = static_cast<int>(days);
+  if (years == 0 && (day_count > 0 || parts.isEmpty())) {
+    parts << tr("%n day(s)", nullptr, day_count);
   }
 
   return parts.join(tr(", "));
