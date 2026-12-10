@@ -142,6 +142,8 @@ struct RendererLog {
   int cleared = 0;
   int destroyed = 0;
   bool refuse_create = false;
+  /// Withdraws itself inside create, as an engine that fails at once does.
+  bool withdraw_in_create = false;
   QString last_session;
   QByteArray last_document;
   QList<QPointer<QWidget>> widgets;
@@ -153,6 +155,9 @@ auto FakeCreate(void*, uint64_t, const GFHtmlViewPolicy* policy) -> void* {
   ++g_renderer.created;
   auto* w = new QWidget();
   g_renderer.widgets.append(w);
+  if (g_renderer.withdraw_in_create) {
+    GFHtmlProviderUnregister(g_part_ctx, "fake");
+  }
   return w;
 }
 auto FakeLoad(void*, uint64_t, const char* session, GFBufferView document)
@@ -573,6 +578,33 @@ TEST_F(HtmlViewTest, ARendererThatRefusesAtRunTimeCreatesNothing) {
         GF_HTML_VIEW_E_FAILED);
     EXPECT_EQ(HtmlViewService::Instance().ViewCount(), 0);
   });
+}
+
+TEST_F(HtmlViewTest, ARendererThatWithdrawsWhileCreatingLeavesNoView) {
+  // An engine that fails at once withdraws inside its own create. The view
+  // it was making must fail, so the consumer shows the source, and not be
+  // kept waiting for a renderer that is gone.
+  register_fake();
+  g_renderer.withdraw_in_create = true;
+  QWidget* slot = nullptr;
+  const auto instance = make_instance(consumer_, kConsumer, &slot);
+  RunOnMainThread([&] {
+    uint64_t view = 0;
+    EXPECT_EQ(
+        GFHtmlViewCreate(consumer_(), instance, slot, GF_HTML_VIEW_PRESET_MAIL,
+                         &OnEvent, nullptr, &view),
+        GF_HTML_VIEW_E_FAILED);
+    EXPECT_EQ(view, 0U);
+    EXPECT_EQ(HtmlViewService::Instance().ViewCount(), 0);
+    EXPECT_EQ(GFHtmlViewAvailable(consumer_(), GF_HTML_VIEW_PRESET_MAIL),
+              GF_HTML_VIEW_E_UNAVAILABLE);
+  });
+  Settle();
+  EXPECT_EQ(g_renderer.created, 1);
+  EXPECT_EQ(g_renderer.destroyed, 1) << "told to let the half-made view go";
+  ASSERT_EQ(g_renderer.widgets.size(), 1);
+  EXPECT_TRUE(g_renderer.widgets.front().isNull()) << "and its widget";
+  EXPECT_EQ(g_events.lost, 0) << "never created, so never lost";
 }
 
 TEST_F(HtmlViewTest, ARendererMayRegisterFromItsActivationThread) {

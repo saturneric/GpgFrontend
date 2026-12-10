@@ -221,6 +221,14 @@ auto HtmlViewService::CreateView(const QString& caller, quint64 instance,
   const auto id = new_id();
   auto* widget = provider->info.renderer->Create(id, *policy);
   if (widget == nullptr) return kFAILED;
+  // The renderer withdrew while it made the widget (an engine that failed
+  // at once): the drain found no view of it to destroy, and none is made
+  // now. Recorded, it would wait for a renderer that is gone.
+  if (provider->draining) {
+    provider->info.renderer->Destroyed(id);
+    widget->deleteLater();
+    return kFAILED;
+  }
 
   auto* frame = Embedded::MountInSlot(target, widget, u"GFHtmlViewFrame"_s);
 
