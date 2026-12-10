@@ -192,6 +192,16 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   bool plain_tar_only = false;
 
   /**
+   * @brief Asked as file data is written to the destination, with the bytes
+   * written so far; returning false stops the walk, which then fails as a
+   * refusal does (the reason says it was stopped).
+   *
+   * For a caller that lets a person stop a long extraction: without it, a
+   * stop is seen only once the whole archive is out. Empty: never asked.
+   */
+  std::function<bool(qint64 written)> keep_going;
+
+  /**
    * @brief The historical behaviour, for archives the user built themselves.
    *
    * @return a policy with no limits and links allowed, as long as a symbolic

@@ -774,6 +774,53 @@ TEST(ArchiveFileOperatorTest, EnforcesPerEntryAndTotalSizeLimits) {
   }
 }
 
+// A long extraction can be stopped while it writes: keep_going hears the
+// bytes written so far, and a "no" ends the walk there, said as stopped.
+TEST(ArchiveFileOperatorTest, AnExtractionStopsWhenAskedTo) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  QByteArray tar;
+  for (int i = 0; i < 2; ++i) {
+    tar.append(TarHeader(QByteArray("f") + QByteArray::number(i), '0', 1024));
+    tar.append(TarPad(QByteArray(1024, 'z')));
+  }
+  tar.append(TarEnd());
+  const auto archive = temp_dir.path() + "/two.tar";
+  {
+    QFile file(archive);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_EQ(file.write(tar), tar.size());
+  }
+
+  // Asked all the way: everything is written, the count running on across
+  // entries.
+  auto policy = ArchiveExtractPolicy::Permissive();
+  QList<qint64> heard;
+  policy.keep_going = [&heard](qint64 written) {
+    heard << written;
+    return true;
+  };
+  const auto whole = temp_dir.path() + "/whole";
+  ASSERT_TRUE(QDir().mkpath(whole));
+  EXPECT_EQ(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, whole, policy),
+            0U);
+  ASSERT_FALSE(heard.isEmpty());
+  EXPECT_EQ(heard.last(), 2048);
+  EXPECT_TRUE(QFileInfo::exists(whole + "/f1"));
+
+  // Stopped in the first entry: nothing after it is written.
+  policy.keep_going = [](qint64) { return false; };
+  const auto stopped = temp_dir.path() + "/stopped";
+  ASSERT_TRUE(QDir().mkpath(stopped));
+  QString reason;
+  EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, stopped, policy, {}, {}, &reason),
+            0U);
+  EXPECT_EQ(reason, "it was stopped");
+  EXPECT_FALSE(QFileInfo::exists(stopped + "/f1"));
+}
+
 TEST(ArchiveFileOperatorTest, StrictRemovesDestinationOnAbort) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());

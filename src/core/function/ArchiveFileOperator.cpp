@@ -55,9 +55,14 @@ constexpr unsigned kPermSetGid = 02000;
  * The count comes from the data blocks rather than from the header's declared
  * size: a hostile archive is free to declare one byte and deliver a gigabyte,
  * and the ceiling has to hold against the bytes that are really written.
+ *
+ * @p keep_going, when set, hears the entry's bytes written after each block;
+ * false stops the copy, with @p stopped set.
  */
 auto CopyData(struct archive *ar, struct archive *aw, qint64 max_entry_bytes,
-              qint64 remaining_total, qint64 &written) -> int {
+              qint64 remaining_total, qint64 &written,
+              const std::function<bool(qint64)> &keep_going, bool &stopped)
+    -> int {
   int r;
   const void *buff;
   size_t size;
@@ -89,6 +94,10 @@ auto CopyData(struct archive *ar, struct archive *aw, qint64 max_entry_bytes,
       LOG_W() << "archive_write_data_block() failed: "
               << archive_error_string(aw);
       return r;
+    }
+    if (keep_going && !keep_going(written)) {
+      stopped = true;
+      return ARCHIVE_FATAL;
     }
   }
 }
@@ -1568,12 +1577,23 @@ auto ExtractArchiveSync(
                                    : policy.max_total_bytes - total_written;
 
         qint64 written = 0;
-        r = CopyData(archive, ext, policy.max_entry_bytes, remaining, written);
+        bool stopped = false;
+        const auto before = total_written;
+        const auto keep_going =
+            policy.keep_going
+                ? std::function<bool(qint64)>([&policy, before](qint64 n) {
+                    return policy.keep_going(before + n);
+                  })
+                : std::function<bool(qint64)>();
+        r = CopyData(archive, ext, policy.max_entry_bytes, remaining, written,
+                     keep_going, stopped);
         total_written += written;
         if (r != ARCHIVE_OK) {
-          note(QString("entry \"%1\" could not be written here: %2")
-                   .arg(relative_path,
-                        QString::fromUtf8(archive_error_string(ext))));
+          note(stopped
+                   ? QString("it was stopped")
+                   : QString("entry \"%1\" could not be written here: %2")
+                         .arg(relative_path,
+                              QString::fromUtf8(archive_error_string(ext))));
           ret = -1;
           break;
         }
