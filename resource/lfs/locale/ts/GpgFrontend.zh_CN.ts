@@ -1937,6 +1937,11 @@
         <source>Status</source>
         <translation>状态</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="186"/>
+        <source>Hidden recipient</source>
+        <translation>隐藏的接收者</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgEncryptResultAnalyse</name>
@@ -5430,6 +5435,21 @@ GpgFrontend 现在将尝试导入密钥。</translation>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="119"/>
         <source>The two PINs do not match.</source>
         <translation>两次输入的PIN不匹配。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="241"/>
+        <source>Confirm Your PIN</source>
+        <translation>确认您的 PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="242"/>
+        <source>Enter the current PIN to change how the application key is protected.</source>
+        <translation>输入当前 PIN 以更改应用密钥的保护方式。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="245"/>
+        <source>Continue</source>
+        <translation>继续</translation>
     </message>
 </context>
 <context>
@@ -18344,6 +18364,16 @@ Would you like to fetch these keys from the key server?</source>
     <message>
         <source>Anyone who gets this file can read your keys and everything in the profile, and can change it before you import it.</source>
         <translation type="vanished">任何获取此文件的人都可以读取您的密钥及配置文件中的所有内容，并可在您导入之前对其进行修改。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="294"/>
+        <source>Replace File</source>
+        <translation>替换文件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="295"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>“%1”已存在。要替换吗？</translation>
     </message>
 </context>
 <context>

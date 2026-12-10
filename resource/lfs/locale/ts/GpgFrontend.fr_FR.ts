@@ -1951,6 +1951,11 @@
         <source>Status</source>
         <translation>État</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="186"/>
+        <source>Hidden recipient</source>
+        <translation>Destinataire masqué</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgEncryptResultAnalyse</name>
@@ -5447,6 +5452,21 @@ GpgFrontend va maintenant essayer d&apos;importer la ou les clés.</translation>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="119"/>
         <source>The two PINs do not match.</source>
         <translation>Les deux codes PIN ne correspondent pas.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="241"/>
+        <source>Confirm Your PIN</source>
+        <translation>Confirmez votre code PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="242"/>
+        <source>Enter the current PIN to change how the application key is protected.</source>
+        <translation>Saisissez le code PIN actuel pour modifier la protection de la clé de l&apos;application.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="245"/>
+        <source>Continue</source>
+        <translation>Continuer</translation>
     </message>
 </context>
 <context>
@@ -18411,6 +18431,16 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
     <message>
         <source>Anyone who gets this file can read your keys and everything in the profile, and can change it before you import it.</source>
         <translation type="vanished">Quiconque obtient ce fichier peut lire vos clés et tout le contenu du profil, et peut le modifier avant que vous ne l&apos;importiez.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="294"/>
+        <source>Replace File</source>
+        <translation>Remplacer le fichier</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="295"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>« %1 » existe déjà. Le remplacer ?</translation>
     </message>
 </context>
 <context>

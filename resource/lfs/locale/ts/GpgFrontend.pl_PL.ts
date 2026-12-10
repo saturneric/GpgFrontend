@@ -1965,6 +1965,11 @@
         <source>Status</source>
         <translation>Status</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="186"/>
+        <source>Hidden recipient</source>
+        <translation>Ukryty odbiorca</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgEncryptResultAnalyse</name>
@@ -5408,6 +5413,21 @@ GpgFrontend spróbuje teraz zaimportować klucz(e).</translation>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="119"/>
         <source>The two PINs do not match.</source>
         <translation>Oba PIN-y nie są zgodne.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="241"/>
+        <source>Confirm Your PIN</source>
+        <translation>Potwierdź PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="242"/>
+        <source>Enter the current PIN to change how the application key is protected.</source>
+        <translation>Wprowadź bieżący PIN, aby zmienić sposób ochrony klucza aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="245"/>
+        <source>Continue</source>
+        <translation>Dalej</translation>
     </message>
 </context>
 <context>
@@ -17749,6 +17769,16 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
     <message>
         <source>Export</source>
         <translation type="vanished">Eksportuj</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="294"/>
+        <source>Replace File</source>
+        <translation>Zastąp plik</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="295"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>„%1” już istnieje. Zastąpić?</translation>
     </message>
 </context>
 <context>

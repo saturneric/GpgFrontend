@@ -1937,6 +1937,11 @@
         <source>Status</source>
         <translation>Durum</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/result_analyse/GpgDecryptResultAnalyse.cpp" line="186"/>
+        <source>Hidden recipient</source>
+        <translation>Gizli alıcı</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgEncryptResultAnalyse</name>
@@ -5370,6 +5375,21 @@ Devam etmek istiyor musunuz?</translation>
         <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="119"/>
         <source>The two PINs do not match.</source>
         <translation>İki PIN eşleşmiyor.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="241"/>
+        <source>Confirm Your PIN</source>
+        <translation>PIN&apos;inizi onaylayın</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="242"/>
+        <source>Enter the current PIN to change how the application key is protected.</source>
+        <translation>Uygulama anahtarının nasıl korunduğunu değiştirmek için geçerli PIN&apos;i girin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/SecretPrompt.cpp" line="245"/>
+        <source>Continue</source>
+        <translation>Devam</translation>
     </message>
 </context>
 <context>
@@ -17154,6 +17174,16 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
     <message>
         <source>Choose where to save the file to continue.</source>
         <translation type="vanished">Devam etmek için dosyanın kaydedileceği yeri seçin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="294"/>
+        <source>Replace File</source>
+        <translation>Dosyayı değiştir</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/profile/ProfileExportDialog.cpp" line="295"/>
+        <source>&quot;%1&quot; already exists. Replace it?</source>
+        <translation>&quot;%1&quot; zaten var. Değiştirilsin mi?</translation>
     </message>
 </context>
 <context>
