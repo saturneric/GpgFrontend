@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <algorithm>
 #include <array>
 
 #include "GpgFrontendTest.h"
@@ -40,6 +41,7 @@
 #include "core/module/ModuleSdkBridge.h"
 #include "core/utils/GpgUtils.h"
 #include "host/SdkTestContext.h"
+#include "sdk/GFSDK.hpp"
 #include "sdk/GFSDKBuffer.h"
 #include "sdk/GFSDKBuffer.hpp"
 #include "sdk/GFSDKGpg.h"
@@ -513,6 +515,57 @@ TEST_P(GpgCoreEngineTest, SdkASignerRowNamesTheSigningKeyWithoutVerifying) {
   EXPECT_EQ(QString::fromUtf8(row->primary_fingerprint), key->Fingerprint());
   GFGpgRecipientRelease(Ctx(), list);
 
+  DeleteKey(key);
+}
+
+// The C++ forms of the key lists: every row copied out, the appended field
+// read where the host's row has it, and every list released.
+TEST_P(GpgCoreEngineTest, SdkTheListWrappersCopyTheRowsAndReleaseTheLists) {
+  auto key = GenerateFullKey("sdk_list_wrappers");
+  ASSERT_TRUE(key != nullptr);
+  const auto before = GFListOutstandingCount(Ctx());
+
+  const auto briefs = gf::sdk::FindKeys(Ctx(), Channel(), key->Email());
+  const auto brief =
+      std::find_if(briefs.cbegin(), briefs.cend(), [&](const auto& b) {
+        return b.fingerprint.toUpper() == key->Fingerprint().toUpper();
+      });
+  ASSERT_NE(brief, briefs.cend());
+  EXPECT_EQ(brief->usability, GF_KEY_USABLE);
+  EXPECT_TRUE(brief->can_encrypt);
+  EXPECT_TRUE(brief->matched_uid_is_primary);
+  EXPECT_FALSE(brief->matched_uid_revoked);
+
+  const auto mine = gf::sdk::ListAddresses(Ctx(), Channel(), true);
+  EXPECT_TRUE(std::any_of(mine.cbegin(), mine.cend(), [&](const auto& a) {
+    return a.contains(key->Email(), Qt::CaseInsensitive);
+  }));
+
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+  auto in = GFBuf::Copy(Ctx(), QByteArray("listed"));
+  GFGpgResult enc(Ctx());
+  ASSERT_EQ(GFGpgEncrypt(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1,
+                         enc.Out()),
+            GF_GPG_OK);
+  const auto recipients =
+      gf::sdk::SniffRecipients(Ctx(), Channel(), enc.DataCopy());
+  ASSERT_EQ(recipients.size(), 1);
+  EXPECT_TRUE(recipients.front().key_found);
+  EXPECT_TRUE(recipients.front().has_secret);
+  EXPECT_FALSE(recipients.front().hidden);
+  EXPECT_EQ(recipients.front().primary_fingerprint, key->Fingerprint());
+
+  GFGpgResult sig(Ctx());
+  ASSERT_EQ(GFGpgSign(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1, 1,
+                      sig.Out()),
+            GF_GPG_OK);
+  const auto signers = gf::sdk::SniffSigners(Ctx(), Channel(), sig.DataCopy());
+  ASSERT_EQ(signers.size(), 1);
+  EXPECT_TRUE(signers.front().has_secret);
+  EXPECT_EQ(signers.front().primary_fingerprint, key->Fingerprint());
+
+  EXPECT_EQ(GFListOutstandingCount(Ctx()), before) << "a list was kept";
   DeleteKey(key);
 }
 

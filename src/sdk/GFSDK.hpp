@@ -35,6 +35,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -288,6 +289,143 @@ inline auto PrimaryUid(GFSDKContext* ctx, int channel, const QString& key_id)
     return std::nullopt;
   }
   return KeyUid{TakeString(ctx, name), TakeString(ctx, email)};
+}
+
+/* --- key lists -------------------------------------------------------------
+ *
+ * The C lists hand out borrowed rows that die with the list. These copy each
+ * row into Qt types and release the list, so no row outlives it and no
+ * release is forgotten. A row the host does not give (NULL, as when the
+ * module's grant is revoked between the count and the row) is skipped, and a
+ * field appended after what the host's row covers reads as empty. A refusal
+ * reads as an empty list: every caller so far treats "none" and "could not
+ * ask" alike.
+ */
+
+/// One key whose UID e-mail matched, as GFGpgFindKeys() gives it.
+struct KeyBrief {
+  QString fingerprint;
+  QString key_id;
+  QString uid;                    ///< primary UID, "Name (Comment) <email>"
+  QString matched_email;          ///< the UID e-mail that matched the query
+  qint64 expires_at = 0;          ///< seconds since the epoch; 0 means never
+  int usability = GF_KEY_USABLE;  ///< GF_KEY_USABLE ... GF_KEY_DISABLED
+  bool can_encrypt = false;
+  bool can_sign = false;
+  bool matched_uid_is_primary = false;
+  bool matched_uid_revoked = false;
+};
+
+/// @return the keys whose UID e-mail is @p email; empty when none or refused
+inline auto FindKeys(GFSDKContext* ctx, int channel, const QString& email)
+    -> QList<KeyBrief> {
+  QList<KeyBrief> out;
+  GFGpgKeyBriefListRef list = nullptr;
+  if (GFGpgFindKeys(ctx, channel, email.toUtf8().constData(), &list) == 0) {
+    const auto count = GFGpgKeyBriefCount(ctx, list);
+    out.reserve(static_cast<qsizetype>(count));
+    for (size_t i = 0; i < count; ++i) {
+      const auto* row = GFGpgKeyBriefAt(ctx, list, i);
+      if (row == nullptr) continue;
+      KeyBrief k;
+      k.fingerprint = QString::fromUtf8(row->fingerprint);
+      k.key_id = QString::fromUtf8(row->key_id);
+      k.uid = QString::fromUtf8(row->uid);
+      k.matched_email = QString::fromUtf8(row->matched_email);
+      k.expires_at = row->expires_at;
+      k.usability = row->usability;
+      k.can_encrypt = row->can_encrypt != 0;
+      k.can_sign = row->can_sign != 0;
+      k.matched_uid_is_primary = row->matched_uid_is_primary != 0;
+      k.matched_uid_revoked = row->matched_uid_revoked != 0;
+      out.append(k);
+    }
+  }
+  GFGpgKeyBriefRelease(ctx, list);
+  return out;
+}
+
+/// A key a message names, as GFGpgSniffRecipients() and GFGpgSniffSigners()
+/// give it.
+struct Recipient {
+  QString key_id;  ///< as the message names it: key id, or v6 fingerprint
+  QString pub_algo;
+  QString fingerprint;  ///< of the key it resolved to; empty if none
+  QString uid;          ///< primary UID of that key; empty if none
+  /// Of the certificate owning that key; empty if none, or from a host older
+  /// than the field.
+  QString primary_fingerprint;
+  bool key_found = false;
+  bool has_secret = false;  ///< the only field answering "can this be opened"
+  bool hidden = false;      ///< the sender withheld the key id
+};
+
+namespace detail {
+
+using SniffFn = int (*)(GFSDKContext*, int, GFBufferView,
+                        GFGpgRecipientListRef*);
+
+inline auto Sniff(GFSDKContext* ctx, SniffFn sniff, int channel,
+                  const QByteArray& bytes) -> QList<Recipient> {
+  QList<Recipient> out;
+  const Bytes in(ctx, bytes);
+  GFGpgRecipientListRef list = nullptr;
+  if (sniff(ctx, channel, in.view(), &list) == 0) {
+    const auto count = GFGpgRecipientCount(ctx, list);
+    out.reserve(static_cast<qsizetype>(count));
+    for (size_t i = 0; i < count; ++i) {
+      const auto* row = GFGpgRecipientAt(ctx, list, i);
+      if (row == nullptr) continue;
+      Recipient r;
+      r.key_id = QString::fromUtf8(row->key_id);
+      r.pub_algo = QString::fromUtf8(row->pub_algo);
+      r.fingerprint = QString::fromUtf8(row->fingerprint);
+      r.uid = QString::fromUtf8(row->uid);
+      r.key_found = row->key_found != 0;
+      r.has_secret = row->has_secret != 0;
+      r.hidden = row->hidden != 0;
+      if (row->struct_size >= offsetof(GFGpgRecipientRow, primary_fingerprint) +
+                                  sizeof(row->primary_fingerprint)) {
+        r.primary_fingerprint = QString::fromUtf8(row->primary_fingerprint);
+      }
+      out.append(r);
+    }
+  }
+  GFGpgRecipientRelease(ctx, list);
+  return out;
+}
+
+}  // namespace detail
+
+/// Who @p message was encrypted to, without decrypting it; see
+/// GFGpgSniffRecipients().
+inline auto SniffRecipients(GFSDKContext* ctx, int channel,
+                            const QByteArray& message) -> QList<Recipient> {
+  return detail::Sniff(ctx, &GFGpgSniffRecipients, channel, message);
+}
+
+/// Who signed @p signature, without verifying it; see GFGpgSniffSigners().
+inline auto SniffSigners(GFSDKContext* ctx, int channel,
+                         const QByteArray& signature) -> QList<Recipient> {
+  return detail::Sniff(ctx, &GFGpgSniffSigners, channel, signature);
+}
+
+/// Every e-mail address in the keyring, or only those of keys whose secret
+/// half is held; empty when refused. See GFGpgListAddresses().
+inline auto ListAddresses(GFSDKContext* ctx, int channel, bool secret_only)
+    -> QStringList {
+  QStringList out;
+  GFStringListRef list = nullptr;
+  if (GFGpgListAddresses(ctx, channel, secret_only ? 1 : 0, &list) == 0) {
+    const auto count = GFStringListCount(ctx, list);
+    out.reserve(static_cast<qsizetype>(count));
+    for (size_t i = 0; i < count; ++i) {
+      const auto* address = GFStringListAt(ctx, list, i);
+      if (address != nullptr) out.append(QString::fromUtf8(address));
+    }
+  }
+  GFStringListRelease(ctx, list);
+  return out;
 }
 
 /**
