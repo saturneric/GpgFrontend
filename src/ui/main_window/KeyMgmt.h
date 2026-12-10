@@ -358,6 +358,13 @@ class KeyMgmt : public GeneralMainWindow {
   void refresh_keyring_summary_flags();
 
   /**
+   * @brief Enable New Keypair and Quick Generate when the engine of the key
+   * database shown can generate keys. Read again whenever the database is
+   * switched or reloaded.
+   */
+  void refresh_generate_actions();
+
+  /**
    * @brief Bring every key action in line with what is currently selected.
    *
    * The single pass behind the menu bar, the tool bar and the context menu.

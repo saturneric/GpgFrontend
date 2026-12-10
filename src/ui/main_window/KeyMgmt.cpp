@@ -196,8 +196,12 @@ KeyMgmt::KeyMgmt(QWidget* parent)
             // The keyring-wide facts have to be current before the pass that
             // reads them.
             refresh_keyring_summary_flags();
+            refresh_generate_actions();
             update_key_action_state();
           });
+  // Another key database shown here may have another engine.
+  connect(key_list_, &KeyList::SignalRefreshDatabase, this,
+          &KeyMgmt::refresh_generate_actions);
 
   refresh_keyring_summary_flags();
   update_key_action_state();
@@ -328,8 +332,6 @@ void KeyMgmt::create_actions() {
   generate_key_pair_act_ =
       make_action(tr("New Keypair"), ":/icons/keypair-new.png",
                   tr("Generate KeyPair"), {QKeySequence(Qt::CTRL | Qt::Key_N)});
-  generate_key_pair_act_->setDisabled(
-      !IsOpSupported<GenerateKeyTag>(key_list_->GetCurrentGpgContextChannel()));
   connect(generate_key_pair_act_, &QAction::triggered, this,
           &KeyMgmt::SlotGenerateKeyDialog);
 
@@ -338,7 +340,7 @@ void KeyMgmt::create_actions() {
       tr("Generate a key pair in one click, with the default profile and user "
          "ID pattern from Settings"),
       {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_N)});
-  quick_generate_key_act_->setDisabled(!generate_key_pair_act_->isEnabled());
+  refresh_generate_actions();
   connect(quick_generate_key_act_, &QAction::triggered, this, [this]() {
     QuickGenerateKey(key_list_->GetCurrentGpgContextChannel(), this);
   });
@@ -1322,6 +1324,19 @@ void KeyMgmt::refresh_keyring_summary_flags() {
   keyring_has_private_key_ = std::any_of(
       keys.cbegin(), keys.cend(),
       [](const auto& key) { return key != nullptr && key->IsPrivateKey(); });
+}
+
+void KeyMgmt::refresh_generate_actions() {
+  // Read once at construction, it kept the first database's answer after a
+  // switch to one whose engine answers otherwise.
+  const bool supported =
+      IsOpSupported<GenerateKeyTag>(key_list_->GetCurrentGpgContextChannel());
+  if (generate_key_pair_act_ != nullptr) {
+    generate_key_pair_act_->setEnabled(supported);
+  }
+  if (quick_generate_key_act_ != nullptr) {
+    quick_generate_key_act_->setEnabled(supported);
+  }
 }
 
 void KeyMgmt::update_key_action_state() {
