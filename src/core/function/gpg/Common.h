@@ -33,10 +33,24 @@
 namespace GpgFrontend {
 
 /**
- * @brief
+ * @brief The version a GnuPG engine offers features up to.
  *
- * @param ctx
- * @return QString
+ * gpg does the work while gpg-agent holds and makes the keys, and the agent
+ * may come from another install: one already running for the home is used.
+ * The older of the two decides.
+ *
+ * @param gpg_version gpg's version, empty when unknown
+ * @param agent_version gpg-agent's version, empty when unknown
+ * @return the older of the known versions; "0.0.0" when neither is known
+ */
+auto GF_CORE_EXPORT GnuPGEngineVersionOf(const QString& gpg_version,
+                                         const QString& agent_version)
+    -> QString;
+
+/**
+ * @brief The version of the channel's GnuPG engine.
+ *
+ * @see GnuPGEngineVersionOf()
  */
 auto GetEngineVersionGnuPGImpl(OpenPGPContext& ctx) -> QString;
 

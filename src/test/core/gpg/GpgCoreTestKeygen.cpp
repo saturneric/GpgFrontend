@@ -27,6 +27,7 @@
  */
 
 #include "GpgCoreTest.h"
+#include "core/function/gpg/Common.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
@@ -36,6 +37,8 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgSubKey.h"
+#include "core/module/ModuleManager.h"
+#include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "shell/rules/RecipientRules.h"
@@ -90,6 +93,29 @@ TEST_F(GpgCoreTest, IsPostQuantumAlgoTest) {
   for (const auto& algo : KeyGenerateInfo::kHybridSubKeyAlgos) {
     ASSERT_TRUE(algo.IsPostQuantum()) << algo.Id().toStdString();
   }
+}
+
+// The features offered follow the older of gpg and gpg-agent. It used to be
+// the agent alone, which may be another install's: one already running for
+// the home is used, so a newer agent offered key types gpg then refused.
+TEST(GpgEngineVersionTest, TheOlderOfGpgAndAgentDecides) {
+  EXPECT_EQ(GnuPGEngineVersionOf(u"2.4.7"_s, u"2.5.1"_s), u"2.4.7"_s);
+  EXPECT_EQ(GnuPGEngineVersionOf(u"2.5.1"_s, u"2.4.7"_s), u"2.4.7"_s);
+  EXPECT_EQ(GnuPGEngineVersionOf(u"2.4.7"_s, u"2.4.7"_s), u"2.4.7"_s);
+  EXPECT_EQ(GnuPGEngineVersionOf(u"2.4.7"_s, {}), u"2.4.7"_s);
+  EXPECT_EQ(GnuPGEngineVersionOf({}, u"2.5.1"_s), u"2.5.1"_s);
+  EXPECT_EQ(GnuPGEngineVersionOf({}, {}), u"0.0.0"_s);
+}
+
+TEST_F(GpgCoreTest, CoreEngineVersionIsNotNewerThanGpg) {
+  const auto gpg_version = Module::RetrieveRTValueTypedOrDefault<>(
+      "core", "gpgme.ctx.gnupg_version", QString{});
+  ASSERT_FALSE(gpg_version.isEmpty());
+
+  const auto engine_version =
+      OpenPGPContext::GetInstance(kGpgChannelForUnitTest).EngineVersion();
+  EXPECT_LE(GFCompareSoftwareVersion(engine_version, gpg_version), 0)
+      << engine_version.toStdString() << " " << gpg_version.toStdString();
 }
 
 // An existing key's algorithm resolves to its KeyAlgo, hybrids by their
