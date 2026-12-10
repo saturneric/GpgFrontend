@@ -35,6 +35,7 @@
 #include "core/function/openpgp/KeyDatabaseRefresh.h"
 #include "model/KeyActionsController.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/RevocationReasons.h"
 
 namespace GpgFrontend::Mobile {
@@ -130,6 +131,11 @@ auto KeyListController::revocationReasons(const QString& target) const
 auto KeyListController::defaultRevocationReason(const QString& target) const
     -> int {
   return Shell::DefaultRevocationReason(RevocationTargetOf(target));
+}
+
+auto KeyListController::fingerprintGroups(const QString& fingerprint) const
+    -> QStringList {
+  return Shell::FingerprintGroups(fingerprint);
 }
 
 void KeyListController::refresh() {

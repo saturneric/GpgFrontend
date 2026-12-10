@@ -255,12 +255,6 @@ QtObject {
         return value && !isNaN(value) ? Qt.formatDate(value, "yyyy-MM-dd") : ""
     }
 
-    // A fingerprint in groups of four, however long it is (40 hex digits for
-    // a v4 key, 64 for a v6 one), for a Flow to wrap.
-    function fingerprintGroups(fpr) {
-        return (fpr || "").replace(/\s+/g, "").match(/.{1,4}/g) || []
-    }
-
     function icon(name) {
         return Qt.resolvedUrl("icons/" + name + ".svg")
     }
