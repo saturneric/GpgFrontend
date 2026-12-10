@@ -30,6 +30,15 @@
 
 namespace GpgFrontend {
 
+/// The card holder's sex as the card stores it (DISP-SEX, ISO 5218), for the
+/// interface to name in the user's language.
+enum class GpgCardHolderSex : std::uint8_t {
+  kNotSet,   ///< the card reported none
+  kUnknown,  ///< any code but male or female ("0", "9")
+  kMale,     ///< "1"
+  kFemale,   ///< "2"
+};
+
 struct GF_CORE_EXPORT GpgOpenPGPCard {
  public:
   QString reader;
@@ -42,7 +51,7 @@ struct GF_CORE_EXPORT GpgOpenPGPCard {
   QString manufacturer;
   QString card_holder;
   QString display_language;
-  QString display_sex;
+  GpgCardHolderSex holder_sex = GpgCardHolderSex::kNotSet;
   int sig_counter = 0;
 
   struct GpgCardKeyInfo {

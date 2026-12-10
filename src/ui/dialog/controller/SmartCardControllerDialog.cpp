@@ -400,8 +400,20 @@ void SmartCardControllerDialog::render_identity() {
 
   ui_->languageValueLabel->setText(
       card.display_language.isEmpty() ? tr("Not set") : card.display_language);
-  ui_->sexValueLabel->setText(card.display_sex.isEmpty() ? tr("Not set")
-                                                         : card.display_sex);
+  const auto sex = [&card, this]() -> QString {
+    switch (card.holder_sex) {
+      case GpgCardHolderSex::kNotSet:
+        return tr("Not set");
+      case GpgCardHolderSex::kMale:
+        return tr("Male");
+      case GpgCardHolderSex::kFemale:
+        return tr("Female");
+      case GpgCardHolderSex::kUnknown:
+        break;
+    }
+    return tr("Unknown");
+  };
+  ui_->sexValueLabel->setText(sex());
 
   SetChip(ui_->statusChipLabel, tr("● Ready"), AccentColor(palette(), true));
   SetChip(ui_->manufacturerChipLabel, manufacturer,
