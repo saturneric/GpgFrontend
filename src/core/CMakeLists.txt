@@ -136,8 +136,9 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
 target_link_libraries(${LIBRARY_TARGET} PUBLIC Qt::Core Qt::Gui Qt::Sql)
 
 if(MINGW)
-  # link bcrypt for windows bcrypt is required for the bcrypt implementation of
-  # AES, which is used by rpgp engine for crypto operations.
+  # The rPGP engine calls Windows CNG (bcrypt.dll): for AES, and through
+  # getrandom for its random numbers. Declared on gf_rust, so whatever links
+  # the engine, gf_core first of all, links bcrypt with it.
   target_link_libraries(gf_rust INTERFACE bcrypt)
 elseif(ANDROID)
   # The engine's log goes to logcat.
@@ -149,8 +150,6 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_rust)
 target_compile_definitions(${LIBRARY_TARGET} PRIVATE HAS_RUST_SUPPORT)
 
 if(MINGW)
-  # bcypt uuid generation
-  target_link_libraries(${LIBRARY_TARGET} PRIVATE "-lbcrypt")
   # ImageGetDigestStream, for the Authenticode digest in
   # plat/windows/WinModule.cpp
   target_link_libraries(${LIBRARY_TARGET} PRIVATE imagehlp)

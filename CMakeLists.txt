@@ -722,12 +722,15 @@ set(GPGFRONTEND_BUILD_REF "${GIT_BRANCH_NAME}"
 message(STATUS "GpgFrontend Build Flavor: ${GPGFRONTEND_BUILD_FLAVOR}")
 message(STATUS "GpgFrontend Build Mode: ${GPGFRONTEND_BUILD_MODE}")
 
+# The target platform, not the host one: a cross build names what it built
+# for. The build id, build-info.json and every module package manifest
+# (cmake/ModuleRegistry.cmake) take it from here.
 if(WIN32)
-  set(_gf_build_os "windows")
+  set(GF_TARGET_OS "windows")
 elseif(APPLE)
-  set(_gf_build_os "macos")
+  set(GF_TARGET_OS "macos")
 else()
-  set(_gf_build_os "linux")
+  set(GF_TARGET_OS "linux")
 endif()
 
 set(_gf_build_qt "${Qt6_VERSION}")
@@ -738,7 +741,7 @@ string(JOIN "\n" _gf_build_identity
   "${GPGFRONTEND_BUILD_REPOSITORY}"
   "${GIT_COMMIT_HASH}"
   "${GPGFRONTEND_BUILD_REF}"
-  "${_gf_build_os}"
+  "${GF_TARGET_OS}"
   "${CMAKE_SYSTEM_PROCESSOR}"
   "${GPGFRONTEND_BUILD_FLAVOR}"
   "${GPGFRONTEND_BUILD_MODE}"
@@ -978,9 +981,11 @@ corrosion_set_env_vars(gf_rust GFR_HEADER_DIR=${GF_GENERATED_SOURCE_DIR}/core)
 # single source of truth for the UI locales shared by the app and all modules
 include(${CMAKE_SOURCE_DIR}/cmake/Translations.cmake)
 
-# ModuleRegistry.cmake resets these when modules are built; a tree
-# reconfigured without them must not keep the last run's list, or the install
-# rules and build-info.json would name modules that are no longer built.
+# gf_add_module() (cmake/ModuleRegistry.cmake) appends to these cache lists,
+# so every configure starts them empty: a renamed or deleted module, or a tree
+# reconfigured without modules, must not keep the last run's entries, or the
+# install rules and build-info.json would name modules that are no longer
+# built. Cleared here, once, before any module is added.
 set(GPGFRONTEND_MODULE_TARGETS "" CACHE INTERNAL "All modules" FORCE)
 set(GPGFRONTEND_MODULE_DIRECTORY_KEYS "" CACHE INTERNAL
   "module id=directory key, as CMake derives them" FORCE)
@@ -1105,7 +1110,7 @@ file(GENERATE
   \"identity\": \"$<IF:${GPGFRONTEND_BUILD_STABLE_INT},stable,testing>\",
   \"install_kind\": \"${GPGFRONTEND_INSTALL_KIND}\",
   \"build_id\": \"${GPGFRONTEND_BUILD_ID}\",
-  \"host_os\": \"${_gf_build_os}\",
+  \"host_os\": \"${GF_TARGET_OS}\",
   \"host_tool_dir\": \"${GPGFRONTEND_HOST_TOOL_DIR}\",
   \"module_packager\": \"${GPGFRONTEND_HOST_TOOL_DIR}/gf_module_packager${CMAKE_EXECUTABLE_SUFFIX}\",
   \"module_externalize\": \"${GPGFRONTEND_HOST_TOOL_DIR}/gf_module_externalize${CMAKE_EXECUTABLE_SUFFIX}\",

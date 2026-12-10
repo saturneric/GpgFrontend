@@ -75,7 +75,7 @@ endfunction()
 function(_gf_module_package_command)
   cmake_parse_arguments(GAMP
     ""
-    "TARGET_NAME;SHORT_NAME;MODULE_ID;VERSION;MIN_HOST_VERSION;TRANSLATION_CONTEXT"
+    "TARGET_NAME;SHORT_NAME;MODULE_ID;NAMESPACE_KEY;VERSION;MIN_HOST_VERSION;TRANSLATION_CONTEXT"
     "CAPABILITIES;EVENTS;COMMANDS;META;RESOURCES"
     ${ARGN})
 
@@ -88,16 +88,11 @@ function(_gf_module_package_command)
     set(GAMP_MIN_HOST_VERSION "${PROJECT_VERSION}")
   endif()
 
-  # The target platform, not the host one. A cross build describes what it
-  # built for, and a package whose manifest says otherwise is refused by the
-  # verifier on the machine that would have run it.
-  if(WIN32)
-    set(package_os "windows")
-  elseif(APPLE)
-    set(package_os "macos")
-  else()
-    set(package_os "linux")
-  endif()
+  # The target platform (GF_TARGET_OS, top-level CMakeLists.txt), not the
+  # host one. A cross build describes what it built for, and a package whose
+  # manifest says otherwise is refused by the verifier on the machine that
+  # would have run it.
+  set(package_os "${GF_TARGET_OS}")
 
   set(gf_qt_version "${Qt6_VERSION}")
 
@@ -111,8 +106,7 @@ function(_gf_module_package_command)
   # descriptor filename is fixed, which retires the old package-versus-library
   # name reconciliation entirely: the two used to be named for different
   # things (the CMake target and the SDK prefix) and had to be matched up.
-  gf_module_directory_key("${GAMP_MODULE_ID}" namespace_key)
-  set(package_dir "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${namespace_key}")
+  set(package_dir "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${GAMP_NAMESPACE_KEY}")
   set(package_file "${package_dir}/module.gfmodule")
 
   set(packager_args
@@ -192,18 +186,9 @@ endfunction()
 # it is right regardless of which directory calls the function later.
 set(GF_MODULE_REGISTRY_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-# Start every configure from an empty list.
-#
-# This is a CACHE variable that gf_add_module() appends to, and it used to only
-# ever grow: renaming a module left the OLD target name in it permanently, and
-# deleting one left a name that referred to nothing. src/CMakeLists.txt feeds
-# this list to XCODE_EMBED_PLUGINS, so a phantom entry is a broken Xcode build
-# that no source change explains. This file is included exactly once, from the
-# top-level CMakeLists, before any module is added -- so here is the one moment
-# when clearing it is unambiguously right.
-set(GPGFRONTEND_MODULE_TARGETS "" CACHE INTERNAL "All modules" FORCE)
-set(GPGFRONTEND_MODULE_DIRECTORY_KEYS "" CACHE INTERNAL
-  "module id=directory key, as CMake derives them" FORCE)
+# GPGFRONTEND_MODULE_TARGETS and GPGFRONTEND_MODULE_DIRECTORY_KEYS, which
+# gf_add_module() appends to, are cleared by the top-level CMakeLists.txt
+# before this file is included.
 
 
 # The directory a module owns, derived from the identity it signs.
@@ -727,9 +712,9 @@ function(gf_add_module)
   # It also gives the platform loader a module-local directory to resolve
   # private dependencies from -- $ORIGIN on Linux, @loader_path on macOS, the
   # DLL load directory on Windows -- which a single flat directory could not.
-  gf_module_directory_key("${module_id}" target_namespace_key)
+  gf_module_directory_key("${module_id}" module_dir_key)
   set(target_native_dir
-    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${target_namespace_key}/native")
+    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${module_dir_key}/native")
   # Pinned, not merely set: on Xcode a plain RUNTIME_OUTPUT_DIRECTORY gains a
   # per-config subdirectory, and the entry native must be a DIRECT child of
   # native/ or the Host refuses to resolve it.
@@ -814,7 +799,6 @@ function(gf_add_module)
   # the directory would simply be named something the Host later refuses to
   # find. Writing the pairs out is what lets a unit test recompute them and
   # compare, which is the only place the two implementations ever meet.
-  gf_module_directory_key("${module_id}" module_dir_key)
 
   set(keys "${GPGFRONTEND_MODULE_DIRECTORY_KEYS}")
   list(APPEND keys "${module_id}=${module_dir_key}")
@@ -857,6 +841,7 @@ function(gf_add_module)
     TARGET_NAME  ${target_name}
     SHORT_NAME   ${GAM_NAME}
     MODULE_ID    "${module_id}"
+    NAMESPACE_KEY "${module_dir_key}"
     VERSION      "${module_version}"
     MIN_HOST_VERSION "${module_min_host_version}"
     TRANSLATION_CONTEXT "${module_translation_context}"
@@ -886,12 +871,11 @@ function(gf_add_module)
   # /usr/local/lib, failing outright without root. A downstream packager could
   # not install this project at all, and nothing noticed because nothing in the
   # repository ever ran `cmake --install`.
-  gf_module_directory_key("${module_id}" install_namespace_key)
   set(install_namespace
-    "${CMAKE_INSTALL_LIBDIR}/gpgfrontend/modules/${install_namespace_key}")
+    "${CMAKE_INSTALL_LIBDIR}/gpgfrontend/modules/${module_dir_key}")
 
   install(FILES
-    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${install_namespace_key}/module.gfmodule"
+    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/${module_dir_key}/module.gfmodule"
     DESTINATION "${install_namespace}"
     COMPONENT runtime)
 
