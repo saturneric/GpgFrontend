@@ -118,18 +118,30 @@ TEST(SecureMemoryAllocatorTest, SecReallocAndDataIntegrity) {
 TEST(SecureMemoryAllocatorTest, SecFreeNullPointer) { SMASecFree(nullptr); }
 
 TEST(SecureMemoryAllocatorTest, SecDoubleFreeShouldWarn) {
-  const auto secure_level = qApp->property("GFSecureLevel").toInt();
-  // do not test for normal free()
-  if (secure_level < 1) return;
+  // At the raised levels, set here rather than taken from the profile, which
+  // runs at 0. A secure block released through SMAFree leaves the registry,
+  // so a second release is reported as an invalid free (fatal in a debug
+  // build) instead of reaching the C library. The second release goes through
+  // SMASecFree: SMAFree of a pointer it does not know hands it to plain free()
+  // once the normal tier ever ran untracked, which boot always does.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
 
-  void* ptr = SMASecMalloc(128);
-  ASSERT_NE(ptr, nullptr);
-  SMASecFree(ptr);
+  for (const int level : {1, 2}) {
+    SCOPED_TRACE(level);
+    SMASetSecureLevel(level);
+
+    void* ptr = SMASecMalloc(128);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(SMASecIsGuarded(ptr), level >= 2);
+    SMAFree(ptr);
+
 #ifdef DEBUG
-  EXPECT_DEATH({ SMAFree(ptr); }, "");
+    EXPECT_DEATH({ SMASecFree(ptr); }, "");
 #else
-  SMASecFree(ptr);
+    SMASecFree(ptr);
 #endif
+  }
 }
 
 TEST(SecureMemoryAllocatorTest, SecMallocReturnsZeroedMemory) {
