@@ -233,6 +233,9 @@ audit_elf() {
       fail "$ns/$(basename "$file"): its RUNPATH names \"$rpath_entry\", which
         is a build-tree path and will not exist on a user's machine"
     fi
+    # '${ORIGIN}' is the literal spelling the dynamic linker expands, not a
+    # shell expansion.
+    # shellcheck disable=SC2016
     [[ "$rpath_entry" == \$ORIGIN* || "$rpath_entry" == '${ORIGIN}'* ]] \
       && origin_seen=1
   done
@@ -252,6 +255,8 @@ audit_elf() {
   if [[ -n "$QT_RELATIVE" && $entry -eq 1 ]]; then
     local reachable=0
     for rpath_entry in "${entries[@]}"; do
+      # The literal '${ORIGIN}' again.
+      # shellcheck disable=SC2016
       [[ "$rpath_entry" == \$ORIGIN* || "$rpath_entry" == '${ORIGIN}'* ]] \
         || continue
       local resolved="${rpath_entry/\$\{ORIGIN\}/$native_dir}"

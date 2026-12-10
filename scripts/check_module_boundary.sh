@@ -120,10 +120,19 @@ host_imports() {
     | sort -u || true
 }
 
+# fail <message> [<list>...]: each list is newline-separated, as the nm,
+# readelf and objdump pipelines above print it, and is shown one entry per
+# line. Passed quoted: split on whitespace, "DLL Name: gf_core.dll" became
+# three entries, and a symbol could be globbed against the working directory.
 fail() {
   echo "check_module_boundary: FAIL $1" >&2
   shift
-  while [[ $# -gt 0 ]]; do echo "    $1" >&2; shift; done
+  local list line
+  for list in "$@"; do
+    while IFS= read -r line; do
+      if [[ -n "$line" ]]; then echo "    $line" >&2; fi
+    done <<< "$list"
+  done
   failures=$((failures + 1))
 }
 
@@ -156,17 +165,17 @@ check_elf() {
 
   if [[ -n "$undef" ]]; then
     fail "$f imports host symbols; it must reach the host only through the \
-GFHostApi table it is given at activation" $undef
+GFHostApi table it is given at activation" "$undef"
   fi
 
   local extra
   extra=$(echo "$exported" | grep -v "^${ALLOWED_EXPORT}$" || true)
   if [[ -n "$extra" ]]; then
-    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" $extra
+    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" "$extra"
   fi
 
   if [[ -n "$needed" ]]; then
-    fail "$f links a host implementation library" $needed
+    fail "$f links a host implementation library" "$needed"
   fi
 
   # The full symbol table, not only the dynamic one: a statically folded-in
@@ -179,7 +188,7 @@ GFHostApi table it is given at activation" $undef
             | grep -E 'NEEDED' | grep -oE "${LUA_LIBS}" || true)
   if [[ -n "$lua" || -n "$lua_libs" ]]; then
     fail "$f carries a Lua interpreter; UI scripts run only in the host's \
-sandbox" $lua $lua_libs
+sandbox" "$lua" "$lua_libs"
   fi
 }
 
@@ -203,15 +212,15 @@ check_macho() {
             | grep -oE "(${FORBIDDEN_LIBS})[^ ]*" || true)
 
   if [[ -n "$undef" ]]; then
-    fail "$f imports host symbols" $undef
+    fail "$f imports host symbols" "$undef"
   fi
   local extra
   extra=$(echo "$exported" | grep -v "^${ALLOWED_EXPORT}$" || true)
   if [[ -n "$extra" ]]; then
-    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" $extra
+    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" "$extra"
   fi
   if [[ -n "$needed" ]]; then
-    fail "$f links a host implementation library" $needed
+    fail "$f links a host implementation library" "$needed"
   fi
 
   local lua lua_libs
@@ -219,7 +228,7 @@ check_macho() {
             | sort -u || true)
   lua_libs=$(otool -L "$f" 2>/dev/null | grep -oE "${LUA_LIBS}" || true)
   if [[ -n "$lua" || -n "$lua_libs" ]]; then
-    fail "$f carries a Lua interpreter" $lua $lua_libs
+    fail "$f carries a Lua interpreter" "$lua" "$lua_libs"
   fi
 }
 
@@ -242,18 +251,18 @@ check_pe() {
             | grep -oE '\bGF[A-Z][A-Za-z0-9_]*' | sort -u || true)
 
   if [[ -n "$imports" ]]; then
-    fail "$f imports from a host implementation DLL" $imports
+    fail "$f imports from a host implementation DLL" "$imports"
   fi
   local lua
   lua=$(objdump -p "$f" 2>/dev/null \
             | grep -oiE "DLL Name: (${LUA_LIBS})|${LUA_SYMBOLS}" || true)
   if [[ -n "$lua" ]]; then
-    fail "$f carries a Lua interpreter" $lua
+    fail "$f carries a Lua interpreter" "$lua"
   fi
   local extra
   extra=$(echo "$exported" | grep -v "^${ALLOWED_EXPORT}$" || true)
   if [[ -n "$extra" ]]; then
-    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" $extra
+    fail "$f exports GF* symbols other than ${ALLOWED_EXPORT}" "$extra"
   fi
 }
 
@@ -281,12 +290,12 @@ check_host_elf() {
   leaked=$(echo "$exported" | grep -E "^${PUBLIC_SDK_PREFIXES}" || true)
   if [[ -n "$leaked" ]]; then
     fail "$f exports public SDK entry points; the public SDK is module-side \
-and must not be reachable from the host by name" $leaked
+and must not be reachable from the host by name" "$leaked"
   fi
 
   hidden=$(echo "$exported" | grep -E "^(${HIDDEN_HOST_SYMBOLS})$" || true)
   if [[ -n "$hidden" ]]; then
-    fail "$f exports a symbol that must stay internal to its link unit" $hidden
+    fail "$f exports a symbol that must stay internal to its link unit" "$hidden"
   fi
 }
 
@@ -304,11 +313,11 @@ check_host_macho() {
             || true)
   leaked=$(echo "$exported" | grep -E "^${PUBLIC_SDK_PREFIXES}" || true)
   if [[ -n "$leaked" ]]; then
-    fail "$f exports public SDK entry points" $leaked
+    fail "$f exports public SDK entry points" "$leaked"
   fi
   hidden=$(echo "$exported" | grep -E "^(${HIDDEN_HOST_SYMBOLS})$" || true)
   if [[ -n "$hidden" ]]; then
-    fail "$f exports a symbol that must stay internal to its link unit" $hidden
+    fail "$f exports a symbol that must stay internal to its link unit" "$hidden"
   fi
 }
 
@@ -325,11 +334,11 @@ check_host_pe() {
             | grep -oE '\bGF[A-Z][A-Za-z0-9_]*' | sort -u || true)
   leaked=$(echo "$exported" | grep -E "^${PUBLIC_SDK_PREFIXES}" || true)
   if [[ -n "$leaked" ]]; then
-    fail "$f exports public SDK entry points" $leaked
+    fail "$f exports public SDK entry points" "$leaked"
   fi
   hidden=$(echo "$exported" | grep -E "^(${HIDDEN_HOST_SYMBOLS})$" || true)
   if [[ -n "$hidden" ]]; then
-    fail "$f exports a symbol that must stay internal to its link unit" $hidden
+    fail "$f exports a symbol that must stay internal to its link unit" "$hidden"
   fi
 }
 

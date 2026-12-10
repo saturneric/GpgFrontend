@@ -117,7 +117,7 @@ while IFS= read -r dylib; do
 
     if [ ! -e "$target" ]; then
       echo "  FAIL  $(basename "$dylib") needs \"$dep\"" >&2
-      echo "        which is not at $(echo "$target" | sed "s#^$APP/##")" >&2
+      echo "        which is not at ${target#"$APP"/}" >&2
       missing=$((missing + 1))
     fi
     checked=$((checked + 1))

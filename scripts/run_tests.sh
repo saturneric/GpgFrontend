@@ -545,6 +545,8 @@ prepare_shard_home() {
 # so each shard records the pid of its `timeout`, which forwards the signal on.
 SHARD_PIDS_ALL=()
 SHARD_PIDFILES=()
+# Reached only through the traps below.
+# shellcheck disable=SC2317
 kill_shards() {
   local pid f
   for f in ${SHARD_PIDFILES[@]+"${SHARD_PIDFILES[@]}"}; do
@@ -571,8 +573,8 @@ run_shard() {
   rc="${log%.log}.rc"
   pidfile="${log%.log}.pid"
   rm -f "$rc" "$pidfile" "${log%.log}.xml"
-  SHARD_START[$i]="$SECONDS"
-  SHARD_SETTLE[$i]=""
+  SHARD_START[i]="$SECONDS"
+  SHARD_SETTLE[i]=""
 
   (
     export HOME="$home"
@@ -581,7 +583,10 @@ run_shard() {
     export XDG_STATE_HOME="$home/.local/state"
     export XDG_CACHE_HOME="$home/.cache"
     local tmp; tmp="$(shard_tmpdir "$i")"
+    # Exported for this shard only: the subshell is what keeps them apart.
+    # shellcheck disable=SC2030
     if shard_tmpdir_ok "$tmp"; then export TMPDIR="$tmp"; fi
+    # shellcheck disable=SC2030
     export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
     export GTEST_COLOR="no"
     export GTEST_TOTAL_SHARDS="$total" GTEST_SHARD_INDEX="$i"
@@ -595,7 +600,7 @@ run_shard() {
     echo $? > "$rc"
   ) >"$log" 2>&1 &
 
-  SHARD_PIDS[$i]=$!
+  SHARD_PIDS[i]=$!
   SHARD_PIDS_ALL+=("$!")
   SHARD_PIDFILES+=("$pidfile")
 }
@@ -671,6 +676,8 @@ dump_shard_failure() {
 # a crash or a timeout. Only *dangling* ones are swept, so a link still held by a
 # running instance is never touched.
 sweep_gnupg_links() {
+  # The caller's TMPDIR: the shard subshells set their own on purpose.
+  # shellcheck disable=SC2031
   local root="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
   [[ -d "$root" ]] || return 0
   find "$root" -maxdepth 1 -name 'gfp-????????' -type l ! -xtype d -delete \
@@ -743,8 +750,8 @@ run_phase_sharded() {
       local log="$RESULTS_DIR/${name}-shard${i}.log"
 
       if [[ -f "$RESULTS_DIR/${name}-shard${i}.rc" ]]; then
-        SHARD_DONE[$i]=1; (( left-- )); progressed=1
-        SHARD_STATUS[$i]="$(shard_verdict "$log")" || rc=1
+        SHARD_DONE[i]=1; (( left-- )); progressed=1
+        SHARD_STATUS[i]="$(shard_verdict "$log")" || rc=1
         printf '  [shard %d/%d] %-9s %4ds  passed=%-5s failed=%-4s skipped=%-4s\n' \
           "$((i + 1))" "$total" "${SHARD_STATUS[$i]}" \
           "$(( SECONDS - SHARD_START[i] ))" \
@@ -754,14 +761,14 @@ run_phase_sharded() {
         continue
       fi
 
-      [[ -f "$log" ]] && shard_has_summary "$log" || continue
+      if [[ ! -f "$log" ]] || ! shard_has_summary "$log"; then continue; fi
       if [[ -z "${SHARD_SETTLE[$i]:-}" ]]; then
-        SHARD_SETTLE[$i]="$SECONDS"
+        SHARD_SETTLE[i]="$SECONDS"
       elif (( SECONDS - SHARD_SETTLE[i] >= SHUTDOWN_GRACE )); then
         local pid; pid="$(cat "$RESULTS_DIR/${name}-shard${i}.pid" 2>/dev/null)"
         if [[ "$pid" =~ ^[0-9]+$ ]]; then
           kill -TERM "$pid" 2>/dev/null
-          SHARD_SETTLE[$i]="$SECONDS"   # re-arm; the reap picks it up next tick
+          SHARD_SETTLE[i]="$SECONDS"   # re-arm; the reap picks it up next tick
         fi
       fi
     done
@@ -1049,6 +1056,8 @@ run_mobile_phase() {
   local rc=0 b
   for b in "$MOB_BIN" "$MOB_QML_BIN"; do
     echo "--- $(basename "$b") ---" | tee -a "$log"
+    # The caller's QT_QPA_PLATFORM, not the one a shard subshell exported.
+    # shellcheck disable=SC2031
     if ! env HOME="$home" XDG_CONFIG_HOME="$home/.config" \
            XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
            XDG_STATE_HOME="$home/.local/state" \
