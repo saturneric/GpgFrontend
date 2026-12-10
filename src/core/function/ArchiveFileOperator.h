@@ -255,6 +255,25 @@ enum class ArchiveEntryVerdict {
 };
 
 /**
+ * @brief What stopped an extraction, as a kind a caller can put in its own
+ * words for people. The reason text says the same, entry and all, for the
+ * log: it is written for diagnosis and never translated.
+ */
+enum class ArchiveRefusal : std::uint8_t {
+  kNONE,         ///< nothing that was told apart
+  kUNREADABLE,   ///< the archive, or an entry in it, could not be read
+  kTOO_LARGE,    ///< it unpacks to more than the policy allows
+  kTOO_MANY,     ///< it holds more entries than the policy allows
+  kBAD_NAME,     ///< an entry's name cannot be used where it would go
+  kNAME_TWICE,   ///< two entries share a name, or differ only by case
+  kLINK,         ///< it holds a link the policy refuses
+  kUNSUPPORTED,  ///< it holds an entry of a kind never extracted (a device)
+  kNOT_WRITTEN,  ///< an entry could not be written where it was to go
+  kSTOPPED,      ///< the policy's keep_going stopped it
+  kNOT_CLAIMED,  ///< an entry had nowhere to go
+};
+
+/**
  * @brief Decide whether an entry name may be extracted, and normalise it.
  *
  * Pure, so every refusal can be asserted without building an archive. The
@@ -473,13 +492,16 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @param divert entries this claims go to a sink instead of the filesystem
    * @param sink where diverted bytes go, in secure storage
    * @param reason set, when given, to why the walk stopped
+   * @param refusal set, when given, to the kind of what stopped it, for a
+   * caller that tells people (the reason is for the log)
    * @return 0 on success, non-zero on failure
    */
   static auto ExtractArchiveFromFileSync(
       const QString &archive_path, const QString &target_path,
       const ArchiveExtractPolicy &policy = ArchiveExtractPolicy::Permissive(),
       const ArchiveEntryFilter &divert = {}, const ArchiveEntrySink &sink = {},
-      QString *reason = nullptr) -> GFOperaStatus;
+      QString *reason = nullptr, ArchiveRefusal *refusal = nullptr)
+      -> GFOperaStatus;
 
   /**
    * @brief Walk an archive held in memory, handing every member to a sink.

@@ -1026,7 +1026,7 @@ auto ExtractArchiveSync(
     const QByteArray *archive_bytes, const QString &target_path,
     const ArchiveExtractPolicy &policy, const ArchiveEntryFilter &divert,
     const ArchiveEntrySink &sink, const ArchiveEntryRawSink &raw_sink,
-    QString *reason) -> GFOperaStatus {
+    QString *reason, ArchiveRefusal *refusal = nullptr) -> GFOperaStatus {
   // Not a mode a caller selects, but the absence of a destination. Keeping it
   // derived means there is no way to ask for "no destination" and still hand
   // over a path, which is the combination that would be a lie.
@@ -1040,10 +1040,17 @@ auto ExtractArchiveSync(
   // unwinding. Kept because the caller's own message is necessarily vague --
   // "the package's contents could not be unpacked" is all it can say on its
   // own -- and the entry and the verdict are the whole diagnosis.
-  const auto note = [&reason](const QString &text) {
-    if (reason != nullptr && reason->isEmpty()) *reason = text;
+  // The kind goes with it, for a caller that words it for people.
+  bool noted = false;
+  const auto note = [&reason, &refusal, &noted](ArchiveRefusal kind,
+                                                const QString &text) {
+    if (noted) return;
+    noted = true;
+    if (reason != nullptr) *reason = text;
+    if (refusal != nullptr) *refusal = kind;
   };
   if (reason != nullptr) reason->clear();
+  if (refusal != nullptr) *refusal = ArchiveRefusal::kNONE;
 
   {
     {
@@ -1199,7 +1206,8 @@ auto ExtractArchiveSync(
         if (r != ARCHIVE_OK) {
           FLOG_W("archive_read_next_header(), ret: %d, reason: %s", r,
                  archive_error_string(archive));
-          note(QString("the archive could not be read past entry %1: %2")
+          note(ArchiveRefusal::kUNREADABLE,
+               QString("the archive could not be read past entry %1: %2")
                    .arg(entry_count)
                    .arg(QString::fromUtf8(archive_error_string(archive))));
           ret = r;
@@ -1211,6 +1219,7 @@ auto ExtractArchiveSync(
           FLOG_W("archive exceeds the entry limit (%d), aborting",
                  policy.max_entries);
           note(
+              ArchiveRefusal::kTOO_MANY,
               QString("it holds more than %1 entries").arg(policy.max_entries));
           ret = -1;
           break;
@@ -1219,7 +1228,8 @@ auto ExtractArchiveSync(
         if (ratio_exceeded()) {
           FLOG_W("refusing archive: it inflates by more than %lld to 1",
                  static_cast<long long>(policy.max_compression_ratio));
-          note("it unpacks to far more than it takes up");
+          note(ArchiveRefusal::kTOO_LARGE,
+               "it unpacks to far more than it takes up");
           ret = -1;
           break;
         }
@@ -1238,7 +1248,8 @@ auto ExtractArchiveSync(
               QByteArray(raw_path_name == nullptr ? "" : raw_path_name));
           if (decoder.hasError()) {
             FLOG_W("refusing archive entry: its name is not valid UTF-8");
-            note("an entry in it is named in something other than UTF-8");
+            note(ArchiveRefusal::kBAD_NAME,
+                 "an entry in it is named in something other than UTF-8");
             ret = -1;
             break;
           }
@@ -1251,7 +1262,8 @@ auto ExtractArchiveSync(
         const auto decoded_path_name = EntryPathName(entry);
         if (!decoded_path_name) {
           FLOG_W("refusing archive entry: its name cannot be decoded");
-          note("an entry in it has a name that cannot be read here");
+          note(ArchiveRefusal::kBAD_NAME,
+               "an entry in it has a name that cannot be read here");
           ret = -1;
           break;
         }
@@ -1263,7 +1275,8 @@ auto ExtractArchiveSync(
         if (verdict != ArchiveEntryVerdict::kACCEPT) {
           FLOG_W("refusing archive entry '%s': %s", qPrintable(path_name),
                  ArchiveEntryVerdictToString(verdict));
-          note(QString("entry \"%1\" was refused: %2")
+          note(ArchiveRefusal::kBAD_NAME,
+               QString("entry \"%1\" was refused: %2")
                    .arg(path_name, QString::fromUtf8(
                                        ArchiveEntryVerdictToString(verdict))));
           ret = -1;
@@ -1274,7 +1287,8 @@ auto ExtractArchiveSync(
           if (seen_paths.contains(relative_path)) {
             FLOG_W("refusing archive entry '%s': named twice",
                    qPrintable(relative_path));
-            note(QString("entry \"%1\" appears more than once")
+            note(ArchiveRefusal::kNAME_TWICE,
+                 QString("entry \"%1\" appears more than once")
                      .arg(relative_path));
             ret = -1;
             break;
@@ -1288,7 +1302,8 @@ auto ExtractArchiveSync(
                 "refusing archive entry '%s': collides with an earlier "
                 "entry on a case-insensitive filesystem",
                 qPrintable(relative_path));
-            note(QString("entry \"%1\" differs from an earlier one only by "
+            note(ArchiveRefusal::kNAME_TWICE,
+                 QString("entry \"%1\" differs from an earlier one only by "
                          "case")
                      .arg(relative_path));
             ret = -1;
@@ -1303,7 +1318,8 @@ auto ExtractArchiveSync(
         if (IsRefusedEntryType(filetype)) {
           FLOG_W("refusing archive entry '%s': unsupported entry type",
                  qPrintable(path_name));
-          note(QString("entry \"%1\" is of a kind a profile never carries")
+          note(ArchiveRefusal::kUNSUPPORTED,
+               QString("entry \"%1\" is of a kind a profile never carries")
                    .arg(path_name));
           ret = -1;
           break;
@@ -1311,7 +1327,8 @@ auto ExtractArchiveSync(
         if (filetype == AE_IFLNK && !policy.allow_symlinks) {
           FLOG_W("refusing archive entry '%s': symbolic links not allowed",
                  qPrintable(path_name));
-          note(QString("entry \"%1\" is a symbolic link").arg(path_name));
+          note(ArchiveRefusal::kLINK,
+               QString("entry \"%1\" is a symbolic link").arg(path_name));
           ret = -1;
           break;
         }
@@ -1323,7 +1340,8 @@ auto ExtractArchiveSync(
                 "refusing archive entry '%s': symbolic link leads out of "
                 "the destination",
                 qPrintable(path_name));
-            note(QString("entry \"%1\" is a symbolic link to \"%2\", which is "
+            note(ArchiveRefusal::kLINK,
+                 QString("entry \"%1\" is a symbolic link to \"%2\", which is "
                          "outside the folder")
                      .arg(path_name, link_target.value_or(QString())));
             ret = -1;
@@ -1333,7 +1351,8 @@ auto ExtractArchiveSync(
         if (is_hardlink && !policy.allow_hardlinks) {
           FLOG_W("refusing archive entry '%s': hard links not allowed",
                  qPrintable(path_name));
-          note(QString("entry \"%1\" is a hard link").arg(path_name));
+          note(ArchiveRefusal::kLINK,
+               QString("entry \"%1\" is a hard link").arg(path_name));
           ret = -1;
           break;
         }
@@ -1360,7 +1379,8 @@ auto ExtractArchiveSync(
                 "refusing archive entry '%s': declared size %lld exceeds "
                 "the per-entry limit",
                 qPrintable(path_name), static_cast<long long>(declared));
-            note(QString("entry \"%1\" is larger than a single entry may be")
+            note(ArchiveRefusal::kTOO_LARGE,
+                 QString("entry \"%1\" is larger than a single entry may be")
                      .arg(path_name));
             ret = -1;
             break;
@@ -1375,7 +1395,8 @@ auto ExtractArchiveSync(
                 "refusing archive entry '%s': would exceed the total "
                 "extraction limit",
                 qPrintable(path_name));
-            note(QString("it unpacks to more than this package declared, "
+            note(ArchiveRefusal::kTOO_LARGE,
+                 QString("it unpacks to more than this package declared, "
                          "starting at entry \"%1\"")
                      .arg(path_name));
             ret = -1;
@@ -1396,7 +1417,8 @@ auto ExtractArchiveSync(
           if (filetype == AE_IFLNK || is_hardlink) {
             FLOG_W("refusing archive entry '%s': a link cannot be diverted",
                    qPrintable(path_name));
-            note(QString("entry \"%1\" is a link where bytes were expected")
+            note(ArchiveRefusal::kLINK,
+                 QString("entry \"%1\" is a link where bytes were expected")
                      .arg(path_name));
             ret = -1;
             break;
@@ -1433,7 +1455,8 @@ auto ExtractArchiveSync(
           }
 
           if (r != ARCHIVE_OK) {
-            note(QString("entry \"%1\" could not be read out of the archive")
+            note(ArchiveRefusal::kUNREADABLE,
+                 QString("entry \"%1\" could not be read out of the archive")
                      .arg(path_name));
             ret = -1;
             break;
@@ -1458,7 +1481,8 @@ auto ExtractArchiveSync(
           // better than dropping the entry and returning success.
           FLOG_W("refusing archive entry '%s': no destination for it",
                  qPrintable(relative_path));
-          note(QString("entry \"%1\" was not claimed, and there is nowhere "
+          note(ArchiveRefusal::kNOT_CLAIMED,
+               QString("entry \"%1\" was not claimed, and there is nowhere "
                        "to put it")
                    .arg(relative_path));
           ret = -1;
@@ -1483,7 +1507,8 @@ auto ExtractArchiveSync(
                 "refusing archive entry '%s': hard link to '%s' is not a "
                 "file extracted from this archive",
                 qPrintable(path_name), qPrintable(raw_link));
-            note(QString("entry \"%1\" links to \"%2\", which is not a file "
+            note(ArchiveRefusal::kLINK,
+                 QString("entry \"%1\" links to \"%2\", which is not a file "
                          "from this archive")
                      .arg(path_name, raw_link));
             ret = -1;
@@ -1521,7 +1546,8 @@ auto ExtractArchiveSync(
           FLOG_W("archive_write_header(), ret: %d, reason: %s", r,
                  archive_error_string(ext));
           if (r < ARCHIVE_WARN) {
-            note(QString("entry \"%1\" could not be created here: %2")
+            note(ArchiveRefusal::kNOT_WRITTEN,
+                 QString("entry \"%1\" could not be created here: %2")
                      .arg(relative_path,
                           QString::fromUtf8(archive_error_string(ext))));
           }
@@ -1556,11 +1582,12 @@ auto ExtractArchiveSync(
                      keep_going, stopped);
         total_written += written;
         if (r != ARCHIVE_OK) {
-          note(stopped
-                   ? QString("it was stopped")
-                   : QString("entry \"%1\" could not be written here: %2")
-                         .arg(relative_path,
-                              QString::fromUtf8(archive_error_string(ext))));
+          note(
+              stopped ? ArchiveRefusal::kSTOPPED : ArchiveRefusal::kNOT_WRITTEN,
+              stopped ? QString("it was stopped")
+                      : QString("entry \"%1\" could not be written here: %2")
+                            .arg(relative_path,
+                                 QString::fromUtf8(archive_error_string(ext))));
           ret = -1;
           break;
         }
@@ -1573,7 +1600,8 @@ auto ExtractArchiveSync(
       if (ret == 0 && ratio_exceeded()) {
         FLOG_W("refusing archive: it inflates by more than %lld to 1",
                static_cast<long long>(policy.max_compression_ratio));
-        note("it unpacks to far more than it takes up");
+        note(ArchiveRefusal::kTOO_LARGE,
+             "it unpacks to far more than it takes up");
         ret = -1;
       }
 
@@ -1596,7 +1624,8 @@ auto ExtractArchiveSync(
         if (r != ARCHIVE_OK) {
           FLOG_W("archive_write_close(), ret: %d, reason: %s", r,
                  archive_error_string(ext));
-          note(QString("the last entries could not be finished: %1")
+          note(ArchiveRefusal::kNOT_WRITTEN,
+               QString("the last entries could not be finished: %1")
                    .arg(QString::fromUtf8(archive_error_string(ext))));
           ret = -1;
         }
@@ -1650,13 +1679,15 @@ void ArchiveFileOperator::ExtractArchiveFromDataExchanger(
 auto ArchiveFileOperator::ExtractArchiveFromFileSync(
     const QString &archive_path, const QString &target_path,
     const ArchiveExtractPolicy &policy, const ArchiveEntryFilter &divert,
-    const ArchiveEntrySink &sink, QString *reason) -> GFOperaStatus {
+    const ArchiveEntrySink &sink, QString *reason, ArchiveRefusal *refusal)
+    -> GFOperaStatus {
   // Readability is checked here rather than left to libarchive, which reports
   // a missing file the same way it reports a malformed one -- and a caller
   // told "this is not an archive" about a file it cannot open has been told
   // the wrong thing.
   if (!QFileInfo(archive_path).isReadable()) {
     if (reason != nullptr) *reason = "this file could not be read";
+    if (refusal != nullptr) *refusal = ArchiveRefusal::kUNREADABLE;
     return -1;
   }
 
@@ -1665,7 +1696,7 @@ auto ArchiveFileOperator::ExtractArchiveFromFileSync(
   // decrypt into a stream -- a property a file already sitting on the disk has
   // no use for. libarchive reads files perfectly well by itself.
   return ExtractArchiveSync({}, archive_path, nullptr, target_path, policy,
-                            divert, sink, {}, reason);
+                            divert, sink, {}, reason, refusal);
 }
 
 auto ArchiveFileOperator::ReadArchiveMembersSync(

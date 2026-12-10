@@ -29,6 +29,7 @@
 #include "files/FolderArchive.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -236,6 +237,37 @@ auto LooksLikeFolderArchive(const QString& path) -> bool {
   return LooksLikeZipArchive(path) || LooksLikeTarArchive(path);
 }
 
+auto DescribeArchiveRefusal(ArchiveRefusal refusal) -> QString {
+  switch (refusal) {
+    case ArchiveRefusal::kTOO_LARGE:
+      return QCoreApplication::translate(
+          "FolderArchive", "It unpacks to more than the app can take at once.");
+    case ArchiveRefusal::kTOO_MANY:
+      return QCoreApplication::translate(
+          "FolderArchive",
+          "It holds more files than the app can take at once.");
+    case ArchiveRefusal::kBAD_NAME:
+      return QCoreApplication::translate(
+          "FolderArchive", "A name in it cannot be used for a file here.");
+    case ArchiveRefusal::kNAME_TWICE:
+      return QCoreApplication::translate(
+          "FolderArchive", "It holds two files of the same name.");
+    case ArchiveRefusal::kLINK:
+      return QCoreApplication::translate(
+          "FolderArchive", "The archive holds a link, which is not extracted.");
+    case ArchiveRefusal::kUNSUPPORTED:
+      return QCoreApplication::translate(
+          "FolderArchive", "It holds something other than files and folders.");
+    case ArchiveRefusal::kNOT_WRITTEN:
+      return QCoreApplication::translate(
+          "FolderArchive",
+          "It could not be unpacked here. There may not be enough room.");
+    default:
+      return QCoreApplication::translate(
+          "FolderArchive", "It is not an archive that can be read.");
+  }
+}
+
 auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
                             const QString& name, const QString& staging_dir,
                             qint64 limit, const std::atomic_bool& stop,
@@ -259,20 +291,20 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   // which takes a while.
   policy.keep_going = [&stop](qint64) { return !stop.load(); };
   QString refused;
+  auto refusal = ArchiveRefusal::kNONE;
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
-          archive, staging_dir, policy, {}, {}, &refused) != 0) {
+          archive, staging_dir, policy, {}, {}, &refused, &refusal) != 0) {
     clean();
     if (stop.load()) {
       result.cancelled = true;
       return result;
     }
-    result.reason =
-        refused.isEmpty()
-            ? QCoreApplication::translate(
-                  "FolderArchive", "It is not an archive that can be read.")
-            : QCoreApplication::translate("FolderArchive",
-                                          "The archive was refused: %1")
-                  .arg(refused);
+    // The core's words are for the log: written in English for diagnosis,
+    // about packages. Said here in the app's own.
+    if (!refused.isEmpty()) {
+      qWarning() << "the archive was refused:" << refused;
+    }
+    result.reason = DescribeArchiveRefusal(refusal);
     return result;
   }
   if (stop.load()) {

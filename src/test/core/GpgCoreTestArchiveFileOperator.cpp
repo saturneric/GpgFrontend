@@ -815,11 +815,23 @@ TEST(ArchiveFileOperatorTest, AnExtractionStopsWhenAskedTo) {
   const auto stopped = temp_dir.path() + "/stopped";
   ASSERT_TRUE(QDir().mkpath(stopped));
   QString reason;
+  auto refusal = GpgFrontend::ArchiveRefusal::kNONE;
   EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
-                archive, stopped, policy, {}, {}, &reason),
+                archive, stopped, policy, {}, {}, &reason, &refusal),
             0U);
   EXPECT_EQ(reason, "it was stopped");
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kSTOPPED);
   EXPECT_FALSE(QFileInfo::exists(stopped + "/f1"));
+
+  // More than the policy allows: said as a kind a caller can word.
+  auto small = ArchiveExtractPolicy::Strict(1024);
+  const auto too_much = temp_dir.path() + "/too_much";
+  reason.clear();
+  EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, too_much, small, {}, {}, &reason, &refusal),
+            0U);
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kTOO_LARGE)
+      << reason.toStdString();
 }
 
 TEST(ArchiveFileOperatorTest, StrictRemovesDestinationOnAbort) {
@@ -1206,12 +1218,15 @@ TEST(ArchiveZipTest, DeflateAsksNothingOfATar) {
 
 TEST(ArchiveZipTest, ExtractFromFileReportsAnUnreadablePath) {
   QString reason;
+  auto refusal = GpgFrontend::ArchiveRefusal::kNONE;
   const auto error =
       GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
           "/nonexistent/nowhere.zip", QDir::tempPath(),
-          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, &reason);
+          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, &reason,
+          &refusal);
   EXPECT_NE(error, 0U);
   EXPECT_FALSE(reason.isEmpty());
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kUNREADABLE);
 }
 
 namespace {

@@ -37,6 +37,10 @@
 
 #include "plat/common/PlatformFolder.h"
 
+namespace GpgFrontend {
+enum class ArchiveRefusal : std::uint8_t;
+}  // namespace GpgFrontend
+
 namespace GpgFrontend::Mobile {
 
 /**
@@ -120,6 +124,10 @@ struct FolderExtractResult {
   QString reason;
   int files = 0;
 };
+
+/// Why an archive was not extracted, in words for a person: the core's own
+/// reason is for the log, in English and about packages.
+auto DescribeArchiveRefusal(ArchiveRefusal refusal) -> QString;
 
 /// Extract the archive @p archive (TAR or ZIP) into a new folder named @p name
 /// (or numbered, when taken) in the picked folder @p destination. The archive

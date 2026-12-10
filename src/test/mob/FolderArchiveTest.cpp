@@ -41,6 +41,7 @@
 namespace GpgFrontend::Test::Mobile {
 
 using GpgFrontend::Mobile::ArchivePaths;
+using GpgFrontend::Mobile::DescribeArchiveRefusal;
 using GpgFrontend::Mobile::ExtractArchiveToFolder;
 using GpgFrontend::Mobile::FolderArchiveFormat;
 using GpgFrontend::Mobile::FolderArchiveFormatNamed;
@@ -164,6 +165,12 @@ TEST(FolderArchiveTest, AnUnsafeArchiveExtractsNothing) {
                                                  staging, 1 << 20, stop);
       EXPECT_FALSE(result.ok) << name;
       EXPECT_FALSE(result.reason.isEmpty()) << name;
+      // In the app's words, never the core's diagnosis of the entry.
+      EXPECT_FALSE(result.reason.contains('"')) << result.reason.toStdString();
+      if (QString::fromLatin1(name) == "../escaped.txt") {
+        EXPECT_EQ(result.reason,
+                  DescribeArchiveRefusal(ArchiveRefusal::kBAD_NAME));
+      }
       EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty()) << name;
       EXPECT_FALSE(QFile::exists(dir.filePath("escaped.txt"))) << name;
       EXPECT_FALSE(QFile::exists(staging)) << name;
@@ -183,6 +190,7 @@ TEST(FolderArchiveTest, AnUnsafeArchiveExtractsNothing) {
       ExtractArchiveToFolder(dir.filePath("link.tar"), destination, "out",
                              dir.filePath("staging"), 1 << 20, stop);
   EXPECT_FALSE(result.ok);
+  EXPECT_EQ(result.reason, DescribeArchiveRefusal(ArchiveRefusal::kLINK));
   EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty());
 }
 
@@ -219,7 +227,7 @@ TEST(FolderArchiveTest, AStoppedExtractionStopsAsItUnpacks) {
   auto result = ExtractArchiveToFolder(archive, destination, "out", staging,
                                        1 << 20, stop);
   EXPECT_FALSE(result.cancelled);
-  EXPECT_FALSE(result.reason.isEmpty());
+  EXPECT_EQ(result.reason, DescribeArchiveRefusal(ArchiveRefusal::kNAME_TWICE));
 
   stop = true;
   result = ExtractArchiveToFolder(archive, destination, "out", staging, 1 << 20,
