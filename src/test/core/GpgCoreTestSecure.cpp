@@ -78,10 +78,8 @@ TEST(SecureMemoryAllocatorTest, FreeNullPointer) {
 }
 
 TEST(SecureMemoryAllocatorTest, DoubleFreeShouldWarn) {
-  // The secure tier, because it is tracked at every level. The normal tier is
-  // not: boot allocates at level 0 before the profile sets the level, and from
-  // then on a block the normal tier does not know is handed to plain free(),
-  // so a double free there is caught only if the C library happens to notice.
+  // The secure tier, because it is tracked at every level. The normal tier's
+  // untracked blocks are covered by UntrackedDoubleFreeIsReported.
   void* ptr = SMASecMalloc(64);
   ASSERT_NE(ptr, nullptr);
   SMASecFree(ptr);
@@ -116,6 +114,49 @@ TEST(SecureMemoryAllocatorTest, SecReallocAndDataIntegrity) {
 }
 
 TEST(SecureMemoryAllocatorTest, SecFreeNullPointer) { SMASecFree(nullptr); }
+
+TEST(SecureMemoryAllocatorTest, UntrackedDoubleFreeIsReported) {
+  // Below level 1 a plain block is untracked and goes back to free(). The
+  // allocator remembers what it released, so a second release of the same
+  // pointer is reported (fatal in a debug build) instead of reaching free()
+  // again, for a plain block and for a secure one released through SMAFree.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(0);
+
+  void* plain = SMAMalloc(48);
+  ASSERT_NE(plain, nullptr);
+  SMAFree(plain);
+
+  void* secure = SMASecMalloc(48);
+  ASSERT_NE(secure, nullptr);
+  SMAFree(secure);
+
+#ifdef DEBUG
+  EXPECT_DEATH({ SMAFree(plain); }, "");
+  EXPECT_DEATH({ SMAFree(secure); }, "");
+  EXPECT_DEATH({ (void)SMARealloc(plain, 96); }, "");
+#else
+  SMAFree(plain);
+  SMAFree(secure);
+#endif
+}
+
+TEST(SecureMemoryAllocatorTest, AReleasedAddressHandedOutAgainIsReleasedOnce) {
+  // The heap reuses addresses. Once the allocator hands a released address
+  // out again it is a live block, and its one release must succeed.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(0);
+
+  for (int i = 0; i < 10000; ++i) {
+    void* ptr = SMAMalloc(40);
+    ASSERT_NE(ptr, nullptr);
+    ptr = SMARealloc(ptr, (i % 3 == 0) ? 4000 : 24);
+    ASSERT_NE(ptr, nullptr);
+    SMAFree(ptr);
+  }
+}
 
 TEST(SecureMemoryAllocatorTest, SecDoubleFreeShouldWarn) {
   // At the raised levels, set here rather than taken from the profile, which

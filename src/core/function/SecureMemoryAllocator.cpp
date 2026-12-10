@@ -32,9 +32,11 @@
 
 #include <QCoreApplication>
 #include <QHash>
+#include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -117,6 +119,13 @@ class SecureMemoryAllocator {
   /// Whether a pointer this does not track may be a plain malloc of its own
   /// rather than a foreign or double-freed one.
   auto may_be_untracked() const -> bool;
+  /// Remember that @p ptr was just released (see released_).
+  void bury(void* ptr);
+  /// Forget @p ptr as released: the heap handed the address out again.
+  void unbury(void* ptr);
+  /// Whether @p ptr was released through this allocator and not handed out
+  /// by it again since.
+  auto is_buried(void* ptr) -> bool;
 
  private:
   std::atomic<int> secure_level_ = 0;
@@ -125,6 +134,18 @@ class SecureMemoryAllocator {
   std::atomic<bool> ran_untracked_ = false;
   QMutex mutex_;
   QHash<void*, AllocationInfo> allocated_;
+
+  /// Tombstones: the addresses most recently released through this allocator.
+  /// Below level 1 a pointer the registry does not know may be a plain
+  /// calloc block, which goes back to free(); without these a second release
+  /// of the same pointer would go there too, a heap double free, instead of
+  /// being reported. An address leaves the set when this allocator hands it
+  /// out again. Bounded: the oldest tombstone gives way to a new one, so a
+  /// double free long after the first release is no longer caught.
+  static constexpr size_t kTombstones = 4096;
+  std::array<void*, kTombstones> released_ring_{};
+  size_t released_next_ = 0;
+  QHash<void*, size_t> released_;  // address -> its slot in the ring
 };
 
 SecureMemoryAllocator::SecureMemoryAllocator(int secure_level)
@@ -143,7 +164,37 @@ auto SecureMemoryAllocator::reg_mem(void* ptr, size_t size, bool guarded,
   QMutexLocker locker(&mutex_);
   Q_ASSERT(!allocated_.contains(ptr));
 
+  released_.remove(ptr);
   allocated_.insert(ptr, AllocationInfo{size, guarded, wipe});
+}
+
+void SecureMemoryAllocator::bury(void* ptr) {
+  if (ptr == nullptr) return;
+
+  QMutexLocker locker(&mutex_);
+  if (released_.contains(ptr)) return;
+
+  // Evict the slot's old tombstone, unless that address was handed out and
+  // released again since: it is then buried in a newer slot.
+  auto& slot = released_ring_[released_next_];
+  if (slot != nullptr && released_.value(slot, kTombstones) == released_next_) {
+    released_.remove(slot);
+  }
+  slot = ptr;
+  released_.insert(ptr, released_next_);
+  released_next_ = (released_next_ + 1) % kTombstones;
+}
+
+void SecureMemoryAllocator::unbury(void* ptr) {
+  if (ptr == nullptr) return;
+
+  QMutexLocker locker(&mutex_);
+  released_.remove(ptr);
+}
+
+auto SecureMemoryAllocator::is_buried(void* ptr) -> bool {
+  QMutexLocker locker(&mutex_);
+  return released_.contains(ptr);
 }
 
 auto SecureMemoryAllocator::take_info_if_tracked(void* ptr)
@@ -201,7 +252,9 @@ auto SecureMemoryAllocator::Allocate(size_t size) -> void* {
   // Zeroed at every level, as SMAMalloc() promises: plain calloc, untracked,
   // below level 1.
   if (secure_level_ < 1) {
-    return std::calloc(1, size);
+    auto* ptr = std::calloc(1, size);
+    unbury(ptr);
+    return ptr;
   }
 
   auto* ptr = NormalAllocate(size);
@@ -224,8 +277,16 @@ auto SecureMemoryAllocator::Reallocate(void* ptr, size_t size) -> void* {
   // copy it into a new block and hand the old one back to the heap intact.
   auto info = take_info_if_tracked(ptr);
   if (!info) {
-    // A plain block from before the level rose stays plain.
-    if (may_be_untracked()) return std::realloc(ptr, size);
+    // A plain block from before the level rose stays plain, unless this
+    // allocator already released it.
+    if (may_be_untracked() && !is_buried(ptr)) {
+      // Buried before realloc may release it, so the address is never back
+      // on the heap without its tombstone.
+      bury(ptr);
+      auto* new_ptr = std::realloc(ptr, size);
+      unbury(new_ptr == nullptr ? ptr : new_ptr);
+      return new_ptr;
+    }
 
     report_invalid_free(ptr);
     return nullptr;
@@ -242,6 +303,7 @@ auto SecureMemoryAllocator::Reallocate(void* ptr, size_t size) -> void* {
     }
 
     std::memcpy(new_ptr, ptr, std::min(size, info->size));
+    bury(ptr);
     sodium_free(ptr);
     return new_ptr;
   }
@@ -253,6 +315,7 @@ auto SecureMemoryAllocator::Reallocate(void* ptr, size_t size) -> void* {
   }
 
   std::memcpy(new_ptr, ptr, std::min(size, info->size));
+  bury(ptr);
   NormalDeallocate(ptr, info->size, info->wipe);
 
   reg_mem(new_ptr, size, false, info->wipe);
@@ -266,7 +329,10 @@ void SecureMemoryAllocator::Deallocate(void* ptr) {
   // SMAFree must still be wiped, and must still leave the registry.
   auto info = take_info_if_tracked(ptr);
   if (!info) {
-    if (may_be_untracked()) {
+    // A plain block from below level 1 goes back to the heap; one this
+    // allocator released already is a double free, reported and leaked.
+    if (may_be_untracked() && !is_buried(ptr)) {
+      bury(ptr);
       std::free(ptr);
       return;
     }
@@ -277,10 +343,12 @@ void SecureMemoryAllocator::Deallocate(void* ptr) {
 
   if (info->guarded) {
     FLOG_W() << "SMAFree called for secure memory; using sodium_free";
+    bury(ptr);
     sodium_free(ptr);
     return;
   }
 
+  bury(ptr);
   NormalDeallocate(ptr, info->size, info->wipe);
 }
 
@@ -333,6 +401,7 @@ auto SecureMemoryAllocator::SecReallocate(void* ptr, size_t size) -> void* {
 
   // Deliberately never plain realloc: growing a secret in place would copy it
   // into a new block and release the old one with the contents still in it.
+  bury(ptr);
   if (info->guarded) {
     sodium_free(ptr);
   } else {
@@ -351,6 +420,7 @@ void SecureMemoryAllocator::SecDeallocate(void* ptr) {
     return;
   }
 
+  bury(ptr);
   if (info->guarded) {
     sodium_free(ptr);
     return;
