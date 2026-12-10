@@ -176,8 +176,8 @@ constexpr auto kAppleModuleDescriptorRoot = "Resources/modules";
  * everywhere   <root>/<key>/module.gfmodule
  *              <root>/<key>/native/...
  *
- * macOS bundle Contents/Resources/modules/<key>/module.gfmodule
- *              Contents/Frameworks/GpgFrontendModules/<key>/...
+ * macOS bundle <name>.app/Contents/Resources/modules/<key>/module.gfmodule
+ *              <name>.app/Contents/Frameworks/GpgFrontendModules/<key>/...
  * ```
  *
  * Decided from the descriptor's own path rather than from an `#ifdef`, so a

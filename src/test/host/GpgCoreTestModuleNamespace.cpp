@@ -280,6 +280,26 @@ TEST(ModuleNamespaceTest, ResourcesAloneIsNotABundleLayout) {
   EXPECT_EQ(root, "/srv/Resources/email-0123456789abcdef0123/native");
 }
 
+TEST(ModuleNamespaceTest, AnInstallFolderNamedResourcesIsNotABundle) {
+  // A portable install in a folder called Resources has its namespaces under
+  // Resources/modules too, as a bundle does. Read as one, every integrated
+  // module's native was looked for in a Frameworks tree that does not exist,
+  // and no module loaded.
+  const auto root = Module::ModuleNativeRootFor(
+      "/opt/Tools/Resources/modules/email-0123456789abcdef0123/"
+      "module.gfmodule");
+  EXPECT_EQ(root,
+            "/opt/Tools/Resources/modules/email-0123456789abcdef0123/native");
+
+  // Contents alone does not make it one either: the bundle is the .app.
+  const auto contents = Module::ModuleNativeRootFor(
+      "/opt/Contents/Resources/modules/email-0123456789abcdef0123/"
+      "module.gfmodule");
+  EXPECT_EQ(contents,
+            "/opt/Contents/Resources/modules/email-0123456789abcdef0123/"
+            "native");
+}
+
 TEST(ModuleNamespaceTest, TheBuiltTreeResolvesToDirectoriesThatExist) {
   // The derivation above is about strings; this is the one case that checks
   // it against the tree this build actually produced.
