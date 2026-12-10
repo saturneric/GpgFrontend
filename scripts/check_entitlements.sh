@@ -32,6 +32,15 @@ FORBIDDEN = {
         "module code ships inside Contents/Frameworks signed with the app's "
         "own identity, which Library Validation permits; if modules stop "
         "loading the cause is a wrong Team ID, not a missing exception",
+    # Normal.entitlements says why these two stay out: nothing in the process
+    # generates code at run time.
+    "com.apple.security.cs.allow-jit":
+        "nothing in the process compiles code at run time: Lua is "
+        "interpreted, the desktop application has no QML or JavaScript "
+        "engine, and a web engine renders in its own helper process",
+    "com.apple.security.cs.allow-unsigned-executable-memory":
+        "nothing in the process generates code at run time (see allow-jit); "
+        "unsigned executable memory would only weaken the hardened runtime",
 }
 
 POLICIES = {
