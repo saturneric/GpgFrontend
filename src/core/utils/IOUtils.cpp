@@ -435,6 +435,18 @@ auto CommitSafeOutputFile(const QString& temp_path, const QString& final_path,
 
   bool has_backup = false;
 
+  // A file over a file in one step. Moved aside first, as below, a crash
+  // between the two renames left the user's file under a hidden name and
+  // nothing at its own. The two steps stay for a folder, which no rename
+  // replaces, and for a file the one step could not replace (read-only on
+  // Windows), so this is never worse than before.
+  const QFileInfo staged_info(temp_path);
+  if (final_info.isFile() && !final_info.isSymLink() && staged_info.isFile() &&
+      !staged_info.isSymLink() &&
+      Platform::ReplaceFileRetryingWhileBusy(temp_path, final_path)) {
+    return true;
+  }
+
   // Files and directories alike (an archive decryption stages a directory).
   // Retried for a moment on Windows, where a virus scanner or the indexer
   // often holds a file just written.

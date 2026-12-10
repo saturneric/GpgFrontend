@@ -169,6 +169,37 @@ TEST(PlatformFsTest, RenameRetryingWhileBusyMovesButNeverReplaces) {
       Platform::RenameFileRetryingWhileBusy(dir.filePath("placed"), taken));
 }
 
+TEST(PlatformFsTest, ReplaceRetryingWhileBusyPutsAFileOverAFile) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto from = dir.filePath("from");
+  const auto to = dir.filePath("to");
+  for (const auto& name : {from, to}) {
+    QFile file(name);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(name.toUtf8());
+  }
+
+  EXPECT_TRUE(Platform::ReplaceFileRetryingWhileBusy(from, to));
+  EXPECT_FALSE(QFileInfo::exists(from));
+  QFile replaced(to);
+  ASSERT_TRUE(replaced.open(QIODevice::ReadOnly));
+  EXPECT_EQ(replaced.readAll(), from.toUtf8());
+
+  // Nothing there is a plain move.
+  EXPECT_TRUE(
+      Platform::ReplaceFileRetryingWhileBusy(to, dir.filePath("fresh")));
+  EXPECT_TRUE(QFileInfo::exists(dir.filePath("fresh")));
+
+  // A folder is never put over anything, an empty one included.
+  ASSERT_TRUE(QDir(dir.path()).mkpath("staged"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("empty"));
+  EXPECT_FALSE(Platform::ReplaceFileRetryingWhileBusy(dir.filePath("staged"),
+                                                      dir.filePath("empty")));
+  EXPECT_TRUE(QFileInfo(dir.filePath("staged")).isDir());
+}
+
 TEST(PlatformFsTest, CaseIsFoldedOnlyWhereNoFilesystemKeepsItApart) {
   const QString path = u"/Some/Key DB"_s;
 #ifdef Q_OS_WINDOWS

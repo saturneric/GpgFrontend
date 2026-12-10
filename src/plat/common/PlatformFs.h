@@ -135,6 +135,20 @@ auto GF_CORE_EXPORT RenameFileRetryingWhileBusy(const QString &from,
                                                 const QString &to) -> bool;
 
 /**
+ * @brief Rename the file @p from over the file @p to in one step.
+ *
+ * Whoever looks at @p to finds the old file or the new one, never neither,
+ * even if the process dies part way: rename(2), or MoveFileExW() with
+ * MOVEFILE_REPLACE_EXISTING on Windows, retried there while busy like
+ * RenameFileRetryingWhileBusy(). For files only: a directory is never
+ * replaced.
+ *
+ * @return whether @p to now holds what @p from held
+ */
+auto GF_CORE_EXPORT ReplaceFileRetryingWhileBusy(const QString &from,
+                                                 const QString &to) -> bool;
+
+/**
  * @brief Whether owner-only permission bits (QFile::setPermissions() with
  * ReadOwner|WriteOwner) actually keep other local accounts out.
  *

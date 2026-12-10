@@ -194,6 +194,48 @@ TEST(IOUtilsSafeOutputTest, CommitReplacesAnExistingOutput) {
   EXPECT_TRUE(leftovers.isEmpty());
 }
 
+// Moved aside and then replaced, the file was missing from its own name between
+// the two renames, and a crash there left it only under a hidden one. Replaced
+// in one rename, whoever looks finds the old file or the new one.
+TEST(IOUtilsSafeOutputTest, AReplacedFileIsNeverMissingFromItsName) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  const QString final_path = temp_dir.path() + "/report.txt.gpg";
+  ASSERT_TRUE(WriteFile(final_path, QByteArray("0")));
+
+  std::atomic_bool done{false};
+  std::atomic_int missing{0};
+  std::thread watcher([&]() {
+    while (!done.load()) {
+      if (!QFileInfo::exists(final_path)) missing.fetch_add(1);
+    }
+  });
+
+  // No ASSERT until the watcher is joined: a test returning with it running
+  // ends the whole program.
+  constexpr int kCommits = 200;
+  bool committed = true;
+  for (int i = 1; committed && i <= kCommits; ++i) {
+    const QString staged = MakeSafeOutputTempPath(final_path);
+    committed = WriteFile(staged, QByteArray::number(i)) &&
+                CommitSafeOutputFile(staged, final_path);
+    RemoveSafeOutputWorkDir(staged);
+  }
+  done.store(true);
+  watcher.join();
+
+  ASSERT_TRUE(committed);
+  EXPECT_EQ(missing.load(), 0);
+  QByteArray content;
+  ASSERT_TRUE(ReadFile(final_path, content));
+  EXPECT_EQ(content, QByteArray::number(kCommits));
+  EXPECT_TRUE(
+      QDir(temp_dir.path())
+          .entryList({"*gpgfrontend.backup*"}, QDir::Files | QDir::Hidden)
+          .isEmpty());
+}
+
 TEST(IOUtilsSafeOutputTest, CommitOfAMissingStagedFileKeepsTheOriginal) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());

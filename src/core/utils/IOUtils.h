@@ -203,10 +203,12 @@ auto GF_CORE_EXPORT KeptFolderPath(const QString& final_path) -> QString;
 /**
  * @brief Move a staged output file to its final path.
  *
- * An existing final file is renamed aside first and only removed once the new
- * one is in place, so a failed rename leaves the original untouched. An
- * existing folder is never removed: it is kept beside the new output under
- * KeptFolderPath()'s name.
+ * An existing final file is replaced in one rename, so the path always holds
+ * the old file or the new one. Where that cannot be done (an existing folder,
+ * or a file the platform will not replace), it is renamed aside first and
+ * only removed once the new one is in place, so a failed rename leaves the
+ * original untouched. An existing folder is never removed: it is kept beside
+ * the new output under KeptFolderPath()'s name.
  *
  * @param temp_path staged output produced by MakeSafeOutputTempPath()
  * @param final_path path the output belongs at
