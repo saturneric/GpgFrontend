@@ -1145,8 +1145,10 @@ case "$MODE" in
     export GF_RUN_LARGE_FILE_TESTS=1
     run_gtest_phase "large" '*LargeFile*' "$STRESS_ITER" || phase_failed "large"
     phases+=("large")
-    # A skipped or filtered-out test must not read as a pass.
-    if ! grep -qE '\[ +OK +\] [A-Za-z]+\.LargeFile' "$RESULTS_DIR/large.log"; then
+    # A skipped or filtered-out test must not read as a pass. In colour the
+    # test name follows an escape sequence ("[       OK ] ESC[mSuite.Test").
+    if ! grep -qE "\[ +OK +\] ${GT_ANSI}[A-Za-z]+\.LargeFile" \
+         "$RESULTS_DIR/large.log"; then
       echo "error: no C++ LargeFile test ran to completion" >&2
       phase_failed "large"
     fi
