@@ -115,6 +115,14 @@ auto ConfigureGpgContext() -> bool {
   }
   return true;
 };
+
+/// The fixture passphrase, for every key the suite imports.
+void InstallDefaultPassphraseFetcher() {
+  SetChannelPasswordFetcher(kRpgpChannelForUnitTest,
+                            [](const PassphraseState&) -> GFBuffer {
+                              return GFBuffer(QString("123456"));
+                            });
+}
 }  // namespace
 
 void RpgpCoreTest::SetUpTestSuite() {
@@ -133,10 +141,7 @@ void RpgpCoreTest::SetUpTestSuite() {
     return;
   }
 
-  SetChannelPasswordFetcher(kRpgpChannelForUnitTest,
-                            [](const PassphraseState&) -> GFBuffer {
-                              return GFBuffer(QString("123456"));
-                            });
+  InstallDefaultPassphraseFetcher();
 
   ImportPrivateKeys();
 }
@@ -156,6 +161,11 @@ void RpgpCoreTest::SetUp() {
     }
     GTEST_SKIP() << "rPGP Engine is not available.";
   }
+
+  // Before each test, not once: a test that scripts its own answers and stops
+  // at an ASSERT never gets to put the default back, and its script would
+  // answer for every test after it (and for the reimport below).
+  InstallDefaultPassphraseFetcher();
 
   ResetKeyringState();
 }
