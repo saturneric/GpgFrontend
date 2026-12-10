@@ -132,4 +132,26 @@ TEST(ContentKindTest, AKeyPackageIsKnownByItsNameAlone) {
   EXPECT_FALSE(kind.refuted);
 }
 
+// A Marker packet ("PGP") in front of a message is ignored, as RFC 9580 says
+// a reader does: the message after it is what the file is. Alone, it is not
+// OpenPGP data.
+TEST(ContentKindTest, AMarkerPacketInFrontIsIgnored) {
+  // gpg --symmetric: a SKESK, then a SEIPD packet.
+  const auto message = QByteArray::fromHex(
+      "8c0d0409030a6939a7e5236c3a7affd24201a4ed7e784c07ebdf8185ae049658ba708d"
+      "9298aca96fb2278b4e4694df62689ef3da005b130ae60dda223238de6ab14807894"
+      "47afe1e13e98409d5cd363fbaafa5");
+  const auto marker = QByteArray::fromHex("ca03504750");
+  const auto plain = ClassifyFileHeadOf("m.gpg", message);
+  ASSERT_TRUE(plain.confirmed);
+
+  const auto marked = ClassifyFileHeadOf("m.gpg", marker + message);
+  EXPECT_EQ(marked.kind, "message");
+  EXPECT_TRUE(marked.confirmed);
+  EXPECT_FALSE(marked.refuted);
+
+  const auto alone = ClassifyFileHeadOf("m.gpg", marker);
+  EXPECT_TRUE(alone.refuted);
+}
+
 }  // namespace GpgFrontend::Test::Mobile
