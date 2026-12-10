@@ -234,13 +234,11 @@ QtObject {
         }
     }
 
-    // "4.2 MB", in the decimal units the platform's own storage pages use.
+    // "4.2 MB", as the desktop says a size (HumanSize in UIStyle.cpp): in
+    // 1024s, one decimal, in the language's own way of writing numbers. The
+    // same file reads the same on both.
     function fileSize(bytes) {
-        if (bytes < 1000) return qsTr("%1 B").arg(bytes)
-        if (bytes < 1000 * 1000) return qsTr("%1 kB").arg(Math.round(bytes / 1000))
-        if (bytes < 1000 * 1000 * 1000)
-            return qsTr("%1 MB").arg((bytes / 1000 / 1000).toFixed(1))
-        return qsTr("%1 GB").arg((bytes / 1000 / 1000 / 1000).toFixed(1))
+        return Qt.locale().formattedDataSize(bytes, 1, Locale.DataSizeTraditionalFormat)
     }
 
     // A long hash at a glance: its first and last eight digits

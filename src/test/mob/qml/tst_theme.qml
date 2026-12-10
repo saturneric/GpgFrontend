@@ -30,6 +30,16 @@ TestCase {
     }
 
     // The operations wear the desktop toolbar's icons.
+    // A size reads as the desktop's: in 1024s, one decimal, not the
+    // thousands the phone used to count in (2,000,000 bytes were "2.0 MB").
+    function test_a_size_reads_as_on_the_desktop() {
+        verify(/^1[.,]9 MB$/.test(Theme.fileSize(2000000)), Theme.fileSize(2000000))
+        verify(/^1[.,]5 kB$/.test(Theme.fileSize(1536)), Theme.fileSize(1536))
+        verify(/^3[.,]0 GB$/.test(Theme.fileSize(3 * 1024 * 1024 * 1024)),
+               Theme.fileSize(3 * 1024 * 1024 * 1024))
+        verify(Theme.fileSize(500).startsWith("500 "), Theme.fileSize(500))
+    }
+
     function test_operations_have_the_desktop_s_icons() {
         compare(Theme.operationIcon("encrypt"), "qrc:/icons/lock.png")
         compare(Theme.operationIcon("decrypt"), "qrc:/icons/unlock.png")
