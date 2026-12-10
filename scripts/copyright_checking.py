@@ -55,7 +55,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_YEAR = "2021-2026"
 
 # Where to look, relative to the repository root.
-DEFAULT_ROOTS = ("src", "modules", "rust")
+DEFAULT_ROOTS = ("src", "modules", "rust", "scripts")
 
 # Directory names that never hold our own sources, pruned wherever they appear.
 EXCLUDED_DIR_NAMES = frozenset(
@@ -71,15 +71,18 @@ EXCLUDED_DIR_PATHS = (
     "modules/src/m_email/vmime",
 )
 
+# Repository-relative files that are vendored, kept under their own licence.
+EXCLUDED_FILE_PATHS = frozenset({"scripts/flatpak-cargo-generator.py"})
+
 SOURCE_SUFFIXES = frozenset(
     {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".rs"}
 )
 SCRIPT_SUFFIXES = frozenset({".cmake"})
 SCRIPT_FILENAMES = frozenset({"CMakeLists.txt"})
 
-# Lua scripts and QML files carry the licence as a single SPDX line, in the
-# comment syntax of their language.
-LINE_COMMENT_PREFIXES = {".lua": "--", ".qml": "//"}
+# Lua, QML, shell and Python files carry the licence as a single SPDX line, in
+# the comment syntax of their language.
+LINE_COMMENT_PREFIXES = {".lua": "--", ".qml": "//", ".sh": "#", ".py": "#"}
 
 # How far into a file a copyright notice may start before we stop believing it.
 NOTICE_SCAN_CHARS = 8192
@@ -127,7 +130,7 @@ def script_header(year: str) -> str:
 
 
 def spdx_line_header(prefix: str) -> str:
-    """The one-line header of a Lua or QML file."""
+    """The one-line header of a Lua, QML, shell or Python file."""
     return f"{prefix} SPDX-License-Identifier: GPL-3.0-or-later"
 
 
@@ -194,6 +197,13 @@ def style_for(path: Path, source: Style, script: Style) -> Style | None:
     return None
 
 
+def is_excluded_file(path: Path) -> bool:
+    try:
+        return path.relative_to(REPO_ROOT).as_posix() in EXCLUDED_FILE_PATHS
+    except ValueError:
+        return False
+
+
 def is_excluded_dir(path: Path) -> bool:
     if path.name in EXCLUDED_DIR_NAMES:
         return True
@@ -225,7 +235,11 @@ def iter_files(root: Path, source: Style, script: Style):
             if entry.is_dir():
                 if not is_excluded_dir(entry):
                     stack.append(entry)
-            elif entry.is_file() and style_for(entry, source, script) is not None:
+            elif (
+                entry.is_file()
+                and not is_excluded_file(entry)
+                and style_for(entry, source, script) is not None
+            ):
                 yield entry
 
 
