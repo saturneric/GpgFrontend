@@ -188,6 +188,30 @@ struct Liar {
   using Result = Echo::Result;
 };
 
+/// Answers with its optional field present but CBOR undefined, which a
+/// provider's raw CBOR may carry: absent, as null is.
+struct Vague {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.example.luat.vague", "Vague", "", "", 0, 0};
+  using Args = gf::cmd::Unit;
+  struct Inner {
+    std::optional<QString> note;
+    qint64 n = 0;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("note", &Inner::note),
+                             gf::cmd::F("n", &Inner::n));
+    }
+  };
+  struct Result {
+    Inner inner;
+    qint64 after = 0;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("inner", &Result::inner),
+                             gf::cmd::F("after", &Result::after));
+    }
+  };
+};
+
 /// Asks for attention while g_beacon is set, and says why.
 bool g_beacon = false;
 struct Beacon {
@@ -317,6 +341,20 @@ class LuaApiTest : public ::testing::Test {
       done({GF_CMD_OK, 0, QCborMap{{u"nonsense"_s, 1}}, {}, {}});
     };
     ASSERT_EQ(CommandRegistry::Instance().Register(std::move(liar)), GF_CMD_OK);
+
+    CommandProvider vague;
+    vague.id = "com.example.luat.vague";
+    vague.owner = kProvider;
+    vague.descriptor = gf::cmd::Describe<Vague>();
+    vague.run = [](const gf::cmd::CommandContext&, QCborMap,
+                   std::vector<gf::cmd::Blob>, gf::cmd::Completer done) {
+      const QCborMap inner{{u"note"_s, QCborValue(QCborSimpleType::Undefined)},
+                           {u"n"_s, 5}};
+      const QCborMap result{{u"inner"_s, inner}, {u"after"_s, 9}};
+      done({GF_CMD_OK, 0, result, {}, {}});
+    };
+    ASSERT_EQ(CommandRegistry::Instance().Register(std::move(vague)),
+              GF_CMD_OK);
 
     UI::NativeWidgetEntry dialog;
     dialog.owner = kModule;
@@ -1094,6 +1132,35 @@ ui.action { id = "probe", anchor = ui.anchor("main.menu.help"), command = echo,
   rt->Deliver("document.saved", Doc(12), 12);
   ASSERT_TRUE(Pump([&] { return rt->Snapshot().pending_calls == 0; }));
   const auto st = rt->Evaluate(QString(kModule) + ".probe", Doc(12));
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+}
+
+// A provider's raw CBOR may carry undefined for an optional field. It is as
+// absent as null, and counted the way it is skipped: otherwise the table
+// claims a node it does not have, and the rest of the result shifts into it.
+TEST_F(LuaApiTest, AnUndefinedOptionalFieldIsAbsentAndShiftsNothing) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local vague = commands.get("com.example.luat.vague")
+ui.subscribe { event = "app.ui_ready", handler = function()
+  commands.invoke(vague, {}, function(r, err)
+    done, got_err = true, err
+    if r then
+      n, note, stray, after = r.inner.n, r.inner.note, r.inner.after, r.after
+    end
+  end)
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = vague, update = function()
+    assert(done and got_err == nil, tostring(got_err))
+    assert(n == 5 and note == nil, tostring(n))
+    assert(stray == nil and after == 9, tostring(after))
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return rt->Snapshot().pending_calls == 0; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
   EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
 }
 

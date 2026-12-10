@@ -400,23 +400,20 @@ auto CborToPushTree(const QCborValue& value, const QCborMap& schema,
   } else if (type == "object") {
     if (!value.isMap()) return fail("expected an object");
     const auto m = value.toMap();
-    int present = 0;
-    for (const auto& f : Fields(schema)) {
-      const auto name = f.toMap().value(u"name"_s);
-      if (m.contains(name) && !m.value(name).isNull()) ++present;
-    }
-    int declared = 0;
     for (auto it = m.constBegin(); it != m.constEnd(); ++it) {
       bool known = false;
       for (const auto& f : Fields(schema)) {
         known = known || f.toMap().value(u"name"_s) == it.key();
       }
       if (!known) return fail("a field the schema does not declare");
-      ++declared;
     }
     node.type = PushNode::Type::kTABLE;
-    node.children = present;
+    // Counted as the fields are pushed, never beforehand: a count made by
+    // another rule than the one that skips a field (null and undefined are
+    // both absent) left the table claiming a node it never had.
+    const auto table_at = out->size();
     out->push_back(node);
+    int pushed = 0;
     for (const auto& f : Fields(schema)) {
       const auto fm = f.toMap();
       const auto name = fm.value(u"name"_s);
@@ -433,8 +430,9 @@ auto CborToPushTree(const QCborValue& value, const QCborMap& schema,
         return false;
       }
       (*out)[at].key = name.toString().toUtf8();
+      ++pushed;
     }
-    (void)declared;
+    (*out)[table_at].children = pushed;
     return true;
   } else {
     return fail(u"a schema type Lua cannot receive: "_s + type);
@@ -472,7 +470,10 @@ auto PushNodeValue(lua_State* L, const PushTree& tree, int index,
   }
   lua_createtable(L, 0, n.children);
   int next = index + 1;
-  for (int c = 0; c < n.children; ++c) {
+  // A table never claims more nodes than the tree holds; if one did, it ends
+  // where the tree does rather than reading past it.
+  for (int c = 0; c < n.children && static_cast<size_t>(next) < tree.size();
+       ++c) {
     const auto& child = tree[static_cast<size_t>(next)];
     const bool by_index = child.key_is_index;
     const lua_Integer at = static_cast<lua_Integer>(child.key_index);
