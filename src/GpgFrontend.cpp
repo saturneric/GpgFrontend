@@ -232,6 +232,11 @@ auto main(int argc, char* argv[]) -> int {
 
   GpgFrontend::UI::GuiProfileLoaderDelegate delegate;
 #ifdef GF_SCREENSHOT_MODE
+  // Never against a real profile, and refused before it is mounted.
+  if (const auto refused = GpgFrontend::Screenshot::RefuseRealProfile(
+          ctx->profile_selection, parser)) {
+    return *refused;
+  }
   const auto profile = GpgFrontend::Screenshot::MakeScreenshotProfile(
       ctx->profile_selection, parser);
 #else

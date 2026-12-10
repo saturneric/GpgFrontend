@@ -73,6 +73,16 @@ auto MakeScreenshotProfile(const ProfileSelection& selection,
 auto IsScreenshotRun(const QCommandLineParser& parser) -> bool;
 
 /**
+ * @brief Refuse a render or probe of a profile that is not a temporary one,
+ *        before main() mounts and opens it.
+ *
+ * @return the exit code, reported as RunScreenshotMode() reports it, when the
+ * run is refused
+ */
+auto RefuseRealProfile(const ProfileSelection& selection,
+                       const QCommandLineParser& parser) -> std::optional<int>;
+
+/**
  * @brief Run one render or environment probe to completion.
  *
  * Called after the profile is open, in place of the normal startup.

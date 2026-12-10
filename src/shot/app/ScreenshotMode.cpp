@@ -859,6 +859,22 @@ auto IsScreenshotRun(const QCommandLineParser& parser) -> bool {
   return parser.isSet(kOptScreenshot) || parser.isSet(kOptEnv);
 }
 
+auto RefuseRealProfile(const ProfileSelection& selection,
+                       const QCommandLineParser& parser) -> std::optional<int> {
+  if (!IsScreenshotRun(parser) || selection.kind == ProfileKind::kEPHEMERAL) {
+    return std::nullopt;
+  }
+  // Refused in RunScreenshotMode() only, the real profile had already been
+  // mounted, locked and asked for its PIN under the render's environment.
+  // The options are read for where the report goes.
+  Run run;
+  if (const auto f = ParseOptions(parser, &run.options);
+      f.exit_code != kEXIT_OK) {
+    return Report(run, f);
+  }
+  return Report(run, {kEXIT_USAGE, "profile-not-ephemeral", "--temp-profile"});
+}
+
 auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     -> int {
   Run run;
