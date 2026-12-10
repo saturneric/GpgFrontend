@@ -964,4 +964,47 @@ TEST(ModuleLifecycleTest, ShutdownSharesOneDrainAndSparesAModuleStillInUse) {
   b.Leave();
 }
 
+// A deactivation answers what the module still owes, as a failure. An event
+// already queued to it used to be delivered all the same once a reactivation
+// had reopened its gate, and the module acted on an event its caller had
+// seen fail.
+TEST(ModuleLifecycleTest, AnEventFailedByADeactivationIsNotDeliveredAfterIt) {
+  using M = ProbeModule<30>;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  // Hold the runner, so the tasks below run in the order they are queued:
+  // deactivate, activate, then the event's delivery.
+  std::promise<void> release;
+  const auto held = release.get_future().share();
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Module)
+      ->PostTask(new Thread::Task(
+          [held](const DataObjectPtr&) -> int {
+            held.wait();
+            return 0;
+          },
+          "test/hold"));
+  Manager().DeactivateModule(M::Id());
+  Manager().ActiveModule(M::Id());
+  auto heard = std::make_shared<Heard>();
+  Trigger(30, heard);  // still active here, so it is asked
+  release.set_value();
+  DrainModuleRunner();
+
+  ASSERT_TRUE(WaitFor([&] { return heard->Count() == 1; }));
+  {
+    const QMutexLocker lock(&heard->mutex);
+    EXPECT_EQ(heard->answers[0].second.value("ret"), GFBuffer(QString("-1")));
+  }
+  EXPECT_TRUE(Manager().IsModuleActivated(M::Id()));
+  EXPECT_EQ(M::P().executes, 0)
+      << "the module handled an event its caller was told had failed";
+
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+}
+
 }  // namespace GpgFrontend::Test

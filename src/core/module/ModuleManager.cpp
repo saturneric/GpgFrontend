@@ -758,6 +758,10 @@ class ModuleManager::Impl {
               FailListener(trigger_id, listener, u"the module is not active"_s);
               return kModuleUnloadingCode;
             }
+            // Already answered for: the module was deactivated after this
+            // was posted, and its caller was told so. Reactivated since, it
+            // would otherwise act on an event its caller saw fail.
+            if (!awaits(trigger_id, listener)) return kModuleUnloadingCode;
 
             const auto rc = module->Exec(event);
             if (rc < 0) {
@@ -1213,6 +1217,14 @@ class ModuleManager::Impl {
     // It can no longer answer what it was asked; its askers are told so.
     fail_awaiting(id, u"the module was deactivated"_s);
     return true;
+  }
+
+  /// Whether @p listener still owes @p trigger_id an answer.
+  auto awaits(const EventTriggerIdentifier& trigger_id,
+              const ModuleIdentifier& listener) -> bool {
+    const QMutexLocker lock(&mutex_);
+    const auto it = triggers_.find(trigger_id);
+    return it != triggers_.end() && it->second.awaiting.contains(listener);
   }
 
   /// Claim @p listener's answer to @p trigger_id. Null when it owes none.
