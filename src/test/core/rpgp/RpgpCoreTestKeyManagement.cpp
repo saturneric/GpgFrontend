@@ -909,7 +909,8 @@ TEST_F(RpgpCoreTest, GenerateKeyWithSubkeyExpirationTest) {
 
   auto s_params = QSharedPointer<KeyGenerateInfo>::create();
   s_params->SetIsSubKey(true);
-  auto [found, s_algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [found, s_algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   ASSERT_TRUE(found);
   s_params->SetAlgo(s_algo);
   s_params->SetNonExpired(false);
@@ -1009,7 +1010,8 @@ TEST_F(RpgpCoreTest, GenerateSubkeyReportsBadPassphraseTest) {
 
   auto params = QSharedPointer<KeyGenerateInfo>::create();
   params->SetIsSubKey(true);
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   ASSERT_TRUE(found);
   params->SetAlgo(algo);
   params->SetNonExpired(true);

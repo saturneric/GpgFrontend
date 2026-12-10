@@ -915,7 +915,8 @@ auto GenerateThrowawayRpgpKey(const QString& email) -> GpgKeyPtr {
 
   auto s_params = QSharedPointer<KeyGenerateInfo>::create();
   s_params->SetIsSubKey(true);
-  auto [s_found, s_algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [s_found, s_algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   if (!s_found) return nullptr;
   s_params->SetAlgo(s_algo);
   s_params->SetNonExpired(true);
@@ -1190,7 +1191,8 @@ TEST_F(RpgpCoreTest, CoreAmbiguousSubkeyNeedsTwoUsableSubkeysTest) {
   const auto add_subkey = [&](const QString& algo_id, bool sign) {
     auto params = QSharedPointer<KeyGenerateInfo>::create();
     params->SetIsSubKey(true);
-    auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo(algo_id);
+    auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+        algo_id, kRpgpChannelForUnitTest);
     ASSERT_TRUE(found);
     params->SetAlgo(algo);
     params->SetAllowSign(sign);

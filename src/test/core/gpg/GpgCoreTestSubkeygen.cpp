@@ -45,7 +45,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyRSA2048Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("rsa2048");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "rsa2048", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "rsa2048");
   s_info->SetAlgo(algo);
@@ -89,7 +90,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyDSA2048Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("dsa2048");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "dsa2048", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "dsa2048");
   s_info->SetAlgo(algo);
@@ -133,7 +135,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyELG2048Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("elg2048");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "elg2048", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "elg2048");
   s_info->SetAlgo(algo);
@@ -177,7 +180,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyED25519Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("ed25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "ed25519", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "ed25519");
   s_info->SetAlgo(algo);
@@ -221,7 +225,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyCV25519Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "cv25519");
   s_info->SetAlgo(algo);
@@ -265,7 +270,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyNISTP256Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("nistp256");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "nistp256");
   s_info->SetAlgo(algo);
@@ -308,7 +314,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyBRAINPOOLP256R1Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("brainpoolp256r1");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "brainpoolp256r1", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "brainpoolp256r1");
   s_info->SetAlgo(algo);
@@ -351,7 +358,8 @@ TEST_F(GpgCoreTest, GenerateSubkeyX448Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("x448");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "x448", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "x448");
   s_info->SetAlgo(algo);
@@ -397,7 +405,8 @@ TEST_F(GpgCoreTest, GenerateSubkeySECP256K1Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("secp256k1");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "secp256k1", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "secp256k1");
   s_info->SetAlgo(algo);

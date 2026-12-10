@@ -267,7 +267,7 @@ TEST_P(GpgCoreEngineTest, GenerateAllDeclaredSubkeys) {
   const auto base_fpr = base->Fingerprint();
 
   const auto sub_algos =
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(Channel(), *base);
+      KeyGenerationOperation::GetSupportedSubkeyAlgo(Channel(), *base);
   ASSERT_FALSE(sub_algos.empty());
 
   auto try_add_subkey = [this, &base_fpr](const KeyAlgo& algo) -> bool {

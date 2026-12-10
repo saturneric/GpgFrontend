@@ -56,12 +56,36 @@ TEST_F(GpgCoreTest, SearchPrimaryKeyAlgoTest) {
 }
 
 TEST_F(GpgCoreTest, SearchSubKeyAlgoTest) {
-  auto [find, algo] = KeyGenerateInfo::SearchSubKeyAlgo("rsa2048");
+  auto [find, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "rsa2048", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(find);
   ASSERT_EQ(algo.Id(), "rsa2048");
   ASSERT_EQ(algo.Name(), "RSA");
   ASSERT_EQ(algo.Type(), "RSA");
   ASSERT_EQ(algo.KeyLength(), 2048);
+}
+
+// nistp256 is a signing and an encryption subkey algorithm under one id: the
+// type says which, and without one the ECDH entry is found.
+TEST_F(GpgCoreTest, SearchSubKeyAlgoTellsTypesApartTest) {
+  auto [find_ecdsa, ecdsa] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel, "ECDSA");
+  ASSERT_TRUE(find_ecdsa);
+  EXPECT_EQ(ecdsa.Type(), "ECDSA");
+  EXPECT_TRUE(ecdsa.CanSign());
+
+  auto [find_ecdh, ecdh] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel, "ECDH");
+  ASSERT_TRUE(find_ecdh);
+  EXPECT_EQ(ecdh.Type(), "ECDH");
+
+  auto [find_any, any] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel);
+  ASSERT_TRUE(find_any);
+  EXPECT_EQ(any.Type(), "ECDH");
+
+  EXPECT_FALSE(std::get<0>(KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel, "EdDSA")));
 }
 
 TEST_F(GpgCoreTest, IsPostQuantumAlgoTest) {
@@ -187,7 +211,8 @@ TEST_F(GpgCoreTest, IsEccAlgoTest) {
   ASSERT_TRUE(find_nist);
   ASSERT_TRUE(nist.IsEcc());
 
-  auto [find_cv, cv] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [find_cv, cv] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(find_cv);
   ASSERT_TRUE(cv.IsEcc());
 
@@ -455,7 +480,8 @@ TEST_F(GpgCoreTest, GenerateKeyED25519CV25519Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  std::tie(found, algo) = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  std::tie(found, algo) = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "cv25519");
   s_info->SetAlgo(algo);
@@ -533,7 +559,8 @@ TEST_F(GpgCoreTest, GenerateKeyED25519NISTP256Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  std::tie(found, algo) = KeyGenerateInfo::SearchSubKeyAlgo("nistp256");
+  std::tie(found, algo) = KeyGenerationOperation::SearchSubKeyAlgo(
+      "nistp256", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "nistp256");
   s_info->SetAlgo(algo);
@@ -611,7 +638,8 @@ TEST_F(GpgCoreTest, GenerateKeyED25519BRAINPOOLP256R1Test) {
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
 
-  std::tie(found, algo) = KeyGenerateInfo::SearchSubKeyAlgo("brainpoolp256r1");
+  std::tie(found, algo) = KeyGenerationOperation::SearchSubKeyAlgo(
+      "brainpoolp256r1", kGpgFrontendDefaultChannel);
   ASSERT_TRUE(found);
   ASSERT_EQ(algo.Id(), "brainpoolp256r1");
   s_info->SetAlgo(algo);
@@ -873,7 +901,8 @@ auto MakeKeyWithSubkeyInfo(const QString& name, const QString& algo_id,
   p_info->SetNonPassPhrase(true);
 
   auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
-  s_info->SetAlgo(std::get<1>(KeyGenerateInfo::SearchSubKeyAlgo(sub_algo_id)));
+  s_info->SetAlgo(std::get<1>(KeyGenerationOperation::SearchSubKeyAlgo(
+      sub_algo_id, kGpgFrontendDefaultChannel)));
   s_info->SetNonExpired(true);
   s_info->SetNonPassPhrase(true);
   return {p_info, s_info};

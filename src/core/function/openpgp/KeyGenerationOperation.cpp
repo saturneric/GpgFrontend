@@ -28,6 +28,9 @@
 
 #include "KeyGenerationOperation.h"
 
+#include <algorithm>
+
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/UserIdOperation.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyGenerationTraits.h"
@@ -115,6 +118,35 @@ auto KeyGenerationOperation::GenerateKeyWithSubkeySync(
     -> std::tuple<GFError, DataObjectPtr> {
   return RunKeyChangingSync<GenerateKeyWithSubKeyTag>(
       ctx_, UserIdGuard(p_params, 2), p_params, s_params);
+}
+
+auto KeyGenerationOperation::GetSupportedSubkeyAlgo(int channel,
+                                                    const GpgKey& key)
+    -> QList<KeyAlgo> {
+  auto algos = KeyGenerateInfo::GetSupportedSubkeyAlgo(channel);
+  auto& ctx = OpenPGPContext::GetInstance(channel);
+  return RunRegisteredForward<FilterKeyAlgoByKeyTag>(ctx, key, algos);
+}
+
+auto KeyGenerationOperation::SearchSubKeyAlgo(const QString& algo_id,
+                                              int channel, const QString& type)
+    -> std::tuple<bool, KeyAlgo> {
+  // Held while the engine is asked: a channel retired meanwhile by a key
+  // database switch is reclaimed only once the lookup lets go. One already
+  // retired offers nothing, as it may be reclaimed under the lookup; one that
+  // never was live (a test fixture's, a database that failed to open) is
+  // never reclaimed and is read as it is.
+  auto why = EngineAccessError::kUNKNOWN;
+  const auto lease = TryAcquireEngineLease(channel, &why);
+  if (!lease && why == EngineAccessError::kRETIRED) return {false, KeyAlgo{}};
+
+  const auto algos = KeyGenerateInfo::GetSupportedSubkeyAlgo(channel);
+  const auto it =
+      std::find_if(algos.cbegin(), algos.cend(), [&](const KeyAlgo& algo) {
+        return algo.Id() == algo_id && (type.isEmpty() || algo.Type() == type);
+      });
+  if (it == algos.cend()) return {false, KeyAlgo{}};
+  return {true, *it};
 }
 
 }  // namespace GpgFrontend

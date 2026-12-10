@@ -80,13 +80,12 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
       current_gpg_context_channel_(channel),
       key_(std::move(key)),
       gen_subkey_info_(SecureCreateSharedObject<KeyGenerateInfo>(true)),
-      supported_subkey_algos_(KeyGenerateInfo::GetSupportedSubkeyAlgo(
+      supported_subkey_algos_(KeyGenerationOperation::GetSupportedSubkeyAlgo(
           current_gpg_context_channel_, *key_)),
       primary_algo_(NormalizeKeyAlgoId(key_->Algo())),
       purpose_group_(new QButtonGroup(this)),
       editor_(new KeyAlgoEditor(channel, supported_subkey_algos_, this)),
       no_passphrase_check_(new QCheckBox(tr("Without a passphrase"), this)) {
-
   // A reload of the key databases replaces the channel this works on; find
   // the database again, or say it is gone.
   KeepBoundToKeyDatabase(

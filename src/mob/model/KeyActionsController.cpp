@@ -338,8 +338,8 @@ void KeyActionsController::addCustomSubkey(const QString& fingerprint,
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
     }
     auto info = KeyGenProfilesController::InfoFromChoices(
-        choices, true, KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key),
-        channel);
+        choices, true,
+        KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key), channel);
     if (info == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kINVALID_VALUE));
     }
@@ -470,7 +470,7 @@ void KeyActionsController::addSubkey(const QString& fingerprint,
     const auto subkey_purpose = *parsed;
     const auto algo = SuggestSubkeyAlgo(
         subkey_purpose, NormalizeKeyAlgoId(key->Algo()),
-        KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key));
+        KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key));
     if (algo == KeyGenerateInfo::kNoneAlgo) {
       return Failure(GFError::Application(GFErrorCode::kNOT_SUPPORTED));
     }

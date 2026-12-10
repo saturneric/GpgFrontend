@@ -31,9 +31,6 @@
 #include <array>
 #include <cassert>
 
-#include "core/function/openpgp/ChannelHandle.h"
-#include "core/function/openpgp/helper/Async.h"
-#include "core/function/openpgp/traits/KeyGenerationTraits.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 
@@ -214,19 +211,6 @@ auto KyberHybridCurves(const EngineSupportList &cv25519_support,
   };
 }
 
-auto FindAlgoById(const QList<KeyAlgo> &algos, const QString &algo_id)
-    -> std::tuple<bool, KeyAlgo> {
-  auto it = std::find_if(
-      algos.cbegin(), algos.cend(),
-      [=](const KeyAlgo &algo) -> bool { return algo.Id() == algo_id; });
-
-  if (it != algos.cend()) {
-    return {true, *it};
-  }
-
-  return {false, KeyAlgo{}};
-}
-
 }  // namespace
 
 const KeyAlgo KeyGenerateInfo::kNoneAlgo =
@@ -319,6 +303,10 @@ const QList<KeyAlgo> KeyGenerateInfo::kSubKeyAlgos = []() -> QList<KeyAlgo> {
           {"brainpoolp256r1", "BrainPooL", "ECDSA", 256, ecc_gnupg23},
           {"brainpoolp384r1", "BrainPooL", "ECDSA", 384, ecc_gnupg23},
           {"brainpoolp512r1", "BrainPooL", "ECDSA", 512, ecc_gnupg23},
+          // Offered as a primary on GnuPG 2.3 as well (kPrimaryKeyAlgos), but
+          // as a subkey on rPGP only, as before; likewise secp256k1 is a
+          // subkey only for ECDH. Widening these rows would offer new subkey
+          // types on GnuPG, which no test here makes yet.
           {"ed448", "ED448", "EdDSA", 448, {{OpenPGPEngine::kRPGP, "0.1.2"}}},
       });
 
@@ -397,13 +385,6 @@ auto KeyGenerateInfo::GetSupportedSubkeyAlgo(int channel) -> QList<KeyAlgo> {
   return SupportedSorted(channel, kSubKeyAlgos, kHybridSubKeyAlgos);
 }
 
-auto KeyGenerateInfo::GetSupportedSubkeyAlgo(int channel, const GpgKey &key)
-    -> QList<KeyAlgo> {
-  auto algos = GetSupportedSubkeyAlgo(channel);
-  auto &ctx = OpenPGPContext::GetInstance(channel);
-  return RunRegisteredForward<FilterKeyAlgoByKeyTag>(ctx, key, algos);
-}
-
 KeyGenerateInfo::KeyGenerateInfo(bool is_subkey)
     : subkey_(is_subkey),
       algo_(kNoneAlgo),
@@ -421,25 +402,6 @@ auto KeyGenerateInfo::SearchPrimaryKeyAlgo(const QString &algo_id)
   }
 
   return {false, KeyAlgo{}};
-}
-
-auto KeyGenerateInfo::SearchSubKeyAlgo(const QString &algo_id)
-    -> std::tuple<bool, KeyAlgo> {
-  return FindAlgoById(GetSupportedSubkeyAlgo(0), algo_id);
-}
-
-auto KeyGenerateInfo::SearchSubKeyAlgo(const QString &algo_id, int channel)
-    -> std::tuple<bool, KeyAlgo> {
-  // Held while the engine is asked: a channel retired meanwhile by a key
-  // database switch is reclaimed only once the lookup lets go. One already
-  // retired offers nothing, as it may be reclaimed under the lookup; one that
-  // never was live (a test fixture's, a database that failed to open) is
-  // never reclaimed and is read as it is.
-  auto why = EngineAccessError::kUNKNOWN;
-  const auto lease = TryAcquireEngineLease(channel, &why);
-  if (!lease && why == EngineAccessError::kRETIRED) return {false, KeyAlgo{}};
-
-  return FindAlgoById(GetSupportedSubkeyAlgo(channel), algo_id);
 }
 
 auto KeyGenerateInfo::SearchKeyAlgoByAlgoId(const QString &algo_id)

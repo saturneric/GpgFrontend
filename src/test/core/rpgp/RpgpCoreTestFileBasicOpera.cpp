@@ -430,7 +430,8 @@ auto PinEachSigningSubkey() -> QList<std::pair<GpgAbstractKeyPtr, QString>> {
 
   auto params = QSharedPointer<KeyGenerateInfo>::create();
   params->SetIsSubKey(true);
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("ed25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "ed25519", kRpgpChannelForUnitTest);
   if (!found) return {};
   params->SetAlgo(algo);
   params->SetAllowSign(true);

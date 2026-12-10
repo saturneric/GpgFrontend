@@ -28,9 +28,11 @@
 
 #pragma once
 
-#include "core/function/openpgp/OpenPGPContext.h"
+#include "core/typedef/GFTypedef.h"
 
 namespace GpgFrontend {
+
+class OpenPGPContext;
 
 /**
  * @brief One engine requirement: a given engine at or above a given version.

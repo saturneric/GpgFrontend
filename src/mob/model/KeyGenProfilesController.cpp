@@ -30,6 +30,7 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/MemoryUtils.h"
 #include "model/ChangeRelay.h"
@@ -188,7 +189,8 @@ auto KeyGenProfilesController::subkeyAlgosFor(const QString& fingerprint) const
   const auto key = qSharedPointerDynamicCast<GpgKey>(
       GpgKeyRepository::GetInstance(channel).GetKeyPtr(fingerprint.toUpper()));
   if (key == nullptr) return {};
-  return DescribeAll(KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key));
+  return DescribeAll(
+      KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key));
 }
 
 auto KeyGenProfilesController::subkeyPurposesFor(
@@ -200,7 +202,7 @@ auto KeyGenProfilesController::subkeyPurposesFor(
   QStringList names;
   for (const auto purpose : AvailableSubkeyPurposes(
            NormalizeKeyAlgoId(key->Algo()),
-           KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key))) {
+           KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key))) {
     names << SubkeyPurposeName(purpose);
   }
   return names;

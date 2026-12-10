@@ -130,8 +130,8 @@ inline auto GenerateKey(const QString& name, const QString& passphrase) -> QStri
   const auto channel = UsableDefaultChannelHandle();
   auto subkey = SecureCreateSharedObject<KeyGenerateInfo>();
   subkey->SetIsSubKey(true);
-  subkey->SetAlgo(
-      std::get<1>(KeyGenerateInfo::SearchSubKeyAlgo("cv25519", channel)));
+  subkey->SetAlgo(std::get<1>(
+      KeyGenerationOperation::SearchSubKeyAlgo("cv25519", channel)));
   subkey->SetNonPassPhrase(passphrase.isEmpty());
   subkey->SetNonExpired(true);
   auto generating = std::async(std::launch::async, [channel, info, subkey]() {

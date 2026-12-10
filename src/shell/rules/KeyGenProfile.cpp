@@ -31,6 +31,7 @@
 #include <algorithm>
 
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 
@@ -98,8 +99,8 @@ auto EngineKeyAlgoTypeOf() -> KeyAlgoTypeOf {
       if (found) return algo.Type();
     }
     // As the engine in use offers it: channel 0 may be a retired database's.
-    auto [found, algo] =
-        KeyGenerateInfo::SearchSubKeyAlgo(id, UsableDefaultChannelHandle());
+    auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+        id, UsableDefaultChannelHandle());
     return found ? algo.Type() : QString{};
   };
 }
