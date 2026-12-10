@@ -253,6 +253,29 @@ TEST(KeyModelTest, ASubkeyTakesItsKeysState) {
   }
 }
 
+// The engines store "never expires" as 0. The models hand that out as an
+// invalid date, so no caller reads it as an expiry in 1970.
+TEST(KeyModelTest, NeverExpiringReadsAsAnInvalidDate) {
+  auto meta = CapableKeyMetadata();
+  const GpgKey never(meta);
+  EXPECT_FALSE(never.ExpirationTime().isValid());
+  for (const auto& s_key : never.SubKeys()) {
+    EXPECT_FALSE(s_key.ExpirationTime().isValid());
+  }
+  EXPECT_FALSE(
+      GpgKeyGroup("Team Alpha", {}, {}, {}).ExpirationTime().isValid());
+  EXPECT_FALSE(GpgSignature().GetExpireTime().isValid());
+
+  constexpr qint64 kExpiresAt = 4102444800;  // 2100-01-01
+  meta.expires_at = kExpiresAt;
+  for (auto& s_meta : meta.subkeys) s_meta.expires_at = kExpiresAt;
+  const GpgKey expiring(meta);
+  EXPECT_EQ(expiring.ExpirationTime().toSecsSinceEpoch(), kExpiresAt);
+  for (const auto& s_key : expiring.SubKeys()) {
+    EXPECT_EQ(s_key.ExpirationTime().toSecsSinceEpoch(), kExpiresAt);
+  }
+}
+
 TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   const GpgKey key;
   EXPECT_FALSE(key.IsGood());

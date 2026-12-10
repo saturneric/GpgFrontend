@@ -159,7 +159,7 @@ auto GpgKey::LastUpdateTime() const -> QDateTime {
 }
 
 auto GpgKey::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(Meta(km_ref_).expires_at);
+  return ExpiryFromSecs(Meta(km_ref_).expires_at);
 }
 
 auto GpgKey::CreationTime() const -> QDateTime {

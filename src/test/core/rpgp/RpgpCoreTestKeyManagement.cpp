@@ -711,7 +711,7 @@ TEST_F(RpgpCoreTest, CoreSetPrimaryKeyExpirationV4Test) {
   ASSERT_TRUE(key != nullptr);
   const auto fpr = key->Fingerprint();
   EXPECT_FALSE(key->IsExpired());
-  EXPECT_EQ(key->ExpirationTime().toSecsSinceEpoch(), 0);
+  EXPECT_FALSE(key->ExpirationTime().isValid());
 
   const auto expires = QDateTime::currentDateTimeUtc().addYears(1);
   ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -731,7 +731,7 @@ TEST_F(RpgpCoreTest, CoreSetPrimaryKeyExpirationV4Test) {
 
   key = ReloadKey(fpr);
   ASSERT_TRUE(key != nullptr);
-  EXPECT_EQ(key->ExpirationTime().toSecsSinceEpoch(), 0);
+  EXPECT_FALSE(key->ExpirationTime().isValid());
   EXPECT_FALSE(key->IsExpired());
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);

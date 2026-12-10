@@ -75,7 +75,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyRSA2048Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "RSA");
   ASSERT_EQ(s_key.Algo(), "RSA2048");
   ASSERT_EQ(s_key.KeyLength(), 2048);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_TRUE(s_key.IsHasAuthCap());
@@ -120,7 +120,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyDSA2048Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "DSA");
   ASSERT_EQ(s_key.Algo(), "DSA2048");
   ASSERT_EQ(s_key.KeyLength(), 2048);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_TRUE(s_key.IsHasAuthCap());
@@ -165,7 +165,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyELG2048Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "ELG-E");
   ASSERT_EQ(s_key.Algo(), "ELG2048");
   ASSERT_EQ(s_key.KeyLength(), 2048);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -210,7 +210,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyED25519Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "EdDSA");
   ASSERT_EQ(s_key.Algo(), "ED25519");
   ASSERT_EQ(s_key.KeyLength(), 255);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_TRUE(s_key.IsHasAuthCap());
@@ -255,7 +255,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyCV25519Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), QString("ECDH"));
   ASSERT_EQ(s_key.Algo(), QString("CV25519"));
   ASSERT_EQ(s_key.KeyLength(), 255);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -299,7 +299,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyNISTP256Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), QString("ECDH"));
   ASSERT_EQ(s_key.Algo(), QString("NISTP256"));
   ASSERT_EQ(s_key.KeyLength(), 256);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -343,7 +343,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyBRAINPOOLP256R1Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), QString("ECDH"));
   ASSERT_EQ(s_key.Algo(), QString("BRAINPOOLP256R1"));
   ASSERT_EQ(s_key.KeyLength(), 256);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -390,7 +390,7 @@ TEST_F(GpgCoreTest, GenerateSubkeyX448Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), QString("ECDH"));
   ASSERT_EQ(s_key.Algo(), QString("CV448"));
   ASSERT_EQ(s_key.KeyLength(), 448);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -434,7 +434,7 @@ TEST_F(GpgCoreTest, GenerateSubkeySECP256K1Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), QString("ECDH"));
   ASSERT_EQ(s_key.Algo(), QString("SECP256K1"));
   ASSERT_EQ(s_key.KeyLength(), 256);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());

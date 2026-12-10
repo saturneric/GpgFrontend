@@ -265,9 +265,9 @@ TEST_F(RpgpCoreTest, DetectKeyVersionByRpgpRejectsNonKeyInput) {
             0);
 }
 
-// rPGP keys carry no expiry in the FFI metadata, so ExpirationTime() is the
-// epoch. The Expire Date column must render that as "Never", never as a bogus
-// 1970 date.
+// rPGP keys carry no expiry in the FFI metadata, so ExpirationTime() is
+// invalid. The Expire Date column must render that as "Never", never as a
+// bogus 1970 date.
 TEST_F(RpgpCoreTest, GpgKeyTableModelExpireColumnRendersNever) {
   auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
                  .GetKeyPtr("3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497");

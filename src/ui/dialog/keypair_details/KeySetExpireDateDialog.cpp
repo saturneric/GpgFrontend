@@ -43,9 +43,6 @@ namespace GpgFrontend::UI {
 
 namespace {
 
-/// gpg reports a key that never expires as expiration time zero.
-constexpr auto kNeverExpireSecs = 0;
-
 /// The combo box entry for a hand-picked date; the others are the presets
 /// key generation offers (KeyGenValidityPresets()).
 constexpr auto kCustomValidity = "custom";
@@ -148,9 +145,9 @@ void KeySetExpireDateDialog::init() {
   const auto common_expire = current_expiration_time();
   // Subkeys that expire at different times start from the default date.
   const auto current_expire = common_expire.value_or(QDateTime());
+  // A key that never expires has no expiry time (an invalid QDateTime).
   const auto currently_non_expired =
-      common_expire.has_value() &&
-      current_expire.toSecsSinceEpoch() == kNeverExpireSecs;
+      common_expire.has_value() && !current_expire.isValid();
 
   non_expired_ = currently_non_expired;
   // Keep the date the key already carries so "Never Expires" can be turned off

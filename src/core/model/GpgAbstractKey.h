@@ -59,6 +59,7 @@ class GpgAbstractKey {
   [[nodiscard]] virtual auto PublicKeyAlgo() const -> QString = 0;
   [[nodiscard]] virtual auto Algo() const -> QString = 0;
   [[nodiscard]] virtual auto CreationTime() const -> QDateTime = 0;
+  /// When the key expires; an invalid QDateTime when it never does.
   [[nodiscard]] virtual auto ExpirationTime() const -> QDateTime = 0;
 
   [[nodiscard]] virtual auto UID() const -> QString {

@@ -162,7 +162,7 @@ auto GpgSubKey::CreationTime() const -> QDateTime {
 }
 
 auto GpgSubKey::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(SubMeta(skm_ref_).expires_at);
+  return ExpiryFromSecs(SubMeta(skm_ref_).expires_at);
 }
 
 auto GpgSubKey::IsADSK() const -> bool { return SubMeta(skm_ref_).can_renc; }

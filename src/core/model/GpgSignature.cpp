@@ -29,6 +29,7 @@
 #include "GpgSignature.h"
 
 #include "core/function/gpg/GpgErrorCodes.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
 
@@ -165,8 +166,8 @@ auto GpgSignature::GetCreateTime() const -> QDateTime {
  * @return QDateTime
  */
 auto GpgSignature::GetExpireTime() const -> QDateTime {
-  if (gf_signature_ref_ == nullptr) return QDateTime::fromSecsSinceEpoch(0);
-  return QDateTime::fromSecsSinceEpoch(gf_signature_ref_->expires_at);
+  if (gf_signature_ref_ == nullptr) return {};
+  return ExpiryFromSecs(gf_signature_ref_->expires_at);
 }
 
 /**

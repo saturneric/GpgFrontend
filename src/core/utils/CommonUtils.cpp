@@ -258,6 +258,10 @@ auto CurrentDateTime() -> QDateTime {
   return QDateTime::currentDateTime();
 }
 
+auto ExpiryFromSecs(qint64 secs) -> QDateTime {
+  return secs > 0 ? QDateTime::fromSecsSinceEpoch(secs) : QDateTime{};
+}
+
 auto EnsureSodiumInit() -> bool {
   static const int kRc = sodium_init();
   if (kRc < 0) {

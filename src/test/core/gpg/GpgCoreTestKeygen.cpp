@@ -295,7 +295,7 @@ TEST_F(GpgCoreTest, GenerateKeyRSA2048Test) {
   ASSERT_EQ(key.PublicKeyAlgo(), "RSA");
   ASSERT_EQ(key.OwnerTrustLevel(), 5);
   ASSERT_EQ(key.PrimaryKeyLength(), 2048);
-  ASSERT_EQ(key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(key.ExpirationTime().isValid());
 
   ASSERT_TRUE(key.IsHasCertCap());
   ASSERT_TRUE(key.IsHasAuthCap());
@@ -512,7 +512,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519CV25519Test) {
   ASSERT_EQ(key.Algo(), "ED25519");
   ASSERT_EQ(key.OwnerTrustLevel(), 5);
   ASSERT_EQ(key.PrimaryKeyLength(), 255);
-  ASSERT_EQ(key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(key.ExpirationTime().isValid());
 
   ASSERT_TRUE(key.IsHasCertCap());
   ASSERT_TRUE(key.IsHasAuthCap());
@@ -527,7 +527,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519CV25519Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "ECDH");
   ASSERT_EQ(s_key.Algo(), "CV25519");
   ASSERT_EQ(s_key.KeyLength(), 255);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -591,7 +591,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519NISTP256Test) {
   ASSERT_EQ(key.Algo(), "ED25519");
   ASSERT_EQ(key.OwnerTrustLevel(), 5);
   ASSERT_EQ(key.PrimaryKeyLength(), 255);
-  ASSERT_EQ(key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(key.ExpirationTime().isValid());
 
   ASSERT_TRUE(key.IsHasCertCap());
   ASSERT_TRUE(key.IsHasAuthCap());
@@ -606,7 +606,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519NISTP256Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "ECDH");
   ASSERT_EQ(s_key.Algo(), "NISTP256");
   ASSERT_EQ(s_key.KeyLength(), 256);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -670,7 +670,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519BRAINPOOLP256R1Test) {
   ASSERT_EQ(key.Algo(), "ED25519");
   ASSERT_EQ(key.OwnerTrustLevel(), 5);
   ASSERT_EQ(key.PrimaryKeyLength(), 255);
-  ASSERT_EQ(key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(key.ExpirationTime().isValid());
 
   ASSERT_TRUE(key.IsHasCertCap());
   ASSERT_TRUE(key.IsHasAuthCap());
@@ -685,7 +685,7 @@ TEST_F(GpgCoreTest, GenerateKeyED25519BRAINPOOLP256R1Test) {
   ASSERT_EQ(s_key.PublicKeyAlgo(), "ECDH");
   ASSERT_EQ(s_key.Algo(), "BRAINPOOLP256R1");
   ASSERT_EQ(s_key.KeyLength(), 256);
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
 
   ASSERT_FALSE(s_key.IsHasCertCap());
   ASSERT_FALSE(s_key.IsHasAuthCap());
@@ -962,7 +962,7 @@ TEST_F(GpgCoreTest, GenerateKeyWithSubkeyAsksPassphraseOnceTest) {
   const auto& s_key = s_keys.back();
   ASSERT_EQ(s_result.GetFingerprint(), s_key.Fingerprint());
   ASSERT_EQ(s_key.Algo(), "CV25519");
-  ASSERT_EQ(s_key.ExpirationTime(), QDateTime::fromMSecsSinceEpoch(0));
+  ASSERT_FALSE(s_key.ExpirationTime().isValid());
   ASSERT_TRUE(s_key.IsHasEncrCap());
   ASSERT_FALSE(s_key.IsHasSignCap());
 

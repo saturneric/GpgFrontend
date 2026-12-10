@@ -493,7 +493,7 @@ TEST_F(GpgCoreTest, CoreSignKeyUIDNoExpiryTestA) {
   ASSERT_TRUE(key != nullptr);
   const auto sigs = CertificationsBy(key->UIDs()[2], kCertifierKeyId);
   ASSERT_EQ(sigs.size(), 1);
-  EXPECT_EQ(sigs.front().GetExpireTime().toSecsSinceEpoch(), 0);
+  EXPECT_FALSE(sigs.front().GetExpireTime().isValid());
 
   DeleteCertifyTarget();
 }

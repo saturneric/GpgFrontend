@@ -28,6 +28,8 @@
 
 #include "core/model/GpgKeySignature.h"
 
+#include "core/utils/CommonUtils.h"
+
 namespace GpgFrontend {
 
 GpgKeySignature::GpgKeySignature() = default;
@@ -61,7 +63,7 @@ auto GpgKeySignature::GetCreateTime() const -> QDateTime {
 }
 
 auto GpgKeySignature::GetExpireTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(sig_.expires);
+  return ExpiryFromSecs(sig_.expires);
 }
 
 auto GpgKeySignature::GetUID() const -> QString { return sig_.uid; }

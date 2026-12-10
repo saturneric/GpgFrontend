@@ -56,9 +56,7 @@ auto GpgKeyGroup::PublicKeyAlgo() const -> QString { return {}; }
 
 auto GpgKeyGroup::Algo() const -> QString { return {}; }
 
-auto GpgKeyGroup::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(0);
-};
+auto GpgKeyGroup::ExpirationTime() const -> QDateTime { return {}; };
 
 auto GpgKeyGroup::CreationTime() const -> QDateTime { return creation_time_; };
 
