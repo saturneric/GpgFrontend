@@ -4692,7 +4692,7 @@ Do you want to continue?</source>
     </message>
     <message>
         <location filename="../../../../src/ui/function/OpenPGPEnvGuard.cpp" line="109"/>
-        <source>It seems that no supported OpenPGP engine is available. Please check your if GpgFrontend is properly installed and try again. Reason: %1</source>
+        <source>It seems that no supported OpenPGP engine is available. Please check whether GpgFrontend is properly installed and try again. Reason: %1</source>
         <translation>Parece que no hay ningún motor OpenPGP compatible disponible. Por favor, compruebe si GpgFrontend está instalado correctamente e inténtelo de nuevo. Motivo: %1</translation>
     </message>
     <message>
@@ -4810,8 +4810,8 @@ GpgFrontend intentará ahora importar la(s) clave(s).</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/GpgErrorMessageBox.cpp" line="52"/>
-        <source>Gpg Operation failed.</source>
-        <translation>La Operación de Gpg no se pudo realizar.</translation>
+        <source>The operation failed.</source>
+        <translation>La operación ha fallado.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/OpenPGPEnvGuard.cpp" line="52"/>
