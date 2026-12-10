@@ -115,6 +115,9 @@ constexpr auto kBridgeScript = LR"JS(
 
 /// What the Host says when the page's process went away.
 constexpr auto kCrashed = R"({"type":"engine.crashed"})";
+/// ... and when it kept going away: the page is not loaded again
+/// (WebEditorRestarts).
+constexpr auto kFailed = R"({"type":"engine.failed"})";
 
 /// Hands keyboard focus on to the engine's own HWND when Qt gives it to the
 /// window the engine hangs off -- tabbing into the editor, say.
@@ -614,7 +617,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
   }
 
   // A crashed page process took the document with it: say so, then start
-  // again. A lost browser process took every editor with it.
+  // again, a few times. A lost browser process took every editor with it.
   void OnProcessFailed(ICoreWebView2ProcessFailedEventArgs* args) {
     COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
     args->get_ProcessFailedKind(&kind);
@@ -628,6 +631,11 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
     LOG_W() << "web editor" << editor_ << "lost its web content process";
     ready_ = false;
     ApplyVisibility();
+    if (!restarts_.Crashed()) {
+      LOG_W() << "web editor" << editor_ << "keeps crashing; not loaded again";
+      WebEditorService::Instance().Message(kOwner, editor_, kFailed);
+      return;
+    }
     WebEditorService::Instance().Message(kOwner, editor_, kCrashed);
     // Hearing it, the consumer may have destroyed the editor.
     LoadPage();
@@ -720,6 +728,7 @@ class EditorHost : public std::enable_shared_from_this<EditorHost> {
   bool bridge_ready_ = false;
   bool ready_ = false;
   bool detached_ = false;
+  WebEditorRestarts restarts_;
   /// What the consumer posted before the page could hear it.
   QList<QByteArray> outbox_;
 };

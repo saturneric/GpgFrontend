@@ -491,6 +491,31 @@ TEST_F(WebEditorTest, AWithdrawnEngineTellsItsConsumers) {
       [&] { EXPECT_NE(GFWebEditorAvailable(consumer_()), GF_HTML_VIEW_OK); });
 }
 
+// --- the platform's engine after a crash ----------------------------------
+
+TEST(WebEditorRestartsTest, APageThatKeepsCrashingIsGivenUpOn) {
+  using Restarts = UI::WebEditorRestarts;
+  Restarts restarts;
+  const auto start = Restarts::Clock::time_point{} + std::chrono::hours(1);
+  for (int i = 0; i < Restarts::kMax; ++i) {
+    EXPECT_TRUE(restarts.Crashed(start + std::chrono::seconds(i)))
+        << "restart " << i + 1;
+  }
+  EXPECT_FALSE(restarts.Crashed(start + std::chrono::seconds(Restarts::kMax)))
+      << "one crash too many within the window";
+  EXPECT_FALSE(restarts.Crashed(start + std::chrono::seconds(30)));
+}
+
+TEST(WebEditorRestartsTest, CrashesFarApartAreEachRestarted) {
+  using Restarts = UI::WebEditorRestarts;
+  Restarts restarts;
+  auto at = Restarts::Clock::time_point{} + std::chrono::hours(1);
+  for (int i = 0; i < 2 * Restarts::kMax; ++i) {
+    EXPECT_TRUE(restarts.Crashed(at)) << "crash " << i + 1;
+    at += Restarts::kWindow + std::chrono::seconds(1);
+  }
+}
+
 // --- the Host's own engine, for real --------------------------------------
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_WINDOWS)
