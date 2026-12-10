@@ -537,6 +537,12 @@ inline constexpr IntSetting kLogRingBufferCapacity{
      .deployment_key = "LogRingBufferCapacity"},
     1024};
 
+/// The log ring buffer's bounds, whichever layer the capacity comes from. The
+/// floor keeps a crash report useful; the ceiling keeps the buffer from
+/// dominating memory, since every entry is held in RAM.
+inline constexpr int kMinLogRingBufferCapacity = 128;
+inline constexpr int kMaxLogRingBufferCapacity = 65536;
+
 // ---------------------------------------------------------------- security
 
 inline constexpr IntSetting kSecureLevel{

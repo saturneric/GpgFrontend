@@ -165,4 +165,28 @@ TEST(SettingItemTest, ALayeredIntSkipsWhatIsNotANumber) {
             level.Default());
 }
 
+// A ring buffer capacity pinned in profile.json or edited into config.ini was
+// only checked for > 0: two billion entries were allocated at every start,
+// which ended in an abort before any dialog could say why.
+TEST(SettingItemTest, TheLogRingBufferCapacityStaysInItsBounds) {
+  const auto& capacity = SettingItems::kLogRingBufferCapacity;
+  const auto resolve = [&capacity](const QVariant& pinned,
+                                   const QVariant& stored) {
+    return ResolveLayeredIntSetting(capacity, pinned, stored,
+                                    SettingItems::kMinLogRingBufferCapacity,
+                                    SettingItems::kMaxLogRingBufferCapacity);
+  };
+
+  EXPECT_EQ(resolve(QVariant(2000000000), QVariant()),
+            SettingItems::kMaxLogRingBufferCapacity);
+  EXPECT_EQ(resolve(QVariant(), QVariant(u"2000000000"_s)),
+            SettingItems::kMaxLogRingBufferCapacity);
+  EXPECT_EQ(resolve(QVariant(), QVariant(1)),
+            SettingItems::kMinLogRingBufferCapacity);
+  EXPECT_EQ(resolve(QVariant(), QVariant(4096)), 4096);
+  EXPECT_EQ(resolve(QVariant(), QVariant()), capacity.Default());
+  EXPECT_GE(capacity.Default(), SettingItems::kMinLogRingBufferCapacity);
+  EXPECT_LE(capacity.Default(), SettingItems::kMaxLogRingBufferCapacity);
+}
+
 }  // namespace GpgFrontend::Test

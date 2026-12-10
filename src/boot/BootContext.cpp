@@ -153,9 +153,12 @@ void BootContext::load_env_conf_set_properties() {
       kAppPropLogLevel,
       ResolveLayeredValue(cli_log_level, stored_log_level, stored_log_level)
           .toInt());
+  // Bounded as the Advanced tab bounds it: a pinned or hand-edited value
+  // past the ceiling would be allocated in full before any dialog exists.
   property(kAppPropLogRingBufferCapacity,
-           resolve_int(SettingItems::kLogRingBufferCapacity, 0,
-                       std::numeric_limits<int>::max()));
+           resolve_int(SettingItems::kLogRingBufferCapacity,
+                       SettingItems::kMinLogRingBufferCapacity,
+                       SettingItems::kMaxLogRingBufferCapacity));
 
   property(kAppPropEnvLockedKeys, locked_keys);
 }

@@ -48,10 +48,9 @@ namespace {
 /// The memory-hardening level at which weekly key rotation is on.
 constexpr int kRotationSecureLevel = 3;
 
-/// Ring buffer bounds. The floor keeps a crash report useful; the ceiling keeps
-/// the buffer from dominating memory, since every entry is held in RAM.
-constexpr int kMinRingCapacity = 128;
-constexpr int kMaxRingCapacity = 65536;
+/// Ring buffer bounds, the same startup applies to every layer.
+constexpr int kMinRingCapacity = SettingItems::kMinLogRingBufferCapacity;
+constexpr int kMaxRingCapacity = SettingItems::kMaxLogRingBufferCapacity;
 
 /**
  * @brief Make a tooltip word-wrap instead of rendering as one long line.
