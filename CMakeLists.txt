@@ -1010,6 +1010,30 @@ if(BUILD_MODULES)
     "${_gf_host_include_dirs}")
 endif()
 
+# A namespace no module of this configure stages is left over from another
+# branch, a renamed module or an earlier configure with more modules. Module
+# discovery and the release gates walk every namespace under the root, so a
+# stray one is loaded, verified and counted as if it were built here. Only the
+# build tree's own root is pruned: one set from outside may be shared.
+if(GPGFRONTEND_MODULE_NAMESPACE_ROOT STREQUAL
+   "${CMAKE_BINARY_DIR}/artifacts/modules")
+  set(_gf_staged_keys "")
+  foreach(_gf_pair IN LISTS GPGFRONTEND_MODULE_DIRECTORY_KEYS)
+    string(REGEX REPLACE "^.*=" "" _gf_key "${_gf_pair}")
+    list(APPEND _gf_staged_keys "${_gf_key}")
+  endforeach()
+  file(GLOB _gf_namespaces LIST_DIRECTORIES true
+    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/*")
+  foreach(_gf_namespace IN LISTS _gf_namespaces)
+    get_filename_component(_gf_key "${_gf_namespace}" NAME)
+    if(IS_DIRECTORY "${_gf_namespace}" AND
+       NOT _gf_key IN_LIST _gf_staged_keys)
+      message(STATUS "Removing stale module namespace: ${_gf_key}")
+      file(REMOVE_RECURSE "${_gf_namespace}")
+    endif()
+  endforeach()
+endif()
+
 # register_library() accumulates into this cache variable and nothing ever
 # clears it, so a library that is removed or renamed lingers in an existing
 # build directory and reappears in install(TARGETS ...) as a target that no
