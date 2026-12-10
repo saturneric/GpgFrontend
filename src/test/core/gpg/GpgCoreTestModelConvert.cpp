@@ -231,4 +231,19 @@ TEST(GpgModelConvertTest, AStubbedPrimaryHoldsNoSecretOfItsOwn) {
   EXPECT_EQ(key._refs, 1U);
 }
 
+// The card's "Key is valid for?" answer: whole days, never 0 for a date
+// still ahead (0 means "never"), and nothing for a date that has passed.
+TEST(GpgModelConvertTest, ACardExpiryIsWholeDaysAhead) {
+  // In UTC, so a daylight saving change within the days does not move them.
+  const auto now = QDateTime::currentDateTimeUtc();
+  EXPECT_FALSE(GnuPGDaysFromNow(now.addSecs(-60)).has_value());
+  EXPECT_FALSE(GnuPGDaysFromNow(now.addDays(-3)).has_value());
+  EXPECT_EQ(GnuPGDaysFromNow(now.addSecs(3600)), std::optional<qint64>(1));
+  // A date picked a moment ago as "two years" is still two years of days.
+  EXPECT_EQ(GnuPGDaysFromNow(now.addDays(730).addSecs(-5)),
+            std::optional<qint64>(730));
+  EXPECT_EQ(GnuPGDaysFromNow(now.addDays(10).addSecs(60)),
+            std::optional<qint64>(11));
+}
+
 }  // namespace GpgFrontend::Test

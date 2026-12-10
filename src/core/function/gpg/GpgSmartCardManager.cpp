@@ -30,6 +30,7 @@
 
 #include "core/function/gpg/GpgAutomatonHandler.h"
 #include "core/function/gpg/GpgErrorMap.h"
+#include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/KeyImportExport.h"
 #include "core/function/rpgp/KeyManagement.h"
 #include "core/model/GFEngineSupportIf.h"
@@ -352,9 +353,17 @@ auto GpgSmartCardManager::GenerateKey(const QString& serial_number,
     return {GPG_ERR_INV_ARG, "name or email is empty"};
   }
 
+  // gpg reads 0 days as "never" and asks again on a negative count, so a date
+  // that has passed is refused here as SetExpire refuses it.
   qint64 days_before_expire = 0;
   if (!non_expire) {
-    days_before_expire = QDateTime::currentDateTime().daysTo(expire);
+    const auto days = GnuPGDaysFromNow(expire);
+    if (!days) {
+      LOG_W() << "refusing a card key expiry that is not in the future:"
+              << expire;
+      return {GPG_ERR_INV_VALUE, "expiry date is not in the future"};
+    }
+    days_before_expire = *days;
   }
 
   GpgAutomatonHandler::AutomatonNextStateHandler next_state_handler =

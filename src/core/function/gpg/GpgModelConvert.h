@@ -103,6 +103,13 @@ auto GF_CORE_EXPORT GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t;
 auto GF_CORE_EXPORT GpgmeSecondsFromNow(const QDateTime& expires)
     -> std::optional<unsigned long>;
 
+/// @p expires as the whole days from now gpg's "Key is valid for?" prompt
+/// takes, rounded up so a moment later today is one day rather than 0, which
+/// gpg reads as "never". std::nullopt when it is not in the future, as for
+/// GpgmeSecondsFromNow().
+auto GF_CORE_EXPORT GnuPGDaysFromNow(const QDateTime& expires)
+    -> std::optional<qint64>;
+
 /// The null-terminated key array gpgme's encrypt and export calls take. It
 /// borrows from @p keys, which must outlive it.
 auto GF_CORE_EXPORT GpgmeKeyArray(const QList<GpgKey>& keys)

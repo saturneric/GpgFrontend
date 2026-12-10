@@ -350,6 +350,13 @@ auto GpgmeSecondsFromNow(const QDateTime& expires)
   return static_cast<unsigned long>(secs);
 }
 
+auto GnuPGDaysFromNow(const QDateTime& expires) -> std::optional<qint64> {
+  const auto secs = GpgmeSecondsFromNow(expires);
+  if (!secs) return std::nullopt;
+  constexpr qint64 kDay = 24LL * 3600;
+  return (static_cast<qint64>(*secs) + kDay - 1) / kDay;
+}
+
 auto GpgmeKeyArray(const QList<GpgKey>& keys) -> QList<gpgme_key_t> {
   QList<gpgme_key_t> array;
   array.reserve(keys.size() + 1);
