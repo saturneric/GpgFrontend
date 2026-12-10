@@ -148,8 +148,8 @@ TEST_F(RpgpCoreTest, GpgKeySignatureTest) {
 
   auto& uid = uids.front();
   auto signatures = uid.GetSignatures();
-  if (signatures->size() > 0) {
-    auto& signature = signatures->front();
+  if (!signatures.isEmpty()) {
+    auto& signature = signatures.front();
 
     ASSERT_EQ(signature.GetName(), "uuuuuu");
     ASSERT_EQ(signature.GetComment(), "uuuuu");

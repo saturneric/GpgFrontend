@@ -420,7 +420,7 @@ auto CertificationsBy(const GpgUID& uid, const QString& signer_id)
     -> QList<GpgKeySignature> {
   QList<GpgKeySignature> found;
   auto signatures = uid.GetSignatures();
-  for (const auto& sig : *signatures) {
+  for (const auto& sig : signatures) {
     if (sig.GetKeyID() == signer_id && !sig.IsRevoked()) found.push_back(sig);
   }
   return found;
@@ -429,7 +429,7 @@ auto CertificationsBy(const GpgUID& uid, const QString& signer_id)
 auto RevocationsBy(const GpgUID& uid, const QString& signer_id) -> int {
   int count = 0;
   auto signatures = uid.GetSignatures();
-  for (const auto& sig : *signatures) {
+  for (const auto& sig : signatures) {
     if (sig.GetKeyID() == signer_id && sig.IsRevoked()) count++;
   }
   return count;
@@ -554,7 +554,7 @@ TEST_F(GpgCoreTest, CoreSignKeyRejectsBadInputTestA) {
   ASSERT_TRUE(key != nullptr);
   for (const auto& uid : key->UIDs()) {
     auto signatures = uid.GetSignatures();
-    for (const auto& sig : *signatures) {
+    for (const auto& sig : signatures) {
       // Only the key's own self-signatures.
       EXPECT_EQ(sig.GetKeyID(), kTargetKeyId) << uid.GetUID().toStdString();
     }

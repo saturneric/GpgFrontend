@@ -290,7 +290,7 @@ void KeyPairUIDTab::slot_refresh_sig_list() {
     }
 
     auto signatures = uid.GetSignatures();
-    for (auto& sig : *signatures) {
+    for (auto& sig : signatures) {
       if (sig.IsInvalid() || sig.IsRevoked()) {
         continue;
       }

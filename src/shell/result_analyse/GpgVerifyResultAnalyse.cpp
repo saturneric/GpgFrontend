@@ -52,7 +52,7 @@ GpgFrontend::GpgVerifyResultAnalyse::GpgVerifyResultAnalyse(
     : GpgResultAnalyse(channel), error_(error), result_(result) {}
 
 void GpgFrontend::GpgVerifyResultAnalyse::doAnalyse() {
-  auto signatures = this->result_.GetSignature();
+  auto signatures = this->result_.Signatures();
 
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());

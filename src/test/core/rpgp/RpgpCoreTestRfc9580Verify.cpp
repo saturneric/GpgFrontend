@@ -64,7 +64,7 @@ auto RunVerify(const GFBuffer& data, const GFBuffer& sig) -> VerifyOutcome {
   out.err = err;
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    out.sigs = r.GetSignature();
+    out.sigs = r.Signatures();
     out.detail = r.ErrorDetail();
   }
   return out;
@@ -195,7 +195,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyKeyExpiredAfterSigningIsFlagged) {
                       LoadRfc9580Vector("sig_expired.sig"));
   ASSERT_TRUE((dobj->Check<GpgVerifyResult, GFBuffer>()));
   const auto result = ExtractParams<GpgVerifyResult>(dobj, 0);
-  const auto sigs = result.GetSignature();
+  const auto sigs = result.Signatures();
   ASSERT_EQ(sigs.size(), 1);
   EXPECT_EQ(sigs.front().GetStatus().code, GFErrorCode::kKEY_EXPIRED);
   EXPECT_FALSE(sigs.front().IsKeyExpiredAtSigning());

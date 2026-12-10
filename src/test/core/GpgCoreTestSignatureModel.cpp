@@ -46,7 +46,7 @@ TEST(SignatureModelTest, DefaultVerifyResultIsNotGood) {
   GpgVerifyResult result;
 
   EXPECT_FALSE(result.IsGood());
-  EXPECT_TRUE(result.GetSignature().isEmpty());
+  EXPECT_TRUE(result.Signatures().isEmpty());
 }
 
 // Any engine's result is a result, as it is for the sign, decrypt and verify
@@ -70,7 +70,7 @@ TEST(SignatureModelTest, EngineNeutralDecryptResultDefaults) {
 TEST(SignatureModelTest, DefaultVerifyResultReturnsNoSignatures) {
   GpgVerifyResult result;
 
-  auto signatures = result.GetSignature();
+  auto signatures = result.Signatures();
   EXPECT_TRUE(signatures.isEmpty());
 }
 
@@ -298,6 +298,10 @@ TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   EXPECT_FALSE(sub.IsPrivateKey());
   EXPECT_TRUE(sub.Convert2GpgKey() == nullptr);
   EXPECT_TRUE(key.PrimaryKey().ID().isEmpty());
+
+  const GpgUID uid;
+  EXPECT_TRUE(uid.GetSignatures().isEmpty());
+  EXPECT_TRUE(uid.GetTofuInfos().isEmpty());
 }
 
 TEST(KeyModelTest, ADefaultKeyGroupIsNotAGroup) {

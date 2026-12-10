@@ -68,7 +68,7 @@ auto RunVerify(const GFBuffer& data, const GFBuffer& sig) -> VerifyOutcome {
   out.err = err;
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    out.sigs = r.GetSignature();
+    out.sigs = r.Signatures();
     out.detail = r.ErrorDetail();
   }
   return out;
@@ -176,8 +176,8 @@ TEST_F(RpgpCoreTest, Rfc9580InteropSameIssuerDetachedStreamOnlyGenuineValid) {
                          .VerifyFileSync(data_file, sig_file);
   ASSERT_TRUE((dobj->Check<GpgVerifyResult>()));
   auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-  EXPECT_EQ(r.GetSignature().size(), 2);
-  EXPECT_EQ(CountValid(r.GetSignature()), 1);
+  EXPECT_EQ(r.Signatures().size(), 2);
+  EXPECT_EQ(CountValid(r.Signatures()), 1);
 }
 
 // --- B5: compressed inline signature must decompress before counting ---------

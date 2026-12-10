@@ -36,7 +36,8 @@ class GF_CORE_EXPORT GpgVerifyResult {
  public:
   [[nodiscard]] auto IsGood() const -> bool;
 
-  [[nodiscard]] auto GetSignature() const -> QList<GpgSignature>;
+  /// Every signature the message carries; none for a failed verification.
+  [[nodiscard]] auto Signatures() const -> QList<GpgSignature>;
 
   /// Engine-specific, human-readable failure detail (rPGP only). Empty for the
   /// GnuPG engine, where `gpgme_strerror` already provides the description.

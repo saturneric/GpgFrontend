@@ -60,12 +60,10 @@ class GF_CORE_EXPORT GpgUID {
   [[nodiscard]] auto GetInvalid() const -> bool;
 
   /// GnuPG's trust-on-first-use records for it; empty for other engines.
-  [[nodiscard]] auto GetTofuInfos() const
-      -> std::unique_ptr<QList<GpgTOFUInfo>>;
+  [[nodiscard]] auto GetTofuInfos() const -> QList<GpgTOFUInfo>;
 
   /// Its certifications, when they were listed with the key.
-  [[nodiscard]] auto GetSignatures() const
-      -> std::unique_ptr<QList<GpgKeySignature>>;
+  [[nodiscard]] auto GetSignatures() const -> QList<GpgKeySignature>;
 
   GpgUID();
 

@@ -64,18 +64,18 @@ auto GpgUID::GetInvalid() const -> bool {
   return um_ref_ != nullptr && um_ref_->is_invalid;
 }
 
-auto GpgUID::GetTofuInfos() const -> std::unique_ptr<QList<GpgTOFUInfo>> {
-  auto infos = std::make_unique<QList<GpgTOFUInfo>>();
+auto GpgUID::GetTofuInfos() const -> QList<GpgTOFUInfo> {
+  QList<GpgTOFUInfo> infos;
   if (um_ref_ == nullptr) return infos;
-  for (const auto &info : um_ref_->tofu) infos->push_back(GpgTOFUInfo(info));
+  for (const auto &info : um_ref_->tofu) infos.push_back(GpgTOFUInfo(info));
   return infos;
 }
 
-auto GpgUID::GetSignatures() const -> std::unique_ptr<QList<GpgKeySignature>> {
-  auto sigs = std::make_unique<QList<GpgKeySignature>>();
+auto GpgUID::GetSignatures() const -> QList<GpgKeySignature> {
+  QList<GpgKeySignature> sigs;
   if (um_ref_ == nullptr) return sigs;
   for (const auto &sig : um_ref_->signatures) {
-    sigs->push_back(GpgKeySignature(sig));
+    sigs.push_back(GpgKeySignature(sig));
   }
   return sigs;
 }

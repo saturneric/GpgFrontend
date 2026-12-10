@@ -43,7 +43,6 @@ using KeyId = QString;
 using SubkeyId = QString;
 using KeyIdArgsList = QStringList;                            ///<
 using SignIdArgsList = QList<QPair<QString, QString>>;        ///<
-using KeyArgsList = QList<GpgKey>;                            ///<
 using GpgKeyList = QList<GpgKey>;                             ///<
 using GpgAbstractKeyPtr = QSharedPointer<GpgAbstractKey>;     ///<
 using GpgAbstractKeyPtrList = QList<GpgAbstractKeyPtr>;       ///<

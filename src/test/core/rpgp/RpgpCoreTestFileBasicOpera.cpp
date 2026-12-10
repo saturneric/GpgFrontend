@@ -255,10 +255,10 @@ TEST_F(RpgpCoreTest, CoreFileSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
 }
 
 // Signing with no signer is one error on every rPGP path: an invalid
@@ -331,10 +331,10 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
 
   const auto [read_success, out_buffer] = ReadFileGFBuffer(decrypt_output_file);
   ASSERT_TRUE(read_success);
@@ -364,10 +364,10 @@ TEST_F(RpgpCoreTest, CoreFileVerifyCleartextSignedFileTest) {
 
     ASSERT_TRUE(err_0.Ok()) << static_cast<int>(mode);
     auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-    ASSERT_EQ(verify_result.GetSignature().size(), 1) << static_cast<int>(mode);
-    EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+    ASSERT_EQ(verify_result.Signatures().size(), 1) << static_cast<int>(mode);
+    EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
               "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-    EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+    EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
     QFile::remove(signed_file);
   }
 }
@@ -405,8 +405,8 @@ TEST_F(RpgpCoreTest, CoreFileVerifyDamagedSelfContainedFileTest) {
             .VerifyFileSync(changed_file, QString());
     if (changed_err.Ok()) {
       auto verify_result = ExtractParams<GpgVerifyResult>(changed_object, 0);
-      ASSERT_EQ(verify_result.GetSignature().size(), 1);
-      EXPECT_FALSE(verify_result.GetSignature().at(0).GetStatus().Ok());
+      ASSERT_EQ(verify_result.Signatures().size(), 1);
+      EXPECT_FALSE(verify_result.Signatures().at(0).GetStatus().Ok());
     }
     QFile::remove(changed_file);
   }
@@ -482,8 +482,8 @@ TEST_F(RpgpCoreTest, CoreFileSignHonorsPinnedSigningSubkeyTest) {
             .VerifyFileSync(input_file, output_file);
     ASSERT_TRUE(err_0.Ok());
     auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-    ASSERT_EQ(verify_result.GetSignature().size(), 1);
-    EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(verify_result.Signatures().size(), 1);
+    EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(), pinned_fpr);
   }
 }
 
@@ -512,8 +512,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignHonorsPinnedSigningSubkeyTest) {
             .DecryptVerifyFileSync(output_file, decrypt_output_file);
     ASSERT_TRUE(err_0.Ok());
     auto file_verify = ExtractParams<GpgVerifyResult>(data_object_0, 1);
-    ASSERT_EQ(file_verify.GetSignature().size(), 1);
-    EXPECT_EQ(file_verify.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(file_verify.Signatures().size(), 1);
+    EXPECT_EQ(file_verify.Signatures().at(0).GetFingerprint(), pinned_fpr);
 
     auto [err_1, data_object_1] =
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -525,8 +525,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignHonorsPinnedSigningSubkeyTest) {
             .DecryptVerifySync(ExtractParams<GFBuffer>(data_object_1, 2));
     ASSERT_TRUE(err_2.Ok());
     auto msg_verify = ExtractParams<GpgVerifyResult>(data_object_2, 1);
-    ASSERT_EQ(msg_verify.GetSignature().size(), 1);
-    EXPECT_EQ(msg_verify.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(msg_verify.Signatures().size(), 1);
+    EXPECT_EQ(msg_verify.Signatures().at(0).GetFingerprint(), pinned_fpr);
   }
 }
 
@@ -675,10 +675,10 @@ TEST_F(RpgpCoreTest, LargeFileEncryptSignDecryptVerifyAboveFormerLimitTest) {
   auto [err_0, data_object_0] = op.DecryptVerifyFileSync(cipher, output);
   ASSERT_TRUE(err_0.Ok());
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
 
 #if defined(__linux__)
   const auto growth_mib = (status_kib("VmHWM:") - baseline_kib) / 1024;

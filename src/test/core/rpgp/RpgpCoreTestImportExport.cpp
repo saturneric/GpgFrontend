@@ -752,8 +752,8 @@ TEST_F(RpgpCoreTest, AnOpenKeychainKeySignsWithItsPassword) {
             .VerifySync(ExtractParams<GFBuffer>(signed_data, 1), GFBuffer());
     ASSERT_TRUE(verify_err.Ok());
     const auto result = ExtractParams<GpgVerifyResult>(verified, 0);
-    ASSERT_FALSE(result.GetSignature().empty());
-    EXPECT_EQ(result.GetSignature().at(0).GetFingerprint(), kOkcFpr);
+    ASSERT_FALSE(result.Signatures().empty());
+    EXPECT_EQ(result.Signatures().at(0).GetFingerprint(), kOkcFpr);
   }
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);

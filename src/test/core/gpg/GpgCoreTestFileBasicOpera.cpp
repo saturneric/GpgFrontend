@@ -371,8 +371,8 @@ TEST_F(GpgCoreTest, CoreFileSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "467F14220CE8DCF780CF4BAD8465C55B25C9B7D1");
 }
 
@@ -402,8 +402,8 @@ TEST_F(GpgCoreTest, CoreFileSignVerifyNormalBinaryTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "467F14220CE8DCF780CF4BAD8465C55B25C9B7D1");
 }
 
@@ -446,8 +446,8 @@ TEST_F(GpgCoreTest, CoreFileEncryptSignDecrVerifyTest) {
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
   ASSERT_EQ(decrypt_result.Recipients()[0].keyid, "F89C95A05088CC93");
-  ASSERT_FALSE(verify_reult.GetSignature().empty());
-  ASSERT_EQ(verify_reult.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_reult.Signatures().empty());
+  ASSERT_EQ(verify_reult.Signatures().at(0).GetFingerprint(),
             "8933EB283A18995F45D61DAC021D89771B680FFB");
 
   const auto [read_success, out_buffer] =
@@ -494,8 +494,8 @@ TEST_F(GpgCoreTest, CoreFileEncryptSignDecrVerifyBinaryTest) {
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
   ASSERT_EQ(decrypt_result.Recipients()[0].keyid, "F89C95A05088CC93");
-  ASSERT_FALSE(verify_reult.GetSignature().empty());
-  ASSERT_EQ(verify_reult.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_reult.Signatures().empty());
+  ASSERT_EQ(verify_reult.Signatures().at(0).GetFingerprint(),
             "8933EB283A18995F45D61DAC021D89771B680FFB");
 
   const auto [read_success, out_buffer] =

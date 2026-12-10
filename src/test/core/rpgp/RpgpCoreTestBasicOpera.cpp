@@ -452,8 +452,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -480,8 +480,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyDetachTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -508,8 +508,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyClearTest) {
 
   ASSERT_TRUE(err_0.Ok());
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -552,8 +552,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignDecryptVerifyTest) {
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
   ASSERT_EQ(decr_out_buffer, encrypt_text);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 

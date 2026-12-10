@@ -179,9 +179,9 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyNormalRoundTrip) {
           .VerifySync(signed_msg, GFBuffer());
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
-  EXPECT_EQ(r.GetSignature().front().GetFingerprint(), QString(kKey1SignFpr));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
+  EXPECT_EQ(r.Signatures().front().GetFingerprint(), QString(kKey1SignFpr));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignVerifyDetachedRoundTrip) {
@@ -196,8 +196,8 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyDetachedRoundTrip) {
           .VerifySync(data, sig);
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignVerifyClearRoundTrip) {
@@ -212,8 +212,8 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyClearRoundTrip) {
           .VerifySync(cleartext, GFBuffer());
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignDetachedOutputIsAsciiArmored) {
@@ -240,9 +240,9 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyDetachedTamperedDataFails) {
           .VerifySync(GFBuffer(QString("tampered data!")), sig);
   ASSERT_TRUE((v_obj->Check<GpgVerifyResult, GFBuffer>()));
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_EQ(r.GetSignature().size(), 1);
-  EXPECT_FALSE(SignatureIsValid(r.GetSignature().front()));
-  EXPECT_EQ(r.GetSignature().front().GetStatus().code,
+  ASSERT_EQ(r.Signatures().size(), 1);
+  EXPECT_FALSE(SignatureIsValid(r.Signatures().front()));
+  EXPECT_EQ(r.Signatures().front().GetStatus().code,
             GFErrorCode::kBAD_SIGNATURE);
 }
 
@@ -259,8 +259,8 @@ TEST_F(RpgpCoreTest, Rfc9580SignsAnEmptyPayload) {
           .VerifySync(empty, sig);
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignVerifyBinaryPayload) {
@@ -275,8 +275,8 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyBinaryPayload) {
           .VerifySync(data, sig);
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580SignVerifyLargePayload) {
@@ -291,8 +291,8 @@ TEST_F(RpgpCoreTest, Rfc9580SignVerifyLargePayload) {
           .VerifySync(data, sig);
   ASSERT_TRUE(v_err.Ok());
   auto r = ExtractParams<GpgVerifyResult>(v_obj, 0);
-  ASSERT_FALSE(r.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(r.GetSignature().front()));
+  ASSERT_FALSE(r.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(r.Signatures().front()));
 }
 
 // --- encrypt+sign -> decrypt+verify -----------------------------------------
@@ -312,8 +312,8 @@ TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyRoundTrip) {
   auto vr = ExtractParams<GpgVerifyResult>(d_obj, 1);
   auto out = ExtractParams<GFBuffer>(d_obj, 2);
   EXPECT_EQ(out, plain);
-  ASSERT_FALSE(vr.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(vr.GetSignature().front()));
+  ASSERT_FALSE(vr.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(vr.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyReportsSigner) {
@@ -328,10 +328,10 @@ TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyReportsSigner) {
           .DecryptVerifySync(ct);
   ASSERT_TRUE(d_err.Ok());
   auto vr = ExtractParams<GpgVerifyResult>(d_obj, 1);
-  ASSERT_FALSE(vr.GetSignature().empty());
+  ASSERT_FALSE(vr.Signatures().empty());
   // The combined path must attribute the signature exactly as standalone verify
   // does (finding H1/B-Verify: decrypt-verify is as strict/precise as verify).
-  EXPECT_EQ(vr.GetSignature().front().GetFingerprint(), QString(kKey1SignFpr));
+  EXPECT_EQ(vr.Signatures().front().GetFingerprint(), QString(kKey1SignFpr));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyBinaryPayload) {
@@ -348,8 +348,8 @@ TEST_F(RpgpCoreTest, Rfc9580EncryptSignDecryptVerifyBinaryPayload) {
   auto out = ExtractParams<GFBuffer>(d_obj, 2);
   auto vr = ExtractParams<GpgVerifyResult>(d_obj, 1);
   EXPECT_EQ(out, plain);
-  ASSERT_FALSE(vr.GetSignature().empty());
-  EXPECT_TRUE(SignatureIsValid(vr.GetSignature().front()));
+  ASSERT_FALSE(vr.Signatures().empty());
+  EXPECT_TRUE(SignatureIsValid(vr.Signatures().front()));
 }
 
 TEST_F(RpgpCoreTest, Rfc9580EncryptSignEmptyPayloadIsSafe) {

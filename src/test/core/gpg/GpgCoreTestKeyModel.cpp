@@ -224,8 +224,8 @@ TEST_F(GpgCoreTest, GpgKeySignatureTest) {
   auto& uid = uids.front();
 
   auto signatures = uid.GetSignatures();
-  ASSERT_EQ(signatures->size(), 1);
-  auto& signature = signatures->front();
+  ASSERT_EQ(signatures.size(), 1);
+  auto& signature = signatures.front();
 
   ASSERT_EQ(signature.GetName(), "GpgFrontendTest");
   ASSERT_TRUE(signature.GetComment().isEmpty());

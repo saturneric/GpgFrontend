@@ -760,7 +760,7 @@ auto SignatureResult(int channel, const GpgKeyPtrList& keys, const GFError& err,
                      const GpgVerifyResult& result, const QString& sender)
     -> OpenPgpApiSignatureResult {
   OpenPgpApiSignatureResult out;
-  const auto signatures = result.GetSignature();
+  const auto signatures = result.Signatures();
   if (signatures.isEmpty()) return out;
 
   // The first good signature speaks for the message; else the first.
@@ -888,7 +888,7 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
                    tr("Not verified: %1").arg(Describe(err)));
     }
     const auto result = ExtractParams<GpgVerifyResult>(data, 0);
-    if (!err.Ok() && result.GetSignature().isEmpty()) {
+    if (!err.Ok() && result.Signatures().isEmpty()) {
       return Error(OpenPgpApiError::kGENERIC,
                    tr("Not verified: %1").arg(Describe(err)));
     }
@@ -937,7 +937,7 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
     if (!ctx.asked.unanswerable) {
       auto [v_err, v_data] = opera.VerifySync(input, GFBuffer());
       if (v_data->Check<GpgVerifyResult, GFBuffer>() &&
-          !ExtractParams<GpgVerifyResult>(v_data, 0).GetSignature().isEmpty()) {
+          !ExtractParams<GpgVerifyResult>(v_data, 0).Signatures().isEmpty()) {
         return verified(GFBuffer());
       }
     }

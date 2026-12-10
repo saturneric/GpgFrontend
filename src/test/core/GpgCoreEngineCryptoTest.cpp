@@ -380,8 +380,8 @@ TEST_P(GpgCoreEngineTest, SignVerifyDetached) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -645,8 +645,8 @@ TEST_P(GpgCoreEngineTest, SignVerifyInline) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -674,8 +674,8 @@ TEST_P(GpgCoreEngineTest, EncryptSignDecryptVerify) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
   auto out = ExtractParams<GFBuffer>(data_object_0, 2);
   ASSERT_EQ(out, plain);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -717,8 +717,8 @@ void ExpectMissingSignerIsOnlyAWarning(int channel, const GFError& err,
                                        const GpgDecryptResult& decrypt_result,
                                        const GpgVerifyResult& verify_result) {
   ASSERT_TRUE(err.Ok());
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetStatus().code,
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetStatus().code,
             GFErrorCode::kNO_PUBLIC_KEY);
 
   auto info = AnalyseDecrypt(channel, err, decrypt_result);
@@ -1139,8 +1139,8 @@ TEST_P(GpgCoreEngineTest, BinaryEncryptSignDecryptVerify) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
   auto out = ExtractParams<GFBuffer>(data_object_0, 2);
   ASSERT_EQ(out, plain);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -1966,8 +1966,7 @@ TEST_P(GpgCoreEngineTest, KeyModelTraversalStress) {
     for (const auto& uid : k->UIDs()) {
       sink += uid.GetName().size() + uid.GetEmail().size() +
               uid.GetComment().size() + uid.GetUID().size();
-      auto sigs = uid.GetSignatures();
-      if (sigs != nullptr) sink += sigs->size();
+      sink += uid.GetSignatures().size();
     }
   }
 
@@ -2303,8 +2302,8 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
                 text, signature);
         ASSERT_TRUE(verify_err.Ok());
         auto verify_result = ExtractParams<GpgVerifyResult>(verified, 0);
-        ASSERT_FALSE(verify_result.GetSignature().empty());
-        EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+        ASSERT_FALSE(verify_result.Signatures().empty());
+        EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
                   sign_fpr.toUpper());
       }
     }

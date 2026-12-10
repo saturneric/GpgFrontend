@@ -169,7 +169,7 @@ auto AnalyseDecryptVerify(int channel, const GFError& err, const DataObjectPtr& 
     -> GpgOperaOutcome {
   const bool unsigned_message =
       HoldsOperaResults<kWithOutput, GpgDecryptResult, GpgVerifyResult>(data) &&
-      ExtractParams<GpgVerifyResult>(data, 1).GetSignature().isEmpty();
+      ExtractParams<GpgVerifyResult>(data, 1).Signatures().isEmpty();
   if (!unsigned_message) {
     return AnalyseOperaOutcome<GpgDecryptResult, GpgDecryptResultAnalyse,
                                GpgVerifyResult, GpgVerifyResultAnalyse,
