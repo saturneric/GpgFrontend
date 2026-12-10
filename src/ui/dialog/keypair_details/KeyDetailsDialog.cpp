@@ -126,14 +126,14 @@ void KeyDetailsDialog::load_photo_tab(const GpgKeyPtr& key, QWidget* after) {
   // event loop ran in the middle of this dialog's constructor. GnuPG only:
   // another engine is told apart before anything is queued.
   const auto channel = current_gpg_context_channel_;
-  const auto key_id = key->ID();
+  const auto fpr = key->Fingerprint();
   auto attrs = std::make_shared<QList<GpgAttrInfo>>();
   const QPointer<KeyDetailsDialog> self(this);
   const QPointer<QWidget> anchor(after);
   RunGpgOperaAsync(
       channel,
       [=](const DataObjectPtr&) -> GFError {
-        *attrs = GpgAttributeHelper::GetInstance(channel).GetAttributes(key_id);
+        *attrs = GpgAttributeHelper::GetInstance(channel).GetAttributes(fpr);
         return {};
       },
       [=](const GFError& err, const DataObjectPtr&) {

@@ -67,12 +67,25 @@ class GF_CORE_EXPORT GpgAttributeHelper
   ~GpgAttributeHelper() override;
 
   /**
-   * @brief Get the Attributes object
+   * @brief The attributes (photo IDs) of one key.
    *
-   * @param key_id
-   * @return QList<GpgAttrInfo>
+   * @param fpr the key's fingerprint; a key ID may name more than one key
+   * @return the key's attributes
    */
-  auto GetAttributes(const QString& key_id) -> QList<GpgAttrInfo>;
+  auto GetAttributes(const QString& fpr) -> QList<GpgAttrInfo>;
+
+  /**
+   * @brief Read gpg's attribute listing.
+   *
+   * @param status the status lines (--status-fd)
+   * @param blobs the attribute data (--attribute-fd), one after another,
+   * after any whole log lines gpg wrote before it read --logger-fd
+   * @param fpr the fingerprint whose attributes are kept
+   * @return the attributes of that key; none are valid when the data does not
+   * add up to what the status lines announce
+   */
+  static auto ParseAttributes(const QByteArray& status, const QByteArray& blobs,
+                              const QString& fpr) -> QList<GpgAttrInfo>;
 
  private:
   GpgCommandExecutor& gce_ = GpgCommandExecutor::GetInstance(GetChannel());
