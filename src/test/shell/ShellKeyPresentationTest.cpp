@@ -355,6 +355,22 @@ TEST(ShellKeyPresentationTest, AKeyWithoutUserIdsGetsARow) {
   EXPECT_EQ(checked.front()->Fingerprint(), QString::fromLatin1(kPrimaryFpr));
 }
 
+// A subkey that can certify was labelled "primary", beside the real primary.
+TEST(ShellKeyPresentationTest, EverySubkeyRowSaysSub) {
+  auto meta = PublicKeyMeta();
+  meta.subkeys.append(Part(u"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"_s, true,
+                           false, false, false));
+  GpgKeyTreeModel model(4099, {KeyOf(meta)},
+                        [](GpgAbstractKey*) { return true; });
+  const auto row = model.index(0, 0, {});
+  ASSERT_EQ(model.rowCount(row), 2);
+  for (int i = 0; i < 2; ++i) {
+    EXPECT_EQ(model.data(model.index(i, 1, row), Qt::DisplayRole).toString(),
+              u"sub"_s)
+        << i;
+  }
+}
+
 // How much of a key's secret is here was worked out by the desktop's table,
 // its tree and the phone each on its own. One reading now; each keeps its
 // notation (the phone's "sec>" is for a primary on a card, the desktop's "^"

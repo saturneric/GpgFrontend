@@ -303,7 +303,9 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
 
     QVariantList columns;
     columns << "/";
-    columns << (s_key.IsHasCertCap() ? "primary" : "sub");
+    // Every row here is a subkey, whatever it can do: a certifying one is
+    // still not the primary.
+    columns << "sub";
     columns << g_key->UID();
     columns << s_key.ID();
     columns << Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key));
