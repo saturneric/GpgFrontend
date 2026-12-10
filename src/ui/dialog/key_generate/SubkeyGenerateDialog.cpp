@@ -35,6 +35,7 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "ui/UISignalStation.h"

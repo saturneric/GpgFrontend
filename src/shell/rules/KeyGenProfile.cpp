@@ -31,8 +31,6 @@
 #include <algorithm>
 
 #include "core/function/openpgp/ChannelHandle.h"
-#include "core/model/CacheObject.h"
-#include "core/model/SettingsObject.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 
@@ -443,80 +441,6 @@ auto DescribeKeyGenProfileNameProblem(KeyGenProfileNameProblem problem)
   return {};
 }
 
-auto KeyGenValidityPresets() -> QStringList {
-  return {u"3m"_s, u"6m"_s, u"1y"_s, u"2y"_s, u"5y"_s, u"10y"_s, u"forever"_s};
-}
-
-auto IsNeverExpiringValidity(const QString& validity) -> bool {
-  return validity == u"forever"_s || validity == u"none"_s;
-}
-
-auto ParseKeyGenValidity(const QString& validity, const QDateTime& now)
-    -> QDateTime {
-  if (IsNeverExpiringValidity(validity)) return now.addYears(100);
-  if (validity.size() >= 2) {
-    bool ok = false;
-    const auto n = validity.left(validity.size() - 1).toLongLong(&ok);
-    if (ok && n > 0) {
-      switch (validity.back().unicode()) {
-        case 'y':
-          return now.addYears(static_cast<int>(n));
-        case 'm':
-          return now.addMonths(static_cast<int>(n));
-        case 'd':
-          return now.addDays(n);
-        case 't':
-          return now.addSecs(n);
-        default:
-          break;
-      }
-    }
-  }
-  return now.addYears(2);
-}
-
-auto KeyGenValidityFor(bool non_expired, const QDateTime& expire,
-                       const QDateTime& now) -> QString {
-  if (non_expired) return u"forever"_s;
-
-  constexpr qint64 kDay = 24LL * 3600;
-  for (const auto& preset : KeyGenValidityPresets()) {
-    if (IsNeverExpiringValidity(preset)) continue;
-    if (std::abs(ParseKeyGenValidity(preset, now).secsTo(expire)) < kDay) {
-      return preset;
-    }
-  }
-
-  const auto days = std::max<qint64>(1, (now.secsTo(expire) + kDay / 2) / kDay);
-  return u"%1d"_s.arg(days);
-}
-
-auto KeyGenValidityDisplayName(const QString& validity) -> QString {
-  if (IsNeverExpiringValidity(validity)) return QObject::tr("Never");
-
-  // Spelled out rather than "%n year(s)": a plural form only reads right
-  // through a translation, and the source language has none loaded.
-  bool ok = false;
-  const auto n = validity.left(validity.size() - 1).toInt(&ok);
-  if (!ok || n <= 0) return validity;
-
-  switch (validity.back().unicode()) {
-    case 'y':
-      return n == 1 ? QObject::tr("1 year") : QObject::tr("%1 years").arg(n);
-    case 'm':
-      return n == 1 ? QObject::tr("1 month") : QObject::tr("%1 months").arg(n);
-    case 'd':
-      return n == 1 ? QObject::tr("1 day") : QObject::tr("%1 days").arg(n);
-    case 't': {
-      const int days = n < 24 * 3600 ? 1 : n / (24 * 3600);
-      return days == 1 ? QObject::tr("1 day")
-                       : QObject::tr("%1 days").arg(days);
-    }
-    default:
-      return validity;
-  }
-}
-
 auto ResolveKeyGenProfile(const KeyGenProfile& profile,
                           const QList<KeyAlgo>& primary_algos,
                           const QList<KeyAlgo>& subkey_algos,
@@ -767,36 +691,6 @@ auto CheckKeyGenIdentity(const QString& name, const QString& email,
   return check;
 }
 
-namespace {
-
-/// The old cache's profiles, read only while the settings have none.
-auto LegacyKeyGenProfiles(const QJsonObject& stored) -> QJsonArray {
-  if (stored.contains("profiles")) return {};
-  const CacheObject cache(QString::fromLatin1(kLegacyKeyGenProfileCache));
-  return cache.isArray() ? cache.array() : QJsonArray{};
-}
-
-}  // namespace
-
-auto LoadStoredKeyGenProfiles() -> StoredKeyGenProfiles {
-  const SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-  const auto settings = KeyGenSettingsFromStored(so, LegacyKeyGenProfiles(so));
-  return {settings.profiles, settings.default_profile};
-}
-
-auto NormalizeKeyAlgoId(const QString& engine_name) -> QString {
-  auto id = engine_name.toLower();
-  id.remove(u' ').remove(u'-').remove(u'_');
-
-  // A hybrid is named after both halves; the generation id is the first.
-  for (const auto& hybrid : {u"mldsa65"_s, u"mldsa87"_s}) {
-    if (id.startsWith(hybrid)) return hybrid;
-  }
-  // GnuPG says "brainpoolp256r1", rPGP "Brainpool P-256".
-  if (id.startsWith(u"brainpoolp"_s) && !id.endsWith(u"r1"_s)) id += u"r1"_s;
-  return id;
-}
-
 auto SuggestSubkeyAlgo(SubkeyPurpose purpose, const QString& primary,
                        const QList<KeyAlgo>& supported) -> KeyAlgo {
   const auto can = [purpose](const KeyAlgo& a) {
@@ -906,43 +800,6 @@ void ApplyDefaultKeyVersion(KeyGenerateInfo& key,
   }
 }
 
-auto DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub) -> QString {
-  const auto none = [](const KeyAlgo& a) {
-    return a == KeyGenerateInfo::kNoneAlgo || a.Id().isEmpty() ||
-           a.Id() == u"none"_s;
-  };
-  if (none(algo)) return QObject::tr("None");
-
-  // The names the algorithms go by, rather than the engine's ids and family
-  // labels ("CV25519 (ECDH)"), which say the same thing twice.
-  const auto one = [](const KeyAlgo& a) -> QString {
-    const auto id = a.Id();
-    static const QHash<QString, QString> kNamed{
-        {u"ed25519"_s, u"Ed25519"_s},     {u"ed448"_s, u"Ed448"_s},
-        {u"cv25519"_s, u"X25519"_s},      {u"x448"_s, u"X448"_s},
-        {u"ky768"_s, u"ML-KEM-768"_s},    {u"kyber1024"_s, u"ML-KEM-1024"_s},
-        {u"mldsa65"_s, u"ML-DSA-65"_s},   {u"mldsa87"_s, u"ML-DSA-87"_s},
-        {u"secp256k1"_s, u"secp256k1"_s},
-    };
-    if (const auto it = kNamed.constFind(id); it != kNamed.cend()) return *it;
-
-    const auto bits = [&id](const QString& prefix) {
-      return id.mid(prefix.size()).remove(u"r1"_s);
-    };
-    if (id.startsWith(u"rsa"_s)) return u"RSA-"_s + bits(u"rsa"_s);
-    if (id.startsWith(u"dsa"_s)) return u"DSA-"_s + bits(u"dsa"_s);
-    if (id.startsWith(u"elg"_s)) return u"ElGamal-"_s + bits(u"elg"_s);
-    if (id.startsWith(u"nistp"_s)) return u"NIST P-"_s + bits(u"nistp"_s);
-    if (id.startsWith(u"brainpoolp"_s)) {
-      return u"Brainpool P-"_s + bits(u"brainpoolp"_s);
-    }
-    return a.Name();
-  };
-
-  if (none(sub)) return one(algo);
-  return u"%1 + %2"_s.arg(one(algo), one(sub));
-}
-
 auto DescribeKeyGenProfileAlgos(const ResolvedKeyGenProfile& r) -> QString {
   auto algos = DescribeKeyAlgo(r.primary, r.primary_sub);
   if (r.profile.has_s_key) {
@@ -987,37 +844,6 @@ auto KeyGenSettingsFromStored(const QJsonObject& stored,
     settings.profiles = MakeDefaultKeyGenProfiles();
   }
   return settings;
-}
-
-auto LoadKeyGenSettings() -> KeyGenSO {
-  SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-
-  auto settings = KeyGenSettingsFromStored(so, LegacyKeyGenProfiles(so));
-  if (!settings.profiles_stored && !so.LoadFailed()) {
-    // Written once, so the old cache is read only the first time. The cache is
-    // left alone: a downgraded build still finds its profiles there.
-    settings.profiles_stored = true;
-    so.Store(settings.ToJson());
-  }
-  return settings;
-}
-
-void StoreKeyGenSettings(const KeyGenSO& settings) {
-  SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-  auto json = settings.ToJson();
-
-  // Keys a newer build added are kept rather than dropped by an older one.
-  for (auto it = so.constBegin(); it != so.constEnd(); ++it) {
-    if (!json.contains(it.key())) json[it.key()] = it.value();
-  }
-  so.Store(json);
-}
-
-void StoreKeyGenExpertMode(bool on) {
-  auto settings = LoadKeyGenSettings();
-  if (settings.expert_mode == on) return;
-  settings.expert_mode = on;
-  StoreKeyGenSettings(settings);
 }
 
 }  // namespace GpgFrontend

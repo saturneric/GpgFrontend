@@ -64,6 +64,7 @@
 #include "model/KeyGroupsController.h"
 #include "model/KeyImportController.h"
 #include "model/KeyListController.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/KeyGroupRules.h"

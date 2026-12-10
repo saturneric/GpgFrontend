@@ -33,6 +33,7 @@
 #include "core/profile/ProfileSession.h"
 #include "core/utils/MemoryUtils.h"
 #include "model/ChangeRelay.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfileRules.h"
 
 namespace GpgFrontend::Mobile {

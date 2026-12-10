@@ -33,6 +33,7 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "ui/dialog/key_generate/KeyGenProfileEditDialog.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"

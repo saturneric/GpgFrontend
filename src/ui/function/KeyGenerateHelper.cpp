@@ -32,6 +32,7 @@
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/present/KeyPresentation.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"

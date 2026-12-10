@@ -42,6 +42,7 @@
 #include "model/KeyCategoriesController.h"
 #include "model/KeyDatabasesController.h"
 #include "model/KeyListController.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "startup/InteractionBridge.h"
 #include "startup/StartupController.h"

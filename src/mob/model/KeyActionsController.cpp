@@ -63,6 +63,7 @@
 #include "model/KeyGenProfilesController.h"
 #include "model/KeyListController.h"
 #include "model/KeyRoleModel.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/PassphraseEntryRules.h"

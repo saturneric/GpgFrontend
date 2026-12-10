@@ -34,6 +34,8 @@
 
 #include "GFShellExport.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "shell/rules/KeyAlgoNames.h"
+#include "shell/rules/KeyGenValidity.h"
 #include "shell/rules/UidPattern.h"
 
 namespace GpgFrontend {
@@ -45,9 +47,6 @@ namespace GpgFrontend {
  * under one engine survives being read under another that lacks some of its
  * algorithms: it is only hidden there, never rewritten.
  */
-/// The validity a new key or subkey is offered first, as a preset id.
-inline constexpr QLatin1StringView kDefaultKeyValidity{"2y"};
-
 struct GF_SHELL_EXPORT KeyGenProfile {
   QString name;
   QString description;  ///< what the profile is for, in a sentence or two
@@ -217,42 +216,6 @@ auto GF_SHELL_EXPORT CheckKeyGenProfileName(
  */
 auto GF_SHELL_EXPORT
 DescribeKeyGenProfileNameProblem(KeyGenProfileNameProblem problem) -> QString;
-
-/// The validity choices offered, in order. "custom" is not among them.
-auto GF_SHELL_EXPORT KeyGenValidityPresets() -> QStringList;
-
-/**
- * @brief Whether a validity string means the key never expires.
- */
-auto GF_SHELL_EXPORT IsNeverExpiringValidity(const QString& validity) -> bool;
-
-/**
- * @brief When a key given @p validity from @p now expires.
- *
- * Understands the presets and the "<N>d" (days) and "<N>t" (seconds) forms.
- * Anything else means two years. A never-expiring validity gives a date a
- * century away, which is only a placeholder: the caller marks the key as not
- * expiring.
- */
-auto GF_SHELL_EXPORT ParseKeyGenValidity(const QString& validity,
-                                         const QDateTime& now) -> QDateTime;
-
-/**
- * @brief The validity string that describes an expiry.
- *
- * A preset when @p expire is that preset from @p now give or take a day, so
- * saving a profile right after choosing "1 year" keeps saying "1 year".
- * Otherwise the whole days to it, as "<N>d".
- */
-auto GF_SHELL_EXPORT KeyGenValidityFor(bool non_expired,
-                                       const QDateTime& expire,
-                                       const QDateTime& now) -> QString;
-
-/**
- * @brief How a validity string is shown: "2 years", "Never", "90 days".
- */
-auto GF_SHELL_EXPORT KeyGenValidityDisplayName(const QString& validity)
-    -> QString;
 
 /**
  * @brief A profile matched against what an engine can generate.
@@ -455,25 +418,6 @@ auto GF_SHELL_EXPORT CheckKeyGenIdentity(const QString& name,
                                          const QString& comment)
     -> KeyGenIdentityCheck;
 
-/// The settings object the key generation settings are stored under.
-inline constexpr const char* kKeyGenSettingsObject = "key_gen_settings";
-
-/// The profiles a profile stores, and the one Quick Generate uses.
-struct StoredKeyGenProfiles {
-  QList<KeyGenProfile> profiles;
-  QString default_profile;  ///< a profile's stored name; empty: the built-in
-};
-
-/**
- * @brief The key generation profiles stored in kKeyGenSettingsObject, or the
- * defaults when it holds none.
- *
- * Read only, profiles never written coming from the old cache as
- * LoadKeyGenSettings() finds them: an interface that just generates keys uses
- * what is there, and leaves the migration to the settings that write back.
- */
-auto GF_SHELL_EXPORT LoadStoredKeyGenProfiles() -> StoredKeyGenProfiles;
-
 /**
  * @brief What a new subkey is for.
  */
@@ -482,15 +426,6 @@ enum class SubkeyPurpose {
   kSign,
   kAuthenticate,
 };
-
-/**
- * @brief An existing key's algorithm, as a generation algorithm id.
- *
- * The engines name a key's algorithm in their own ways ("RSA3072" and
- * "RSA 3072", "ML-DSA-65_ED25519"); this is the id the generation tables use
- * for it ("rsa3072", "mldsa65").
- */
-auto GF_SHELL_EXPORT NormalizeKeyAlgoId(const QString& engine_name) -> QString;
 
 /**
  * @brief The algorithm a subkey for @p purpose should use under @p primary.
@@ -559,13 +494,6 @@ void GF_SHELL_EXPORT ApplyDefaultKeyVersion(
     KeyGenerateInfo& key, const QSharedPointer<KeyGenerateInfo>& subkey);
 
 /**
- * @brief How an algorithm is called: "Ed25519", "RSA-4096", or both halves of
- * a hybrid, "ML-KEM-768 + X25519".
- */
-auto GF_SHELL_EXPORT DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub)
-    -> QString;
-
-/**
  * @brief A profile's algorithms in one line: "Ed25519 · X25519".
  */
 auto GF_SHELL_EXPORT DescribeKeyGenProfileAlgos(const ResolvedKeyGenProfile& r)
@@ -602,10 +530,6 @@ auto GF_SHELL_EXPORT KeyGenCurveWarning(
  */
 auto GF_SHELL_EXPORT KeyGenProfileCurveWarning(const ResolvedKeyGenProfile& r)
     -> QString;
-
-/// The durable cache the profiles lived in before they moved to Settings.
-inline constexpr const char* kLegacyKeyGenProfileCache =
-    "key_gen_easy_mode_config";
 
 /**
  * @brief The name a tile role is stored under.
@@ -716,24 +640,5 @@ struct KeyGenSO {
 auto GF_SHELL_EXPORT KeyGenSettingsFromStored(const QJsonObject& stored,
                                               const QJsonArray& legacy)
     -> KeyGenSO;
-
-/**
- * @brief The key generation settings, migrating them on first use.
- */
-auto GF_SHELL_EXPORT LoadKeyGenSettings() -> KeyGenSO;
-
-/**
- * @brief Store the key generation settings. Keys a newer build added are
- * kept.
- */
-void GF_SHELL_EXPORT StoreKeyGenSettings(const KeyGenSO& settings);
-
-/**
- * @brief Remember whether the key dialogs open in Expert Mode.
- *
- * Only that one value: a dialog holding an older copy of the settings must not
- * write the rest of it back.
- */
-void GF_SHELL_EXPORT StoreKeyGenExpertMode(bool on);
 
 }  // namespace GpgFrontend
