@@ -1196,6 +1196,36 @@ ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
   EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
 }
 
+// A Blob handle frees nothing when the script drops it, and what the Blob
+// holds is outside the script's memory limit: the runtime keeps only so many,
+// the oldest going first.
+TEST_F(LuaApiTest, ResultBlobsHeldForTheScriptAreBounded) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local secret = commands.get("com.example.luat.secret")
+received = 0
+local function again(r)
+  received = received + 1
+  if received < 80 then commands.invoke(secret, {}, again) end
+end
+ui.subscribe { event = "app.ui_ready", handler = function()
+  commands.invoke(secret, {}, again)
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = secret, update = function()
+    assert(received == 80, tostring(received))
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return rt->Snapshot().pending_calls == 0; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+  EXPECT_EQ(rt->Snapshot().held_blobs, 64) << "one per result, never let go";
+  rt->Teardown();
+  EXPECT_EQ(rt->Snapshot().held_blobs, 0);
+}
+
 TEST_F(LuaApiTest, SecretsStayOutOfOrdinaryLuaValues) {
   auto rt = Make();
   ASSERT_TRUE(Load(*rt, R"lua(

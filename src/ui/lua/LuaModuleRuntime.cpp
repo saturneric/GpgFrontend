@@ -588,13 +588,20 @@ void LuaModuleRuntime::Complete(qint64 call_handle, gf::cmd::RawResult r) {
     const auto d = CommandRegistry::Instance().Describe(call.command);
     const auto schema =
         d.has_value() ? d->value(u"result"_s).toMap() : QCborMap{};
-    const auto registrar = [this](gf::cmd::Blob b) -> qint64 {
+    QList<qint64> registered;
+    const auto registrar = [this, &registered](gf::cmd::Blob b) -> qint64 {
+      if (blobs_.size() >= kMaxHeldBlobs) {
+        blobs_.remove(*std::min_element(blobs_.keyBegin(), blobs_.keyEnd()));
+      }
       const auto id = NextId();
       blobs_.insert(id, std::move(b));
+      registered.append(id);
       return id;
     };
     if (!CborToPushTree(QCborValue(r.result), schema, r.blobs, registrar, &tree,
                         &error)) {
+      // Nothing reaches the script, so nothing it could pass on stays held.
+      for (const auto id : registered) blobs_.remove(id);
       LOG_W() << "module" << module_ << "command" << call.command
               << "returned a result its schema does not describe";
       tree.clear();
@@ -694,6 +701,7 @@ auto LuaModuleRuntime::Snapshot() const -> LuaRuntimeSnapshot {
   for (const auto& n : natives_) s.native_widgets.append(n.id);
   s.native_widgets.removeDuplicates();
   s.pending_calls = static_cast<int>(calls_.size());
+  s.held_blobs = static_cast<int>(blobs_.size());
   s.last_error = last_error_;
   s.torn_down = torn_down_;
   return s;
