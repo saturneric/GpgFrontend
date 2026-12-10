@@ -108,6 +108,12 @@ readonly HOST_CXX_SYMBOLS='^_Z(.*[^0-9](11GpgFrontend|7gf_host|15gf_sdk_internal
 # Rule 6: the Lua C API and library entry points, and a Lua shared library.
 readonly LUA_SYMBOLS='\b_?(lua_|luaL_|luaopen_)[A-Za-z0-9_]+'
 readonly LUA_LIBS='liblua[^ ]*|lua[0-9.]*\.dll'
+# And the interpreter's own text, read from the file's bytes: a stripped ELF or
+# a PE has no symbol table to show a statically folded-in interpreter. The
+# version ident (lapi.c) and a VM error message, in case the linker dropped
+# the ident as unreferenced.
+# shellcheck disable=SC2016  # a literal $ in the pattern
+readonly LUA_TEXT='\$LuaVersion: Lua [0-9.]+|attempt to %s a %s value'
 
 failures=0
 checked=0
@@ -118,6 +124,11 @@ skipped=0
 host_imports() {
   sed -E 's/@.*$//' | grep -E "${HOST_C_SYMBOLS}|${HOST_CXX_SYMBOLS}" \
     | sort -u || true
+}
+
+# lua_text <file>: the Lua interpreter's strings the file carries (rule 6).
+lua_text() {
+  grep -aoE "${LUA_TEXT}" "$1" 2>/dev/null | sort -u || true
 }
 
 # fail <message> [<list>...]: each list is newline-separated, as the nm,
@@ -180,15 +191,16 @@ GFHostApi table it is given at activation" "$undef"
 
   # The full symbol table, not only the dynamic one: a statically folded-in
   # interpreter exports nothing and imports nothing, and only shows up here.
-  # A stripped native has no such table, which leaves the dynamic view.
-  local lua lua_libs
+  # A stripped native has no such table, which leaves its strings.
+  local lua lua_libs lua_strings
   lua=$( { nm -D "$f" 2>/dev/null; nm "$f" 2>/dev/null; } \
             | grep -oE "${LUA_SYMBOLS}" | sort -u || true)
   lua_libs=$(readelf -d "$f" 2>/dev/null \
             | grep -E 'NEEDED' | grep -oE "${LUA_LIBS}" || true)
-  if [[ -n "$lua" || -n "$lua_libs" ]]; then
+  lua_strings=$(lua_text "$f")
+  if [[ -n "$lua" || -n "$lua_libs" || -n "$lua_strings" ]]; then
     fail "$f carries a Lua interpreter; UI scripts run only in the host's \
-sandbox" "$lua" "$lua_libs"
+sandbox" "$lua" "$lua_libs" "$lua_strings"
   fi
 }
 
@@ -223,12 +235,13 @@ check_macho() {
     fail "$f links a host implementation library" "$needed"
   fi
 
-  local lua lua_libs
+  local lua lua_libs lua_strings
   lua=$(nm "$f" 2>/dev/null | grep -oE "${LUA_SYMBOLS}" | sed 's/^_//' \
             | sort -u || true)
   lua_libs=$(otool -L "$f" 2>/dev/null | grep -oE "${LUA_LIBS}" || true)
-  if [[ -n "$lua" || -n "$lua_libs" ]]; then
-    fail "$f carries a Lua interpreter" "$lua" "$lua_libs"
+  lua_strings=$(lua_text "$f")
+  if [[ -n "$lua" || -n "$lua_libs" || -n "$lua_strings" ]]; then
+    fail "$f carries a Lua interpreter" "$lua" "$lua_libs" "$lua_strings"
   fi
 }
 
@@ -253,11 +266,14 @@ check_pe() {
   if [[ -n "$imports" ]]; then
     fail "$f imports from a host implementation DLL" "$imports"
   fi
-  local lua
+  # objdump -p shows imports and exports only; a statically linked
+  # interpreter is in neither, so its strings are the evidence.
+  local lua lua_strings
   lua=$(objdump -p "$f" 2>/dev/null \
             | grep -oiE "DLL Name: (${LUA_LIBS})|${LUA_SYMBOLS}" || true)
-  if [[ -n "$lua" ]]; then
-    fail "$f carries a Lua interpreter" "$lua"
+  lua_strings=$(lua_text "$f")
+  if [[ -n "$lua" || -n "$lua_strings" ]]; then
+    fail "$f carries a Lua interpreter" "$lua" "$lua_strings"
   fi
   local extra
   extra=$(echo "$exported" | grep -v "^${ALLOWED_EXPORT}$" || true)
