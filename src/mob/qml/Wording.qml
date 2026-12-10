@@ -9,11 +9,12 @@ import GpgFrontend.Mobile
 // went, what is wrong with a key, the three facts of a signature. One place,
 // so the status line, the sheet and the lists never say a thing two ways.
 QtObject {
-    // A key as a person knows it: the name, else the address, else its ID.
+    // A key as a person knows it: the name, else the address, else its ID
+    // (one no longer here has the ID its fingerprint carries, put there by
+    // C++: a v4 key's is the end of it, a v6 key's the start).
     function keyName(key) {
         if (!key) return ""
-        return key.name || key.email || key.keyId
-               || (key.fingerprint || "").slice(-16)
+        return key.name || key.email || key.keyId || key.fingerprint || ""
     }
 
     // What a file is (FileWorkspace.typeOf), and that only its name says so

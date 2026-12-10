@@ -149,6 +149,8 @@ class OperationLog : public QAbstractListModel {
     kSubmittedRole,
     kFinishedRole,
     kVerifyRole,  ///< a decryption that checked signatures too
+    /// The key ID of each recipient, in order (Shell::KeyIdOfFingerprint)
+    kRecipientIdsRole,
   };
   Q_ENUM(Role)
 

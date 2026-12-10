@@ -218,7 +218,7 @@ Item {
             const found = ((record.report || {}).recipients || [])
                           .map(r => r.uid || r.keyId)
             const to = found.length > 0 ? found.join(", ")
-                     : (record.recipients || []).map(f => f.slice(-16)).join(", ")
+                     : (record.recipientIds || []).join(", ")
             return (record.signer || "").length > 0
                    ? qsTr("To %1 · signed").arg(to) : qsTr("To %1").arg(to)
         }

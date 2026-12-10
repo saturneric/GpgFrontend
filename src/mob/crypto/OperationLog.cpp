@@ -36,6 +36,7 @@
 
 #include "core/utils/MemoryUtils.h"
 #include "shell/present/InfoBoardReport.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/ReportSealPainter.h"
 
 namespace GpgFrontend::Mobile {
@@ -111,7 +112,7 @@ auto OperationLog::roleNames() const -> QHash<int, QByteArray> {
       {kRecipientsRole, "recipients"}, {kSignerRole, "signer"},
       {kSymmetricRole, "symmetric"},   {kOutputsRole, "outputs"},
       {kSubmittedRole, "submitted"},   {kFinishedRole, "finished"},
-      {kVerifyRole, "verify"},
+      {kVerifyRole, "verify"},         {kRecipientIdsRole, "recipientIds"},
   };
 }
 
@@ -146,6 +147,15 @@ auto OperationLog::data(const QModelIndex& index, int role) const -> QVariant {
     }
     case kRecipientsRole:
       return record.params.recipients;
+    case kRecipientIdsRole: {
+      // A subkey chosen for a key is written "<fingerprint>!".
+      QStringList ids;
+      for (auto recipient : record.params.recipients) {
+        if (recipient.endsWith(QLatin1Char('!'))) recipient.chop(1);
+        ids << Shell::KeyIdOfFingerprint(recipient);
+      }
+      return ids;
+    }
     case kSignerRole:
       return record.params.signer;
     case kSymmetricRole:

@@ -365,6 +365,32 @@ TEST(WorkSelectionTest, AKeyThatCannotBeUsedIsReportedNotDropped) {
   EXPECT_TRUE(selection.EncryptBlock().isEmpty());
 }
 
+// A key no longer here is named by the ID its fingerprint carries, as gpg
+// and the desktop name it: a v4 key's is the end of its fingerprint, a v6
+// key's the start.
+TEST(WorkSelectionTest, AKeyNoLongerHereKeepsItsKeyId) {
+  SignerReset reset;
+  Fixture f;
+  WorkSelection selection(&f.roles);
+  selection.SetKeysReady();
+  const auto v4 = QStringLiteral("0123456789ABCDEF0123456789ABCDEF01234567");
+  const auto v6 = QStringLiteral(
+      "CB186C4F0609A697E4D52DFA6C722B0C"
+      "1F1E27C18A56708F6525EC27BAD9ACC9");
+  selection.addRecipient(v4);
+  selection.addRecipient(v6);
+  const auto keys = selection.RecipientKeys();
+  ASSERT_EQ(keys.size(), 2);
+  EXPECT_EQ(keys.at(0).toMap().value("issue").toString(), "missing");
+  EXPECT_EQ(keys.at(0).toMap().value("keyId").toString(), "89ABCDEF01234567");
+  EXPECT_EQ(keys.at(1).toMap().value("keyId").toString(), "CB186C4F0609A697");
+
+  selection.setPreferredSigner(v6);
+  EXPECT_EQ(selection.SignerKey().value("issue").toString(), "missing");
+  EXPECT_EQ(selection.SignerKey().value("keyId").toString(),
+            "CB186C4F0609A697");
+}
+
 // A chosen key group reads as a group where the chosen keys are shown, as
 // the key list's rows name it: never as a key, whose details it has none of.
 TEST(WorkSelectionTest, AChosenGroupIsShownAsAGroup) {

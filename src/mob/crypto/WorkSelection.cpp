@@ -169,7 +169,10 @@ auto WorkSelection::SignerKey() const -> QVariantMap {
   if (preferred_signer_.isEmpty()) return {};
   auto key = lookup(preferred_signer_);
   if (key.isEmpty()) {
+    // Not here: only the fingerprint it was chosen by says which it was.
     key.insert(QStringLiteral("fingerprint"), preferred_signer_);
+    key.insert(QStringLiteral("keyId"),
+               Shell::KeyIdOfFingerprint(preferred_signer_));
   }
   const auto issue = signer_issue();
   key.insert(QStringLiteral("issue"), issue);
@@ -595,7 +598,10 @@ auto WorkSelection::recipient_key(const QString& fingerprint) const
   const auto note = key.value(QStringLiteral("encryptNote")).toString();
   if (issue.isEmpty() && !note.isEmpty())
     issue = QStringLiteral("cannot_encrypt");
-  if (key.isEmpty()) key.insert(QStringLiteral("fingerprint"), fingerprint);
+  if (key.isEmpty()) {
+    key.insert(QStringLiteral("fingerprint"), fingerprint);
+    key.insert(QStringLiteral("keyId"), Shell::KeyIdOfFingerprint(fingerprint));
+  }
   key.insert(QStringLiteral("issue"), issue);
   key.insert(
       QStringLiteral("note"),

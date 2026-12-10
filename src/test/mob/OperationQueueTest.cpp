@@ -115,6 +115,24 @@ TEST(OperationLogTest, NewestFirstAndOnlyItsCourseChanges) {
   });
 }
 
+// Each recipient by the key ID its fingerprint carries, as gpg names it: a
+// v4 key's is the end of the fingerprint, a v6 key's the start, a chosen
+// subkey's its own.
+TEST(OperationLogTest, RecipientsAreNamedByTheirKeyIds) {
+  RunOnMainThread([]() {
+    OperationLog log;
+    auto record = Ended(1);
+    record.params.recipients = {
+        "0123456789ABCDEF0123456789ABCDEF01234567",
+        "CB186C4F0609A697E4D52DFA6C722B0C1F1E27C18A56708F6525EC27BAD9ACC9",
+        "FEDCBA9876543210FEDCBA9876543210FEDCBA98!"};
+    log.Add(record);
+    EXPECT_EQ(log.record(1).value("recipientIds").toStringList(),
+              (QStringList{"89ABCDEF01234567", "CB186C4F0609A697",
+                           "76543210FEDCBA98"}));
+  });
+}
+
 TEST(OperationLogTest, TheOldestEndedGoFirstButNothingActive) {
   RunOnMainThread([]() {
     OperationLog log;
