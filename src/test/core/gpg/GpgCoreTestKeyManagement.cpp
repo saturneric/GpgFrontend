@@ -40,6 +40,7 @@
 #include "core/function/gpg/GpgCommandExecutor.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgSmartCardManager.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
@@ -50,6 +51,7 @@
 
 static const char* test_private_key_data = R"(
 -----BEGIN PGP PRIVATE KEY BLOCK-----
+#include "core/utils/IOUtils.h"
 
 lQOYBGcSdI8BCACwi1n2Bx1v6qmQxRgrONYlmzKrSBvNyoSOdAVcTJDXYjdlNFCq
 p1DJ9zbW63XxU9gtGtf21L9/mrq4tNmR8j+xKOf7Mlth/WKOMmch0yuk11Ffh3O6
@@ -193,6 +195,44 @@ TEST_F(GpgCoreTest, CoreDeleteSubkeyTestA) {
 TEST_F(GpgCoreTest, CoreSetOwnerTrustA) {
   auto info = KeyImportExportOperation::GetInstance().ImportKey(
       GFBuffer(QString::fromLatin1(test_private_key_data)));
+// A subkey's ID names that subkey whether the cache has listed its key yet or
+// not. On a miss it used to name the key pair, so the same ID was another kind
+// of recipient before the next refresh than after it.
+TEST_F(GpgCoreTest, CoreSubkeyIdIsTheSubkeyOnACacheMissTest) {
+  constexpr auto kSubkeyId = "2D1F9FC59B568A8C";
+  auto& keys = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& repo = AbstractKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  keys.FlushKeyCache();
+  ASSERT_EQ(keys.GetKeyPtr("822D7E13F5B85D7D", false), nullptr);
+
+  // Imported behind the cache's back, as another program would.
+  const auto key_file = CreateTempFileAndWriteData(
+      GFBuffer(QString::fromLatin1(test_private_key_data)));
+  const auto [exit_code, out, err] =
+      GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+          .GpgExecuteSync({{}, {"--batch", "--import", key_file}});
+  ASSERT_EQ(exit_code, 0) << err.toStdString();
+
+  const auto cold = repo.GetKey(kSubkeyId);
+  ASSERT_TRUE(cold != nullptr);
+  EXPECT_EQ(cold->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+  EXPECT_EQ(cold->ID(), kSubkeyId);
+
+  repo.FlushCache();
+  const auto warm = repo.GetKey(kSubkeyId);
+  ASSERT_TRUE(warm != nullptr);
+  EXPECT_EQ(warm->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+  EXPECT_EQ(warm->ID(), kSubkeyId);
+
+  // The key pair's own ID still names the key pair.
+  const auto pair = repo.GetKey("822D7E13F5B85D7D");
+  ASSERT_TRUE(pair != nullptr);
+  EXPECT_EQ(pair->KeyType(), GpgAbstractKeyType::kGPG_KEY);
+
+  KeyManagementOperation::GetInstance(kGpgChannelForUnitTest).DeleteKey(pair);
+  keys.FlushKeyCache();
+}
+
 
   ASSERT_EQ(info->not_imported, 0);
   ASSERT_EQ(info->imported, 1);

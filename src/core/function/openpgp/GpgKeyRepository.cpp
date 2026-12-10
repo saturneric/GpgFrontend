@@ -274,7 +274,19 @@ class GpgKeyRepository::Impl
     if (is_known_missing(key_id)) return nullptr;
 
     // The same lookup GetKeyPtr() makes: a public key is found too.
-    return GetKeyPtr(key_id, true);
+    auto key_ptr = GetKeyPtr(key_id, true);
+    if (key_ptr == nullptr) return nullptr;
+
+    // Resolved as the cache does once the key is listed: a subkey's own ID or
+    // fingerprint names that subkey, not the key pair carrying it.
+    for (const auto& s_key : key_ptr->SubKeys()) {
+      if (s_key.ID() == key_ptr->ID() || s_key.IsADSK()) continue;
+      if (s_key.ID().compare(key_id, Qt::CaseInsensitive) == 0 ||
+          s_key.Fingerprint().compare(key_id, Qt::CaseInsensitive) == 0) {
+        return SecureCreateSharedObject<GpgSubKey>(s_key);
+      }
+    }
+    return key_ptr;
   }
 
   auto GetKeyVersion(const QString& fpr) -> int {
@@ -306,6 +318,10 @@ class GpgKeyRepository::Impl
   mutable std::mutex keys_cache_mutex_;
   /// Whether a flush has run. Under keys_cache_mutex_.
   bool loaded_ = false;
+  /// The number the last flush started was given, and the number of the
+  /// one whose listing is in place. Under keys_cache_mutex_.
+  std::uint64_t flushes_started_ = 0;
+  std::uint64_t flush_applied_ = 0;
   /// Ids the engine did not know, with when it was asked, so a page asking
   /// for a deleted group member on every repaint costs one engine lookup per
   /// few seconds, not one per repaint. Short-lived on purpose: a key imported
@@ -318,10 +334,6 @@ class GpgKeyRepository::Impl
   /// engine has to export and parse the key to answer. Its own mutex: the
   /// dispatched op re-enters this repository and would deadlock on
   /// keys_cache_mutex_.
-  /// The number the last flush started was given, and the number of the
-  /// one whose listing is in place. Under keys_cache_mutex_.
-  std::uint64_t flushes_started_ = 0;
-  std::uint64_t flush_applied_ = 0;
   QMap<QString, int> key_version_cache_;
   mutable std::mutex key_version_cache_mutex_;
 
