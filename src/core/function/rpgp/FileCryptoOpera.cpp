@@ -219,15 +219,17 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                       const QString& in_path, bool ascii,
                       const QString& out_path, const DataObjectPtr& data_object)
     -> GFError {
+  // No signer is the caller's mistake, said as the message and the
+  // encrypt-and-sign paths say it, with an empty result to read.
+  if (keys.empty()) {
+    LOG_E() << "No signing key provided.";
+    data_object->Swap({GpgSignResult(GFSignResult{})});
+    return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
+  }
+
   auto key_db = ctx_.KeyDatabase();
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
-    return RpgpError(GFErrorCode::kGENERAL);
-  }
-
-  // For signing, we typically use the first key in the list
-  if (keys.empty()) {
-    LOG_E() << "No signing key provided.";
     return RpgpError(GFErrorCode::kGENERAL);
   }
 

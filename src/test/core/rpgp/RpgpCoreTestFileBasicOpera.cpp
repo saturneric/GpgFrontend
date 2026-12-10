@@ -261,6 +261,36 @@ TEST_F(RpgpCoreTest, CoreFileSignVerifyNormalTest) {
   EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
 }
 
+// Signing with no signer is one error on every rPGP path: an invalid
+// argument, with an empty sign result where the path has one to give.
+TEST_F(RpgpCoreTest, NoSignerIsAnInvalidArgumentOnEverySigningPath) {
+  auto encrypt_key =
+      GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+          .GetPubkeyPtr("3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497");
+  ASSERT_TRUE(encrypt_key != nullptr);
+
+  auto input_file = CreateTempFileAndWriteData("Nobody signs this.");
+
+  auto [file_err, file_object] =
+      FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .SignFileSync({}, input_file, true, GetTempFilePath());
+  EXPECT_EQ(file_err.code, GFErrorCode::kINVALID_ARGUMENT);
+  EXPECT_TRUE((file_object->Check<GpgSignResult>()));
+
+  auto [text_err, text_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .SignSync({}, GFBuffer(u"Nobody signs this."_s), GpgSignMode::kNORMAL,
+                    true);
+  EXPECT_EQ(text_err.code, GFErrorCode::kINVALID_ARGUMENT);
+  EXPECT_TRUE((text_object->Check<GpgSignResult, GFBuffer>()));
+
+  auto [both_err, both_object] =
+      FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSignFileSync({encrypt_key}, {}, input_file, true,
+                               GetTempFilePath());
+  EXPECT_EQ(both_err.code, GFErrorCode::kINVALID_ARGUMENT);
+}
+
 TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
   auto encrypt_key =
       GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)

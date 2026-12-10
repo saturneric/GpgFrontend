@@ -133,7 +133,9 @@ auto DecryptSymmetricRpgpImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
 auto SignRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& signers,
                   const GFBuffer& in_buffer, GpgSignMode mode, bool ascii,
                   const DataObjectPtr& data_object) -> GFError {
+  // As the file path: no signer is an invalid argument, with an empty result.
   if (signers.isEmpty()) {
+    data_object->Swap({GpgSignResult(GFSignResult{}), GFBuffer{}});
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
   }
 
