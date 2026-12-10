@@ -1647,6 +1647,12 @@ mod keygen_more_tests {
             subkey.unlock(&pwd, |_, _| Ok(())).is_ok(),
             "the subkey opens with the primary's passphrase"
         );
+        assert!(
+            key.secret_subkeys[0].signatures[0]
+                .verify_subkey_binding(key.primary_key.public_key(), subkey.public_key())
+                .is_ok(),
+            "the locked primary signed the binding"
+        );
     }
 
     #[test]
@@ -1740,6 +1746,123 @@ mod keygen_more_tests {
 
         let (key, _) = SignedSecretKey::from_string(&twice.secret).expect("parses");
         assert_eq!(key.secret_subkeys.len(), 2);
+    }
+
+    /// The subkey `added` holds that `base` does not.
+    fn the_added_subkey(base: &str, added: &str) -> SignedSecretSubKey {
+        let before = SignedSecretKey::from_string(base).unwrap().0;
+        let after = SignedSecretKey::from_string(added).unwrap().0;
+        assert_eq!(after.secret_subkeys.len(), before.secret_subkeys.len() + 1);
+        after.secret_subkeys.last().unwrap().clone()
+    }
+
+    #[test]
+    fn an_added_signing_subkey_carries_a_back_signature_and_signs() {
+        // RFC 9580 §5.2.1.8, §10.1.5: a signing subkey's binding embeds a
+        // Primary Key Binding signature (0x19) made by the subkey; without it
+        // conforming verifiers refuse the subkey's signatures. Expiry is
+        // stamped by re-issuing the binding, which must keep it.
+        use crate::testutil::cb;
+        let expiry = pgp::types::Timestamp::now().as_secs() as u64 + 30 * 86_400;
+        for ver in [GfrOpenPGPKeyVersion::V4, GfrOpenPGPKeyVersion::V6] {
+            for expiring in [0, expiry] {
+                let primary = cfg(GfrKeyAlgo::ED25519, true, false, ver);
+                let base = create_key_internal(0, "Sub <sub@example.test>", primary, &[], None)
+                    .expect("create");
+                let sub = cfg_expiring(GfrKeyAlgo::ED25519, true, false, ver, expiring);
+                let out = add_subkey_internal(0, &base.secret, &sub, None).expect("add");
+                let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+                let added = the_added_subkey(&base.secret, &out.secret);
+                let what = format!("{ver:?}, expiry {expiring}");
+
+                assert_eq!(added.signatures.len(), 1, "{what}");
+                let binding = &added.signatures[0];
+                assert!(binding.key_flags().sign(), "{what}");
+                let back = binding.embedded_signature().expect("a back-signature");
+                assert!(
+                    back.verify_primary_key_binding(
+                        &added.key.public_key(),
+                        key.primary_key.public_key()
+                    )
+                    .is_ok(),
+                    "{what}"
+                );
+
+                // The subkey signs, and the signature verifies under it.
+                let fpr = added.key.fingerprint().to_string().to_uppercase();
+                let pinned = format!("{fpr}!\n{}", out.secret.as_str());
+                let signed = crate::crypto::sign_internal(
+                    0,
+                    "",
+                    b"signed by the added subkey",
+                    &[&pinned],
+                    None,
+                    crate::types::GfrSignMode::Detached,
+                    false,
+                )
+                .expect("sign");
+                assert_eq!(signed.signatures[0].fpr.to_uppercase(), fpr, "{what}");
+                cb::set_pubkey_answer(&out.public);
+                let verified = crate::crypto::verify_internal(
+                    b"signed by the added subkey",
+                    &signed.data,
+                    crate::types::GfrSignMode::Detached,
+                    Some(cb::pubkey_fetch),
+                    std::ptr::null_mut(),
+                )
+                .expect("verify");
+                assert!(verified.is_verified, "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_added_subkey_takes_its_expiry() {
+        // The expiry is stamped on the new subkey alone, under a locked
+        // primary too: the binding is re-issued with the passphrase asked for
+        // once.
+        use crate::testutil::cb;
+        let expiry = pgp::types::Timestamp::now().as_secs() as u64 + 400 * 86_400;
+        let mut primary = v4_primary();
+        primary.has_passphrase = true;
+        let base = create_key_internal(
+            0,
+            "Expiring <expiring@example.test>",
+            primary,
+            &[enc_sub(GfrOpenPGPKeyVersion::V4)],
+            Some(cb::pwd_correct),
+        )
+        .expect("create");
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let sub = cfg_expiring(
+            GfrKeyAlgo::ED25519,
+            false,
+            true,
+            GfrOpenPGPKeyVersion::V4,
+            expiry,
+        );
+
+        cb::reset_prompt_count();
+        let out = add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct));
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let out = out.expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the unlock prompt");
+
+        let added = the_added_subkey(&base.secret, &out.secret);
+        let added_fpr = added.key.fingerprint().to_string();
+        let metas = crate::key::extract_metadata_many_internal(&out.public).expect("meta");
+        assert_eq!(metas[0].expires_at, 0, "the primary keeps no expiry");
+        let expiries: Vec<(bool, u64)> = metas[0]
+            .subkeys
+            .iter()
+            .map(|s| {
+                (
+                    s.fpr.eq_ignore_ascii_case(&added_fpr),
+                    u64::from(s.expires_at),
+                )
+            })
+            .collect();
+        assert_eq!(expiries, [(false, 0), (true, expiry)]);
     }
 
     // -- slow algorithms ------------------------------------------------------
