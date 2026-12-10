@@ -39,6 +39,7 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyDatabaseFolderLock.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/CommonTraits.h"
 #include "core/module/GlobalRegisterTableKeys.h"
@@ -242,18 +243,30 @@ class OpenPGPContext::Impl {
     key_db_path_ = db_path_info.absoluteFilePath();
     assert(!key_db_path_.isEmpty());
 
+    // A folder being deleted is not opened, whether the deletion runs in this
+    // process or in another one. Another process also sees from the marker
+    // that this one has the folder open, for as long as this context lives.
+    // The marker, which touches the disk, goes first: the check against this
+    // process's deletions is the last step before the database opens, as
+    // close to it as can be, so an open does not lose the folder to a
+    // deletion that took it in between.
+    if (!KeyDatabaseFolderLock::MarkInUse(
+            KeyDatabasePhysicalLocation(key_db_path_), folder_in_use_)) {
+      LOG_W() << "key database location is being deleted by another process, "
+                 "not opening it:"
+              << key_db_path_;
+      return false;
+    }
+    if (IsReservedForDeletion(key_db_path_)) {
+      LOG_W() << "key database location is being deleted, not opening it:"
+              << key_db_path_;
+      return false;
+    }
+
     // Only rPGP keeps its keys in the SQLite database. GnuPG never reads it,
     // so it must not open it either: a file a newer release has upgraded would
-    // otherwise stop a GnuPG keyring from starting at all. A folder being
-    // deleted is still not opened; for rPGP the session below refuses it.
-    if (engine_ != OpenPGPEngine::kRPGP) {
-      if (IsReservedForDeletion(key_db_path_)) {
-        LOG_W() << "key database location is being deleted, not opening it:"
-                << key_db_path_;
-        return false;
-      }
-      return true;
-    }
+    // otherwise stop a GnuPG keyring from starting at all.
+    if (engine_ != OpenPGPEngine::kRPGP) return true;
 
     // Published only once Init() has started its owner thread, so no other
     // thread sees the database half set up. Shared with any other context on
@@ -282,6 +295,8 @@ class OpenPGPContext::Impl {
 
   QString key_db_name_;
   QString key_db_path_;
+  // Before key_db_, so the folder is marked open until its database closes.
+  std::shared_ptr<void> folder_in_use_;
   QSharedPointer<GFKeyDatabase> key_db_;
 };
 

@@ -38,6 +38,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyDatabaseFolderLock.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/PasswordFetcher.h"
@@ -2776,6 +2777,97 @@ TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderHoldingAReferencedOne) {
                                 {root.path() + "/dbs/Work/gnupg"});
   EXPECT_FALSE(result.deleted);
   EXPECT_EQ(ReadSentinel(root.path() + "/dbs/Work/gnupg"), "live keys");
+}
+
+// Another process's open of a folder is seen through its marker, a held
+// QLockFile under the folder's name in the lock directory; this process's
+// own opens are judged in-process and do not count here.
+TEST(KeyDatabaseFolderLockTest, AFolderOpenInAnotherProcessIsNotDeleted) {
+  QTemporaryDir locks;
+  ASSERT_TRUE(locks.isValid());
+  const auto root = locks.path() + "/locks";
+  const auto location = u"/data/app/dbs/shared"_s;
+
+  std::shared_ptr<void> own;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, own, root));
+  ASSERT_NE(own, nullptr);
+  {
+    const auto held = KeyDatabaseFolderLock::HoldForDeletion(location, root);
+    EXPECT_EQ(held.status, KeyDatabaseFolderLockStatus::kHELD);
+  }
+
+  const auto markers = KeyDatabaseFolderLock::MarkersDirFor(location, root);
+  QLockFile other(markers + "/other.lock");
+  ASSERT_TRUE(other.tryLock(0));
+  EXPECT_EQ(KeyDatabaseFolderLock::HoldForDeletion(location, root).status,
+            KeyDatabaseFolderLockStatus::kBUSY);
+
+  // Let go, as a process that closes the folder or exits does.
+  other.unlock();
+  EXPECT_EQ(KeyDatabaseFolderLock::HoldForDeletion(location, root).status,
+            KeyDatabaseFolderLockStatus::kHELD);
+
+  own.reset();
+  EXPECT_FALSE(QFileInfo::exists(markers)) << "the marker outlived the open";
+}
+
+// The gate is held only around a deletion and around taking a marker: an open
+// does not start halfway through a deletion, and opens never exclude each
+// other.
+TEST(KeyDatabaseFolderLockTest, AnOpenWaitsOutADeletionOnly) {
+  QTemporaryDir locks;
+  ASSERT_TRUE(locks.isValid());
+  const auto root = locks.path();
+  const auto location = u"/data/app/dbs/busy"_s;
+
+  {
+    const auto deleting =
+        KeyDatabaseFolderLock::HoldForDeletion(location, root);
+    ASSERT_EQ(deleting.status, KeyDatabaseFolderLockStatus::kHELD);
+    std::shared_ptr<void> refused;
+    EXPECT_FALSE(KeyDatabaseFolderLock::MarkInUse(location, refused, root, 0));
+    EXPECT_EQ(refused, nullptr);
+  }
+
+  std::shared_ptr<void> first;
+  std::shared_ptr<void> second;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, first, root, 0));
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, second, root, 0));
+  // One marker per process, shared by every context on the folder.
+  EXPECT_EQ(first, second);
+}
+
+// End to end through the real lock directory: the Recycle Bin refuses a
+// folder another process has open, and deletes it once that process lets go.
+TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderOpenInAnotherProcess) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  const auto path = root.path() + "/dbs/shared";
+  ASSERT_TRUE(QDir().mkpath(path));
+  ASSERT_TRUE(MakeSentinel(path, "keys"));
+  const auto location = KeyDatabasePhysicalLocation(path);
+
+  // This process's own marker, which also makes the lock directory ready.
+  std::shared_ptr<void> own;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, own));
+  if (own == nullptr) GTEST_SKIP() << "no lock directory can be used here";
+
+  const auto markers = KeyDatabaseFolderLock::MarkersDirFor(
+      location, KeyDatabaseFolderLock::DefaultRoot());
+  QLockFile other(markers + "/other.lock");
+  ASSERT_TRUE(other.tryLock(0));
+
+  const auto refused = DeleteRecycledKeyDatabase(root.path(), path);
+  EXPECT_FALSE(refused.deleted);
+  EXPECT_FALSE(refused.error.isEmpty());
+  EXPECT_EQ(ReadSentinel(path), "keys");
+
+  // Its own marker is not counted: the in-process checks judge those.
+  other.unlock();
+  const auto deleted = DeleteRecycledKeyDatabase(root.path(), path);
+  EXPECT_TRUE(deleted.deleted) << deleted.error.toStdString();
+  EXPECT_FALSE(QFileInfo::exists(path));
+  own.reset();
 }
 
 TEST(RecycledKeyDatabaseTest, TheEngineIsJudgedByTheFilesLeftBehind) {
