@@ -122,12 +122,18 @@ auto ZipRead(GFHostContextRef ctx, GFBufferView in,
   policy.max_compression_ratio = -1;
 
   // Shared for the call, as ReadArchiveMembersSync() reads it in place. A
-  // handle that cannot be read is read as an empty archive.
+  // handle the module may not read -- released, never issued, or another
+  // module's -- is a refusal, not an empty archive.
   const auto buffer = gf_sdk_internal::ReadBuffer(in, "archive.zip_read");
-  const auto bytes =
-      buffer ? QByteArray::fromRawData(buffer->Data(),
-                                       static_cast<qsizetype>(buffer->Size()))
-             : QByteArray{};
+  if (!buffer) {
+    if (reason != nullptr) {
+      const QByteArray text("not a buffer this module may read");
+      *reason = gf_host::GFBufferNewFromBytes(text.constData(), text.size());
+    }
+    return -1;
+  }
+  const auto bytes = QByteArray::fromRawData(
+      buffer->Data(), static_cast<qsizetype>(buffer->Size()));
   QString why;
   bool stopped = false;
   const auto err = GpgFrontend::ArchiveFileOperator::ReadArchiveMembersSync(
