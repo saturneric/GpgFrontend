@@ -27,6 +27,7 @@
  */
 
 #include <QScopeGuard>
+#include <atomic>
 
 #include "RpgpCoreTest.h"
 #include "core/function/SecureMemoryAllocator.h"
@@ -718,6 +719,43 @@ TEST_F(RpgpCoreTest, CoreSetPrimaryKeyExpirationV4Test) {
   ASSERT_TRUE(key != nullptr);
   EXPECT_EQ(key->ExpirationTime().toSecsSinceEpoch(), 0);
   EXPECT_FALSE(key->IsExpired());
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+}
+
+// The engine stores an edit and leaves the key cache alone; the operation
+// marks the cache stale, so the next lookup lists the keyring once and sees the
+// edit, without anyone flushing by hand.
+TEST_F(RpgpCoreTest, CoreAnEditMarksTheKeyCacheStaleTest) {
+  auto key = GenerateRpgpKeyWithVersion(4, "stale-mark@gpgfrontend.bktus.com");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  repo.FlushKeyCache();
+
+  std::atomic<int> listings{0};
+  SetKeyListingReadHookForTesting([&](int channel) {
+    if (channel == kRpgpChannelForUnitTest) listings++;
+  });
+  const auto unhook =
+      qScopeGuard([] { SetKeyListingReadHookForTesting(nullptr); });
+
+  const auto expires = QDateTime::currentDateTimeUtc().addYears(1);
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .SetExpire(key, {}, expires)
+                  .Ok());
+  EXPECT_EQ(listings.load(), 0);
+
+  auto edited = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(edited != nullptr);
+  EXPECT_EQ(edited->ExpirationTime().toSecsSinceEpoch(),
+            expires.toSecsSinceEpoch());
+  EXPECT_EQ(listings.load(), 1);
+
+  // Read once, the cache serves until the next change.
+  EXPECT_TRUE(repo.GetKeyPtr(fpr) != nullptr);
+  EXPECT_EQ(repo.Fetch().isEmpty(), false);
+  EXPECT_EQ(listings.load(), 1);
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
 }

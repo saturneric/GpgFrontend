@@ -79,40 +79,41 @@ KeyGenerationOperation::KeyGenerationOperation(int channel)
 void KeyGenerationOperation::GenerateKey(
     const QSharedPointer<KeyGenerateInfo>& params,
     const GFOperationCallback& cb) {
-  RunGuardedAsync<GenerateKeyTag>(ctx_, cb, UserIdGuard(params, 1), params);
+  RunKeyChangingAsync<GenerateKeyTag>(ctx_, cb, UserIdGuard(params, 1), params);
 }
 
 auto KeyGenerationOperation::GenerateKeySync(
     const QSharedPointer<KeyGenerateInfo>& params)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunGuardedSync<GenerateKeyTag>(ctx_, UserIdGuard(params, 1), params);
+  return RunKeyChangingSync<GenerateKeyTag>(ctx_, UserIdGuard(params, 1),
+                                            params);
 }
 
 void KeyGenerationOperation::GenerateSubkey(
     const GpgKeyPtr& key, const QSharedPointer<KeyGenerateInfo>& params,
     const GFOperationCallback& cb) {
-  RunRegisteredAsync<GenerateSubKeyTag>(ctx_, cb, key, params);
+  RunKeyChangingAsync<GenerateSubKeyTag>(ctx_, cb, OpGuard{}, key, params);
 }
 
 auto KeyGenerationOperation::GenerateSubkeySync(
     const GpgKeyPtr& key, const QSharedPointer<KeyGenerateInfo>& params)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<GenerateSubKeyTag>(ctx_, key, params);
+  return RunKeyChangingSync<GenerateSubKeyTag>(ctx_, OpGuard{}, key, params);
 }
 
 void KeyGenerationOperation::GenerateKeyWithSubkey(
     const QSharedPointer<KeyGenerateInfo>& p_params,
     const QSharedPointer<KeyGenerateInfo>& s_params,
     const GFOperationCallback& cb) {
-  RunGuardedAsync<GenerateKeyWithSubKeyTag>(ctx_, cb, UserIdGuard(p_params, 2),
-                                            p_params, s_params);
+  RunKeyChangingAsync<GenerateKeyWithSubKeyTag>(
+      ctx_, cb, UserIdGuard(p_params, 2), p_params, s_params);
 }
 
 auto KeyGenerationOperation::GenerateKeyWithSubkeySync(
     const QSharedPointer<KeyGenerateInfo>& p_params,
     const QSharedPointer<KeyGenerateInfo>& s_params)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunGuardedSync<GenerateKeyWithSubKeyTag>(
+  return RunKeyChangingSync<GenerateKeyWithSubKeyTag>(
       ctx_, UserIdGuard(p_params, 2), p_params, s_params);
 }
 

@@ -125,6 +125,7 @@ class GpgKeyRepository::Impl
   auto GetKeyPtr(const QString& key_id, bool cache) -> GpgKeyPtr {
     // find in cache first
     if (cache) {
+      refresh_if_stale();
       if (auto key = get_gpg_key_in_cache(key_id); key != nullptr) return key;
       if (is_known_missing(key_id)) return nullptr;
 
@@ -157,6 +158,7 @@ class GpgKeyRepository::Impl
   auto GetPubkeyPtr(const QString& key_id, bool cache) -> GpgKeyPtr {
     // find in cache first
     if (cache) {
+      refresh_if_stale();
       if (auto key = get_gpg_key_in_cache(key_id); key != nullptr) return key;
       if (is_known_missing(key_id)) return nullptr;
 
@@ -170,7 +172,7 @@ class GpgKeyRepository::Impl
   }
 
   auto FetchKey() -> GpgKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
+    if (needs_listing()) FlushKeyCache();
 
     auto keys_list = GpgKeyPtrList{};
     {
@@ -201,6 +203,9 @@ class GpgKeyRepository::Impl
     {
       std::lock_guard<std::mutex> lock(keys_cache_mutex_);
       ticket = ++flushes_started_;
+      // This listing reads every change made so far; one made from now on
+      // marks the cache stale again.
+      stale_ = false;
     }
 
     // Read into fresh containers and swapped in whole: a reader on another
@@ -245,8 +250,13 @@ class GpgKeyRepository::Impl
     return true;
   }
 
+  void MarkStale() {
+    std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+    stale_ = true;
+  }
+
   auto KeyPairsSharingKey(const QString& key_id) -> GpgKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
+    if (needs_listing()) FlushKeyCache();
 
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
     return shared_keys_->value(key_id);
@@ -269,6 +279,7 @@ class GpgKeyRepository::Impl
   }
 
   auto GetKeyORSubkeyPtr(const QString& key_id) -> GpgAbstractKeyPtr {
+    refresh_if_stale();
     auto key = get_key_in_cache(key_id);
     if (key != nullptr) return key;
     if (is_known_missing(key_id)) return nullptr;
@@ -318,6 +329,9 @@ class GpgKeyRepository::Impl
   mutable std::mutex keys_cache_mutex_;
   /// Whether a flush has run. Under keys_cache_mutex_.
   bool loaded_ = false;
+  /// Whether the keyring changed after the listing in place was read
+  /// (MarkStale()). Under keys_cache_mutex_; cleared when a flush starts.
+  bool stale_ = false;
   /// The number the last flush started was given, and the number of the
   /// one whose listing is in place. Under keys_cache_mutex_.
   std::uint64_t flushes_started_ = 0;
@@ -337,11 +351,23 @@ class GpgKeyRepository::Impl
   QMap<QString, int> key_version_cache_;
   mutable std::mutex key_version_cache_mutex_;
 
-  /// Whether nothing has been read into the cache yet. Not the same as an
+  /// Whether the keyring has to be listed before the cache is read: nothing
+  /// was read into it yet, or the keyring changed since. Not the same as an
   /// empty cache: an empty keyring would be listed again on every read.
-  auto cache_empty() const -> bool {
+  auto needs_listing() const -> bool {
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
-    return !loaded_;
+    return !loaded_ || stale_;
+  }
+
+  /// Lists the keyring again when it changed since the cache was read. A
+  /// cache never read is left alone: a lookup then asks the engine for the
+  /// one key, as it always did.
+  void refresh_if_stale() {
+    {
+      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+      if (!loaded_ || !stale_) return;
+    }
+    FlushKeyCache();
   }
 
   auto is_known_missing(const QString& key_id) const -> bool {
@@ -429,6 +455,18 @@ auto GpgKeyRepository::GetPubkeyPtr(const QString& key_id, bool use_cache)
 }
 
 auto GpgKeyRepository::FlushKeyCache() -> bool { return p_->FlushKeyCache(); }
+
+void GpgKeyRepository::MarkStale() { p_->MarkStale(); }
+
+auto MarkingKeysStale(int channel, GpgOperaRunnable runnable)
+    -> GpgOperaRunnable {
+  return [channel, runnable = std::move(runnable)](
+             const DataObjectPtr& data_object) -> GFError {
+    auto err = runnable(data_object);
+    GpgKeyRepository::GetInstance(channel).MarkStale();
+    return err;
+  };
+}
 
 auto GpgKeyRepository::GetKeys(const KeyIdArgsList& ids) -> GpgKeyList {
   return p_->GetKeys(ids);

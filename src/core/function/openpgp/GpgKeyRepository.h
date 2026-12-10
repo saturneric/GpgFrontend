@@ -193,6 +193,16 @@ class GF_CORE_EXPORT GpgKeyRepository
   auto FlushKeyCache() -> bool;
 
   /**
+   * @brief Say that the keyring changed after the cache was read.
+   *
+   * The next lookup through the cache, or Fetch(), lists the keyring again
+   * first. The operations that add, edit or make keys call this once the
+   * engine is done with them, so the cache is refreshed the same way whatever
+   * the engine. Cheap: nothing is listed until something reads.
+   */
+  void MarkStale();
+
+  /**
    * @brief Look up multiple GPG keys by their key IDs.
    *
    * @param key_ids list of key ID strings to look up
@@ -204,6 +214,17 @@ class GF_CORE_EXPORT GpgKeyRepository
   class Impl;
   SecureUniquePtr<Impl> p_;
 };
+
+/**
+ * @brief @p runnable, followed by GpgKeyRepository::MarkStale() on
+ * @p channel: the runnable of an operation that adds, edits or makes keys.
+ *
+ * Marks whatever the operation answered, since an edit that failed part way
+ * may still have changed the keyring. Runs where the operation runs, while
+ * it holds its channel.
+ */
+auto GF_CORE_EXPORT MarkingKeysStale(int channel, GpgOperaRunnable runnable)
+    -> GpgOperaRunnable;
 
 #ifdef GF_BUILD_TESTS
 /**

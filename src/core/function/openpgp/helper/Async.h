@@ -29,6 +29,7 @@
 #pragma once
 
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/openpgp/helper/Op.h"
 #include "core/utils/AsyncUtils.h"
@@ -95,6 +96,37 @@ auto RunGuardedSync(OpenPGPContext& ctx, OpGuard guard, Args&&... args)
       ctx.GetChannel(),
       GuardedRegisteredRunnable<OpTag>(ctx, std::move(guard),
                                        std::forward<Args>(args)...),
+      OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+}
+
+/**
+ * @brief RunGuardedAsync() for an operation that adds, edits or makes keys:
+ * the channel's key cache is marked stale once the engine is done
+ * (MarkingKeysStale()), before @p cb runs.
+ */
+template <typename OpTag, typename... Args>
+void RunKeyChangingAsync(OpenPGPContext& ctx, const GFOperationCallback& cb,
+                         OpGuard guard, Args&&... args) {
+  RunGpgOperaAsync(
+      ctx.GetChannel(),
+      MarkingKeysStale(ctx.GetChannel(),
+                       GuardedRegisteredRunnable<OpTag>(
+                           ctx, std::move(guard), std::forward<Args>(args)...)),
+      cb, OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
+}
+
+/**
+ * @brief RunGuardedSync() for an operation that adds, edits or makes keys;
+ * see RunKeyChangingAsync().
+ */
+template <typename OpTag, typename... Args>
+auto RunKeyChangingSync(OpenPGPContext& ctx, OpGuard guard, Args&&... args)
+    -> std::tuple<GFError, DataObjectPtr> {
+  return RunGpgOperaSync(
+      ctx.GetChannel(),
+      MarkingKeysStale(ctx.GetChannel(),
+                       GuardedRegisteredRunnable<OpTag>(
+                           ctx, std::move(guard), std::forward<Args>(args)...)),
       OpTraits<OpTag>::kOpName, OpTraits<OpTag>::Versions());
 }
 

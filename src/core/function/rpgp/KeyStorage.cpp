@@ -165,19 +165,6 @@ auto SaveGFKeyToDatabase(GFKeyDatabase& key_db, const GFKey& key) -> bool {
   return true;
 }
 
-auto CreateOrUpdateGFKeyInDatabase(int channel, const GFKey& key) -> bool {
-  auto key_db = OpenPGPContext::GetInstance(channel).KeyDatabase();
-  if (key_db == nullptr) {
-    LOG_E() << "key database is not initialized";
-    return false;
-  }
-
-  if (!SaveGFKeyToDatabase(*key_db, key)) return false;
-
-  GpgKeyRepository::GetInstance(channel).FlushKeyCache();
-  return true;
-}
-
 auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
                               const GFKeyBlocks& before) -> bool {
   if (in_buffer.Empty()) {
@@ -219,7 +206,8 @@ auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
     return saved;
   });
 
-  GpgKeyRepository::GetInstance(channel).FlushKeyCache();
+  // The key cache is marked stale by the operation that made the edit
+  // (MarkingKeysStale()), as for every engine.
   return ok;
 }
 
