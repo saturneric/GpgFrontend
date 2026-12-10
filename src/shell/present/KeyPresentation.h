@@ -294,6 +294,18 @@ auto GF_SHELL_EXPORT DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
 auto GF_SHELL_EXPORT FailureKindOf(const GFError& err) -> QString;
 
 /**
+ * @brief A failure kind (FailureKindOf()) as a sentence that says what it
+ * means, for a report that names the outcome already.
+ *
+ * The words are the phone's (Wording.failureExplanation), in its context, so
+ * both interfaces say one thing and share its translations.
+ *
+ * @param kind a kind from FailureKindOf()
+ * @return the sentence, or empty for an empty or unknown kind
+ */
+auto GF_SHELL_EXPORT FailureExplanation(const QString& kind) -> QString;
+
+/**
  * @brief An error told to people: a kind the caller can act on, and words.
  *
  * reason is one of "cancelled" (nothing to say), "bad_passphrase" and

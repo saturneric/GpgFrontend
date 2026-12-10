@@ -380,6 +380,62 @@ auto FailureKindOf(const GFError& err) -> QString {
   }
 }
 
+auto FailureExplanation(const QString& kind) -> QString {
+  // Spelled out per kind: lupdate reads only literal contexts and sources.
+  if (kind == u"no_secret_key"_s) {
+    return QCoreApplication::translate("Wording",
+                                       "This cannot be decrypted because no "
+                                       "matching secret key is available.");
+  }
+  if (kind == u"no_public_key"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The public key this needs is not in your keys.");
+  }
+  if (kind == u"no_key"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key this needs is not in your keys.");
+  }
+  if (kind == u"bad_passphrase"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The passphrase was wrong. Try again with the right one.");
+  }
+  if (kind == u"no_passphrase"_s) {
+    return QCoreApplication::translate(
+        "Wording", "No passphrase was given, so the key could not be used.");
+  }
+  if (kind == u"not_openpgp"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This is not OpenPGP data, or not complete.");
+  }
+  if (kind == u"damaged"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The OpenPGP data is damaged and cannot be read.");
+  }
+  if (kind == u"decrypt_failed"_s) {
+    return QCoreApplication::translate("Wording",
+                                       "The message could not be decrypted. "
+                                       "It may be damaged or made for another "
+                                       "key.");
+  }
+  if (kind == u"bad_signature"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The signature does not match the data.");
+  }
+  if (kind == u"key_expired"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key has expired and can no longer be used for this.");
+  }
+  if (kind == u"key_revoked"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key was revoked and can no longer be used for this.");
+  }
+  if (kind == u"unsupported_algorithm"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This uses an algorithm this app does not support.");
+  }
+  return {};
+}
+
 auto DescribeErrorForPeople(const GFError& err) -> FriendlyErrorText {
   // An engine that reports success but hands back nothing has still failed:
   // describing its success code would read as "Success". The words were the

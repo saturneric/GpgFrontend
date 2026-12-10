@@ -334,6 +334,24 @@ TEST(ShellKeyPresentationTest, FailuresAreClassedOnce) {
             u"failed"_s);
 }
 
+// Every kind FailureKindOf() names has a sentence; nothing else has one.
+TEST(ShellKeyPresentationTest, EveryFailureKindIsExplained) {
+  for (const auto code :
+       {GFErrorCode::kNO_SECRET_KEY, GFErrorCode::kNO_PUBLIC_KEY,
+        GFErrorCode::kNO_KEY, GFErrorCode::kBAD_PASSPHRASE,
+        GFErrorCode::kNO_PASSPHRASE, GFErrorCode::kBAD_ARMOR,
+        GFErrorCode::kBAD_DATA, GFErrorCode::kDECRYPT_FAILED,
+        GFErrorCode::kBAD_SIGNATURE, GFErrorCode::kKEY_EXPIRED,
+        GFErrorCode::kKEY_REVOKED, GFErrorCode::kUNSUPPORTED_ALGORITHM}) {
+    const auto kind = Shell::FailureKindOf(GFError::Application(code));
+    ASSERT_FALSE(kind.isEmpty()) << static_cast<int>(code);
+    EXPECT_FALSE(Shell::FailureExplanation(kind).isEmpty())
+        << kind.toStdString();
+  }
+  EXPECT_TRUE(Shell::FailureExplanation({}).isEmpty());
+  EXPECT_TRUE(Shell::FailureExplanation(u"no_such_kind"_s).isEmpty());
+}
+
 // A GnuPG stub primary or a public-only subkey was offered for signing and
 // failed when used.
 TEST(ShellKeyPresentationTest, OnlySubkeysWithTheirSecretHereSign) {

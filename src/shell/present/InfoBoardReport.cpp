@@ -35,6 +35,7 @@
 #include "core/function/gpg/GpgErrorCodes.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/InfoBoardCardConverter.h"
+#include "shell/present/KeyPresentation.h"
 
 // Translation contexts are spelled out as literals at every call: lupdate
 // reads nothing else. Strings that existed before this model keep the context
@@ -385,6 +386,25 @@ auto HasEngineError(const QList<GpgOpStageError>& errors) -> bool {
                      });
 }
 
+/// The first engine failure that has a kind (FailureKindOf()), as a sentence:
+/// what stopped the operation, in the words the phone's report uses. Empty
+/// when no failure has a kind; the engine's own text says it then.
+auto EngineFailureExplanation(const QList<GpgOpStageError>& errors) -> QString {
+  for (const auto& e : errors) {
+    if (!e.FromEngine() || !e.error.Failed()) continue;
+    const auto kind = Shell::FailureKindOf(e.error);
+    if (kind.isEmpty()) continue;
+    // That sentence speaks of decrypting; a missing secret key elsewhere (a
+    // signer) is left to the engine's text.
+    const bool decrypting =
+        (e.scope & (GpgOperation::kDECRYPT | GpgOperation::kDECRYPT_VERIFY)) !=
+        0;
+    if (kind == u"no_secret_key"_s && !decrypting) continue;
+    return Shell::FailureExplanation(kind);
+  }
+  return {};
+}
+
 /// The explanation of an object's outcome. Additive: it opens with what
 /// happened and adds what the domain data says; it never replaces an error.
 auto ComposeReason(const InfoBoardObject& object, const GpgOpResultInfo* info,
@@ -452,6 +472,9 @@ auto ComposeReason(const InfoBoardObject& object, const GpgOpResultInfo* info,
         parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
                                              "The engine reported an error.");
         restating = true;
+        // What the error means, as the phone's report says it.
+        const auto explanation = EngineFailureExplanation(object.stage_errors);
+        if (!explanation.isEmpty()) parts << explanation;
       } else if (!object.stage_errors.isEmpty()) {
         parts << QCoreApplication::translate(
             "GpgFrontend::UI::InfoBoardReport",
