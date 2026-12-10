@@ -48,6 +48,45 @@ inline void SecureWipeMemory(void *ptr, size_t size) {
 }
 
 /**
+ * @brief Overwrite @p str's characters with zeros, keeping its size.
+ *
+ * The half of WipeString() that does the overwriting, without the clear that
+ * frees the storage, so what was written there can still be read back.
+ *
+ * @param str string to overwrite
+ * @return true when the characters were overwritten where they lay
+ */
+inline auto WipeStringContents(QString &str) -> bool {
+  if (str.isEmpty()) return true;
+
+  const auto *before = str.constData();
+  auto *writable = str.data();  // detaches when shared
+  const bool in_place = writable == before;
+
+  SecureWipeMemory(writable, static_cast<size_t>(str.size()) * sizeof(QChar));
+  return in_place;
+}
+
+/**
+ * @brief Overwrite @p bytes with zeros, keeping its size.
+ *
+ * Same as WipeStringContents(), for a byte array.
+ *
+ * @param bytes byte array to overwrite
+ * @return true when the bytes were overwritten where they lay
+ */
+inline auto WipeByteArrayContents(QByteArray &bytes) -> bool {
+  if (bytes.isEmpty()) return true;
+
+  const auto *before = bytes.constData();
+  auto *writable = bytes.data();  // detaches when shared
+  const bool in_place = writable == before;
+
+  SecureWipeMemory(writable, static_cast<size_t>(bytes.size()));
+  return in_place;
+}
+
+/**
  * @brief Overwrite @p str's characters, then clear it.
  *
  * Honest about what this achieves. QString is implicitly shared, and data()
@@ -64,16 +103,7 @@ inline void SecureWipeMemory(void *ptr, size_t size) {
  * @return true when the characters were overwritten where they lay
  */
 inline auto WipeString(QString &str) -> bool {
-  if (str.isEmpty()) {
-    str.clear();
-    return true;
-  }
-
-  const auto *before = str.constData();
-  auto *writable = str.data();  // detaches when shared
-  const bool in_place = writable == before;
-
-  SecureWipeMemory(writable, static_cast<size_t>(str.size()) * sizeof(QChar));
+  const bool in_place = WipeStringContents(str);
   str.clear();
   return in_place;
 }
@@ -87,16 +117,7 @@ inline auto WipeString(QString &str) -> bool {
  * @return true when the bytes were overwritten where they lay
  */
 inline auto WipeByteArray(QByteArray &bytes) -> bool {
-  if (bytes.isEmpty()) {
-    bytes.clear();
-    return true;
-  }
-
-  const auto *before = bytes.constData();
-  auto *writable = bytes.data();  // detaches when shared
-  const bool in_place = writable == before;
-
-  SecureWipeMemory(writable, static_cast<size_t>(bytes.size()));
+  const bool in_place = WipeByteArrayContents(bytes);
   bytes.clear();
   return in_place;
 }

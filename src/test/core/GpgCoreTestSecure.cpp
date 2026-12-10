@@ -534,11 +534,17 @@ TEST(MemoryWipeTest, WipeStringOverwritesAnUnsharedStringWhereItLies) {
   const auto* storage = secret.constData();
   const auto size = secret.size();
 
-  EXPECT_TRUE(WipeString(secret));
+  // Read back before anything frees the storage: the overwrite alone, then
+  // WipeString(), which also clears.
+  EXPECT_TRUE(WipeStringContents(secret));
 
   // The wipe happened in the original storage, so the characters that were
   // there are gone rather than merely unreferenced.
+  ASSERT_EQ(secret.constData(), storage);
+  ASSERT_EQ(secret.size(), size);
   for (qsizetype i = 0; i < size; ++i) EXPECT_EQ(storage[i].unicode(), 0);
+
+  EXPECT_TRUE(WipeString(secret));
   EXPECT_TRUE(secret.isEmpty());
 }
 
@@ -566,9 +572,13 @@ TEST(MemoryWipeTest, WipeByteArrayOverwritesAnUnsharedArrayWhereItLies) {
   const auto* storage = secret.constData();
   const auto size = secret.size();
 
-  EXPECT_TRUE(WipeByteArray(secret));
+  EXPECT_TRUE(WipeByteArrayContents(secret));
 
+  ASSERT_EQ(secret.constData(), storage);
+  ASSERT_EQ(secret.size(), size);
   for (qsizetype i = 0; i < size; ++i) EXPECT_EQ(storage[i], 0);
+
+  EXPECT_TRUE(WipeByteArray(secret));
   EXPECT_TRUE(secret.isEmpty());
 }
 
