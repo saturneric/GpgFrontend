@@ -34,6 +34,7 @@
 #include <QTemporaryDir>
 #include <chrono>
 #include <future>
+#include <limits>
 #include <thread>
 
 #include "core/function/AESCryptoHelper.h"
@@ -831,6 +832,62 @@ TEST(ProfilePackageRoundTripTest, RecycleBinFoldersAreNotPackaged) {
   FsProfileAccessor storage(root, root + "/config/config.ini");
   EXPECT_EQ(MeasureProfileAreas(storage, excluded).value("key_databases"),
             QByteArray("keyring").size() + QByteArray("kept keyring").size());
+}
+
+TEST(ProfilePackageCeilingTest, TheRecordedSizeDecidesWhenThereIsOne) {
+  constexpr qint64 kMiB = 1024 * 1024;
+
+  // Without one, a hundred times the file, never below 64 MiB.
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 0), 100 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(1024, 0), 64 * kMiB);
+
+  // With one, that size and a tenth: a package that compresses a thousandfold
+  // is not refused, and one that declared little cannot unpack to much more.
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 1000 * kMiB), 1100 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(10 * kMiB, 200 * kMiB), 220 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 1024), 64 * kMiB);
+
+  // Never wraps.
+  constexpr auto kMax = std::numeric_limits<qint64>::max();
+  EXPECT_EQ(ProfilePackageExtractCeiling(kMax, 0), kMax);
+  EXPECT_EQ(ProfilePackageExtractCeiling(0, kMax), kMax);
+}
+
+// A profile that compresses better than a hundredfold, here a workspace file of
+// zeros, was refused as a package that could not be unpacked. The size the
+// manifest records is what lets it open.
+TEST(ProfilePackageRoundTripTest, AProfileThatCompressesWellOpensWithItsSize) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+  constexpr qsizetype kZeros = static_cast<qsizetype>(72) * 1024 * 1024;
+  WriteFile(root + "/workspace/zeros.bin", QByteArray(kZeros, '\0'));
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  request.include_workspace = true;
+
+  const auto written = ExportProfilePackage(request);
+  ASSERT_TRUE(written.ok) << written.error.toStdString();
+  ASSERT_LT(QFileInfo(package).size() * 100, kZeros);
+
+  // Guessed from the file, the ceiling is below what the package holds.
+  const auto guessed = ReadProfilePackage(package, dir.path() + "/guessed", {});
+  EXPECT_FALSE(guessed.Ok());
+
+  const auto peeked = PeekProfilePackageManifest(package, {});
+  ASSERT_TRUE(peeked.Ok()) << peeked.detail.toStdString();
+  ASSERT_GE(peeked.manifest.uncompressed_bytes, kZeros);
+
+  const auto extracted = dir.path() + "/extracted";
+  const auto read = ReadProfilePackage(package, extracted, {}, {},
+                                       peeked.manifest.uncompressed_bytes);
+  ASSERT_TRUE(read.Ok()) << read.detail.toStdString();
+  EXPECT_EQ(QFileInfo(extracted + "/profile/workspace/zeros.bin").size(),
+            kZeros);
 }
 
 TEST(ProfilePackageRoundTripTest, AnUnpackThatFailsIsNotAWrongPassphrase) {

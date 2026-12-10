@@ -36,6 +36,7 @@
 #include <QScopeGuard>
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <thread>
 
@@ -842,6 +843,22 @@ auto ProfilePackagePayloadCap() -> qint64 {
   return kPayloadCapCeiling;
 }
 
+auto ProfilePackageExtractCeiling(qint64 package_bytes,
+                                  qint64 declared_uncompressed) -> qint64 {
+  constexpr qint64 kFloor = static_cast<qint64>(64) * 1024 * 1024;
+  constexpr qint64 kMax = std::numeric_limits<qint64>::max();
+
+  if (declared_uncompressed > 0) {
+    const auto headroom = declared_uncompressed / 10;
+    if (declared_uncompressed > kMax - headroom) return kMax;
+    return qMax(kFloor, declared_uncompressed + headroom);
+  }
+
+  constexpr qint64 kRatio = 100;
+  if (package_bytes > kMax / kRatio) return kMax;
+  return qMax(kFloor, package_bytes * kRatio);
+}
+
 auto MakeProfilePackageScratchDir(const QString &profiles_root,
                                   const QString &purpose) -> QString {
   for (int attempt = 0; attempt < 64; ++attempt) {
@@ -1048,7 +1065,8 @@ auto PeekProfilePackageManifest(const QString &package_path,
 
 auto ReadProfilePackage(const QString &package_path, const QString &staging_dir,
                         const GFBuffer &passphrase,
-                        const ProfileExtractionRouting &routing)
+                        const ProfileExtractionRouting &routing,
+                        qint64 declared_uncompressed)
     -> ProfilePackageReadResult {
   ProfilePackageReadResult result;
 
@@ -1136,11 +1154,11 @@ auto ReadProfilePackage(const QString &package_path, const QString &staging_dir,
     }
   }
 
-  // Derived from what the file weighs rather than from anything it claims about
-  // itself: an archive that says it is small and is not dies early instead of
-  // filling the disk.
+  // From the size the manifest recorded when the caller has read it, else from
+  // what the file weighs: an archive that says it is small and is not dies
+  // early instead of filling the storage that was sized from that claim.
   auto policy = ArchiveExtractPolicy::Strict(
-      qMax(static_cast<qint64>(64) * 1024 * 1024, file_bytes * 100), 200000);
+      ProfilePackageExtractCeiling(file_bytes, declared_uncompressed), 200000);
 
   auto exchanger = CreateStandardGFDataExchanger();
 
@@ -1793,7 +1811,8 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
 }
 
 auto OpenPackageSession(const QString &package_path, ProfileAccessor &storage,
-                        const GFBuffer &passphrase, int this_schema_version)
+                        const GFBuffer &passphrase, int this_schema_version,
+                        qint64 declared_uncompressed)
     -> ProfileSessionOpenResult {
   ProfileSessionOpenResult result;
 
@@ -1870,8 +1889,8 @@ auto OpenPackageSession(const QString &package_path, ProfileAccessor &storage,
     };
   }
 
-  const auto read =
-      ReadProfilePackage(package_path, staging, passphrase, routing);
+  const auto read = ReadProfilePackage(package_path, staging, passphrase,
+                                       routing, declared_uncompressed);
   if (!read.Ok()) {
     result.status = read.status;
     result.detail = read.detail;

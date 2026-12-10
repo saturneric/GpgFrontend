@@ -421,6 +421,24 @@ auto GF_CORE_EXPORT MeasureProfileAreas(const ProfileAccessor &storage,
 auto GF_CORE_EXPORT ProfilePackagePayloadCap() -> qint64;
 
 /**
+ * @brief How much a package may unpack to.
+ *
+ * From the manifest's recorded size when there is one, plus headroom for the
+ * manifest itself, which that size cannot count. Only without one is it guessed
+ * from the file: a hundred times its size, which refused a profile that
+ * compresses better than that (a workspace file of zeros) and let a package
+ * that declared little unpack to far more than its storage was sized for.
+ *
+ * @param package_bytes size of the .gfp on disk
+ * @param declared_uncompressed the manifest's recorded unpacked size, or 0 when
+ * it is not known
+ * @return the ceiling in bytes, never below 64 MiB
+ */
+auto GF_CORE_EXPORT ProfilePackageExtractCeiling(qint64 package_bytes,
+                                                 qint64 declared_uncompressed)
+    -> qint64;
+
+/**
  * @brief Whether a setting is the profile's, or this machine's.
  *
  * A package is handed to somebody else, so a value that names something only
@@ -527,6 +545,9 @@ auto GF_CORE_EXPORT InspectProfilePackage(const QString &package_path)
  * @param package_path file to read
  * @param staging_dir destination; created, and must not already exist
  * @param passphrase passphrase, ignored for an unprotected package
+ * @param routing areas kept out of the filesystem
+ * @param declared_uncompressed the size PeekProfilePackageManifest() read, or 0
+ * to bound the unpacking by the file's size (ProfilePackageExtractCeiling())
  * @return the outcome, with the manifest on success
  */
 /// Areas an unpacker keeps out of the filesystem, and where their bytes go
@@ -573,8 +594,8 @@ auto GF_CORE_EXPORT PeekProfilePackageManifest(const QString &package_path,
 
 auto GF_CORE_EXPORT ReadProfilePackage(
     const QString &package_path, const QString &staging_dir,
-    const GFBuffer &passphrase, const ProfileExtractionRouting &routing = {})
-    -> ProfilePackageReadResult;
+    const GFBuffer &passphrase, const ProfileExtractionRouting &routing = {},
+    qint64 declared_uncompressed = 0) -> ProfilePackageReadResult;
 
 /**
  * @brief Everything an export needs, gathered before it leaves the main thread.
@@ -862,12 +883,15 @@ auto GF_CORE_EXPORT ReadSessionPointer(const QString &anchor) -> QJsonObject;
  * filesystem and the tree never touches anywhere the driver did not choose.
  * @param passphrase passphrase, ignored for an unprotected package
  * @param this_schema_version the layout version this build speaks
+ * @param declared_uncompressed the size PeekProfilePackageManifest() read, or 0
+ * when it is not known (ReadProfilePackage())
  * @return the outcome, with the session root and manifest on success
  */
 auto GF_CORE_EXPORT OpenPackageSession(const QString &package_path,
                                        ProfileAccessor &storage,
                                        const GFBuffer &passphrase,
-                                       int this_schema_version)
+                                       int this_schema_version,
+                                       qint64 declared_uncompressed = 0)
     -> ProfileSessionOpenResult;
 
 }  // namespace GpgFrontend

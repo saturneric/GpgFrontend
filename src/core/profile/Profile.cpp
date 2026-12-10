@@ -465,8 +465,9 @@ auto PackagedProfile::Mount(const ProfileMountContext &ctx)
   }
   auto storage = MakeAccessor();
 
-  const auto opened = OpenPackageSession(package_path_, *storage,
-                                         ctx.passphrase, ctx.schema_version);
+  const auto opened =
+      OpenPackageSession(package_path_, *storage, ctx.passphrase,
+                         ctx.schema_version, declared_bytes_);
   if (!opened.Ok()) {
     return {MountStatusFor(opened.status), opened.detail};
   }
