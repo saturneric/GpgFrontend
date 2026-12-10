@@ -123,9 +123,13 @@ auto FromRpgpStatus(Rust::GfrStatus err) -> GFError {
       return failed(GFErrorCode::kINTERNAL);
     case Rust::GfrStatus::ErrorPanic:
       return failed(GFErrorCode::kBUG);
-    default:
+    // Its reason is in the engine's detail.
+    case Rust::GfrStatus::ErrorKeygenFailed:
       return failed(GFErrorCode::kGENERAL);
   }
+  // No default case: -Wswitch names a status added to the engine and not
+  // mapped here. A value outside the enumeration is a general failure.
+  return failed(GFErrorCode::kGENERAL);
 }
 
 namespace {
