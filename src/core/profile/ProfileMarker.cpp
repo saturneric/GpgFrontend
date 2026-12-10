@@ -58,6 +58,23 @@ auto BackupPathFor(const QString& path) -> QString { return path + ".bak"; }
 auto ParseProfileMarkerFile(const QString& path, bool* corrupt)
     -> std::optional<ProfileMarker>;
 
+/// Whether a '.corrupt-*' copy of @p path with these very bytes is kept.
+auto IsDamageKept(const QString& path) -> bool {
+  QFile damaged(path);
+  if (!damaged.open(QIODevice::ReadOnly)) return false;
+  const auto bytes = damaged.readAll();
+
+  const QFileInfo info(path);
+  for (const auto& kept : QDir(info.absolutePath())
+                              .entryInfoList({info.fileName() + ".corrupt-*"},
+                                             QDir::Files | QDir::Hidden)) {
+    if (kept.size() != bytes.size()) continue;
+    QFile copy(kept.absoluteFilePath());
+    if (copy.open(QIODevice::ReadOnly) && copy.readAll() == bytes) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 auto ReadProfileMarker(const QString& path) -> std::optional<ProfileMarker> {
@@ -70,7 +87,11 @@ auto ReadProfileMarker(const QString& path) -> std::optional<ProfileMarker> {
   // account, and a persist profile protected through the keychain was locked
   // out of its own key. The damaged bytes are kept, and the last good copy is
   // used instead when there is one.
-  if (corrupt) {
+  //
+  // Once per damage, not once per read: the profile list reads every
+  // profile's marker at each start, and the marker is repaired only when its
+  // own profile is opened.
+  if (corrupt && !IsDamageKept(path)) {
     const auto keep =
         QString("%1.corrupt-%2")
             .arg(path,

@@ -142,6 +142,44 @@ TEST(ProfileMarkerRecoveryTest, ADamagedMarkerFallsBackToItsLastGoodCopy) {
             1);
 }
 
+// Every start reads every profile's marker for the profile list, and only an
+// open repairs one: the same damage is kept once, not once per read.
+TEST(ProfileMarkerRecoveryTest, TheSameDamageIsKeptOnce) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.path() + "/profile.json";
+  const QByteArray damage(R"({"schema_version": 3, "profile_uuid": "01)");
+  {
+    QFile damaged(path);
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly));
+    damaged.write(damage);
+  }
+  // An earlier start's copy.
+  {
+    QFile kept(path + ".corrupt-20260101T000000Z");
+    ASSERT_TRUE(kept.open(QIODevice::WriteOnly));
+    kept.write(damage);
+  }
+
+  EXPECT_FALSE(ReadProfileMarker(path).has_value());
+  EXPECT_EQ(QDir(dir.path())
+                .entryList({"profile.json.corrupt-*"}, QDir::Files)
+                .size(),
+            1);
+
+  // Damaged differently: that is kept too.
+  {
+    QFile damaged(path);
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    damaged.write("{ not json");
+  }
+  EXPECT_FALSE(ReadProfileMarker(path).has_value());
+  EXPECT_EQ(QDir(dir.path())
+                .entryList({"profile.json.corrupt-*"}, QDir::Files)
+                .size(),
+            2);
+}
+
 TEST(ProfileMarkerRecoveryTest, TheUuidIsSalvagedFromATruncatedMarker) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
