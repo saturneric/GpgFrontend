@@ -2075,6 +2075,10 @@ const PASSPHRASE_RETRY_LIMIT: usize = 3;
 /// operation. Exhausting the retries reports `ErrorBadPassphrase`, which the C++
 /// side turns into `GPG_ERR_BAD_PASSPHRASE` — a bare `ErrorInvalidInput` from
 /// the underlying unlock would surface to the user as "General error".
+///
+/// Returns the passphrase a retry prompt supplied when that is what opened the
+/// key, so the caller can try it first on the next key of the block; `None`
+/// when `initial` opened it.
 fn remove_password_with_retry<F>(
     channel: i32,
     fpr: &str,
@@ -2082,7 +2086,7 @@ fn remove_password_with_retry<F>(
     initial: Option<&Password>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     mut remove: F,
-) -> Result<(), GfrStatus>
+) -> Result<Option<Password>, GfrStatus>
 where
     F: FnMut(&Password) -> pgp::errors::Result<()>,
 {
@@ -2097,7 +2101,7 @@ where
     };
     if let Some(pw) = initial {
         if remove(pw) {
-            return Ok(());
+            return Ok(None);
         }
         // Whatever is cached for this key was just proven wrong; leaving it in
         // place would feed the same rejected passphrase to the next operation.
@@ -2108,7 +2112,7 @@ where
     for _ in 0..PASSPHRASE_RETRY_LIMIT {
         let pw = fetch_retry_password(channel, fpr, purpose, fetch_pwd_cb)?;
         if remove(&pw) {
-            return Ok(());
+            return Ok(Some(pw));
         }
         log::warn!("passphrase rejected for key {}, re-prompting", fpr);
     }
@@ -2120,7 +2124,9 @@ where
 /// Remove the passphrase from every component of `secret_key` that has one.
 /// The key's passphrase is asked for once (`purpose` completes the prompts,
 /// e.g. "to change password") and reused; a component that rejects it is
-/// asked for on its own. A GnuPG stub holds no secret, so it has no
+/// asked for on its own. A passphrase re-entered that way replaces the first
+/// one for the components after it, so one typo costs one retry prompt, not
+/// one per component. A GnuPG stub holds no secret, so it has no
 /// passphrase to remove: it is kept as it is.
 fn unlock_all_components(
     channel: i32,
@@ -2138,7 +2144,7 @@ fn unlock_all_components(
             .secret_subkeys
             .iter()
             .any(|s| is_locked(s.key.secret_params()));
-    let old_pw = if any_encrypted {
+    let mut old_pw = if any_encrypted {
         Some(fetch_old_password(
             channel,
             &primary_fpr,
@@ -2151,27 +2157,31 @@ fn unlock_all_components(
 
     if is_locked(secret_key.primary_key.secret_params()) {
         let primary = &mut secret_key.primary_key;
-        remove_password_with_retry(
+        if let Some(pw) = remove_password_with_retry(
             channel,
             &primary_fpr,
             &format!("Unlock Primary Key {purpose}"),
             old_pw.as_ref(),
             fetch_pwd_cb,
             |pw| primary.remove_password(pw),
-        )?;
+        )? {
+            old_pw = Some(pw);
+        }
     }
     for subkey in secret_key.secret_subkeys.iter_mut() {
         if is_locked(subkey.key.secret_params()) {
             let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
             let key = &mut subkey.key;
-            remove_password_with_retry(
+            if let Some(pw) = remove_password_with_retry(
                 channel,
                 &sub_fpr,
                 &format!("Unlock Subkey {purpose}"),
                 old_pw.as_ref(),
                 fetch_pwd_cb,
                 |pw| key.remove_password(pw),
-            )?;
+            )? {
+                old_pw = Some(pw);
+            }
         }
     }
     Ok(())
@@ -4764,6 +4774,57 @@ mod key_tests {
             .into_iter()
             .next()
             .expect("one key")
+    }
+
+    // -- unlock_all_components ---------------------------------------------
+
+    #[test]
+    fn a_passphrase_re_entered_after_a_typo_opens_the_other_keys_too() {
+        use crate::testutil::cb;
+        use crate::testutil::keys::{cfg, generate};
+        use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+        // A key of its own, so no cached passphrase answers a prompt.
+        let v4 = GfrOpenPGPKeyVersion::V4;
+        let mut key = generate(
+            "Typo Fixture <typo@example.test>",
+            &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            &[
+                cfg(GfrKeyAlgo::ED25519, true, false, v4),
+                cfg(GfrKeyAlgo::CV25519, false, true, v4),
+            ],
+        );
+        let pw = Password::from(cb::CORRECT_PASSPHRASE);
+        let mut rng = rand::thread_rng();
+        key.primary_key.set_password(&mut rng, &pw).unwrap();
+        for sub in &mut key.secret_subkeys {
+            sub.key.set_password(&mut rng, &pw).unwrap();
+        }
+        let fprs: Vec<String> = std::iter::once(key.primary_key.fingerprint())
+            .chain(key.secret_subkeys.iter().map(|s| s.key.fingerprint()))
+            .map(|fp| fp.to_string().to_uppercase())
+            .collect();
+
+        cb::reset_prompt_count();
+        let open = remove_key_password_internal(
+            0,
+            &key.to_bytes().unwrap(),
+            Some(cb::pwd_correct_on_retry),
+        );
+        let prompts = cb::prompt_count();
+        for fpr in &fprs {
+            PASSWORD_CACHE.remove_by_fpr(fpr);
+        }
+
+        let open = SignedSecretKey::from_bytes(&open.expect("the retry opens it")[..]).unwrap();
+        assert!(!open.primary_key.secret_params().is_encrypted());
+        assert!(
+            open.secret_subkeys
+                .iter()
+                .all(|s| !s.key.secret_params().is_encrypted())
+        );
+        // The mistyped first prompt and one retry for the primary; the subkeys
+        // take the corrected passphrase without asking.
+        assert_eq!(prompts, 2);
     }
 
     // -- split_pgp_blocks ---------------------------------------------------

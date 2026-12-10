@@ -1115,6 +1115,22 @@ pub mod cb {
         provide(out_pwd, out_status, b"definitely-not-the-passphrase")
     }
 
+    /// A typo on the first prompt: a wrong passphrase, then
+    /// [`CORRECT_PASSPHRASE`] on every retry prompt.
+    pub extern "C" fn pwd_correct_on_retry(
+        _channel: i32,
+        state: GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut GfrPasswordFetchStatus,
+        _user_data: *mut c_void,
+    ) -> i32 {
+        PROMPT_COUNT.with(|c| c.set(c.get() + 1));
+        match state.retry {
+            true => provide(out_pwd, out_status, CORRECT_PASSPHRASE.as_bytes()),
+            false => provide(out_pwd, out_status, b"definitely-not-the-passphrase"),
+        }
+    }
+
     /// The user pressed Cancel. Must surface as `ErrorCanceled`, not a
     /// generic failure.
     pub extern "C" fn pwd_cancelled(
