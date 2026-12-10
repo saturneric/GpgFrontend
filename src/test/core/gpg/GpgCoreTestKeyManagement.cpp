@@ -597,6 +597,22 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
 // A command waited for on a task runner must not start that runner's next
 // task inside the wait. It used to wait in an event loop there, which ran the
 // queued task nested in the waiting one, so it ended first.
+namespace {
+
+// A task's end runs on the application's thread, which then posts the task's
+// deletion back to the runner's thread. A test that drops its own runner
+// first stops that thread while the post is under way, which corrupts the
+// dying thread's posted-event list (under ASan, a negative-size memmove in
+// QCoreApplication::postEvent). Such a test waits for its tasks to be gone
+// before it lets the runner go.
+void ReleaseWhenDestroyed(Thread::Task* task, QSemaphore& destroyed) {
+  QObject::connect(task, &QObject::destroyed, task,
+                   [&destroyed]() { destroyed.release(); },
+                   Qt::DirectConnection);
+}
+
+}  // namespace
+
 TEST_F(GpgCoreTest, CoreCommandExecutorSyncDoesNotNestQueuedTasksTest) {
   auto runner = QSharedPointer<Thread::TaskRunner>::create();
   runner->Start();
@@ -605,16 +621,19 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncDoesNotNestQueuedTasksTest) {
   std::atomic<bool> ran_inside_the_wait{false};
   std::atomic<int> exit_code{-100};
   QSemaphore ended;
+  QSemaphore destroyed;
 
-  runner->PostTask(new Thread::Task(
+  auto* waiting_task = new Thread::Task(
       [&](const DataObjectPtr&) -> int {
-        runner->PostTask(new Thread::Task(
+        auto* queued_task = new Thread::Task(
             [&](const DataObjectPtr&) -> int {
               ran_inside_the_wait = waiting.load();
               ended.release();
               return 0;
             },
-            "queued_behind_the_command"));
+            "queued_behind_the_command");
+        ReleaseWhenDestroyed(queued_task, destroyed);
+        runner->PostTask(queued_task);
 
         waiting = true;
         exit_code =
@@ -624,11 +643,14 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncDoesNotNestQueuedTasksTest) {
         ended.release();
         return 0;
       },
-      "waits_for_a_command"));
+      "waits_for_a_command");
+  ReleaseWhenDestroyed(waiting_task, destroyed);
+  runner->PostTask(waiting_task);
 
   ASSERT_TRUE(ended.tryAcquire(2, 60000));
   EXPECT_EQ(exit_code.load(), 0);
   EXPECT_FALSE(ran_inside_the_wait.load());
+  ASSERT_TRUE(destroyed.tryAcquire(2, 60000));
 }
 
 // Waited for on the thread that runs the commands, a command still runs: it
@@ -640,8 +662,9 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncOnItsOwnRunnerTest) {
   std::atomic<int> exit_code{-100};
   std::atomic<int> callbacks{0};
   QSemaphore ended;
+  QSemaphore destroyed;
 
-  runner->PostTask(new Thread::Task(
+  auto* task = new Thread::Task(
       [&](const DataObjectPtr&) -> int {
         {
           // Scoped: the context holds the runner, and must let it go before
@@ -659,11 +682,14 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncOnItsOwnRunnerTest) {
         ended.release();
         return 0;
       },
-      "waits_on_its_own_runner"));
+      "waits_on_its_own_runner");
+  ReleaseWhenDestroyed(task, destroyed);
+  runner->PostTask(task);
 
   ASSERT_TRUE(ended.tryAcquire(1, 60000));
   EXPECT_EQ(exit_code.load(), 0);
   EXPECT_EQ(callbacks.load(), 1);
+  ASSERT_TRUE(destroyed.tryAcquire(1, 60000));
 }
 
 // Several commands waited for together off the application's thread: every
