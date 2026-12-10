@@ -2092,6 +2092,40 @@ TEST_P(GpgCoreEngineTest, GenerateDeleteChurnStress) {
 // `gpg --export-secret-subkeys FPR!...`: the chosen subkeys go out with their
 // secrets and the primary as a stub. Imported again, the key signs and decrypts
 // with them but holds no primary secret, on either engine.
+// A backup of keys none of which has a secret part here is their public keys,
+// on both engines. rPGP used to fail the whole export instead.
+TEST_P(GpgCoreEngineTest, ExportingAllOfPublicOnlyKeysGivesThePublicKeys) {
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  auto& io = KeyImportExportOperation::GetInstance(Channel());
+
+  auto key = GenerateFullKey("export_all_public_only");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto [pub_err, pub] = io.ExportKey(key, false, true, false);
+  ASSERT_TRUE(pub_err.Ok());
+  DeleteKey(key);
+
+  ASSERT_TRUE(io.ImportKey(pub) != nullptr);
+  repo.FlushKeyCache();
+  auto public_only = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(public_only != nullptr);
+  EXPECT_FALSE(public_only->IsPrivateKey());
+
+  const auto [err, data_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        io.ExportAllKeys({public_only}, true, true, done);
+      },
+      30000);
+  EXPECT_TRUE(err.Ok());
+  ASSERT_TRUE(data_object != nullptr && data_object->Check<GFBuffer>());
+  const auto exported =
+      ExtractParams<GFBuffer>(data_object, 0).ConvertToQByteArray();
+  EXPECT_TRUE(exported.startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----"));
+  EXPECT_FALSE(exported.contains("PRIVATE KEY BLOCK"));
+
+  DeleteKey(public_only);
+}
+
 TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
   auto& generation = KeyGenerationOperation::GetInstance(Channel());
   auto& repo = GpgKeyRepository::GetInstance(Channel());

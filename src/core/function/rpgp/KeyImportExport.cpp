@@ -406,7 +406,10 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   auto key_blocks = GetArmoredKeyBlocksForKeys(*key_db, key_ids, secret);
   if (key_blocks.empty()) {
     LOG_E() << "no valid key blocks found for export";
-    return {RpgpError(GFErrorCode::kNO_DATA), {}};
+    // As GnuPG says it: none of the keys has a secret part here.
+    return {
+        RpgpError(secret ? GFErrorCode::kNO_SECRET_KEY : GFErrorCode::kNO_DATA),
+        {}};
   }
 
   // NUL-terminated copies in secure memory: a secret block copied into a
@@ -511,7 +514,11 @@ auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
   if (secret) {
     auto [sec_err, sec_buffer] =
         ExportKeysRpgpImpl(ctx, keys, true, ascii, false, false);
-    if (!sec_err.Ok()) return sec_err;
+    // None of the keys having a secret part leaves the public keys a complete
+    // answer, as on GnuPG.
+    if (!sec_err.Ok() && sec_err.code != GFErrorCode::kNO_SECRET_KEY) {
+      return sec_err;
+    }
 
     buffer.Append(sec_buffer);
   }
