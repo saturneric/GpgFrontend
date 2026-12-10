@@ -935,6 +935,37 @@ TEST(NativeWidgetTest, AWithdrawnModulesInstancesAreDroppedByTheirContainers) {
   GFNativeWidgetUnregister(owner(), "dialog");
 }
 
+// A real frame, not a recorder: the frame closing deletes itself only later,
+// by which time the module's teardown has moved on. The module's widget has
+// to be gone when the withdrawal returns, as it is from a page.
+TEST(NativeWidgetTest, AWithdrawnDialogsWidgetIsGoneWhenTheWithdrawalReturns) {
+  constexpr auto kModule = "com.example.native.withdrawn_dialog";
+  SdkTestContext owner(kModule, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  auto spec = Spec("dialog", GF_NATIVE_DIALOG);
+  spec.create = &CreateDialogWidget;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
+
+  QPointer<UI::Lua::NativeDialog> frame;
+  QPointer<QDialog> widget;
+  RunOnMainThread([&] {
+    frame = new UI::Lua::NativeDialog("main", QString(kModule) + ".dialog", {},
+                                      nullptr);
+    ASSERT_TRUE(frame->Ok());
+    widget = frame->findChild<QDialog*>();
+    ASSERT_FALSE(widget.isNull());
+  });
+
+  RunOnMainThread([&] {
+    UI::NativeInstances::Instance().WithdrawAll(kModule);
+    // Asked before the event loop runs again: no deferred delete yet.
+    EXPECT_TRUE(widget.isNull()) << "the module's widget outlived its module";
+    EXPECT_FALSE(frame.isNull()) << "the frame itself may close as it does";
+  });
+
+  RunOnMainThread([&] { delete frame.data(); });
+  GFNativeWidgetUnregister(owner(), "dialog");
+}
+
 TEST(NativeWidgetTest,
      AModuleDialogOpensAtItsDeclaredSizeAndThenWhereItWasLeft) {
   // The module's widget is a child of the Host's frame, not a window, so it

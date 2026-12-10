@@ -79,6 +79,7 @@ class GF_UI_EXPORT NativeDialog : public GeneralDialog, public NativeContainer {
 
   QString mount_id_;
   quint64 instance_ = 0;
+  QPointer<QWidget> widget_;
   bool closing_ = false;
 };
 

@@ -83,6 +83,7 @@ NativeDialog::NativeDialog(const QString& mount_id, const QString& widget_id,
       MountNativeInstance(this, widget_id, NativeWidgetKind::kDIALOG, args);
   if (!instance.has_value()) return;
   instance_ = instance->id;
+  widget_ = instance->widget;
 
   const auto entry = NativeInstances::Instance().Entry(instance_);
   if (entry.has_value()) {
@@ -149,9 +150,12 @@ void NativeDialog::OnClose() {
 }
 
 void NativeDialog::OnWithdrawn() {
-  // The module is gone: nobody is left to ask whether it may close.
+  // The module is gone: nobody is left to ask whether it may close. Its
+  // widget goes now, as on a page: the frame closing only deletes it later,
+  // after the module's teardown has moved on to state that widget still uses.
   instance_ = 0;
   closing_ = true;
+  delete widget_.data();
   close();
 }
 
