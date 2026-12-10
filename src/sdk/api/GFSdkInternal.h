@@ -84,6 +84,19 @@ inline void ClearOut(T** out) {
   if (out != nullptr) *out = nullptr;
 }
 
+/**
+ * @brief Zero in a scalar out-parameter (an id, a count, a set of bits),
+ *        before anything can refuse.
+ *
+ * The host zeroes these first too, so a caller sees the same value whichever
+ * side refused.
+ */
+template <typename T>
+inline void ZeroOut(T* out) {
+  static_assert(std::is_arithmetic_v<T>, "use ClearOut for a pointer");
+  if (out != nullptr) *out = T{};
+}
+
 }  // namespace gf_sdk_api
 
 /**

@@ -48,6 +48,7 @@ auto GFWebEditorAvailable(GFSDKContext* ctx) -> int {
 auto GFWebEditorCreate(GFSDKContext* ctx, uint64_t instance, void* slot,
                        GFWebEditorEventFn fn, void* user, uint64_t* out_editor)
     -> int {
+  gf_sdk_api::ZeroOut(out_editor);
   GF_SDK_REQUIRE(ctx, web_editor, "GFWebEditorCreate", GF_HTML_VIEW_E_DENIED);
   return g->create(hctx, instance, slot, fn, user, out_editor);
 }
@@ -99,6 +100,8 @@ auto GFWebEditorProviderUnregister(GFSDKContext* ctx, const char* name) -> int {
 auto GFWebEditorProviderResolve(GFSDKContext* ctx, uint64_t editor,
                                 const char* url, GFBufferRef* out_data,
                                 GFBufferRef* out_mime) -> int {
+  gf_sdk_api::ClearOut(out_data);
+  gf_sdk_api::ClearOut(out_mime);
   GF_SDK_REQUIRE(ctx, web_editor_provider, "GFWebEditorProviderResolve",
                  GF_HTML_VIEW_E_DENIED);
   return g->resolve(hctx, editor, url, out_data, out_mime);

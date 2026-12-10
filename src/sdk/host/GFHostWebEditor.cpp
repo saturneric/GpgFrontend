@@ -218,10 +218,12 @@ auto UnregisterProvider(GFHostContextRef ctx, const char* name) -> int {
 
 auto Resolve(GFHostContextRef ctx, uint64_t editor, const char* url,
              GFBufferRef* out_data, GFBufferRef* out_mime) -> int {
-  GATE(ctx, kProviderCaps, "web_editor_provider.resolve",
-       GF_HTML_VIEW_E_DENIED);
+  // Before the gate: a refused caller must not get back what was on its
+  // stack, which it would then release.
   if (out_data != nullptr) *out_data = nullptr;
   if (out_mime != nullptr) *out_mime = nullptr;
+  GATE(ctx, kProviderCaps, "web_editor_provider.resolve",
+       GF_HTML_VIEW_E_DENIED);
   if (url == nullptr || out_data == nullptr || out_mime == nullptr) {
     return GF_HTML_VIEW_E_INVALID;
   }
