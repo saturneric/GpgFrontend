@@ -339,6 +339,64 @@ class GitVersionTest(unittest.TestCase):
         self.assertEqual(v["version"], "2.2.4-1")
         self.assertEqual(v["source"], "override")
 
+    # --- what the configure step depends on (gf_git_version_inputs) ------
+
+    def inputs(self, src=None, defines=()):
+        script = self.tmp / "inputs.cmake"
+        script.write_text(
+            f'include("{SCRIPT.as_posix()}")\n'
+            'find_program(GIT_EXECUTABLE git)\n'
+            'gf_git_version_inputs("${GF_SOURCE_DIR}" _inputs)\n'
+            'foreach(_input IN LISTS _inputs)\n'
+            '  execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${_input}")\n'
+            'endforeach()\n')
+        out = subprocess.run(
+            [CMAKE, f"-DGF_SOURCE_DIR={src or self.repo}", *defines,
+             "-P", str(script)],
+            env=clean_env(), capture_output=True, text=True)
+        if out.returncode != 0:
+            raise AssertionError(out.stderr)
+        return [Path(line).resolve() for line in out.stdout.splitlines()]
+
+    def test_configure_follows_head_branch_and_tags(self):
+        self.commit()
+        self.git("tag", "v2.3.0")
+        git_dir = (self.repo / ".git").resolve()
+        self.assertEqual(self.inputs(), [git_dir / "HEAD",
+                                         git_dir / "refs" / "tags",
+                                         git_dir / "refs" / "heads" / "main"])
+
+    def test_a_packed_branch_is_followed_through_its_directory(self):
+        self.commit()
+        self.git("tag", "v2.3.0")
+        self.git("pack-refs", "--all")
+        git_dir = (self.repo / ".git").resolve()
+        self.assertEqual(self.inputs(), [git_dir / "HEAD",
+                                         git_dir / "packed-refs",
+                                         git_dir / "refs" / "tags",
+                                         git_dir / "refs" / "heads"])
+
+    def test_a_linked_work_tree_has_its_own_head(self):
+        self.commit()
+        linked = self.tmp / "linked"
+        self.git("worktree", "add", "-q", "-b", "side", str(linked))
+        git_dir = (self.repo / ".git").resolve()
+        self.assertEqual(self.inputs(src=linked), [
+            git_dir / "worktrees" / "linked" / "HEAD",
+            git_dir / "refs" / "tags",
+            git_dir / "refs" / "heads" / "side"])
+
+    def test_no_inputs_where_the_work_tree_does_not_decide(self):
+        self.commit()
+        self.git("tag", "v2.3.0")
+        self.assertEqual(self.inputs(defines=[
+            "-DGPGFRONTEND_VERSION_OVERRIDE=2.3.0"]), [])
+        self.assertEqual(self.inputs(defines=[
+            f"-DGPGFRONTEND_VERSION_REV={self.git('rev-parse', 'HEAD')}"]), [])
+        archive = self.tmp / "archive"
+        archive.mkdir()
+        self.assertEqual(self.inputs(src=archive), [])
+
     def test_repository_version_file_is_wired_for_export(self):
         lines = (ROOT / "VERSION").read_text().splitlines()
         self.assertTrue(lines[0].startswith("$Format:%(describe:"))

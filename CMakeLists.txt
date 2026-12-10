@@ -36,6 +36,11 @@ endif()
 # X.Y.Z that project() and every numeric consumer takes.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GitVersion.cmake)
 gf_git_version("${CMAKE_CURRENT_SOURCE_DIR}")
+# Configured again when git moves, so the version, commit and build id follow
+# the work tree rather than the first configure.
+gf_git_version_inputs("${CMAKE_CURRENT_SOURCE_DIR}" _gf_version_inputs)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${_gf_version_inputs})
 message(STATUS "GpgFrontend Version ${GF_VERSION} (from ${GF_VERSION_SOURCE}, build number ${GF_VERSION_BUILD_NUMBER})")
 
 # define project
