@@ -158,4 +158,48 @@ TEST_P(GpgCoreEngineTest, ShellAKeyGroupDeletedFromTheListLeavesItsCategories) {
   groups.Remove(parent_id);
 }
 
+// Deleting a group by its id takes it out of every category it was put in,
+// and only it: another key in the same category stays. Its parents are named
+// before, so a front end can say what loses a member.
+TEST_P(GpgCoreEngineTest, ShellDeleteKeyGroupLeavesOnlyItsCategories) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  auto& categories = KeyCategoryRepository::GetInstance(Channel());
+
+  GpgKeyGroup child("deleted child", {}, {}, {});
+  const auto child_id = child.ID();
+  groups.AddKeyGroup(child);
+  GpgKeyGroup parent("named parent", {}, {}, {});
+  const auto parent_id = parent.ID();
+  groups.AddKeyGroup(parent);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(parent_id, groups.KeyGroup(child_id)));
+
+  const auto work = categories.AddCategory(u"Delete Work"_s);
+  const auto home = categories.AddCategory(u"Delete Home"_s);
+  ASSERT_FALSE(work.isEmpty());
+  ASSERT_FALSE(home.isEmpty());
+  const auto cleanup = qScopeGuard([&] {
+    categories.Remove(work);
+    categories.Remove(home);
+    groups.Remove(child_id);
+    groups.Remove(parent_id);
+  });
+  ASSERT_TRUE(categories.AddKey2Category(work, child_id));
+  ASSERT_TRUE(categories.AddKey2Category(home, child_id));
+  ASSERT_TRUE(categories.AddKey2Category(work, parent_id));
+
+  EXPECT_EQ(Shell::KeyGroupParentNames(Channel(), child_id),
+            QStringList{u"named parent"_s});
+  EXPECT_TRUE(Shell::KeyGroupParentNames(Channel(), parent_id).isEmpty());
+
+  EXPECT_TRUE(Shell::DeleteKeyGroup(Channel(), child_id));
+  EXPECT_EQ(groups.KeyGroup(child_id), nullptr);
+  EXPECT_FALSE(categories.Contains(work, child_id));
+  EXPECT_FALSE(categories.Contains(home, child_id));
+  EXPECT_TRUE(categories.Contains(work, parent_id));
+
+  // One that is not there is not deleted, and changes nothing.
+  EXPECT_FALSE(Shell::DeleteKeyGroup(Channel(), child_id));
+  EXPECT_TRUE(categories.Contains(work, parent_id));
+}
+
 }  // namespace GpgFrontend::Test
