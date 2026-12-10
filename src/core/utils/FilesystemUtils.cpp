@@ -98,16 +98,31 @@ auto IsWindowsUnsafeFileName(const QString &name) -> bool {
          HasWindowsForbiddenFileNameCharacter(name);
 }
 
-auto IsPathInsideDirectory(const QString &path, const QString &dir) -> bool {
-  if (path.isEmpty() || dir.isEmpty()) return false;
+namespace {
+
+enum class PathPlace : uint8_t { kOUTSIDE, kSAME, kUNDER };
+
+auto PlaceOfPath(const QString &path, const QString &dir) -> PathPlace {
+  if (path.isEmpty() || dir.isEmpty()) return PathPlace::kOUTSIDE;
   // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
   // and neither is "<dir>-other".
   const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
   const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
-  if (clean_path == clean_dir) return true;
+  if (clean_path == clean_dir) return PathPlace::kSAME;
   const auto prefix =
       clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
-  return clean_path.startsWith(prefix);
+  return clean_path.startsWith(prefix) ? PathPlace::kUNDER
+                                       : PathPlace::kOUTSIDE;
+}
+
+}  // namespace
+
+auto IsPathInsideDirectory(const QString &path, const QString &dir) -> bool {
+  return PlaceOfPath(path, dir) != PathPlace::kOUTSIDE;
+}
+
+auto IsPathUnderDirectory(const QString &path, const QString &dir) -> bool {
+  return PlaceOfPath(path, dir) == PathPlace::kUNDER;
 }
 
 }  // namespace GpgFrontend

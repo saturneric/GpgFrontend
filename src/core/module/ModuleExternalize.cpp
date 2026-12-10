@@ -48,6 +48,7 @@
 #include "core/module/ModuleSetVerification.h"
 #include "core/module/ModuleTrustRoot.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/FilesystemUtils.h"
 
 // Deliberately absent, and held there by a test: settings, profiles, the
 // trust store, the module manager and the task system. This file transforms
@@ -413,7 +414,7 @@ auto ExternalizeModule(const ModuleExternalizeSpec& spec)
   // the path have something to resolve to.
   const auto input_root = QFileInfo(namespace_dir).canonicalFilePath();
   const auto inside_input = [&input_root](const QString& path) {
-    return path == input_root || path.startsWith(input_root + "/");
+    return IsPathInsideDirectory(path, input_root);
   };
   // Judged through the deepest ancestor that exists, resolved: a symbolic
   // link on the way would otherwise let mkpath create directories inside the

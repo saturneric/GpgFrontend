@@ -62,8 +62,7 @@ auto NormalizedAbsolutePath(const QString& path) -> QString {
 auto IsSameOrUnder(const QString& source, const QString& target,
                    bool source_is_dir) -> bool {
   if (source == target) return true;
-  if (!source_is_dir) return false;
-  return target.startsWith(source + "/");
+  return source_is_dir && IsPathUnderDirectory(target, source);
 }
 
 }  // namespace

@@ -101,4 +101,17 @@ auto GF_CORE_EXPORT IsWindowsUnsafeFileName(const QString& name) -> bool;
 auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
                                           const QString& dir) -> bool;
 
+/**
+ * @brief Whether @p path lies under @p dir and is not @p dir itself, by the
+ * same rule as IsPathInsideDirectory().
+ *
+ * For a path that has to name something inside a folder, a file the folder
+ * holds or a subfolder, never the folder.
+ *
+ * @param path the path to judge
+ * @param dir the directory
+ */
+auto GF_CORE_EXPORT IsPathUnderDirectory(const QString& path,
+                                         const QString& dir) -> bool;
+
 }  // namespace GpgFrontend

@@ -37,6 +37,7 @@
 #include <QSaveFile>
 #include <QUuid>
 
+#include "core/utils/FilesystemUtils.h"
 #include "files/StagingArea.h"
 
 namespace GpgFrontend::Mobile {
@@ -200,8 +201,7 @@ void ShareRetentionStore::drop_orphans() {
 }
 
 auto ShareRetentionStore::inside_root(const QString& path) const -> bool {
-  const auto clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-  return clean.startsWith(root_ + QLatin1Char('/'));
+  return IsPathUnderDirectory(path, root_);
 }
 
 void ShareRetentionStore::load() {

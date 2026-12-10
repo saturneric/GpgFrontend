@@ -360,6 +360,18 @@ TEST_F(GFCoreTest, InsideAppDataIsJudgedBySegments) {
   EXPECT_FALSE(IsPathInsideDirectory("", "/data/app"));
 }
 
+// The strict form every "a file in this folder" check uses: the folder itself
+// is not under itself, and the same cleaning applies.
+TEST_F(GFCoreTest, UnderADirectoryExcludesTheDirectory) {
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/", "/data/app"));
+  EXPECT_TRUE(IsPathUnderDirectory("/data/app/f.txt", "/data/app"));
+  EXPECT_TRUE(IsPathUnderDirectory("/data/app/./dbs/x", "/data/app/"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/../app", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app-other/f", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/f", ""));
+}
+
 // A managed database's folder is one plain name under dbs/: never a path, a
 // control character or a Windows device name.
 TEST_F(GFCoreTest, ManagedKeyDatabasePathRefusesNamesThatAreNoFolder) {

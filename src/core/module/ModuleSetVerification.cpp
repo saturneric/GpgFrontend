@@ -37,6 +37,7 @@
 #include "core/module/ModuleManager.h"
 #include "core/module/ModuleNamespace.h"
 #include "core/module/ModuleTrustRoot.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace GpgFrontend::Module {
 
@@ -202,7 +203,7 @@ auto FindNativeModuleBinariesOutside(const QString& root,
     if (!IsModuleLibraryFileName(info.fileName())) continue;
 
     const auto path = info.canonicalFilePath();
-    if (!allowed.isEmpty() && path.startsWith(allowed + "/")) continue;
+    if (IsPathUnderDirectory(path, allowed)) continue;
 
     found.append(path);
   }
