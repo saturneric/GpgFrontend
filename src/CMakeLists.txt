@@ -28,9 +28,16 @@ if(APPLE)
   add_compile_definitions("_GNU_SOURCE")
 endif()
 
-# Introduce GpgME
+# Introduce GpgME. 1.24.0 is the first with GPGME_CREATE_ADSK, which the
+# GnuPG engine uses; an older one fails at configure time with its version
+# rather than later in the compiler. A build that links the bundled copy finds
+# the system's here too, whatever its age, so the floor is not asked of it.
 if(GF_ENGINE_GNUPG)
-  find_package(Gpgme REQUIRED)
+  if(BUILD_AND_STATIC_LINK_GPGME)
+    find_package(Gpgme REQUIRED)
+  else()
+    find_package(Gpgme 1.24.0 REQUIRED)
+  endif()
 endif()
 
 # Introduce libsodium
