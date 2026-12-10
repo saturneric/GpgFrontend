@@ -30,6 +30,8 @@
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <atomic>
+#include <thread>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -880,6 +882,47 @@ TEST(TaskLifeCycleTest, AHeldTaskThatThrowsStillEnds) {
 
   PollUntil([&] { return destroyed->load(); }, 10000);
   EXPECT_TRUE(destroyed->load());
+}
+
+// A task that holds its life cycle may end on two paths at once (it finished,
+// and it was stopped from outside). Only the first end counts: the second
+// would run the callback again and reach the task after it was deleted.
+TEST(TaskLifeCycleTest, AHeldTaskThatEndsTwiceEndsOnce) {
+  struct Seen {
+    std::atomic<int> callbacks{0};
+    std::atomic<int> rtn{Thread::Task::kInitialRTN};
+    std::atomic<bool> destroyed{false};
+  };
+  class TwiceEndingTask : public Thread::Task {
+   public:
+    explicit TwiceEndingTask(Thread::Task::TaskCallback callback)
+        : Task({}, "twice_ending_task", nullptr, std::move(callback)) {
+      HoldOnLifeCycle(true);
+    }
+    auto Run() -> int override {
+      emit SignalTaskShouldEnd(0);
+      emit SignalTaskShouldEnd(1);
+      return 0;
+    }
+  };
+
+  auto seen = std::make_shared<Seen>();
+  auto* task = new TwiceEndingTask([seen](int rtn, const DataObjectPtr&) {
+    seen->rtn = rtn;
+    ++seen->callbacks;
+  });
+  QObject::connect(task, &QObject::destroyed,
+                   [seen]() { seen->destroyed = true; });
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+
+  PollUntil([&] { return seen->destroyed.load(); }, 10000);
+  // Room for a second end, had it been delivered.
+  PollUntil([] { return false; }, 200);
+  EXPECT_TRUE(seen->destroyed.load());
+  EXPECT_EQ(seen->callbacks.load(), 1);
+  EXPECT_EQ(seen->rtn.load(), 0);
 }
 
 // Cancel drops a task that has not started: its runnable never runs and its
