@@ -379,6 +379,9 @@ inline auto HumanSize(qint64 bytes) -> QString {
 struct Command {
   QString program;
   QStringList arguments;
+  /// Called with the command's result. May be left null when nobody needs
+  /// it: the command still runs. (The C contract skips a context whose
+  /// callback is NULL, so @ref RunCommands supplies one that ignores it.)
   GFCommandExecuteCallback callback = nullptr;
   void* data = nullptr; /**< passed to @ref callback; the caller frees it */
 };
@@ -415,7 +418,11 @@ inline auto RunCommands(GFSDKContext* ctx, const QList<Command>& commands)
     contexts[i].cmd = keep[i].front().data();
     contexts[i].argc = static_cast<int32_t>(argv[i].size());
     contexts[i].argv = argv[i].data();
-    contexts[i].cb = commands[i].callback;
+    // process.execute skips a context with no callback, so a command given
+    // none would silently never run while the batch still reported success.
+    contexts[i].cb = commands[i].callback != nullptr
+                         ? commands[i].callback
+                         : [](void*, int, const char*, const char*) {};
     contexts[i].data = commands[i].data;
     batch[i] = &contexts[i];
   }

@@ -92,11 +92,13 @@ void GFExecuteCommandBatchSync(const QByteArray& module,
     core_contexts.append(
         {GFStrView(sdk_context->cmd), args,
          [module, data = sdk_context->data, cb = sdk_context->cb](
-             int exit_code, const QString& out, const QString& err) {
+             int exit_code, const QByteArray& out, const QByteArray& err) {
            // The callback is module code, run on the process runner: entered
            // through the gates and attributed, like every other callback.
+           // The bytes as the program wrote them: a detour through QString
+           // turned every byte that is not UTF-8 into U+FFFD.
            gf_sdk_internal::EnterModule(module, [&]() {
-             cb(data, exit_code, out.toUtf8(), err.toUtf8());
+             cb(data, exit_code, out.constData(), err.constData());
            });
          }});
   }
