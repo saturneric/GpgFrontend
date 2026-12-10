@@ -33,6 +33,8 @@
 #include <QTemporaryDir>
 #include <algorithm>
 
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "core/profile/ProfileMarker.h"
 #include "core/profile/ProfileMigration.h"
 #include "core/utils/BuildInfoUtils.h"
@@ -158,6 +160,80 @@ TEST(ProfileMarkerRecoveryTest, TheUuidIsSalvagedFromATruncatedMarker) {
 TEST(ProfileMigrationPlanTest, MissingMarkerIsAFirstRunNotAFailure) {
   const auto plan = PlanProfileMigration(ProfileMarker{}, false, 2, {});
   EXPECT_EQ(plan.verdict, ProfileMigrationVerdict::kNONE);
+}
+
+namespace {
+
+/// The file panel keys as they are now, put back when the test ends.
+class FilePanelKeysGuard {
+ public:
+  FilePanelKeysGuard() {
+    auto settings = GetSettings();
+    for (const auto* key : {kNewKey, kOldKey}) {
+      if (settings.contains(key)) saved_.insert(key, settings.value(key));
+    }
+    settings.remove(kNewKey);
+    settings.remove(kOldKey);
+    settings.sync();
+  }
+  ~FilePanelKeysGuard() {
+    auto settings = GetSettings();
+    settings.remove(kNewKey);
+    settings.remove(kOldKey);
+    for (auto it = saved_.cbegin(); it != saved_.cend(); ++it) {
+      settings.setValue(it.key(), it.value());
+    }
+    settings.sync();
+  }
+  FilePanelKeysGuard(const FilePanelKeysGuard&) = delete;
+  auto operator=(const FilePanelKeysGuard&) -> FilePanelKeysGuard& = delete;
+
+  static constexpr auto kNewKey = SettingItems::kFilePanelDefaultPathMode.key;
+  static constexpr auto kOldKey =
+      SettingItems::kFilePanelDefaultPathMode.legacy_key;
+
+ private:
+  QMap<QString, QVariant> saved_;
+};
+
+}  // namespace
+
+// A profile from before markers (v2.1.10 to v2.2.1) has no version to climb
+// from, yet its file panel choice is still under the old key.
+TEST(ProfileMigrationUnmarkedTest, AnOldFilePanelChoiceIsKept) {
+  const FilePanelKeysGuard guard;
+  {
+    auto settings = GetSettings();
+    settings.setValue(FilePanelKeysGuard::kOldKey, false);
+    settings.sync();
+  }
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_EQ(GetSettings().value(FilePanelKeysGuard::kNewKey).toString(),
+            QString("cwd"));
+}
+
+// A new profile holds no old key, and gets no value written for it.
+TEST(ProfileMigrationUnmarkedTest, ANewProfileIsLeftAlone) {
+  const FilePanelKeysGuard guard;
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_FALSE(GetSettings().contains(FilePanelKeysGuard::kNewKey));
+}
+
+// A choice already made under the new key is not touched.
+TEST(ProfileMigrationUnmarkedTest, ANewKeyWins) {
+  const FilePanelKeysGuard guard;
+  {
+    auto settings = GetSettings();
+    settings.setValue(FilePanelKeysGuard::kOldKey, false);
+    settings.setValue(FilePanelKeysGuard::kNewKey, QString("home"));
+    settings.sync();
+  }
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_EQ(GetSettings().value(FilePanelKeysGuard::kNewKey).toString(),
+            QString("home"));
 }
 
 TEST(ProfileMigrationPlanTest, EqualVersionsNeedNothing) {

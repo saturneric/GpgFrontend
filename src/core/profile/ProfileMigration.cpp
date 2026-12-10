@@ -76,6 +76,16 @@ auto MigrateFilePanelDefaultPathMode(const QString&)
 
 }  // namespace
 
+auto MigrateUnmarkedProfileSettings() -> ProfileMigrationOutcome {
+  // Only a setting the profile really holds under its old name: a new profile
+  // holds none, and must keep the defaults it would otherwise get.
+  if (!GetSettings().contains(
+          SettingItems::kFilePanelDefaultPathMode.legacy_key)) {
+    return {};
+  }
+  return MigrateFilePanelDefaultPathMode({});
+}
+
 auto AllProfileMigrations() -> QList<ProfileMigration> {
   // Every kPRE_KEY rung comes before every kPOST_KEY one. The loader runs the
   // first stage before the key and the second after it, then stamps the

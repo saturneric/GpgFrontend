@@ -426,6 +426,17 @@ auto ProfileLoader::run_migrations(int schema_version,
     return false;
   }
 
+  // No marker: nothing to climb from, but a profile from before markers may
+  // hold settings under their old names. Before the identity is stamped.
+  if (!marker.has_value() && stage == ProfileMigrationStage::kPRE_KEY) {
+    const auto outcome = MigrateUnmarkedProfileSettings();
+    if (!outcome.ok) {
+      delegate_->Report({ProfileLoadFailure::kUPGRADE_FAILED, path,
+                         outcome.detail, "unmarked-profile-settings"});
+      return false;
+    }
+  }
+
   if (plan.verdict != ProfileMigrationVerdict::kUPGRADE) return true;
 
   const auto result =

@@ -209,6 +209,18 @@ auto GF_CORE_EXPORT RunProfileMigration(const QString &profile_root,
     -> ProfileMigrationResult;
 
 /**
+ * @brief Convert the settings of a profile that has no marker.
+ *
+ * A profile written before markers existed (v2.1.10 to v2.2.1) has no layout
+ * version to climb from, and the loader stamps the current one on it. Its
+ * settings may still be under their old names: those the ladder renames are
+ * converted here, and only when the profile holds them.
+ *
+ * @return what the conversion did
+ */
+auto GF_CORE_EXPORT MigrateUnmarkedProfileSettings() -> ProfileMigrationOutcome;
+
+/**
  * @brief Every rung this build carries.
  *
  * Deliberately empty for now. The empty ladder is not a placeholder to be
