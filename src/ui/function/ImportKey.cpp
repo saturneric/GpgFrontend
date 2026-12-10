@@ -40,6 +40,7 @@
 #include "ui/UISignalStation.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
+#include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
@@ -106,7 +107,7 @@ void ImportKeyBackupFrom(QWidget* parent, int channel,
 
     auto opened = std::make_shared<Shell::KeyBackupImport>();
     const QPointer<QWidget> window(parent);
-    GpgOperaHelper::RunOffGuiThread(
+    const auto err = GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, [=]() -> GFError {
           *opened = Shell::ImportKeyBackup(channel, backup, in_buffer, code);
@@ -115,6 +116,12 @@ void ImportKeyBackupFrom(QWidget* parent, int channel,
     // The window may have closed during the wait; what follows is shown
     // without it then.
     parent = window.data();
+    // The import never ran (the key database went away, say): its empty
+    // result read as a success.
+    if (!err.Ok()) {
+      RaiseFailureMessageBox(parent, err);
+      return;
+    }
 
     switch (opened->problem) {
       case Shell::KeyBackupProblem::kNone:
@@ -169,12 +176,17 @@ void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
   // was.
   if (from_window) {
     const QPointer<QWidget> window(parent);
-    GpgOperaHelper::RunOffGuiThread(
+    const auto err = GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, import);
     // The window may have closed during the wait; the report then opens
     // without it.
     parent = window.data();
+    // The import never ran: its empty result said "No keys found".
+    if (!err.Ok()) {
+      RaiseFailureMessageBox(parent, err);
+      return;
+    }
   } else {
     import();
   }
