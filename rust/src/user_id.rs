@@ -146,6 +146,19 @@ fn add_user_id_at(
 ) -> Result<Zeroizing<String>, GfrStatus> {
     let (mut skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
     crate::key::refuse_forbidden_signer(skey.primary_key.public_params())?;
+    // A second packet with the same text would be a second User ID that set
+    // primary and revoke never reach, and that delete removes with the first.
+    // GnuPG refuses it too. This also covers renaming one User ID onto
+    // another's text, and a revoked one, which is never re-certified.
+    if skey
+        .details
+        .users
+        .iter()
+        .any(|u| u.id.id() == new_uid_str.as_bytes())
+    {
+        crate::err::set_last_error("the key already has this User ID");
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
     let pwd = unlock_primary_password(channel, &skey.primary_key, "Add User ID", fetch_cb)?;
 
     let new_uid = pgp::packet::UserId::from_str(PacketHeaderVersion::New, new_uid_str)
@@ -738,6 +751,32 @@ mod user_id_tests {
         let uid = base_uid();
         let out = update_user_id_internal(0, &base_key(), &uid, &uid, None).expect("no-op rename");
         assert_eq!(uids_of(&out), vec![uid]);
+    }
+
+    #[test]
+    fn adding_a_user_id_the_key_already_has_is_refused() {
+        let block = two_uid_key();
+        let before = uids_of(&block);
+        for uid in [base_uid(), "Second <second@example.test>".to_string()] {
+            crate::err::clear_last_error();
+            assert_eq!(
+                add_user_id_internal(0, &block, &uid, None).err(),
+                Some(GfrStatus::ErrorInvalidInput),
+                "{uid}"
+            );
+            assert!(crate::err::last_error().contains("already has this User ID"));
+        }
+        assert_eq!(uids_of(&block), before);
+    }
+
+    #[test]
+    fn renaming_a_user_id_onto_another_one_is_refused() {
+        let block = two_uid_key();
+        assert_eq!(
+            update_user_id_internal(0, &block, &base_uid(), "Second <second@example.test>", None)
+                .err(),
+            Some(GfrStatus::ErrorInvalidInput)
+        );
     }
 
     #[test]
