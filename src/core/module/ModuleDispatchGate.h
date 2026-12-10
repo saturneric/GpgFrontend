@@ -80,6 +80,17 @@ class GF_CORE_EXPORT ModuleDispatchGate {
   [[nodiscard]] auto InFlight() -> int;
 
   /**
+   * @brief How many of the calls inside are the CALLING thread's own.
+   *
+   * WaitQuiescent() does not wait for these, so a thread that is about to
+   * free what module code uses must ask this as well: non-zero means a frame
+   * of that module is further up its own stack -- the module runner spinning
+   * a nested event loop inside the module, say -- and that frame resumes
+   * after whatever this thread does now.
+   */
+  [[nodiscard]] auto HeldByCurrentThread() const -> int;
+
+  /**
    * @brief Wait until no call is inside module code.
    *
    * Calls the WAITING thread itself is inside are not waited for: a thread

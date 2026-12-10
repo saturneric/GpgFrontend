@@ -28,6 +28,7 @@
 
 #include "ModuleManager.h"
 
+#include <QDeadlineTimer>
 #include <algorithm>
 #include <atomic>
 #include <map>
@@ -837,13 +838,30 @@ class ModuleManager::Impl {
 
   auto DeactivateAndUnregisterAllForShutdown() -> QStringList {
     const auto ids = ListAllRegisteredModuleID();
-    for (const auto& id : ids) deactivate_now(id, false);
+    DeactivateAndUnregisterForShutdown(ids);
+    return ids;
+  }
+
+  void DeactivateAndUnregisterForShutdown(const QStringList& ids) {
+    // One drain deadline for all of them, not one each. Nothing new enters
+    // any module once shutdown has closed the process gate, so the calls
+    // inside every module drain at the same time, and the caller waits for
+    // one drain plus the hooks: a fresh deadline per module outlasted that
+    // with two stuck modules, and teardown went on beside a runner still
+    // inside a module.
+    const QDeadlineTimer drain(kModuleEntryDrainTimeoutMs);
+    for (const auto& id : ids) {
+      deactivate_now(
+          id, false,
+          static_cast<int>(std::max<qint64>(0, drain.remainingTime())));
+    }
+    // A module whose calls did not drain keeps its unregister hook too; see
+    // Module::UnRegister().
     for (const auto& id : ids) {
       if (auto module = SearchModule(id); module != nullptr) {
         module->UnRegister();
       }
     }
-    return ids;
   }
 
   auto UpsertRTValue(Namespace n, Key k, std::any v) -> bool {
@@ -1118,8 +1136,11 @@ class ModuleManager::Impl {
       // A deactivation that timed out waiting for calls inside the module
       // skipped its hook and left them running. Opening the gate again would
       // let new calls in beside those, into a module whose deactivate never
-      // ran. The gate's lock never takes this one, so nesting it is safe.
-      if (!ModuleEntryGate(id).WaitQuiescent(0)) {
+      // ran -- and activate() would run under such a call when it is on this
+      // thread's own stack. The gate's lock never takes this one, so nesting
+      // it is safe.
+      if (!ModuleEntryGate(id).WaitQuiescent(0) ||
+          ModuleEntryGate(id).HeldByCurrentThread() > 0) {
         LOG_W() << "refusing to activate module" << id
                 << ": calls from its previous activation are still inside it";
         return false;
@@ -1148,7 +1169,9 @@ class ModuleManager::Impl {
     return false;
   }
 
-  auto deactivate_now(const ModuleIdentifier& id, bool revoke) -> bool {
+  auto deactivate_now(const ModuleIdentifier& id, bool revoke,
+                      int drain_timeout_ms = kModuleEntryDrainTimeoutMs)
+      -> bool {
     // Declared first, so it runs after every lock below has been released.
     const auto publish = qScopeGuard([&]() { publish_module(id); });
 
@@ -1169,7 +1192,7 @@ class ModuleManager::Impl {
 
     publish_module(id);  // Deactivating
     // Cannot be refused: whatever the module says, it is inactive after this.
-    if (const auto rc = module->Deactivate(revoke); rc != 0) {
+    if (const auto rc = module->Deactivate(revoke, drain_timeout_ms); rc != 0) {
       LOG_W() << "module" << id
               << "reported a failure while deactivating:" << rc;
     }
@@ -1356,6 +1379,11 @@ void ModuleManager::DeactivateModule(ModuleIdentifier id,
 
 auto ModuleManager::DeactivateAndUnregisterAllForShutdown() -> QStringList {
   return p_->DeactivateAndUnregisterAllForShutdown();
+}
+
+void ModuleManager::DeactivateAndUnregisterForShutdown(
+    const QStringList& module_ids) {
+  p_->DeactivateAndUnregisterForShutdown(module_ids);
 }
 
 auto ModuleManager::UpsertRTValue(Namespace n, Key k, std::any v) -> bool {

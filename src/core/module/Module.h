@@ -45,6 +45,11 @@ using ModuleVersion = QString;
 using ModuleMetaData = QMap<QString, QString>;
 using ModulePtr = QSharedPointer<Module>;
 
+/// How long a deactivation waits, by default, for calls already inside the
+/// module. Bounded, because such a call may itself be waiting on the thread
+/// doing the waiting.
+inline constexpr int kModuleEntryDrainTimeoutMs = 3000;
+
 /**
  * @brief One loaded module: its library, its self-description and its
  *        signed manifest, and the calls that enter it.
@@ -110,15 +115,25 @@ class GF_CORE_EXPORT Module {
    * Cannot be refused: whatever the module returns, it is inactive after
    * this. If calls already inside it do not finish in time, its deactivate()
    * is NOT called -- it would free state those calls are still using -- and
-   * the module stays inert behind its closed gate.
+   * the module stays inert behind its closed gate. The same holds when one
+   * of those calls is on the CALLING thread's own stack: it resumes after
+   * this returns.
    *
    * @param revoke also revoke the grant. False only at shutdown, where the
    *        module's final unregister hook still runs after this.
+   * @param drain_timeout_ms how long to wait for the calls inside
    * @return the module's own result, or -1 on a drain timeout
    */
-  auto Deactivate(bool revoke) -> int;
+  auto Deactivate(bool revoke,
+                  int drain_timeout_ms = kModuleEntryDrainTimeoutMs) -> int;
 
-  /// Final teardown hook. No module code runs after it.
+  /**
+   * @brief Final teardown hook. No module code runs after it.
+   *
+   * Skipped, returning -1, while a call is still inside the module -- one a
+   * timed-out deactivation left there, or one on the calling thread's own
+   * stack: the hook frees what that call is using.
+   */
   auto UnRegister() -> int;
 
   /// Revoke the grant, if this instance holds one. Idempotent.

@@ -85,6 +85,11 @@ auto ModuleDispatchGate::InFlight() -> int {
   return in_flight_;
 }
 
+auto ModuleDispatchGate::HeldByCurrentThread() const -> int {
+  // Thread-local, and written only by this thread: no lock needed.
+  return HeldByThisThread().value(this, 0);
+}
+
 auto ModuleDispatchGate::WaitQuiescent(int timeout_ms) -> bool {
   QMutexLocker locker(&mutex_);
 

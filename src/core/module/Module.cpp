@@ -47,14 +47,6 @@
 
 namespace GpgFrontend::Module {
 
-namespace {
-
-/// How long a deactivation waits for calls already inside the module. Bounded,
-/// because such a call may itself be waiting on the thread doing the waiting.
-constexpr int kEntryDrainTimeoutMs = 3000;
-
-}  // namespace
-
 class Module::Impl {
  public:
   Impl(std::unique_ptr<QLibrary> module_library, QString module_hash)
@@ -183,7 +175,7 @@ class Module::Impl {
     // A module that refused to activate is not running: it goes back to
     // exactly where it started, whatever it registered on the way.
     if (rc != 0) {
-      withdraw();
+      withdraw(kModuleEntryDrainTimeoutMs);
       ReleaseGrant();
     }
     return rc;
@@ -199,13 +191,13 @@ class Module::Impl {
     return rc;
   }
 
-  auto Deactivate(bool revoke) -> int {
+  auto Deactivate(bool revoke, int drain_timeout_ms) -> int {
     if (api_ == nullptr) return -1;
 
     // Nothing enters the module from here on, and nothing the host holds for
     // it can reach it again -- BEFORE its own hook runs, so that hook never
     // races a host call into the state it is tearing down.
-    const auto drained = withdraw();
+    const auto drained = withdraw(drain_timeout_ms);
 
     int rc = 0;
     if (!drained) {
@@ -226,6 +218,15 @@ class Module::Impl {
 
   auto UnRegister() -> int {
     if (api_ == nullptr) return -1;
+    // The final hook frees what a call into the module uses, so it waits for
+    // none and runs beside none: a call a timed-out deactivation left inside
+    // would resume in freed state, which is why that deactivation skipped
+    // its own hook.
+    if (gate().HeldByCurrentThread() > 0 || !gate().WaitQuiescent(0)) {
+      LOG_W() << "module" << identifier_
+              << "still has calls inside it; its unregister hook is skipped";
+      return -1;
+    }
     // Returns void in the table: final teardown has nothing useful to report.
     const auto attributed = attribution();
     if (api_->unregister == nullptr) return 0;
@@ -362,12 +363,17 @@ class Module::Impl {
    * @brief Stop every host-to-module path and withdraw what the host holds.
    *
    * Idempotent. @return false when calls already inside the module did not
-   * finish in time.
+   * finish within @p timeout_ms, or one of them is this thread's own.
    */
-  auto withdraw() -> bool {
+  auto withdraw(int timeout_ms) -> bool {
     gate().Close();
     ModuleSdkNotifyDeactivated(identifier_utf8_.constData());
-    return gate().WaitQuiescent(kEntryDrainTimeoutMs);
+    // A frame of this module further up this thread's own stack -- the
+    // module runner inside the module's code, spinning a nested event loop
+    // that ran this deactivation -- cannot be waited for, and is not drained
+    // either: it resumes once this returns, in whatever state is left.
+    if (gate().HeldByCurrentThread() > 0) return false;
+    return gate().WaitQuiescent(timeout_ms);
   }
 
   /// Validate a module's self-description. Leaves api_ null on refusal.
@@ -438,7 +444,9 @@ auto Module::Exec(const EventReference& event) -> int {
   return p_->Exec(event);
 }
 
-auto Module::Deactivate(bool revoke) -> int { return p_->Deactivate(revoke); }
+auto Module::Deactivate(bool revoke, int drain_timeout_ms) -> int {
+  return p_->Deactivate(revoke, drain_timeout_ms);
+}
 
 auto Module::UnRegister() -> int { return p_->UnRegister(); }
 

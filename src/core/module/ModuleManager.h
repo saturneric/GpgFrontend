@@ -373,9 +373,17 @@ class GF_CORE_EXPORT ModuleManager
    * only thing entering module code while it runs. Grants are kept: the
    * unregister hooks still log through them. The caller revokes them after.
    *
+   * The modules share ONE drain deadline (kModuleEntryDrainTimeoutMs) for
+   * the calls still inside them, so the whole of this fits the caller's
+   * bound however many modules are stuck. A module whose calls did not
+   * drain keeps both of its hooks: they would free what those calls use.
+   *
    * @return the ids of every registered module
    */
   auto DeactivateAndUnregisterAllForShutdown() -> QStringList;
+
+  /// The same, for @p module_ids only. Shutdown only, on the module runner.
+  void DeactivateAndUnregisterForShutdown(const QStringList& module_ids);
 
   auto UpsertRTValue(Namespace ns, Key key, std::any value) -> bool;
 

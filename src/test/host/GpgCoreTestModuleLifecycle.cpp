@@ -29,7 +29,9 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <atomic>
+#include <functional>
 #include <future>
 #include <optional>
 #include <stdexcept>
@@ -268,6 +270,26 @@ void DrainModuleRunner() {
           "test/drain"));
   ASSERT_EQ(finished.wait_for(std::chrono::seconds(10)),
             std::future_status::ready);
+}
+
+/// Run @p fn on the module runner, wait for it, and return what it returned.
+/// False when it did not finish in time.
+auto OnModuleRunner(const std::function<bool()>& fn) -> bool {
+  auto done = std::make_shared<std::promise<bool>>();
+  auto finished = done->get_future();
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Module)
+      ->PostTask(new Thread::Task(
+          [done, fn](const DataObjectPtr&) -> int {
+            done->set_value(fn());
+            return 0;
+          },
+          "test/on-runner"));
+  if (finished.wait_for(std::chrono::seconds(10)) !=
+      std::future_status::ready) {
+    return false;
+  }
+  return finished.get();
 }
 
 auto Manager() -> Module::ModuleManager& {
@@ -851,6 +873,95 @@ TEST(ModuleLifecycleTest, AnExceptionOutOfDeactivateStillDeactivates) {
   EXPECT_FALSE(Manager().IsModuleActivated(M::Id()));
   EXPECT_FALSE(HasCommand(M::Id() + ".probe"));
   EXPECT_TRUE(Module::ModuleEntryGate(M::Id()).IsClosed());
+}
+
+// A deactivation run by a thread that is itself inside the module -- the
+// module runner spinning a nested event loop in the module's own code, which
+// runs the deactivation queued behind it -- counted as drained, because the
+// wait does not wait for the waiting thread. The hook then ran under a live
+// frame of the module, and that frame resumed in what the hook had freed.
+TEST(ModuleLifecycleTest, ADeactivationUnderTheModulesOwnFrameSkipsItsHook) {
+  using M = ProbeModule<26>;
+  M::Register();
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(M::Id()));
+
+  // The runner enters the module and stays inside, as it does while the
+  // module's code spins a loop.
+  auto& own = Module::ModuleEntryGate(M::Id());
+  ASSERT_TRUE(OnModuleRunner([&own]() { return own.TryEnter(); }));
+
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_FALSE(Manager().IsModuleActivated(M::Id()));
+  EXPECT_EQ(M::P().deactivates, 0)
+      << "the hook ran under a live frame of the module";
+
+  // Nor is it activated under that frame.
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_FALSE(Manager().IsModuleActivated(M::Id()));
+  EXPECT_EQ(M::P().activates, 1);
+
+  ASSERT_TRUE(OnModuleRunner([&own]() {
+    own.Leave();
+    return true;
+  }));
+  Manager().ActiveModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_TRUE(Manager().IsModuleActivated(M::Id()));
+  Manager().DeactivateModule(M::Id());
+  DrainModuleRunner();
+  EXPECT_EQ(M::P().deactivates, 1);
+}
+
+// Shutdown gave each module a drain deadline of its own, inside a caller that
+// waits a fixed 5 s for all of them: two modules with a call stuck inside
+// outlasted it, and teardown went on beside a runner still inside a module.
+// It also ran the unregister hook of a module whose deactivate hook had been
+// skipped for exactly that call, freeing what the call was using.
+TEST(ModuleLifecycleTest, ShutdownSharesOneDrainAndSparesAModuleStillInUse) {
+  using A = ProbeModule<27>;
+  using B = ProbeModule<28>;
+  using Idle = ProbeModule<29>;
+  A::Register();
+  B::Register();
+  Idle::Register();
+  Manager().ActiveModule(A::Id());
+  Manager().ActiveModule(B::Id());
+  Manager().ActiveModule(Idle::Id());
+  DrainModuleRunner();
+  ASSERT_TRUE(Manager().IsModuleActivated(A::Id()));
+  ASSERT_TRUE(Manager().IsModuleActivated(B::Id()));
+  ASSERT_TRUE(Manager().IsModuleActivated(Idle::Id()));
+
+  // A call into each of two modules that does not return.
+  auto& a = Module::ModuleEntryGate(A::Id());
+  auto& b = Module::ModuleEntryGate(B::Id());
+  ASSERT_TRUE(a.TryEnter());
+  ASSERT_TRUE(b.TryEnter());
+
+  QElapsedTimer elapsed;
+  elapsed.start();
+  ASSERT_TRUE(OnModuleRunner([]() {
+    Manager().DeactivateAndUnregisterForShutdown(
+        {A::Id(), B::Id(), Idle::Id()});
+    return true;
+  }));
+  EXPECT_LT(elapsed.elapsed(), 2 * Module::kModuleEntryDrainTimeoutMs)
+      << "each stuck module waited a drain of its own";
+
+  EXPECT_EQ(A::P().deactivates, 0);
+  EXPECT_EQ(B::P().deactivates, 0);
+  EXPECT_EQ(A::P().unregisters, 0)
+      << "unregistered beside a call still inside it";
+  EXPECT_EQ(B::P().unregisters, 0);
+  EXPECT_EQ(Idle::P().deactivates, 1);
+  EXPECT_EQ(Idle::P().unregisters, 1);
+
+  a.Leave();
+  b.Leave();
 }
 
 }  // namespace GpgFrontend::Test
