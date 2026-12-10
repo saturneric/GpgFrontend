@@ -1669,6 +1669,36 @@
         <source>A file could not be written there.</source>
         <translation>Nie można tam zapisać pliku.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="244"/>
+        <source>It unpacks to more than the app can take at once.</source>
+        <translation>Po rozpakowaniu zajmuje więcej, niż aplikacja może przyjąć naraz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="248"/>
+        <source>It holds more files than the app can take at once.</source>
+        <translation>Zawiera więcej plików, niż aplikacja może przyjąć naraz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="251"/>
+        <source>A name in it cannot be used for a file here.</source>
+        <translation>Jednej z zawartych w nim nazw nie można tu użyć dla pliku.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="254"/>
+        <source>It holds two files of the same name.</source>
+        <translation>Zawiera dwa pliki o tej samej nazwie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="260"/>
+        <source>It holds something other than files and folders.</source>
+        <translation>Zawiera coś innego niż pliki i foldery.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/files/FolderArchive.cpp" line="264"/>
+        <source>It could not be unpacked here. There may not be enough room.</source>
+        <translation>Nie udało się go tu rozpakować. Być może brakuje miejsca.</translation>
+    </message>
 </context>
 <context>
     <name>GenerateSheet</name>
@@ -22504,6 +22534,15 @@ Otworzyć go w przeglądarce?</translation>
         <source>Import</source>
         <translation>Importuj</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/ProfileSheet.qml" line="63"/>
+        <source>Use at least %n characters.</source>
+        <translation>
+            <numerusform>Użyj co najmniej %n znaku.</numerusform>
+            <numerusform>Użyj co najmniej %n znaków.</numerusform>
+            <numerusform>Użyj co najmniej %n znaków.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ProfilesPage</name>
@@ -26327,6 +26366,60 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <source>Signed as %1</source>
         <translation>Podpisane jako %1</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="197"/>
+        <source>%n done</source>
+        <translation>
+            <numerusform>Gotowe: %n</numerusform>
+            <numerusform>Gotowe: %n</numerusform>
+            <numerusform>Gotowe: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="198"/>
+        <source>%n failed</source>
+        <translation>
+            <numerusform>Nie powiodło się: %n</numerusform>
+            <numerusform>Nie powiodło się: %n</numerusform>
+            <numerusform>Nie powiodło się: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="199"/>
+        <source>%n cancelled</source>
+        <translation>
+            <numerusform>Anulowano: %n</numerusform>
+            <numerusform>Anulowano: %n</numerusform>
+            <numerusform>Anulowano: %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="200"/>
+        <source>%n to go</source>
+        <translation>
+            <numerusform>Pozostał %n</numerusform>
+            <numerusform>Pozostały %n</numerusform>
+            <numerusform>Pozostało %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="208"/>
+        <source>%1: %n file(s)</source>
+        <translation>
+            <numerusform>%1: %n plik</numerusform>
+            <numerusform>%1: %n pliki</numerusform>
+            <numerusform>%1: %n plików</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/SheetHost.qml" line="209"/>
+        <source>%1: %2 of %n file(s)</source>
+        <translation>
+            <numerusform>%1: %2 z %n pliku</numerusform>
+            <numerusform>%1: %2 z %n plików</numerusform>
+            <numerusform>%1: %2 z %n plików</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Shell</name>
@@ -26550,6 +26643,15 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <location filename="../../../../src/mob/qml/components/StatusSheet.qml" line="314"/>
         <source>It was not signed: there was no signature to check.</source>
         <translation>Nie był podpisany: nie było podpisu do sprawdzenia.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../../../src/mob/qml/components/StatusSheet.qml" line="218"/>
+        <source>%1 · %n file(s)</source>
+        <translation>
+            <numerusform>%1 · %n plik</numerusform>
+            <numerusform>%1 · %n pliki</numerusform>
+            <numerusform>%1 · %n plików</numerusform>
+        </translation>
     </message>
 </context>
 <context>
