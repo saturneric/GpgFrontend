@@ -211,7 +211,8 @@ fn unsigned_is_no_verified_content(
 }
 
 /// [`verify_inline_stream_internal`] into a writer that cannot take anything
-/// back, such as a pipe: the content is staged in an anonymous temporary file
+/// back, such as a pipe: the content is staged (in memory, or past
+/// [`super::decrypt::STAGE_MEMORY_LIMIT`] in an anonymous temporary file)
 /// and reaches `output` only once the whole message has been read and its
 /// signatures checked, so a damaged message puts nothing into it. What gfpipe
 /// does, with its own limit on the stage; kept for the tests of it.

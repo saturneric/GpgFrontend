@@ -1325,29 +1325,139 @@ where
     )
 }
 
-/// Run `write` into an anonymous temporary file, and copy what it wrote to
-/// `output` only once it has returned `Ok`, so `output` never sees a byte of
-/// a run that failed. The file has no name, so it disappears on every exit
-/// path, including a crash. It lives in the OS temporary directory (`TMPDIR`
-/// on Unix): a writer such as a pipe has no directory of its own.
+/// How much output [`through_anonymous_stage`] keeps in memory before it
+/// moves it to a temporary file: enough for any ordinary message, small
+/// enough that a large one cannot exhaust memory.
+pub(crate) const STAGE_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
+
+/// The output of a run [`through_anonymous_stage`] holds back: in memory up
+/// to its limit, and past it in an anonymous temporary file, which gets
+/// everything written so far. A small message never touches a disk.
+pub(crate) struct SpillStage {
+    memory: Zeroizing<Vec<u8>>,
+    file: Option<File>,
+    limit: usize,
+}
+
+impl SpillStage {
+    pub(crate) fn new(limit: usize) -> Self {
+        Self {
+            memory: Zeroizing::new(Vec::new()),
+            file: None,
+            limit,
+        }
+    }
+
+    /// Whether the output went to a temporary file.
+    #[cfg(test)]
+    pub(crate) fn spilled(&self) -> bool {
+        self.file.is_some()
+    }
+
+    /// Room for `more` bytes in memory, grown into a new buffer so the old
+    /// one is wiped as it goes (a `Vec` growing in place leaves its old
+    /// allocation unwiped).
+    fn reserve(&mut self, more: usize) {
+        let needed = self.memory.len() + more;
+        if needed <= self.memory.capacity() {
+            return;
+        }
+        let capacity = needed.max(self.memory.capacity() * 2).min(self.limit);
+        let mut grown = Zeroizing::new(Vec::with_capacity(capacity));
+        grown.extend_from_slice(&self.memory);
+        self.memory = grown;
+    }
+
+    /// Everything written so far, to `output`.
+    fn copy_to(&mut self, output: &mut impl Write) -> std::io::Result<()> {
+        match &mut self.file {
+            Some(file) => {
+                file.seek(SeekFrom::Start(0))?;
+                std::io::copy(file, output).map(|_| ())
+            }
+            None => output.write_all(&self.memory),
+        }
+    }
+}
+
+impl Write for SpillStage {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.file.is_none() {
+            if self.memory.len() + buf.len() <= self.limit {
+                self.reserve(buf.len());
+                self.memory.extend_from_slice(buf);
+                return Ok(buf.len());
+            }
+            // A failure here reaches the run as a write error; say why.
+            let mut file = anonymous_stage_file().inspect_err(|e| {
+                log::error!("cannot create a temporary file for the staged output: {e}");
+            })?;
+            file.write_all(&self.memory)?;
+            self.memory = Zeroizing::new(Vec::new());
+            self.file = Some(file);
+        }
+        self.file.as_mut().map_or(Ok(0), |file| file.write(buf))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.as_mut().map_or(Ok(()), |file| file.flush())
+    }
+}
+
+/// Where an anonymous stage file goes: `XDG_RUNTIME_DIR` when it names a
+/// directory (on Linux a per-user tmpfs, which never reaches a disk), else
+/// the OS temporary directory (`TMPDIR` on Unix).
+fn stage_dirs(runtime_dir: Option<std::ffi::OsString>) -> Vec<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = runtime_dir
+        .map(std::path::PathBuf::from)
+        .filter(|dir| dir.is_absolute() && dir.is_dir())
+        .into_iter()
+        .collect();
+    dirs.push(std::env::temp_dir());
+    dirs
+}
+
+/// A file with no name, in the first of [`stage_dirs`] that takes one, so
+/// it disappears on every exit path, including a crash.
+fn anonymous_stage_file() -> std::io::Result<File> {
+    let mut last = None;
+    for dir in stage_dirs(std::env::var_os("XDG_RUNTIME_DIR")) {
+        match tempfile::tempfile_in(&dir) {
+            Ok(file) => return Ok(file),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no temporary directory")))
+}
+
+/// Run `write` into a [`SpillStage`], and copy what it wrote to `output`
+/// only once it has returned `Ok`, so `output` never sees a byte of a run
+/// that failed. For a writer such as a pipe, which cannot take anything back
+/// and has no directory of its own.
 pub(crate) fn through_anonymous_stage<W, T>(
-    mut output: W,
+    output: W,
     what: &str,
-    write: impl FnOnce(&mut File) -> Result<T, GfrStatus>,
+    write: impl FnOnce(&mut SpillStage) -> Result<T, GfrStatus>,
 ) -> Result<T, GfrStatus>
 where
     W: Write,
 {
-    let mut stage = tempfile::tempfile().map_err(|e| {
-        stage_error(
-            &format!("cannot create a temporary file for the {what} output"),
-            e,
-        )
-    })?;
+    through_stage_with_limit(output, what, STAGE_MEMORY_LIMIT, write)
+}
+
+fn through_stage_with_limit<W, T>(
+    mut output: W,
+    what: &str,
+    limit: usize,
+    write: impl FnOnce(&mut SpillStage) -> Result<T, GfrStatus>,
+) -> Result<T, GfrStatus>
+where
+    W: Write,
+{
+    let mut stage = SpillStage::new(limit);
     let result = write(&mut stage)?;
     stage
-        .seek(SeekFrom::Start(0))
-        .and_then(|_| std::io::copy(&mut stage, &mut output))
+        .copy_to(&mut output)
         .and_then(|_| output.flush())
         .map_err(|e| stage_error(&format!("cannot write the {what} output"), e))?;
     Ok(result)
@@ -4528,5 +4638,86 @@ mod skesk_container_tests {
         let skesk = first_skesk(&sealed);
         assert_eq!(skesk.version(), pgp::types::SkeskVersion::V4);
         assert_eq!(skesk_container(&skesk), "AES256.CFB");
+    }
+}
+
+#[cfg(test)]
+mod spill_stage_tests {
+    use super::*;
+
+    fn put(stage: &mut SpillStage, bytes: &[u8]) -> Result<(), GfrStatus> {
+        stage.write_all(bytes).map_err(|_| GfrStatus::ErrorIo)
+    }
+
+    #[test]
+    fn the_memory_limit_is_64_mib() {
+        assert_eq!(STAGE_MEMORY_LIMIT, 64 << 20);
+    }
+
+    #[test]
+    fn output_up_to_the_limit_stays_in_memory() {
+        let mut out = Vec::new();
+        through_stage_with_limit(&mut out, "test", 16, |stage| {
+            put(stage, b"0123456789")?;
+            put(stage, b"abcdef")?;
+            assert!(!stage.spilled(), "16 bytes fit a 16-byte limit");
+            Ok(())
+        })
+        .expect("staged");
+        assert_eq!(out, b"0123456789abcdef");
+    }
+
+    #[test]
+    fn output_past_the_limit_goes_to_a_file_whole() {
+        let expected: Vec<u8> = (0..200u8).collect();
+        let mut out = Vec::new();
+        through_stage_with_limit(&mut out, "test", 16, |stage| {
+            put(stage, &expected[..10])?;
+            assert!(!stage.spilled());
+            // Crosses the limit: what is in memory moves to the file first.
+            put(stage, &expected[10..30])?;
+            assert!(stage.spilled());
+            put(stage, &expected[30..])?;
+            Ok(())
+        })
+        .expect("staged");
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn a_failed_run_puts_nothing_out() {
+        for limit in [1024, 4] {
+            let mut out = Vec::new();
+            let result: Result<(), GfrStatus> =
+                through_stage_with_limit(&mut out, "test", limit, |stage| {
+                    put(stage, b"never released")?;
+                    Err(GfrStatus::ErrorBadSignature)
+                });
+            assert_eq!(result, Err(GfrStatus::ErrorBadSignature));
+            assert!(out.is_empty(), "limit {limit}");
+        }
+    }
+
+    #[test]
+    fn the_runtime_dir_comes_before_the_temporary_dir() {
+        let runtime = tempfile::tempdir().expect("tempdir");
+        let dirs = stage_dirs(Some(runtime.path().as_os_str().to_owned()));
+        assert_eq!(
+            dirs,
+            vec![runtime.path().to_path_buf(), std::env::temp_dir()]
+        );
+    }
+
+    #[test]
+    fn an_unusable_runtime_dir_is_skipped() {
+        let runtime = tempfile::tempdir().expect("tempdir");
+        let missing = runtime.path().join("missing");
+        for dir in [
+            None,
+            Some("relative".into()),
+            Some(missing.into_os_string()),
+        ] {
+            assert_eq!(stage_dirs(dir), vec![std::env::temp_dir()]);
+        }
     }
 }
