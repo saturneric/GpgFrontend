@@ -58,6 +58,7 @@
 #include "ui/function/ProfileController.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/main_window/KeyMgmt.h"
+#include "ui/main_window/ToolBarHelper.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/StatusDockPresenter.h"
@@ -885,39 +886,13 @@ void MainWindow::slot_update_operations_menu_by_checked_keys(
   set_action_context_tip(decrypt_act_, decrypt_tip);
 }
 
-namespace {
-
-constexpr const char* kBaseToolTip = "gf_base_tool_tip";
-constexpr const char* kContextToolTip = "gf_context_tool_tip";
-constexpr const char* kBlockReason = "gf_block_reason";
-
-/// The action's tooltip from its parts: what it does here (the context tip,
-/// else its usual tooltip) and why it is unavailable, if it is.
-void RefreshActionToolTip(QAction* act) {
-  if (!act->property(kBaseToolTip).isValid()) {
-    act->setProperty(kBaseToolTip, act->toolTip());
-  }
-  const auto context = act->property(kContextToolTip).toString();
-  const auto base =
-      context.isEmpty() ? act->property(kBaseToolTip).toString() : context;
-  const auto reason = act->property(kBlockReason).toString();
-  act->setToolTip(reason.isEmpty() ? base
-                                   : QString("%1\n\n%2").arg(base, reason));
-}
-
-}  // namespace
-
 void MainWindow::set_action_block_reason(QAction* act, const QString& reason) {
-  if (act == nullptr) return;
-  act->setProperty(kBlockReason, reason);
-  RefreshActionToolTip(act);
+  SetActionBlockReason(act, reason);
 }
 
 void MainWindow::set_action_context_tip(QAction* act,
                                         const std::optional<QString>& tip) {
-  if (act == nullptr) return;
-  act->setProperty(kContextToolTip, tip.value_or(QString()));
-  RefreshActionToolTip(act);
+  SetActionContextTip(act, tip.value_or(QString()));
 }
 
 void MainWindow::slot_update_engine_status() {

@@ -115,4 +115,37 @@ TEST(GFUiToolBarHelperTest, NonToolBarBitsAreDropped) {
   EXPECT_TRUE(GroupCryptoOperas(kAUTH | kCERT | (1 << 9) | (1 << 10)).empty());
 }
 
+// The main window and the key manager word a blocked action the same way.
+TEST(GFUiToolBarHelperTest, ABlockedActionSaysWhyAfterWhatItDoes) {
+  using UI::ComposeActionToolTip;
+  EXPECT_EQ(ComposeActionToolTip(u"Delete"_s, {}), u"Delete"_s);
+  EXPECT_EQ(ComposeActionToolTip(u"Delete"_s, u"No key"_s),
+            u"Delete\n\nNo key"_s);
+  // No tooltip of its own: the reason alone, with no blank lines above it.
+  EXPECT_EQ(ComposeActionToolTip({}, u"No key"_s), u"No key"_s);
+}
+
+TEST(GFUiToolBarHelperTest, AReasonNeverPilesOntoAnOlderOne) {
+  QString first;
+  QString second;
+  QString cleared;
+  QString in_context;
+  RunOnMainThread([&]() {
+    QAction action(u"Delete"_s);
+    action.setToolTip(u"Delete the keys"_s);
+    UI::SetActionBlockReason(&action, u"No key"_s);
+    first = action.toolTip();
+    UI::SetActionBlockReason(&action, u"Not yours"_s);
+    second = action.toolTip();
+    UI::SetActionBlockReason(&action, {});
+    cleared = action.toolTip();
+    UI::SetActionContextTip(&action, u"Delete this key"_s);
+    in_context = action.toolTip();
+  });
+  EXPECT_EQ(first, u"Delete the keys\n\nNo key"_s);
+  EXPECT_EQ(second, u"Delete the keys\n\nNot yours"_s);
+  EXPECT_EQ(cleared, u"Delete the keys"_s);
+  EXPECT_EQ(in_context, u"Delete this key"_s);
+}
+
 }  // namespace GpgFrontend::Test

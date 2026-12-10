@@ -235,10 +235,10 @@ class KeyMgmt : public GeneralMainWindow {
   /**
    * @brief Build one action, wired up the way every KeyMgmt action should be.
    *
-   * Sets the tooltip and the status tip from the same text, and stashes that
-   * text under the "gfBaseToolTip" property. The gating pass appends a reason
-   * to the tooltip when it disables an action, so it needs the untouched
-   * original to restore once the action becomes usable again.
+   * Sets the tooltip and the status tip from the same text. The gating pass
+   * adds a reason to both when it disables an action, through
+   * SetActionBlockReason(), which keeps the original to restore once the
+   * action becomes usable again.
    */
   auto make_action(const QString& text, const QString& icon, const QString& tip,
                    const QList<QKeySequence>& shortcuts = {}) -> QAction*;

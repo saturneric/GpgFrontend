@@ -311,7 +311,6 @@ auto KeyMgmt::make_action(const QString& text, const QString& icon,
 
   action->setToolTip(tip);
   action->setStatusTip(tip);
-  action->setProperty("gfBaseToolTip", tip);
 
   if (!shortcuts.isEmpty()) {
     action->setShortcuts(
@@ -1353,15 +1352,9 @@ void KeyMgmt::update_key_action_state() {
     action->setVisible(state.supported);
     action->setEnabled(state.enabled);
 
-    // The base text was stashed by make_action(); without it the reason would
-    // accumulate onto the tooltip every time the selection changed.
-    const auto base = action->property("gfBaseToolTip").toString();
-    QString tip = base;
-    if (!state.enabled && !state.reason.isEmpty()) {
-      tip = base.isEmpty() ? state.reason : base + "\n" + state.reason;
-    }
-    action->setToolTip(tip);
-    action->setStatusTip(tip);
+    // As the main window says it; the status bar shows the same.
+    SetActionBlockReason(action, state.enabled ? QString() : state.reason);
+    action->setStatusTip(action->toolTip());
   }
 
   auto targets = key_list_->GetCheckedKeys();

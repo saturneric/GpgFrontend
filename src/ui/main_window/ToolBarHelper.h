@@ -125,4 +125,29 @@ auto GF_UI_EXPORT EvenButtonWidth(std::vector<int> widths) -> int;
  */
 void GF_UI_EXPORT EvenToolBarButtonWidths(QToolBar* toolbar);
 
+/**
+ * @brief An action's tooltip from its parts: what it does, then, set apart by
+ * a blank line, why it cannot be used now.
+ *
+ * @param base what the action does; may be empty
+ * @param reason why it is unavailable; empty while it is available
+ */
+auto GF_UI_EXPORT ComposeActionToolTip(const QString& base,
+                                       const QString& reason) -> QString;
+
+/**
+ * @brief Say on @p act's tooltip why it cannot be used, or, with an empty
+ * @p reason, that it can again.
+ *
+ * The first call keeps the tooltip the action had as its own, so a reason
+ * never piles onto an older one. Every window gates its actions through this.
+ */
+void GF_UI_EXPORT SetActionBlockReason(QAction* act, const QString& reason);
+
+/**
+ * @brief What @p act does for what is in front of it now, shown in place of
+ * its own tooltip; an empty @p tip brings its own back.
+ */
+void GF_UI_EXPORT SetActionContextTip(QAction* act, const QString& tip);
+
 }  // namespace GpgFrontend::UI
