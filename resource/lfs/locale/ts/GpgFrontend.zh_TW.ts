@@ -20773,6 +20773,16 @@ Open it in your browser?</source>
         <source>This file is too large to be a key file.</source>
         <translation>此檔案太大，不可能是金鑰檔案。</translation>
     </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ImportSheet.qml" line="125"/>
+        <source>From a key package</source>
+        <translation>從金鑰套件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/ImportSheet.qml" line="126"/>
+        <source>A .gfpack file exported by GpgFrontend, with its key file.</source>
+        <translation>由 GpgFrontend 匯出的 .gfpack 檔案及其金鑰檔案。</translation>
+    </message>
 </context>
 <context>
     <name>KeyAlgoChooser</name>
@@ -28226,6 +28236,124 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="126"/>
         <source>Re-encrypt</source>
         <translation>重新加密</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/Wording.qml" line="29"/>
+        <source>Key package</source>
+        <translation>金鑰套件</translation>
+    </message>
+</context>
+<context>
+    <name>KeyPackageImportSheet</name>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="80"/>
+        <source>Import a key package</source>
+        <translation>匯入金鑰套件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="83"/>
+        <source>Step 1 of 2. This package holds public keys only. It needs no key file and no PIN.</source>
+        <translation>第 1 步，共 2 步。此套件僅包含公鑰，不需要金鑰檔案和 PIN。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="85"/>
+        <source>Step 1 of 3. Choose the key package and the key file that came with it. You can pick both at once.</source>
+        <translation>第 1 步，共 3 步。選擇金鑰套件及隨附的金鑰檔案。可以同時選擇兩者。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="89"/>
+        <source>Step 2 of 3. Enter the key that was shown when the package was exported. It starts with gfkp3:.</source>
+        <translation>第 2 步，共 3 步。輸入匯出套件時顯示的金鑰。它以 gfkp3: 開頭。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="91"/>
+        <source>Step 2 of 3. Enter the PIN that protects the key file. It was chosen when the package was exported. Nothing is imported yet.</source>
+        <translation>第 2 步，共 3 步。輸入保護金鑰檔案的 PIN。它是在匯出套件時設定的。目前尚未匯入任何內容。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="96"/>
+        <source>Step 2 of 2. These keys are in the package. Untick any you do not want to import.</source>
+        <translation>第 2 步，共 2 步。套件中有這些金鑰。取消勾選不想匯入的金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="98"/>
+        <source>Step 3 of 3. These keys are in the package. Untick any you do not want to import.</source>
+        <translation>第 3 步，共 3 步。套件中有這些金鑰。取消勾選不想匯入的金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="166"/>
+        <source>Key package</source>
+        <translation>金鑰套件</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="168"/>
+        <source>Not chosen yet</source>
+        <translation>尚未選擇</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="184"/>
+        <source>Key file</source>
+        <translation>金鑰檔案</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="187"/>
+        <source>Not needed: you can type the key next</source>
+        <translation>不需要：下一步可以輸入金鑰</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="205"/>
+        <source>PIN</source>
+        <translation>PIN</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="215"/>
+        <source>The key file you picked opens it. To use another key, enter it here.</source>
+        <translation>您選擇的金鑰檔案可以開啟它。如需使用其他金鑰，請在此輸入。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="235"/>
+        <source>The private keys in this package have no passphrase. Set one after importing them, in each key&apos;s details.</source>
+        <translation>此套件中的私鑰沒有通關片語。匯入後，請在每個金鑰的詳細資訊中設定通關片語。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="265"/>
+        <source>Select all</source>
+        <translation>全選</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="265"/>
+        <source>Select none</source>
+        <translation>全不選</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="311"/>
+        <source>Import %1</source>
+        <translation>匯入 %1</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="351"/>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="358"/>
+        <source>Next</source>
+        <translation>下一步</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="373"/>
+        <source>Open</source>
+        <translation>開啟</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="380"/>
+        <source>Import</source>
+        <translation>匯入</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/qml/components/KeyPackageImportSheet.qml" line="389"/>
+        <source>Done</source>
+        <translation>完成</translation>
     </message>
 </context>
 </TS>
