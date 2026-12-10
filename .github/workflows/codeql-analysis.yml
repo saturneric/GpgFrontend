@@ -72,14 +72,6 @@ jobs:
           # The version comes from git describe: full history and tags.
           fetch-depth: 0
 
-      - name: ccache
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
-        with:
-          key: codeql-${{ github.job }}-${{ runner.os }}
-          # Shares the 10 GB repository cache with the release build; a pull
-          # request's entry is only ever readable by that pull request.
-          save: ${{ github.event_name == 'push' }}
-
       - name: Install Rust
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
         with:
@@ -118,7 +110,12 @@ jobs:
         uses: ./.github/actions/install-qt6
         if: matrix.language == 'cpp'
 
+      # CodeQL sees a translation unit only when the compiler runs on it, so
+      # this build must not be served from a compiler cache: no ccache step,
+      # and ccache, should the image have one, passes every call through.
       - name: Build GpgFrontend (Linux)
+        env:
+          CCACHE_DISABLE: "1"
         run: |
           cmake -B ${{github.workspace}}/build -G Ninja \
             -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} \
