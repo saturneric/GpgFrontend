@@ -1540,6 +1540,11 @@ fn sign(
     let data = input(args, 0, Op::Sign, io)?;
     let out = target(args, beside_input(args, ext));
     let result = with_output(args, io, out, Op::Sign, &what, |mut sink| {
+        // A stage beside the output file is deleted when signing fails.
+        let stage = match sink {
+            Sink::Stage(_) => crate::crypto::ClearTextStage::Output,
+            Sink::Stream(_) => crate::crypto::ClearTextStage::TempFile,
+        };
         crate::crypto::sign_stream_text_internal(
             CHANNEL,
             "",
@@ -1550,6 +1555,7 @@ fn sign(
             mode,
             armor,
             args.textmode,
+            stage,
         )
         .map_err(|e| {
             if e == GfrStatus::ErrorBadPassphrase {

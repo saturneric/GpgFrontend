@@ -49,6 +49,12 @@ use super::*;
 /// `name` only names the operation in the log: rPGP writes an empty file name
 /// into an Inline message's literal packet whatever it is given, as RFC 9580
 /// §5.9 recommends.
+///
+/// A clear-text signature goes through an anonymous file
+/// ([`ClearTextStage::TempFile`]): a refusal leaves `output_stream` as it was.
+/// The engine's own callers use [`sign_stream_text_internal`], which says
+/// where the output goes.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn sign_stream_internal<R, W>(
     channel: i32,
@@ -74,14 +80,32 @@ where
         mode,
         ascii_armor,
         false,
+        ClearTextStage::TempFile,
     )
+}
+
+/// Where a clear-text signature is written until the message is complete.
+/// Its text is refused (not UTF-8) only when a line of it is reached, after
+/// the armor header and the lines before it went out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClearTextStage {
+    /// An anonymous file in the OS temporary directory, copied to the output
+    /// once the message is complete, so a refusal leaves the output as it
+    /// was: for a pipe or a terminal, which cannot take bytes back.
+    TempFile,
+    /// The output itself, which the caller discards when signing fails: a
+    /// stage beside the destination file, or a buffer. A second copy would
+    /// only write the message twice, the first time to a temporary directory
+    /// that may be in RAM or small.
+    Output,
 }
 
 /// [`sign_stream_internal`], with `text` asking for text signatures (0x01,
 /// RFC 9580 §5.2.1.2) in Detached mode: made over the input with its line
 /// ends as CRLF, they hold over the text whatever its line ends become (as
 /// gpg's `--textmode`). Clear-text signatures are always text signatures;
-/// Inline ones stay binary.
+/// Inline ones stay binary. `stage` says where a clear-text signature is
+/// written until it is complete.
 #[allow(clippy::too_many_arguments)]
 pub fn sign_stream_text_internal<R, W>(
     channel: i32,
@@ -93,6 +117,7 @@ pub fn sign_stream_text_internal<R, W>(
     mode: GfrSignMode,
     ascii_armor: bool,
     text: bool,
+    stage: ClearTextStage,
 ) -> Result<SignStreamResultInternal, GfrStatus>
 where
     R: Read + Send + Sync,
@@ -199,17 +224,21 @@ where
             });
             // The text is refused (not UTF-8) only when a line of it is
             // reached, after the armor header and the lines before it went
-            // out: everything is written to an anonymous file first and
-            // reaches `output_stream` only once the message is complete, so
-            // a refusal leaves the caller's output untouched (a pipe or a
-            // terminal cannot take bytes back).
-            let mut stage = tempfile::tempfile().map_err(|e| {
-                set_last_error(&format!(
-                    "cannot create a temporary file for the signed text: {e}"
-                ));
-                GfrStatus::ErrorIo
-            })?;
-            let mut output = std::io::BufWriter::new(&mut stage);
+            // out (see `ClearTextStage`).
+            let mut spool = match stage {
+                ClearTextStage::TempFile => Some(tempfile::tempfile().map_err(|e| {
+                    set_last_error(&format!(
+                        "cannot create a temporary file for the signed text: {e}"
+                    ));
+                    GfrStatus::ErrorIo
+                })?),
+                ClearTextStage::Output => None,
+            };
+            let sink: &mut dyn Write = match spool.as_mut() {
+                Some(file) => file,
+                None => &mut output_stream,
+            };
+            let mut output = std::io::BufWriter::new(sink);
             output
                 .write_all(if all_v6 {
                     b"-----BEGIN PGP SIGNED MESSAGE-----\n\n" as &[u8]
@@ -277,10 +306,12 @@ where
             .map_err(|_| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorArmorFailed))?;
             output.flush().map_err(write_failed)?;
             drop(output);
-            stage
-                .seek(std::io::SeekFrom::Start(0))
-                .and_then(|_| std::io::copy(&mut stage, &mut output_stream))
-                .map_err(write_failed)?;
+            if let Some(mut spool) = spool {
+                spool
+                    .seek(std::io::SeekFrom::Start(0))
+                    .and_then(|_| std::io::copy(&mut spool, &mut output_stream))
+                    .map_err(write_failed)?;
+            }
             output_stream.flush().map_err(write_failed)?;
 
             Ok(SignStreamResultInternal {
@@ -639,7 +670,8 @@ pub fn sign_internal(
     let mut output_data = Vec::new();
     let input_cursor = Cursor::new(data);
 
-    let stream_result = sign_stream_internal(
+    // The buffer is dropped when signing fails.
+    let stream_result = sign_stream_text_internal(
         channel,
         name,
         input_cursor,
@@ -648,6 +680,8 @@ pub fn sign_internal(
         fetch_cb,
         mode,
         ascii_armor,
+        false,
+        ClearTextStage::Output,
     )?;
 
     Ok(SignResultInternal {
@@ -1832,6 +1866,60 @@ mod cleartext_refusal_tests {
         let (res, out) = clear_sign(b"first line\nsecond line\n\xff\xfe third\n");
         assert_eq!(res.err(), Some(GfrStatus::ErrorInvalidInput));
         assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    }
+
+    #[test]
+    fn a_disposable_output_is_written_to_directly() {
+        // No second copy for an output the caller drops on an error: the
+        // refused text leaves what was written so far.
+        let mut out = Vec::new();
+        let res = sign_stream_text_internal(
+            0,
+            "",
+            &b"first line\n\xff\xfe third\n"[..],
+            &mut out,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::ClearText,
+            true,
+            false,
+            ClearTextStage::Output,
+        );
+        assert_eq!(res.err(), Some(GfrStatus::ErrorInvalidInput));
+        assert!(out.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----\n"));
+
+        // Complete, it is what the staged signer writes.
+        let text = "first line\nzweite Zeile: \u{fc}\n".as_bytes();
+        let mut direct = Vec::new();
+        sign_stream_text_internal(
+            0,
+            "",
+            text,
+            &mut direct,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::ClearText,
+            true,
+            false,
+            ClearTextStage::Output,
+        )
+        .expect("signed");
+        let (_, staged) = clear_sign(text);
+        let body = |b: &[u8]| {
+            let t = String::from_utf8(b.to_vec()).unwrap();
+            t[..t.find("-----BEGIN PGP SIGNATURE-----").unwrap()].to_string()
+        };
+        assert_eq!(body(&direct), body(&staged));
+        crate::testutil::cb::set_pubkey_answer(&keys::V4_SIGN.public_armored);
+        let res = crate::crypto::verify_internal(
+            &direct,
+            &[],
+            GfrSignMode::ClearText,
+            Some(crate::testutil::cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verified");
+        assert!(res.is_verified);
     }
 
     #[test]

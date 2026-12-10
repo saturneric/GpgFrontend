@@ -185,8 +185,9 @@ pub extern "C" fn gfr_crypto_sign_file(
         let in_file = crate::crypto::open_input_file(in_path_str)?;
         let mut stage = crate::crypto::stage_output_file(out_path_str)?;
 
-        // 6. Perform the streaming signature
-        let stream_result = crate::crypto::sign_stream_internal(
+        // 6. Perform the streaming signature, into the stage, which is
+        //    deleted unless the signature is complete.
+        let stream_result = crate::crypto::sign_stream_text_internal(
             channel,
             &filename_hint,
             in_file,
@@ -195,6 +196,8 @@ pub extern "C" fn gfr_crypto_sign_file(
             Some(fetch_pwd_cb),
             mode,
             ascii,
+            false,
+            crate::crypto::ClearTextStage::Output,
         )?;
         crate::crypto::commit_output(stage)?;
 
@@ -944,6 +947,51 @@ mod ffi_sign_tests {
         );
         assert_eq!(status, GfrStatus::ErrorUnusableKey);
         assert_eq!(std::fs::read(&out_path).unwrap(), b"keep me");
+        let mut result = unsafe { out.assume_init() };
+        crate::ffi::mem::gfr_crypto_free_sign_result(&mut result);
+    }
+
+    #[test]
+    fn a_clear_signed_file_text_that_is_not_utf8_leaves_no_output() {
+        // The text goes straight into the output's stage, which is deleted
+        // when the text is refused; it was copied to the OS temporary
+        // directory first.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let in_path = dir.path().join("text.txt");
+        let out_path = dir.path().join("text.txt.asc");
+        std::fs::write(&in_path, b"first line\n\xff\xfe second\n").unwrap();
+        std::fs::write(&out_path, b"keep me").unwrap();
+        let in_c = CString::new(in_path.to_string_lossy().as_ref()).expect("no NUL");
+        let out_c = CString::new(out_path.to_string_lossy().as_ref()).expect("no NUL");
+        let keys_arr = [kbuf(&keys::V4_SIGN.secret_armored)];
+        let sign = |out: &mut MaybeUninit<GfrSignResultC>| {
+            gfr_crypto_sign_file(
+                0,
+                in_c.as_ptr(),
+                out_c.as_ptr(),
+                keys_arr.as_ptr(),
+                1,
+                cb::pwd_correct,
+                GfrSignMode::ClearText,
+                true,
+                out.as_mut_ptr(),
+            )
+        };
+        let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
+        assert_eq!(sign(&mut out), GfrStatus::ErrorInvalidInput);
+        assert_eq!(std::fs::read(&out_path).unwrap(), b"keep me");
+        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(names.len(), 2, "no stage left behind");
+        let mut result = unsafe { out.assume_init() };
+        crate::ffi::mem::gfr_crypto_free_sign_result(&mut result);
+
+        std::fs::write(&in_path, "first line\nzweite Zeile: \u{fc}\n").unwrap();
+        let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
+        assert_eq!(sign(&mut out), GfrStatus::Success);
+        let text = std::fs::read_to_string(&out_path).unwrap();
+        assert!(text.starts_with("-----BEGIN PGP SIGNED MESSAGE-----\n"));
+        assert!(text.contains("zweite Zeile: \u{fc}\n"));
+        assert!(text.trim_end().ends_with("-----END PGP SIGNATURE-----"));
         let mut result = unsafe { out.assume_init() };
         crate::ffi::mem::gfr_crypto_free_sign_result(&mut result);
     }
