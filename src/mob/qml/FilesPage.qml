@@ -647,22 +647,31 @@ Page {
                 objectName: "filesMenu"
                 visible: !page.selecting
 
+                // The order in use, always: checkable, so TalkBack says
+                // which is chosen, but a tap that unticks it gives it back
+                // its binding at once.
                 MenuItem {
+                    objectName: "sortByName"
                     text: qsTr("Sort by name")
                     checkable: true
                     checked: files.sortKey === "name"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "name")
                     onTriggered: files.sortKey = "name"
                 }
                 MenuItem {
+                    objectName: "sortBySize"
                     text: qsTr("Sort by size")
                     checkable: true
                     checked: files.sortKey === "size"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "size")
                     onTriggered: files.sortKey = "size"
                 }
                 MenuItem {
+                    objectName: "sortByAdded"
                     text: qsTr("Sort by recently added")
                     checkable: true
                     checked: files.sortKey === "added"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "added")
                     onTriggered: files.sortKey = "added"
                 }
                 MenuItem {

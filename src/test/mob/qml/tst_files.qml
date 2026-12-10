@@ -97,6 +97,26 @@ Item {
             verify(files.notice.text.indexOf("too many") > 0)
         }
 
+        // The sort order in use stays ticked when it is chosen again: one
+        // order is always shown as chosen.
+        function test_the_sort_in_use_stays_ticked() {
+            const menu = findByName(files, "filesMenu").menu
+            let byName = null
+            for (let i = 0; i < menu.count; ++i) {
+                if (menu.itemAt(i).objectName === "sortByName") byName = menu.itemAt(i)
+            }
+            verify(byName !== null)
+            const was = files.workspace.sortKey
+            files.workspace.sortKey = "name"
+            verify(byName.checked)
+            // Tapped again, as a tap does it: flipped, told, then chosen.
+            byName.toggle()
+            byName.toggled()
+            byName.triggered()
+            verify(byName.checked)
+            files.workspace.sortKey = was
+        }
+
         // Nothing started says why, as it is: a file that cannot be
         // opened is not "already waiting".
         function test_a_refusal_says_why() {
