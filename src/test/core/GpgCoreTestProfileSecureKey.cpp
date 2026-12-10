@@ -1894,6 +1894,7 @@ class ProbedSecretStore final : public SystemSecretStore {
     ++write_calls;
     entries.insert(account, secret);
     last_error.clear();
+    if (after_write) std::exchange(after_write, nullptr)();
     return true;
   }
   auto Remove(const QString& account) -> bool override {
@@ -1902,6 +1903,8 @@ class ProbedSecretStore final : public SystemSecretStore {
     return true;
   }
 
+  /// Runs once, inside the next Write(): another process at that moment.
+  std::function<void()> after_write;
   SecretStoreAvailability availability;
   QMap<QString, GFBuffer> entries;
   SecretReadStatus read_status = SecretReadStatus::kOK;
@@ -1929,6 +1932,25 @@ TEST(SecretStoreProbeTest, TheReasonSurvivesTheCleanup) {
   EXPECT_EQ(probe.detail, u"read refused"_s);
   EXPECT_TRUE(store.LastError().isEmpty());
   EXPECT_TRUE(store.entries.isEmpty());
+}
+
+/**
+ * Every window and profile of one build probes the same service. A probe that
+ * runs between another's write and its read-back must not make that one
+ * fail: a failed read-back is definite, and keeps the store off for the
+ * whole session.
+ */
+TEST(SecretStoreProbeTest, TwoProbesAtOnceDoNotFailEachOther) {
+  ProbedSecretStore store;
+  SecretProbeResult inner{};
+  store.after_write = [&]() { inner = ProbeSystemSecretStoreDetailed(store); };
+
+  const auto outer = ProbeSystemSecretStoreDetailed(store);
+
+  EXPECT_TRUE(inner.ok) << inner.detail.toStdString();
+  EXPECT_TRUE(outer.ok) << outer.detail.toStdString();
+  EXPECT_EQ(store.write_calls, 2);
+  EXPECT_TRUE(store.entries.isEmpty()) << "each probe removes its own entry";
 }
 
 /**
