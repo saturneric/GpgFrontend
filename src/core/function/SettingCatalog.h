@@ -245,16 +245,12 @@ inline constexpr StringSetting kPreferredSigner{
     ""};
 
 /// Retired with the phone's old operation buttons: its PGP button's menu now
-/// offers every operation, and the settings page no longer shows this. Still
-/// kept, because a profile carries it.
-inline constexpr BoolSetting kShowEncryptSign{
-    {.key = "mobile/show_encrypt_sign",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt & Sign"),
-     .description =
-         QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                           "Offer encrypting and signing in one operation.")},
-    false};
+/// offers every operation. Nothing reads or offers it; kept in the catalog
+/// only because a profile may still carry it.
+inline constexpr StateSetting kShowEncryptSign{
+    .key = "mobile/show_encrypt_sign",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt & Sign")};
 
 /// Other applications -- mail applications -- may ask the phone for OpenPGP
 /// operations (its OpenPGP API), each once the person has allowed it. Stays on
@@ -279,14 +275,10 @@ inline constexpr StateSetting kOpenPgpApiApps{
     .locality = kMachine};
 
 /// Retired with the phone's old operation buttons, like kShowEncryptSign.
-inline constexpr BoolSetting kShowDecryptVerify{
-    {.key = "mobile/show_decrypt_verify",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt & Verify"),
-     .description = QT_TRANSLATE_NOOP(
-         "GpgFrontend::SettingItem",
-         "Offer decrypting and checking signatures in one operation.")},
-    false};
+inline constexpr StateSetting kShowDecryptVerify{
+    .key = "mobile/show_decrypt_verify",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt & Verify")};
 
 /// The phone's operation menus offer encrypting with a passphrase too.
 inline constexpr BoolSetting kShowSymmetricEncrypt{
@@ -301,23 +293,17 @@ inline constexpr BoolSetting kShowSymmetricEncrypt{
 
 /// Retired with the phone's old Encrypt button, like kShowEncryptSign. It held
 /// what that button did: "encrypt", "encrypt_sign" or "symmetric".
-inline constexpr StringSetting kDefaultEncryptOperation{
-    {.key = "mobile/default_encrypt_operation",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt button"),
-     .description = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                      "What the Encrypt button does.")},
-    "encrypt"};
+inline constexpr StateSetting kDefaultEncryptOperation{
+    .key = "mobile/default_encrypt_operation",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt button")};
 
 /// Retired with the phone's old Decrypt button, like kShowEncryptSign. It held
 /// what that button did: "decrypt" or "decrypt_verify".
-inline constexpr StringSetting kDefaultDecryptOperation{
-    {.key = "mobile/default_decrypt_operation",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt button"),
-     .description = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                      "What the Decrypt button does.")},
-    "decrypt"};
+inline constexpr StateSetting kDefaultDecryptOperation{
+    .key = "mobile/default_decrypt_operation",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt button")};
 
 /// What the phone packs a folder into before encrypting it: "zip" (opens on
 /// any phone) or "tar" (as the desktop packs one).

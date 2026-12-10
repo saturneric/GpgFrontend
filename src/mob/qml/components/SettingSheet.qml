@@ -26,7 +26,6 @@ BottomSheet {
     // the English catalog is always there underneath (InstallTranslations), so
     // no "(s)" is ever shown.
     function describe(amount, unit) {
-        if (unit === "operation") return Wording.operationLabel(amount)
         if (unit === "archive") return amount === "tar" ? qsTr("TAR") : qsTr("ZIP")
         if (unit === "font") {
             switch (amount) {

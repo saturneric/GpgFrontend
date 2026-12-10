@@ -60,19 +60,11 @@ class SettingsModel : public QAbstractListModel {
       int sharedFileCount READ SharedFileCount NOTIFY SignalSharedFilesChanged)
   Q_PROPERTY(
       qint64 sharedFileSize READ SharedFileSize NOTIFY SignalSharedFilesChanged)
-  /// The operations the menus offer besides Encrypt, Decrypt, Sign and
-  /// Verify, as turned on here: "encrypt_sign", "decrypt_verify",
-  /// "symmetric". None until asked for, as on the desktop's toolbar. The
-  /// same for every page, whichever model changed it.
+  /// The operations the menus offer only when turned on here: "symmetric"
+  /// (encrypting with a passphrase). None until asked for, as on the
+  /// desktop's toolbar. The same for every page, whichever model changed it.
   Q_PROPERTY(QStringList extraOperations READ ExtraOperations NOTIFY
                  SignalOperationsChanged)
-  /// What the Encrypt and Decrypt buttons do, as the desktop's toolbar
-  /// defaults: "encrypt", "encrypt_sign" or "symmetric"; "decrypt" or
-  /// "decrypt_verify". Only ever one that is offered.
-  Q_PROPERTY(
-      QString defaultEncrypt READ DefaultEncrypt NOTIFY SignalOperationsChanged)
-  Q_PROPERTY(
-      QString defaultDecrypt READ DefaultDecrypt NOTIFY SignalOperationsChanged)
   /// How the Text page's editor shows text, as set here: {font ("system",
   /// "mono", "sans", "serif"), size (before the system's text scaling),
   /// direction ("auto", "ltr", "rtl"), alignment ("auto", "left",
@@ -162,8 +154,6 @@ class SettingsModel : public QAbstractListModel {
 
   [[nodiscard]] static auto ExtraOperations() -> QStringList;
   [[nodiscard]] static auto Editor() -> QVariantMap;
-  [[nodiscard]] static auto DefaultEncrypt() -> QString;
-  [[nodiscard]] static auto DefaultDecrypt() -> QString;
   [[nodiscard]] static auto ProtectTextScreen() -> bool;
 
   [[nodiscard]] auto Languages() const -> QVariantList;
