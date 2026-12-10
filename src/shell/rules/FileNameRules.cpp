@@ -96,6 +96,7 @@ auto SetExtensionOfOutputFile(const QString& path, GpgOperation opera,
   switch (opera) {
     case kENCRYPT:
     case kENCRYPT_SIGN:
+    case kSYMMETRIC_ENCRYPT:
       return input_path + (ascii ? u".asc"_s : u".gpg"_s);
 
     case kSIGN:
@@ -140,7 +141,8 @@ auto SetExtensionOfOutputFileForArchive(const QString& path, GpgOperation opera,
 
   switch (opera) {
     case kENCRYPT:
-    case kENCRYPT_SIGN: {
+    case kENCRYPT_SIGN:
+    case kSYMMETRIC_ENCRYPT: {
       QString out_path = input_path;
       const auto suffix = u"."_s + archive_suffix.toString();
 
