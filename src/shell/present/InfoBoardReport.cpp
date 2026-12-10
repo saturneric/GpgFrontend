@@ -378,14 +378,6 @@ auto ValiditySentence(GpgSigValidity validity) -> QString {
   }
 }
 
-auto HasEngineCode(const QList<GpgOpStageError>& errors, GFErrorCode code)
-    -> bool {
-  return std::any_of(errors.cbegin(), errors.cend(),
-                     [code](const GpgOpStageError& e) -> bool {
-                       return e.FromEngine() && e.error.code == code;
-                     });
-}
-
 auto HasEngineError(const QList<GpgOpStageError>& errors) -> bool {
   return std::any_of(errors.cbegin(), errors.cend(),
                      [](const GpgOpStageError& e) -> bool {
@@ -898,18 +890,24 @@ auto NormalizeEngineOutcome(int status, const QList<GpgOpStageError>& errors)
   }
   if (status == 0) return {InfoBoardOutcome::kWARNING, false};
 
+  // An operation the active engine lacks is refused before it reaches the
+  // engine, by GpgFrontend's dispatcher, with its own kNOT_SUPPORTED: that
+  // code counts whatever its origin. A cancel counts only from the engine.
+  const auto unsupported = [](const GpgOpStageError& e) {
+    return e.error.code == GFErrorCode::kNOT_SUPPORTED;
+  };
+
   bool any_code = false;
   bool only_stop_codes = true;
   for (const auto& e : errors) {
-    if (!e.FromEngine() || e.error.Ok()) continue;
+    if (e.error.Ok() || (!e.FromEngine() && !unsupported(e))) continue;
     any_code = true;
-    if (e.error.code != GFErrorCode::kCANCELED &&
-        e.error.code != GFErrorCode::kNOT_SUPPORTED) {
+    if (e.error.code != GFErrorCode::kCANCELED && !unsupported(e)) {
       only_stop_codes = false;
     }
   }
   if (!any_code || !only_stop_codes) return {InfoBoardOutcome::kFAILED, false};
-  if (HasEngineCode(errors, GFErrorCode::kNOT_SUPPORTED)) {
+  if (std::any_of(errors.cbegin(), errors.cend(), unsupported)) {
     return {InfoBoardOutcome::kNOT_SUPPORTED, false};
   }
   return {InfoBoardOutcome::kCANCELLED, false};

@@ -238,6 +238,24 @@ TEST(InfoBoardReportTest, ApplicationErrorsDoNotMakeACancel) {
             InfoBoardOutcome::kFAILED);
 }
 
+// An operation the active engine lacks is refused by GpgFrontend's own
+// dispatcher, with an application-origin kNOT_SUPPORTED. It was reported as a
+// failure: "The engine returned no usable result."
+TEST(InfoBoardReportTest, AnOperationTheEngineLacksIsNotSupported) {
+  GpgOpStageError refused;
+  refused.error = GFError::Application(GFErrorCode::kNOT_SUPPORTED);
+  EXPECT_EQ(GpgFrontend::NormalizeEngineOutcome(-1, {refused}).outcome,
+            InfoBoardOutcome::kNOT_SUPPORTED);
+
+  const auto info =
+      MakeAbortedOpInfo(GpgOperation::kSIGN,
+                        GFError::Application(GFErrorCode::kNOT_SUPPORTED), {});
+  const auto report = BuildReportFromResults({DocResult(info)});
+  ASSERT_EQ(report.objects.size(), 1);
+  EXPECT_EQ(report.objects.first().task_outcome,
+            InfoBoardOutcome::kNOT_SUPPORTED);
+}
+
 TEST(InfoBoardReportTest, TaskOutcomeAccountsForTheOutput) {
   using GpgFrontend::ResolveTaskOutcome;
   for (const auto engine :
