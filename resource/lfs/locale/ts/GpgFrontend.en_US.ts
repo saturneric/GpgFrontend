@@ -22529,6 +22529,11 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="422"/>
+        <source>This is not a key package key. It starts with gfkp3: and has 64 more letters and digits.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

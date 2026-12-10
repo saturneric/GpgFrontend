@@ -681,6 +681,17 @@ void ImportKeyPackageDialog::start_open() {
   if (opener == Shell::KeyPackageOpener::kKeyFile) {
     request.secret = entry_->Secret();
   } else if (opener == Shell::KeyPackageOpener::kPlainKey) {
+    // A key of another shape is read by the engine as no key at all, and
+    // would be answered only with "does not open the package", after the
+    // slow open. Said here at once, as the phone says it.
+    // Looked at through views, as below: no copy of the key is left behind.
+    const auto text = plain_key_edit_->text();
+    if (!QStringView(text).trimmed().isEmpty() &&
+        !Shell::IsKeyPackagePlainKeyText(text)) {
+      unlock_note_->setText(Shell::DescribeKeyPackagePlainKeyShape());
+      plain_key_edit_->setFocus();
+      return;
+    }
     // What was typed, or else the plain key file beside the package.
     // Trimmed through a view, so the only copy made is the one wiped here.
     auto typed = QStringView(plain_key_edit_->text()).trimmed().toUtf8();

@@ -25798,6 +25798,11 @@ Cofnij te zmiany lub wybierz Anuluj, aby odrzucić wszystkie zmiany wprowadzone 
         <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
         <translation>Ten pakiet kluczy jest uszkodzony: otworzył się, ale części jego zawartości nie można odczytać.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="422"/>
+        <source>This is not a key package key. It starts with gfkp3: and has 64 more letters and digits.</source>
+        <translation>To nie jest klucz pakietu kluczy. Zaczyna się od gfkp3: i ma po nim 64 litery i cyfry.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

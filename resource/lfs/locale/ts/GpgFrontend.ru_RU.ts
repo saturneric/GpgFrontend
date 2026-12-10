@@ -26946,6 +26946,11 @@ Undo those changes, or choose Cancel to discard everything you changed in this d
         <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
         <translation>Этот пакет ключей повреждён: он открылся, но часть его содержимого не удаётся прочитать.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="422"/>
+        <source>This is not a key package key. It starts with gfkp3: and has 64 more letters and digits.</source>
+        <translation>Это не ключ пакета ключей. Он начинается с gfkp3: и содержит ещё 64 буквы и цифры.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

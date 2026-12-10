@@ -281,9 +281,7 @@ void KeyPackageImportController::open(const QString& secret) {
       !Shell::IsKeyPackagePlainKeyText(secret)) {
     // The engine would read it as no key at all, and say only that the
     // package did not open.
-    emit SignalOpenFailed(tr("This is not a key package key. It starts with "
-                             "gfkp3: and has 64 more letters and digits."),
-                          true);
+    emit SignalOpenFailed(Shell::DescribeKeyPackagePlainKeyShape(), true);
     return;
   }
   if (!with_nothing && typed.Empty()) {

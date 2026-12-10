@@ -554,10 +554,14 @@ TEST(ShellKeyPackageImportRulesTest, APlainKeysShapeIsCheckedBeforeOpening) {
   // The bare digits are accepted too, as the engine accepts them.
   EXPECT_TRUE(IsKeyPackagePlainKeyText(digits));
 
-  EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:abcd"));
+  EXPECT_FALSE(IsKeyPackagePlainKeyText(u"gfkp3:abcd"));
   EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + QString(64, 'g')));
   EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + digits + "a"));
   EXPECT_FALSE(IsKeyPackagePlainKeyText({}));
+
+  // Both interfaces say the same when the shape is wrong.
+  EXPECT_FALSE(Shell::DescribeKeyPackagePlainKeyShape().isEmpty());
+  EXPECT_TRUE(Shell::DescribeKeyPackagePlainKeyShape().contains(u"gfkp3:"));
 }
 
 TEST(ShellKeyPackageImportRulesTest, ThePackagesHeaderChoosesWhatOpensIt) {

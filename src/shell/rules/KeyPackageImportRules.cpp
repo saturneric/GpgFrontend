@@ -416,11 +416,17 @@ auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   return secret;
 }
 
-auto IsKeyPackagePlainKeyText(const QString& text) -> bool {
+auto IsKeyPackagePlainKeyText(QStringView text) -> bool {
   // As the engine's parse_plain_key() reads it.
   static const QRegularExpression kShape(
       QStringLiteral("^(gfkp3:)?[0-9A-Fa-f]{64}$"));
-  return kShape.match(text.trimmed()).hasMatch();
+  return kShape.matchView(text.trimmed()).hasMatch();
+}
+
+auto DescribeKeyPackagePlainKeyShape() -> QString {
+  return QObject::tr(
+      "This is not a key package key. It starts with gfkp3: and has 64 more "
+      "letters and digits.");
 }
 
 auto SortKeyPackagePicks(const QList<KeyPackagePick>& picks,

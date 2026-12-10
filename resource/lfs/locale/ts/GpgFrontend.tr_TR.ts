@@ -25045,6 +25045,11 @@ Bu değişiklikleri geri alın veya bu iletişim kutusunda yaptığınız tüm d
         <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
         <translation>Bu anahtar paketi hasarlı: açıldı, ancak içeriğinin bir kısmı okunamıyor.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="422"/>
+        <source>This is not a key package key. It starts with gfkp3: and has 64 more letters and digits.</source>
+        <translation>Bu bir anahtar paketi anahtarı değil. gfkp3: ile başlar ve ardından 64 harf ve rakam gelir.</translation>
+    </message>
 </context>
 <context>
     <name>RevokeSubkeySheet</name>

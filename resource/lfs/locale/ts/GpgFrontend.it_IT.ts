@@ -26855,6 +26855,11 @@ Annulla tali modifiche oppure scegli Annulla per scartare tutto ciò che hai mod
         <source>This key package is damaged: it opened, but some of its content cannot be read.</source>
         <translation>Questo pacchetto chiave è danneggiato: si è aperto, ma parte del suo contenuto non può essere letta.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/rules/KeyPackageImportRules.cpp" line="422"/>
+        <source>This is not a key package key. It starts with gfkp3: and has 64 more letters and digits.</source>
+        <translation>Questa non è una chiave di pacchetto chiave. Inizia con gfkp3: seguito da 64 lettere e cifre.</translation>
+    </message>
 </context>
 <context>
     <name>QWizardPage</name>

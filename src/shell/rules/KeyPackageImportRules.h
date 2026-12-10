@@ -445,9 +445,20 @@ auto GF_SHELL_EXPORT ReadKeyPackagePlainKey(const QString& path) -> GFBuffer;
  * The engine reads a key of another shape as no key at all, not as a wrong
  * one; this tells a typing mistake apart before the package is opened.
  *
+ * Read through a view: what was typed is a secret, and no copy of it is made
+ * here.
+ *
  * @param text what was typed
  */
-auto GF_SHELL_EXPORT IsKeyPackagePlainKeyText(const QString& text) -> bool;
+auto GF_SHELL_EXPORT IsKeyPackagePlainKeyText(QStringView text) -> bool;
+
+/**
+ * @brief What a plain package's key looks like, said when the text typed for
+ * one has another shape (IsKeyPackagePlainKeyText()).
+ *
+ * @return translated sentence
+ */
+auto GF_SHELL_EXPORT DescribeKeyPackagePlainKeyShape() -> QString;
 
 /**
  * @brief One file picked for an import: its name, and what its header says.
