@@ -70,6 +70,12 @@ struct Recorder {
   QStringList commands_state_changed;
   int completions = 0;
 
+  /// The HTML renderer the module registered, as the Host would call it.
+  const GFHtmlViewProviderOps* html_ops = nullptr;
+  void* html_user = nullptr;
+  int part_requests = 0;
+  int part_cancels = 0;
+
   void Reset();
 };
 

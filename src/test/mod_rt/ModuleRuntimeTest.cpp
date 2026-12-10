@@ -1166,4 +1166,61 @@ TEST_F(ModuleRuntimeTest, AThrowingCommandHandlerCompletesTheCallAsAFailure) {
   EXPECT_EQ(Rec().completions, 1) << "completed once, not twice";
 }
 
+// ------------------------------------------------------------ html views
+
+namespace {
+
+/// A renderer whose part requests the test makes itself.
+class PartRenderer : public gf::ui::HtmlViewRenderer {
+ public:
+  auto Create(quint64 /*view*/, const GFHtmlViewPolicy& /*policy*/)
+      -> QWidget* override {
+    return nullptr;
+  }
+  auto Load(quint64 /*view*/, const QString& /*session*/,
+            const QByteArray& /*document*/) -> bool override {
+    return true;
+  }
+  static auto Ask(quint64 view, PartDone done) -> quint64 {
+    return RequestPart(view, QStringLiteral("s"), QStringLiteral("cid"),
+                       std::move(done));
+  }
+  static void Cancel(quint64 request) { CancelPart(request); }
+};
+
+}  // namespace
+
+// The Host delivers nothing to a view that is gone. A part still asked for
+// one kept its callback, and whatever that held, in the runtime until the
+// module was deactivated.
+TEST_F(ModuleRuntimeTest, ADestroyedViewsPartRequestsAreForgotten) {
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_HTML_PROVIDER);
+  Activate();
+  ASSERT_TRUE(gf::ui::RegisterHtmlViewRenderer(
+      "test", 0, 0, std::make_unique<PartRenderer>()));
+  ASSERT_NE(Rec().html_ops, nullptr);
+
+  auto doomed_state = std::make_shared<int>(0);
+  auto kept_state = std::make_shared<int>(0);
+  const std::weak_ptr<int> doomed = doomed_state;
+  const std::weak_ptr<int> kept = kept_state;
+  ASSERT_NE(
+      PartRenderer::Ask(7, [s = std::move(doomed_state)](int, const QString&,
+                                                         const QByteArray&) {}),
+      0U);
+  const auto other = PartRenderer::Ask(
+      8,
+      [s = std::move(kept_state)](int, const QString&, const QByteArray&) {});
+  ASSERT_NE(other, 0U);
+  EXPECT_FALSE(doomed.expired());
+
+  Rec().html_ops->destroyed(Rec().html_user, 7);
+  EXPECT_TRUE(doomed.expired()) << "the destroyed view's request was kept";
+  EXPECT_FALSE(kept.expired()) << "another view's request went with it";
+
+  PartRenderer::Cancel(other);
+  EXPECT_TRUE(kept.expired());
+  EXPECT_EQ(Rec().part_cancels, 1);
+}
+
 }  // namespace GpgFrontend::Test

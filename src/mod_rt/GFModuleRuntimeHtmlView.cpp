@@ -55,8 +55,14 @@ auto ViewHandlers() -> QHash<quint64, HtmlView::Handlers>& {
   return h;
 }
 
-auto PartRequests() -> QHash<quint64, HtmlViewRenderer::PartDone>& {
-  static QHash<quint64, HtmlViewRenderer::PartDone> r;
+/// A part asked for, and the view it was asked for.
+struct PartRequest {
+  quint64 view = 0;
+  HtmlViewRenderer::PartDone done;
+};
+
+auto PartRequests() -> QHash<quint64, PartRequest>& {
+  static QHash<quint64, PartRequest> r;
   return r;
 }
 
@@ -121,6 +127,12 @@ void OpClear(void* user, uint64_t view) { RendererOf(user)->Clear(view); }
 
 void OpDestroyed(void* user, uint64_t view) {
   RendererOf(user)->Destroyed(view);
+  // The Host delivers nothing to a view that is gone, so whatever was still
+  // asked for it would otherwise wait here, callback and all, until the
+  // module is deactivated. After the renderer, which may cancel its own.
+  PartRequests().removeIf([view](QHash<quint64, PartRequest>::iterator it) {
+    return it.value().view == view;
+  });
 }
 
 void OnPartDone(void* /*user*/, uint64_t request, int status, const char* mime,
@@ -129,8 +141,8 @@ void OnPartDone(void* /*user*/, uint64_t request, int status, const char* mime,
   const auto bytes =
       data == nullptr ? QByteArray() : gf::runtime::ViewBytes(data);
   if (data != nullptr) GFBufferRelease(ctx, data);
-  const auto done = PartRequests().take(request);
-  if (done) done(status, QString::fromUtf8(mime), bytes);
+  const auto part = PartRequests().take(request);
+  if (part.done) part.done(status, QString::fromUtf8(mime), bytes);
 }
 
 }  // namespace
@@ -216,7 +228,7 @@ auto HtmlViewRenderer::RequestPart(quint64 view, const QString& session,
   if (rc != GF_HTML_VIEW_OK) return 0;
   // Recorded before anything can answer: the Host never answers inside the
   // request itself.
-  PartRequests().insert(request, std::move(done));
+  PartRequests().insert(request, {view, std::move(done)});
   return request;
 }
 

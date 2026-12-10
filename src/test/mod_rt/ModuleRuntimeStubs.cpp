@@ -430,6 +430,45 @@ const GFHostCommandApi kCommand = {
     &CmdStateChanged,
 };
 
+// --- html provider
+
+auto HtmlRegister(GFHostContextRef, const GFHtmlViewProviderSpec* spec) -> int {
+  if (spec == nullptr || spec->ops == nullptr) return GF_HTML_VIEW_E_INVALID;
+  Rec().html_ops = spec->ops;
+  Rec().html_user = spec->user;
+  return GF_HTML_VIEW_OK;
+}
+auto HtmlUnregister(GFHostContextRef, const char*) -> int {
+  return GF_HTML_VIEW_OK;
+}
+auto HtmlRequestPart(GFHostContextRef, uint64_t, const char*, const char*,
+                     GFHtmlPartDoneFn, void*, uint64_t* out_request) -> int {
+  static uint64_t next = 0;
+  if (out_request != nullptr) *out_request = ++next;
+  Rec().part_requests++;
+  return GF_HTML_VIEW_OK;
+}
+auto HtmlCancelPart(GFHostContextRef, uint64_t) -> int {
+  Rec().part_cancels++;
+  return GF_HTML_VIEW_OK;
+}
+auto HtmlLinkActivated(GFHostContextRef, uint64_t, const char*) -> int {
+  return GF_HTML_VIEW_OK;
+}
+auto HtmlLoaded(GFHostContextRef, uint64_t, int) -> int {
+  return GF_HTML_VIEW_OK;
+}
+
+const GFHostHtmlProviderApi kHtmlProvider = {
+    sizeof(GFHostHtmlProviderApi),
+    &HtmlRegister,
+    &HtmlUnregister,
+    &HtmlRequestPart,
+    &HtmlCancelPart,
+    &HtmlLinkActivated,
+    &HtmlLoaded,
+};
+
 }  // namespace
 
 Recorder& Rec() {
@@ -459,10 +498,13 @@ auto MakeHostApi(uint32_t granted) -> GFHostApi {
   host.list = &kList;
 
   // Withheld unless asked for, exactly as the real mint withholds them. The
-  // UI group is the only grantable one this fake implements, because it is
-  // the only one the runtime itself reaches (its embedded UI scripts); the
-  // rest exist in these tests precisely to be absent.
+  // UI group is the grantable one this fake implements, because the runtime
+  // itself reaches it (its embedded UI scripts), along with the HTML provider
+  // group, for the runtime's renderer bookkeeping; the rest exist in these
+  // tests precisely to be absent.
   host.ui = (granted & GF_HOST_CAP_UI) != 0 ? &kUi : nullptr;
+  host.html_provider =
+      (granted & GF_HOST_CAP_HTML_PROVIDER) != 0 ? &kHtmlProvider : nullptr;
 
   // Always present, as in the real mint. Each test starts with a host that
   // has no commands registered and no calls in flight.
