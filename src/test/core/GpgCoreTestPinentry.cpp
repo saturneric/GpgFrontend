@@ -200,6 +200,20 @@ TEST(PipeBase64Test, ACharacterOutsideTheAlphabetIsRefused) {
   }
 }
 
+// A lone character at the end holds six bits, too few for a byte: the entry
+// was cut short. It used to decode to what came before it and be read back
+// as a passphrase, an empty one for an entry of one character.
+TEST(PipeBase64Test, ATruncatedEntryIsRefused) {
+  for (const auto* text : {"Q", "Q=", "Q===", "Zm9vY", "Zm9vY==="}) {
+    std::string decoded;
+    EXPECT_FALSE(PipeFromBase64(text, decoded)) << text;
+  }
+  // Two or three characters past a group are a whole byte or two.
+  std::string decoded;
+  EXPECT_TRUE(PipeFromBase64("Zm9vYg", decoded));
+  EXPECT_EQ(decoded, "foob");
+}
+
 TEST(PlatformEnvTest, InstallLayoutAnswersArePerPlatform) {
 #ifdef Q_OS_WINDOWS
   EXPECT_EQ(Platform::BundledGnuPGDir("C:/gf/bin"), "C:/gf/bin/../gnupg/bin");

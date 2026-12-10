@@ -63,7 +63,8 @@ inline auto PipeToBase64(const uint8_t* data, std::size_t len) -> std::string {
 /**
  * @brief Decodes base64 @p text into @p out; false when it is not base64.
  *
- * Decoding stops at the first '='. A character outside the alphabet makes
+ * Decoding stops at the first '='. A character outside the alphabet, or a
+ * lone character left over at the end (six bits, too few for a byte), makes
  * the text unreadable. What was decoded before is left in @p out for the
  * caller to wipe.
  */
@@ -88,6 +89,7 @@ inline auto PipeFromBase64(std::string_view text, std::string& out) -> bool {
       out.push_back(static_cast<char>((bits >> count) & 0xFF));
     }
   }
+  if (count >= 6) valid = false;
   // Not dropped by the compiler: the last bits are of the secret.
   *static_cast<volatile uint32_t*>(&bits) = 0;
   return valid;
