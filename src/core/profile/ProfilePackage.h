@@ -785,6 +785,22 @@ auto GF_CORE_EXPORT MakeProfilePackageScratchDir(const QString &profiles_root,
     -> QString;
 
 /**
+ * @brief Remove every scratch directory of one purpose left in a profiles
+ * root, e.g. by a process that was killed while it held one.
+ *
+ * Only for a caller that knows none of them is in use: a single-process
+ * application at its start. Where several windows share the profiles root,
+ * one of them may be working in such a directory right now (see
+ * SweepTransientProfileRoots).
+ *
+ * @param profiles_root where profiles live
+ * @param purpose the tag given to MakeProfilePackageScratchDir
+ * @return how many directories were removed
+ */
+auto GF_CORE_EXPORT RemoveProfilePackageScratchDirs(
+    const QString &profiles_root, const QString &purpose) -> int;
+
+/**
  * @brief The root a package runs at when it is opened temporarily.
  *
  * Derived from the package's own path rather than minted at random, so that

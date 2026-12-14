@@ -380,6 +380,32 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   EXPECT_EQ(packages(), 0);
 }
 
+TEST_F(ProfilesTest, AProfileLeftUnpackedIsGoneAtTheNextStart) {
+  // An import waiting for its name when the application was killed: the
+  // profile unpacked, its key in it unprotected.
+  const auto left = ProfilesRoot() + "/.gfp-extract-left";
+  ASSERT_TRUE(QDir().mkpath(left + "/profile/secure"));
+  QFile key(left + "/profile/secure/app.key");
+  ASSERT_TRUE(key.open(QIODevice::WriteOnly));
+  key.write("unprotected");
+  key.close();
+  // Beside it, what is not an unpacked import: a profile's folder, and the
+  // scratch of another purpose.
+  const auto profile = ProfilesRoot() + "/sweep-neighbour";
+  const auto staging = ProfilesRoot() + "/.gfp-staging-left";
+  ASSERT_TRUE(QDir().mkpath(profile));
+  ASSERT_TRUE(QDir().mkpath(staging));
+
+  ProfilesController::RemoveLeftPackages();
+
+  EXPECT_FALSE(QFileInfo::exists(left));
+  EXPECT_TRUE(QFileInfo::exists(profile));
+  EXPECT_TRUE(QFileInfo::exists(staging));
+
+  QDir(profile).removeRecursively();
+  QDir(staging).removeRecursively();
+}
+
 TEST_F(ProfilesTest, ImportRefusesWhatIsNotAPackage) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

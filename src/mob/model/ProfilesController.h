@@ -140,7 +140,8 @@ class ProfilesController : public QObject {
   static auto OpenDefaultProfile(const QString& installed_root) -> bool;
 
   /// Remove every package left in the cache by an earlier run (one ended
-  /// while a package was written or read); called once at start.
+  /// while a package was written or read), and every profile one unpacked
+  /// and did not adopt; called once at start, before any import.
   static void RemoveLeftPackages();
 
   /// Where the choice is kept, under @p installed_root.

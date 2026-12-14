@@ -124,6 +124,10 @@ struct ProfilesController::Pending {
 
 void ProfilesController::RemoveLeftPackages() {
   RemoveScratchDirectory(QString::fromLatin1(kScratchKind));
+  // A package read and waiting for its name when the application was killed:
+  // the profile unpacked, its key in it unprotected. One process, at its
+  // start: none of them is in use.
+  RemoveProfilePackageScratchDirs(ProfilesRoot(), "extract");
 }
 
 ProfilesController::ProfilesController(QObject* parent) : QObject(parent) {

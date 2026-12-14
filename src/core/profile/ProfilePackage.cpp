@@ -871,6 +871,21 @@ auto MakeProfilePackageScratchDir(const QString &profiles_root,
   return {};
 }
 
+auto RemoveProfilePackageScratchDirs(const QString &profiles_root,
+                                     const QString &purpose) -> int {
+  if (profiles_root.isEmpty() || purpose.isEmpty()) return 0;
+
+  int removed = 0;
+  const QDir root(profiles_root);
+  const auto names = root.entryList(
+      {QString(".gfp-%1-*").arg(purpose)},
+      QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks);
+  for (const auto &name : names) {
+    if (QDir(root.filePath(name)).removeRecursively()) ++removed;
+  }
+  return removed;
+}
+
 auto SettingTravelsInPackage(const QString &key) -> bool {
   // A setting that names something on this computer does not merely fail to
   // apply on the next one -- it actively points the copy at the wrong thing:

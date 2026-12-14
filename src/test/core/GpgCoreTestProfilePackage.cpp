@@ -2081,6 +2081,39 @@ TEST(ProfileSweepTest, OnlyTransientRootsNobodyIsUsingAreRemoved) {
   EXPECT_TRUE(QFileInfo::exists(real));
 }
 
+TEST(ProfileSweepTest, ScratchOfOnePurposeIsRemovedOnRequest) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto first = dir.path() + "/.gfp-extract-aaaa";
+  const auto second = dir.path() + "/.gfp-extract-bbbb";
+  const auto staging = dir.path() + "/.gfp-staging-cccc";
+  const auto session = dir.path() + "/.dddd";
+  const auto real = dir.path() + "/eeee";
+  const auto file = dir.path() + "/.gfp-extract-file";
+
+  WriteFile(first + "/profile/secure/app.key", "unprotected");
+  ASSERT_TRUE(QDir().mkpath(second));
+  WriteFile(staging + "/profile/profile.json", R"({"schema_version":3})");
+  WriteFile(session + "/profile.json", R"({"schema_version":3})");
+  WriteFile(real + "/profile.json", R"({"schema_version":3})");
+  WriteFile(file, "not a directory");
+
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), "extract"), 2);
+
+  EXPECT_FALSE(QFileInfo::exists(first));
+  EXPECT_FALSE(QFileInfo::exists(second));
+  // Another purpose, a session root, a profile and a file are not its to take.
+  EXPECT_TRUE(QFileInfo::exists(staging));
+  EXPECT_TRUE(QFileInfo::exists(session));
+  EXPECT_TRUE(QFileInfo::exists(real));
+  EXPECT_TRUE(QFileInfo::exists(file));
+
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), "extract"), 0);
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(QString{}, "extract"), 0);
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), QString{}), 0);
+}
+
 TEST(ProfileSweepTest, AnAnchorLeadsTheSweepToStrandedStorage) {
   // The case the pointer exists for. The anchor is in the profiles folder and
   // the storage is not — it may be in memory, or an encrypted volume, or a
