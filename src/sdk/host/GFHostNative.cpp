@@ -56,12 +56,13 @@
 
 namespace {
 
+using gf_sdk_internal::EnterModule;
 using GpgFrontend::GFBuffer;
+using GpgFrontend::UI::NativeCloseAnswer;
 using GpgFrontend::UI::NativeInstances;
 using GpgFrontend::UI::NativeWidgetEntry;
 using GpgFrontend::UI::NativeWidgetKind;
 using GpgFrontend::UI::NativeWidgetRegistry;
-using gf_sdk_internal::EnterModule;
 
 /// Borrowed bytes, as a handle the module may read for one call.
 struct Lent : gf_sdk_internal::LentBuffer {
@@ -131,6 +132,13 @@ auto Kind(int k) -> std::optional<NativeWidgetKind> {
     default:
       return std::nullopt;
   }
+}
+
+/// What close_requested and close_decided answer, but for close_decided's
+/// "not supported": 0 it may, positive it stays, negative the view failed.
+auto CloseAnswer(int r) -> NativeCloseAnswer {
+  if (r == 0) return NativeCloseAnswer::kMAY;
+  return r > 0 ? NativeCloseAnswer::kKEEP : NativeCloseAnswer::kFAILED;
 }
 
 void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
@@ -255,9 +263,10 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
   if (ops.close_requested != nullptr) {
     d.close_requested = [=](quint64 i) {
       // A module that cannot be entered any more cannot object.
-      bool may = true;
-      EnterModule(m, [&] { may = ops.close_requested(user, i) == 0; });
-      return may;
+      auto answer = NativeCloseAnswer::kMAY;
+      EnterModule(m,
+                  [&] { answer = CloseAnswer(ops.close_requested(user, i)); });
+      return answer;
     };
   }
   if (ops.find_requested != nullptr) {
@@ -291,14 +300,16 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
     };
   }
   if (ops.close_decided != nullptr) {
-    d.close_decided = [=](quint64 i, bool save) -> std::optional<bool> {
+    d.close_decided = [=](quint64 i,
+                          bool save) -> std::optional<NativeCloseAnswer> {
       // A module that cannot be entered any more cannot object.
-      std::optional<bool> may = true;
+      std::optional<NativeCloseAnswer> answer = NativeCloseAnswer::kMAY;
       EnterModule(m, [&] {
         const int r = ops.close_decided(user, i, save ? 1 : 0);
-        may = r < 0 ? std::nullopt : std::optional<bool>(r == 0);
+        // -1 alone is "not supported"; see the op's comment.
+        answer = r == -1 ? std::nullopt : std::optional(CloseAnswer(r));
       });
-      return may;
+      return answer;
     };
   }
   if (ops.preferred_signer != nullptr) {

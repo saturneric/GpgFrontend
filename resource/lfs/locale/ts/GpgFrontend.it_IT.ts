@@ -20948,6 +20948,26 @@ Scegli Annulla per scartare tutte le modifiche apportate in questa finestra e ma
         <source>The file has not been read completely, so saving it now would replace it with only the part read so far. Wait until it has loaded, or open it again.</source>
         <translation>Il file non è stato letto completamente, quindi salvarlo ora lo sostituirebbe con la sola parte letta finora. Attendi che sia caricato o aprilo di nuovo.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="110"/>
+        <source>Document Cannot Close</source>
+        <translation>Impossibile chiudere il documento</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="113"/>
+        <source>The module failed and cannot close the document &quot;%1&quot; normally. It may have unsaved changes. Close it anyway?</source>
+        <translation>Il modulo ha avuto un errore e non può chiudere normalmente il documento «%1». Potrebbe contenere modifiche non salvate. Chiuderlo comunque?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="119"/>
+        <source>Keep</source>
+        <translation>Mantieni</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/widgets/TabClosePrompter.cpp" line="122"/>
+        <source>Close Anyway</source>
+        <translation>Chiudi comunque</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::TextEditTabWidget</name>

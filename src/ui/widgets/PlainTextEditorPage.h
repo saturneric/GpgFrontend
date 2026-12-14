@@ -41,6 +41,7 @@ class QToolButton;
 namespace GpgFrontend::UI {
 
 struct NativeWidgetEntry;
+enum class NativeCloseAnswer;
 
 /**
  * @brief Plain-text editor page used as one editor tab.
@@ -241,8 +242,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   auto ModuleOpenPath(const QString& path) -> bool;
   /// The view saves. false: it did not take the request.
   auto ModuleSaveRequested(bool save_as) -> bool;
-  /// true: the tab may close now (the view may have asked the user).
-  auto ModuleCloseRequested() -> bool;
+  /// Whether the tab may close now (the view may have asked the user).
+  auto ModuleCloseRequested() -> NativeCloseAnswer;
   void ModuleFindRequested();
   /// Encrypt, handed to the view. false: it has no such op, or declined.
   auto ModuleEncryptRequested() -> bool;
@@ -254,9 +255,9 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   /// false while the view says Save and Save As mean nothing yet.
   [[nodiscard]] auto ModuleSaveAllowed() const -> bool;
   /// The user chose save (@p save) or discard in the Host's own dialog; the
-  /// view carries it out without asking. true: it may close; false: keep it;
-  /// nullopt: the view does not take a decision, ModuleCloseRequested() asks.
-  auto ModuleCloseDecided(bool save) -> std::optional<bool>;
+  /// view carries it out without asking. nullopt: the view does not take a
+  /// decision, ModuleCloseRequested() asks.
+  auto ModuleCloseDecided(bool save) -> std::optional<NativeCloseAnswer>;
   /// Whether ModuleCloseDecided() would be taken at all.
   [[nodiscard]] auto ModuleTakesCloseDecision() const -> bool;
   /// Quitting, with unsaved tabs kept for the next start: the view brings

@@ -842,10 +842,12 @@ auto PlainTextEditorPage::ModuleSaveRequested(bool save_as) -> bool {
          e->document.save_requested(native_instance_, save_as);
 }
 
-auto PlainTextEditorPage::ModuleCloseRequested() -> bool {
+auto PlainTextEditorPage::ModuleCloseRequested() -> NativeCloseAnswer {
   const auto e = module_document();
-  return !e.has_value() || !e->document.close_requested ||
-         e->document.close_requested(native_instance_);
+  if (!e.has_value() || !e->document.close_requested) {
+    return NativeCloseAnswer::kMAY;
+  }
+  return e->document.close_requested(native_instance_);
 }
 
 void PlainTextEditorPage::ModuleFindRequested() {
@@ -874,9 +876,10 @@ auto PlainTextEditorPage::ModuleCryptoTip(uint32_t op) const
   return e->document.crypto_op_tip(native_instance_, op);
 }
 
-auto PlainTextEditorPage::ModuleCloseDecided(bool save) -> std::optional<bool> {
+auto PlainTextEditorPage::ModuleCloseDecided(bool save)
+    -> std::optional<NativeCloseAnswer> {
   const auto e = module_document();
-  if (!e.has_value()) return true;
+  if (!e.has_value()) return NativeCloseAnswer::kMAY;
   if (!e->document.close_decided) return std::nullopt;
   return e->document.close_decided(native_instance_, save);
 }

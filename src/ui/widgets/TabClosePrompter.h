@@ -71,6 +71,13 @@ class GF_UI_EXPORT TabClosePrompter {
   /// Saving @p path (a file, or a tab's title) failed, for @p error.
   virtual void SaveFailed(QWidget* parent, const QString& path,
                           const QString& error);
+
+  /**
+   * @brief The module of @p tab failed while it was closing its document.
+   *
+   * @return true to close the tab anyway, with what it may not have saved
+   */
+  virtual auto AskCloseFailed(QWidget* parent, const UnsavedTab& tab) -> bool;
 };
 
 }  // namespace GpgFrontend::UI

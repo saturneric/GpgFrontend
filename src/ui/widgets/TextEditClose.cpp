@@ -33,6 +33,7 @@
 #include "core/module/ModuleManager.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/lua/LuaMounts.h"
+#include "ui/lua/NativeWidgetRegistry.h"
 #include "ui/widgets/EditorEmptyView.h"
 #include "ui/widgets/OpenTabsPopup.h"
 #include "ui/widgets/TextEdit.h"
@@ -222,6 +223,27 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
   // 4. Tabs gone while the question was open are no longer this close's.
   targets.removeIf([&](const CloseTarget& t) { return !alive(t); });
 
+  // Whether a view lets its tab go. One whose module failed while answering
+  // cannot say, and the tab is not dropped on that: the user is asked, once,
+  // and may close it anyway. A view that said no is not asked about.
+  const auto may_close = [&](const CloseTarget& t, NativeCloseAnswer a) {
+    if (a != NativeCloseAnswer::kFAILED) {
+      return a == NativeCloseAnswer::kMAY;
+    }
+    if (!alive(t)) return true;
+    auto* page = TextPageOf(t);
+    return prompter_->AskCloseFailed(
+        this, {t.id, TextEditTabWidget::TabTitleOf(page), page->GetFilePath()});
+  };
+  // The user's choice carried out by the view, or the view asked when it
+  // takes none.
+  const auto close_as_decided = [&](const CloseTarget& t, bool save) {
+    auto* page = TextPageOf(t);
+    const auto decided = page->ModuleCloseDecided(save);
+    return may_close(
+        t, decided.has_value() ? *decided : page->ModuleCloseRequested());
+  };
+
   // 5. Views that ask the user themselves. One that says no keeps every tab,
   //    and nothing has been written yet.
   for (auto& t : targets) {
@@ -230,7 +252,7 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
       t.ready = true;
       continue;
     }
-    if (!TextPageOf(t)->ModuleCloseRequested()) {
+    if (!may_close(t, TextPageOf(t)->ModuleCloseRequested())) {
       outcome.cancelled = true;
       return outcome;
     }
@@ -254,8 +276,7 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
       saved = saved && alive(t) &&
               !TextEditTabWidget::IsPageModified(TextPageOf(t));
     } else {
-      const auto decided = page->ModuleCloseDecided(true);
-      saved = decided.has_value() ? *decided : page->ModuleCloseRequested();
+      saved = close_as_decided(t, true);
     }
 
     if (saved) {
@@ -277,12 +298,8 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
       may = module_page->CloseAllowed();
     }
     if (t.kind == CloseKind::kMODULE_DECIDES && !t.cached) {
-      if (t.modified) {
-        const auto decided = page->ModuleCloseDecided(false);
-        may = decided.has_value() ? *decided : page->ModuleCloseRequested();
-      } else {
-        may = page->ModuleCloseRequested();
-      }
+      may = t.modified ? close_as_decided(t, false)
+                       : may_close(t, page->ModuleCloseRequested());
     }
 
     if (may) {

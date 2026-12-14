@@ -66,9 +66,13 @@ struct Answers {
   QString save_path;
   std::function<void()> while_asking;
 
+  /// "Close anyway" for a document whose module failed while closing it.
+  bool close_failed = false;
+
   int asked_one = 0;
   int asked_many = 0;
   int save_failed = 0;
+  QList<quint64> asked_failed;
   QList<quint64> listed;
 };
 
@@ -102,6 +106,11 @@ class FakePrompter : public UI::TabClosePrompter {
     ++a_->save_failed;
   }
 
+  auto AskCloseFailed(QWidget*, const UI::UnsavedTab& tab) -> bool override {
+    a_->asked_failed.append(tab.id);
+    return a_->close_failed;
+  }
+
  private:
   std::shared_ptr<Answers> a_;
 };
@@ -112,8 +121,13 @@ struct ViewLog {
   int decided_discard = 0;
   int requested = 0;
   int wiped = 0;
-  /// close_decided(save): 0 closes; 1 keeps (the save left changes unsaved).
+  /// close_decided(save): 0 closes; 1 keeps (the save left changes unsaved);
+  /// -1 takes no decision; -2 the view failed.
   int save_result = 0;
+  /// close_decided(discard), the same way.
+  int discard_result = 0;
+  /// close_requested: 0 may close; 1 keeps; -1 the view failed.
+  int requested_result = 0;
   /// prepare_recovery: 0 hands its recovery copy over; 1 cannot (the default,
   /// so a quit asks as it always did).
   int recovery_result = 1;
@@ -138,7 +152,7 @@ void ViewLoad(void*, uint64_t, GFBufferView bytes) {
 }
 auto ViewCloseRequested(void*, uint64_t) -> int {
   ++g_view.requested;
-  return 0;
+  return g_view.requested_result;
 }
 auto ViewCloseDecided(void*, uint64_t, int save) -> int {
   if (save != 0) {
@@ -146,7 +160,7 @@ auto ViewCloseDecided(void*, uint64_t, int save) -> int {
     return g_view.save_result;
   }
   ++g_view.decided_discard;
-  return 0;
+  return g_view.discard_result;
 }
 void ViewWipe(void*, uint64_t) { ++g_view.wiped; }
 auto ViewPrepareRecovery(void*, uint64_t) -> int {
@@ -173,6 +187,13 @@ auto ViewOps() -> GFDocumentWidgetOps {
   ops.save = &ViewSave;
   ops.is_dirty = &ViewIsDirty;
   ops.prepare_recovery = &ViewPrepareRecovery;
+  return ops;
+}
+
+/// A view that takes no close decision: it asks the user itself.
+auto AskingViewOps() -> GFDocumentWidgetOps {
+  auto ops = ViewOps();
+  ops.close_decided = nullptr;
   return ops;
 }
 
@@ -258,6 +279,11 @@ class TabCloseTest : public ::testing::Test {
     spec.document = &kOps;
     ASSERT_EQ(GFNativeWidgetRegister((*owner_)(), &spec), 0);
 
+    static const auto kAskingOps = AskingViewOps();
+    spec.name = "asking";
+    spec.document = &kAskingOps;
+    ASSERT_EQ(GFNativeWidgetRegister((*owner_)(), &spec), 0);
+
     g_box = {};
     static const auto kBoxOps = BoxOps();
     GFNativeWidgetSpec box{};
@@ -290,6 +316,7 @@ class TabCloseTest : public ::testing::Test {
                                                  saved_cache_, true);
     SetRestore(saved_restore_);
     GFNativeWidgetUnregister((*owner_)(), "note");
+    GFNativeWidgetUnregister((*owner_)(), "asking");
     GFNativeWidgetUnregister((*owner_)(), "box");
     owner_.reset();
   }
@@ -313,11 +340,14 @@ class TabCloseTest : public ::testing::Test {
     return UI::TextEditTabWidget::TabIdOf(page);
   }
 
-  /// A document the module persists itself, modified unless @p clean.
-  auto Note(const QString& title, bool clean = false) -> quint64 {
+  /// A document the module persists itself, modified unless @p clean. Its
+  /// view is @p widget: "note" carries out the user's choice, "asking" asks
+  /// the user itself.
+  auto Note(const QString& title, bool clean = false,
+            const QString& widget = u"note"_s) -> quint64 {
     auto* page = qobject_cast<UI::PlainTextEditorPage*>(
         edit_->SlotNewCustomTab(u"tabclose_note"_s, title, QIcon(), {}));
-    EXPECT_TRUE(page->MountNativeView(QString(kOwner) + u".note"_s));
+    EXPECT_TRUE(page->MountNativeView(QString(kOwner) + u"."_s + widget));
     page->SetModulePersisted(true);
     page->GetTextPage()->document()->setModified(!clean);
     return UI::TextEditTabWidget::TabIdOf(page);
@@ -522,6 +552,147 @@ TEST_F(TabCloseTest, ClosingTheActiveTabShowsTheOneUsedBeforeIt) {
     edit_->CloseTabs({c});
 
     EXPECT_EQ(UI::TextEditTabWidget::TabIdOf(Tabs()->currentWidget()), a);
+  });
+}
+
+// A view whose module throws while closing its document answers "failed". The
+// tab is not dropped on that, and not silently kept either: the user is asked.
+TEST_F(TabCloseTest, AViewThatFailedToSaveIsKeptUnlessTheUserClosesIt) {
+  g_view.save_result = -2;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    answers_->one = UI::SaveChoice::kSAVE;
+
+    auto outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.kept, QList<quint64>{n});
+    EXPECT_FALSE(outcome.cancelled);
+    EXPECT_NE(Page(n), nullptr);
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+    EXPECT_EQ(g_view.requested, 0)
+        << "a view that failed is not asked a second way";
+
+    answers_->close_failed = true;
+    outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.closed, QList<quint64>{n});
+    EXPECT_EQ(Page(n), nullptr);
+    EXPECT_EQ(answers_->asked_failed, (QList<quint64>{n, n}));
+  });
+}
+
+TEST_F(TabCloseTest, AViewThatFailedToDiscardIsKeptUnlessTheUserClosesIt) {
+  g_view.discard_result = -2;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
+    answers_->one = UI::SaveChoice::kDISCARD;
+
+    auto outcome = edit_->CloseTabs({n, a});
+    EXPECT_EQ(outcome.kept, QList<quint64>{n});
+    EXPECT_EQ(outcome.closed, QList<quint64>{a}) << "the others go on";
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+
+    answers_->close_failed = true;
+    outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.closed, QList<quint64>{n});
+  });
+}
+
+TEST_F(TabCloseTest, AnUnmodifiedDocumentWhoseViewFailedIsAskedAboutToo) {
+  g_view.requested_result = -1;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s, true);
+
+    auto outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.kept, QList<quint64>{n});
+    EXPECT_EQ(answers_->asked_one, 0) << "nothing unsaved the Host knows of";
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+
+    answers_->close_failed = true;
+    outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.closed, QList<quint64>{n});
+  });
+}
+
+TEST_F(TabCloseTest, AViewThatTakesNoDecisionAndThenFailsIsAskedAboutOnce) {
+  // close_decided: not supported; close_requested, asked instead, fails.
+  g_view.save_result = -1;
+  g_view.requested_result = -1;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    answers_->one = UI::SaveChoice::kSAVE;
+
+    const auto outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.kept, QList<quint64>{n});
+    EXPECT_EQ(g_view.requested, 1);
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+  });
+}
+
+TEST_F(TabCloseTest, AViewThatRefusesIsKeptWithoutTheQuestion) {
+  // Its own answer, after its own question to the user or a failed save: no
+  // second question from the Host.
+  g_view.save_result = 1;
+  g_view.requested_result = 1;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    const auto asking = Note(u"asking.textpack"_s, false, u"asking"_s);
+    answers_->one = UI::SaveChoice::kSAVE;
+    answers_->close_failed = true;
+
+    auto outcome = edit_->CloseTabs({n});
+    EXPECT_EQ(outcome.kept, QList<quint64>{n});
+
+    outcome = edit_->CloseTabs({asking});
+    EXPECT_TRUE(outcome.cancelled);
+    EXPECT_NE(Page(asking), nullptr);
+
+    EXPECT_TRUE(answers_->asked_failed.isEmpty());
+  });
+}
+
+TEST_F(TabCloseTest, AViewThatAsksItselfAndFailsIsTheUsersToClose) {
+  g_view.requested_result = -1;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"asking.textpack"_s, false, u"asking"_s);
+    const auto a = Plain(u"a.txt"_s, u"alpha"_s, true);
+
+    // Keep: as when the view itself says no, the whole close stops there.
+    auto outcome = edit_->CloseTabs({n, a});
+    EXPECT_TRUE(outcome.cancelled);
+    EXPECT_NE(Page(n), nullptr);
+    EXPECT_EQ(TextOf(a), u"alpha"_s);
+    EXPECT_EQ(answers_->asked_one, 0) << "this view asks for itself";
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+
+    answers_->close_failed = true;
+    outcome = edit_->CloseTabs({n, a});
+    EXPECT_FALSE(outcome.cancelled);
+    EXPECT_EQ(outcome.closed, (QList<quint64>{n, a}));
+  });
+}
+
+TEST_F(TabCloseTest, QuittingWithAViewThatFailsAsksAndObeys) {
+  SetRestore(false);
+  g_view.discard_result = -2;
+
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    answers_->one = UI::SaveChoice::kDISCARD;
+
+    EXPECT_FALSE(edit_->MaybeSaveAnyTab()) << "kept: the quit is cancelled";
+    EXPECT_NE(Page(n), nullptr);
+    EXPECT_EQ(answers_->asked_failed, QList<quint64>{n});
+
+    // No longer stuck until the module is deactivated.
+    answers_->close_failed = true;
+    EXPECT_TRUE(edit_->MaybeSaveAnyTab());
+    EXPECT_EQ(answers_->asked_failed, (QList<quint64>{n, n}));
   });
 }
 

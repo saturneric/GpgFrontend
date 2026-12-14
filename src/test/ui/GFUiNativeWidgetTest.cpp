@@ -208,6 +208,68 @@ GFDocumentWidgetOps PersistedOps() {
 
 }  // namespace
 
+namespace {
+
+/// What a view's two close ops answer next.
+struct ClosingLog {
+  int requested = 0;
+  int decided = 0;
+};
+ClosingLog g_closing;
+
+auto ClosingRequested(void*, uint64_t) -> int { return g_closing.requested; }
+auto ClosingDecided(void*, uint64_t, int) -> int { return g_closing.decided; }
+
+}  // namespace
+
+// A view that failed while closing answers apart from one that keeps its tab,
+// and from one that takes no decision: the Host asks the user only then.
+TEST(NativeWidgetTest, ADocumentViewsCloseAnswerSaysWhenItFailed) {
+  g_closing = {};
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  static const auto kOps = [] {
+    GFDocumentWidgetOps ops{};
+    ops.struct_size = sizeof(ops);
+    ops.load = &DocLoad;
+    ops.close_requested = &ClosingRequested;
+    ops.close_decided = &ClosingDecided;
+    return ops;
+  }();
+  auto spec = Spec("closing", GF_NATIVE_DOCUMENT);
+  spec.document = &kOps;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
+
+  using Answer = UI::NativeCloseAnswer;
+  RunOnMainThread([&] {
+    const std::unique_ptr<UI::PlainTextEditorPage> page(
+        new UI::PlainTextEditorPage());
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".closing"));
+    page->SetModulePersisted(true);
+
+    const QList<std::pair<int, Answer>> requested{
+        {0, Answer::kMAY},     {1, Answer::kKEEP},    {7, Answer::kKEEP},
+        {-1, Answer::kFAILED}, {-2, Answer::kFAILED},
+    };
+    for (const auto& [code, answer] : requested) {
+      g_closing.requested = code;
+      EXPECT_EQ(page->ModuleCloseRequested(), answer) << code;
+    }
+
+    const QList<std::pair<int, std::optional<Answer>>> decided{
+        {0, Answer::kMAY},  {1, Answer::kKEEP},    {7, Answer::kKEEP},
+        {-1, std::nullopt}, {-2, Answer::kFAILED}, {-9, Answer::kFAILED},
+    };
+    for (const auto& [code, answer] : decided) {
+      g_closing.decided = code;
+      for (const bool save : {true, false}) {
+        EXPECT_EQ(page->ModuleCloseDecided(save), answer) << code;
+      }
+    }
+  });
+
+  GFNativeWidgetUnregister(owner(), "closing");
+}
+
 // persistence = "module": the page holds nothing of the document and hands
 // everything about its file to the view.
 TEST(NativeWidgetTest, AModulePersistedDocumentIsTheViewsToOpenSaveAndClose) {
@@ -261,9 +323,9 @@ TEST(NativeWidgetTest, AModulePersistedDocumentIsTheViewsToOpenSaveAndClose) {
     EXPECT_TRUE(page->ModuleSaveAllowed());
 
     g_persisted.allow_close = false;
-    EXPECT_FALSE(page->ModuleCloseRequested());
+    EXPECT_EQ(page->ModuleCloseRequested(), UI::NativeCloseAnswer::kKEEP);
     g_persisted.allow_close = true;
-    EXPECT_TRUE(page->ModuleCloseRequested());
+    EXPECT_EQ(page->ModuleCloseRequested(), UI::NativeCloseAnswer::kMAY);
 
     // Every edit the view reports reaches the recovery cache, not only the
     // first one that made the tab dirty.
