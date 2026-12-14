@@ -31,7 +31,7 @@ cd "$ROOT"
 
 URL="https://ftp.bktus.com/GnuPG/${GNUPG_VERSION}"
 KEY_URL="https://bktus.com/pgp/saturneric-code-signing.asc"
-KEY_FPR="12F7E8858CF15BEC9975FF3C5CA3DA246843FD03"
+KEY_FPR="05F8003A89D1F7C61A51914ABBA45F5EE309F29C"
 KEY_FILE="saturneric-code-signing.asc"
 FILE="gnupg.zip"
 CHECKSUM_FILE="SHA256SUMS.txt"
