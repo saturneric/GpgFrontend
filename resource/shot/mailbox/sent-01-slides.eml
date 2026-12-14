@@ -1,0 +1,39 @@
+From: Alice Example <alice@example.com>
+To: Bob Example <bob@example.com>
+Subject: Slides for Thursday
+Date: Fri, 09 Jan 2026 15:00:00 +0000
+Message-ID: <slides-20260109@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="gf-demo-signed"
+
+--gf-demo-signed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello Bob,
+
+the slides for Thursday are attached to the wiki page.
+
+Alice
+
+--gf-demo-signed
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+
+-----BEGIN PGP SIGNATURE-----
+
+iQHGBAABCAAwFiEEnydVHmbNwPMOqdyBBzMK4yMG+xYFAmlhF/ASHGFsaWNlQGV4
+YW1wbGUuY29tAAoJEAczCuMjBvsWM4IL/jQnQmdotmxa3E0s27wO4kcFiT2D6jnQ
+joAU8gkrFv6h236/Ptul91rzp+EAjpf2f0WtlWmKLFYFnvEfbZF6aT0IzwUsFxyL
+yvdH+k710AlqbWViVeDYA31WsqaswmdlZX6irQw71I93ldL49UQCjqWIOX+G/JLO
+EdYCAiWkn8AkLfbxUex8P73kaMm/wBbX9vG7Bq5C5vOCPXc6raN2hhBkD+hxTK1r
+SpMlUCRORreBo3w69zTzRhH6IiqjCLh2kb13Elr5vWvycIrvLcDaByreKmLyHgOV
+lYH7OFfEImMBrGSBpg5ez8fHX7DfFbzNO+yiz7Um4DkPfmgJ3UFTUlFcWNrdPFLq
+Xdte8TXWx0h0QjLfF+VfrUlp0Zyooxs1k92nRsa5kAWIkXzOF7mqihv247MFckEy
+VnmAC+XinaMPxs3IfpqK3mCi2AHlNHWIv51JXWdP4VJ/qbfT+0VenVgldsiKZUW1
+ozhOWNXWxMEWDA3hYs+SDWeoAf4SxMUROw==
+=8iuy
+-----END PGP SIGNATURE-----
+
+--gf-demo-signed--

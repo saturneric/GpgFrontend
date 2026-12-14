@@ -1,0 +1,14 @@
+From: GpgFrontend News <news@example.org>
+To: Alice Example <alice@example.com>
+Subject: GpgFrontend News for January
+Date: Thu, 08 Jan 2026 08:00:00 +0000
+Message-ID: <news-20260108@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<h1>GpgFrontend News</h1>
+<p>What is new in GpgFrontend this month.</p>
+<p><a href="https://example.org/news">Read it online</a></p>
+</body></html>
