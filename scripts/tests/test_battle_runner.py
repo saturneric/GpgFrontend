@@ -194,6 +194,28 @@ class CommandTest(unittest.TestCase):
         self.assertNotIn("--temp-profile", cmd)
         self.assertEqual(cmd[cmd.index("--battle-stage") + 1], "2")
 
+    def test_a_staged_job_on_a_portable_build_runs_its_own_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "portable"
+            (root / "bin").mkdir(parents=True)
+            (root / "bin" / "GpgFrontend.exe").write_text("exe")
+            runner = battle.BattleRunner(root, Path("/repo"), Path(tmp) / "w", xvfb=[])
+            work = Path(tmp) / "slot"
+            staged = battle.Job("restart", "gnupg", stages=2)
+            first = runner.stage_binary(staged, work, 1)
+            self.assertEqual(first, work / "app" / "bin" / "GpgFrontend.exe")
+            self.assertEqual(first.read_text(), "exe")
+            (work / "app" / "profile-of-stage-1").write_text("kept")
+            self.assertEqual(runner.stage_binary(staged, work, 2), first)
+            self.assertTrue((work / "app" / "profile-of-stage-1").is_file())
+            self.assertEqual(runner.stage_binary(battle.Job("x", "gnupg"), work, 1),
+                             runner.binary)
+            plain = Path(tmp) / "gf"
+            plain.write_text("exe")
+            other = battle.BattleRunner(plain, Path("/repo"), Path(tmp) / "w", xvfb=[])
+            self.assertIsNone(other.portable_root())
+            self.assertEqual(other.stage_binary(staged, work, 1), plain)
+
     def test_without_a_pinentry_gnupg_runs_that_need_one_are_skipped(self):
         with mock.patch.object(shotrun, "resolve_binary", lambda p: Path(p)):
             runner = battle.BattleRunner(Path("/bin/gf"), Path("/repo"), Path("/tmp/w"), xvfb=[],

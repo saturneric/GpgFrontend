@@ -272,14 +272,35 @@ class BattleRunner:
         shotrun.check_socket_budget(base)
         return shotrun.fresh_dir(base)
 
+    def portable_root(self) -> Optional[Path]:
+        """The folder of a portable build (<root>/bin/GpgFrontend.exe), which
+        keeps its profile in itself rather than in the home; None otherwise."""
+        if self.binary.parent.name == "bin" and self.binary.name.lower() == "gpgfrontend.exe":
+            return self.binary.parent.parent
+        return None
+
+    def stage_binary(self, job: Job, work: Path, stage: int) -> Path:
+        """The executable stage @p stage of @p job runs. A portable build's
+        lasting profile is the build's own folder, which every run would
+        share: a job of several stages gets a copy in its work folder @p work,
+        made at stage 1."""
+        root = self.portable_root()
+        if job.stages == 1 or root is None:
+            return self.binary
+        copy = work / "app"
+        if stage == 1 or not copy.is_dir():
+            shutil.copytree(root, copy, symlinks=True, dirs_exist_ok=True)
+        return copy / self.binary.relative_to(root)
+
     def command(self, job: Job, out: Path, timeout_ms: Optional[int] = None,
-                stage: int = 1) -> list[str]:
+                stage: int = 1, binary: Optional[Path] = None) -> list[str]:
         """A scenario of one stage runs on a temporary profile; one of more
         on the default profile of the slot's throwaway home, which the next
-        stage opens again."""
+        stage opens again. @p binary overrides the runner's executable."""
         shot = self.repo / "resource" / "shot"
         return [
-            *self.xvfb, str(self.binary), *(["--temp-profile"] if job.stages == 1 else []),
+            *self.xvfb, str(binary or self.binary),
+            *(["--temp-profile"] if job.stages == 1 else []),
             "--battle", job.scenario, "--engine", job.engine,
             *(["--battle-stage", str(stage)] if job.stages > 1 else []),
             "--locale", LOCALE, "--clock", CLOCK,
@@ -332,7 +353,7 @@ class BattleRunner:
         out = work / "o"
         if out.exists():
             shutil.rmtree(out)
-        cmd = self.command(job, out, timeout_ms, stage)
+        cmd = self.command(job, out, timeout_ms, stage, self.stage_binary(job, work, stage))
         attempt = Attempt(cmd, None)
         start = time.monotonic()
         # One per run, so what it saw is this run's alone.
