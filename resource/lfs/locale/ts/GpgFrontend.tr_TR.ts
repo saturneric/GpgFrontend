@@ -22021,9 +22021,9 @@ Tarayıcınızda açılsın mı?</translation>
         <translation>Geçerli yapılandırma hâlâ bu klasöre başvuruyor.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>Klasör hâlâ kullanımda. Birazdan tekrar deneyin.</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>Klasör hâlâ kullanımda, burada veya başka bir GpgFrontend penceresinde. Orada kapatın ve yeniden deneyin.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>

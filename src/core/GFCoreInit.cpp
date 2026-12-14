@@ -1535,7 +1535,8 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
   const auto reservation = ReserveKeyDatabaseLocationForDeletion(canonical);
   if (reservation == nullptr) {
     return refuse(QCoreApplication::tr(
-        "The folder is still in use. Try again in a moment."));
+        "The folder is still in use, here or in another GpgFrontend window. "
+        "Close it there and try again."));
   }
   // The same question for every other GpgFrontend process: a profile may
   // refer to this folder from outside. Held until the folder is gone, so no
@@ -1544,7 +1545,8 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
       KeyDatabasePhysicalLocation(canonical));
   if (elsewhere.status == KeyDatabaseFolderLockStatus::kBUSY) {
     return refuse(QCoreApplication::tr(
-        "The folder is still in use. Try again in a moment."));
+        "The folder is still in use, here or in another GpgFrontend window. "
+        "Close it there and try again."));
   }
 
   LOG_I() << "deleting key database folder permanently:" << canonical;

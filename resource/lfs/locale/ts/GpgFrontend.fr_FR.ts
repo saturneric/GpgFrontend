@@ -23813,9 +23813,9 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <translation>La configuration actuelle fait encore référence à ce dossier.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>Le dossier est encore utilisé. Réessayez dans un instant.</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>Le dossier est encore utilisé, ici ou dans une autre fenêtre de GpgFrontend. Fermez-le là-bas, puis réessayez.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>

@@ -22948,9 +22948,9 @@ Otworzyć go w przeglądarce?</translation>
         <translation>Bieżąca konfiguracja nadal odwołuje się do tego folderu.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>Folder jest nadal używany. Spróbuj ponownie za chwilę.</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>Folder jest nadal używany, tutaj lub w innym oknie GpgFrontend. Zamknij go tam i spróbuj ponownie.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>

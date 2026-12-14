@@ -23812,9 +23812,9 @@ Im Browser öffnen?</translation>
         <translation>Die aktuelle Konfiguration verweist noch auf diesen Ordner.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>Der Ordner ist noch in Verwendung. Versuchen Sie es gleich erneut.</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>Der Ordner ist noch in Verwendung, hier oder in einem anderen GpgFrontend-Fenster. Schließen Sie ihn dort und versuchen Sie es erneut.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>

@@ -23908,9 +23908,9 @@ Open it in your browser?</source>
         <translation>Текущая конфигурация всё ещё ссылается на эту папку.</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>Папка всё ещё используется. Повторите попытку чуть позже.</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>Папка всё ещё используется, здесь или в другом окне GpgFrontend. Закройте её там и повторите попытку.</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>

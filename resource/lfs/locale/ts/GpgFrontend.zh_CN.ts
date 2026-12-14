@@ -23709,9 +23709,9 @@ Open it in your browser?</source>
         <translation>当前配置仍引用此文件夹。</translation>
     </message>
     <message>
-        <location filename="../../../../src/core/GFCoreInit.cpp" line="1430"/>
-        <source>The folder is still in use. Try again in a moment.</source>
-        <translation>该文件夹仍在使用中。请稍后重试。</translation>
+        <location filename="../../../../src/core/GFCoreInit.cpp" line="1537"/>
+        <source>The folder is still in use, here or in another GpgFrontend window. Close it there and try again.</source>
+        <translation>该文件夹仍在使用中，可能在此窗口或另一个 GpgFrontend 窗口中。请在那里将其关闭，然后重试。</translation>
     </message>
     <message>
         <location filename="../../../../src/core/GFCoreInit.cpp" line="1446"/>
