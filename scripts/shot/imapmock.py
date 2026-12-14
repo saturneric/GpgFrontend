@@ -33,9 +33,11 @@ writes above. Each connection has its own selected folder.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import socketserver
+import sys
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -573,17 +575,26 @@ LITERAL = re.compile(rb"\{(\d+)\+?\}$")
 
 class MockImapServer:
     """Serves Alice's demo mailbox until closed. Raises OSError when the
-    address is taken or not allowed."""
+    address is taken or not allowed.
+
+    macOS lets a user listen below port 1024 only on the wildcard address:
+    there, a refused loopback address is retried on it, and anyone but the
+    machine itself is hung up on. The address named to the app stays the
+    loopback one."""
 
     def __init__(self, directory: Path, host: str = DEFAULT_HOST,
-                 port: int = DEFAULT_PORT) -> None:
+                 port: int = DEFAULT_PORT, wildcard_fallback: Optional[bool] = None
+                 ) -> None:
         self.folders = load_mailbox(Path(directory))
         self.commands: list[str] = []
         self._closed = False
+        self._host = host
         server = self
 
         class Handler(socketserver.StreamRequestHandler):
             def handle(self) -> None:
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    return
                 session = Session(server.folders, server.commands)
                 self.wfile.write(f"* OK [CAPABILITY {CAPABILITIES}] "
                                  "GpgFrontend demo mail ready\r\n".encode())
@@ -615,15 +626,22 @@ class MockImapServer:
             allow_reuse_address = True
             daemon_threads = True
 
-        self._server = Server((host, port), Handler)
+        if wildcard_fallback is None:
+            wildcard_fallback = sys.platform == "darwin"
+        try:
+            self._server = Server((host, port), Handler)
+        except PermissionError:
+            if not (wildcard_fallback and ipaddress.ip_address(host).is_loopback):
+                raise
+            self._server = Server(("0.0.0.0", port), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         kwargs={"poll_interval": 0.05}, daemon=True)
         self._thread.start()
 
     @property
     def address(self) -> str:
-        host, port = self._server.server_address[:2]
-        return f"{host}:{port}"
+        port = self._server.server_address[1]
+        return f"{self._host}:{port}"
 
     def close(self) -> None:
         """Stop serving; closing again does nothing."""
