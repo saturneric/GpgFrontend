@@ -27,9 +27,9 @@
 #
 # Microsoft publishes it as a NuGet package: a plain COM header and
 # WebView2Loader.dll, which finds the Evergreen runtime on the machine at run
-# time. MSYS2 packages it for the ucrt64 and clang64 environments but not for
-# mingw64, which this project builds in, so the pinned package is fetched at
-# configure time and verified against its hash. The loader is a Microsoft
+# time. MSYS2 packages it only for some of its environments, so the pinned
+# package is fetched at configure time and verified against its hash, the
+# same SDK whichever environment builds. The loader is a Microsoft
 # redistributable and ships beside the binaries; the renderer resolves it
 # with LoadLibrary, so a build without it still runs and simply has no
 # built-in renderer.

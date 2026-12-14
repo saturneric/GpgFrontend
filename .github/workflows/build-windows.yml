@@ -111,6 +111,9 @@ jobs:
         uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
         id: msys2
         with:
+          # MSYS2 is retiring MINGW64 and has dropped packages this build
+          # needs from it; UCRT64 is its default environment.
+          msystem: UCRT64
           update: false
           release: false
           cache: true
@@ -121,21 +124,21 @@ jobs:
             msys2-devel
             base-devel
             msys2-runtime-devel
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-make
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-tools
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-libarchive
-            mingw-w64-x86_64-gtest
-            mingw-w64-x86_64-autotools
-            mingw-w64-x86_64-texinfo
-            mingw-w64-x86_64-libassuan
-            mingw-w64-x86_64-ccache
-            mingw-w64-x86_64-rust
-            mingw-w64-x86_64-libsodium
-            mingw-w64-x86_64-openssl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-libarchive
+            mingw-w64-ucrt-x86_64-gtest
+            mingw-w64-ucrt-x86_64-autotools
+            mingw-w64-ucrt-x86_64-texinfo
+            mingw-w64-ucrt-x86_64-libassuan
+            mingw-w64-ucrt-x86_64-ccache
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-libsodium
+            mingw-w64-ucrt-x86_64-openssl
 
       # Windows builds with msys2's own rustc, which moves with the msys2
       # package set rather than with rustup.

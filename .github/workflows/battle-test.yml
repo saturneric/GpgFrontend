@@ -311,12 +311,13 @@ jobs:
         if: matrix.platform == 'windows'
         uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
         with:
+          msystem: UCRT64
           update: false
           release: false
           install: >-
             unzip
             python
-            mingw-w64-x86_64-binutils
+            mingw-w64-ucrt-x86_64-binutils
 
       - name: Smoke Test The Portable Archive
         if: matrix.platform == 'windows'
