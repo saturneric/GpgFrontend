@@ -27,7 +27,7 @@ is run, as no result could be trusted.
 
     battle.py [--binary <exe>] --out <dir> [--tier smoke|full]
               [-k PATTERN[,PATTERN]] [--engine gnupg|rpgp|all] [-j N]
-              [--suite module-status] [--suite unit]
+              [--suite module-status]
 
 --binary defaults to $GF_SCREENSHOT_BINARY, then to the checkout's
 build-screenshot tree.
@@ -57,8 +57,12 @@ Traffic that does not go through Qt's network stack is not seen.
 
 --suite adds what already exists, run on the same build, to the report:
 module-status (`--module-status` on a fresh home, checked against the
-build's module count) and unit (run_tests.sh --unit-only -p auto in the
-binary's CMake tree). Their logs are in suites/<name>/.
+build's module count). Its log is in suites/<name>/.
+
+The usual way in is scripts/run_tests.sh, whose battle phase finds the
+screenshot-mode build and runs this beside the other test phases
+(`run_tests.sh --battle-only` for the battle alone); run this directly to
+work on one scenario (-k, --list, --keep).
 
 Exit status: 0 when every scenario and suite passed on its first attempt (or flaky
 ones with --allow-flaky), 1 when any failed or the run stopped, 2 for usage
@@ -641,8 +645,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--build-info", type=Path, default=None,
                         help="the build record giving the module count "
                              "(default: build-info.json beside the binary)")
-    parser.add_argument("--unit-build-dir", type=Path, default=None,
-                        help="the CMake tree for the unit suite (default: the binary's)")
     parser.add_argument("--summary", type=Path, default=None,
                         help="append the Markdown summary here (default: $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args(argv)
@@ -699,15 +701,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if error is None:
         for name in dict.fromkeys(args.suites):
             print(f"suite {name} ...", flush=True)
-            if name == "module-status":
-                build_info = args.build_info or suites.find_build_info(runner.binary)
-                result = suites.module_status(runner.binary, runner.xvfb,
-                                              runner.work_root / "suite-module-status", out,
-                                              build_info)
-            else:
-                build_dir = args.unit_build_dir or suites.find_build_dir(runner.binary)
-                result = suites.unit_tests(runner.repo, build_dir.resolve() if build_dir else None,
-                                           out)
+            build_info = args.build_info or suites.find_build_info(runner.binary)
+            result = suites.module_status(runner.binary, runner.xvfb,
+                                          runner.work_root / "suite-module-status", out,
+                                          build_info)
             print(f"suite {name}: {result.status} {result.detail[:200]}", flush=True)
             suite_results.append(result)
 

@@ -19,8 +19,8 @@
 """The suites a battle report can carry beside the scenarios.
 
 They are what already exists, run on the same build: the module status
-report the packaged smoke tests read, and the unit tests. No CI job runs the
-unit tests otherwise.
+report the packaged smoke tests read. The unit tests are not one of them:
+scripts/run_tests.sh runs them, and runs the battle as a phase of its own.
 
 Stdlib only.
 """
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -39,9 +38,8 @@ from typing import Optional
 
 import shotrun
 
-SUITES = ("module-status", "unit")
+SUITES = ("module-status",)
 MODULE_STATUS_TIMEOUT_S = 180
-UNIT_TIMEOUT_S = 3600
 BUILD_INFO = "build-info.json"
 
 
@@ -63,22 +61,16 @@ def find_build_info(binary: Path) -> Optional[Path]:
     return None
 
 
-def find_build_dir(binary: Path) -> Optional[Path]:
-    """The CMake tree @p binary was built in: <tree>/artifacts/<binary>."""
-    tree = binary.parent.parent
-    return tree if (tree / "CMakeCache.txt").is_file() else None
-
-
 def expected_modules(build_info: Path) -> int:
     return len(json.loads(build_info.read_text(encoding="utf-8")).get("modules") or {})
 
 
 def _run(cmd: list[str], env: Optional[dict[str, str]], timeout_s: int,
-         log: Path, cwd: Optional[Path] = None) -> tuple[Optional[int], list[str]]:
+         log: Path) -> tuple[Optional[int], list[str]]:
     """Run @p cmd, its output into @p log; its exit code (None when it did not
     finish) and its non-empty lines."""
     try:
-        proc = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, timeout=timeout_s,
+        proc = subprocess.run(cmd, env=env, capture_output=True, timeout=timeout_s,
                               check=False)
         code: Optional[int] = proc.returncode
         output = (proc.stdout + proc.stderr).decode("utf-8", "replace")
@@ -118,31 +110,3 @@ def module_status(binary: Path, xvfb: list[str], work: Path, out: Path,
     return SuiteResult("module-status", "passed" if ok else "failed",
                        round(time.monotonic() - start, 1), detail,
                        str(log.relative_to(out)))
-
-
-def unit_tests(repo: Path, build_dir: Optional[Path], out: Path) -> SuiteResult:
-    """The unit tests of @p build_dir, sharded, each shard in a throwaway home."""
-    start = time.monotonic()
-    folder = out / "suites" / "unit"
-    folder.mkdir(parents=True, exist_ok=True)
-    log = folder / "log.txt"
-    if build_dir is None:
-        return SuiteResult("unit", "failed", 0.0,
-                           "no build tree beside the binary; pass --unit-build-dir",
-                           str(log.relative_to(out)))
-    code, lines = _run(["bash", str(repo / "scripts" / "run_tests.sh"), "--build-dir",
-                        str(build_dir), "--no-build", "--unit-only", "-p", "auto"],
-                       None, UNIT_TIMEOUT_S, log, cwd=repo)
-    return SuiteResult("unit", "passed" if code == 0 else "failed",
-                       round(time.monotonic() - start, 1),
-                       " / ".join(unit_summary(lines)) or f"exit {code}",
-                       str(log.relative_to(out)))
-
-
-def unit_summary(lines: list[str]) -> list[str]:
-    """run_tests.sh's verdict: one row per phase of its summary, then its
-    RESULT line; the last lines when it printed none."""
-    rows = [re.sub(r"\s+\(.*\)$", "", re.sub(r"\s+", " ", line)) for line in lines
-            if re.match(r"^\w+ +(ok|FAIL\w*) +passed=", line)]
-    verdict = [line for line in lines if line.startswith("RESULT:")]
-    return rows + verdict[-1:] if rows or verdict else lines[-3:]

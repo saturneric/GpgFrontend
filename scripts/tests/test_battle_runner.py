@@ -248,32 +248,21 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("| s0 ", summary)
         self.assertIn("smart card", summary)
 
-    def test_the_unit_suite_quotes_run_tests_verdict(self):
-        log = ["[shard 1/6] PASS 5s passed=214 failed=0 skipped=0", "Summary",
-               "modules  ok   passed=42   failed=0    skipped=0     (build/modules.log)",
-               "unit     FAIL passed=3199 failed=1    skipped=19    (build/unit.log (6 shards))",
-               "RESULT: FAIL", "merged 6 shard report(s) -> build/unit.xml"]
-        self.assertEqual(suites.unit_summary(log),
-                         ["modules ok passed=42 failed=0 skipped=0",
-                          "unit FAIL passed=3199 failed=1 skipped=19", "RESULT: FAIL"])
-        self.assertEqual(suites.unit_summary(["a", "b", "c", "d"]), ["b", "c", "d"])
-
     def test_a_failed_suite_fails_the_run(self):
         results = [battle.Result("s0", "gnupg", ["smoke"], status="passed", attempts=1)]
-        suite_results = [suites.SuiteResult("module-status", "passed", 1.0, "all 2", "a"),
-                         suites.SuiteResult("unit", "failed", 9.0, "3 tests failed", "b")]
+        suite_results = [suites.SuiteResult("module-status", "failed", 9.0, "1 refused", "b")]
         report = battle.build_report("smoke", ("gnupg",), "gf", None, None, [], results,
                                      suite_results)
-        self.assertEqual([s["status"] for s in report["suites"]], ["passed", "failed"])
+        self.assertEqual([s["status"] for s in report["suites"]], ["failed"])
         self.assertEqual(battle.exit_status(report, allow_flaky=True), 1)
         report["suites"].pop()
         self.assertEqual(battle.exit_status(report, allow_flaky=False), 0)
-        report["suites"].append(asdict(suite_results[1]))
+        report["suites"].append(asdict(suite_results[0]))
         junit = ET.fromstring(battle.junit_xml(report))
-        self.assertEqual((junit.get("tests"), junit.get("failures")), ("3", "1"))
+        self.assertEqual((junit.get("tests"), junit.get("failures")), ("2", "1"))
         cases = [c for c in junit.findall("testcase") if c.get("classname") == "battle.suite"]
-        self.assertEqual([c.find("failure") is None for c in cases], [True, False])
-        self.assertIn("Suite unit: failed (9.0s), 3 tests failed",
+        self.assertEqual([c.find("failure") is None for c in cases], [False])
+        self.assertIn("Suite module-status: failed (9.0s), 1 refused",
                       battle.summary_markdown(report))
 
     def test_followup_scenarios_lead_the_manual_list(self):
@@ -348,11 +337,11 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual(self.main("-k", "text-round-trip", "--suite", "module-status"), 1)
         self.assertEqual(self.report()["suites"][0]["status"], "failed")
 
-    def test_the_unit_suite_needs_a_build_tree(self):
-        self.assertEqual(self.main("-k", "text-round-trip", "--suite", "unit"), 1)
-        suite = self.report()["suites"][0]
-        self.assertEqual(suite["status"], "failed")
-        self.assertIn("--unit-build-dir", suite["detail"])
+    def test_the_unit_tests_are_not_a_suite(self):
+        # run_tests.sh runs them, and runs the battle as one of its phases.
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as raised:
+            self.main("-k", "text-round-trip", "--suite", "unit")
+        self.assertEqual(raised.exception.code, 2)
 
     def test_stages_share_one_home_and_stop_at_the_first_failure(self):
         self.assertEqual(self.main("--tier", "full", "-k", "restart"), 0)
