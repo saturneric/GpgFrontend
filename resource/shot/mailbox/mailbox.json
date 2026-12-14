@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "account": "alice@example.com",
+  "folders": [
+    {"name": "INBOX", "messages": [
+      {"file": "inbox-01-thanks.eml", "flags": ["\\Seen", "\\Flagged"]},
+      {"file": "inbox-02-news.eml", "flags": ["\\Seen"]},
+      {"file": "inbox-03-conference.eml", "flags": ["\\Seen"]},
+      {"file": "inbox-04-lunch.eml", "flags": []},
+      {"file": "inbox-05-checklist.eml", "flags": ["\\Seen"]},
+      {"file": "inbox-06-budget.eml", "flags": []}
+    ]},
+    {"name": "Drafts", "use": "\\Drafts", "messages": [
+      {"file": "drafts-01-reply.eml", "flags": ["\\Seen", "\\Draft"]}
+    ]},
+    {"name": "Sent", "use": "\\Sent", "messages": [
+      {"file": "sent-01-slides.eml", "flags": ["\\Seen"]},
+      {"file": "sent-02-lunch.eml", "flags": ["\\Seen"]}
+    ]},
+    {"name": "Archive", "use": "\\Archive", "messages": [
+      {"file": "archive-01-notes.eml", "flags": ["\\Seen"]}
+    ]},
+    {"name": "Trash", "use": "\\Trash", "messages": []},
+    {"name": "Projects", "messages": [
+      {"file": "projects-01-roadmap.eml", "flags": []}
+    ]}
+  ]
+}

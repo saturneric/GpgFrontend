@@ -1,0 +1,40 @@
+From: Bob Example <bob@example.com>
+To: Alice Example <alice@example.com>
+Subject: Budget figures for Q1
+Date: Wed, 14 Jan 2026 09:12:00 +0000
+Message-ID: <budget-20260114@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/encrypted;
+ protocol="application/pgp-encrypted"; boundary="gf-demo-encrypted"
+
+--gf-demo-encrypted
+Content-Type: application/pgp-encrypted
+Content-Description: PGP/MIME version identification
+
+Version: 1
+
+--gf-demo-encrypted
+Content-Type: application/octet-stream; name="encrypted.asc"
+Content-Description: OpenPGP encrypted message
+Content-Disposition: inline; filename="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+hQGMA6EK4uizzr1cAQv+KZYFJFwT/rX1O+zKLvR2Txk8RthlqfzjI61LsI7SpauF
+SYu6j8POnuKml4BI/gWGqPVCQN2lqr6LBjdqLDAI2hnFGD7oZcUzHZQrRPaoOeOh
+W7N93w2S1/cx+IsJw4a9FbMIQeO6WPdKMWc99pJGHDvhoHbK5+5qf7l46LyFmVVx
+bWiMb9BLsFIYrC4kXA6q0HsGn0oR6BEgHHhphR89NbIMPUWOWttZN22kqgRVuTfE
+8kTkAGsUd02UFoBttZ0mx9kQVVxszvTi5Gg+UVrTqHPp3a1fsJzdCYROeDbDSiuo
+b3ok3APw+81dNnaWeYJZ64fOhuNXXeBUkecSNUFG4l9HZZYXQHVKhpAeslY+EU6R
+GH/sEE8MI2+ecyriCNavqDZ91PkkhStTqKDdwpFXj18vL1DZjLtMzhQFHeLLdS75
+tatX2XrIh55pF4GElPVRK3p0L4YtU99kvGYuhCy4jaz0K47n5S0RqtqfckfuBXhu
+rCtqvu4B/TZcxP1g7VYi0sAhAfp4s3L+HZgpIhZPZaFB0qkL0qDrtXd3lnn/bj9J
+OxC1MeDDd69iwO5ucavmKhTojR3UkASzUUBGMY+5zKP8vtiA0IVjbaB2Z75mousm
+XS6BLERaC9HlFz8YsJGCgzU93MWLOfJJ53FsJZDr9HjOCj+m8IX6g84mxXQLNpPm
+staf7cEyH8m3u2YHuJcymmVrX3oW040OZemazkFisFRpT4k9NoBErukpyuGcAghF
+xtNAx7fZkbFVyatrw0MuQzX1b6cRduEsYJTvlZlFo9U9fGnUYiccvWW66tEWhXeO
+Oi16
+=/lVr
+-----END PGP MESSAGE-----
+
+--gf-demo-encrypted--

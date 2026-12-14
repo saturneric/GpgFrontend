@@ -1,0 +1,43 @@
+From: Alice Example <alice@example.com>
+To: Project Team <team@example.com>
+Subject: Release checklist
+Date: Tue, 13 Jan 2026 16:40:00 +0000
+Message-ID: <checklist-20260113@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="gf-demo-signed"
+
+--gf-demo-signed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello team,
+
+before the release, please:
+
+- run the tests on your platform
+- check the installers against their signatures
+- read the release notes once more
+
+Alice
+
+--gf-demo-signed
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+
+-----BEGIN PGP SIGNATURE-----
+
+iQHGBAABCAAwFiEEnydVHmbNwPMOqdyBBzMK4yMG+xYFAmlmdWASHGFsaWNlQGV4
+YW1wbGUuY29tAAoJEAczCuMjBvsWWMML/RIZxlJQN3+ZhADafgvyjfA0nGxOesFp
+XlXrAp05bCeJN0SZQRvhEEgqejb7lrXkolqKJfp1f2GEJh3kiSlR1F/NVXzCodvZ
+9zhzTzx0RzrDLFd+2qYeqe+BBLTe4ErZpY0b4ee1DCsYBOWOoSVKsOtJEBFqXYwr
+Yt7l5Q1xnL5gV0QeKpdIKk8pPZZcukZSsYiWODUQZxdfruGYToqbNeMSb2phj709
+W2wOvR2x/bwj6xsqUes6lTwmiZ1iY7InGnmk9AxERQg4ZAfMLbQrejw3E4lRmkWX
+1X1anR+NT1bqBVCzIQ9AWbDiPl8a4LmCoe9bfVSJa0J0Ea0FqzQu3lTAb5LJcjtv
+9K8h46apQjeOhpx5rYDXXzBH6lSi9fCzhwzzGoaryPJwCy9QVjW5VrV6weiL7Oo5
+u1KF3OYjKU20wEZhMN2qQzOmnZW+j0oHxbiL6BvgLxuG7LVnUzajD6tDthw0I1/c
+IyxXRPd1iCjg9HxVSiHg/BTxIVVER9wZGg==
+=Icwz
+-----END PGP SIGNATURE-----
+
+--gf-demo-signed--

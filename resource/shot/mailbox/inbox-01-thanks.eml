@@ -1,0 +1,15 @@
+From: Bob Example <bob@example.com>
+To: Alice Example <alice@example.com>
+Subject: Re: The new GpgFrontend release
+Date: Tue, 06 Jan 2026 17:20:00 +0000
+Message-ID: <thanks-20260106@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hi Alice,
+
+the new GpgFrontend release is out. Thanks for testing it
+so carefully!
+
+Bob

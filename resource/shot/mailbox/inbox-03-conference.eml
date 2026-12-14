@@ -1,0 +1,33 @@
+From: Dan Mallory <dan@example.net>
+To: Alice Example <alice@example.com>
+Subject: Invitation to speak in March
+Date: Mon, 12 Jan 2026 10:15:00 +0000
+Message-ID: <conference-20260112@example.net>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="gf-demo-signed"
+
+--gf-demo-signed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello Alice,
+
+we would like you to speak about OpenPGP at our
+conference in March. Please reply soon.
+
+Dan
+
+--gf-demo-signed
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+
+-----BEGIN PGP SIGNATURE-----
+
+iIYEABYIAC4WIQTVSQWMgwnhd37q+WcNjoP2/cUovAUCaWTJpBAcZGFuQGV4YW1w
+bGUubmV0AAoJEA2Og/b9xSi8Cx8A/2bYUvIKi1DWuojW90h/yn+0P5+Y7Jxzr8O4
+JmE2bD9WAQC0HZh98MV7D85o652q+fZsn+bkFu7Z/RPX7k3tVLJRBw==
+=H4TN
+-----END PGP SIGNATURE-----
+
+--gf-demo-signed--

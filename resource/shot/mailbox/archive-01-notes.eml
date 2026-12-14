@@ -1,0 +1,14 @@
+From: Bob Example <bob@example.com>
+To: Alice Example <alice@example.com>
+Subject: Meeting notes
+Date: Thu, 18 Dec 2025 14:00:00 +0000
+Message-ID: <notes-20251218@example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hi Alice,
+
+the meeting notes from December are in the shared folder.
+
+Bob
