@@ -14605,6 +14605,26 @@ GpgFrontend spróbuje teraz zaimportować klucz(-e).</translation>
         <source>Self-signature</source>
         <translation>Podpis własny</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="681"/>
+        <source>This is the user ID&apos;s own self-signature, not a certification by someone else. Revoking it means withdrawing the user ID.</source>
+        <translation>To jest podpis własny identyfikatora użytkownika, a nie certyfikacja wykonana przez kogoś innego. Unieważnienie go oznacza wycofanie identyfikatora użytkownika.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="685"/>
+        <source>Use Revoke UID to do that.</source>
+        <translation>Użyj w tym celu opcji Unieważnij identyfikator użytkownika.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="687"/>
+        <source>The primary user ID cannot be withdrawn: make another one primary first.</source>
+        <translation>Głównego identyfikatora użytkownika nie można wycofać: najpierw ustaw inny jako główny.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="694"/>
+        <source>Revoke UID...</source>
+        <translation>Unieważnij identyfikator użytkownika...</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

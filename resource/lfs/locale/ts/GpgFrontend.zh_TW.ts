@@ -14682,6 +14682,26 @@ Fingerprint: %2</source>
         <source>Self-signature</source>
         <translation>自我簽章</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="681"/>
+        <source>This is the user ID&apos;s own self-signature, not a certification by someone else. Revoking it means withdrawing the user ID.</source>
+        <translation>這是該使用者 ID 自己的自我簽章，而不是他人的認證。撤銷它就代表撤回該使用者 ID。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="685"/>
+        <source>Use Revoke UID to do that.</source>
+        <translation>請使用「撤銷使用者 ID」來完成。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="687"/>
+        <source>The primary user ID cannot be withdrawn: make another one primary first.</source>
+        <translation>主要使用者 ID 無法撤回：請先將另一個設為主要使用者 ID。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="694"/>
+        <source>Revoke UID...</source>
+        <translation>撤銷使用者 ID...</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

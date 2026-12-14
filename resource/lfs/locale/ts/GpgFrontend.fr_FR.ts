@@ -15009,6 +15009,26 @@ Empreinte : %2</translation>
         <source>Self-signature</source>
         <translation>Auto-signature</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="681"/>
+        <source>This is the user ID&apos;s own self-signature, not a certification by someone else. Revoking it means withdrawing the user ID.</source>
+        <translation>Ceci est l&apos;auto-signature de l&apos;identifiant utilisateur, pas une certification par quelqu&apos;un d&apos;autre. La révoquer revient à retirer l&apos;identifiant utilisateur.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="685"/>
+        <source>Use Revoke UID to do that.</source>
+        <translation>Utilisez Révoquer l&apos;UID pour cela.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="687"/>
+        <source>The primary user ID cannot be withdrawn: make another one primary first.</source>
+        <translation>L&apos;identifiant utilisateur principal ne peut pas être retiré : faites d&apos;abord d&apos;un autre l&apos;identifiant principal.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="694"/>
+        <source>Revoke UID...</source>
+        <translation>Révoquer l&apos;UID...</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

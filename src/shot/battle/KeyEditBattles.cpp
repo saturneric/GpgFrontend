@@ -33,6 +33,7 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -248,6 +249,128 @@ auto CertifyUid(BattleContext& ctx) -> bool {
   return CertifyPeerUid(ctx) != nullptr;
 }
 
+/**
+ * @brief Certify the peer's user ID, then revoke that certification from
+ *        the list: it is no longer listed.
+ */
+auto RevokeCertification(BattleContext& ctx) -> bool {
+  auto* tab = CertifyPeerUid(ctx);
+  if (tab == nullptr) return false;
+  auto* revoke = ActionNamed(tab, u"Revoke Certification..."_s);
+  auto* signatures = tab->findChildren<QTableWidget*>().value(1);
+  if (!ctx.Check(revoke != nullptr && signatures != nullptr,
+                 u"revoke-offered"_s)) {
+    return false;
+  }
+  const auto own = ctx.Keys().own_email;
+  int row = -1;
+  for (int r = 0; r < signatures->rowCount(); ++r) {
+    for (int c = 0; c < signatures->columnCount(); ++c) {
+      if (const auto* item = signatures->item(r, c);
+          item != nullptr && item->text().contains(own)) {
+        row = r;
+      }
+    }
+  }
+  if (!ctx.Check(row >= 0, u"own-certification-row"_s, TableText(signatures))) {
+    return false;
+  }
+  signatures->selectRow(row);
+
+  ctx.Expect({u"revoke-confirm"_s, u"QMessageBox"_s,
+              QRegularExpression(u"revoke the following certification"_s),
+              [](QWidget* w) {
+                auto* box = qobject_cast<QMessageBox*>(w);
+                if (auto* yes = box != nullptr ? box->button(QMessageBox::Yes)
+                                               : nullptr) {
+                  yes->click();
+                }
+              }});
+  const auto done = ExpectDone(ctx, u"revoked"_s, u"has been revoked"_s);
+  revoke->trigger();
+  if (!WaitFor(
+          ctx, [done]() { return *done; }, u"revoke-reported"_s) ||
+      !WaitFor(
+          ctx, [&]() { return !TableText(signatures).contains(own); },
+          u"revoked-certification-gone"_s)) {
+    return false;
+  }
+
+  // What is left is the peer's own self-signature: that is not revoked as a
+  // certification, and stays listed.
+  if (!ctx.Check(signatures->rowCount() == 1 &&
+                     TableText(signatures).contains(u"Self-signature"_s),
+                 u"self-signature-left"_s, TableText(signatures))) {
+    return false;
+  }
+  signatures->selectRow(0);
+  const auto refused = ExpectDone(ctx, u"self-signature-refused"_s,
+                                  u"withdrawing the user ID"_s);
+  revoke->trigger();
+  return WaitFor(
+             ctx, [refused]() { return *refused; },
+             u"self-signature-refusal-shown"_s) &&
+         ctx.Check(signatures->rowCount() == 1, u"self-signature-kept"_s);
+}
+
+/**
+ * @brief On the own key, revoking a secondary user ID's self-signature offers
+ *        Revoke UID, and its button opens that confirmation.
+ */
+auto SelfSignatureOffersRevokeUid(BattleContext& ctx) -> bool {
+  auto* tab = AddOwnUid(ctx);
+  if (tab == nullptr) return false;
+  const auto tables = tab->findChildren<QTableWidget*>();
+  auto* uids = tables.value(0);
+  auto* signatures = tables.value(1);
+  auto* revoke = ActionNamed(tab, u"Revoke Certification..."_s);
+  if (!ctx.Check(uids != nullptr && signatures != nullptr && revoke != nullptr,
+                 u"revoke-offered"_s)) {
+    return false;
+  }
+  // The primary user ID is listed first; the other one can be withdrawn.
+  uids->selectRow(1);
+  if (!WaitFor(
+          ctx,
+          [&]() {
+            return signatures->rowCount() == 1 &&
+                   TableText(signatures).contains(u"Self-signature"_s);
+          },
+          u"self-signature-listed"_s)) {
+    return false;
+  }
+  signatures->selectRow(0);
+
+  auto offered = QSharedPointer<bool>::create(false);
+  ctx.Expect({u"self-signature-explained"_s, u"QMessageBox"_s,
+              QRegularExpression(u"withdrawing the user ID"_s),
+              [offered](QWidget* w) {
+                for (auto* button : w->findChildren<QPushButton*>()) {
+                  if (button->text() == "Revoke UID..."_L1) {
+                    *offered = true;
+                    button->click();
+                  }
+                }
+              }});
+  auto confirmed = QSharedPointer<bool>::create(false);
+  ctx.Expect(
+      {u"revoke-uid-confirm"_s, u"QMessageBox"_s,
+       QRegularExpression(u"permanently unusable"_s), [confirmed](QWidget* w) {
+         *confirmed = true;
+         // Only that it opens: the user ID stays.
+         auto* box = qobject_cast<QMessageBox*>(w);
+         if (auto* cancel =
+                 box != nullptr ? box->button(QMessageBox::Cancel) : nullptr) {
+           cancel->click();
+         }
+       }});
+  revoke->trigger();
+  return WaitFor(
+             ctx, [confirmed]() { return *confirmed; },
+             u"revoke-uid-opened"_s) &&
+         ctx.Check(*offered, u"revoke-uid-offered"_s);
+}
+
 auto SetExpiry(BattleContext& ctx) -> bool {
   auto* window = OpenBattleWindow(ctx, QString());
   if (window == nullptr) return false;
@@ -377,6 +500,17 @@ void RegisterKeyEditBattles(QList<BattleScenario>& scenarios) {
   scenarios.append({u"key-add-uid"_s, {u"full"_s}, both, windows, AddUid});
   scenarios.append(
       {u"key-certify-uid"_s, {u"full"_s}, both, windows, CertifyUid});
+  // Only GnuPG revokes a certification.
+  scenarios.append({u"key-revoke-certification"_s,
+                    {u"full"_s},
+                    {BattleEngine::kGNUPG},
+                    windows,
+                    RevokeCertification});
+  scenarios.append({u"key-self-signature-revoke-uid"_s,
+                    {u"full"_s},
+                    {BattleEngine::kGNUPG},
+                    windows,
+                    SelfSignatureOffersRevokeUid});
   scenarios.append(
       {u"key-set-expiry"_s, {u"full"_s}, both, windows, SetExpiry});
   scenarios.append({u"key-add-subkey"_s,

@@ -15008,6 +15008,26 @@ Fingerabdruck: %2</translation>
         <source>Self-signature</source>
         <translation>Eigensignatur</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="681"/>
+        <source>This is the user ID&apos;s own self-signature, not a certification by someone else. Revoking it means withdrawing the user ID.</source>
+        <translation>Dies ist die Eigensignatur der Benutzer-ID, keine Zertifizierung durch jemand anderen. Sie zu widerrufen bedeutet, die Benutzer-ID zurückzuziehen.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="685"/>
+        <source>Use Revoke UID to do that.</source>
+        <translation>Verwenden Sie dafür „UID widerrufen“.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="687"/>
+        <source>The primary user ID cannot be withdrawn: make another one primary first.</source>
+        <translation>Die primäre Benutzer-ID kann nicht zurückgezogen werden: Machen Sie zuerst eine andere zur primären.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="694"/>
+        <source>Revoke UID...</source>
+        <translation>UID widerrufen...</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

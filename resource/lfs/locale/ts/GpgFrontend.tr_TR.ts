@@ -14246,6 +14246,26 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>Self-signature</source>
         <translation>Öz imza</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="681"/>
+        <source>This is the user ID&apos;s own self-signature, not a certification by someone else. Revoking it means withdrawing the user ID.</source>
+        <translation>Bu, kullanıcı kimliğinin kendi öz imzasıdır, başka birinin sertifikası değildir. Onu iptal etmek, kullanıcı kimliğini geri çekmek demektir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="685"/>
+        <source>Use Revoke UID to do that.</source>
+        <translation>Bunun için Kullanıcı kimliğini iptal et seçeneğini kullanın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="687"/>
+        <source>The primary user ID cannot be withdrawn: make another one primary first.</source>
+        <translation>Birincil kullanıcı kimliği geri çekilemez: önce başka birini birincil yapın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="694"/>
+        <source>Revoke UID...</source>
+        <translation>Kullanıcı kimliğini iptal et...</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

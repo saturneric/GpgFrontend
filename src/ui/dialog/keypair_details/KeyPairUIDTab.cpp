@@ -661,6 +661,43 @@ void KeyPairUIDTab::slot_import_signers() {
 }
 
 void KeyPairUIDTab::slot_del_sign() {
+  // The key's own signature binds the user ID to it; withdrawing it is
+  // revoking the user ID, which has its own action and warning.
+  const auto selected = selected_signatures();
+  if (std::any_of(selected.begin(), selected.end(),
+                  [this](const auto& sig) { return is_self_signature(sig); })) {
+    const auto& uid = get_selected_uid();
+    const auto is_primary = uid.GetUID() == buffered_uids_.front().GetUID();
+    // Offered as the UID menu offers it.
+    const auto can_revoke_uid =
+        Shell::KeyEditCapabilitiesOf(m_key_.get(), current_gpg_context_channel_)
+            .revoke_uid &&
+        !is_primary && !uid.GetRevoked() && !uid.GetInvalid();
+
+    auto text =
+        tr("This is the user ID's own self-signature, not a "
+           "certification by someone else. Revoking it means "
+           "withdrawing the user ID.");
+    if (can_revoke_uid) {
+      text += u"\n\n"_s + tr("Use Revoke UID to do that.");
+    } else if (is_primary) {
+      text += u"\n\n"_s + tr("The primary user ID cannot be withdrawn: make "
+                             "another one primary first.");
+    }
+
+    QMessageBox box(QMessageBox::Information, tr("Invalid Operation"), text,
+                    QMessageBox::Ok, this);
+    box.setTextFormat(Qt::PlainText);
+    auto* revoke_uid = can_revoke_uid ? box.addButton(tr("Revoke UID..."),
+                                                      QMessageBox::AcceptRole)
+                                      : nullptr;
+    box.exec();
+    if (revoke_uid != nullptr && box.clickedButton() == revoke_uid) {
+      slot_rev_uid();
+    }
+    return;
+  }
+
   auto selected_signs = get_sign_selected();
   if (selected_signs.empty()) {
     QMessageBox::information(
