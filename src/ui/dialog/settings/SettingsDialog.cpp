@@ -680,7 +680,11 @@ void SettingsDialog::SlotAccept() {
     emit SignalRestartNeeded(restart_mode_);
   }
 
+  // On macOS this runs from QDialog::finished, once the dialog has closed:
+  // closing it a second time from there crashed inside Qt.
+#ifndef Q_OS_MACOS
   close();
+#endif
 
   Module::TriggerEvent("SETTINGS_DIALOG_CLOSED");
 }
